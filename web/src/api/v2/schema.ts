@@ -4465,6 +4465,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/plugins/installations/{id}/group-mapping": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read how a sign-in provider's groups set access groups: the rules, the fallback group, the groups the provider reported, and how many linked accounts the rules place. */
+    get: operations["getAdminPluginGroupMapping"];
+    /** Replace a sign-in provider's group mapping. Requires If-Match with the read ETag. Turning it off moves every account it placed to the fallback group before the response. Saving it on applies the rules at once to accounts whose groups the provider reported, and asks the provider about the rest at the next scheduled re-check. Accounts an administrator keeps (pinned) are left alone. */
+    put: operations["updateAdminPluginGroupMapping"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/plugins/installations/{id}/group-mapping/accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the user accounts linked to a sign-in provider, in account id order, with the provider's latest groups for each and the access group the rules give it. */
+    get: operations["listAdminPluginGroupMappingAccounts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/plugins/installations/{id}/group-mapping/adopt": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Hand the access group of the listed linked user accounts to the provider's rules (unpin them). The rules apply at once to accounts whose groups the provider reported and at the next scheduled re-check to the rest, except an account that can also sign in with a password and whose provider can't re-check accounts, which gets its group at its next sign-in through the provider. Repeating the call for accounts already unpinned applies the rules again. */
+    post: operations["adoptAdminPluginGroupMappingAccounts"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/plugins/installations/{id}/restart": {
     parameters: {
       query?: never;
@@ -6438,6 +6490,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/users/{id}/access-group-management": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read who owns an account's access group: an administrator (pinned) or a linked sign-in provider's group rules. */
+    get: operations["getAdminUserAccessGroupManagement"];
+    /** Pin an account's access group, or hand it to its linked sign-in provider's group rules. */
+    put: operations["updateAdminUserAccessGroupManagement"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/users/{id}/api-keys": {
     parameters: {
       query?: never;
@@ -6684,7 +6754,7 @@ export interface paths {
     get: operations["listAdminUserProfileSectionOverrides"];
     /**
      * Replace a profile's section overrides.
-     * @description Replaces one profile's override set for one page, with the body and validation of replaceProfileSectionOverrides. The recipe gate checks the account's own role, so an administrator cannot save a section the profile could not save itself. The write is audited. 404 not_found when the profile does not belong to the account.
+     * @description Replaces one profile's override set for one page, or only the listed and named rows when listed_ids is present, with the body and validation of replaceProfileSectionOverrides. The recipe gate checks the account's own role, so an administrator cannot save a section the profile could not save itself. The write is audited. 404 not_found when the profile does not belong to the account.
      */
     put: operations["replaceAdminUserProfileSectionOverrides"];
     post?: never;
@@ -14956,6 +15026,43 @@ export interface components {
        */
       id: string;
     };
+    AdminAccountGroupManagement: {
+      /** @description A rule's change failed and is retried by the scheduled pass */
+      pending: boolean;
+      /** @description An administrator keeps the account's access group; a linked provider's rules leave it alone. Changing access_group_id with updateAdminUser pins it */
+      pinned: boolean;
+      /** @description The linked sign-in provider with a group mapping; absent when none */
+      provider?: components["schemas"]["AdminAccountGroupProvider"];
+    };
+    AdminAccountGroupManagementUpdateInputBody: {
+      /** @description true keeps the current access group; false hands it to the linked provider's rules, which apply at once when the provider has reported the account's groups */
+      pinned: boolean;
+    };
+    AdminAccountGroupProvider: {
+      /**
+       * @description The access group the rules give the account; null when the provider's group namespace changed
+       * @example 1
+       */
+      expected_access_group_id: string | null;
+      groups: components["schemas"]["AdminProviderGroup"][] | null;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      groups_seen_at: string | null;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      installation_id: string;
+      /** @description The provider's rules place the account now */
+      managed: boolean;
+      /** @enum {string} */
+      mapping_state: "off" | "on" | "releasing";
+      plugin_id: string;
+      /** @description rule, no_match, unknown, stale or source_changed */
+      reason: string;
+    };
     AdminAccountProfile: {
       /**
        * @description Avatar reference; empty when none
@@ -19215,6 +19322,103 @@ export interface components {
        */
       vram_used_mb?: number;
     };
+    AdminGroupMapping: {
+      /** @description The namespace the provider reported most recently. When it differs from source, accounts keep their access group until a save confirms it */
+      current_source: string;
+      /**
+       * @description The access group of an account no rule matches, or whose groups are unknown or older than auth.refresh_token_expiry. Before the first save, the server's default access group; null when there is none
+       * @example 1
+       */
+      fallback_access_group_id: string | null;
+      /**
+       * Format: int64
+       * @description Linked user accounts the rules place now
+       */
+      managed_accounts: number;
+      /**
+       * Format: int64
+       * @description Linked user accounts whose access group an administrator keeps; adoptAdminPluginGroupMappingAccounts hands them to the rules
+       */
+      pinned_accounts: number;
+      /** @description Whether the plugin is enabled and its sign-in binding is the enabled sign-in provider. The mapping can be turned on only then */
+      provider_active: boolean;
+      /** @description In order: the first rule whose provider group the person is in picks the access group */
+      rules: components["schemas"]["AdminGroupMappingRule"][];
+      /** @description Groups reported for linked accounts under current_source, most common first, at most 500 */
+      seen_groups: components["schemas"]["AdminSeenProviderGroup"][];
+      /** @description The provider group namespace the rules were written for; empty before any membership was seen */
+      source: string;
+      /**
+       * @description releasing: the mapping was turned off and its accounts are moving to the fallback group
+       * @enum {string}
+       */
+      state: "off" | "on" | "releasing";
+      /** @description Whether the plugin's sign-in provider reports group membership. Without it the mapping can't be saved */
+      supported: boolean;
+    };
+    AdminGroupMappingAccount: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      access_group_id: string | null;
+      /**
+       * @description The access group the rules give the account now; null without a saved mapping or when the provider's group namespace changed
+       * @example 1
+       */
+      expected_access_group_id: string | null;
+      /** @description The provider's latest membership; null when it never reported one */
+      groups: components["schemas"]["AdminProviderGroup"][] | null;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision, or null
+       */
+      groups_seen_at: string | null;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /** @description An administrator keeps the account's access group; the rules leave it alone */
+      pinned: boolean;
+      /** @description Why: rule, no_match, unknown (no groups reported), stale (older than auth.refresh_token_expiry), source_changed; empty without a saved mapping */
+      reason: string;
+      username: string;
+    };
+    AdminGroupMappingAdoptInputBody: {
+      /** @description Accounts to hand to the rules; accounts not linked to this provider, admins and accounts already managed are skipped */
+      user_ids: string[];
+    };
+    AdminGroupMappingAdoptOutputBody: {
+      /**
+       * Format: int64
+       * @description Accounts handed to the rules
+       */
+      adopted: number;
+    };
+    AdminGroupMappingRule: {
+      /**
+       * @description The access group a person in this provider group gets
+       * @example 1
+       */
+      access_group_id: string;
+      /** @description The provider's group id the rule matches exactly */
+      provider_group_id: string;
+      /** @description The group's display name, for administrators */
+      provider_group_name?: string;
+    };
+    AdminGroupMappingWrite: {
+      /** @description Turn the mapping on. Turning it off moves every account it placed to the fallback group before the response */
+      enabled: boolean;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      fallback_access_group_id: string;
+      rules: components["schemas"]["AdminGroupMappingRule"][];
+      /** @description The namespace the rules are written for: the current_source read, to confirm a changed one, or the stored source to keep it */
+      source: string;
+    };
     AdminGroups: {
       items: components["schemas"]["AdminCollectionGroup"][];
       /** Format: int64 */
@@ -22957,6 +23161,8 @@ export interface components {
       allowed: boolean;
       /** @description Installation and binding reads can report env_managed ownership, mutations refuse changes to owned fields, and provisioning status is available. */
       env_declarations: boolean;
+      /** @description A sign-in provider's groups can set access groups: getAdminPluginGroupMapping, updateAdminPluginGroupMapping, listAdminPluginGroupMappingAccounts, adoptAdminPluginGroupMappingAccounts, and an account's getAdminUserAccessGroupManagement. Each installation's mapping read says whether its plugin reports groups. */
+      group_mapping: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -23643,6 +23849,12 @@ export interface components {
        * @description Cumulative storage bytes written from /proc/PID/io; on Linux this includes I/O attributed to waited-for children.
        */
       write_bytes?: number;
+    };
+    AdminProviderGroup: {
+      /** @description The provider's stable group id, compared byte for byte (an OIDC claim value, a canonical LDAP DN) */
+      id: string;
+      /** @description The group's display name; empty when the provider sent none */
+      name: string;
     };
     AdminRateLimitAuthEndpoint: {
       /** Format: int64 */
@@ -24704,6 +24916,22 @@ export interface components {
       title?: string;
       /** @description Keep the featured section off every client but the web app. Absent keeps the saved value, except that an update making the section featured saves false; a section that is not featured after the update always saves false. Send it only when getAdminSectionCapabilities reports web_only */
       web_only?: boolean;
+    };
+    AdminSeenProviderGroup: {
+      /**
+       * Format: int64
+       * @description Linked accounts whose latest membership holds the group
+       */
+      accounts: number;
+      /** @description The provider's stable group id, compared byte for byte (an OIDC claim value, a canonical LDAP DN) */
+      id: string;
+      /**
+       * Format: date-time
+       * @description When the provider last reported a linked account in the group
+       */
+      last_seen_at: string;
+      /** @description The group's display name; empty when the provider sent none */
+      name: string;
     };
     AdminSensitiveStatus: {
       configured: string[];
@@ -27597,6 +27825,7 @@ export interface components {
        * @description The season of play_content_id when it is an episode, so a client can open that season without fetching the episode; absent otherwise
        */
       play_season_number?: number;
+      /** @description Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap */
       playback_variants?: components["schemas"]["PlaybackVariant"][];
       /**
        * Format: double
@@ -27723,7 +27952,7 @@ export interface components {
       user_rating?: number;
       /** @description The viewer's flags; absent without a profile */
       user_state?: components["schemas"]["CatalogItemUserState"];
-      /** @description Empty, never null */
+      /** @description Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null */
       versions: components["schemas"]["FileVersion"][];
       /** @description Trailers and clips */
       videos?: components["schemas"]["ItemVideoInfo"][];
@@ -28291,6 +28520,12 @@ export interface components {
     CollectionAdminDownloadStorageFile: {
       /** @description The page's items; empty, never null */
       items: components["schemas"]["AdminDownloadStorageFile"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
+    CollectionAdminGroupMappingAccount: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminGroupMappingAccount"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
@@ -36106,8 +36341,12 @@ export interface components {
     PlaybackStartBody: {
       /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions. */
       allow_alternate_versions?: boolean;
+      /** @description Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback. */
       audio_track_id?: string;
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion.
+       */
       audio_track_index?: number;
       /** Format: int64 */
       bandwidth_cap_kbps?: number;
@@ -36163,8 +36402,12 @@ export interface components {
       /** Format: double */
       start_position?: number;
       subtitle_fidelity_preference: string;
+      /** @description Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries. */
       subtitle_track_id?: string;
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.
+       */
       subtitle_track_index?: number;
     };
     PlaybackStopBody: {
@@ -36192,7 +36435,7 @@ export interface components {
     };
     PlaybackVariant: {
       /**
-       * @description Opaque identifier
+       * @description Recommended file_id for this variant (its first part's default_file_id)
        * @example 1
        */
       default_file_id?: string;
@@ -36200,7 +36443,7 @@ export interface components {
       edition_raw?: string;
       /** Format: int64 */
       part_count: number;
-      /** @description Empty, never null */
+      /** @description Ordered by part_index; empty, never null */
       parts: components["schemas"]["PlaybackVariantPart"][];
       presentation_group_key?: string;
       presentation_kind?: string;
@@ -36213,7 +36456,7 @@ export interface components {
     };
     PlaybackVariantPart: {
       /**
-       * @description Opaque identifier
+       * @description Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])
        * @example 1
        */
       default_file_id?: string;
@@ -36221,7 +36464,7 @@ export interface components {
       part_index: number;
       /** Format: int64 */
       total_duration?: number;
-      /** @description Empty, never null */
+      /** @description Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null */
       versions: components["schemas"]["FileVersion"][];
     };
     PlexPin: {
@@ -36927,6 +37170,11 @@ export interface components {
        * @example true
        */
       home_layout_baseline: boolean;
+      /**
+       * @description Always true. This server accepts listed_ids on replaceProfileSectionOverrides and replaceAdminUserProfileSectionOverrides, which replaces only the listed and named rows.
+       * @example true
+       */
+      scoped_override_replace: boolean;
     };
     ProfileSectionSetting: {
       /** @description The recipe's effective config; absent when none, {} when explicitly empty */
@@ -38429,7 +38677,15 @@ export interface components {
       page?: components["schemas"]["PageInfo"];
     };
     SectionOverrideSet: {
-      /** @description The page's complete override set; replaces what was saved */
+      /**
+       * @description The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate. A listed id that names both an admin section the profile may see (on the admin route, any section on the page) and a profile-built row on the page is refused with duplicate at listed_ids, and in a save with listed_ids a profile-built row with no id is refused with required
+       * @example [
+       *       "s-continue-watching",
+       *       "c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30"
+       *     ]
+       */
+      listed_ids?: string[];
+      /** @description The page's override set. Without listed_ids it is the complete set and replaces what was saved; with listed_ids it replaces only the saved overrides of the listed rows and of the rows it names, and every other saved override stays */
       overrides: components["schemas"]["SectionOverrideWrite"][];
     };
     SectionOverrideWrite: {
@@ -40454,7 +40710,7 @@ export interface components {
       episode_number?: number;
       intro?: components["schemas"]["WatchMarker"];
       overview?: string;
-      /** @description Logical watch choices, each spanning one or more ordered parts */
+      /** @description Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition */
       playback_variants?: components["schemas"]["WatchPlaybackVariant"][];
       poster_thumbhash?: string;
       /**
@@ -40480,7 +40736,7 @@ export interface components {
       type: string;
       /** @description The acting profile's progress; absent without a profile or progress */
       user_data?: components["schemas"]["WatchUserData"];
-      /** @description Every playable file of the item; empty, never null */
+      /** @description Every playable file of the item; video versions are ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts), while audiobook and ebook versions keep part and file order; empty, never null */
       versions: components["schemas"]["WatchFileVersion"][];
       /**
        * Format: int64
@@ -40683,7 +40939,7 @@ export interface components {
     };
     WatchPlaybackVariant: {
       /**
-       * @description Opaque identifier
+       * @description Recommended file_id for this variant (its first part's default_file_id)
        * @example 1
        */
       default_file_id?: string;
@@ -40691,7 +40947,7 @@ export interface components {
       edition_raw?: string;
       /** Format: int64 */
       part_count: number;
-      /** @description Ordered; empty, never null */
+      /** @description Ordered by part_index; empty, never null */
       parts: components["schemas"]["WatchPlaybackVariantPart"][];
       presentation_group_key?: string;
       presentation_kind?: string;
@@ -40701,7 +40957,7 @@ export interface components {
     };
     WatchPlaybackVariantPart: {
       /**
-       * @description Opaque identifier
+       * @description Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])
        * @example 1
        */
       default_file_id?: string;
@@ -40709,7 +40965,7 @@ export interface components {
       part_index: number;
       /** Format: int64 */
       total_duration_seconds?: number;
-      /** @description Empty, never null */
+      /** @description Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null */
       versions: components["schemas"]["WatchFileVersion"][];
     };
     WatchProviderAPIKeyInputBody: {
@@ -81902,6 +82158,574 @@ export interface operations {
       };
     };
   };
+  getAdminPluginGroupMapping: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminGroupMapping"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminPluginGroupMapping: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminGroupMappingWrite"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminGroupMapping"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminPluginGroupMappingAccounts: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Only accounts an administrator keeps (pinned, true) or the rest (false), which the rules place while the mapping is on */
+        pinned?: "true" | "false";
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminGroupMappingAccount"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  adoptAdminPluginGroupMappingAccounts: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminGroupMappingAdoptInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminGroupMappingAdoptOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   restartAdminPluginInstallation: {
     parameters: {
       query?: never;
@@ -100472,6 +101296,255 @@ export interface operations {
       };
       /** @description Precondition Required */
       428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminUserAccessGroupManagement: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminAccountGroupManagement"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminUserAccessGroupManagement: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Opaque identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminAccountGroupManagementUpdateInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminAccountGroupManagement"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
         headers: {
           [name: string]: unknown;
         };
