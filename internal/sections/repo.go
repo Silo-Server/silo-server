@@ -742,12 +742,12 @@ func (r *Repository) createMany(ctx context.Context, rows []*PageSection) error 
 			row.Config = json.RawMessage(`{}`)
 		}
 		if _, err := tx.Exec(ctx, `
-            INSERT INTO page_sections (id, scope, library_id, position, section_type, title, featured, item_limit, config, enabled, created_at, updated_at)
+            INSERT INTO page_sections (id, scope, library_id, position, section_type, title, featured, item_limit, config, enabled, title_key, created_at, updated_at)
             VALUES ($1, $2, $3,
                 COALESCE((SELECT MAX(position)+1 FROM page_sections WHERE scope = $2 AND library_id IS NOT DISTINCT FROM $3), 0),
-                $4, $5, $6, $7, $8, $9, NOW(), NOW())`,
+                $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())`,
 			row.ID, row.Scope, row.LibraryID,
-			row.SectionType, row.Title, row.Featured, row.ItemLimit, row.Config, row.Enabled,
+			row.SectionType, row.Title, row.Featured, row.ItemLimit, row.Config, row.Enabled, row.TitleKey,
 		); err != nil {
 			return fmt.Errorf("inserting section: %w", err)
 		}
