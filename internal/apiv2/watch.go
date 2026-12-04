@@ -37,8 +37,8 @@ type WatchDetail struct {
 	Title                           string                  `json:"title" example:"Heat"`
 	Year                            int                     `json:"year,omitempty" example:"1995"`
 	Overview                        string                  `json:"overview,omitempty"`
-	Versions                        []WatchFileVersion      `json:"versions" doc:"Every playable file of the item; empty, never null"`
-	PlaybackVariants                []WatchPlaybackVariant  `json:"playback_variants,omitempty" doc:"Logical watch choices, each spanning one or more ordered parts"`
+	Versions                        []WatchFileVersion      `json:"versions" doc:"Every playable file of the item; video versions are ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts), while audiobook and ebook versions keep part and file order; empty, never null"`
+	PlaybackVariants                []WatchPlaybackVariant  `json:"playback_variants,omitempty" doc:"Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition"`
 	Subtitles                       []WatchSubtitle         `json:"subtitles" doc:"Empty, never null"`
 	Intro                           *WatchMarker            `json:"intro,omitempty"`
 	Credits                         *WatchMarker            `json:"credits,omitempty"`
@@ -205,16 +205,16 @@ type WatchPlaybackVariant struct {
 	PresentationGroupKey string                     `json:"presentation_group_key,omitempty"`
 	PartCount            int                        `json:"part_count"`
 	TotalDurationSeconds int                        `json:"total_duration_seconds,omitempty"`
-	DefaultFileID        ID                         `json:"default_file_id,omitempty"`
-	Parts                []WatchPlaybackVariantPart `json:"parts" doc:"Ordered; empty, never null"`
+	DefaultFileID        ID                         `json:"default_file_id,omitempty" doc:"Recommended file_id for this variant (its first part's default_file_id)"`
+	Parts                []WatchPlaybackVariantPart `json:"parts" doc:"Ordered by part_index; empty, never null"`
 }
 
 // WatchPlaybackVariantPart holds the interchangeable versions of one part.
 type WatchPlaybackVariantPart struct {
 	PartIndex            int                `json:"part_index"`
-	DefaultFileID        ID                 `json:"default_file_id,omitempty"`
+	DefaultFileID        ID                 `json:"default_file_id,omitempty" doc:"Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])"`
 	TotalDurationSeconds int                `json:"total_duration_seconds,omitempty"`
-	Versions             []WatchFileVersion `json:"versions" doc:"Empty, never null"`
+	Versions             []WatchFileVersion `json:"versions" doc:"Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null"`
 }
 
 // WatchSubtitle is a subtitle available for the item.
