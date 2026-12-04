@@ -128,6 +128,10 @@
 # first, and viewer access applies before the limit.
 ./internal/catalog TestPersonSearchRanksExactNamesFirstWithCustomPlansPostgres
 
+# Seasonal rows, trending snapshots and collection sync: each external-ID
+# lookup of a long list is planned for its own IDs, never a generic plan.
+./internal/catalog TestGetByExternalIDsPlansEachLookupDB
+
 # Card play targets: leaf cards and a validated anchor hint resolve without a
 # watch-progress query, a page of cards reads the profile's resumable progress
 # once, and the PostgreSQL path picks what the general path picks.
@@ -238,6 +242,9 @@
 ./internal/themesongs TestDirectoriesReadsOnlyTheScannedSubtreeDB
 ./internal/scanner TestScopedPathRangesMatchLiteralPathsWithGenericPlans
 
+# The theme orphan prune probes the path index and deletes only scoped orphans.
+./internal/themesongs TestPruneOrphansKeepsOwnedThemesDB
+
 # Book scans (beta): unchanged files skip without per-file or literary-works
 # queries.
 ./internal/scanner TestUnchangedBooksDoNotQueryLiteraryWorks
@@ -333,6 +340,9 @@
 
 # Operational log pages: a cursor prunes the partitions newer than it.
 ./internal/opslog TestListCursorPrunesNewerPartitionsDB
+
+# The operational log bucket cutoff reads its index in order without a sort.
+./internal/opslog TestCutoffQueryReadsBucketIndexWithoutSortDB
 
 # Local metadata runs ahead of remote providers, is on by default, and an
 # admin's Identify choice is recorded on the item.

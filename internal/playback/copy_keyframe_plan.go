@@ -376,6 +376,12 @@ func (r copyPlanRecord) plan() *copySegmentPlan {
 		inputStart: *r.InputStart, timeline: r.Timeline, resume: r.Resume}
 }
 
+// groupFormat is the container the plan's groups and segments are packaged
+// in.
+func (p *copySegmentPlan) groupFormat() copyGroupFormat {
+	return fmp4Groups
+}
+
 // keyframeRange returns segment n's keyframes as [first, end) indices.
 func (p *copySegmentPlan) keyframeRange(n int) (first, end int) {
 	first = p.firstKey[n]

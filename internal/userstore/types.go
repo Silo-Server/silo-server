@@ -1,6 +1,7 @@
 package userstore
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"regexp"
@@ -535,6 +536,15 @@ type AudioPreference struct {
 	AudioLanguage   string               `json:"audio_language"`
 	TrackSignature  *AudioTrackSignature `json:"track_signature,omitempty"`
 	UpdatedAt       string               `json:"updated_at"`
+}
+
+// AudioPreferenceBatchReader reads, in one round trip, the profile's stored
+// audio preferences for several series (or movies), each identical to what
+// GetAudioPreference returns for it. Ids with no stored preference are absent.
+// ok is false when the backing store cannot answer, and the caller reads each
+// preference instead; a wrapper forwards the backing store's answer.
+type AudioPreferenceBatchReader interface { //nolint:iface // implemented by pgstore, asserted by the catalog detail batch
+	ListAudioPreferences(ctx context.Context, profileID string, seriesIDs []string) (prefs map[string]*AudioPreference, ok bool, err error)
 }
 
 // SeriesPlaybackPreference stores per-series file version traits.

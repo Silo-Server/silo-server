@@ -94,6 +94,11 @@ var stricterFlags = func() []stricterFlag {
 			describe: `format('account %s kept without password sign-in', t.username)`, rollsBack: whyAccountsRollBack},
 		{table: tableUsers, column: "password_change_required", stricter: true, key: accountKey, scope: everyRow,
 			describe: `format('account %s still must change its password', t.username)`},
+		// An account an administrator pinned since the backup keeps the pin,
+		// so turning a sign-in provider's group rules back on after the
+		// restore doesn't move it.
+		{table: tableUsers, column: "access_group_pinned", stricter: true, key: accountKey, scope: everyRow,
+			describe: `format('account %s keeps the access group an administrator set', t.username)`},
 		// Plugins run as the server: one an admin turned off stays off (its
 		// carried sign-in links then sign no one in), and one removed since
 		// the backup comes back off. Nothing a restore does turns one on.
@@ -120,6 +125,8 @@ var stricterFlags = func() []stricterFlag {
 		flag("request_integrations", columnEnabled, false, "request integration"),
 		flag("issue_tracker_connections", columnEnabled, false, "issue tracker connection"),
 		flag("issue_tracker_connections", "match_by_email", false, "issue tracker email matching"),
+		flag("issue_tracker_connections", "relay_comments", false, "issue tracker comment sharing"),
+		flag("issue_tracker_connections", "show_tracker_messages", false, "issue tracker messages shown to reporters"),
 		flag("request_routes", columnEnabled, false, "request route"),
 		{table: "subtitle_provider_config", column: columnEnabled, stricter: false, id: "t.provider_name", key: noKey, scope: everyRow,
 			describe: `format('subtitle provider %s kept off', t.provider_name)`},
@@ -257,7 +264,10 @@ var restoredFlagColumns = map[string]string{
 	"request_settings.id":                                     whyKey,
 	"issue_settings.id":                                       whyKey,
 	"issue_tracker_connections.last_check_ok":                 "the last connection test's result",
+	"issue_tracker_connections.relays_messages":               "what the tracker's plugin last declared",
+	"media_issues.tracker_generation_rebase":                  "set by a restore so status changes wait for the tracker's newer ones",
 	"media_issues.tracker_create_attempted":                   "whether a tracker may hold a copy, which keeps the issue from being dropped",
+	"media_issues.filing_held":                                "whether the tracker held the last create for an administrator's check",
 	"series_root_match_queue.lease_forced_rerun":              whyQueue,
 	"series_root_match_queue.rerun_requested":                 whyQueue,
 	"user_downloads.transcoded":                               whyFacts,
@@ -277,6 +287,7 @@ var restoredFlagColumns = map[string]string{
 	"user_watch_progress.completed":                           whyHistory,
 	"user_watch_progress.hide_from_continue":                  "a Home preference",
 	"user_watch_progress.last_hdr":                            whyHistory,
+	"users.access_group_assignment_pending":                   "a retry marker for the provider access-group sweep, which acts only while a mapping is on, and every mapping is restored turned off (pauseGroupMappings)",
 	"users.is_owner":                                          "exactly one owner; the credential carry refuses keys of an account with more authority",
 }
 

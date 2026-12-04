@@ -152,6 +152,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `hls_transport_marker_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client accepts `silo_transport` on the HLS URLs a plan publishes and follows the playlist's URIs as given; a request from a playlist a replan replaced then answers `404 playback_transport_superseded` instead of driving the new transport. Without it the URLs stay unmarked (§6, superseded transports) |
 | `parallel_range_origin_v1` | The client sends it in `client_features`; the plan's `stream.parallel_range_url` may then name where to read the file's ranges over several connections (§4.2), unless the client also sends `header_authenticated_media_v1`. The client promises to use that URL exactly as given, adding no account token to it, and to read `stream.url` when the plan has none |
 | `paused_timeout_v1` | The client sends it in `client_features` and promises to leave the player, with its own notice, on `410 playback_session_paused_timeout`: the server ended the session because it stayed paused longer than the administrator allows (§6.3). A client without it gets `410 playback_session_ended` for the same end. Attempt-sticky |
+| `dv8_base_layer_compatibility_ids_v1` | The server honors `dv8_base_layer_compatibility_ids` on an `original_http` delivery, which limits `client_dv8_base_layer_fallback_v1` to the base-layer compatibility ids it names (§3). A server without it does not honor the list, and one whose delivery schema is closed rejects it as an unknown field, so a client sends the list only when this is advertised |
 
 `plan_source_duration_v1` is the reason feature detection is a list and not a version
 number: without it, a client cannot tell a server that never sends the runtime
@@ -718,7 +719,15 @@ not natively advertise the source range.
 The narrower claim `client_dv8_base_layer_fallback_v1`, also `original_http`
 only, asserts that the executor decodes a single-layer Dolby Vision Profile 8
 stream through an ordinary HEVC decoder and presents its standards-compatible
-base layer when the output lacks native Dolby Vision. The server keeps every
+base layer when the output lacks native Dolby Vision. The delivery may narrow
+the claim with `dv8_base_layer_compatibility_ids`, the base-layer
+compatibility ids its executor has been shown to present (at most 16, each
+0–15, no repeats); a source whose id it does not name is refused, and an
+absent or empty list keeps every standard id. Only a server that advertises
+`dv8_base_layer_compatibility_ids_v1` honors the list, and an older server
+with a closed delivery schema rejects the field, so a client sends the list,
+and a client that has shown only some ids to work makes the claim, only when
+that feature is advertised. The server keeps every
 other gate: the source must be Profile 8 with no enhancement layer and a
 compatibility id in the standard Profile 8 set (`1` is HDR10, `4` is HLG,
 `2` is BT.709 SDR; `0`, `3`, `5`, `6`, and unknown ids fail closed), scan-proven
@@ -1079,11 +1088,24 @@ HTTP/1.1 origin and not to an HTTP/2 or HTTP/3 one. The web player stripes on
 the page's own origin only when the page loaded over HTTP/1.1; it stripes on a
 node's URL and on a media origin as named. The stream answers of the API and of
 a node carry `Timing-Allow-Origin: *`, so the player can read which protocol a
-completed range came over: on HTTP/2 or HTTP/3 it goes back to reading
-`stream.url` over one connection. A browser that does not say leaves it
-striping. A plan without `parallel_range_url`
-is read from `stream.url`. `stream.url` stays valid; a client may also read the
-warm head, overflow ranges, or a natively played file from it.
+response came over. When `parallel_range_url` is another URL than `stream.url`,
+it asks `parallel_range_url` for byte 1, the file's second byte, while it reads
+the first bytes of `stream.url`, because a range from byte 0 starts a play in
+the activity log. It starts striping on
+`parallel_range_url` only once that answer is a `206` for byte 1 with a body of
+exactly that byte and did not come over HTTP/2 or HTTP/3; until then, and when the answer is anything else or never
+comes, it reads every range from `stream.url` and starts playback without
+waiting for the answer. It holds back speculative read-ahead until that answer
+settles (it comes, fails or times out) or the first bytes of `stream.url` end,
+whichever is first, then reads ahead, striping when the answer qualifies. Reads
+playback is already waiting for may use `stream.url` meanwhile. Later responses
+are not checked, and a browser that
+does not say leaves it striping. When both fields name the same URL there is
+nothing to stripe on, so it sends no such request and reads every range from
+that URL. A plan without
+`parallel_range_url` is read from `stream.url`. `stream.url` stays valid; a
+client may also read the warm head, overflow ranges, or a natively played file
+from it.
 
 A media route never carries `file_id` or `downloaded_subtitle_id` — the session
 already names the file it plays, and the media timeline is anchored by `seek`
@@ -2606,6 +2628,25 @@ The recipe versions did not change for this: an executor from before it serves
 the same plans and differs in the pictures of interlaced sources and, on VAAPI
 and QSV, in the frames `deinterlace_vaapi` holds back from sources the catalog
 flags interlaced or has no video track for.
+
+A CUDA-decoded NVENC transcode, tone-mapped or not, ends its graph with
+`scale_cuda` at a fixed output size and passes `-noautoscale`. When the CUDA
+decoder replaces its frames context mid-stream (a switch between 8- and 10-bit
+HEVC, or a new resolution), FFmpeg rebuilds the graph and would otherwise
+append a software scale that cannot take CUDA frames, so the run fails at the
+same frame on every restart. The size is the target height with the width
+`w=-2` derives from the source aspect, or the source size when there is no
+target height; frames that already have it pass through untouched, and a
+frame of a different shape is stretched to it, as FFmpeg's own scale would.
+
+- The size comes from the catalog's coded size of the source's first video
+  track, which travels as `source_video_width` and `source_video_height` in
+  frozen recipes, recipe cards, stream tokens, transcode-node start requests,
+  and download prepare requests. Download execution fingerprints leave them
+  out, so existing artifacts keep their keys.
+- A request without the size, CPU decode (FFmpeg rotates those frames by a
+  display matrix the catalog does not record), and a software encode behind a
+  GPU graph keep FFmpeg's automatic scale.
 
 `audio_to_aac` recipe version 4 treats the selected source channel count as a
 byte-affecting input, as version 2 began doing, and passes every AAC encode,

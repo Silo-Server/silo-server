@@ -23,11 +23,13 @@ import (
 // where FFmpeg started, so a seek can restart FFmpeg anywhere and the segments
 // it yields still match the playlist the player has (#1466).
 //
-// Each FFmpeg run writes its groups as gop<run>_NNNNNN.m4s. The assembler
+// Each FFmpeg run writes its groups as gop<run>_NNNNNN<ext>. The assembler
 // reads where each group starts (its first video presentation time), maps it
 // to a keyframe of the plan, and once every keyframe of a planned segment has
-// its group, joins them into seg_NNNNN.m4s and removes the groups. Assembled
-// segments belong to the plan, not to a run, so they outlive restarts.
+// its group, joins them into seg_NNNNN<ext> and removes the groups. Assembled
+// segments belong to the plan, not to a run, so they outlive restarts. The
+// container the groups are packaged in (copyGroupFormat) decides only how a
+// group's start is read and how groups are joined and shifted.
 
 // groupTimeTolerance is how far a group's start, after the run's offset, may
 // sit from the keyframe it maps to: rounding through the fMP4 timescale.
@@ -36,9 +38,36 @@ const groupTimeTolerance = 0.005
 // copyGroupScanInterval is how often a running FFmpeg's new groups are read.
 const copyGroupScanInterval = 50 * time.Millisecond
 
+// copyGroupFormat is the container a planned session's groups and segments
+// are packaged in: fMP4 (copy_fmp4.go).
+type copyGroupFormat struct {
+	// ext is the file extension of the groups and of the segments.
+	ext string
+	// newReader returns the reader of one run's groups, which FFmpeg writes
+	// in the session's output directory dir.
+	newReader func(dir string) copyGroupReader
+}
+
+// copyGroupReader reads one FFmpeg run's groups and joins them into planned
+// segments.
+type copyGroupReader interface {
+	// start returns where a group starts: its first video frame's
+	// presentation time, in seconds on the run's output timeline.
+	start(group []byte) (float64, error)
+	// join joins a segment's groups, in order, into the segment, moved shift
+	// seconds later on its timeline.
+	join(groups [][]byte, shift float64) ([]byte, error)
+}
+
+// segmentName is planned segment n's file name.
+func (f copyGroupFormat) segmentName(n int) string {
+	return fmt.Sprintf("seg_%05d%s", n, f.ext)
+}
+
 type copyGroupAssembler struct {
-	dir  string
-	plan *copySegmentPlan
+	dir    string
+	plan   *copySegmentPlan
+	format copyGroupFormat
 
 	mu        sync.Mutex
 	assembled []bool
@@ -70,10 +99,9 @@ type copyGroupRun struct {
 	// head is the highest segment present contiguously from startSegment
 	// when progress last looked. The pruner removing segments behind the
 	// player doesn't lower it; only a new run starts it again.
-	head      int
-	trackID   uint32
-	timescale uint32
-	anchored  bool
+	head     int
+	reader   copyGroupReader
+	anchored bool
 	// pending holds the run's first groups until they show which keyframe
 	// the run starts at (anchorLocked).
 	pending []copyGroupFile
@@ -85,7 +113,6 @@ type copyGroupRun struct {
 	// anchorKey is the keyframe the run's first group starts at, and lastKey
 	// the latest keyframe it has placed a group for, or -1.
 	anchorKey, lastKey int
-	scales             map[uint32]uint32
 	nextFile           int
 	// groups maps a keyframe index to the group file that starts there.
 	groups         map[int]string
@@ -113,8 +140,9 @@ type copyGroupFile struct {
 // known here, so they could neither be lined up with new runs nor dropped when
 // the audio changes; remove them, and the first run assembles them again.
 func newCopyGroupAssembler(dir string, plan *copySegmentPlan) *copyGroupAssembler {
-	removeInheritedSegments(dir)
-	a := &copyGroupAssembler{dir: dir, plan: plan, assembled: make([]bool, len(plan.durations)), timelineSet: make(chan struct{})}
+	format := plan.groupFormat()
+	removeInheritedSegments(dir, format)
+	a := &copyGroupAssembler{dir: dir, plan: plan, format: format, assembled: make([]bool, len(plan.durations)), timelineSet: make(chan struct{})}
 	if plan.timeline != nil {
 		a.timeline, a.haveTimeline = *plan.timeline, true
 		close(a.timelineSet)
@@ -144,7 +172,7 @@ func (a *copyGroupAssembler) awaitTimeline(ctx context.Context, done <-chan stru
 	}
 }
 
-func removeInheritedSegments(dir string) {
+func removeInheritedSegments(dir string, format copyGroupFormat) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
@@ -152,7 +180,7 @@ func removeInheritedSegments(dir string) {
 	for _, e := range entries {
 		name := e.Name()
 		var n int
-		if _, err := fmt.Sscanf(name, "seg_%05d.m4s", &n); err == nil && name == plannedSegmentName(n) {
+		if _, err := fmt.Sscanf(name, "seg_%05d"+format.ext, &n); err == nil && name == format.segmentName(n) {
 			_ = os.Remove(filepath.Join(dir, name))
 		}
 	}
@@ -171,7 +199,7 @@ func (a *copyGroupAssembler) startRun(startSegment int, audioKey string, generat
 		a.audioKey = audioKey
 		for n, done := range a.assembled {
 			if done {
-				_ = os.Remove(filepath.Join(a.dir, plannedSegmentName(n)))
+				_ = os.Remove(filepath.Join(a.dir, a.format.segmentName(n)))
 				a.assembled[n] = false
 			}
 		}
@@ -182,6 +210,7 @@ func (a *copyGroupAssembler) startRun(startSegment int, audioKey string, generat
 		prefix:       fmt.Sprintf("gop%d_", a.runs),
 		startSegment: startSegment,
 		head:         startSegment - 1,
+		reader:       a.format.newReader(a.dir),
 		lastKey:      -1,
 		groups:       map[int]string{},
 		generation:   generation,
@@ -196,7 +225,7 @@ func (a *copyGroupAssembler) removeGroupsLocked() {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if strings.HasPrefix(name, "gop") && (strings.HasSuffix(name, ".m4s") || strings.HasSuffix(name, ".m4s.tmp")) ||
+		if strings.HasPrefix(name, "gop") && (strings.HasSuffix(name, a.format.ext) || strings.HasSuffix(name, a.format.ext+".tmp")) ||
 			name == copyGroupPlaylist || name == copyGroupPlaylist+".tmp" {
 			_ = os.Remove(filepath.Join(a.dir, name))
 		}
@@ -207,8 +236,9 @@ func (a *copyGroupAssembler) removeGroupsLocked() {
 // its list size is small so FFmpeg doesn't rewrite a growing file per group.
 const copyGroupPlaylist = "groups.m3u8"
 
+// plannedSegmentName is planned segment n's file name in an fMP4 session.
 func plannedSegmentName(n int) string {
-	return fmt.Sprintf("seg_%05d.m4s", n)
+	return fmp4Groups.segmentName(n)
 }
 
 // watch scans the current run's groups until done closes, then once more for
@@ -257,7 +287,7 @@ func (a *copyGroupAssembler) scan(final bool) error {
 	// A stopped run still reads groups until it is anchored: its first
 	// groups may set the session's timeline (awaitTimeline).
 	for !a.stopped.Load() || !run.anchored {
-		name := fmt.Sprintf("%s%06d.m4s", run.prefix, run.nextFile)
+		name := fmt.Sprintf("%s%06d%s", run.prefix, run.nextFile, a.format.ext)
 		path := filepath.Join(a.dir, name)
 		data, err := os.ReadFile(filepath.Clean(path))
 		if err != nil {
@@ -300,24 +330,10 @@ func (a *copyGroupAssembler) breakRun(run *copyGroupRun, group string, err error
 }
 
 func (a *copyGroupAssembler) mapGroupLocked(run *copyGroupRun, path string, data []byte) error {
-	if run.trackID == 0 {
-		init, err := os.ReadFile(filepath.Join(a.dir, "init.mp4"))
-		if err != nil {
-			return fmt.Errorf("read init segment: %w", err)
-		}
-		run.trackID, run.timescale, err = fmp4VideoTrack(init)
-		if err != nil {
-			return err
-		}
-		if run.scales, err = fmp4TrackTimescales(init); err != nil {
-			return err
-		}
-	}
-	pts, err := fmp4FirstVideoPTS(data, run.trackID)
+	at, err := run.reader.start(data)
 	if err != nil {
 		return err
 	}
-	at := float64(pts) / float64(run.timescale)
 	// FFmpeg's output starts at zero (-start_at_zero): it subtracts the
 	// source's start time, while the keyframe times are the container's.
 	// The start is the earliest stream's, so it can be before the first
@@ -482,7 +498,7 @@ func (a *copyGroupAssembler) assembleLocked(run *copyGroupRun) error {
 			continue
 		}
 		if a.assembled[n] {
-			if _, err := os.Stat(filepath.Join(a.dir, plannedSegmentName(n))); err == nil {
+			if _, err := os.Stat(filepath.Join(a.dir, a.format.segmentName(n))); err == nil {
 				a.dropGroupsLocked(run, n)
 				continue
 			}
@@ -542,16 +558,11 @@ func (a *copyGroupAssembler) writeSegmentLocked(run *copyGroupRun, n int, paths 
 		}
 		groups[i] = data
 	}
-	joined, err := joinFMP4Groups(groups)
+	joined, err := run.reader.join(groups, run.shift)
 	if err != nil {
 		return err
 	}
-	if math.Abs(run.shift) > 1e-6 {
-		if joined, err = shiftFMP4Decode(joined, run.shift, run.scales, run.trackID); err != nil {
-			return err
-		}
-	}
-	final := filepath.Join(a.dir, plannedSegmentName(n))
+	final := filepath.Join(a.dir, a.format.segmentName(n))
 	tmp := final + ".tmp"
 	if err := os.WriteFile(tmp, joined, 0o644); err != nil { //nolint:gosec // G306: a served segment, readable like the ones FFmpeg writes beside it.
 		return err
@@ -570,7 +581,7 @@ func (a *copyGroupAssembler) forget(n int, generation uint64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if n >= 0 && n < len(a.assembled) {
-		if _, err := os.Stat(filepath.Join(a.dir, plannedSegmentName(n))); errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(filepath.Join(a.dir, a.format.segmentName(n))); errors.Is(err, os.ErrNotExist) {
 			a.assembled[n] = false
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
 
 // A server collection's stored count is every member it has: the stored
@@ -118,7 +119,7 @@ func (r *LibraryCollectionRepository) countSmartCollections(ctx context.Context,
 	var queries []collectionCountStatement
 	var failures []error
 	for _, c := range collections {
-		membership, err := ResolveLibraryCollectionMembership(c, access)
+		membership, err := ResolveLibraryCollectionMembership(c, access, ratingsources.Selection{})
 		if err != nil {
 			failures = append(failures, fmt.Errorf("collection %s: %w", c.ID, err))
 			continue

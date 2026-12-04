@@ -3,7 +3,7 @@
 // network access provider plugin. The plugin stamps every request it proxies
 // with a per-process ingress token; the middleware here validates the token,
 // strips the header and records the path on the request context so later
-// stages (stream URL selection, WebSocket origin checks) can act on it.
+// stages (stream URL selection, network sign-in) can act on it.
 package netaccess
 
 import (

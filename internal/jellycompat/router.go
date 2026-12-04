@@ -125,6 +125,14 @@ func NewRouter(deps Dependencies) chi.Router {
 		// Smart (live-query) collections derive membership at read time, so the
 		// BoxSet children path needs a query executor to resolve them.
 		itemsHandler.queryExecutor = &catalog.QueryExecutor{Pool: deps.DB}
+		if deps.BrowseRepo != nil && deps.ItemRepo != nil {
+			// A BoxSet listed without SortBy follows the order the native API
+			// resolves: the viewer's saved sort, then the collection's default,
+			// never a sort by a rating the administrator hides.
+			itemsHandler.resolver = catalog.NewCatalogResolver(deps.BrowseRepo, deps.ItemRepo).
+				WithUserStoreProvider(deps.UserStoreProvider).
+				WithRatingSources(deps.RatingSources)
+		}
 		// Continue Watching (Resume) fast path: serve via the capped native
 		// continue-watching fetcher instead of an unbounded progress scan. This is
 		// the section subsystem's read-time fetcher only — no hub-section/virtual-

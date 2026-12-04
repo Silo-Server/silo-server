@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -11,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // resolveTarget reads what the catalog knows about a target. It answers
@@ -194,7 +197,17 @@ func servedFilesQuery(target Target) (string, []any) {
 
 const versionColumns = `mf.id, COALESCE(mf.edition_key, ''), COALESCE(mf.edition_raw, ''), COALESCE(mf.resolution, ''),
 	COALESCE(mf.hdr, false), COALESCE(mf.codec_video, ''), COALESCE(mf.codec_audio, ''), COALESCE(mf.container, ''),
-	COALESCE(mf.file_size, 0), COALESCE(mf.presentation_part_index, 0), COALESCE(mf.presentation_part_total, 0)`
+	COALESCE(mf.file_size, 0), COALESCE(mf.presentation_part_index, 0), COALESCE(mf.presentation_part_total, 0),
+	mf.video_tracks->0, mf.media_folder_id, COALESCE((SELECT lf.name FROM media_folders lf WHERE lf.id = mf.media_folder_id), ''),
+	` + libraryRootSQL
+
+// libraryRootSQL is the library folder holding mf: the longest of its own
+// library's configured paths that is the file's path or a parent of it at a
+// "/" boundary, so "/media/4k" never claims "/media/4k-dv/…".
+const libraryRootSQL = `COALESCE((SELECT p.path FROM media_folder_paths p
+		WHERE p.media_folder_id = mf.media_folder_id
+		  AND (mf.file_path = p.path OR starts_with(mf.file_path, rtrim(p.path, '/') || '/'))
+		ORDER BY length(p.path) DESC LIMIT 1), '')`
 
 // versions lists the target's present files the viewer may play (library
 // access and quality ceiling, as the catalog applies them), oldest first, at
@@ -216,10 +229,58 @@ func (s *Store) versions(ctx context.Context, access catalog.AccessFilter, targe
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*VersionSnapshot, error) {
 		var v VersionSnapshot
+		var primary []byte
 		err := row.Scan(&v.FileID, &v.EditionKey, &v.EditionRaw, &v.Resolution, &v.HDR, &v.VideoCodec, &v.AudioCodec,
-			&v.Container, &v.FileSize, &v.PartIndex, &v.PartTotal)
+			&v.Container, &v.FileSize, &v.PartIndex, &v.PartTotal, &primary, &v.LibraryID, &v.LibraryName, &v.LibraryRoot)
+		if err == nil {
+			v.applyPrimaryTrack(primary)
+		}
 		return &v, err
 	})
+}
+
+// applyPrimaryTrack fills the facts only the primary video track holds: its
+// size and dynamic range. A track that can't be read leaves them unknown.
+func (v *VersionSnapshot) applyPrimaryTrack(raw []byte) {
+	if len(raw) == 0 {
+		return
+	}
+	var track models.VideoTrack
+	if json.Unmarshal(raw, &track) != nil {
+		return
+	}
+	v.Width, v.Height = track.Width, track.Height
+	v.DynamicRange = tonemap.DynamicRangeForVideoTrack(track)
+}
+
+// withLibrary returns v with its library and library folder filled from its
+// file when the snapshot predates them, or v itself. A file that is gone
+// leaves them empty.
+func (s *Store) withLibrary(ctx context.Context, v *VersionSnapshot) (*VersionSnapshot, error) {
+	if v == nil || v.FileID == 0 || (v.LibraryRoot != "" && v.LibraryName != "") {
+		return v, nil
+	}
+	out := *v
+	var id int
+	var name, root string
+	err := s.pool.QueryRow(ctx, `SELECT mf.media_folder_id, COALESCE((SELECT lf.name FROM media_folders lf WHERE lf.id = mf.media_folder_id), ''),
+		`+libraryRootSQL+` FROM media_files mf WHERE mf.id = $1`, v.FileID).Scan(&id, &name, &root)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return v, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("issues: read the version's library: %w", err)
+	}
+	if out.LibraryID == 0 {
+		out.LibraryID = id
+	}
+	if out.LibraryName == "" {
+		out.LibraryName = name
+	}
+	if out.LibraryRoot == "" {
+		out.LibraryRoot = root
+	}
+	return &out, nil
 }
 
 // targetVersion returns fileID's version when it serves the target and the

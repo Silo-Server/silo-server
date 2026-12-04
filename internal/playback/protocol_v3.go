@@ -150,6 +150,14 @@ const (
 	// SegmentContainerMPEGTSV3 is effective_recipe.segment_container for an
 	// HLS plan packaged as MPEG-TS because the client asked for it.
 	SegmentContainerMPEGTSV3 = "mpegts"
+	// FeatureDV8BaseLayerCompatibilityIDsV3 tells a client that the server
+	// honors an original_http delivery's dv8_base_layer_compatibility_ids:
+	// ClaimClientDV8BaseLayerFallbackV3 then covers only the ids it names. A
+	// server without it does not honor the list (a closed delivery schema
+	// rejects the unknown field), so a client sends the list, and makes the
+	// narrowed claim, only when this is advertised. It exists only on /api/v2
+	// (see NativeServerFeaturesV3).
+	FeatureDV8BaseLayerCompatibilityIDsV3 = "dv8_base_layer_compatibility_ids_v1"
 	// FailureSubtitleHLSRenditionFailedV3 is the failure_recovery
 	// classification a client sends when the plan's subtitle rendition never
 	// became selectable in its player. The server stops offering renditions
@@ -284,6 +292,11 @@ const (
 	// on-demand rendition (TranscodeOpts.SubtitleRenditionTracks), for an
 	// encode and a copy remux alike.
 	TransportFeatureHLSOnDemandSubtitleRenditionsV1 = "hls_on_demand_subtitle_renditions_v1"
+	// A transcode node that runs an audiobook HLS stream of several files
+	// (the start request's audiobook_files, a PlayAudiobookHLSV1 card) and
+	// rebuilds it from its card. Audiobookshelf-compatible transcoded
+	// playback places its streams only on nodes that advertise it.
+	TransportFeatureAudiobookHLSV1 = "audiobook_hls_v1"
 )
 
 // HLSSubtitleRenditionTransportFeatureV3 is the transport feature a node must
@@ -377,7 +390,7 @@ func ServerFeaturesV3() []string {
 // advertises and honors only on /api/v2. They postdate the /api/v1 freeze, so
 // the frozen surface neither advertises nor negotiates them.
 func NativeServerFeaturesV3() []string {
-	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3)
+	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3)
 }
 
 // HLSVariableSubstitutionV3 reports whether the request's hls delivery
@@ -840,13 +853,20 @@ type DeliveryCapabilityV3 struct {
 	// converted, and an AAC conversion stays within the "aac" entry. Keys are
 	// codec names as in audio_decode_codecs; a value of zero or less means
 	// unset. Honored when the server advertises codec_channel_ceilings_v1.
-	MaxChannelsByCodec map[string]int                 `json:"max_channels_by_codec,omitempty" maxProperties:"32"`
-	HDRDetails         *HDRCapabilitiesV3             `json:"hdr_details,omitempty"`
-	Subtitles          DeliverySubtitleCapabilitiesV3 `json:"subtitles"`
-	Features           []string                       `json:"features"`
-	AuthHeaderRefresh  bool                           `json:"auth_header_refresh"`
-	ValidatedClaims    []string                       `json:"validated_claims"`
-	Transformations    []TransformationV3             `json:"transformations"`
+	MaxChannelsByCodec map[string]int     `json:"max_channels_by_codec,omitempty" maxProperties:"32"`
+	HDRDetails         *HDRCapabilitiesV3 `json:"hdr_details,omitempty"`
+	// DV8BaseLayerCompatibilityIDs narrows ClaimClientDV8BaseLayerFallbackV3
+	// to the Profile 8 base-layer compatibility ids the executor presents.
+	// Empty keeps every standard id the claim allows. Repeats are refused by
+	// validateBLCompatibilityIDsV3, not a uniqueItems tag: huma hashes the
+	// elements before it checks their type, so an object or array element
+	// would panic into a 500 instead of a 422.
+	DV8BaseLayerCompatibilityIDs []int                          `json:"dv8_base_layer_compatibility_ids,omitempty" maxItems:"16" minimum:"0" maximum:"15" doc:"Dolby Vision Profile 8 base-layer compatibility ids this executor presents under client_dv8_base_layer_fallback_v1 (1 is HDR10, 4 is HLG, 2 is SDR), with no repeats. A source whose id is not listed does not take the claim; absent or empty keeps every standard id. Send it only to a server that advertises dv8_base_layer_compatibility_ids_v1."`
+	Subtitles                    DeliverySubtitleCapabilitiesV3 `json:"subtitles"`
+	Features                     []string                       `json:"features"`
+	AuthHeaderRefresh            bool                           `json:"auth_header_refresh"`
+	ValidatedClaims              []string                       `json:"validated_claims"`
+	Transformations              []TransformationV3             `json:"transformations"`
 }
 
 // ClientPlaybackContextV3 carries the client's execution context. Feature
@@ -1672,6 +1692,9 @@ func validateCapabilitiesV3(c *ClientCodecCapabilitiesV3, ctx *ClientPlaybackCon
 			delivery.MaxChannelsByCodec = byCodec
 			ctx.Deliveries[name] = delivery
 		}
+		if err := validateBLCompatibilityIDsV3(delivery.DV8BaseLayerCompatibilityIDs); err != nil {
+			return err
+		}
 		for _, values := range [][]string{delivery.Containers, delivery.VideoCodecs, delivery.AudioDecodeCodecs, delivery.AudioPassthroughCodecs, delivery.Features, delivery.ValidatedClaims} {
 			for _, value := range values {
 				if len(value) > 64 {
@@ -1781,19 +1804,28 @@ func validateHDRCapabilitiesV3(hdr *HDRCapabilitiesV3) error {
 			return errors.New("duplicate dolby vision profile level capability")
 		}
 		seenProfiles[capability.Profile] = struct{}{}
-		if len(capability.BLCompatibilityIDs) > 16 {
-			return errors.New("dolby vision base-layer compatibility list exceeds supported size")
+		if err := validateBLCompatibilityIDsV3(capability.BLCompatibilityIDs); err != nil {
+			return err
 		}
-		seenCompatibilityIDs := make(map[int]struct{}, len(capability.BLCompatibilityIDs))
-		for _, compatibilityID := range capability.BLCompatibilityIDs {
-			if compatibilityID < 0 || compatibilityID > 15 {
-				return errors.New("invalid dolby vision base-layer compatibility id")
-			}
-			if _, exists := seenCompatibilityIDs[compatibilityID]; exists {
-				return errors.New("duplicate dolby vision base-layer compatibility id")
-			}
-			seenCompatibilityIDs[compatibilityID] = struct{}{}
+	}
+	return nil
+}
+
+// validateBLCompatibilityIDsV3 checks a list of Dolby Vision base-layer
+// compatibility ids: at most 16, each 0-15, none repeated.
+func validateBLCompatibilityIDsV3(ids []int) error {
+	if len(ids) > 16 {
+		return errors.New("dolby vision base-layer compatibility list exceeds supported size")
+	}
+	seen := make(map[int]struct{}, len(ids))
+	for _, id := range ids {
+		if id < 0 || id > 15 {
+			return errors.New("invalid dolby vision base-layer compatibility id")
 		}
+		if _, exists := seen[id]; exists {
+			return errors.New("duplicate dolby vision base-layer compatibility id")
+		}
+		seen[id] = struct{}{}
 	}
 	return nil
 }

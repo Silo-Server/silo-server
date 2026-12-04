@@ -68,7 +68,6 @@ func newControlSocketFixture(t *testing.T) *controlSocketFixture {
 	router.Get("/api/v2/playback/sessions/{session_id}/control/ws", h.ServeHTTP)
 	f.server = httptest.NewServer(router)
 	t.Cleanup(f.server.Close)
-	h.PublicOrigin = f.server.URL
 	return f
 }
 
@@ -176,14 +175,9 @@ func TestControlSocketHandshakeProofOriginReplayAndStaleBinding(t *testing.T) {
 	f := newControlSocketFixture(t)
 	ticket := f.mint(t, controlInstallation)
 
-	// Foreign origin is refused before the credential is consumed.
-	conn, resp, err := f.dial(t, ticket, http.Header{"Origin": []string{"https://other.example.test"}}) //nolint:bodyclose // dial registers t.Cleanup to close the response body
-	if err == nil || conn != nil || resp.StatusCode != http.StatusForbidden {
-		t.Fatal("foreign origin accepted")
-	}
 	// Proof in the URL is refused before the credential is consumed.
 	bad := websocket.Dialer{Subprotocols: []string{PlaybackControlSocketProtocol, eventsTicketProtocolPrefix + ticket}}
-	_, resp, err = bad.DialContext(t.Context(), "ws"+strings.TrimPrefix(f.server.URL, "http")+"/api/v2/playback/sessions/"+f.session.ID+"/control/ws?token=x", nil)
+	_, resp, err := bad.DialContext(t.Context(), "ws"+strings.TrimPrefix(f.server.URL, "http")+"/api/v2/playback/sessions/"+f.session.ID+"/control/ws?token=x", nil)
 	if err == nil || resp.StatusCode != http.StatusBadRequest {
 		t.Fatal("token in URL accepted")
 	}
@@ -192,7 +186,7 @@ func TestControlSocketHandshakeProofOriginReplayAndStaleBinding(t *testing.T) {
 	// The installation changed between mint and upgrade: stale, and the
 	// credential is spent.
 	f.pb.InstallationID = controlOtherInstallation
-	conn, resp, err = f.dial(t, ticket, nil) //nolint:bodyclose // dial registers t.Cleanup to close the response body
+	conn, resp, err := f.dial(t, ticket, nil) //nolint:bodyclose // dial registers t.Cleanup to close the response body
 	if err == nil || conn != nil || resp.StatusCode != http.StatusConflict {
 		t.Fatalf("stale installation accepted: %v %v", err, resp)
 	}

@@ -231,12 +231,14 @@ func (s *TranscodeSession) liveSubtitleFileLocked() string {
 // reports that a running or restarting process may still produce it, and
 // imminent that it is about to: a restart is under way, or the live generation
 // started at or before segNum and its output is within reach of it, the window
-// in which a video request waits rather than restarts.
+// in which a video request waits rather than restarts, or a video request for
+// it would wait as part of the player's prefetch.
 func (s *TranscodeSession) subtitleSegmentSource(segNum int) (file string, ready, waitable, imminent bool) {
 	s.mu.Lock()
 	sampledLive := s.liveSubtitleFileLocked()
 	s.mu.Unlock()
 	liveHead, liveOK := s.liveProducedHead()
+	prefetch := (!liveOK || segNum > liveHead+maxSequentialMissingSegments+1) && s.videoPrefetchWaits(segNum)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.liveSubtitleFileLocked() != sampledLive {
@@ -261,7 +263,7 @@ func (s *TranscodeSession) subtitleSegmentSource(segNum int) (file string, ready
 			// A planned copy's video request for any segment either waits
 			// for the running FFmpeg or restarts it there, so its subtitle
 			// segment comes too.
-			imminent = imminent || segNum <= head+maxSequentialMissingSegments+1 || s.copyPlan != nil
+			imminent = imminent || segNum <= head+maxSequentialMissingSegments+1 || s.copyPlan != nil || prefetch
 		}
 		covered := span.end >= 0 && segNum <= span.end
 		if span.end < 0 && liveOK {
@@ -558,7 +560,7 @@ func (s *TranscodeSession) noteSubtitleVideoStartMiss(cueFile string, start int,
 	}
 	if span.videoStartMisses == subtitleVideoStartReads {
 		slog.Warn("copy remux subtitle cues placed without the mux shift", "component", "playback",
-			"playback_session_id", s.opts.SessionID, "cue_file", cueFile, "error", err)
+			"playback_session_id", s.opts.LogSessionID(), "cue_file", cueFile, "error", err)
 	}
 	return true
 }

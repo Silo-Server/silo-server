@@ -217,8 +217,9 @@ func (h *SectionBulkHandler) BulkCreateAdminSections(ctx context.Context, req Ad
 	if err := rec.Validate(req.Config); err != nil {
 		return none, apiError(http.StatusBadRequest, "bad_request", err.Error())
 	}
-	if err := sections.ValidateAdminCollectionPosters(sections.SectionType(req.SectionType), req.Config); err != nil {
-		return none, apiError(http.StatusBadRequest, "bad_request", err.Error())
+	// Bulk create stores what single-row create stores, so it runs the same check.
+	if msg, ok := validateSectionConfig(sections.SectionType(req.SectionType), req.Config); !ok {
+		return none, apiError(http.StatusBadRequest, "bad_request", msg)
 	}
 	req.Featured = req.Featured && sections.CanBeHero(sections.SectionType(req.SectionType))
 

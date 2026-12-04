@@ -347,7 +347,8 @@ approved path, or with core source access its relay URL, never on `input_path`
 (a text burn-in that cannot be staged on a core-access node is 409), keeping the source open for the
 session's life across FFmpeg restarts and seeks. `playback_session_id`,
 `user_id`, `profile_id` and `media_file_id` name the playback session the node
-files its session record and stream telemetry under. Audio/copy/tone-map
+files its session record, stream telemetry and FFmpeg and job lifecycle log
+lines under (see [transcode node API](../transcode-node-api.md)). Audio/copy/tone-map
 recipe checks, GPU admission and the configuration reload guard run before
 execution. Same-ID replacement may remove the predecessor before a later start
 fails.

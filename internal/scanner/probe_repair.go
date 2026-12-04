@@ -482,7 +482,11 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		}
 		probeFile := e.probeFile
 		if probeFile == nil {
-			probeFile = probeFileStreamsOnly
+			if models.IsAudioBaseType(current.BaseType) {
+				probeFile = ProbeAudioFile
+			} else {
+				probeFile = probeFileStreamsOnly
+			}
 		}
 		probe, err := probeFile(probeCtx, ffprobePath, current.FilePath)
 		if err != nil && IsProbeRejection(probeCtx, current.FilePath, err) {
