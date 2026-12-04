@@ -120,17 +120,24 @@ func (p *Planner) SetUnreachableHandler(fn func(nodeURL string) bool) {
 func (p *TranscodePool) MarkUnreachable(url string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	url = normalizeNodeURL(url)
+	markedAt := time.Now()
 	// Every entry is checked: two rows can name one endpoint, with and
 	// without a trailing slash.
 	marked := false
+	var mark *unreachableMark
 	for i, n := range p.nodes {
 		if n == nil || !sameNodeURL(n.URL, url) {
 			continue
 		}
-		if p.unreachable == nil {
-			p.unreachable = make(map[string]struct{})
+		if mark == nil {
+			if p.unreachable == nil {
+				p.unreachable = make(map[string]*unreachableMark)
+			}
+			mark = &unreachableMark{markedAt: markedAt, members: make(map[unreachableIdentity]bool)}
+			p.unreachable[url] = mark
 		}
-		p.unreachable[n.URL] = struct{}{}
+		mark.members[unreachableIdentity{id: n.ID, url: n.URL}] = true
 		if !n.Healthy {
 			continue
 		}
@@ -253,8 +260,15 @@ func (hc *HealthChecker) recheckUnreachable(ctx context.Context, nodeURL string)
 				}
 				return
 			}
-			if !hc.recheckOne(ctx, n, release) {
+			answered, restored := hc.recheckOne(ctx, n, release)
+			if !answered {
 				continue
+			}
+			if !restored {
+				// A newer unreachable mark rejected this answer while the slot
+				// was held. Start a new recheck now that release freed it.
+				hc.recheckUnreachable(ctx, nodeURL)
+				return
 			}
 			// Every entry for the endpoint was marked, so every one comes back;
 			// two rows can name it with and without a trailing slash.
@@ -270,15 +284,21 @@ func (hc *HealthChecker) recheckUnreachable(ctx context.Context, nodeURL string)
 
 // recheckOne checks n under its check lock, as the sweep does, so the result
 // cannot overwrite a newer check of the node. Only an answer is published, and
-// release lets go of the recheck slot first. Reports whether n answered.
-func (hc *HealthChecker) recheckOne(ctx context.Context, n *Node, release func()) bool {
+// release lets go of the recheck slot first. Reports whether n answered and
+// whether that answer restored its current pool identity.
+func (hc *HealthChecker) recheckOne(ctx context.Context, n *Node, release func()) (answered, restored bool) {
 	unlock := hc.lockNodeCheck(n.ID)
 	defer unlock()
 	report := CheckNodeReport(ctx, n)
 	if !report.Healthy {
-		return false
+		return false, false
 	}
 	release()
 	hc.publishHealth(ctx, n, report, hc.transcodePool.ApplyHealthReport, hc.transcodePool.ApplyCapabilities)
-	return true
+	for _, latest := range hc.transcodePool.Nodes() {
+		if latest != nil && latest.ID == n.ID && sameNodeURL(latest.URL, n.URL) {
+			return true, latest.Healthy
+		}
+	}
+	return true, false
 }
