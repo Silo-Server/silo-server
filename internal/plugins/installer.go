@@ -244,14 +244,7 @@ func (i *Installer) downloadBinary(ctx context.Context, req InstallBinaryRequest
 // downloadBinaryChecked is downloadBinary with accept, when set, run on the
 // binary and its signature result before the binary runs.
 func (i *Installer) downloadBinaryChecked(ctx context.Context, req InstallBinaryRequest, accept func(data []byte, signature Signature) error) (*downloadedBinary, error) {
-	limit := int64(maxPluginDownloadBytes)
-	if req.requireVerified {
-		limit = maxProvisionBinaryBytes
-	}
-	binaryData, err := fetchPackageResourceLimited(ctx, i.httpClient, req.BinaryURL, "the plugin", limit)
-	if errors.Is(err, errPackageResourceTooLarge) {
-		return nil, packageError(err, "The plugin download exceeds the size limit.")
-	}
+	binaryData, err := fetchPackageResource(ctx, i.httpClient, req.BinaryURL, "the plugin")
 	if err != nil {
 		return nil, err
 	}
@@ -892,7 +885,8 @@ func checkCatalogIdentity(manifest *pluginv1.PluginManifest, pluginID, version s
 func openInstallArchive(data []byte, req InstallArchiveRequest) (*zip.Reader, []byte, *pluginv1.PluginManifest, error) {
 	reader, manifestBytes, manifest, err := openPluginArchive(data)
 	if errors.Is(err, errPluginArchiveLimit) {
-		return nil, nil, nil, packageError(err, "%s", err)
+		return nil, nil, nil, packageError(err, "The plugin package is too large once unpacked. Silo accepts at most %d files, %d MiB per file, and %d MiB in total.",
+			maxPluginArchiveEntries, maxPluginArchiveEntryBytes>>20, maxPluginArchiveTotalBytes>>20)
 	}
 	if invalid, ok := errors.AsType[*invalidManifestError](err); ok {
 		return nil, nil, nil, packageError(err, "The plugin's manifest is invalid: %s", invalid.err)
