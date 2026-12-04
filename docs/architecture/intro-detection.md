@@ -348,7 +348,11 @@ tombstone is no marker to clients, as a manual clear is.
   the group is analyzed again and its markers come back, even when the
   invalidation lands while a run is analyzing the group. A file never
   invalidated adds nothing to the signature. Credits season state follows
-  the same rule.
+  the same rule, and its signature also covers the files' chapter titles and
+  bounds, since placed credits start on a nearby chapter boundary. A run
+  without tail passes ignores the chapters when it checks for a group a
+  tail-capable run settled, so changed chapters never let its audio-only
+  result replace audio and video credits.
 - Algorithm identifiers are stored with each marker. Between two scanner
   results, `markers.scannerAlgorithmPriority` decides which may replace the
   other before confidence is compared. A new identifier needs a rank above the
@@ -420,6 +424,11 @@ end within 15 seconds of the end of the file becomes the end of the file.
    differ in length still agree; boundaries do not snap to chapters or to the
    end of the file during matching. The audio match and the
    keyframes are then combined per file (see [Combining](#combining)).
+
+In an episode with chapters, credits placed from audio or video then start on
+the nearest chapter boundary from 5 seconds before the placed start to 2
+seconds after it, whatever the chapter is titled. The move is dropped when
+the credits it leaves fail the checks below.
 
 Before any credits marker other than a chapter's is written, it must start
 inside the tail window and after the file's intro ends, last 15 to 450
