@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
+import { ClampedText } from "@/components/ClampedText";
 import { useAuth } from "@/hooks/useAuth";
 import {
   accessGroupScope,
@@ -275,12 +276,12 @@ function AccessGroupCard({ group, onClick }: { group: AccessGroup; onClick: () =
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2
-              dir="auto"
-              className="align-with-page truncate text-base font-semibold tracking-tight max-lg:line-clamp-2 max-lg:whitespace-normal"
-            >
-              {group.name}
-            </h2>
+            <ClampedText
+              as="h2"
+              kind="name"
+              text={group.name}
+              className="truncate text-base font-semibold tracking-tight max-lg:line-clamp-2 max-lg:whitespace-normal"
+            />
             {group.is_default && (
               <span className="border-border text-muted-foreground shrink-0 rounded-full border px-2 py-0.5 text-[0.625rem] font-medium tracking-wide uppercase">
                 {t("web.admin.access.groups.card.default")}
@@ -288,12 +289,11 @@ function AccessGroupCard({ group, onClick }: { group: AccessGroup; onClick: () =
             )}
           </div>
           {group.description && (
-            <p
-              dir="auto"
-              className="align-with-page text-muted-foreground mt-0.5 line-clamp-2 text-sm"
-            >
-              {group.description}
-            </p>
+            <ClampedText
+              kind="name"
+              text={group.description}
+              className="text-muted-foreground mt-0.5 line-clamp-2 text-sm"
+            />
           )}
         </div>
         <span className="bg-secondary text-secondary-foreground shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
