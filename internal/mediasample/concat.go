@@ -83,6 +83,12 @@ var (
 // input.
 var relayedConcatDemuxerArgs = []string{"-protocol_whitelist", "http,tcp,pipe", "-format_whitelist", "concat", "-f", "concat", "-safe", "0"}
 
+// passPacketsArgs keep the concat demuxer from converting the packets of an
+// H.264 input with avcC extradata (MP4, Matroska) to Annex B, which it does
+// by default. Only the repair of missing Sheets cells passes them; see
+// sheetsList.passPackets.
+var passPacketsArgs = []string{"-auto_convert", "0"}
+
 // relayedEntryOptions hold each entry of a relayed list to the relay's
 // protocols and the admitted demuxers, and make it bypass the proxy in the
 // http_proxy environment variable (nodesource.ConcatEntryOptions).

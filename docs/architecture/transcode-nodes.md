@@ -1190,7 +1190,9 @@ relayed input the list opens with `-protocol_whitelist http,tcp,pipe
 followed by `option protocol_whitelist http,tcp`, `option http_proxy direct`
 (an ffconcat option cannot be empty, and FFmpeg uses a proxy only for a value
 starting with `http://`) and `option format_whitelist` of the admitted
-demuxers, which replace what the entry inherits from the list.
+demuxers, which replace what the entry inherits from the list. The repair
+of missing seek-preview cells adds `-auto_convert 0` to the list's options,
+as it does for a local input ([media sampling](media-sampling.md)).
 `mediasample.Capabilities` checks that form against a URL nothing listens on
 (`checkRelayedConcatSamples`). An FFmpeg that cannot read it refuses a relayed
 sample run as `unsupported`, which is not permanent, so the caller moves the
