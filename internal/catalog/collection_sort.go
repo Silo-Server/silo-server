@@ -142,6 +142,15 @@ func (r *CatalogResolver) EffectiveCollectionSort(
 	return CollectionDefaultOrder(r.ratingSelection(ctx, defaultSort, ownSort), defaultSort, hasDefault, ownSort, smart)
 }
 
+// LibraryCollectionOwnOrder is CollectionOwnOrder for c under the rating
+// sources clients are shown: the order c lists its members in when it keeps
+// its own order. ok is true only for a smart collection whose own sort is by a
+// rating clients are not shown, which then lists date added, newest first.
+func (r *CatalogResolver) LibraryCollectionOwnOrder(ctx context.Context, c *models.LibraryCollection) (QuerySort, bool) {
+	own := LibraryCollectionOwnSort(c)
+	return CollectionOwnOrder(r.ratingSelection(ctx, own), own, strings.TrimSpace(own.Field) != "")
+}
+
 // LibraryCollectionHiddenOwnOrder is the order c lists its members in for a
 // viewer whose saved sort the selected user store cannot run, when c is a
 // smart collection whose own sort is by a rating clients are not shown. It is

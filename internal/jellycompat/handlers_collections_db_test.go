@@ -575,6 +575,14 @@ func (f resolvedOrderFixture) checkHiddenOwnSort(t *testing.T, releaseOrder []st
 	t.Run("a shown creator default wins over date added", func(t *testing.T) {
 		expect(t, releaseDefault.route, "", releaseOrder, 4)
 	})
+	// Play all with a non-random SortBy keeps collection order, which for
+	// these collections is date added, never the hidden score.
+	t.Run("direct Play all with a SortBy", func(t *testing.T) {
+		expect(t, movies.route, "&Recursive=true&IncludeItemTypes=Movie,Episode&SortBy=SortName", newestFirst, 4)
+	})
+	t.Run("expanded Play all with a SortBy", func(t *testing.T) {
+		expect(t, videos.route, "&Recursive=true&Filters=IsNotFolder&SortBy=SortName", newestFirst, 4)
+	})
 }
 
 // dateTitlesAdded dates the four visible titles of library V as added in the

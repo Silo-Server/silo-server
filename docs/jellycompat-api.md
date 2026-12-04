@@ -298,7 +298,9 @@ the collection's default sort, then its own order (stored order, or a smart
 query's own sort). A sort by a rating the administrator hides is skipped, and a
 smart collection whose own sort is by a hidden rating lists its members by date
 added, newest first, or by the creator's default sort when that is shown. A
-listing that filters by item type keeps the catalog's sort. A saved sort on
+listing that filters by item type keeps the catalog's sort, except that an
+episode-scoped smart collection lists in its own order, which is date added,
+newest first, when that order is by a hidden rating. A saved sort on
 viewer state (progress, date viewed, plays) applies only on a server whose user
 store runs catalog SQL; otherwise the listing keeps the collection's own order,
 except that a smart collection whose own sort is by a hidden rating still lists
@@ -324,7 +326,8 @@ member series expanded to the episodes that have a live file in a library the
 profile may access. Regular seasons come first, then specials. Without `SortBy`
 the leaves follow the resolved order described above, on the direct and the
 expanded path alike; `SortBy=Random` shuffles them; any other `SortBy` keeps
-collection order (stored order, or a smart query's own sort). Other recursive
+collection order (stored order, or a smart query's own sort, which is date
+added, newest first, when that sort is by a hidden rating). Other recursive
 requests list the members. For members and leaves alike, `Limit=0` returns no
 `Items`, only `TotalRecordCount`.
 

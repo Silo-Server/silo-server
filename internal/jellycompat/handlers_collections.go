@@ -856,6 +856,33 @@ func (h *ItemsHandler) resolveCollectionOrder(ctx context.Context, session *Sess
 	if h.resolver == nil || query.sortExplicit || query.hasMemberFilters() {
 		return nil
 	}
+	access := h.collectionViewerAccess(ctx, session)
+	qs, ok := h.resolver.EffectiveCollectionSort(ctx, access, userstore.CollectionKindLibrary, collection.ID, collection.SortConfig, catalog.LibraryCollectionOwnSort(collection))
+	if !ok {
+		return nil
+	}
+	return &collectionOrder{sort: qs, access: access}
+}
+
+// hiddenOwnOrder is the order a smart collection keeps when a request keeps
+// its own order (Play all with a non-random SortBy, or a listing with an
+// item-type filter) and its query sorts by a rating clients are not shown:
+// date added, newest first, as the native API lists it. It returns nil for
+// any other collection, whose own order the query or storage gives.
+func (h *ItemsHandler) hiddenOwnOrder(ctx context.Context, session *Session, collection *models.LibraryCollection) *collectionOrder {
+	if h.resolver == nil {
+		return nil
+	}
+	qs, ok := h.resolver.LibraryCollectionOwnOrder(ctx, collection)
+	if !ok {
+		return nil
+	}
+	return &collectionOrder{sort: qs, access: h.collectionViewerAccess(ctx, session)}
+}
+
+// collectionViewerAccess is the session's access filter with its user and
+// profile set, as the resolver reads saved sorts and user state by them.
+func (h *ItemsHandler) collectionViewerAccess(ctx context.Context, session *Session) catalog.AccessFilter {
 	access := h.resolveAccessFilter(ctx, session)
 	if access.UserID <= 0 {
 		access.UserID = session.StreamAppUserID
@@ -863,11 +890,7 @@ func (h *ItemsHandler) resolveCollectionOrder(ctx context.Context, session *Sess
 	if strings.TrimSpace(access.ProfileID) == "" {
 		access.ProfileID = session.ProfileID
 	}
-	qs, ok := h.resolver.EffectiveCollectionSort(ctx, access, userstore.CollectionKindLibrary, collection.ID, collection.SortConfig, catalog.LibraryCollectionOwnSort(collection))
-	if !ok {
-		return nil
-	}
-	return &collectionOrder{sort: qs, access: access}
+	return access
 }
 
 // libraryCollectionPage pages collection's members in the resolved order and
@@ -1383,8 +1406,14 @@ func (h *ItemsHandler) prepareSmartCollectionQuery(ctx context.Context, session 
 // plus the total membership count. This bounds per-request work to one page
 // regardless of collection size — the membership is uncapped, so materializing
 // every member to serve one browse page would scale memory and latency with the
-// collection. ok is false when the collection has no executable query.
+// collection. ok is false when the collection has no executable query. A query
+// sorted by a rating clients are not shown keeps its members and lists them in
+// hiddenOwnOrder instead.
 func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session *Session, c *models.LibraryCollection, offset, limit int) (contentIDs []string, total int, ok bool, err error) {
+	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
+		contentIDs, total, err = h.resolver.LibraryCollectionPage(ctx, c, order.access, order.sort, offset, limit)
+		return contentIDs, total, err == nil, err
+	}
 	def, access, prepared := h.prepareSmartCollectionQuery(ctx, session, c)
 	if !prepared {
 		return nil, 0, false, nil
@@ -1404,11 +1433,16 @@ func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session
 
 // smartCollectionContentIDs resolves a live-query (smart) collection's full
 // member set at read time, mirroring the web API's loadLiveCollectionItems. The
-// returned content IDs are in the smart query's own order and access-filtered
+// returned content IDs are in the smart query's own order, or in hiddenOwnOrder
+// when that order is by a rating clients are not shown, and access-filtered
 // for the session. Used by the explicit-sort browse path, which re-sorts and
 // paginates the membership as an allowlist; the default (no explicit sort) path
 // uses smartCollectionContentIDPage to page directly in SQL.
 func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection) ([]string, error) {
+	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
+		ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, order.access, order.sort, 0, 0)
+		return ids, err
+	}
 	def, access, ok := h.prepareSmartCollectionQuery(ctx, session, c)
 	if !ok {
 		return nil, nil
