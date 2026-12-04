@@ -49,12 +49,11 @@ type Count int64
 
 // UnmarshalJSON implements json.Unmarshaler and never fails.
 func (c *Count) UnmarshalJSON(b []byte) error {
+	*c = 0
 	var f float64
-	if json.Unmarshal(b, &f) != nil || f < 0 || f >= math.MaxInt64 {
-		*c = 0
-		return nil
+	if err := json.Unmarshal(b, &f); err == nil && f >= 0 && f < math.MaxInt64 {
+		*c = Count(f)
 	}
-	*c = Count(f)
 	return nil
 }
 
