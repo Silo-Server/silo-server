@@ -12,14 +12,21 @@ stubRadixDom();
 const { settings, capabilitiesFailed, settingsLoad } = vi.hoisted(() => ({
   settings: { current: {} as Record<string, string> },
   capabilitiesFailed: { current: false },
-  settingsLoad: { failed: false, refetch: (() => {}) as () => void },
+  settingsLoad: {
+    state: "loaded" as "loaded" | "failed" | "notStarted",
+    refetch: (() => {}) as () => void,
+  },
 }));
 
 vi.mock("@/hooks/queries/admin/settings", () => ({
-  useAdminServerSettings: () =>
-    settingsLoad.failed
-      ? { data: undefined, isLoading: false, isError: true, refetch: settingsLoad.refetch }
-      : { data: settings.current, isLoading: false },
+  useAdminServerSettings: () => {
+    if (settingsLoad.state === "failed")
+      return { data: undefined, isLoading: false, isError: true, refetch: settingsLoad.refetch };
+    // A query that has not started (no profile yet) or is paused offline.
+    if (settingsLoad.state === "notStarted")
+      return { data: undefined, isLoading: false, isError: false, refetch: settingsLoad.refetch };
+    return { data: settings.current, isLoading: false };
+  },
   useAdminSensitiveStatus: () => ({ data: { configured: [], managed_by_env: [] }, isError: false }),
   useUpdateServerSettings: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCheckAdminSettingsConnection: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -147,16 +154,16 @@ describe("AI text model edits stay where the admin can see them", () => {
   });
 });
 
-describe("AI settings that fail to load", () => {
+describe("AI settings that have not loaded", () => {
   beforeEach(() => {
-    settingsLoad.failed = true;
     settingsLoad.refetch = vi.fn();
   });
   afterEach(() => {
-    settingsLoad.failed = false;
+    settingsLoad.state = "loaded";
   });
 
   it("shows a load error with Retry and no form", async () => {
+    settingsLoad.state = "failed";
     render(page);
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
@@ -165,5 +172,14 @@ describe("AI settings that fail to load", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(settingsLoad.refetch).toHaveBeenCalledOnce();
+  });
+
+  it("holds the skeleton, not the form, before the request starts", () => {
+    settingsLoad.state = "notStarted";
+    render(page);
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 });
