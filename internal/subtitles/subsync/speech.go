@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
+	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
@@ -42,15 +44,25 @@ type speechPlan struct {
 	Runtime       float64
 }
 
+// maxFallbackStreams bounds how many other audio streams a sync tries when
+// the planned stream does not match. Each costs a decode of its own (about
+// 45 CPU-seconds, once per file and stream, then cached), and only a sync
+// that would otherwise end no_match pays it.
+const maxFallbackStreams = 3
+
 // planSpeech picks the audio stream and windows for a file. The stream is
 // the first decodable one in the subtitle's language, else the file's default
 // audio track as playback.SelectAudioTrack chooses it.
 func planSpeech(file *models.MediaFile, subtitleLanguage string) (speechPlan, error) {
+	return planSpeechStream(file, audioStreamFor(file.AudioTracks, subtitleLanguage))
+}
+
+// planSpeechStream plans the windows to decode from one audio stream.
+func planSpeechStream(file *models.MediaFile, stream int) (speechPlan, error) {
 	runtime := float64(file.Duration)
 	if runtime <= 0 {
 		return speechPlan{}, errors.New("media file has no known duration")
 	}
-	stream := audioStreamFor(file.AudioTracks, subtitleLanguage)
 	plan := speechPlan{AudioStream: stream, Runtime: runtime}
 	if stream < len(file.AudioTracks) {
 		plan.CenterChannel = hasCenterChannel(file.AudioTracks[stream])
@@ -81,6 +93,76 @@ func audioStreamFor(tracks []models.AudioTrack, language string) int {
 		}
 	}
 	return playback.SelectAudioTrack(tracks, "", nil)
+}
+
+// fallbackAudioStreams lists the streams to try when the planned stream, used,
+// does not match, best first, at most maxFallbackStreams of them. The planned
+// stream can be the wrong one to listen to: the track tagged with the
+// subtitle's language is often a dub or a commentary, while a translated
+// subtitle follows the original dialog, and untagged tracks give no way to
+// tell them apart.
+func fallbackAudioStreams(tracks []models.AudioTrack, language string, used int) []int {
+	var streams []int
+	for _, i := range speechStreams(tracks, language) {
+		if i == used {
+			continue
+		}
+		streams = append(streams, i)
+		if len(streams) == maxFallbackStreams {
+			break
+		}
+	}
+	return streams
+}
+
+// speechStreams ranks the audio streams a subtitle can follow, best first:
+// main tracks (not commentary or audio description) in the subtitle's
+// language, then the file's default track as playback.SelectAudioTrack
+// chooses it (when it is a main track), then the other main tracks, then the other tracks in the
+// subtitle's language (a subtitle can follow a commentary), then the rest,
+// each group in file order. While the file has a decodable track, only
+// decodable ones are ranked.
+func speechStreams(tracks []models.AudioTrack, language string) []int {
+	want, err := subtitles.NormalizeLanguageCode(language)
+	if err != nil {
+		want = ""
+	}
+	anyDecodable := playback.AnyAudioTrackDecodable(tracks, "")
+	usable := func(i int) bool { return !anyDecodable || playback.AudioTrackDecodable(tracks, i, "") }
+	inLanguage := func(i int) bool {
+		got, err := subtitles.NormalizeLanguageCode(tracks[i].Language)
+		return want != "" && err == nil && got == want
+	}
+	var ranked []int
+	add := func(i int) {
+		if !slices.Contains(ranked, i) {
+			ranked = append(ranked, i)
+		}
+	}
+	for i := range tracks {
+		if usable(i) && mediatrack.MainAudioTrack(tracks[i]) && inLanguage(i) {
+			add(i)
+		}
+	}
+	if def := playback.SelectAudioTrack(tracks, "", nil); def < len(tracks) && mediatrack.MainAudioTrack(tracks[def]) {
+		add(def)
+	}
+	for i := range tracks {
+		if usable(i) && mediatrack.MainAudioTrack(tracks[i]) {
+			add(i)
+		}
+	}
+	for i := range tracks {
+		if usable(i) && inLanguage(i) {
+			add(i)
+		}
+	}
+	for i := range tracks {
+		if usable(i) {
+			add(i)
+		}
+	}
+	return ranked
 }
 
 // centerLayouts are channel layouts with a front-center channel.

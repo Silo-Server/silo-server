@@ -332,6 +332,13 @@ func IsCommentaryTrack(track models.AudioTrack) bool {
 	return strings.Contains(strings.ToLower(track.Title+" "+track.EmbeddedTitle), "comment")
 }
 
+// MainAudioTrack excludes commentary and audio-description tracks, which a
+// viewer never wants in place of the main mix.
+func MainAudioTrack(track models.AudioTrack) bool {
+	title := strings.ToLower(track.Title + " " + track.EmbeddedTitle)
+	return !IsCommentaryTrack(track) && !strings.Contains(title, "descripti")
+}
+
 // AtmosAudioTrack reports whether the track's profile or layout names Dolby
 // Atmos (JOC is the E-AC-3 carriage).
 func AtmosAudioTrack(track models.AudioTrack) bool {

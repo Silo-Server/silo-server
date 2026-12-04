@@ -605,13 +605,13 @@ alignment found one. While it is active it also has `phase` and `progress`
 | `pending`, `running` | Queued or aligning; see `phase`. |
 | `synced` | Applied `result` to the subtitle. |
 | `already_synced` | The current timing is right; nothing changed. |
-| `no_match` | No correction lines the subtitle up with the audio; it most likely belongs to another release or title. Timing unchanged. |
+| `no_match` | No correction lines the subtitle up with the audio, on any audio track tried; it most likely belongs to another release or title. Timing unchanged. |
 | `failed` | The job could not finish. Timing unchanged. |
 
 | Phase | Meaning |
 |---|---|
 | `queued` | Waiting for a free worker. |
-| `analyzing` | Reading the file's speech; most of a job's time. Skipped when the speech is cached. |
+| `analyzing` | Reading the file's speech; most of a job's time. Skipped when the speech is cached. When the first audio track finds no match, the job reads up to three more, reporting `analyzing` from 0 and then `matching` for each. |
 | `matching` | Aligning the subtitle's cues with the speech; under a second. |
 
 | Failure | Meaning |
