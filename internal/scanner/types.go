@@ -68,6 +68,12 @@ type ProbeData struct {
 	SubtitleTracks []SubtitleTrackInfo
 	Chapters       []ChapterInfo
 	FormatTags     map[string]string // format-level tags from ffprobe (title, artist, album, date, etc.)
+	// PreciseDuration is the fractional length in seconds of an audio-only
+	// file (0 otherwise), the value Duration truncates.
+	PreciseDuration float64
+	// AudioDetails is what the probe read about an audio-only file beyond
+	// the flat fields; nil for a file with a video stream.
+	AudioDetails *models.AudioFileDetails
 }
 
 // VideoTrackInfo describes a probed video track.

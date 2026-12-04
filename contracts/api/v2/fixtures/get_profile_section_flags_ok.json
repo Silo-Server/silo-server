@@ -1,4 +1,5 @@
 {
   "allow_profile_custom_sections": true,
-  "home_layout_baseline": true
+  "home_layout_baseline": true,
+  "scoped_override_replace": true
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -220,41 +221,104 @@ func (v *SiloCredValidator) VerifyTokenProfile(ctx context.Context, userID, prof
 	return nil
 }
 
-// ResolveUsername returns the ABS display name for (userID, profileID) without
-// re-authenticating — used by GET /me, which only has the token claims. It
-// mirrors Validate's display-name logic: the profile name when a profile is
-// set and named, otherwise the account username. Returns "" when unresolvable
-// so the caller falls back to the userID.
-func (v *SiloCredValidator) ResolveUsername(ctx context.Context, userID, profileID string) string {
+// ResolveAccount reads the account and profile (userID, profileID) for the
+// ABS user object, without re-authenticating: /me, /authorize and
+// /auth/refresh only have the token claims. The username follows Validate's
+// display-name logic: the profile's name when a profile is set and named,
+// otherwise the account's username. lastSeen is the latest use of any of the
+// principal's ABS tokens.
+func (v *SiloCredValidator) ResolveAccount(ctx context.Context, userID, profileID string) (abs.Account, error) {
 	if v.Pool == nil {
-		return ""
+		return abs.Account{}, errors.New("abs: no account store")
 	}
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
-		return ""
+		return abs.Account{}, fmt.Errorf("abs: invalid user id %q: %w", userID, err)
 	}
-	if strings.TrimSpace(profileID) != "" {
-		var name string
-		err := v.Pool.QueryRow(ctx,
-			`SELECT name FROM user_profiles WHERE user_id = $1 AND id = $2`, uid, profileID,
-		).Scan(&name)
-		if err == nil && strings.TrimSpace(name) != "" {
-			return name
-		}
+	acct, role, accountCreated, profileName, profilePrimary, profileCreatedAt, hasProfiles, err := v.readAccountAndProfile(ctx, uid, profileID)
+	if err != nil {
+		return abs.Account{}, err
 	}
-	var username string
-	if err := v.Pool.QueryRow(ctx,
-		`SELECT COALESCE(username, '') FROM users WHERE id = $1`, uid,
-	).Scan(&username); err == nil {
-		return username
+	acct.CreatedAt = accountCreated
+	if profileCreatedAt != nil {
+		acct.CreatedAt = *profileCreatedAt
 	}
-	return ""
+	if profileName != nil && strings.TrimSpace(*profileName) != "" {
+		acct.Username = *profileName
+	}
+	// The built-in acting-admin rule (abs.AccessResolver.ResolveABSOwnerAccess):
+	// the admin role, through the primary profile or an account without
+	// profiles.
+	primary := profilePrimary != nil && *profilePrimary
+	acct.ActingAdmin = role == models.RoleAdmin && (primary || (profileID == "" && !hasProfiles))
+	return acct, nil
 }
 
 // splitUserProfile separates a username like "alice#kids" into the
 // authentication username ("alice") and the profile selector ("kids").
 // Plain "alice" returns ("alice", ""). Whitespace is trimmed on both sides.
 // A trailing "#" with no profile name ("alice#") collapses to ("alice", "").
+func (v *SiloCredValidator) readAccountAndProfile(ctx context.Context, uid int, profileID string) (
+	acct abs.Account, role string, accountCreated time.Time,
+	profileName *string, profilePrimary *bool, profileCreatedAt *time.Time, hasProfiles bool, err error,
+) {
+	if storesUsePool(v.Stores, v.Pool) {
+		err = v.Pool.QueryRow(ctx, `
+			SELECT COALESCE(u.username::text, ''), COALESCE(u.email::text, ''), u.is_owner, u.role, u.created_at,
+			       p.name, p.is_primary, p.created_at,
+			       EXISTS (SELECT 1 FROM user_profiles WHERE user_id = u.id),
+			       (SELECT MAX(last_seen_at) FROM abs_sessions WHERE user_id = u.id AND profile_id = $2)
+			FROM users u
+			LEFT JOIN user_profiles p ON p.user_id = u.id AND p.id = $2
+			WHERE u.id = $1`, uid, profileID,
+		).Scan(&acct.Username, &acct.Email, &acct.Owner, &role, &accountCreated,
+			&profileName, &profilePrimary, &profileCreatedAt, &hasProfiles, &acct.LastSeen)
+		if err != nil {
+			err = fmt.Errorf("abs: read account %d: %w", uid, err)
+		}
+		return acct, role, accountCreated, profileName, profilePrimary, profileCreatedAt, hasProfiles, err
+	}
+	err = v.Pool.QueryRow(ctx, `
+		SELECT COALESCE(u.username::text, ''), COALESCE(u.email::text, ''), u.is_owner, u.role, u.created_at,
+		       (SELECT MAX(last_seen_at) FROM abs_sessions WHERE user_id = u.id AND profile_id = $2)
+		FROM users u
+		WHERE u.id = $1`, uid, profileID,
+	).Scan(&acct.Username, &acct.Email, &acct.Owner, &role, &accountCreated, &acct.LastSeen)
+	if err != nil {
+		return abs.Account{}, "", time.Time{}, nil, nil, nil, false, fmt.Errorf("abs: read account %d: %w", uid, err)
+	}
+	profileName, profilePrimary, profileCreatedAt, hasProfiles, err = v.resolveAccountProfileFromStore(ctx, uid, profileID)
+	return acct, role, accountCreated, profileName, profilePrimary, profileCreatedAt, hasProfiles, err
+}
+
+func (v *SiloCredValidator) resolveAccountProfileFromStore(ctx context.Context, uid int, profileID string) (*string, *bool, *time.Time, bool, error) {
+	store, err := v.Stores.ForUser(ctx, uid)
+	if err != nil {
+		return nil, nil, nil, false, fmt.Errorf("abs: open user store %d: %w", uid, err)
+	}
+	if profileID == "" {
+		profiles, err := store.ListProfiles(ctx)
+		if err != nil {
+			return nil, nil, nil, false, fmt.Errorf("abs: list profiles %d: %w", uid, err)
+		}
+		return nil, nil, nil, len(profiles) > 0, nil
+	}
+	prof, err := store.GetProfile(ctx, profileID)
+	if err != nil {
+		return nil, nil, nil, false, fmt.Errorf("abs: get profile %d/%s: %w", uid, profileID, err)
+	}
+	if prof == nil {
+		return nil, nil, nil, false, nil
+	}
+	name := prof.Name
+	isPrimary := prof.IsPrimary
+	var createdAt *time.Time
+	if t, ok := parseProfileCreatedAt(prof.CreatedAt); ok {
+		createdAt = &t
+	}
+	return &name, &isPrimary, createdAt, true, nil
+}
+
 func splitUserProfile(raw string) (user, profile string) {
 	raw = strings.TrimSpace(raw)
 	i := strings.LastIndexByte(raw, '#')

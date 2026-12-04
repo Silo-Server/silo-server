@@ -69,7 +69,11 @@ type ItemsHandler struct {
 	collectionPosters CollectionPosterResolver
 	// queryExecutor is optional; when set, smart (live-query) collections
 	// resolve their BoxSet children at read time instead of from stored items.
-	queryExecutor   smartCollectionQueryExecutor
+	queryExecutor smartCollectionQueryExecutor
+	// resolver resolves a collection's order for a listing without SortBy:
+	// the viewer's saved sort, then the collection's default. Nil keeps the
+	// collection's own order.
+	resolver        *catalog.CatalogResolver
 	posterPresigner LibraryPosterPresigner
 	presignTTL      time.Duration
 	// FileResolver reloads an authorized version before optional marker population.

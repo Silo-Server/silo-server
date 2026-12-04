@@ -249,6 +249,7 @@ type Dependencies struct {
 	AdminPluginInventory          AdminPluginInventoryService
 	AdminPluginProvisionStatus    func(context.Context) ([]plugins.ProvisionStatus, error)
 	AdminPluginConfiguration      AdminPluginConfigurationService
+	AdminAuthGroupMappings        AdminAuthGroupMappingService
 	AdminPluginLifecycle          AdminPluginLifecycleService
 	AdminPluginUploads            AdminPluginUploadService
 	AdminTelemetryParity          AdminTelemetryParityService
@@ -947,7 +948,7 @@ type ProfileService interface {
 // profile section-override operations use.
 type ProfileSectionService interface {
 	ListProfileOverrides(ctx context.Context, q handlers.SectionOverridesQuery) ([]userstore.SectionOverride, error)
-	SaveProfileOverrides(ctx context.Context, q handlers.SectionOverridesQuery, writes []handlers.SectionOverrideWrite) error
+	SaveProfileOverrides(ctx context.Context, q handlers.SectionOverridesQuery, listed []string, writes []handlers.SectionOverrideWrite) error
 	ResetProfileOverrides(ctx context.Context, q handlers.SectionOverridesQuery) error
 	ResolveProfileSectionSettings(ctx context.Context, userID int, profileID, scope string, libraryID *int, filter mediacatalog.AccessFilter) ([]sections.ResolvedSection, error)
 	GetProfileSectionBaseline(ctx context.Context, userID int, scope string, libraryID *int) (handlers.ProfileSectionBaseline, error)

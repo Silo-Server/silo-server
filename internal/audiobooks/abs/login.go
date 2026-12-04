@@ -12,11 +12,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/oklog/ulid/v2"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
 	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 )
 
@@ -53,10 +55,7 @@ func (h *Handler) handleStandaloneLogin(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	ip := clientIP(r)
-	if !h.deps.LoginLimiter.allow(ip) {
-		w.Header().Set("Retry-After", "60")
-		http.Error(w, "too many login attempts; try again shortly", http.StatusTooManyRequests)
+	if !h.allowAuthAttempt(w, r) {
 		return
 	}
 
@@ -70,22 +69,28 @@ func (h *Handler) handleStandaloneLogin(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
-	var body struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
+	var fields struct {
+		Username *string `json:"username"`
+		Password *string `json:"password"`
 	}
-	if jsonErr := json.Unmarshal(raw, &body); jsonErr != nil || strings.TrimSpace(body.Username) == "" {
-		if vals, formErr := url.ParseQuery(string(raw)); formErr == nil {
-			if u := vals.Get("username"); u != "" {
-				body.Username = u
-				body.Password = vals.Get("password")
+	if jsonErr := json.Unmarshal(raw, &fields); jsonErr != nil || fields.Username == nil {
+		if vals, formErr := url.ParseQuery(string(raw)); formErr == nil && vals.Has("username") {
+			fields.Username, fields.Password = nil, nil
+			u := vals.Get("username")
+			fields.Username = &u
+			if vals.Has("password") {
+				p := vals.Get("password")
+				fields.Password = &p
 			}
 		}
 	}
-	if strings.TrimSpace(body.Username) == "" || body.Password == "" {
-		http.Error(w, "username and password are required", http.StatusUnauthorized)
+	if fields.Username == nil || fields.Password == nil {
+		// passport-local fails a request missing either field with 400; an
+		// empty one is checked, and refused as a wrong password.
+		writeABSStatus(w, http.StatusBadRequest)
 		return
 	}
+	body := struct{ Username, Password string }{*fields.Username, *fields.Password}
 
 	principal, err := h.deps.CredValidator.Validate(r.Context(), body.Username, body.Password)
 	if err != nil {
@@ -95,7 +100,9 @@ func (h *Handler) handleStandaloneLogin(w http.ResponseWriter, r *http.Request) 
 			w.Header().Set("Retry-After", strconv.Itoa(ratelimit.RetryAfterSeconds(throttled.RetryAfter)))
 			http.Error(w, "too many failed sign-ins for this name; try again later", http.StatusTooManyRequests)
 		} else if errors.Is(err, auth.ErrInvalidCredentials) || errors.Is(err, auth.ErrUserDisabled) {
-			http.Error(w, "invalid username or password", http.StatusUnauthorized)
+			// Real ABS answers every failed local sign-in this way. The
+			// refusals below have no ABS counterpart and keep a message.
+			writeABSStatus(w, http.StatusUnauthorized)
 		} else if errors.Is(err, ErrProfilePINRequired) {
 			http.Error(w, "this profile has a PIN: sign in as username#profile with password#PIN", http.StatusUnauthorized)
 		} else if errors.Is(err, ErrProfilePINIncorrect) {
@@ -162,15 +169,7 @@ func (h *Handler) completeLogin(w http.ResponseWriter, r *http.Request, principa
 		return
 	}
 
-	accessTTL, err := h.deps.Config.AccessTTL(r.Context())
-	if err != nil || accessTTL == 0 {
-		accessTTL = 24 * time.Hour
-	}
-	refreshTTL, err := h.deps.Config.RefreshTTL(r.Context())
-	if err != nil || refreshTTL == 0 {
-		refreshTTL = 30 * 24 * time.Hour
-	}
-
+	accessTTL, refreshTTL := h.tokenTTLs(r.Context())
 	accessJTI := ulid.Make().String()
 	refreshJTI := ulid.Make().String()
 
@@ -216,303 +215,72 @@ func (h *Handler) completeLogin(w http.ResponseWriter, r *http.Request, principa
 		"user_id", userID, "access_jti", accessJTI, "refresh_jti", refreshJTI)
 
 	// Real ABS delivers the refresh token in the body when the client opts in
-	// via x-return-tokens, otherwise as an HttpOnly refresh_token cookie.
-	// Mirrors server/Auth.js: setRefreshTokenCookie when !returnTokens.
-	returnRefreshInBody := strings.EqualFold(r.Header.Get("x-return-tokens"), "true")
+	// with exactly "x-return-tokens: true", otherwise as an HttpOnly
+	// refresh_token cookie (Auth.js handleLoginSuccess).
+	returnRefreshInBody := r.Header.Get("x-return-tokens") == "true"
 	if !returnRefreshInBody {
 		setRefreshCookie(w, r, refresh, refreshTTL)
 	}
 
-	writeJSON(w, http.StatusOK, h.loginEnvelope(r.Context(), now, ctxAuth{UserID: userID, ProfileID: profileID}, displayName, access, refresh, returnRefreshInBody))
+	writeJSON(w, http.StatusOK, h.loginEnvelope(r.Context(), ctxAuth{UserID: userID, ProfileID: profileID}, displayName,
+		&loginTokens{access: access, refresh: refresh, refreshInBody: returnRefreshInBody}))
 }
 
-// handleABSPing — GET /ping (mounted also as /healthcheck). Wire shape
-// matches the continuum-plugin-audiobooks implementation exactly: clients
-// use this to validate the URL before showing the login form, and any
-// other shape causes the official mobile app to reject the server.
+// handleABSPing — GET /ping. Real ABS answers {"success": true}; the ABS
+// apps validate a server address by reading response.success.
 func (h *Handler) handleABSPing(w http.ResponseWriter, _ *http.Request) {
-	// Real ABS /ping returns {"success": true} (server/Server.js). The ABS
-	// apps validate a server address by reading response.success — without it
-	// they report "unable to reach". The pong/server/version keys are kept as
-	// harmless extras for plugin-shape clients.
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"server":  "audiobookshelf",
-		"version": ServerVersion,
-		"pong":    true,
-	})
+	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }
 
-// handleABSInit — GET /init. Real ABS first-run detection probe.
+// handleABSHealthcheck — GET /healthcheck. Real ABS answers 200 "OK".
+func (h *Handler) handleABSHealthcheck(w http.ResponseWriter, _ *http.Request) {
+	writeABSStatus(w, http.StatusOK)
+}
+
+// handleABSInit — POST /init. Real ABS creates the root user on a server that
+// has none and answers 500 once it has one, as a Silo server always does.
 func (h *Handler) handleABSInit(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"isInit": true})
+	writeABSStatus(w, http.StatusInternalServerError)
 }
 
 // handleABSStatus — GET /status. Mobile clients call this on every
 // connection to confirm the server is an ABS install and to learn which
 // auth methods to render on the login form. Mirrors real ABS Server.js
-// /status: {app, serverVersion, isInit, language, authMethods, authFormData}.
-// authMethods drives the login UI — omitting it can leave the app unable to
-// present a usable login flow.
+// /status for an initialized server with local sign-in only; authFormData
+// carries the (sanitized, so never null) login message.
 func (h *Handler) handleABSStatus(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"app":           "audiobookshelf",
 		"serverVersion": ServerVersion,
 		"isInit":        true,
 		"language":      "en-us",
-		"authMethods":   []string{"local"},
-		"authFormData":  map[string]any{},
+		"authMethods":   []string{authMethodLocal},
+		"authFormData":  map[string]any{"authLoginCustomMessage": ""},
 	})
 }
 
-// absUserObject builds the ABS user object shared by the login/authorize
-// envelope and GET /me. It mirrors the key set of audiobookshelf
-// User.toOldJSONForBrowser (server/models/User.js) so every endpoint that
-// emits a user decodes with one client model — a missing key crashes strict
-// clients, so we emit the full set even where silo has no analog (email is
-// "", and every flag but download is constant).
-//
-// `token` is the caller's current access token — real ABS's deprecated
-// non-expiring `token` slot. The login/authorize caller additionally sets
-// user.accessToken / user.refreshToken; GET /me never carries those.
-// mayDownload is the account's download permission (Handler.mayDownload), so
-// clients that read permissions.download hide offline save when it is false;
-// the /download route enforces it either way. mediaProgress is the caller's
-// progress rows (Handler.userMediaProgress); nil emits an empty list.
-func absUserObject(userID, displayName, token, defaultLibraryID string, mayDownload bool, mediaProgress []map[string]any, now time.Time) map[string]any {
-	name := displayName
-	if name == "" {
-		name = userID
-	}
-	nowMs := now.UnixMilli()
-	if mediaProgress == nil {
-		mediaProgress = []map[string]any{}
-	}
-	return map[string]any{
-		"id":                              userID,
-		"username":                        name,
-		"email":                           "",
-		"type":                            "user",
-		"defaultLibraryId":                defaultLibraryID,
-		"librariesAccessible":             []any{},
-		"itemTagsAccessible":              []any{},
-		"itemTagsSelected":                []any{},
-		"mediaProgress":                   mediaProgress,
-		"bookmarks":                       []any{},
-		"seriesHideFromContinueListening": []any{},
-		"isOldToken":                      false,
-		"isActive":                        true,
-		"isLocked":                        false,
-		"hasOpenIDLink":                   false,
-		"token":                           token,
-		"lastSeen":                        nowMs,
-		"createdAt":                       nowMs,
-		"permissions": map[string]any{
-			"download":                  mayDownload,
-			"update":                    true,
-			"delete":                    true,
-			"upload":                    true,
-			"accessAllLibraries":        true,
-			"accessAllTags":             true,
-			"accessExplicitContent":     true,
-			"selectedTagsNotAccessible": false,
-		},
-	}
-}
-
-// loginEnvelope builds the response body shared by /login, /auth/refresh and /authorize.
-// All three endpoints must return the identical shape so the iOS client's
-// resume-on-launch flow validates the same way as fresh login.
-// accessToken/refreshToken may be empty for /authorize (client already has
-// them); in that case the top-level fields are still included as empty
-// strings so the JSON shape stays stable.
-//
-// `now` is threaded in from the caller so the user.lastSeen/createdAt
-// timestamps share a single instant with the token ExpiresAt the caller
-// persisted — avoids two near-simultaneous time.Now() calls drifting apart.
-func (h *Handler) loginEnvelope(
-	ctx context.Context,
-	now time.Time,
-	a ctxAuth,
-	displayName, accessToken, refreshToken string,
-	returnRefreshInBody bool,
-) map[string]any {
-	// displayName falls back to userID when the validator didn't supply one.
-	libraryMaps := make([]map[string]any, 0)
-	defaultLibraryID := VirtualLibraryID
-	// Fresh authentication has an explicit principal, without bearer middleware
-	// context. Resolve that principal and omit metadata when its scope is unknown.
-	access, accessErr := h.accessFilterForAuth(ctx, a)
-	err := accessErr
-	var libs []AudiobookLibrary
-	if err == nil {
-		libs, err = h.deps.MediaStore.ListAudiobookLibraries(ctx, access)
-	}
-	if err != nil {
-		slog.WarnContext(ctx, "abs login envelope: library metadata unavailable", "component", "audiobooks",
-			"user_id", a.UserID, "profile_id", a.ProfileID, "err", err)
-		// Drop any partial listing so an unknown scope never widens the result.
-		libs = nil
-	}
-	for i, lib := range libs {
-		if i == 0 {
-			defaultLibraryID = audiobookLibraryID(lib)
-		}
-		libraryMaps = append(libraryMaps, audiobookLibraryMap(lib))
-	}
-
-	var progress []map[string]any
-	if accessErr == nil {
-		progress = h.userMediaProgress(ctx, a, access)
-	}
-	user := absUserObject(a.UserID, displayName, accessToken, defaultLibraryID, h.mayDownload(ctx, a.UserID), progress, now)
-
-	// Real ABS (v2.26+) ALWAYS sets user.accessToken; modern clients read it
-	// from exactly res.user.accessToken. The x-return-tokens header gates ONLY
-	// the refresh token: present in the body when the client opts in, otherwise
-	// null (and delivered as the refresh_token cookie by the caller). See
-	// audiobookshelf server/Auth.js handleLoginSuccess.
-	user["accessToken"] = accessToken
-	if returnRefreshInBody {
-		user["refreshToken"] = refreshToken
-	} else {
-		user["refreshToken"] = nil
-	}
-
-	serverSettings := map[string]any{
-		"id":                                "server-settings",
-		"version":                           ServerVersion,
-		"buildNumber":                       1,
-		"language":                          "en-us",
-		"dateFormat":                        "MM/dd/yyyy",
-		"timeFormat":                        "HH:mm",
-		"timeZone":                          "UTC",
-		"coverAspectRatio":                  1,
-		"storeCoverWithItem":                false,
-		"storeMetadataWithItem":             false,
-		"metadataFileFormat":                "json",
-		"scannerDisableWatcher":             true,
-		"scannerParseSubtitle":              false,
-		"scannerFindCovers":                 false,
-		"scannerCoverProvider":              "google",
-		"scannerPreferMatchedMetadata":      false,
-		"scannerPreferOverdriveMediaMarker": false,
-		"sortingIgnorePrefix":               false,
-		"sortingPrefixes":                   []string{"the", "a"},
-		"chromecastEnabled":                 false,
-		"enableEReader":                     false,
-		"dateString":                        "",
-		"logLevel":                          1,
-		"version_id":                        ServerVersion,
-		"sessionTimeout":                    0,
-		"backupSchedule":                    false,
-		"backupsToKeep":                     2,
-		"maxBackupSize":                     1,
-		"loggerDailyLogsToKeep":             7,
-		"loggerScannerLogsToKeep":           2,
-		"homeBookshelfView":                 1,
-		"bookshelfView":                     1,
-		"podcastEpisodeSchedule":            "0 * * * *",
-		"sortingIgnorePrefixesValue":        "",
-		"allowIframe":                       false,
-		// Auth / rate-limit / OpenID fields from real ABS
-		// ServerSettings.toJSONForBrowser. OIDC-aware clients (Prologue)
-		// decode serverSettings into a strict model that includes these keys;
-		// omitting them throws keyNotFound and the whole login response fails
-		// to decode ("unknown error" on the login screen). Emit real ABS's
-		// defaults for an OIDC-disabled server — authActiveAuthMethods still
-		// advertises only "local", so no client tries the OpenID flow.
-		"rateLimitLoginRequests":             10,
-		"rateLimitLoginWindow":               600000,
-		"backupPath":                         "/metadata/backups",
-		"allowedOrigins":                     []string{},
-		"authActiveAuthMethods":              []string{"local"},
-		"authLoginCustomMessage":             nil,
-		"authOpenIDIssuerURL":                nil,
-		"authOpenIDAuthorizationURL":         nil,
-		"authOpenIDTokenURL":                 nil,
-		"authOpenIDUserInfoURL":              nil,
-		"authOpenIDJwksURL":                  nil,
-		"authOpenIDLogoutURL":                nil,
-		"authOpenIDTokenSigningAlgorithm":    "RS256",
-		"authOpenIDButtonText":               "Login with OpenID",
-		"authOpenIDAutoLaunch":               false,
-		"authOpenIDAutoRegister":             false,
-		"authOpenIDMatchExistingBy":          nil,
-		"authOpenIDSubfolderForRedirectURLs": "",
-	}
-
-	return map[string]any{
-		"user":                 user,
-		"userDefaultLibraryId": defaultLibraryID,
-		"serverSettings":       serverSettings,
-		"Source":               "silo",
-		"ereaderDevices":       []any{},
-		"libraries":            libraryMaps,
-		"accessToken":          accessToken,
-		"refreshToken":         refreshToken,
-	}
-}
-
-// handleABSAuthorize — POST /api/authorize. Real ABS uses this to
-// validate a bearer token and re-mint the login envelope so the client
-// can resume without retyping credentials. Mounted inside the bearerAuth
-// group so it inherits the same token validation.
-//
-// The response shape is the FULL login envelope — same fields, same
-// ordering — not a `{"user": ...}` wrapper. Mirrors the
-// continuum-plugin-audiobooks handleAuthorize verbatim.
+// handleABSAuthorize — POST /api/authorize, real ABS MiscController.authorize:
+// the login payload for the bearer's user, without tokens. Clients call it on
+// launch to resume a saved sign-in, and AudioBooth to validate an API key.
 func (h *Handler) handleABSAuthorize(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		unauthorized(w)
 		return
 	}
-	// Mint a NEW access token. ABS v2.26.0+ clients check whether the
-	// stored `serverConfig.token` equals the `user.token` echoed by
-	// /authorize; if equal they assume the server is still on the
-	// pre-v2.26 single-token shape and force re-login. Rotating the
-	// access JWT here keeps the client happy without changing the
-	// refresh-token contract. The OLD access JTI stays valid for its
-	// natural TTL (don't revoke — multiple devices share the same JTI
-	// via the share-on-login pattern, and a hard revoke would log
-	// other devices out).
-	access := a.Token
-	if h.deps.Config != nil && h.deps.TokenStore != nil {
-		if secret, err := h.deps.Config.JWTSecret(r.Context()); err == nil {
-			accessTTL, _ := h.deps.Config.AccessTTL(r.Context())
-			if accessTTL == 0 {
-				accessTTL = 24 * time.Hour
-			}
-			newJTI := ulid.Make().String()
-			if token, mintErr := IssueAccessToken(secret, a.UserID, a.ProfileID, a.PINRevision, newJTI, accessTTL); mintErr == nil {
-				persistErr := h.deps.TokenStore.IssueTokens(r.Context(), TokenSource{JTI: a.JTI}, ABSToken{
-					ID:        newJTI,
-					UserID:    a.UserID,
-					ProfileID: a.ProfileID,
-					Type:      "access",
-					JTI:       newJTI,
-					ExpiresAt: time.Now().Add(accessTTL),
-				})
-				if persistErr == nil {
-					access = token
-				} else if errors.Is(persistErr, ErrNotFound) {
-					// Revoked since bearerAuth checked it.
-					http.Error(w, "token revoked", http.StatusUnauthorized)
-					return
-				}
-			}
-		}
+	writeJSON(w, http.StatusOK, h.loginEnvelope(r.Context(), a, "", nil))
+}
+
+// allowAuthAttempt applies real ABS's authentication rate limit, shared by
+// /login and /auth/refresh, per client address. Over the limit it answers
+// 429 with ABS's JSON body and returns false.
+func (h *Handler) allowAuthAttempt(w http.ResponseWriter, r *http.Request) bool {
+	if h.deps.LoginLimiter.allow(clientIP(r)) {
+		return true
 	}
-	// /authorize never issues a refresh token (the client already holds one),
-	// so there is nothing to return in the body.
-	displayName := a.UserID
-	if h.deps.UsernameResolver != nil {
-		if resolved := h.deps.UsernameResolver(r.Context(), a.UserID, a.ProfileID); resolved != "" {
-			displayName = resolved
-		}
-	}
-	writeJSON(w, http.StatusOK, h.loginEnvelope(r.Context(), time.Now(), a, displayName, access, "", false))
+	w.Header().Set("Retry-After", "60")
+	writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Too many authentication requests"})
+	return false
 }
 
 // setRefreshCookie writes the ABS refresh_token cookie exactly as real ABS
@@ -553,160 +321,254 @@ func refreshCookieSecure(r *http.Request) bool {
 
 const schemeHTTPS = "https"
 
-// handleRefresh — POST /auth/refresh
+// refreshGracePeriod is how long a rotated refresh token keeps answering
+// with the token that replaced it, as real ABS TokenManager's
+// RefreshTokenGracePeriod (10 minutes by default). Two refreshes racing from
+// one client, or a retry whose first response was lost, then both keep the
+// client signed in instead of the second one signing it out. The old token
+// mints no further refresh token: it hands back the current one with a new
+// access token, and only within the window, so it cannot be replayed
+// indefinitely, and a sign-out (which revokes the current token) ends it too.
+const refreshGracePeriod = 10 * time.Minute
+
+// msgInvalidRefreshToken is real ABS's refusal of a refresh token it does
+// not accept.
+const msgInvalidRefreshToken = "Invalid refresh token"
+
+// maxRefreshChain bounds the walk from a rotated refresh token to the
+// current one when the client has rotated again within the grace period.
+const maxRefreshChain = 8
+
+// handleRefresh — POST /auth/refresh, as real ABS Auth.js: the refresh token
+// comes from the refresh_token cookie, or from the x-refresh-token header,
+// which takes precedence and asks for the new refresh token in the body. The
+// answer is the full login payload with user.accessToken and
+// user.refreshToken (null without the header); the new refresh token is also
+// set as the cookie. Refusals are 401 {"error": ...} with ABS's messages.
 //
-// Real ABS clients send the refresh token via x-refresh-token header with
-// an empty body; legacy / 3rd-party clients send {refreshToken: "..."} in
-// the JSON body. Accept either; header takes precedence when both are sent.
-//
-// Token rotation semantics:
-//  1. Validate the refresh token signature + type, and its stored row.
-//  2. Mint a NEW access + refresh pair with fresh JTIs.
-//  3. Revoke the old refresh JTI and persist both new JTIs in one step
-//     (TokenStore.IssueTokens). A concurrent reuse, or a sign-out everywhere
-//     that revoked the old JTI first, loses here.
-//  4. Return {user:{accessToken, refreshToken}} AND top-level token fields
-//     for client compatibility — mainline app reads from user{}, third-party
-//     readers may read from the top level.
+// The presented token is exchanged once: rotation revokes it and stores the
+// new pair (TokenStore.IssueTokens), and within refreshGracePeriod a second
+// use answers with the token it was exchanged for.
 func (h *Handler) handleRefresh(w http.ResponseWriter, r *http.Request) {
-	refreshTok := strings.TrimSpace(r.Header.Get("x-refresh-token"))
-	if refreshTok == "" {
-		var p struct {
-			RefreshToken string `json:"refreshToken"`
-		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&p); err == nil {
-			refreshTok = p.RefreshToken
-		}
+	if !h.allowAuthAttempt(w, r) {
+		return
+	}
+	refreshTok, refreshInBody := "", false
+	if c, err := r.Cookie("refresh_token"); err == nil {
+		refreshTok = strings.TrimSpace(c.Value)
+	}
+	if hdr := strings.TrimSpace(r.Header.Get("x-refresh-token")); hdr != "" {
+		refreshTok, refreshInBody = hdr, true
 	}
 	if refreshTok == "" {
-		// Cookie-flow clients (those that omit x-return-tokens at login) hold the
-		// refresh token only in the HttpOnly refresh_token cookie the server set —
-		// they send neither header nor body. Read it here or they get a spurious
-		// 400 once the access token expires. Mirrors real ABS Auth.js, which
-		// checks req.cookies.refresh_token.
-		if c, err := r.Cookie("refresh_token"); err == nil {
-			refreshTok = strings.TrimSpace(c.Value)
-		}
-	}
-	if refreshTok == "" {
-		http.Error(w, "refreshToken required", http.StatusBadRequest)
+		refreshError(w, "No refresh token provided")
 		return
 	}
 	if h.deps.Config == nil || h.deps.TokenStore == nil {
 		http.Error(w, "auth not configured", http.StatusServiceUnavailable)
 		return
 	}
-
 	secret, err := h.deps.Config.JWTSecret(r.Context())
 	if err != nil {
 		http.Error(w, "config unavailable", http.StatusInternalServerError)
 		return
 	}
 	claims, err := ParseToken(secret, refreshTok)
-	if err != nil || claims.Type != "refresh" {
-		claimsType := ""
-		if claims != nil {
-			claimsType = claims.Type
+	if err != nil {
+		slog.DebugContext(r.Context(), "abs refresh: parse failed", "component", "audiobooks", "err", err)
+		if errors.Is(err, jwt.ErrTokenExpired) {
+			refreshError(w, "Refresh token expired")
+		} else {
+			refreshError(w, msgInvalidRefreshToken)
 		}
-		slog.DebugContext(r.Context(), "abs refresh: parse/type failed", "component", "audiobooks", "err", err, "type", claimsType)
-		http.Error(w, "invalid refresh token", http.StatusUnauthorized)
+		return
+	}
+	if claims.Type != tokenTypeRefresh {
+		refreshError(w, "Invalid token type")
 		return
 	}
 	// A PIN set or changed since sign-in ends the refresh token too, so the
 	// client has to sign in again with the PIN.
-	if !h.verifyTokenProfile(w, r, claims) {
+	if !h.verifyTokenProfile(w, r, claims, func(w http.ResponseWriter) { refreshError(w, msgInvalidRefreshToken) }) {
 		return
 	}
-	row, err := h.deps.TokenStore.GetTokenByJTI(r.Context(), claims.JTI)
-	if err == nil && row.RevokedAt != nil {
-		err = ErrNotFound
-	}
+
+	grant, msg, err := h.exchangeRefreshToken(r.Context(), secret, claims)
 	if err != nil {
-		slog.DebugContext(r.Context(), "abs refresh: jti lookup failed", "component", "audiobooks", "jti", claims.JTI, "err", err)
-		if errors.Is(err, ErrNotFound) {
-			http.Error(w, "refresh token revoked", http.StatusUnauthorized)
-		} else {
-			http.Error(w, "token rotation failed", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "abs refresh failed", "component", "audiobooks", "user", claims.UserID, "jti", claims.JTI, "err", err)
+		http.Error(w, "token rotation failed", http.StatusInternalServerError)
+		return
+	}
+	if msg != "" {
+		slog.DebugContext(r.Context(), "abs refresh refused", "component", "audiobooks", "jti", claims.JTI, "reason", msg)
+		refreshError(w, msg)
+		return
+	}
+
+	setRefreshCookie(w, r, grant.refresh, grant.refreshTTL)
+	writeJSON(w, http.StatusOK, h.loginEnvelope(r.Context(), ctxAuth{UserID: claims.UserID, ProfileID: claims.ProfileID}, "",
+		&loginTokens{access: grant.access, refresh: grant.refresh, refreshInBody: refreshInBody}))
+}
+
+// refreshGrant is the token pair a refresh answers with.
+type refreshGrant struct {
+	access, refresh string
+	refreshTTL      time.Duration
+}
+
+// exchangeRefreshToken trades a verified refresh token for a new pair. A
+// live token is rotated; a token rotated within refreshGracePeriod answers
+// with its current successor. msg is ABS's refusal message when the token is
+// refused; err is a failure to check or store.
+func (h *Handler) exchangeRefreshToken(ctx context.Context, secret []byte, claims *Claims) (refreshGrant, string, error) {
+	row, msg, err := h.refreshTokenRow(ctx, claims, claims.JTI)
+	if err != nil || msg != "" {
+		return refreshGrant{}, msg, err
+	}
+	if row.RevokedAt == nil {
+		if !row.ExpiresAt.IsZero() && time.Now().After(row.ExpiresAt) {
+			return refreshGrant{}, "Refresh token expired", nil
 		}
-		return
+		grant, err := h.rotateRefreshToken(ctx, secret, claims)
+		if !errors.Is(err, ErrNotFound) {
+			return grant, "", err
+		}
+		// A concurrent refresh rotated it first, or a sign-out revoked it:
+		// read it again to tell which.
+		if row, msg, err = h.refreshTokenRow(ctx, claims, claims.JTI); err != nil || msg != "" {
+			return refreshGrant{}, msg, err
+		}
 	}
-	if row.UserID != "" && row.UserID != claims.UserID {
-		http.Error(w, "invalid refresh token", http.StatusUnauthorized)
-		return
+	current, err := h.currentRefreshToken(ctx, claims, row)
+	if err != nil || current.JTI == "" {
+		return refreshGrant{}, msgInvalidRefreshToken, err
 	}
-	if row.ProfileID != "" && row.ProfileID != claims.ProfileID {
-		http.Error(w, "invalid refresh token", http.StatusUnauthorized)
-		return
-	}
-	if row.Type != "" && row.Type != "refresh" {
-		http.Error(w, "invalid refresh token", http.StatusUnauthorized)
-		return
-	}
-	if !row.ExpiresAt.IsZero() && time.Now().After(row.ExpiresAt) {
-		http.Error(w, "refresh token expired", http.StatusUnauthorized)
-		return
-	}
+	return h.reissueRefreshToken(ctx, secret, claims, current)
+}
 
-	accessTTL, err := h.deps.Config.AccessTTL(r.Context())
-	if err != nil || accessTTL == 0 {
-		accessTTL = 24 * time.Hour
+// refreshTokenRow reads the stored row of a refresh token of claims'
+// principal. msg is msgInvalidRefreshToken when there is no such row.
+func (h *Handler) refreshTokenRow(ctx context.Context, claims *Claims, jti string) (ABSToken, string, error) {
+	row, err := h.deps.TokenStore.GetTokenByJTI(ctx, jti)
+	if errors.Is(err, ErrNotFound) {
+		return ABSToken{}, msgInvalidRefreshToken, nil
 	}
-	refreshTTL, err := h.deps.Config.RefreshTTL(r.Context())
-	if err != nil || refreshTTL == 0 {
-		refreshTTL = 30 * 24 * time.Hour
+	if err != nil {
+		return ABSToken{}, "", err
 	}
+	if (row.UserID != "" && row.UserID != claims.UserID) ||
+		(row.ProfileID != "" && row.ProfileID != claims.ProfileID) ||
+		(row.Type != "" && row.Type != tokenTypeRefresh) {
+		return ABSToken{}, msgInvalidRefreshToken, nil
+	}
+	return row, "", nil
+}
 
-	newAccessJTI := ulid.Make().String()
-	newRefreshJTI := ulid.Make().String()
-	access, err := IssueAccessToken(secret, claims.UserID, claims.ProfileID, claims.PINRevision, newAccessJTI, accessTTL)
+// rotateRefreshToken mints a new pair for claims' principal and stores it,
+// revoking the presented token in the same step. ErrNotFound means the
+// presented token was revoked first.
+func (h *Handler) rotateRefreshToken(ctx context.Context, secret []byte, claims *Claims) (refreshGrant, error) {
+	accessTTL, refreshTTL := h.tokenTTLs(ctx)
+	accessJTI, refreshJTI := ulid.Make().String(), ulid.Make().String()
+	access, err := IssueAccessToken(secret, claims.UserID, claims.ProfileID, claims.PINRevision, accessJTI, accessTTL)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "abs refresh: mint access failed", "component", "audiobooks", "user", claims.UserID, "err", err)
-		http.Error(w, "token mint failed", http.StatusInternalServerError)
-		return
+		return refreshGrant{}, err
 	}
-	refresh, err := IssueRefreshToken(secret, claims.UserID, claims.ProfileID, claims.PINRevision, newRefreshJTI, refreshTTL)
+	refresh, err := IssueRefreshToken(secret, claims.UserID, claims.ProfileID, claims.PINRevision, refreshJTI, refreshTTL)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "abs refresh: mint refresh failed", "component", "audiobooks", "user", claims.UserID, "err", err)
-		http.Error(w, "token mint failed", http.StatusInternalServerError)
-		return
+		return refreshGrant{}, err
 	}
 	now := time.Now()
-	if err := h.deps.TokenStore.IssueTokens(r.Context(), TokenSource{JTI: claims.JTI, Rotate: true}, ABSToken{
-		ID: newAccessJTI, UserID: claims.UserID, ProfileID: claims.ProfileID,
-		Type: "access", JTI: newAccessJTI, ExpiresAt: now.Add(accessTTL),
+	if err := h.deps.TokenStore.IssueTokens(ctx, TokenSource{JTI: claims.JTI, Rotate: true}, ABSToken{
+		ID: accessJTI, UserID: claims.UserID, ProfileID: claims.ProfileID,
+		Type: tokenTypeAccess, JTI: accessJTI, ExpiresAt: now.Add(accessTTL),
 	}, ABSToken{
-		ID: newRefreshJTI, UserID: claims.UserID, ProfileID: claims.ProfileID,
-		Type: "refresh", JTI: newRefreshJTI, ExpiresAt: now.Add(refreshTTL),
+		ID: refreshJTI, UserID: claims.UserID, ProfileID: claims.ProfileID,
+		Type: tokenTypeRefresh, JTI: refreshJTI, ExpiresAt: now.Add(refreshTTL),
 	}); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			slog.DebugContext(r.Context(), "abs refresh: jti revoked before rotation", "component", "audiobooks", "jti", claims.JTI)
-			http.Error(w, "refresh token revoked", http.StatusUnauthorized)
-			return
-		}
-		slog.ErrorContext(r.Context(), "abs refresh: rotation failed", "component", "audiobooks", "user", claims.UserID, "jti", claims.JTI, "err", err)
-		http.Error(w, "token persist failed", http.StatusInternalServerError)
-		return
+		return refreshGrant{}, err
 	}
-	slog.DebugContext(r.Context(), "abs refresh: rotated", "component", "audiobooks", "user", claims.UserID,
-		"old_jti", claims.JTI, "new_access_jti", newAccessJTI, "new_refresh_jti", newRefreshJTI)
+	return refreshGrant{access: access, refresh: refresh, refreshTTL: refreshTTL}, nil
+}
 
-	// Real ABS /auth/refresh returns the SAME payload as /login. Return the
-	// full envelope (not a thin token map) so a strict client can decode it
-	// with the same model it uses for login. The rotated refresh token goes
-	// in the body when the client sent x-refresh-token (mobile), otherwise as
-	// the refresh_token cookie. Resolve the display name from the authenticated
-	// principal so clients show the username rather than the internal user ID.
-	returnRefreshInBody := strings.TrimSpace(r.Header.Get("x-refresh-token")) != ""
-	if !returnRefreshInBody {
-		setRefreshCookie(w, r, refresh, refreshTTL)
+// currentRefreshToken follows a rotated refresh token to the live token that
+// replaced it. It returns a zero token when row was revoked by a sign-out
+// rather than rotated, was rotated more than refreshGracePeriod ago, or its
+// successors end in a revoked or expired token.
+func (h *Handler) currentRefreshToken(ctx context.Context, claims *Claims, row ABSToken) (ABSToken, error) {
+	if row.RevokedAt == nil || row.ReplacedBy == "" || time.Since(*row.RevokedAt) > refreshGracePeriod {
+		return ABSToken{}, nil
 	}
-	displayName := claims.UserID
-	if h.deps.UsernameResolver != nil {
-		if resolved := h.deps.UsernameResolver(r.Context(), claims.UserID, claims.ProfileID); resolved != "" {
-			displayName = resolved
+	next := row.ReplacedBy
+	for range maxRefreshChain {
+		tok, msg, err := h.refreshTokenRow(ctx, claims, next)
+		if err != nil || msg != "" {
+			return ABSToken{}, err
 		}
+		if tok.RevokedAt == nil {
+			if !tok.ExpiresAt.IsZero() && time.Now().After(tok.ExpiresAt) {
+				return ABSToken{}, nil
+			}
+			return tok, nil
+		}
+		if tok.ReplacedBy == "" {
+			return ABSToken{}, nil
+		}
+		next = tok.ReplacedBy
 	}
-	writeJSON(w, http.StatusOK, h.loginEnvelope(r.Context(), now, ctxAuth{UserID: claims.UserID, ProfileID: claims.ProfileID}, displayName, access, refresh, returnRefreshInBody))
+	return ABSToken{}, nil
+}
+
+// reissueRefreshToken answers a refresh within the grace period: a new access
+// token, and the current refresh token re-signed with its own JTI and expiry,
+// so it is the same credential and no new refresh token comes to exist. The
+// access token is stored only while current is still live, so a sign-out
+// racing this refresh wins.
+func (h *Handler) reissueRefreshToken(ctx context.Context, secret []byte, claims *Claims, current ABSToken) (refreshGrant, string, error) {
+	accessTTL, refreshTTL := h.tokenTTLs(ctx)
+	if !current.ExpiresAt.IsZero() {
+		refreshTTL = time.Until(current.ExpiresAt)
+	}
+	accessJTI := ulid.Make().String()
+	access, err := IssueAccessToken(secret, claims.UserID, claims.ProfileID, claims.PINRevision, accessJTI, accessTTL)
+	if err != nil {
+		return refreshGrant{}, "", err
+	}
+	refresh, err := IssueRefreshToken(secret, claims.UserID, claims.ProfileID, claims.PINRevision, current.JTI, refreshTTL)
+	if err != nil {
+		return refreshGrant{}, "", err
+	}
+	err = h.deps.TokenStore.IssueTokens(ctx, TokenSource{JTI: current.JTI}, ABSToken{
+		ID: accessJTI, UserID: claims.UserID, ProfileID: claims.ProfileID,
+		Type: tokenTypeAccess, JTI: accessJTI, ExpiresAt: time.Now().Add(accessTTL),
+	})
+	if errors.Is(err, ErrNotFound) {
+		return refreshGrant{}, msgInvalidRefreshToken, nil
+	}
+	if err != nil {
+		return refreshGrant{}, "", err
+	}
+	return refreshGrant{access: access, refresh: refresh, refreshTTL: refreshTTL}, "", nil
+}
+
+// tokenTTLs returns the configured access and refresh token lifetimes, with
+// Audiobookshelf's defaults (1 h / 30 d) for unset or unreadable values.
+func (h *Handler) tokenTTLs(ctx context.Context) (access, refresh time.Duration) {
+	access, err := h.deps.Config.AccessTTL(ctx)
+	if err != nil || access == 0 {
+		access = time.Hour
+	}
+	refresh, err = h.deps.Config.RefreshTTL(ctx)
+	if err != nil || refresh == 0 {
+		refresh = 30 * 24 * time.Hour
+	}
+	return access, refresh
+}
+
+// refreshError answers a refused refresh as real ABS does: 401 with
+// {"error": msg}.
+func refreshError(w http.ResponseWriter, msg string) {
+	writeJSON(w, http.StatusUnauthorized, map[string]string{"error": msg})
 }
 
 // handleLogout — POST /logout (and /api/logout, /abs/api/logout, /abs/api/auth/logout)
@@ -762,13 +624,24 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 	}
 	if restricted, err := h.demoRestricted(r.Context(), claims.UserID); err != nil || restricted {
 		// Demo visitors share one account and profile: end only the
-		// caller's own credentials, the presented access token and the
-		// refresh token the request carries, if any. No playback session
-		// records which token opened it, so none is closed. A setting this
-		// process has never read, or a role that can't be read, is treated
-		// the same way.
+		// caller's own sign-in family (including rotated successors and
+		// access tokens issued from that sign-in) and close any playback
+		// sessions opened by that family.
+		revokedFamilies := map[string]bool{}
 		for _, jti := range []string{claims.JTI, presentedRefreshJTI(r, secret, claims)} {
 			if jti == "" {
+				continue
+			}
+			if fstore, ok := h.deps.TokenStore.(SignInFamilyStore); ok {
+				familyID, rerr := fstore.RevokeTokenFamilyByJTI(r.Context(), claims.UserID, claims.ProfileID, jti)
+				if rerr != nil {
+					slog.WarnContext(r.Context(), "abs logout: revoke token family failed", "component", "audiobooks", "jti", jti, "err", rerr)
+					continue
+				}
+				if familyID != "" && !revokedFamilies[familyID] {
+					revokedFamilies[familyID] = true
+					h.closeAndTeardownFamilySessions(r.Context(), claims.UserID, claims.ProfileID, familyID, "abs_demo_logout")
+				}
 				continue
 			}
 			if err := h.deps.TokenStore.RevokeTokenByJTI(r.Context(), jti); err != nil {
@@ -782,11 +655,73 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 		return
 	}
 	if h.deps.PlaybackSessionStore != nil {
-		if err := h.deps.PlaybackSessionStore.CloseOpenSessionsForPrincipal(r.Context(), claims.UserID, claims.ProfileID); err != nil {
-			slog.WarnContext(r.Context(), "abs logout: close sessions failed", "component", "audiobooks", "user", claims.UserID, "profile", claims.ProfileID, "err", err)
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+		defer cancel()
+		if cstore, ok := h.deps.PlaybackSessionStore.(PlaybackSessionCloseStore); ok {
+			closed, err := cstore.CloseOpenSessionsForPrincipalReturning(closeCtx, claims.UserID, claims.ProfileID)
+			if err != nil {
+				slog.WarnContext(closeCtx, "abs logout: close sessions failed", "component", "audiobooks", "user", claims.UserID, "profile", claims.ProfileID, "err", err)
+			} else if len(closed) > 0 {
+				h.teardownClosedSessions(closeCtx, closed, "abs_logout")
+			}
+		} else if err := h.deps.PlaybackSessionStore.CloseOpenSessionsForPrincipal(closeCtx, claims.UserID, claims.ProfileID); err != nil {
+			slog.WarnContext(closeCtx, "abs logout: close sessions failed", "component", "audiobooks", "user", claims.UserID, "profile", claims.ProfileID, "err", err)
 		}
 	}
 	slog.DebugContext(r.Context(), "abs logout: revoked principal tokens", "component", "audiobooks", "jti", claims.JTI, "user", claims.UserID)
+}
+
+func (h *Handler) closeAndTeardownFamilySessions(ctx context.Context, userID, profileID, familyID, reason string) {
+	if familyID == "" || h.deps.PlaybackSessionStore == nil {
+		return
+	}
+	cstore, ok := h.deps.PlaybackSessionStore.(PlaybackSessionCloseStore)
+	if !ok {
+		return
+	}
+	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	closed, err := cstore.CloseOpenSessionsForFamilyReturning(closeCtx, userID, profileID, familyID)
+	if err != nil {
+		slog.WarnContext(closeCtx, "abs sign-in end: close family sessions failed", "component", "audiobooks", "user", userID, "profile", profileID, "err", err)
+		return
+	}
+	if len(closed) > 0 {
+		h.teardownClosedSessions(closeCtx, closed, reason)
+	}
+}
+
+// teardownClosedSessions stops local and remote HLS transcodes and finishes
+// native playback sessions for open ABS sessions that were closed or deleted.
+// Uses a bounded detached context so client disconnects cannot strand workers
+// or native session slots.
+func (h *Handler) teardownClosedSessions(ctx context.Context, sessions []ABSPlaybackSession, reason string) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	finished := false
+	for _, s := range sessions {
+		if s.ReportOnly {
+			continue
+		}
+		if h.hls != nil {
+			h.hls.end(s.ID)
+			if s.PlayMethod == PlayMethodTranscode {
+				h.hls.stopRemoteSession(cleanupCtx, s)
+			}
+		}
+		if h.deps.NativeSessions != nil {
+			err := h.deps.NativeSessions.FinishSession(cleanupCtx, s.ID)
+			switch {
+			case err == nil:
+				finished = true
+			case !errors.Is(err, playback.ErrSessionNotFound):
+				slog.WarnContext(cleanupCtx, "abs session teardown: finish native session failed", "component", "audiobooks", "session_id", s.ID, "reason", reason, "error", err)
+			}
+		}
+	}
+	if finished {
+		h.syncNativeSessionsNow(cleanupCtx, reason)
+	}
 }
 
 // presentedRefreshJTI is the JTI of the refresh token a sign-out carries, in

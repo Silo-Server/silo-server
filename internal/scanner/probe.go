@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -119,19 +120,26 @@ func ProbeFile(ctx context.Context, ffprobePath string, filePath string) (*Probe
 	return probeFileWithin(ctx, ffprobePath, filePath, defaultProbeLimits)
 }
 
+// ProbeAudioFile runs ffprobe for an audiobook file, always recording
+// AudioDetails and PreciseDuration even when the container carries a video
+// stream without the attached_pic disposition (such as chapter artwork tracks).
+func ProbeAudioFile(ctx context.Context, ffprobePath string, filePath string) (*ProbeData, error) {
+	return probeMediaFile(ctx, ffprobePath, filePath, defaultProbeLimits, false, true)
+}
+
 // probeFileStreamsOnly is ProbeFile without the first-frame read. Playback's
 // probe repair runs under a short budget and does not need HDR10+ status (an
 // unchecked HDR10+ file plays as HDR10), so it leaves the track unchecked for
 // the next library scan.
 func probeFileStreamsOnly(ctx context.Context, ffprobePath string, filePath string) (*ProbeData, error) {
-	return probeMediaFile(ctx, ffprobePath, filePath, defaultProbeLimits, false)
+	return probeMediaFile(ctx, ffprobePath, filePath, defaultProbeLimits, false, false)
 }
 
 func probeFileWithin(ctx context.Context, ffprobePath string, filePath string, limits probeLimits) (*ProbeData, error) {
-	return probeMediaFile(ctx, ffprobePath, filePath, limits, true)
+	return probeMediaFile(ctx, ffprobePath, filePath, limits, true, false)
 }
 
-func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, limits probeLimits, readFrameSideData bool) (*ProbeData, error) {
+func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, limits probeLimits, readFrameSideData, forceAudioDetails bool) (*ProbeData, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, limits.probe)
 	defer cancel()
 	// Errors go to stderr (kept on the *exec.ExitError) so IsProbeRejection
@@ -171,7 +179,7 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		}
 	}
 
-	probe := convertProbeData(&raw)
+	probe := convertProbeDataForKind(&raw, forceAudioDetails)
 	applyMatroskaSubtitleTracks(ctx, filePath, probe)
 	if probe.Duration == 0 {
 		if frameRate, hasVideo := primaryVideoFrameRate(raw.Streams); hasVideo {
@@ -476,6 +484,10 @@ func FFprobePathFromFFmpeg(ffmpegPath string) string {
 
 // convertProbeData transforms raw ffprobe JSON output into ProbeData.
 func convertProbeData(raw *ffprobeOutput) *ProbeData {
+	return convertProbeDataForKind(raw, false)
+}
+
+func convertProbeDataForKind(raw *ffprobeOutput, audioMedia bool) *ProbeData {
 	pd := &ProbeData{
 		Container: containerForFile(raw.Format.FormatName, raw.Format.Filename),
 	}
@@ -496,56 +508,18 @@ func convertProbeData(raw *ffprobeOutput) *ProbeData {
 			// planner routes an audiobook through the video path; and when the
 			// picture is ordered ahead of the real stream, the flat
 			// codec_video/resolution/hdr columns describe the poster instead of
-			// the movie.
-			if !mediaprobe.IsPrimaryVideoStream(s) {
+			// the movie. Audiobook/podcast containers often carry unflagged
+			// image artwork streams (attached_pic=0); skip those too so the
+			// file does not look like legacy attached-picture video on rescan.
+			if !mediaprobe.IsPrimaryVideoStream(s) || (audioMedia && models.IsImageVideoCodec(s.CodecName)) {
 				continue
 			}
-			normalized := mediaprobe.NormalizeVideoTrack(s)
-			if len(pd.VideoTracks) > 0 {
-				// Only the primary stream's frame is read, and only its HDR10+
-				// status is used, so a later stream is never left for a
-				// backfill that would not read it either.
-				normalized.HDR10PlusUnchecked = false
-			}
-			track := VideoTrackInfo{
-				Title:               normalized.Title,
-				Codec:               normalized.Codec,
-				DolbyVision:         normalized.DolbyVision,
-				DVProfile:           normalized.DVProfile,
-				DVLevel:             normalized.DVLevel,
-				DVBLCompatID:        normalized.DVBLCompatID,
-				DVConfigPresent:     normalized.DVConfigPresent,
-				DVBLCompatIDPresent: normalized.DVBLCompatIDPresent,
-				DVBLPresent:         normalized.DVBLPresent,
-				DVRPUPresent:        normalized.DVRPUPresent,
-				DVELPresent:         normalized.DVELPresent,
-				DVEnhancementLayer:  normalized.DVEnhancementLayer,
-				HDR10Plus:           normalized.HDR10Plus,
-				Profile:             normalized.Profile,
-				Level:               normalized.Level,
-				Width:               normalized.Width,
-				Height:              normalized.Height,
-				AspectRatio:         normalized.AspectRatio,
-				Interlaced:          normalized.Interlaced,
-				FrameRate:           normalized.FrameRate,
-				Bitrate:             normalized.Bitrate,
-				VideoRange:          normalized.VideoRange,
-				VideoRangeType:      normalized.VideoRangeType,
-				ColorRange:          normalized.ColorRange,
-				FrameColorRange:     normalized.FrameColorRange,
-				ColorPrimaries:      normalized.ColorPrimaries,
-				ColorSpace:          normalized.ColorSpace,
-				ColorTransfer:       normalized.ColorTransfer,
-				BitDepth:            normalized.BitDepth,
-				PixelFormat:         normalized.PixelFormat,
-				ReferenceFrames:     normalized.ReferenceFrames,
-				HDR10PlusUnchecked:  normalized.HDR10PlusUnchecked,
-			}
+			track := videoTrackFromStream(s, len(pd.VideoTracks) == 0)
 			pd.VideoTracks = append(pd.VideoTracks, track)
 			if pd.CodecVideo == "" {
 				pd.CodecVideo = s.CodecName
 				pd.Resolution = ResolutionLabel(s.Width, s.Height)
-				pd.HDR = isHDR(s.ColorTransfer) || normalized.DVProfile > 0 || track.HDR10Plus
+				pd.HDR = isHDR(s.ColorTransfer) || track.DVProfile > 0 || track.HDR10Plus
 			}
 		case "audio":
 			track := AudioTrackInfo{
@@ -585,10 +559,181 @@ func convertProbeData(raw *ffprobeOutput) *ProbeData {
 		}
 	}
 
-	pd.Chapters = normalizeChapters(raw.Chapters, pd.Duration)
 	pd.FormatTags = formatTags(raw)
+	chapterLimit := float64(pd.Duration)
+	if audioMedia || !hasVideoStream(raw.Streams) {
+		chapterLimit = applyAudioProbeDetails(pd, raw)
+	}
+	pd.Chapters = normalizeChapters(raw.Chapters, chapterLimit)
 
 	return pd
+}
+
+func videoTrackFromStream(s ffprobeStream, isPrimary bool) VideoTrackInfo {
+	normalized := mediaprobe.NormalizeVideoTrack(s)
+	if !isPrimary {
+		// Only the primary stream's frame is read, and only its HDR10+ status
+		// is used, so a later stream is never left for a backfill that would
+		// not read it either.
+		normalized.HDR10PlusUnchecked = false
+	}
+	return VideoTrackInfo{
+		Title:               normalized.Title,
+		Codec:               normalized.Codec,
+		DolbyVision:         normalized.DolbyVision,
+		DVProfile:           normalized.DVProfile,
+		DVLevel:             normalized.DVLevel,
+		DVBLCompatID:        normalized.DVBLCompatID,
+		DVConfigPresent:     normalized.DVConfigPresent,
+		DVBLCompatIDPresent: normalized.DVBLCompatIDPresent,
+		DVBLPresent:         normalized.DVBLPresent,
+		DVRPUPresent:        normalized.DVRPUPresent,
+		DVELPresent:         normalized.DVELPresent,
+		DVEnhancementLayer:  normalized.DVEnhancementLayer,
+		HDR10Plus:           normalized.HDR10Plus,
+		Profile:             normalized.Profile,
+		Level:               normalized.Level,
+		Width:               normalized.Width,
+		Height:              normalized.Height,
+		AspectRatio:         normalized.AspectRatio,
+		Interlaced:          normalized.Interlaced,
+		FrameRate:           normalized.FrameRate,
+		Bitrate:             normalized.Bitrate,
+		VideoRange:          normalized.VideoRange,
+		VideoRangeType:      normalized.VideoRangeType,
+		ColorRange:          normalized.ColorRange,
+		FrameColorRange:     normalized.FrameColorRange,
+		ColorPrimaries:      normalized.ColorPrimaries,
+		ColorSpace:          normalized.ColorSpace,
+		ColorTransfer:       normalized.ColorTransfer,
+		BitDepth:            normalized.BitDepth,
+		PixelFormat:         normalized.PixelFormat,
+		ReferenceFrames:     normalized.ReferenceFrames,
+		HDR10PlusUnchecked:  normalized.HDR10PlusUnchecked,
+	}
+}
+
+// applyAudioProbeDetails populates PreciseDuration and AudioDetails on pd from
+// raw and returns the chapter-limit duration (precise when valid, else whole
+// seconds). Used both for audio-only containers and for audiobook files that
+// carry an unflagged video stream such as chapter artwork.
+func applyAudioProbeDetails(pd *ProbeData, raw *ffprobeOutput) float64 {
+	limit := float64(pd.Duration)
+	if d := parseFloat(raw.Format.Duration); durationIsPositiveFinite(d) && d <= maxReasonableAudioDurationSeconds {
+		pd.PreciseDuration = d
+		limit = d
+	}
+	pd.AudioDetails = audioFileDetails(raw)
+	return limit
+}
+
+// audioFileDetails reads what an audio-only file's probe says beyond the flat
+// fields, the way Audiobookshelf 2.38 reads its probe (server/utils/prober.js
+// parseProbeData and scanner/MediaProbeData.js): the default audio stream
+// (the only one, else the first marked default, else the first) supplies the
+// bit rate, time base, channel layout and language; the first video stream,
+// an attached picture in an audio file, names the cover art codec; and the
+// meta tags come from the format's tags, or from the default audio stream's
+// when the format has none (an Ogg file's Vorbis comments). A file without an
+// audio stream gets only its format and cover art.
+func audioFileDetails(raw *ffprobeOutput) *models.AudioFileDetails {
+	var audio *ffprobeStream
+	coverArt := ""
+	for i := range raw.Streams {
+		s := &raw.Streams[i]
+		switch s.CodecType {
+		case "audio":
+			if audio == nil || (s.Disposition.Default == 1 && audio.Disposition.Default != 1) {
+				audio = s
+			}
+		case "video":
+			if coverArt == "" {
+				coverArt = s.CodecName
+			}
+		}
+	}
+	details := &models.AudioFileDetails{
+		Version:          models.AudioFileDetailsVersion,
+		Format:           firstNonEmpty(raw.Format.FormatLongName, "Unknown"),
+		EmbeddedCoverArt: coverArt,
+	}
+	tags := raw.Format.Tags
+	if audio != nil {
+		details.BitRate = audioStreamBitRate(*audio, raw.Format.BitRate)
+		details.TimeBase = audio.TimeBase
+		details.ChannelLayout = strings.SplitN(audio.ChannelLayout, "(", 2)[0]
+		details.Language = normalizeFormatTags(audio.Tags)["language"]
+		if len(tags) == 0 {
+			tags = audio.Tags
+		}
+	}
+	normalized := normalizeFormatTags(tags)
+	for _, tag := range models.AudioMetaTagSources {
+		for _, src := range tag.Sources {
+			if v := normalized[src]; v != "" {
+				if details.Tags == nil {
+					details.Tags = make(map[string]string)
+				}
+				details.Tags[src] = v
+			}
+		}
+	}
+	return details
+}
+
+// audioStreamBitRate is an audio stream's bit rate in bits per second, read
+// as Audiobookshelf reads it (prober.js tryGrabBitRate, then MediaProbeData's
+// fallback to the container's): the stream's own; for a stream without tags,
+// the container's; else its BPS statistics tag, else NUMBER_OF_BYTES over a
+// DURATION given in plain seconds, else 112000. A stream or BPS rate of zero
+// also falls back to the container's. 0 when the container has none.
+func audioStreamBitRate(s ffprobeStream, formatBitRate string) int64 {
+	if bps, ok := absNumber(s.BitRate); ok {
+		return cmp.Or(int64(bps), absBitRate(formatBitRate))
+	}
+	if len(s.Tags) == 0 {
+		return absBitRate(formatBitRate)
+	}
+	tag := func(names ...string) string {
+		for _, name := range names {
+			if v := s.Tags[name]; v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	if bps, ok := absNumber(tag("BPS", "BPS-eng", "BPS_eng")); ok {
+		return cmp.Or(int64(bps), absBitRate(formatBitRate))
+	}
+	seconds, okSeconds := absNumber(tag("DURATION", "DURATION-eng", "DURATION_eng"))
+	bytes, okBytes := absNumber(tag("NUMBER_OF_BYTES", "NUMBER_OF_BYTES-eng", "NUMBER_OF_BYTES_eng"))
+	if okSeconds && okBytes && seconds > 0 {
+		if bps := int64(math.Floor(bytes * 8 / seconds)); bps != 0 {
+			return bps
+		}
+	}
+	return 112000
+}
+
+// absBitRate is a container bit rate as Audiobookshelf reads it; 0 when
+// absent or not a number.
+func absBitRate(value string) int64 {
+	bps, _ := absNumber(value)
+	return int64(bps)
+}
+
+// absNumber reads a probe value the way Audiobookshelf's prober tests one
+// (value && !isNaN(value)): a non-empty decimal number, surrounding spaces
+// allowed. ok is false for an empty or non-numeric value.
+func absNumber(value string) (float64, bool) {
+	if value == "" {
+		return 0, false
+	}
+	n, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+		return 0, false
+	}
+	return n, true
 }
 
 // formatTags returns the file-level tags. Ogg (Vorbis, Opus) stores its
@@ -1314,12 +1459,11 @@ func parseFloat(raw string) float64 {
 	return value
 }
 
-func normalizeChapters(raw []ffprobeChapter, durationSeconds int) []ChapterInfo {
+func normalizeChapters(raw []ffprobeChapter, limit float64) []ChapterInfo {
 	if len(raw) == 0 {
 		return []ChapterInfo{}
 	}
 
-	limit := float64(durationSeconds)
 	type chapterRange struct {
 		title string
 		start float64
