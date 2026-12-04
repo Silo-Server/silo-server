@@ -35,7 +35,7 @@ type ManualMarkerWriter interface {
 // MarkerRefresher queues a refresh of an item's markers from the sources
 // marker settings enable (satisfied by *AdminIntroHandler).
 type MarkerRefresher interface {
-	RefreshEpisodeMarkers(ctx context.Context, itemID, action string) (string, error)
+	RefreshItemMarkers(ctx context.Context, itemID string) (string, error)
 }
 
 // MarkerContributor submits a file's eligible markers to enabled providers.

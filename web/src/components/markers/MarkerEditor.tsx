@@ -210,9 +210,6 @@ function MarkerEditorBody({
     if (fileId != null) setFileMarkers.mutate({ fileId, body }, { onSuccess: onSaved });
     else setItemMarkers.mutate(body, { onSuccess: onSaved });
   };
-  // Resets the file the form read, which an item read names too.
-  const reset = (resetFileId: number, onReset: () => void) =>
-    resetMarkers.mutate(resetFileId, { onSuccess: onReset });
   const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
   const history = byFile ? fileHistory : itemHistory;
 
@@ -266,7 +263,8 @@ function MarkerEditorBody({
           key={data.file_id}
           data={data}
           save={save}
-          reset={reset}
+          // The file the form read, which an item read names too.
+          reset={(onReset) => resetMarkers.mutate(data.file_id, { onSuccess: onReset })}
           saving={saving}
           history={isAdmin ? (history.data ?? []) : []}
           historyLoading={isAdmin && history.isLoading}
@@ -290,7 +288,7 @@ function MarkerEditorForm({
 }: {
   data: FileMarkersResponse;
   save: (body: SetMarkersRequest, onSaved: () => void) => void;
-  reset: (fileId: number, onReset: () => void) => void;
+  reset: (onReset: () => void) => void;
   saving: boolean;
   history: MarkerEditAuditEntry[];
   historyLoading: boolean;
@@ -426,7 +424,7 @@ function MarkerEditorForm({
         irreversible
         isPending={saving}
         onConfirm={() =>
-          reset(initialMarkers.file_id, () => {
+          reset(() => {
             setConfirmReset(false);
             onClose();
           })
@@ -465,7 +463,7 @@ function MarkerHistory({ rows, isLoading }: { rows: MarkerEditAuditEntry[]; isLo
               </div>
               <div className="text-sm">
                 <div className="font-medium">
-                  {t(HISTORY_ACTION_KEYS[row.action] ?? "web.markers.history.set", {
+                  {t(HISTORY_ACTION_KEYS[row.action], {
                     kind: segmentLabel(t, row.segment),
                   })}
                 </div>

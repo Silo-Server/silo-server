@@ -146,20 +146,16 @@ func TestMarkerServiceRejectsUnsupportedLibrariesBeforeEffects(t *testing.T) {
 	}
 }
 
-type markerResetRefresher struct {
-	items   []string
-	actions []string
-}
+type markerResetRefresher struct{ items []string }
 
-func (r *markerResetRefresher) RefreshEpisodeMarkers(_ context.Context, itemID, action string) (string, error) {
+func (r *markerResetRefresher) RefreshItemMarkers(_ context.Context, itemID string) (string, error) {
 	r.items = append(r.items, itemID)
-	r.actions = append(r.actions, action)
 	return "queued", nil
 }
 
 // A reset hands the file's manual kinds back to automatic sources, tells
 // active playback, and asks those sources to fill the kinds again; a reset
-// that finds nothing manual asks for no refresh.
+// that finds nothing manual tells no one and asks for no refresh.
 func TestMarkerServiceResetRefreshesTheItem(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -184,11 +180,11 @@ func TestMarkerServiceResetRefreshesTheItem(t *testing.T) {
 			if len(w.resets) != 1 || len(w.resets[0]) != 2 {
 				t.Fatalf("resets=%v, want one reset of intro and credits", w.resets)
 			}
-			if n.calls != 1 {
-				t.Fatalf("notifications=%d, want 1", n.calls)
+			if wantNotified := map[bool]int{true: 1, false: 0}[tc.wantRefresh]; n.calls != wantNotified {
+				t.Fatalf("notifications=%d, want %d", n.calls, wantNotified)
 			}
-			if tc.wantRefresh && (len(refresher.items) != 1 || refresher.items[0] != "item" || refresher.actions[0] != "refresh-v2") {
-				t.Fatalf("refreshes=%v %v, want one refresh-v2 of item", refresher.items, refresher.actions)
+			if tc.wantRefresh && (len(refresher.items) != 1 || refresher.items[0] != "item") {
+				t.Fatalf("refreshes=%v, want one of item", refresher.items)
 			}
 			if !tc.wantRefresh && len(refresher.items) != 0 {
 				t.Fatalf("refreshes=%v, want none", refresher.items)
