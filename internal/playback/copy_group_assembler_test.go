@@ -172,11 +172,16 @@ func TestCopyGroupAssemblerRejectsTheFileWhenGroupsMismatchThePlan(t *testing.T)
 	}
 }
 
-// A group too large to assemble in memory stops the run and rejects the
-// file, so later playbacks keep FFmpeg's playlist.
-func TestCopyGroupAssemblerRejectsTheFileWhenAGroupIsTooLarge(t *testing.T) {
+// A group too large to assemble in memory stops the run, and later playbacks
+// of the file aren't planned. Its keyframe index is right, so it isn't
+// rejected: the HEVC IDR primer still reads it.
+func TestCopyGroupAssemblerStopsPlanningAFileWhenAGroupIsTooLarge(t *testing.T) {
 	dir := t.TempDir()
 	a, prefix, rejected := rejectableRun(t, dir)
+	stubKeyframeIndex(t, keyframes.Index{Keyframes: a.plan.keyframes, VideoEnd: 8, File: a.plan.file}, nil)
+	if planOrNil(t, plannedOpts()) == nil {
+		t.Fatal("the file wasn't planned before its group was too large")
+	}
 	// Sparse: the scan stats it and never reads it.
 	group, err := os.Create(filepath.Join(dir, prefix+"000000.m4s"))
 	if err != nil {
@@ -188,8 +193,14 @@ func TestCopyGroupAssemblerRejectsTheFileWhenAGroupIsTooLarge(t *testing.T) {
 	if err := group.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.scan(false); !errors.Is(err, errPlannedSegmentTooLarge) || !rejected() {
-		t.Fatalf("scan err %v, rejected %v; want errPlannedSegmentTooLarge and the file rejected", err, rejected())
+	if err := a.scan(false); !errors.Is(err, errPlannedSegmentTooLarge) {
+		t.Fatalf("scan err %v; want errPlannedSegmentTooLarge", err)
+	}
+	if rejected() {
+		t.Error("the file's keyframe index was rejected")
+	}
+	if planOrNil(t, plannedOpts()) != nil {
+		t.Error("the file was planned again")
 	}
 }
 
