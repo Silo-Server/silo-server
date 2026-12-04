@@ -51,12 +51,15 @@ const supersededProgressPageSize = 500
 
 // supersededProgressMaxPages hard-caps how many completed-history pages the
 // superseded-episode walk reads in one request (supersededProgressMaxRows in
-// the one-query form). The cutoff is the oldest in-progress *episode*, so a
-// single episode left unfinished months ago puts every completion since then
-// in range; on a heavy watcher that reaches the cap on every load. Hitting it
-// means the tail of the completed set went unscanned, so an episode superseded
-// only by an older completion can survive on the Continue Watching row. We log
-// when that happens rather than silently mis-filter.
+// the one-query form). The walk, and so the cap, applies only to a lister
+// without ListProgressByMediaItems; a PlayableTargetProgressStore takes the
+// uncapped by-item lookup instead. The cutoff is the oldest in-progress
+// *episode*, so a single episode left unfinished months ago puts every
+// completion since then in range; on a heavy watcher that reaches the cap on
+// every load. Hitting it means the tail of the completed set went unscanned,
+// so an episode superseded only by an older completion can survive on the
+// Continue Watching row. We log when that happens rather than silently
+// mis-filter.
 const (
 	supersededProgressMaxPages = 5
 	supersededProgressMaxRows  = supersededProgressMaxPages * supersededProgressPageSize
@@ -273,8 +276,11 @@ func (f *ContinueWatchingProgressFilter) episodeSnapshots(ctx context.Context, s
 	return kept, nil
 }
 
-// CompletedProgressCache holds one request's walk of a profile's completed
-// progress rows so repeated superseded-episode checks share it.
+// CompletedProgressCache holds one request's reads of a profile's completed
+// progress rows so repeated superseded-episode checks share them. A
+// PlayableTargetProgressStore fills only byItem; the other fields, and the rest
+// of this comment, describe the completed-history walk that a lister without
+// ListProgressByMediaItems falls back to.
 //
 // Continue Watching pages its in-progress rows (up to continueProgressMaxScanned
 // / continueProgressPageSize pages) and asks for the superseded set once per

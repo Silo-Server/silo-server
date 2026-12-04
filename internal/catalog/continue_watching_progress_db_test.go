@@ -241,14 +241,16 @@ func TestSupersededPastCompletedHistoryCapPostgres(t *testing.T) {
 func TestSupersededByItemPostgres(t *testing.T) {
 	ctx := t.Context()
 	pool := openContinueWatchingTestPool(t)
-	t.Cleanup(func() {
+	cleanup := func() {
 		bg := context.Background()
 		_, _ = pool.Exec(bg, `DELETE FROM user_watch_progress WHERE profile_id IN ('cwbyitem-a', 'cwbyitem-b')`)
 		_, _ = pool.Exec(bg, `DELETE FROM user_profiles WHERE id IN ('cwbyitem-a', 'cwbyitem-b')`)
 		_, _ = pool.Exec(bg, `DELETE FROM users WHERE username = 'cwbyitem'`)
 		_, _ = pool.Exec(bg, `DELETE FROM episodes WHERE series_id IN ('cwbyitem-mixed', 'cwbyitem-long')`)
 		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id IN ('cwbyitem-mixed', 'cwbyitem-long')`)
-	})
+	}
+	cleanup()
+	t.Cleanup(cleanup)
 
 	userID := seedContinueWatchingTestProfiles(t, pool)
 	store, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, userID)
