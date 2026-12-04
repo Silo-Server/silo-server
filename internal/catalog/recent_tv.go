@@ -615,34 +615,35 @@ const (
 // then costs several times more than executing the few-millisecond query.
 func (r *RecentTVRepository) listNewestBounded(ctx context.Context, q RecentTVQuery) (targets []RecentTVTarget, found bool, err error) {
 	for window := (q.Limit + 1) * recentTVNewestWindowGrowth; window <= recentTVNewestMaxWindow; window *= recentTVNewestWindowGrowth {
-		var cutoff time.Time
-		haveCutoff := false
+		// One read finds the cutoff, the window-th newest arrival, and the
+		// lookback floor, the arrival recentTVNewestLookbackWindows windows
+		// further back (nil when the libraries hold fewer arrivals).
+		var cutoff, floor *time.Time
 		err := queryWithoutJIT(ctx, r.pool, `
-			SELECT recent.first_seen_at
-			FROM unnest($1::int[]) AS folder(id)
-			CROSS JOIN LATERAL (
-				SELECT el.first_seen_at
-				FROM episode_libraries el
-				WHERE el.media_folder_id = folder.id
-				ORDER BY el.first_seen_at DESC
-				LIMIT $2
-			) recent
-			ORDER BY recent.first_seen_at DESC
-			OFFSET $2 - 1
-			LIMIT 1
-		`, []any{q.LibraryIDs, window}, func(rows pgx.Rows) error {
-			haveCutoff = true
-			return rows.Scan(&cutoff)
+			SELECT newest[$2], newest[$3]
+			FROM (
+				SELECT array_agg(recent.first_seen_at ORDER BY recent.first_seen_at DESC) AS newest
+				FROM unnest($1::int[]) AS folder(id)
+				CROSS JOIN LATERAL (
+					SELECT el.first_seen_at
+					FROM episode_libraries el
+					WHERE el.media_folder_id = folder.id
+					ORDER BY el.first_seen_at DESC
+					LIMIT $3
+				) recent
+			) arrivals
+		`, []any{q.LibraryIDs, window, window * (1 + recentTVNewestLookbackWindows)}, func(rows pgx.Rows) error {
+			return rows.Scan(&cutoff, &floor)
 		})
 		if err != nil {
 			return nil, false, fmt.Errorf("finding recently-added TV cutoff: %w", err)
 		}
-		if !haveCutoff {
+		if cutoff == nil {
 			// Fewer arrivals than the window: grouping everything is the
 			// full query's job.
 			return nil, false, nil
 		}
-		sqlText, args := buildRecentTVNewestQuery(q, cutoff)
+		sqlText, args := buildRecentTVNewestQuery(q, *cutoff, floor)
 		page := recentTVTargetRows{targets: newRecentTVTargets(q.Limit + 1)}
 		if err := queryWithoutJIT(ctx, r.pool, sqlText, args, page.scan); err != nil {
 			return nil, false, fmt.Errorf("listing recently-added TV events: %w", err)
@@ -654,32 +655,43 @@ func (r *RecentTVRepository) listNewestBounded(ctx context.Context, q RecentTVQu
 	return nil, false, nil
 }
 
-// recentTVNewestLookback is how far before its cutoff a ListNewest window
-// reads arrivals (see buildRecentTVNewestQuery). It must exceed
-// recentTVArrivalGap; a day settles all but day-long import chains while
-// keeping a window's read to a day of the library's arrivals.
-const recentTVNewestLookback = 24 * time.Hour
+const (
+	// recentTVNewestLookback is how far before its cutoff a ListNewest window
+	// reads arrivals (see buildRecentTVNewestQuery). It must exceed
+	// recentTVArrivalGap; a day settles all but day-long import chains.
+	recentTVNewestLookback = 24 * time.Hour
+	// recentTVNewestLookbackWindows caps that read at this many windows of
+	// arrivals before the cutoff. Just after a bulk import or a first scan, a
+	// day holds far more arrivals than the active shows' histories: the
+	// lookback then starts at that floor, and those shows read their whole
+	// history instead.
+	recentTVNewestLookbackWindows = 1
+)
 
 // buildRecentTVNewestQuery renders one ListNewest window: unique targets whose
 // newest arrival is at or after cutoff, grouped from the recent arrivals of
-// the shows active since cutoff.
-func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time) (string, []any) {
+// the shows active since cutoff. The lookback starts recentTVNewestLookback
+// before cutoff, or at floor when that is later (nil: no floor).
+func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time, floor *time.Time) (string, []any) {
 	c := buildRecentTVConditions(q)
-	args := append(c.args, cutoff, q.Limit+1, 0)
-	cutoffIdx, limitIdx, offsetIdx := c.argIdx, c.argIdx+1, c.argIdx+2
-	lookbackStart := fmt.Sprintf("$%d::timestamptz - interval '%d seconds'", cutoffIdx, int64(recentTVNewestLookback/time.Second))
+	args := append(c.args, cutoff, q.Limit+1, 0, floor)
+	cutoffIdx, limitIdx, offsetIdx, floorIdx := c.argIdx, c.argIdx+1, c.argIdx+2, c.argIdx+3
+	// GREATEST ignores a NULL floor.
+	lookbackStart := fmt.Sprintf("GREATEST($%d::timestamptz - interval '%d seconds', $%d::timestamptz)", cutoffIdx, int64(recentTVNewestLookback/time.Second), floorIdx)
 	// DISTINCT runs once over the few index rows past the cutoff. Shows the
 	// caller cannot see are skipped here, not after grouping, so a restricted
 	// profile's windows stay as cheap as an open one's.
 	//
-	// recent reads those shows' arrivals since the lookback start through the
-	// library's arrival-time index, so a show with years of episodes costs
-	// only its latest ones. Grouping them gives every event the full history
-	// gives, except that the first event may be cut short: an event is exact
-	// when it starts at least recentTVArrivalGap after the lookback start,
-	// because an earlier arrival within the gap would then also be read. A
-	// show whose event reaching the cutoff starts sooner (an import chain
-	// running for a day) reads its whole history instead.
+	// recent reads the libraries' arrivals since the lookback start through
+	// their arrival-time index and keeps the active shows' ones, so a show
+	// with years of episodes costs only its latest ones. Grouping them gives
+	// every event the full history gives, except that the first event may be
+	// cut short: an event is exact when it starts at least recentTVArrivalGap
+	// after the lookback start, because an earlier arrival within the gap
+	// would then also be read. A show whose event reaching the cutoff starts
+	// sooner (an import chain running for a day, or a show active during a
+	// bulk import that moved the lookback start up to the floor) reads its
+	// whole history instead.
 	arrivalRows := fmt.Sprintf(`WITH active AS MATERIALIZED (
 			SELECT DISTINCT e.series_id
 			FROM episode_libraries el

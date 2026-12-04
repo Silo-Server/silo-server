@@ -153,8 +153,27 @@ func TestRecentTVListNewestReadsRecentArrivalsOnly(t *testing.T) {
 		}
 	}
 
+	// Just after a bulk import the lookback starts at a floor inside the day:
+	// the import chain's event starts before it, so the chain still reads its
+	// whole history and keeps its event.
+	cutoff, floor := now.Add(-3*time.Hour), now.Add(-270*time.Minute)
+	floorQuery, floorArgs := buildRecentTVNewestQuery(RecentTVQuery{LibraryIDs: []int{folder}, Limit: 20}, cutoff, &floor)
+	page := recentTVTargetRows{}
+	if err := queryWithoutJIT(ctx, pool, floorQuery, floorArgs, page.scan); err != nil {
+		t.Fatal(err)
+	}
+	var want []RecentTVTarget
+	for _, target := range full {
+		if !target.AddedAt.Before(cutoff) {
+			want = append(want, target)
+		}
+	}
+	if !reflect.DeepEqual(page.targets, want) {
+		t.Fatalf("window with a lookback floor = %+v, want %+v", page.targets, want)
+	}
+
 	// A window whose cutoff, 90 minutes ago, has the daily show active.
-	query, args := buildRecentTVNewestQuery(RecentTVQuery{LibraryIDs: []int{folder}, Limit: 2}, now.Add(-90*time.Minute))
+	query, args := buildRecentTVNewestQuery(RecentTVQuery{LibraryIDs: []int{folder}, Limit: 2}, now.Add(-90*time.Minute), nil)
 	var raw []byte
 	if err := pool.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
 		t.Fatal(err)
