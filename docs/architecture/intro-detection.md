@@ -555,9 +555,11 @@ These rules were validated on frame-checked episodes and movies from several
 series; every start they placed early was checked against frames and cut no
 story.
 
-Automatic contribution to online providers shares detected episode credits as
-it does intros, when they meet the provider's minimum confidence. At the default 0.95,
-that is chapter credits and season-agreed audio credits that video moved.
+Automatic contribution to online providers shares detected credits as it does
+intros, when they meet the provider's minimum confidence. At the default 0.95,
+that is chapter credits and season-agreed audio credits that video moved. For a
+movie it is chapter credits alone: a movie's video credits rate 0.55 or 0.60, so
+they are shared only with a provider whose minimum is set that low.
 
 Credits versions and caches:
 
@@ -684,7 +686,7 @@ playback priority. Admin refresh of a movie analyzes each of its files.
 Providers with contribution enabled receive this server's markers through
 `markers.ContributionService`: a manual save sends the saved kinds at once,
 and the daily "Share detected markers" task (`contribute_markers`) sends the
-scanner intros and credits of episodes, not specials or movies, at or above
+scanner intros and credits of episodes and movies, not specials, at or above
 each provider's minimum confidence to providers with automatic sharing on. Online
 and plugin markers are never sent, so a provider's data does not reach
 another provider through this server. Automated "nothing found" results are
@@ -701,11 +703,20 @@ below matches them against the stored tombstone.
 Each attempt first claims a target in `marker_contributions`, keyed by
 provider, kind, and `target_key`; a partial unique index allows one active
 claim per target. The target key is the item kind, the provider's first
-required external ID (or else TMDB, TVDB, then IMDb), and the season and
-episode. An active claim blocks every later payload for that target, whatever
-times it carries, because most providers keep one submission per account for
-each item. A stale in-flight claim, a retryable error, and an `invalid`
-refusal older than 30 days free the target.
+required external ID (or else TMDB, TVDB, then IMDb), the season and episode
+(`0|0` for a movie), and the marker's algorithm. An active claim blocks every later payload for that
+target, whatever times it carries, because most providers keep one submission
+per account for each item. The algorithm is in the key so that a marker a new
+detector version finds (`chromaprint:v4` to `chromaprint:v5`), or a manual
+marker saved over a shared detection, is a new submission, while a re-analysis
+that only rescores the same detector is not. Claims recorded before the key
+carried the algorithm match no new key, so each marker they cover is offered
+once more. A stale in-flight claim, a retryable error, and an `invalid` refusal
+older than 30 days free the target. Before taking a target, `Claim` checks
+under a share lock on the file row that the file still holds the marker the
+payload describes (source, bounds, and algorithm), so a run that read the file
+before a save or a new detection reports a superseded skip instead of sending
+the old marker.
 
 A provider whose marker capability declares `supports_amend` replaces its
 earlier submission instead. For it, the target key is `file:<media_file_id>`,
@@ -746,8 +757,22 @@ provider that declares `supports_absent`. The run uses
 enabled that supports amend, whether or not automatic sharing is on, before
 the scanner passes. The state is in the database, so this works whichever
 server saved. A manual marker or clear at a provider that holds nothing for
-the file is never offered. Providers without
-`supports_amend` get only scanner markers from the daily task.
+the file is never offered.
+
+A provider without `supports_amend` cannot take a correction, so the daily
+task resends it the manual marker itself when the save's submission did not
+go through. `CandidateFailedManualSubmissions` returns each (file, provider,
+kind) whose manual submission ended in a retryable error, an in-flight claim
+past its lease, or an `invalid` refusal due for its recheck, while no manual
+claim holds the segment. A detection's claim does not count, because its
+target names its own algorithm. The run uses `ContributeOptions.Manual` with
+that provider and kind, for every provider with contribution enabled that
+lacks amend, after the corrections pass and before the scanner passes. A
+manual clear is resent only to a provider that declares `supports_absent`.
+Each resend names one provider, so a run of failures there ends only the
+resend pass, and the scanner passes still run for the other providers. A
+manual marker that never reached `Claim` (the save's server stopped first)
+leaves no row and is not resent.
 
 A manual save of a kind whose bounds are both within a second of a marker an
 online or plugin provider supplied, as the user was shown it, may repeat that

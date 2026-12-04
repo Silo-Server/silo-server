@@ -215,8 +215,9 @@ func dropSupersededResolvedListEntries(generation uint64) {
 //     concurrent blockers into one).
 //
 // Returned slices are defensive copies so a caller mutating the result can never
-// corrupt the cached entry.
-func getOrRefresh(ctx context.Context, key string, now time.Time, loader resolvedListLoader) ([]*models.MediaItem, int, error) {
+// corrupt the cached entry. An empty list is cached for emptyTTL (see
+// resolvedListEmptyTTL); with 0 it is rebuilt on every read.
+func getOrRefresh(ctx context.Context, key string, now time.Time, emptyTTL time.Duration, loader resolvedListLoader) ([]*models.MediaItem, int, error) {
 	if entry, ok := resolvedListRead(key, now); ok {
 		switch {
 		case now.Before(entry.refreshAfter):
@@ -227,7 +228,7 @@ func getOrRefresh(ctx context.Context, key string, now time.Time, loader resolve
 		}
 		// Past hard expiry: fall through to the blocking rebuild.
 	}
-	return blockingResolvedListRebuild(ctx, key, now, loader)
+	return blockingResolvedListRebuild(ctx, key, now, emptyTTL, loader)
 }
 
 // blockingResolvedListRebuild rebuilds the entry for key, using singleflight so
@@ -235,7 +236,7 @@ func getOrRefresh(ctx context.Context, key string, now time.Time, loader resolve
 // build is shared, so it runs detached from the request that started it; each
 // caller still stops waiting, with its context's error, when its own context
 // ends, and the build carries on for the others and fills the cache.
-func blockingResolvedListRebuild(ctx context.Context, key string, now time.Time, loader resolvedListLoader) ([]*models.MediaItem, int, error) {
+func blockingResolvedListRebuild(ctx context.Context, key string, now time.Time, emptyTTL time.Duration, loader resolvedListLoader) ([]*models.MediaItem, int, error) {
 	// A caller whose context is already done starts no detached build.
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
@@ -256,7 +257,7 @@ func blockingResolvedListRebuild(ctx context.Context, key string, now time.Time,
 					err = errors.New("resolved list cache rebuild panicked")
 				}
 			}()
-			return buildResolvedList(ctx, key, now, loader)
+			return buildResolvedList(ctx, key, now, emptyTTL, loader)
 		})
 		var outcome singleflight.Result
 		select {
@@ -286,7 +287,7 @@ type resolvedListBuild struct {
 	epoch uint64
 }
 
-func buildResolvedList(ctx context.Context, key string, now time.Time, loader resolvedListLoader) (resolvedListBuild, error) {
+func buildResolvedList(ctx context.Context, key string, now time.Time, emptyTTL time.Duration, loader resolvedListLoader) (resolvedListBuild, error) {
 	epoch := resolvedListEvictionEpoch.Load()
 	// A concurrent async refresh may have installed a still-usable entry
 	// between the outer read and acquiring the flight; reuse it rather than
@@ -307,12 +308,16 @@ func buildResolvedList(ctx context.Context, key string, now time.Time, loader re
 	if err != nil {
 		return resolvedListBuild{}, err
 	}
-	// Never cache an empty membership: some builders (trending, most-watched,
-	// new-to-library) can be transiently empty mid-refresh, and freezing an
-	// empty rail for the full TTL would starve it. Serve the empty result for
-	// this request but keep rebuilding until the row has content.
-	if len(items) > 0 {
-		resolvedListSet(key, items, total, now, epoch)
+	// An empty membership is cached only for emptyTTL, which is 0 for most
+	// rows: some builders (trending, most-watched, new-to-library) can be
+	// transiently empty mid-refresh, and freezing an empty rail for the full
+	// TTL would starve it. Such a row serves the empty result for this
+	// request and keeps rebuilding until it has content.
+	switch {
+	case len(items) > 0:
+		resolvedListSet(key, items, total, now, resolvedListTTL, epoch)
+	case emptyTTL > 0:
+		resolvedListSet(key, items, total, now, emptyTTL, epoch)
 	}
 	return resolvedListBuild{items: items, total: total, epoch: epoch}, nil
 }
@@ -356,7 +361,7 @@ func scheduleResolvedListRefresh(key string, now time.Time, loader resolvedListL
 		if len(items) == 0 {
 			return
 		}
-		resolvedListSet(key, items, total, now, epoch)
+		resolvedListSet(key, items, total, now, resolvedListTTL, epoch)
 	}()
 }
 
@@ -390,11 +395,13 @@ func resolvedListGet(key string) (resolvedListEntry, bool) {
 	return entry, ok
 }
 
-// resolvedListSet installs a loaded list unless an item eviction ran after the
-// load started (epoch is resolvedListEvictionEpoch read before the load). The
-// epoch is checked under the cache lock that EvictResolvedListItems also takes,
-// so an eviction either sees this entry and drops it or makes this call skip.
-func resolvedListSet(key string, items []*models.MediaItem, total int, now time.Time, epoch uint64) {
+// resolvedListSet installs a loaded list until now+ttl unless an item eviction
+// ran after the load started (epoch is resolvedListEvictionEpoch read before the
+// load). The epoch is checked under the cache lock that EvictResolvedListItems
+// also takes, so an eviction either sees this entry and drops it or makes this
+// call skip. An entry kept for less than resolvedListRefreshAfter has no
+// background refresh: the first read after it expires rebuilds it.
+func resolvedListSet(key string, items []*models.MediaItem, total int, now time.Time, ttl time.Duration, epoch uint64) {
 	resolvedListCacheMu.Lock()
 	if resolvedListEvictionEpoch.Load() != epoch {
 		resolvedListCacheMu.Unlock()
@@ -405,8 +412,8 @@ func resolvedListSet(key string, items []*models.MediaItem, total int, now time.
 		items:        cloneMediaItems(items),
 		total:        total,
 		builtAt:      now,
-		refreshAfter: now.Add(resolvedListRefreshAfter),
-		expiresAt:    now.Add(resolvedListTTL),
+		refreshAfter: now.Add(min(resolvedListRefreshAfter, ttl)),
+		expiresAt:    now.Add(ttl),
 	}
 	resolvedListCacheMu.Unlock()
 }
@@ -656,6 +663,25 @@ func (f *Fetcher) isCacheableSectionType(resolved ResolvedSection) bool {
 	default:
 		return false
 	}
+}
+
+// seasonalEmptyRowTTL is how long an empty seasonal row is cached. It bounds
+// how late the row shows a title that becomes visible to the scope, or the
+// list of a row saved moments ago.
+const seasonalEmptyRowTTL = time.Minute
+
+// resolvedListEmptyTTL returns how long an empty list of a section type is
+// cached; 0 means it is rebuilt on every read. A seasonal row is empty for
+// every viewer whose access hides all the titles of the in-season list, and it
+// stays empty: a list refresh keeps the last good entries, so the row is not
+// transiently empty the way trending or most-watched rows can be. Rebuilding
+// it looks up every list entry by external ID, which such a viewer would
+// otherwise pay on every Home load.
+func resolvedListEmptyTTL(sectionType SectionType) time.Duration {
+	if sectionType == SectionSeasonalThemed {
+		return seasonalEmptyRowTTL
+	}
+	return 0
 }
 
 // resetResolvedListCacheForTest clears all process-global cache state. Tests

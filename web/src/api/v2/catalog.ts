@@ -140,6 +140,7 @@ export function sectionFromV2(section: SectionV2): ResolvedSection {
       collections: section.collections.map(sectionCollectionCardFromV2),
     }),
     ...(section.has_more && { has_more: true }),
+    ...(section.library_id !== undefined && { library_id: Number(section.library_id) }),
     ...sectionTitleKey(section),
   };
 }

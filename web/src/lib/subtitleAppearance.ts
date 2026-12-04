@@ -381,13 +381,24 @@ export interface SubtitleStyles {
   cueStyle: CSSProperties;
 }
 
+// The bundled Arabic face for each choice (fonts.css), ahead of the generic.
+// Its unicode-range covers Arabic script only, so Latin text still draws in
+// the generic; Arabic gets the same face on every system instead of the
+// system's one Arabic fallback, whatever the choice. Arabic has no monospaced
+// style, so Monospace uses the sans face.
+const FONT_FAMILY_STACKS: Record<SubtitleAppearance["fontFamily"], string> = {
+  "sans-serif": '"Noto Sans Arabic", sans-serif',
+  serif: '"Noto Naskh Arabic", serif',
+  monospace: '"Noto Sans Arabic", monospace',
+};
+
 export function computeSubtitleStyles(settings: SubtitleAppearance, fontScale = 1): SubtitleStyles {
   const containerStyle: CSSProperties = computePositionStyle(settings.position);
   const cueStyle: CSSProperties = {};
 
   // Font
   cueStyle.fontSize = computeSubtitleFontSize(settings.fontSize, fontScale);
-  cueStyle.fontFamily = settings.fontFamily;
+  cueStyle.fontFamily = FONT_FAMILY_STACKS[settings.fontFamily];
   {
     const { r, g, b } = hexToRgb(settings.fontColor);
     cueStyle.color = `rgba(${r}, ${g}, ${b}, ${settings.textOpacity / 100})`;

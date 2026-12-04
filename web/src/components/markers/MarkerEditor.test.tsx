@@ -81,6 +81,7 @@ function renderEditor(props: Partial<Parameters<typeof MarkerEditor>[0]> = {}) {
       <MarkerEditor itemId="movie" open onOpenChange={() => {}} {...props} />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("MarkerEditor", () => {
@@ -175,6 +176,29 @@ describe("MarkerEditor", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("saves only the markers edited in the dialog when the markers refresh", async () => {
+    answerMarkers();
+    // The first read has no intro; a refresh brings one set elsewhere.
+    let reads = 0;
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", () =>
+      fileMarkers("2", reads++ === 0 ? null : 60),
+    );
+    const client = renderEditor({ versions: [hd], defaultFileId: hd.file_id });
+
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("");
+    await act(() => client.refetchQueries());
+    expect(reads).toBe(2);
+
+    await userEvent.type(screen.getByLabelText("Credits / Outro start"), "1:30");
+    await userEvent.type(screen.getByLabelText("Credits / Outro end"), "1:50");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
+    expect(v2Recorder.writes()[0]?.body).toEqual({
+      credits: { start_seconds: 90, end_seconds: 110 },
+    });
   });
 
   it("starts on the part the title page resumes", async () => {

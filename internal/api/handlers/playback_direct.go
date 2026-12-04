@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -187,34 +188,82 @@ func (h *PlaybackHandler) sessionConnectionKeyV3(ctx context.Context, sessionID 
 }
 
 // sampleConnectionKeyV3 is the key a plan summary's throughput sample belongs
-// to. Without a direct state every plan is regular, so the request's regular
-// key stands. Otherwise the session's attribution decides: the live session
-// when this replica holds it, and else the stored plan, which says only
-// whether the plan was direct; a direct plan with no live session to compare
-// generations against has no key.
-func (h *PlaybackHandler) sampleConnectionKeyV3(ctx context.Context, userID int, device, sessionID string) string {
-	regular := func() string {
+// to, decided by the transport the reported plan was served on. identity is the
+// plan read of the summary's attempt (GetAttemptPlanIdentity). Without a direct
+// state every plan is regular, so the request's regular key stands. Otherwise
+// the stored attribution decides, and only an attribution that names the plan
+// once: no trusted value, a plan the value does not hold, and a plan served on
+// two transports (or at two path generations) have no key. A regular entry reads
+// under the request's regular key. A direct entry reads under the device's
+// direct key while this replica sees the device's path at the generation the
+// entry names, and under no key once the path has been replaced.
+func (h *PlaybackHandler) sampleConnectionKeyV3(ctx context.Context, userID int, device string, identity *playback.AttemptPlanIdentityV3) string {
+	if h.DirectState == nil {
 		key, _ := connectionstore.Key(ctx, h.JWTSecret, connectionstore.ClassRegular, "")
 		return key
 	}
-	if h.DirectState == nil || sessionID == "" {
-		return regular()
-	}
-	var transport string
-	var generation uint64
-	if session, err := h.sessionMgr.GetSession(sessionID); err == nil {
-		transport, generation = session.MediaTransport, session.PathGeneration
-	} else if record, err := h.PlanStoreV3.GetAttempt(ctx, sessionID); err == nil {
-		transport = record.CurrentPlan.MediaTransport
-	} else {
+	if identity == nil || !identity.Trusted || len(identity.Entries) != 1 {
 		return ""
 	}
-	if transport != playback.MediaTransportDirectV3 {
-		return regular()
+	entry := identity.Entries[0]
+	if entry.MediaTransport != playback.MediaTransportDirectV3 {
+		key, _ := connectionstore.Key(ctx, h.JWTSecret, connectionstore.ClassRegular, "")
+		return key
 	}
 	d := &directRequestV3{}
 	d.device, d.enrolled, _ = h.loadDirectDeviceV3(ctx, userID, device)
-	return h.attributedConnectionKeyV3(ctx, d, transport, generation)
+	return h.attributedConnectionKeyV3(ctx, d, entry.MediaTransport, entry.PathGeneration)
+}
+
+// gateReplayV3 is the check a replayed decision passes before it is returned:
+// a decision the device may no longer use is replaced by a terminal that sends
+// the client to a new attempt. Only the primary stream URL is read. A terminal
+// and a relative URL (served by this API host) pass with no device read. An
+// absolute http or https URL is served by a proxy: it passes while direct
+// connections are off or the device's policy allows a proxy, and is replaced by
+// replacement_required, retryable, once the device is direct_only. A device
+// state that cannot be read is a 503 with Retry-After, unlike a new request,
+// which plans as direct_only: sending every device to a new attempt during a
+// store outage would leave each one's live session holding its stream slot,
+// while the retry replays the stored decision once the state reads again. The
+// gate writes no row, stops no session and revokes no URL: a stream that is
+// already playing continues.
+func (h *PlaybackHandler) gateReplayV3(ctx context.Context, userID int, decision playback.DecisionResponseV3) (playback.DecisionResponseV3, error) {
+	if !proxyServedDecisionV3(decision) {
+		return decision, nil
+	}
+	device, _ := ctx.Value(playbackConnectionDeviceContextKey{}).(string)
+	state, ok, err := h.loadDirectDeviceV3(ctx, userID, connectionDeviceV3(device))
+	if err != nil {
+		return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3("The device's connection state is temporarily unavailable.")
+	}
+	if ok && state.Policy == directPolicyDirectOnlyV3 {
+		return playback.NewTerminalResponseV3(terminalReplacementRequiredV3, terminalReplacementRequiredMessageV3, true), nil
+	}
+	return decision, nil
+}
+
+// proxyServedDecisionV3 reports whether a decision's primary stream URL is a
+// proxy's: absolute. The API host's own URLs, such as /stream/... and
+// /playback/transcode/.../master.m3u8, are relative.
+func proxyServedDecisionV3(decision playback.DecisionResponseV3) bool {
+	if decision.Terminal != nil || decision.PlaybackPlan == nil {
+		return false
+	}
+	url := decision.PlaybackPlan.Stream.URL
+	return strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://")
+}
+
+// planAttributionEntryV3 is the attribution entry of a plan the prepared
+// transport serves: its transport and, for a direct plan, the path generation,
+// both settled by attributeTransportV3 before the commit. A request with no
+// direct state leaves the transport empty, which is regular.
+func planAttributionEntryV3(plan *playback.PlanV3, transport preparedTransportV3) playback.PlanAttributionEntryV3 {
+	entry := playback.PlanAttributionEntryV3{PlanID: plan.PlanID, MediaTransport: playback.MediaTransportRegularV3}
+	if transport.mediaTransport == playback.MediaTransportDirectV3 {
+		entry.MediaTransport, entry.PathGeneration = playback.MediaTransportDirectV3, transport.pathGeneration
+	}
+	return entry
 }
 
 // attributeTransportV3 records on the plan and the prepared transport which

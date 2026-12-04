@@ -168,6 +168,9 @@ func (c *jobKindCounts) snapshot(extra map[nodepool.JobKind]int) map[nodepool.Jo
 // start and its retirement name the same kind.
 func sessionJobKind(session *playback.TranscodeSession) nodepool.JobKind {
 	opts := session.Opts()
+	if len(opts.AudiobookFiles) > 0 {
+		return nodepool.JobKindAudioTranscode
+	}
 	return nodepool.CodecJobKind(opts.TargetCodecVideo, opts.TargetCodecAudio)
 }
 
@@ -348,7 +351,7 @@ func (s *Server) admitStart(req TranscodeStartRequest, now time.Time) (slot *job
 	if overlap, continues := s.claimContinuation(req.PlaybackSessionID, now); continues {
 		return nil, overlap.release, true
 	}
-	slot, ok = s.admitJob(nodepool.CodecJobKind(req.TargetCodecVideo, req.TargetCodecAudio))
+	slot, ok = s.admitJob(startJobKind(req))
 	if !ok {
 		return nil, nil, false
 	}

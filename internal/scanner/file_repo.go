@@ -71,7 +71,7 @@ const fileColumns = `id, content_id, episode_id, extra_id, season_number, episod
 	base_title, base_year, base_type, identity_confidence, identity_json,
 	file_path, file_size, file_modified_at, file_hash,
 	codec_video, codec_audio, resolution, audio_channels, hdr, container,
-	duration, bitrate, video_tracks, audio_tracks, subtitle_tracks, external_subtitles, chapters, marker_thumbnails,
+	duration, precise_duration, audio_details, bitrate, video_tracks, audio_tracks, subtitle_tracks, external_subtitles, chapters, marker_thumbnails,
 	chapter_thumbnail_retry_after, chapter_thumbnail_failure_count, chapter_thumbnail_last_error,
 	intro_start, intro_end, credits_start, credits_end, recap_start, recap_end, preview_start, preview_end, marker_segments, markers_source, markers_confidence,
 	intro_markers_source, intro_markers_provider, intro_markers_confidence, intro_markers_algorithm, intro_markers_detected_at,
@@ -107,7 +107,7 @@ const mfFileColumns = `mf.id, mf.content_id, mf.episode_id, mf.extra_id, mf.seas
 	mf.base_title, mf.base_year, mf.base_type, mf.identity_confidence, mf.identity_json,
 	mf.file_path, mf.file_size, mf.file_modified_at, mf.file_hash,
 	mf.codec_video, mf.codec_audio, mf.resolution, mf.audio_channels, mf.hdr, mf.container,
-	mf.duration, mf.bitrate, mf.video_tracks, mf.audio_tracks, mf.subtitle_tracks, mf.external_subtitles, mf.chapters, mf.marker_thumbnails,
+	mf.duration, mf.precise_duration, mf.audio_details, mf.bitrate, mf.video_tracks, mf.audio_tracks, mf.subtitle_tracks, mf.external_subtitles, mf.chapters, mf.marker_thumbnails,
 	mf.chapter_thumbnail_retry_after, mf.chapter_thumbnail_failure_count, mf.chapter_thumbnail_last_error,
 	mf.intro_start, mf.intro_end, mf.credits_start, mf.credits_end, mf.recap_start, mf.recap_end, mf.preview_start, mf.preview_end, mf.marker_segments, mf.markers_source, mf.markers_confidence,
 	mf.intro_markers_source, mf.intro_markers_provider, mf.intro_markers_confidence, mf.intro_markers_algorithm, mf.intro_markers_detected_at,
@@ -141,6 +141,8 @@ type mediaFileRowScan struct {
 	fileHash                                             *string
 	codecVideo, codecAudio, resolution, container        *string
 	audioChannels, duration, bitrate                     *int
+	preciseDuration                                      *float64
+	audioDetailsJSON                                     []byte
 	hdr                                                  *bool
 	videoTracksJSON, audioTracksJSON, subtitleTracksJSON []byte
 	externalSubtitlesJSON, chaptersJSON                  []byte
@@ -161,7 +163,7 @@ func (s *mediaFileRowScan) dests(f *models.MediaFile) []any {
 		&s.baseTitle, &s.baseYear, &s.baseType, &s.identityConfidence, &s.identityJSON,
 		&f.FilePath, &f.FileSize, &f.FileModifiedAt, &s.fileHash,
 		&s.codecVideo, &s.codecAudio, &s.resolution, &s.audioChannels, &s.hdr, &s.container,
-		&s.duration, &s.bitrate, &s.videoTracksJSON, &s.audioTracksJSON, &s.subtitleTracksJSON, &s.externalSubtitlesJSON, &s.chaptersJSON, &f.MarkerThumbnails,
+		&s.duration, &s.preciseDuration, &s.audioDetailsJSON, &s.bitrate, &s.videoTracksJSON, &s.audioTracksJSON, &s.subtitleTracksJSON, &s.externalSubtitlesJSON, &s.chaptersJSON, &f.MarkerThumbnails,
 		&f.ChapterThumbnailRetryAfter, &s.chapterThumbnailFailureCount, &s.chapterThumbnailLastError,
 		&f.IntroStart, &f.IntroEnd, &f.CreditsStart, &f.CreditsEnd, &f.RecapStart, &f.RecapEnd, &f.PreviewStart, &f.PreviewEnd, &f.MarkerSegments, &f.MarkersSource, &f.MarkersConfidence,
 		&f.IntroMarkersSource, &f.IntroMarkersProvider, &f.IntroMarkersConfidence, &f.IntroMarkersAlgorithm, &f.IntroMarkersDetectedAt,
@@ -202,6 +204,7 @@ func (s *mediaFileRowScan) apply(f *models.MediaFile) error {
 	f.HDR = derefVal(s.hdr)
 	f.Container = derefVal(s.container)
 	f.Duration = derefVal(s.duration)
+	f.PreciseDuration = derefVal(s.preciseDuration)
 	f.Bitrate = derefVal(s.bitrate)
 	f.ChapterThumbnailFailureCount = derefVal(s.chapterThumbnailFailureCount)
 	f.ChapterThumbnailLastError = derefVal(s.chapterThumbnailLastError)
@@ -256,6 +259,13 @@ func (s *mediaFileRowScan) apply(f *models.MediaFile) error {
 	if len(s.chaptersJSON) > 0 {
 		if err := json.Unmarshal(s.chaptersJSON, &f.Chapters); err != nil {
 			return fmt.Errorf("unmarshaling chapters: %w", err)
+		}
+	}
+
+	if len(s.audioDetailsJSON) > 0 {
+		f.AudioDetails = &models.AudioFileDetails{}
+		if err := json.Unmarshal(s.audioDetailsJSON, f.AudioDetails); err != nil {
+			return fmt.Errorf("unmarshaling audio_details: %w", err)
 		}
 	}
 
@@ -520,6 +530,10 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 	if err != nil {
 		return nil, fmt.Errorf("marshaling chapters: %w", err)
 	}
+	audioDetailsJSON, err := serializeJSONB(mf.AudioDetails)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling audio_details: %w", err)
+	}
 
 	// Convert empty strings to nil for nullable text columns.
 	var contentID *string
@@ -555,7 +569,8 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		edition_raw, edition_key, edition_confidence, edition_source,
 		presentation_kind, presentation_group_key, presentation_part_index, presentation_part_total,
 		multi_episode_start, multi_episode_end,
-		probe_source, probe_updated_at, missing_since, first_seen_scan_run_id, probe_failed_at
+		probe_source, probe_updated_at, missing_since, first_seen_scan_run_id, probe_failed_at,
+		precise_duration, audio_details
 	) VALUES (
 		$1, $2, $3, $4, $5,
 		$6, $7, $8, $9, $10,
@@ -567,7 +582,8 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		$39, $40, $41, $42,
 		$43, $44, $45, $46,
 		$47, $48,
-		$49, $50, $51, $52, $53
+		$49, $50, $51, $52, $53,
+		$54, $55
 	)
 	ON CONFLICT (file_path) DO UPDATE SET
 		content_id = CASE
@@ -607,6 +623,8 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		hdr = EXCLUDED.hdr,
 		container = EXCLUDED.container,
 		duration = EXCLUDED.duration,
+		precise_duration = EXCLUDED.precise_duration,
+		audio_details = EXCLUDED.audio_details,
 		bitrate = EXCLUDED.bitrate,
 		video_tracks = EXCLUDED.video_tracks,
 		audio_tracks = EXCLUDED.audio_tracks,
@@ -723,6 +741,8 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		mf.MissingSince,
 		nilIfEmpty(scanbatch.RunID(ctx)),
 		mf.ProbeFailedAt,
+		nilIfZeroFloat(mf.PreciseDuration),
+		audioDetailsJSON,
 	)
 	if _, ok := queryer.(*fileUpsertCapture); ok {
 		return nil, nil
@@ -2150,6 +2170,38 @@ func (r *FileRepository) IsActiveFile(ctx context.Context, id int, path string) 
 	return active, nil
 }
 
+// ActiveFileIDs checks a batch of (id, path) pairs in one query and returns
+// the set of IDs that are currently active (not missing) at their exact paths.
+func (r *FileRepository) ActiveFileIDs(ctx context.Context, ids []int, paths []string) (map[int]bool, error) {
+	out := make(map[int]bool, len(ids))
+	if len(ids) == 0 || len(ids) != len(paths) {
+		return out, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT mf.id
+		FROM unnest($1::int[], $2::text[]) AS want(id, path)
+		JOIN media_files mf
+		  ON mf.id = want.id
+		 AND mf.file_path = want.path
+		 AND mf.missing_since IS NULL
+	`, ids, paths)
+	if err != nil {
+		return nil, fmt.Errorf("checking active media files batch: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scanning active media file id: %w", err)
+		}
+		out[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating active media file ids: %w", err)
+	}
+	return out, nil
+}
+
 // GetByHash retrieves a media file by its file hash.
 func (r *FileRepository) GetByHash(ctx context.Context, hash string) (*models.MediaFile, error) {
 	query := `SELECT ` + fileColumns + ` FROM media_files WHERE file_hash = $1 LIMIT 1`
@@ -3221,6 +3273,34 @@ func (r *FileRepository) GetByContentIDPresentation(ctx context.Context, content
 	return files, nil
 }
 
+// ListByContentIDsPresentation is GetByContentIDPresentation for several
+// content IDs in one query, grouped by content ID.
+func (r *FileRepository) ListByContentIDsPresentation(ctx context.Context, contentIDs []string) (map[string][]*models.MediaFile, error) {
+	grouped := make(map[string][]*models.MediaFile, len(contentIDs))
+	if len(contentIDs) == 0 {
+		return grouped, nil
+	}
+	query := `SELECT ` + fileColumns + ` FROM media_files
+		WHERE content_id = ANY($1) AND missing_since IS NULL
+		ORDER BY content_id, COALESCE(presentation_part_index, 2147483647), file_path ASC, id ASC`
+	rows, err := r.pool.Query(ctx, query, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("querying presentation files by content_ids: %w", err)
+	}
+	defer rows.Close()
+	files, err := scanMediaFiles(rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range files {
+		grouped[file.ContentID] = append(grouped[file.ContentID], file)
+	}
+	for _, group := range grouped {
+		sortPresentationFiles(group)
+	}
+	return grouped, nil
+}
+
 // sortPresentationFiles orders multipart rows for one content ID: indexed rows
 // by part index, then legacy rows without one by natural file path. The SQL
 // ordering already places the null-index group last, so this only fixes the
@@ -4227,6 +4307,15 @@ func nilIfEmpty(s string) *string {
 // nilIfZero returns nil if the int is zero, otherwise a pointer to it.
 func nilIfZero(n int) *int {
 	if n == 0 {
+		return nil
+	}
+	return &n
+}
+
+// nilIfZeroFloat returns nil for a zero or non-positive value, otherwise a
+// pointer to it.
+func nilIfZeroFloat(n float64) *float64 {
+	if n <= 0 {
 		return nil
 	}
 	return &n

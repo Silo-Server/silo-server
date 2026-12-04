@@ -2,7 +2,6 @@ package abs
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -20,23 +19,28 @@ import (
 // requests reach the rotation.
 type barrierStore struct {
 	*memTokenStore
-	release    chan struct{}
-	gateOnce   sync.Once
-	gateClosed chan struct{}
+	arrived chan struct{}
+	release chan struct{}
 }
 
 func (b *barrierStore) IssueTokens(ctx context.Context, from TokenSource, tokens ...ABSToken) error {
-	b.gateOnce.Do(func() {
+	if from.Rotate {
+		select {
+		case b.arrived <- struct{}{}:
+		default:
+		}
 		<-b.release
-		close(b.gateClosed)
-	})
+	}
 	return b.memTokenStore.IssueTokens(ctx, from, tokens...)
 }
 
-func TestHandleRefresh_ConcurrentRotations_OnlyOneSucceeds(t *testing.T) {
+// Two refreshes racing with one token both keep the client signed in, as
+// real ABS's grace period does: one rotates, the other answers with the
+// refresh token the first one minted. The presented token ends up revoked.
+func TestHandleRefresh_ConcurrentRotationsBothStaySignedIn(t *testing.T) {
 	cfg := &staticConfig{secret: []byte("test-secret-32-bytes-aaaaaaaaaaaaa")}
 	mem := newMemTokenStore()
-	gate := &barrierStore{memTokenStore: mem, release: make(chan struct{}), gateClosed: make(chan struct{})}
+	gate := &barrierStore{memTokenStore: mem, arrived: make(chan struct{}, 2), release: make(chan struct{})}
 	h := New(Dependencies{Config: cfg, TokenStore: gate, MediaStore: noopMediaStore{}})
 
 	jti := "race-old-jti"
@@ -50,59 +54,31 @@ func TestHandleRefresh_ConcurrentRotations_OnlyOneSucceeds(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	type result struct {
-		code   int
-		access string
-	}
-	results := make(chan result, 2)
+	results := make(chan *httptest.ResponseRecorder, 2)
 	var wg sync.WaitGroup
-	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			req := httptest.NewRequest(http.MethodPost, "/auth/refresh", nil)
-			req.Header.Set("x-refresh-token", refresh)
-			rec := httptest.NewRecorder()
-			h.handleRefresh(rec, req)
-			access := ""
-			var resp map[string]any
-			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err == nil {
-				if s, ok := resp["accessToken"].(string); ok {
-					access = s
-				}
-			}
-			results <- result{code: rec.Code, access: access}
-		}()
+	for range 2 {
+		wg.Go(func() { results <- refreshRequest(h, refresh) })
 	}
 
-	// Give both goroutines time to reach the rotation barrier, then
-	// release the gate so one rotation wins and the other sees a revoked JTI.
-	time.Sleep(50 * time.Millisecond)
+	// Wait until both goroutines have reached the rotation barrier before
+	// releasing the gate so one rotation wins and the other finds the token rotated.
+	for range 2 {
+		select {
+		case <-gate.arrived:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for concurrent refresh rotations to reach barrier")
+		}
+	}
 	close(gate.release)
 	wg.Wait()
 	close(results)
 
-	tokens := map[string]bool{}
-	successes := 0
-	unauthorized := 0
-	for r := range results {
-		switch r.code {
-		case http.StatusOK:
-			successes++
-		case http.StatusUnauthorized:
-			unauthorized++
-		default:
-			t.Errorf("concurrent refresh got code %d; want 200 or 401", r.code)
-		}
-		if r.access != "" {
-			tokens[r.access] = true
-		}
+	refreshTokens := map[string]bool{}
+	for rec := range results {
+		refreshTokens[refreshJTI(t, cfg, refreshedUser(t, rec))] = true
 	}
-	if successes != 1 || unauthorized != 1 {
-		t.Errorf("got successes=%d unauthorized=%d; want 1 each", successes, unauthorized)
-	}
-	if len(tokens) != 1 {
-		t.Errorf("got %d distinct access tokens; want 1", len(tokens))
+	if len(refreshTokens) != 1 {
+		t.Errorf("got %d distinct refresh tokens; want both answers to carry the one current token", len(refreshTokens))
 	}
 	old, _ := mem.GetTokenByJTI(context.Background(), jti)
 	if old.RevokedAt == nil {

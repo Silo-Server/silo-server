@@ -1849,6 +1849,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		}
 	}
 	sourceVideoCodec, sourceVideoProfile, sourceVideoBitDepth := playback.SourceVideoTranscodeFacts(file)
+	sourceVideoWidth, sourceVideoHeight := playback.SourceVideoDimensions(file)
 	toneMapRecipe := compatToneMapRecipe{}
 	var toneMapCapabilities tonemap.Capabilities
 	nodeProbeTimeoutMillis := int64(0)
@@ -1912,6 +1913,8 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		SourceVideoProfile:     sourceVideoProfile,
 		SourceVideoBitDepth:    sourceVideoBitDepth,
 		SourceVideoProgressive: playback.SourceVideoProgressive(file),
+		SourceVideoWidth:       sourceVideoWidth,
+		SourceVideoHeight:      sourceVideoHeight,
 		SeekSeconds:            initialSeekSeconds,
 		StreamOriginSeconds:    streamOriginSeconds,
 		CopySeekAnchorResolved: copySeekAnchorResolved,
@@ -2219,6 +2222,8 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		SourceVideoProfile:     reqBody.SourceVideoProfile,
 		SourceVideoBitDepth:    reqBody.SourceVideoBitDepth,
 		SourceVideoProgressive: reqBody.SourceVideoProgressive,
+		SourceVideoWidth:       reqBody.SourceVideoWidth,
+		SourceVideoHeight:      reqBody.SourceVideoHeight,
 		SeekSeconds:            reqBody.SeekSeconds,
 		StreamOriginSeconds:    reqBody.StreamOriginSeconds,
 		CopySeekAnchorResolved: reqBody.CopySeekAnchorResolved,

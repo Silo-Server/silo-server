@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/sections/recipes"
@@ -132,6 +134,49 @@ func TestPreviewAdminSectionValidatesLikeSave(t *testing.T) {
 	}
 }
 
+type recordingBulkSectionRepo struct{ created []*sections.PageSection }
+
+func (r *recordingBulkSectionRepo) CreateMany(_ context.Context, rows []*sections.PageSection) error {
+	r.created = append(r.created, rows...)
+	return nil
+}
+
+// Bulk create rejects what single-row create rejects, before any row is
+// stored, and still stores a config single-row create accepts.
+func TestBulkCreateAdminSectionsValidatesLikeSingleCreate(t *testing.T) {
+	tests := []struct {
+		name        string
+		sectionType sections.SectionType
+		config      string
+		wantRows    int
+	}{
+		{"random sort", sections.SectionCustomFilter, `{"media_scope":"series","match":"all","groups":[],"sort":{"field":"random","order":"desc"}}`, 0},
+		{"valid custom filter", sections.SectionCustomFilter, `{"media_scope":"series","match":"all","groups":[],"sort":{"field":"added_at","order":"desc"}}`, 2},
+		{"New in 4K preset", sections.SectionFormatShowcase, `{"format":"4k","sort":"recent"}`, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &recordingBulkSectionRepo{}
+			h := &SectionBulkHandler{Repo: repo}
+			_, err := h.BulkCreateAdminSections(context.Background(), AdminSectionBulkCreate{
+				Scope: adminSectionScopeLibrary, LibraryIDs: []int{1, 2}, SectionType: string(tt.sectionType),
+				Title: "Row", Config: json.RawMessage(tt.config), Enabled: true,
+			})
+			if tt.wantRows == 0 {
+				apiErr, ok := errors.AsType[*APIError](err)
+				if !ok || apiErr.Status != http.StatusBadRequest || apiErr.Code != "bad_request" {
+					t.Fatalf("err = %v, want 400 bad_request", err)
+				}
+			} else if err != nil {
+				t.Fatalf("bulk create failed: %v", err)
+			}
+			if len(repo.created) != tt.wantRows {
+				t.Errorf("rows stored = %d, want %d", len(repo.created), tt.wantRows)
+			}
+		})
+	}
+}
+
 // A row type whose config is its recipe's own parameters is not parsed as a
 // query definition. "New in 4K" carries {"sort":"recent"}, which a query
 // parse reads as a legacy query sort and rejects, though the recipe allows it.
@@ -194,5 +239,39 @@ func requirePreviewRejection(t *testing.T, err error, wantCode, rejected string)
 	}
 	if rejected != "" && strings.Contains(apiErr.Message, rejected) {
 		t.Errorf("message %q repeats the rejected value %q", apiErr.Message, rejected)
+	}
+}
+
+// A row filtered to one library names it, so a client opens the row's cards
+// there and catalog.scope_versions_to_library applies from Home. A row over
+// no library or several names none, and so does a row whose library the
+// viewer cannot reach: the config must not reveal it.
+func TestBuildSectionsNamesARowsSingleLibrary(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		config string
+		access catalog.AccessFilter
+		want   *int
+	}{
+		{"legacy filter", `{"filter_library_ids":[7]}`, catalog.AccessFilter{}, new(7)},
+		{"query definition", `{"library_ids":[7]}`, catalog.AccessFilter{AllowedLibraryIDs: []int{3, 7}}, new(7)},
+		{"several libraries", `{"library_ids":[7,8]}`, catalog.AccessFilter{}, nil},
+		{"no library", `{}`, catalog.AccessFilter{}, nil},
+		{"library outside the viewer's access", `{"library_ids":[7]}`, catalog.AccessFilter{AllowedLibraryIDs: []int{3}}, nil},
+		{"disabled library", `{"library_ids":[7]}`, catalog.AccessFilter{DisabledLibraryIDs: []int{7}}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := &SectionHandler{episodeFetcher: &stubSectionEpisodeFetcher{}}
+			response := handler.buildSections(t.Context(), []sections.SectionWithItems{{
+				ResolvedSection: sections.ResolvedSection{ID: "row", SectionType: sections.SectionRecentlyAdded, Config: json.RawMessage(tc.config)},
+				Items:           []*models.MediaItem{{ContentID: "movie", Type: "movie", Title: "Movie"}},
+			}}, nil, tc.access, imagesize.Request{}, false)
+			if len(response.Sections) != 1 {
+				t.Fatalf("sections = %+v", response.Sections)
+			}
+			if got := response.Sections[0].LibraryID; !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("library = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

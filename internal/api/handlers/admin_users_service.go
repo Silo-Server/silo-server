@@ -281,6 +281,7 @@ func (h *AdminHandler) UpdateAdminAccount(ctx context.Context, id int, revision,
 			if err := h.validateAdminGroup(ctx, tx, input.AccessGroupID.Value, role); err != nil {
 				return false, err
 			}
+			pinOnGroupChange(current, &input)
 		}
 		revoked = updateRequiresSessionRevocation(current, input)
 		return revoked, nil
@@ -452,4 +453,19 @@ func profileLastSeen(devices []userstore.DeviceEntry) map[string]time.Time {
 		}
 	}
 	return out
+}
+
+// pinOnGroupChange pins an account an administrator moves to another access
+// group, so a sign-in provider's group rules leave it there. Resending the
+// same group, as a read-modify-write client does with every field, pins
+// nothing, and an explicit access_group_pinned in the request wins.
+func pinOnGroupChange(current *models.User, input *models.UpdateUserInput) {
+	if !input.AccessGroupID.Set || input.AccessGroupPinned != nil {
+		return
+	}
+	from, to := current.AccessGroupID, input.AccessGroupID.Value
+	if (from == nil && to == nil) || (from != nil && to != nil && *from == *to) {
+		return
+	}
+	input.AccessGroupPinned = new(true)
 }
