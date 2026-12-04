@@ -65530,6 +65530,12 @@
       "value": "Minden AI-szolgáltatót egyszer csatlakoztasson, majd alább rendeljen szolgáltatókat és modelleket a szöveghez, a beszédátíráshoz és a beágyazásokhoz."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni az AI-beállításokat. Szerkesztés előtt próbálja újra."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

@@ -72745,6 +72745,12 @@
       "value": "Connetti ogni provider IA una sola volta, poi assegna qui sotto provider e modelli per testo, riconoscimento vocale ed embedding."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare le impostazioni IA. Riprova prima di modificarle."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

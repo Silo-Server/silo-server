@@ -80408,6 +80408,12 @@
       "value": "Každého poskytovateľa AI pripojte iba raz a potom nižšie priraďte poskytovateľov a modely pre text, prevod reči na text a embeddingy."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nastavenia AI sa nepodarilo načítať. Pred úpravami to skúste znova."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

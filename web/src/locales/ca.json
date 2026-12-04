@@ -72989,6 +72989,12 @@
       "value": "Connecta cada proveïdor d’IA una sola vegada i, després, assigna a sota els proveïdors i els models per al text, la conversió de veu a text i els embeddings."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar la configuració d’IA. Torna-ho a provar abans de fer canvis."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

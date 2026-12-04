@@ -80970,6 +80970,12 @@
       "value": "Połącz każdego dostawcę AI raz, a potem przypisz poniżej dostawców i modele dla tekstu, zamiany mowy na tekst i embeddingów."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać ustawień AI. Spróbuj ponownie, zanim wprowadzisz zmiany."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

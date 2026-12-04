@@ -72665,6 +72665,12 @@
       "value": "Connectez chaque fournisseur d’IA une seule fois, puis attribuez des fournisseurs et des modèles pour le texte, la reconnaissance vocale et les embeddings ci-dessous."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les paramètres IA. Réessayez avant toute modification."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
