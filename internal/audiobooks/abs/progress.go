@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // ---------------------------------------------------------------------------
@@ -29,21 +30,33 @@ type ProgressStore interface {
 	// that correspond to audiobooks (media_items.type = 'audiobook').
 	// Capped at limit rows (most-recently-updated first).
 	ListProgressForAudiobooks(ctx context.Context, userID, profileID string, limit int) ([]ProgressRow, error)
-	// UpsertProgress writes a progress row. Fields not set in the body
-	// (currentTime/duration/isFinished/progress) should be merged by the
-	// caller before invoking this.
-	UpsertProgress(ctx context.Context, row ProgressRow) error
-	// UpdateProgressPosition updates only the position_seconds field for
-	// (userID, profileID, contentID). Used by session sync to avoid overwriting
-	// is_finished / progress_pct that the user set explicitly.
-	UpdateProgressPosition(ctx context.Context, userID, profileID, contentID string, positionSeconds float64) error
+	// ApplyProgress applies one progress update (ApplyProgressPatch) and
+	// returns the row it leaves, or nil when a guard in the patch skipped
+	// it. Concurrent updates and resets of one profile apply in turn, on
+	// any server.
+	ApplyProgress(ctx context.Context, p ProgressPatch) (*ProgressRow, error)
+	// ResolveProgressID returns the book whose progress row has the
+	// mediaProgress id (ProgressID) id, or "" when the profile has none.
+	ResolveProgressID(ctx context.Context, userID, profileID, id string) (string, error)
 	// SetHideFromContinue toggles the hide_from_continue flag on a
 	// progress row. Idempotent — succeeds even when no row matches.
 	SetHideFromContinue(ctx context.Context, userID, profileID, contentID string, hide bool) error
 	// DeleteProgress removes the progress row for (userID, profileID, contentID).
 	// Idempotent — succeeds even when no row matches. Used by the ABS
-	// "Reset Progress" affordance: DELETE /api/me/progress/{libraryItemId}.
+	// "Reset Progress" affordance: DELETE /api/me/progress/{id}.
 	DeleteProgress(ctx context.Context, userID, profileID, contentID string) error
+	// SetSeriesHiddenFromContinue adds the series to, or removes it from,
+	// the profile's series hidden from the Continue Series shelf, and
+	// reports whether that changed anything.
+	SetSeriesHiddenFromContinue(ctx context.Context, userID, profileID, seriesID string, hide bool) (bool, error)
+	// ListSeriesHiddenFromContinue returns the profile's hidden series ids.
+	ListSeriesHiddenFromContinue(ctx context.Context, userID, profileID string) ([]string, error)
+}
+
+// FinishedProgressRangeStore is an optional extension of ProgressStore that
+// queries finished audiobooks within a time range without the default row cap.
+type FinishedProgressRangeStore interface {
+	ListFinishedProgressInRange(ctx context.Context, userID, profileID string, from, before time.Time) ([]ProgressRow, error)
 }
 
 // ABSPlaybackSessionStore tracks the active /abs/api/items/{id}/play sessions
@@ -53,11 +66,12 @@ type ProgressStore interface {
 type ABSPlaybackSessionStore interface {
 	// InsertPlaybackSession creates the session row at play-start.
 	InsertPlaybackSession(ctx context.Context, sess ABSPlaybackSession) error
-	// GetPlaybackSession fetches a session by its ULID. Returns ErrNotFound
+	// GetPlaybackSession fetches a session by its id. Returns ErrNotFound
 	// when absent.
 	GetPlaybackSession(ctx context.Context, id string) (ABSPlaybackSession, error)
-	// SyncPlaybackSession updates position + accumulated listening time.
-	SyncPlaybackSession(ctx context.Context, id string, currentPositionSeconds float64, timeListeningSeconds int) error
+	// SyncPlaybackSession updates position + accumulated listening time of
+	// an open session, and reports whether the session was open.
+	SyncPlaybackSession(ctx context.Context, id string, currentPositionSeconds float64, timeListeningSeconds int) (bool, error)
 	// ClosePlaybackSession sets closed_at to now(), applying final first when
 	// it is not nil, atomically. It reports whether this call closed the
 	// session; a session already closed is left as it is.
@@ -65,11 +79,10 @@ type ABSPlaybackSessionStore interface {
 	// CloseOpenSessionsForPrincipal closes all active sessions for a user
 	// profile, used when logout revokes that profile's tokens.
 	CloseOpenSessionsForPrincipal(ctx context.Context, userID, profileID string) error
-	// AggregateStats returns aggregated listening stats for (user, profile).
-	AggregateStats(ctx context.Context, userID, profileID string) (Stats, error)
-	// ListClosedSessions returns paginated closed sessions for (user, profile)
-	// ordered by started_at DESC. Returns (rows, totalRowCount, error).
-	ListClosedSessions(ctx context.Context, userID, profileID string, limit, offset int) ([]ABSPlaybackSession, int, error)
+	// ListListeningSessions returns a profile's sessions with listening
+	// time, open or closed, most recently updated first, and how many
+	// match in all. Audiobookshelf keeps no session without listening.
+	ListListeningSessions(ctx context.Context, q ListeningSessionQuery) ([]ABSPlaybackSession, int, error)
 	// UpdateReportedPlay applies a live report of a play a client reports
 	// only through /session/local to the client session's open play, in one
 	// statement. found is false when the client session has none.
@@ -78,6 +91,27 @@ type ABSPlaybackSessionStore interface {
 	// play, or starts one under newID unless the account already has maxOpen
 	// open (the state's ID is empty then).
 	StartReportedPlay(ctx context.Context, p ReportedPlay, newID string, maxOpen int) (ReportedPlayState, error)
+	// RecordLocalSession records a synced local session as a session row,
+	// once per client session: it updates the caller's row with the
+	// session's id, else the latest play reported under that id, else adds
+	// a closed row with the id. owned is false, and nothing is written,
+	// when the id is another account's or profile's session.
+	RecordLocalSession(ctx context.Context, s LocalSession) (owned bool, err error)
+}
+
+// ListeningSessionQuery selects a profile's listening sessions.
+type ListeningSessionQuery struct {
+	UserID    string
+	ProfileID string
+	// ContentID, when set, keeps one book's sessions.
+	ContentID string
+	// StartedFrom and StartedBefore, when set, bound when the sessions
+	// started.
+	StartedFrom   time.Time
+	StartedBefore time.Time
+	// Limit 0 returns every match.
+	Limit  int
+	Offset int
 }
 
 // ReportedPlay is one live report of a play that a client reports only
@@ -92,6 +126,37 @@ type ReportedPlay struct {
 	// ListeningSeconds is the client's running listening total for its
 	// session.
 	ListeningSeconds float64
+	// Details are what a new play stores as its Audiobookshelf session.
+	Details LocalSessionDetails
+}
+
+// LocalSessionDetails are the fields of a client's local session that
+// Audiobookshelf stores with it and returns in its session reads.
+type LocalSessionDetails struct {
+	LibraryID   string
+	DeviceInfo  json.RawMessage // the Audiobookshelf deviceInfo object
+	MediaPlayer string
+	PlayMethod  int
+	// StartTimeSeconds is the position the client's session started at.
+	StartTimeSeconds float64
+	// DurationSeconds is the book's duration.
+	DurationSeconds float64
+}
+
+// LocalSession is a local session a client synced through /session/local
+// or /session/local-all, as Audiobookshelf's syncLocalSession records it.
+type LocalSession struct {
+	UserID    string
+	ProfileID string
+	// ID is the client's id for the session.
+	ID               string
+	ContentID        string
+	PositionSeconds  float64
+	ListeningSeconds float64 // the client's running total for the session
+	// StartedAt and UpdatedAt are the client's times for the session.
+	StartedAt time.Time
+	UpdatedAt time.Time
+	Details   LocalSessionDetails
 }
 
 // ReportedPlayState is a reported play after a report.
@@ -108,25 +173,6 @@ type FinalSync struct {
 	ListeningSeconds int
 }
 
-// Stats is the aggregated /me/listening-stats response shape.
-type Stats struct {
-	TotalTime int       // seconds
-	Items     int       // distinct content_ids listened to
-	Days      []DayStat // recent days (most-recent first)
-	DayOfWeek [7]int    // index 0 = Sunday
-	Monthly   []MonthStat
-}
-
-type DayStat struct {
-	Date    string
-	Seconds int
-}
-
-type MonthStat struct {
-	Month   string
-	Seconds int
-}
-
 // ProgressRow is the in-memory representation of a user_watch_progress row
 // as the ABS handlers use it. Intentionally narrow — only the fields the ABS
 // wire format cares about.
@@ -139,8 +185,7 @@ type ProgressRow struct {
 	ProgressPct     float64
 	IsFinished      bool
 	UpdatedAt       time.Time
-	// HideFromContinue is the row's "remove from Continue Listening" flag
-	// (SetHideFromContinue); read-only here, UpsertProgress ignores it.
+	// HideFromContinue is the row's "remove from Continue Listening" flag.
 	HideFromContinue bool
 }
 
@@ -160,6 +205,25 @@ type ABSPlaybackSession struct {
 	// The server serves nothing for it, so its id opens no media and takes
 	// no /play session's syncs or close.
 	ReportOnly bool
+
+	// What the play started with, as Audiobookshelf's PlaybackSession keeps
+	// it. Rows from before these were stored leave them empty.
+	LibraryID   string
+	DeviceInfo  json.RawMessage // the Audiobookshelf deviceInfo object
+	MediaPlayer string
+	PlayMethod  int
+	// StartTimeSeconds is the position the play started at.
+	StartTimeSeconds float64
+	// DurationSeconds is the book's duration when the play started.
+	DurationSeconds float64
+	// SignInFamilyID and APIKeyID bind a session-ID capability to the
+	// revocable login session or API key that opened it.
+	SignInFamilyID string
+	APIKeyID       int64
+	// TranscodeNodeID and TranscodeNodeURL record the remote transcode node
+	// currently serving a transcoded session, when placed remotely.
+	TranscodeNodeID  int
+	TranscodeNodeURL string
 }
 
 // ---------------------------------------------------------------------------
@@ -172,17 +236,17 @@ type ABSPlaybackSession struct {
 func (h *Handler) handleGetMyProgress(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeABSStatus(w, http.StatusUnauthorized)
 		return
 	}
 	access, err := h.accessFilterForAuth(r.Context(), a)
 	if err != nil {
-		http.Error(w, "resolve access: "+err.Error(), http.StatusForbidden)
+		absError(w, r, http.StatusForbidden, "resolve access", err)
 		return
 	}
 	out, err := h.accessibleProgress(r.Context(), a, access)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		absError(w, r, http.StatusInternalServerError, "request failed", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"mediaProgress": out})
@@ -233,146 +297,229 @@ func (h *Handler) userMediaProgress(ctx context.Context, a ctxAuth, access catal
 	return progress
 }
 
-// handleGetItemProgress — GET /abs/api/me/progress/{libraryItemId}
-// Returns the progress row for one item. 404 when no progress exists.
+// handleGetItemProgress — GET /api/me/progress/{libraryItemId}
+// Returns the progress row for one book, 404 when there is none. Like
+// Audiobookshelf the id is a library item id; the mediaProgress id the
+// server emits is accepted too.
 func (h *Handler) handleGetItemProgress(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeABSStatus(w, http.StatusUnauthorized)
 		return
 	}
-	contentID := chi.URLParam(r, "libraryItemId")
-	if h.deps.ProgressStore == nil {
-		http.Error(w, "progress not found", http.StatusNotFound)
+	row, ok := h.requireProgressByID(w, r, a, chi.URLParam(r, "libraryItemId"))
+	if !ok {
 		return
 	}
-	access, err := h.accessFilterForAuth(r.Context(), a)
-	if err != nil {
-		http.Error(w, "resolve access: "+err.Error(), http.StatusForbidden)
-		return
-	}
-	item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), contentID, access)
-	if err != nil || item == nil {
-		http.Error(w, "progress not found", http.StatusNotFound)
-		return
-	}
-	p, err := h.deps.ProgressStore.GetProgress(r.Context(), a.UserID, a.ProfileID, contentID)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if p == nil {
-		http.Error(w, "progress not found", http.StatusNotFound)
-		return
-	}
-	writeJSON(w, http.StatusOK, progressRowToABS(*p))
+	writeJSON(w, http.StatusOK, progressRowToABS(*row))
 }
 
-// progressBody is the JSON body for POST/PATCH /api/me/progress/{libraryItemId}.
-// All fields are optional — only present fields update the row (PATCH semantics).
+// handleGetEpisodeProgress — GET /api/me/progress/{libraryItemId}/{episodeId}
+// A book has no episodes, so Audiobookshelf finds no progress.
+func (h *Handler) handleGetEpisodeProgress(w http.ResponseWriter, r *http.Request) {
+	if a, ok := absAuthFrom(r); !ok || a.UserID == "" {
+		writeABSStatus(w, http.StatusUnauthorized)
+		return
+	}
+	writeABSStatus(w, http.StatusNotFound)
+}
+
+// requireProgressByID returns the caller's progress row a /me/progress/{id}
+// route names: by the mediaProgress id the server emits (ProgressID), or by
+// a library item id. A row for a book outside the caller's access is not
+// found. Otherwise it writes the error (403 when the caller's access cannot
+// be resolved, 404 when there is no row) and returns false.
+func (h *Handler) requireProgressByID(w http.ResponseWriter, r *http.Request, a ctxAuth, id string) (*ProgressRow, bool) {
+	access, ok := h.requireAccess(w, r, a)
+	if !ok {
+		return nil, false
+	}
+	if h.deps.ProgressStore == nil || id == "" {
+		writeABSStatus(w, http.StatusNotFound)
+		return nil, false
+	}
+	ctx := r.Context()
+	contentID, err := h.deps.ProgressStore.ResolveProgressID(ctx, a.UserID, a.ProfileID, id)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "request failed", err)
+		return nil, false
+	}
+	if contentID == "" {
+		contentID = id
+	}
+	item, err := h.deps.MediaStore.GetAudiobookByID(ctx, contentID, access)
+	if err != nil || item == nil {
+		writeABSStatus(w, http.StatusNotFound)
+		return nil, false
+	}
+	row, err := h.deps.ProgressStore.GetProgress(ctx, a.UserID, a.ProfileID, contentID)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "request failed", err)
+		return nil, false
+	}
+	if row == nil {
+		writeABSStatus(w, http.StatusNotFound)
+		return nil, false
+	}
+	return row, true
+}
+
+// progressBody is a progress payload: the PATCH /api/me/progress/{id} body,
+// and one entry of PATCH /api/me/progress/batch/update. Every field is
+// optional; an absent one leaves the stored value as it is.
 //
 // EbookProgress / EbookLocation are emitted by the ABS clients (AudioBooth's
-// BooksService writes them on every page turn). silo's audiobook-first catalog
-// doesn't yet persist ebook position; the fields are accepted-and-ignored so
-// the client write succeeds and the user isn't shown a sync error. They will
-// flow into a dedicated ebook progress column when the ebook scanner lands.
+// BooksService writes them on every page turn). Silo does not persist ebook
+// position for Audiobookshelf clients; the fields are accepted and ignored so
+// the client write succeeds. progress is derived from currentTime and
+// duration, so the payload's value is ignored too.
 type progressBody struct {
-	CurrentTime   *float64 `json:"currentTime"`
-	Duration      *float64 `json:"duration"`
-	IsFinished    *bool    `json:"isFinished"`
-	Progress      *float64 `json:"progress"`
-	EbookProgress *float64 `json:"ebookProgress"`
-	EbookLocation *string  `json:"ebookLocation"`
+	LibraryItemID             string   `json:"libraryItemId"`
+	EpisodeID                 *string  `json:"episodeId"`
+	CurrentTime               *float64 `json:"currentTime"`
+	Duration                  *float64 `json:"duration"`
+	IsFinished                *bool    `json:"isFinished"`
+	HideFromContinueListening *bool    `json:"hideFromContinueListening"`
+	Progress                  *float64 `json:"progress"`
+	EbookProgress             *float64 `json:"ebookProgress"`
+	EbookLocation             *string  `json:"ebookLocation"`
+	// LastUpdate is the client's time for the update in Unix milliseconds;
+	// Audiobookshelf stores it as the progress's update time.
+	LastUpdate *float64 `json:"lastUpdate"`
 }
 
-// handleSetItemProgress — POST /abs/api/me/progress/{libraryItemId}
-// UPSERTs the progress row. Merges body fields over any existing row so a
-// partial body (only currentTime) doesn't reset duration/isFinished.
-//
-// This matches sub-plan 3's HandleReportAudiobookProgress in intent but uses
-// the ABS wire format and calls ProgressStore directly so the two code paths
-// don't need a shared helper — their thresholds/semantics differ enough that
-// keeping them separate is cleaner.
+// patch is the progress update the body asks for on a book.
+func (b progressBody) patch(a ctxAuth, contentID string) ProgressPatch {
+	p := ProgressPatch{
+		UserID:           a.UserID,
+		ProfileID:        a.ProfileID,
+		ContentID:        contentID,
+		CurrentTime:      b.CurrentTime,
+		Duration:         b.Duration,
+		IsFinished:       b.IsFinished,
+		HideFromContinue: b.HideFromContinueListening,
+	}
+	if b.LastUpdate != nil {
+		if ts, ok := parseABSUnixMillis(*b.LastUpdate, time.Now()); ok {
+			p.LastUpdate = ts
+		}
+	}
+	return p
+}
+
+// handleSetItemProgress — PATCH /api/me/progress/{libraryItemId}
+// Creates or updates the caller's progress on a book with Audiobookshelf's
+// rules (ApplyProgressPatch): un-finishing resets the position, a rewind is
+// kept, and a position within the finish threshold finishes the book. Like
+// MeController.createUpdateMediaProgress it answers a plain 200 "OK".
 func (h *Handler) handleSetItemProgress(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeABSStatus(w, http.StatusUnauthorized)
 		return
 	}
 	contentID := chi.URLParam(r, "libraryItemId")
 	var body progressBody
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
+		writeABSStatus(w, http.StatusBadRequest)
 		return
 	}
 	if h.deps.ProgressStore == nil {
-		http.Error(w, "progress store unavailable", http.StatusServiceUnavailable)
+		writeABSStatus(w, http.StatusServiceUnavailable)
 		return
 	}
-	access, err := h.accessFilterForAuth(r.Context(), a)
+	item, err := h.visibleAudiobook(r.Context(), a, contentID)
 	if err != nil {
-		http.Error(w, "resolve access: "+err.Error(), http.StatusForbidden)
+		absError(w, r, http.StatusInternalServerError, "lookup item", err)
 		return
 	}
-	item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), contentID, access)
-	if err != nil || item == nil {
-		http.Error(w, "item not found", http.StatusNotFound)
+	if item == nil {
+		writeABSText(w, http.StatusNotFound, "Library item not found")
 		return
 	}
-
-	// Read existing row to merge (PATCH semantics).
-	var cur ProgressRow
-	if existing, err := h.deps.ProgressStore.GetProgress(r.Context(), a.UserID, a.ProfileID, contentID); err == nil && existing != nil {
-		cur = *existing
-	}
-
-	next := ProgressRow{
-		UserID:          a.UserID,
-		ProfileID:       a.ProfileID,
-		ContentID:       contentID,
-		CurrentSeconds:  cur.CurrentSeconds,
-		DurationSeconds: cur.DurationSeconds,
-		ProgressPct:     cur.ProgressPct,
-		IsFinished:      cur.IsFinished,
-		UpdatedAt:       time.Now(),
-		// UpsertProgress keeps the stored flag; carry it so the fallback
-		// reply below reports the same value a fresh read would.
-		HideFromContinue: cur.HideFromContinue,
-	}
-	if body.CurrentTime != nil {
-		next.CurrentSeconds = *body.CurrentTime
-	}
-	if body.Duration != nil {
-		next.DurationSeconds = *body.Duration
-	}
-	if body.Progress != nil {
-		next.ProgressPct = *body.Progress
-	}
-	if body.IsFinished != nil {
-		next.IsFinished = *body.IsFinished
-	}
-	if err := h.deps.ProgressStore.UpsertProgress(r.Context(), next); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	row, err := h.deps.ProgressStore.ApplyProgress(r.Context(), body.patch(a, contentID))
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "request failed", err)
 		return
 	}
-
-	updated, err := h.deps.ProgressStore.GetProgress(r.Context(), a.UserID, a.ProfileID, contentID)
-	if err != nil || updated == nil {
-		// Best-effort: return the in-memory merged row rather than failing.
-		h.publish(a.UserID, "user_item_progress_updated", map[string]any{"data": progressRowToABS(next)})
-		writeJSON(w, http.StatusOK, progressRowToABS(next))
-		return
+	h.emitUserUpdated(r.Context(), a)
+	if row != nil {
+		h.publishUserState(r.Context(), a, []userStateChange{body.stateChange(*row)}, false)
 	}
-	payload := progressRowToABS(*updated)
-	h.publish(a.UserID, "user_item_progress_updated", map[string]any{"data": payload})
-	writeJSON(w, http.StatusOK, payload)
+	writeABSStatus(w, http.StatusOK)
 }
 
-// syncPayload is the JSON body for PATCH /abs/api/session/{sid}/sync.
+// stateChange is the change a progress write made to the book: a watched
+// change when the body set the finished state, else a progress change.
+func (b progressBody) stateChange(row ProgressRow) userStateChange {
+	if b.IsFinished != nil {
+		return bookStateChange(row.ContentID, &row.IsFinished)
+	}
+	return bookStateChange(row.ContentID, nil)
+}
+
+// handleBatchUpdateProgress — PATCH /api/me/progress/batch/update
+// Applies each payload of the array body to the book its libraryItemId
+// names, like MeController.batchUpdateMediaProgress: a payload that fails
+// (unknown book, an episode) is skipped, and the reply is 200 "OK". An empty
+// or missing array is 400.
+func (h *Handler) handleBatchUpdateProgress(w http.ResponseWriter, r *http.Request) {
+	a, ok := absAuthFrom(r)
+	if !ok || a.UserID == "" {
+		writeABSStatus(w, http.StatusUnauthorized)
+		return
+	}
+	var bodies []progressBody
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&bodies); err != nil || len(bodies) == 0 {
+		writeABSText(w, http.StatusBadRequest, "Missing request payload")
+		return
+	}
+	if h.deps.ProgressStore == nil {
+		writeABSStatus(w, http.StatusServiceUnavailable)
+		return
+	}
+	updated := false
+	var changes []userStateChange
+	for _, body := range bodies {
+		if body.EpisodeID != nil && *body.EpisodeID != "" {
+			continue // a book has no episodes
+		}
+		item, err := h.visibleAudiobook(r.Context(), a, body.LibraryItemID)
+		if err != nil {
+			slog.WarnContext(r.Context(), "abs batch progress lookup failed", "component", "audiobooks",
+				"content_id", body.LibraryItemID, "error", err)
+			continue
+		}
+		if item == nil {
+			continue
+		}
+		row, err := h.deps.ProgressStore.ApplyProgress(r.Context(), body.patch(a, body.LibraryItemID))
+		if err != nil {
+			slog.WarnContext(r.Context(), "abs batch progress update failed", "component", "audiobooks",
+				"content_id", body.LibraryItemID, "error", err)
+			continue
+		}
+		updated = true
+		if row != nil {
+			changes = append(changes, body.stateChange(*row))
+		}
+	}
+	if updated {
+		h.emitUserUpdated(r.Context(), a)
+	}
+	h.publishUserState(r.Context(), a, changes, false)
+	writeABSStatus(w, http.StatusOK)
+}
+
+// syncPayload is the JSON body of POST /api/session/{sid}/sync and the final
+// sync a close may carry.
 type syncPayload struct {
 	CurrentTime float64 `json:"currentTime"`
-	// Accept both spellings: real ABS clients send "timeListening"; an older
-	// silo-plugin draft used "timeListened". UnmarshalJSON merges them.
+	// Duration, when the client sends it, is the book's duration; ABS
+	// prefers it to the session's.
+	Duration float64 `json:"duration"`
+	// Accept both spellings: real ABS clients send "timeListened"; an older
+	// silo-plugin draft used "timeListening".
 	TimeListening float64 `json:"timeListening"`
 	TimeListened  float64 `json:"timeListened"`
 }
@@ -393,169 +540,175 @@ func (p syncPayload) timeDelta() float64 {
 // day, far beyond any interval between syncs.
 const maxSyncListeningSeconds = 24 * 60 * 60
 
-// handleSessionSync — PATCH /abs/api/session/{sid}/sync
-// Heartbeat endpoint the ABS mobile client calls every ~10 s during playback.
-// Updates current position in user_watch_progress and accumulates
-// time_listening_seconds in abs_playback_sessions.
-//
-// IDOR guard: the session must belong to the calling user (404 otherwise
-// so session existence isn't leaked to other users).
-//
-// Uses UpdateProgressPosition (not UpsertProgress) to avoid overwriting
-// is_finished / progress_pct that the user set explicitly — a sync tick
-// that arrives after the user marks a book finished must not un-finish it.
+// openSession returns the caller's open /play session sid names. Like
+// Audiobookshelf's openSessionMiddleware, a closed or unknown session is not
+// found; so is another profile's, so a session's existence is not leaked.
+// A reported play is not a /play session: its listening and its end come
+// from the client's local-session reports.
+func (h *Handler) openSession(ctx context.Context, a ctxAuth, sid string) (ABSPlaybackSession, bool) {
+	if h.deps.PlaybackSessionStore == nil {
+		return ABSPlaybackSession{}, false
+	}
+	sess, err := h.deps.PlaybackSessionStore.GetPlaybackSession(ctx, sid)
+	if err != nil || sess.ReportOnly || sess.ClosedAt != nil || !sameABSPrincipal(a, sess.UserID, sess.ProfileID) {
+		return ABSPlaybackSession{}, false
+	}
+	return sess, true
+}
+
+// handleSessionSync — POST /api/session/{sid}/sync
+// Heartbeat the ABS clients send every ~10 s during playback
+// (SessionController.sync): it adds the listening time to the session and
+// saves the position as the caller's progress, rewinds included. A closed or
+// unknown session is 404; the reply is 200 "OK".
 func (h *Handler) handleSessionSync(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeABSStatus(w, http.StatusUnauthorized)
 		return
 	}
-	sid := chi.URLParam(r, "sid")
+	sess, ok := h.openSession(r.Context(), a, chi.URLParam(r, "sid"))
+	if !ok {
+		writeABSStatus(w, http.StatusNotFound)
+		return
+	}
 	var p syncPayload
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&p); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
+		writeABSStatus(w, http.StatusBadRequest)
 		return
 	}
-	if h.deps.PlaybackSessionStore == nil {
-		// No session store wired yet — accept the sync but return success
-		// rather than blocking the player.
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-		return
-	}
-
-	// Ownership gate. A reported play is not a /play session: its listening
-	// and its end come from the client's local-session reports.
-	sess, err := h.deps.PlaybackSessionStore.GetPlaybackSession(r.Context(), sid)
-	if err != nil || sess.ReportOnly || !sameABSPrincipal(a, sess.UserID, sess.ProfileID) {
-		http.Error(w, "session not found", http.StatusNotFound)
-		return
-	}
-	access, err := h.accessFilterForAuth(r.Context(), a)
+	// ABS answers 500 when the session's book is gone.
+	item, err := h.visibleAudiobook(r.Context(), a, sess.ContentID)
 	if err != nil {
-		http.Error(w, "resolve access: "+err.Error(), http.StatusForbidden)
+		absError(w, r, http.StatusInternalServerError, "lookup item", err)
 		return
 	}
-	item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), sess.ContentID, access)
-	if err != nil || item == nil {
-		http.Error(w, "session not found", http.StatusNotFound)
+	if item == nil {
+		writeABSStatus(w, http.StatusInternalServerError)
 		return
 	}
-
-	if err := h.applySessionSync(r.Context(), a, sess, p); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-// applySessionSync records one sync of an open session: listening time and
-// position on the session row, then the rest mirrorSessionSync writes.
-func (h *Handler) applySessionSync(ctx context.Context, a ctxAuth, sess ABSPlaybackSession, p syncPayload) error {
-	// Accumulate listening time and update position in abs_playback_sessions.
 	// When this fails the client gets an error and syncs again, so nothing
 	// else is written: the retry would count the same listening twice.
-	if err := h.deps.PlaybackSessionStore.SyncPlaybackSession(
-		ctx, sess.ID, p.CurrentTime, int(p.timeDelta()),
-	); err != nil {
-		return err
+	open, err := h.deps.PlaybackSessionStore.SyncPlaybackSession(r.Context(), sess.ID, p.CurrentTime, int(p.timeDelta()))
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "request failed", err)
+		return
 	}
-	h.mirrorSessionSync(ctx, a, sess, p)
-	return nil
+	if !open {
+		writeABSStatus(w, http.StatusNotFound)
+		return
+	}
+	h.mirrorSessionSync(r.Context(), a, sess, item, p, true)
+	writeABSStatus(w, http.StatusOK)
 }
 
-// mirrorSessionSync writes a sync beyond the session row: the resume
-// position, the mirrored native playback session's position and listening,
-// and the realtime events other clients follow.
-func (h *Handler) mirrorSessionSync(ctx context.Context, a ctxAuth, sess ABSPlaybackSession, p syncPayload) {
-	// Update position in user_watch_progress. Must NOT be a full upsert —
-	// see comment in handleSetItemProgress re: not overwriting is_finished.
+// mirrorSessionSync writes a sync beyond the session row: the caller's
+// progress, the mirrored native playback session's position and listening,
+// and the realtime event other clients follow.
+//
+// The progress takes the client's position as it is, so a rewind is saved,
+// with the book's duration and Audiobookshelf's finish rules
+// (PlaybackSessionManager.syncSession). A play that began before the book's
+// progress was reset writes none, so it cannot bring the progress back.
+// When requireOpen is true (periodic /sync), the store also checks that the
+// session row is still open so a delayed sync cannot overwrite /close.
+func (h *Handler) mirrorSessionSync(ctx context.Context, a ctxAuth, sess ABSPlaybackSession, item *models.MediaItem, p syncPayload, requireOpen bool) {
 	if h.deps.ProgressStore != nil {
-		if err := h.deps.ProgressStore.UpdateProgressPosition(
-			ctx, a.UserID, a.ProfileID, sess.ContentID, p.CurrentTime,
-		); err != nil {
-			slog.WarnContext(ctx, "abs session sync: update progress position failed", "component", "audiobooks",
+		duration := p.Duration
+		if duration <= 0 {
+			duration = sess.DurationSeconds
+		}
+		if duration <= 0 {
+			duration = audiobookDurationSeconds(item)
+		}
+		position := p.CurrentTime
+		patch := ProgressPatch{
+			UserID:        a.UserID,
+			ProfileID:     a.ProfileID,
+			ContentID:     sess.ContentID,
+			CurrentTime:   &position,
+			Duration:      &duration,
+			NotResetSince: sess.StartedAt,
+		}
+		if requireOpen {
+			patch.RequireOpenSessionID = sess.ID
+		}
+		row, err := h.deps.ProgressStore.ApplyProgress(ctx, patch)
+		if err != nil {
+			slog.WarnContext(ctx, "abs session sync: save progress failed", "component", "audiobooks",
 				"session_id", sess.ID, "content_id", sess.ContentID, "error", err)
 		}
+		h.emitItemProgress(ctx, a, row, sess.ID, storedDeviceDescription(sess.DeviceInfo))
 	}
 	// The row's listening total after this sync. The native session credits
 	// how far it rose since the last total it saw, so a sync another replica
 	// handled still counts here.
 	total := float64(sess.TimeListeningSeconds + int(p.timeDelta()))
 	h.updateNativePlaybackProgress(ctx, sess.ID, p.CurrentTime, total)
-
-	// Realtime push to other connected clients.
-	h.publish(a.UserID, "user_item_progress_updated", map[string]any{
-		"data": map[string]any{
-			"libraryItemId": sess.ContentID,
-			"currentTime":   p.CurrentTime,
-			"sessionId":     sess.ID,
-		},
-	})
-	h.publish(a.UserID, "user_session_updated", map[string]any{
-		"id":            sess.ID,
-		"libraryItemId": sess.ContentID,
-		"currentTime":   p.CurrentTime,
-		"timeListening": p.timeDelta(),
-	})
 }
 
-// handleSessionClose — POST /abs/api/session/{sid}/close
-// Finalises a play session. Sets closed_at on the abs_playback_sessions row.
-// Only the owning user may close their session (IDOR guard).
-//
-// A body is the client's final sync, as in ABS SessionController.close: it is
-// applied like a PATCH /session/{sid} before the session closes, so playback
-// since the last periodic sync is kept. An empty body closes without a sync.
+// handleSessionClose — POST /api/session/{sid}/close
+// Ends a play session (SessionController.close). A body is the
+// client's final sync: it is applied like a sync before the session closes,
+// so playback since the last periodic sync is kept. An empty body closes
+// without a sync. A closed or unknown session is 404; the reply is 200 "OK".
 func (h *Handler) handleSessionClose(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeABSStatus(w, http.StatusUnauthorized)
 		return
 	}
 	sid := chi.URLParam(r, "sid")
+	sess, ok := h.openSession(r.Context(), a, sid)
+	if !ok {
+		writeABSStatus(w, http.StatusNotFound)
+		return
+	}
 	final := readFinalSync(r, sid)
-	if h.deps.PlaybackSessionStore == nil {
-		// No store wired — accept close gracefully.
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
 
-	// Ownership gate. A reported play is not a /play session: its listening
-	// and its end come from the client's local-session reports.
-	sess, err := h.deps.PlaybackSessionStore.GetPlaybackSession(r.Context(), sid)
-	if err != nil || sess.ReportOnly || !sameABSPrincipal(a, sess.UserID, sess.ProfileID) {
-		http.Error(w, "session not found", http.StatusNotFound)
-		return
-	}
-
-	// The final sync needs the same item access a periodic one does.
+	// The final sync needs the same item access a periodic one does; ABS
+	// still closes the session when the book is gone.
 	var closeSync *FinalSync
-	if final != nil && h.audiobookVisible(r.Context(), a, sess.ContentID) {
-		closeSync = &FinalSync{PositionSeconds: final.CurrentTime, ListeningSeconds: int(final.timeDelta())}
+	var item *models.MediaItem
+	if final != nil {
+		var lookupErr error
+		item, lookupErr = h.visibleAudiobook(r.Context(), a, sess.ContentID)
+		if lookupErr != nil {
+			slog.WarnContext(r.Context(), "abs session close: item lookup failed", "component", "audiobooks",
+				"session_id", sid, "content_id", sess.ContentID, "error", lookupErr)
+		}
+		if item != nil {
+			closeSync = &FinalSync{PositionSeconds: final.CurrentTime, ListeningSeconds: int(final.timeDelta())}
+		}
 	}
 	// The final sync and the close are one statement. Of concurrent or
 	// repeated closes only the one that closes the session applies its final
-	// sync, so a stale one never reaches the resume position, the native
-	// session or the user's other clients.
+	// sync, so a stale one never reaches the progress, the native session or
+	// the user's other clients; the others find no open session.
 	closed, err := h.deps.PlaybackSessionStore.ClosePlaybackSession(r.Context(), sid, closeSync)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		absError(w, r, http.StatusInternalServerError, "request failed", err)
 		return
 	}
-	if closed && closeSync != nil {
-		h.mirrorSessionSync(r.Context(), a, sess, *final)
+	if !closed {
+		writeABSStatus(w, http.StatusNotFound)
+		return
+	}
+	if closeSync != nil {
+		h.mirrorSessionSync(r.Context(), a, sess, item, *final, false)
 		// A close on a replica without the native copy records the play from
 		// this row (absDetachedSession), which must include the final sync.
 		sess.CurrentPositionSeconds = closeSync.PositionSeconds
 		sess.TimeListeningSeconds += closeSync.ListeningSeconds
 	}
 	h.stopNativePlaybackSession(r.Context(), &sess)
+	h.stopTranscodedStream(r.Context(), &sess)
 
-	h.publish(a.UserID, "user_session_closed", map[string]any{
-		"id":            sid,
-		"libraryItemId": sess.ContentID,
-	})
-	w.WriteHeader(http.StatusNoContent)
+	h.emitSessionClosed(r, a, sess, item)
+	// The syncs saved the progress without announcing it, as native
+	// playback's heartbeats do; the close announces it, as a native stop.
+	h.publishUserState(r.Context(), a, []userStateChange{playStoppedChange(sess.ContentID)}, true)
+	writeABSStatus(w, http.StatusOK)
 }
 
 // readFinalSync reads the final sync a close may carry. It is best effort: a
@@ -582,14 +735,54 @@ func readFinalSync(r *http.Request, sid string) *syncPayload {
 	return &p.syncPayload
 }
 
-// audiobookVisible reports whether the caller can see the audiobook.
-func (h *Handler) audiobookVisible(ctx context.Context, a ctxAuth, contentID string) bool {
+// handleGetSession — GET /api/session/{sid}
+// Returns the caller's open session as /play returned it
+// (SessionController.getOpenSession); an admin may read any account's. A
+// closed or unknown session is 404.
+func (h *Handler) handleGetSession(w http.ResponseWriter, r *http.Request) {
+	a, ok := absAuthFrom(r)
+	if !ok || a.UserID == "" {
+		writeABSStatus(w, http.StatusUnauthorized)
+		return
+	}
+	sid := chi.URLParam(r, "sid")
+	sess, ok := h.openSession(r.Context(), a, sid)
+	if !ok {
+		sess, ok = h.adminOpenSession(r, a, sid)
+	}
+	if !ok {
+		writeABSStatus(w, http.StatusNotFound)
+		return
+	}
+	access, err := h.accessFilterForAuth(r.Context(), ctxAuth{UserID: sess.UserID, ProfileID: sess.ProfileID})
+	if err != nil {
+		writeABSStatus(w, http.StatusNotFound)
+		return
+	}
+	item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), sess.ContentID, access)
+	if err != nil || item == nil {
+		writeABSStatus(w, http.StatusNotFound)
+		return
+	}
+	files, err := h.deps.MediaStore.GetMediaFiles(r.Context(), sess.ContentID, access)
+	if err != nil {
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.playbackSessionForClient(r, access, sess, item, files))
+}
+
+// visibleAudiobook returns the audiobook when the caller can see it, (nil, nil)
+// when absent or outside access, or an error on backend failure.
+func (h *Handler) visibleAudiobook(ctx context.Context, a ctxAuth, contentID string) (*models.MediaItem, error) {
+	if contentID == "" {
+		return nil, nil
+	}
 	access, err := h.accessFilterForAuth(ctx, a)
 	if err != nil {
-		return false
+		return nil, err
 	}
-	item, err := h.deps.MediaStore.GetAudiobookByID(ctx, contentID, access)
-	return err == nil && item != nil
+	return h.deps.MediaStore.GetAudiobookByID(ctx, contentID, access)
 }
 
 // ---------------------------------------------------------------------------
@@ -597,11 +790,11 @@ func (h *Handler) audiobookVisible(ctx context.Context, a ctxAuth, contentID str
 // ---------------------------------------------------------------------------
 
 // progressRowToABS shapes a ProgressRow into the ABS /me/progress wire format.
-// The `id` field uses the real-ABS convention of "<userID>-<libraryItemId>".
+// The `id` field is ProgressID, which the progress routes accept back.
 func progressRowToABS(p ProgressRow) map[string]any {
 	lastMs := p.UpdatedAt.UnixMilli()
 	out := map[string]any{
-		"id":            p.UserID + "-" + p.ContentID,
+		"id":            ProgressID(p.UserID, p.ProfileID, p.ContentID),
 		"libraryItemId": p.ContentID,
 		"mediaItemId":   p.ContentID,
 		"currentTime":   p.CurrentSeconds,

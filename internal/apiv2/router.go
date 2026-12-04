@@ -249,6 +249,7 @@ type Dependencies struct {
 	AdminPluginInventory          AdminPluginInventoryService
 	AdminPluginProvisionStatus    func(context.Context) ([]plugins.ProvisionStatus, error)
 	AdminPluginConfiguration      AdminPluginConfigurationService
+	AdminAuthGroupMappings        AdminAuthGroupMappingService
 	AdminPluginLifecycle          AdminPluginLifecycleService
 	AdminPluginUploads            AdminPluginUploadService
 	AdminTelemetryParity          AdminTelemetryParityService

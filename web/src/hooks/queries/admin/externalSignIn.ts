@@ -95,6 +95,9 @@ function invalidateSignInProviders(queryClient: ReturnType<typeof useQueryClient
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: adminKeys.pluginInstallations() }),
     refreshAuthProviders(queryClient),
+    // Turning a provider off moves the accounts its group rules placed
+    // (groupMappingKeys live under the admin users prefix).
+    queryClient.invalidateQueries({ queryKey: adminKeys.users() }),
   ]);
 }
 
