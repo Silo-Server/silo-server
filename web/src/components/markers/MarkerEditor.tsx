@@ -217,16 +217,16 @@ function MarkerEditorBody({
   const { data, isError } = markers;
   // The form pins the markers it opens with, so a stale cached read (another
   // writer, such as the refresh after a reset, may have moved them) waits for
-  // the read this opening starts instead of filling the fields. Once a
-  // version's form shows, a later refetch never swaps it for the spinner,
-  // which would drop unsaved edits.
+  // the read this opening starts instead of filling the fields. Once the form
+  // on screen shows, a later refetch never swaps it for the spinner, which
+  // would drop unsaved edits; switching versions starts that wait again.
   const formKey = fileId ?? "item";
-  const [shownForms, setShownForms] = useState<ReadonlySet<number | "item">>(() => new Set());
-  const formShown = shownForms.has(formKey);
+  const [shownForm, setShownForm] = useState<number | "item" | null>(null);
+  const formShown = shownForm === formKey;
   const isLoading =
     markers.isLoading ||
     (!formShown && markers.isStale && markers.isFetching && !markers.isFetchedAfterMount);
-  if (!formShown && data && !isLoading) setShownForms(new Set(shownForms).add(formKey));
+  if (!formShown && data && !isLoading) setShownForm(formKey);
   const history = byFile ? fileHistory : itemHistory;
 
   return (
