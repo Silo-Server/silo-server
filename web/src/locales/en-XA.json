@@ -52521,6 +52521,330 @@
       "value": " îš öñ ýöûŕ đåšĥƀöåŕđ. Öþéñ ţĥé đåšĥƀöåŕđ.~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "⟦Ɓý ƒéåţûŕé~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "⟦Ɓý ɱöđéļ~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ţöķéñš îñ ţĥîš þéŕîöđ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "⟦Îñþûţ~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "⟦ÅÎ ţöķéñš þéŕ đåý~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "⟦Öûţþûţ~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "⟦Îñþûţ åñđ öûţþûţ ţöķéñš åçŕöšš éṽéŕý ÅÎ þŕöṽîđéŕ~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "⟦Ţöķéñš þéŕ đåý~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "⟦Ţöţåļ~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "⟦Çåçĥéđ~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "⟦Ƒéåţûŕé~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "⟦Îñþûţ~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöđéļ~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöđéļš~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "⟦Öûţþûţ~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţš~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "⟦Šĥåŕé~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "⟦Ţöţåļ~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "⟦Ûšåĝé~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ÅÎ ûšåĝé îñ ţĥîš þéŕîöđ.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçöɱɱéñđåţîöñš & šéåŕçĥ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéţåđåţå ţŕåñšļåţîöñ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļé ţŕåñšļåţîöñ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļé ţŕåñšçŕîþţîöñ~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "⟦Öţĥéŕ~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " öƒ åûđîö~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "⟦Ɓý ƒéåţûŕé~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "⟦Åûđîö ţŕåñšçŕîƀéđ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "⟦Šþééçĥ ɱöđéļš çöûñţ åûđîö, ñöţ ţöķéñš~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţš~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " þéŕ đåý öñ åṽéŕåĝé~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " îñ · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " öûţ~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöšţ ûšéđ ɱöđéļ~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " öƒ ţöķéñš · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "⟦Ţöţåļ ţöķéñš~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " öƒ åûđîö~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçåļ~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "⟦Çåçĥéđ îñþûţ îš þåŕţ öƒ îñþûţ. Ŕéåšöñîñĝ ţöķéñš åŕé þåŕţ öƒ öûţþûţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽéđ þŕöṽîđéŕ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "⟦Ɓý ɱöđéļ~~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " ţöķéñš~~~⟧"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "⟦ÅÎ ûšåĝé îš çöûñţéđ ƒŕöɱ "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Éåŕļîéŕ ŕéǫûéšţš ŵéŕé ñöţ ŕéçöŕđéđ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -54649,6 +54973,12 @@
     {
       "type": 0,
       "value": "⟦Þļåýƀåçķ~~~~⟧"
+    }
+  ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "⟦ÅÎ ûšåĝé~~~~⟧"
     }
   ],
   "web.admin.insights.tabs.bandwidth": [

@@ -1830,6 +1830,10 @@
 ./internal/backup TestCarryCredentialsReconcilesRestoredStreamNodesDB
 ./internal/backup TestCarryCredentialsKeepsNodeSamplesWithoutDailyArchiveDB
 
+# AI usage: concurrent replicas add to the same daily rows, and the Insights
+# report sums them by model, feature and UTC day.
+./internal/ai/usage TestUsageStoreSumsRequestsIntoDailyReportDB
+
 # Image cache queue metrics count future-deferred retries in queued depth while
 # reporting oldest queued age only for due rows (next_attempt_at <= NOW()).
 ./internal/workmetrics TestQueueSamplerImagesReportsDueQueuedAgeDB

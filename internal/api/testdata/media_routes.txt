@@ -252,6 +252,7 @@ DELETE /api/v2/admin/history-imports/sources/{id}/token	non-media
 PUT /api/v2/admin/history-imports/sources/{id}/token	non-media
 GET /api/v2/admin/history-imports/sources/{id}/users	non-media
 GET /api/v2/admin/insights/activity	non-media
+GET /api/v2/admin/insights/ai	non-media
 GET /api/v2/admin/insights/bandwidth	non-media
 GET /api/v2/admin/insights/capabilities	non-media
 GET /api/v2/admin/insights/devices	non-media
@@ -1387,6 +1388,7 @@ DELETE /api/v2/admin/history-imports/sources/{id}/token	non-media
 PUT /api/v2/admin/history-imports/sources/{id}/token	non-media
 GET /api/v2/admin/history-imports/sources/{id}/users	non-media
 GET /api/v2/admin/insights/activity	non-media
+GET /api/v2/admin/insights/ai	non-media
 GET /api/v2/admin/insights/bandwidth	non-media
 GET /api/v2/admin/insights/capabilities	non-media
 GET /api/v2/admin/insights/devices	non-media

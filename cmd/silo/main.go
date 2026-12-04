@@ -44,6 +44,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/activitylog"
 	"github.com/Silo-Server/silo-server/internal/adminjob"
+	aiusage "github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/animeids"
 	"github.com/Silo-Server/silo-server/internal/api"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -3215,7 +3216,8 @@ func main() {
 			userStoreProvider,
 			cfg.Recommendations,
 		).WithUnratedContentPolicy(unratedContent).
-			WithUserStoreOutsidePostgres(cfg.UserDB.Backend == "sqlite")
+			WithUserStoreOutsidePostgres(cfg.UserDB.Backend == "sqlite").
+			WithUsageRecorder(aiusage.NewStore(deps.DB, slog.Default()))
 		if userStoreProvider != nil {
 			// Cached rows are built under the scope the API resolves for the
 			// profile's own requests, so reads do not filter them down.
