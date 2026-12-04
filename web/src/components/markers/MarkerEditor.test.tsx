@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileVersion, PlaybackVariant } from "@/api/types";
+import { itemKeys } from "@/hooks/queries/keys";
 import { installV2Recorder, v2Recorder, type RecordedCall } from "@/test/v2Recorder";
 import { MarkerEditor } from "./MarkerEditor";
 
@@ -209,7 +210,7 @@ describe("MarkerEditor", () => {
   it("hands a version's manual markers back to automatic detection", async () => {
     answerMarkers();
     v2Recorder.answer("POST /api/v2/markers/files/{file_id}/reset", fileMarkers("2", null));
-    renderEditor({ versions: [sd, hd], defaultFileId: hd.file_id });
+    const client = renderEditor({ versions: [sd, hd], defaultFileId: hd.file_id });
 
     await userEvent.click(await screen.findByRole("button", { name: "Use automatic markers" }));
     await userEvent.click(
@@ -224,6 +225,9 @@ describe("MarkerEditor", () => {
       path: expect.stringMatching(/\/2\/reset$/),
     });
     expect(toast.success).toHaveBeenCalled();
+    // The reset answer predates the server's refresh, so the next opening
+    // reads the markers again instead of showing that snapshot.
+    expect(client.getQueryState(itemKeys.fileMarkers("movie", 2))?.isInvalidated).toBe(true);
   });
 
   it("offers automatic markers only when a marker was set or removed by hand", async () => {

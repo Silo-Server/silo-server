@@ -89,7 +89,7 @@ export function useMarkerCapabilities(enabled = true) {
   return useQuery({
     queryKey: adminKeys.markerEditCapabilities(),
     queryFn: ({ signal }) => v2("GET /api/v2/markers/capabilities", { signal }),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
     retry: false,
     enabled,
   });
@@ -108,7 +108,12 @@ export function useResetFileMarkers(itemId: string) {
     onSuccess: () => {
       toast.success(t("web.common.toast.markers.reset"));
       // The item prefix covers the item read and every file read under it.
-      void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId) });
+      // The editor is still open here, so refetching now would cache the same
+      // pre-refresh state as fresh; mark them stale and let the next open read.
+      void queryClient.invalidateQueries({
+        queryKey: itemKeys.markers(itemId),
+        refetchType: "none",
+      });
       invalidateItemMarkerViews(queryClient, itemId);
     },
     onError: (error: unknown) => {
