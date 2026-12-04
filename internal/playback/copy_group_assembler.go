@@ -499,6 +499,13 @@ func (a *copyGroupAssembler) anchorLocked(run *copyGroupRun, final bool) error {
 	return nil
 }
 
+// timelineOffset returns the session's timeline once a run has set it.
+func (a *copyGroupAssembler) timelineOffset() (float64, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.timeline, a.haveTimeline
+}
+
 // recordTimelineLocked adds the timeline to the session's plan record.
 func (a *copyGroupAssembler) recordTimelineLocked() {
 	path := filepath.Join(a.dir, copyPlanRecordFile)

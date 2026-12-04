@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"slices"
@@ -297,7 +298,11 @@ func (h *PlaybackHandler) relayOrRehomeTranscode(
 	if moveErr != nil {
 		slog.WarnContext(r.Context(), "could not move the transcode off an unreachable node",
 			"component", "api", "node", logredact.SanitizeURL(dead.NodeURL), "playback_session_id", session.ID, "error", logredact.SanitizeText(moveErr.Error()))
-		if !writePlaybackToneMapExecutionError(w, moveErr) {
+		if errors.Is(moveErr, playback.ErrKeyframePlanChanged) {
+			// No executor serves the keyframe playlist the player holds, so a
+			// retry can't either: end the session, as a rebuild does.
+			writePlaybackSessionEnded(w)
+		} else if !writePlaybackToneMapExecutionError(w, moveErr) {
 			writeTranscodeNodeUnavailable(w)
 		}
 		return nil, true
@@ -477,6 +482,7 @@ func (h *PlaybackHandler) rehomeRecipeCardV3(
 	if tokenCard != nil && rehomeRecipeServesV3(*tokenCard, session, transportID) {
 		card := *tokenCard
 		h.withRecordedRenditionTracksV3(ctx, &card)
+		h.withStoredKeyframePlanV3(ctx, &card, session, transportID)
 		return &card, false
 	}
 	if h.NodeRecipeStore != nil && h.NodeRecipeStore.Enabled() {
@@ -486,6 +492,24 @@ func (h *PlaybackHandler) rehomeRecipeCardV3(
 		}
 	}
 	return nil, false
+}
+
+// withStoredKeyframePlanV3 gives a card from a stream token the keyframe plan
+// facts its stored copy has learned since the token was minted: a token from
+// an executor that didn't report them, whose transport an earlier move
+// recorded on a node that did.
+func (h *PlaybackHandler) withStoredKeyframePlanV3(ctx context.Context, card *playback.RecipeCard, session *playback.Session, transportID string) {
+	if card.KeyframePlanned && card.KeyframePlanTimeline != nil || h.NodeRecipeStore == nil || !h.NodeRecipeStore.Enabled() {
+		return
+	}
+	stored, ok := h.NodeRecipeStore.Get(ctx, transportID)
+	if !ok || stored == nil || !rehomeRecipeServesV3(*stored, session, transportID) {
+		return
+	}
+	card.KeyframePlanned = card.KeyframePlanned || stored.KeyframePlanned
+	if card.KeyframePlanTimeline == nil {
+		card.KeyframePlanTimeline = stored.KeyframePlanTimeline
+	}
 }
 
 // withRecordedRenditionTracksV3 gives the on-demand renditions of a card
@@ -652,6 +676,9 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	if err == nil && req.ToneMapMode != "" && response.ToneMapMode != req.ToneMapMode {
 		err = errors.New("transcode node did not confirm the tone-map recipe")
 	}
+	if err == nil {
+		err = validateMovedKeyframePlanV3(card, response)
+	}
 	if err != nil {
 		// A start that timed out may still have begun; stopping is harmless when
 		// it did not.
@@ -702,6 +729,12 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	next.EncoderHWAccel = strings.TrimSpace(response.EncoderHWAccel)
 	next.SoftwareVideoDecode = req.SoftwareVideoDecode || response.SoftwareVideoDecode
 	next.ToneMapFilter = toneMapFilter
+	// The card names what the new node serves: a card recorded before nodes
+	// reported the plan or its timeline learns them now.
+	next.KeyframePlanned = response.KeyframePlanned
+	if next.KeyframePlanned && next.KeyframePlanTimeline == nil {
+		next.KeyframePlanTimeline = response.KeyframePlanTimeline
+	}
 	// The card is written as soon as the move commits, so a session whose
 	// URLs carry a token can rebuild on the new node if it restarts while the
 	// old node's retire is still waiting on a hung host. Nodes never touch the
@@ -718,6 +751,31 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 		"from_node", logredact.SanitizeURL(dead.NodeURL), "executor", "transcode_node",
 		"to_node", logredact.SanitizeURL(node.URL), "playback_session_id", session.ID,
 		"requested_segment", requestedSegment, "start_segment_number", req.StartSegmentNumber)
+	return nil
+}
+
+// validateMovedKeyframePlanV3 refuses a node a planned transport moved to
+// unless it serves the same playlist on the same timeline. The player holds the
+// planned playlist: a node that echoes keyframe_playlist but keeps FFmpeg's
+// (an older node with an MPEG-TS copy, or one whose index gives no plan)
+// would serve segments it doesn't list, and one on another timeline would
+// write them a B-frame delay off the ones the player has. A node that
+// predates the timeline doesn't report one. A resume recorded before the
+// plan itself was counts as planned: only a plan resumes there. The refusal
+// wraps playback.ErrKeyframePlanChanged, so a move no executor can serve ends
+// the session as a rebuild that can't plan does.
+func validateMovedKeyframePlanV3(card playback.RecipeCard, response transcodenode.TranscodeStartResponse) error {
+	if !card.KeyframePlanned && !card.KeyframePlanResume {
+		return nil
+	}
+	if !response.KeyframePlanned {
+		return fmt.Errorf("%w: transcode node did not plan the session's keyframe playlist", playback.ErrKeyframePlanChanged)
+	}
+	if want := card.KeyframePlanTimeline; want != nil {
+		if got := response.KeyframePlanTimeline; got == nil || math.Abs(*got-*want) > 1e-6 {
+			return fmt.Errorf("%w: transcode node did not confirm the session's keyframe plan timeline", playback.ErrKeyframePlanChanged)
+		}
+	}
 	return nil
 }
 
@@ -790,6 +848,7 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		CopyVideoMPEGTS:            card.CopyVideoMPEGTS,
 		KeyframePlaylist:           card.KeyframePlaylist && (!(card.CopySeekAnchorResolved && card.StreamOriginSeconds > 0) || card.KeyframePlanResume),
 		KeyframePlanResume:         card.KeyframePlanResume,
+		KeyframePlanTimeline:       card.KeyframePlanTimeline,
 		SeekSeconds:                card.SeekSeconds,
 		StreamOriginSeconds:        card.StreamOriginSeconds,
 		CopySeekAnchorResolved:     card.CopySeekAnchorResolved,

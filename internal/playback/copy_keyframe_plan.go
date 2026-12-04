@@ -253,11 +253,19 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		}
 		return plan, nil
 	}
+	resume := resumesAtAnchor(opts)
+	// A session that must serve its earlier plan: a rebuild, or a move to
+	// another node, of a resume that planned, or a rebuild of any session
+	// whose recipe records that it planned, whose player holds that playlist.
+	mustPlan := resume && opts.KeyframePlanResume || opts.Reconstructed && opts.KeyframePlanned
 	path := filepath.Join(opts.OutputDir, copyPlanRecordFile)
 	if data, err := os.ReadFile(path); err == nil {
 		var rec copyPlanRecord
 		if err := json.Unmarshal(data, &rec); err == nil {
 			if !rec.Planned {
+				if mustPlan {
+					return nil, fmt.Errorf("%w: its record says it kept FFmpeg's playlist", ErrKeyframePlanChanged)
+				}
 				return nil, nil
 			}
 			if plan := rec.plan(); plan != nil {
@@ -266,20 +274,24 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 					// whose segments the recorded playlist doesn't name.
 					return nil, fmt.Errorf("%w: its recorded segments are in another container", ErrKeyframePlanChanged)
 				}
+				keepCarriedTimeline(path, plan, opts)
 				return plan, nil
 			}
 			if rec.durationsOnly() {
-				return migrateCopyPlanRecord(ctx, opts, path, rec.Durations)
+				plan, err := migrateCopyPlanRecord(ctx, opts, path, rec.Durations)
+				if plan != nil {
+					keepCarriedTimeline(path, plan, opts)
+				}
+				return plan, err
 			}
+		}
+		if mustPlan {
+			return nil, fmt.Errorf("%w: its keyframe plan record is unreadable", ErrKeyframePlanChanged)
 		}
 		log.Printf("playback: session %s has an unreadable keyframe plan record; using FFmpeg's playlist", opts.SessionID)
 		return nil, nil
 	}
 
-	resume := resumesAtAnchor(opts)
-	// A resume that must serve its earlier plan: a rebuild, or a move to
-	// another node, of one that planned.
-	mustPlan := resume && opts.KeyframePlanResume
 	if resume && opts.Reconstructed && !opts.KeyframePlanResume {
 		log.Printf("playback: rebuilt session %s resumes without a keyframe plan; using FFmpeg's playlist", opts.SessionID)
 		return nil, nil
@@ -289,6 +301,12 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 	// FFmpeg even if its caller has gone, and that session serves this
 	// playlist.
 	plan, err := planCopySegments(ctx, opts)
+	if plan != nil && validPlanTimeline(opts.KeyframePlanTimeline) {
+		// A session moved here keeps the timeline its player's segments
+		// were written on.
+		timeline := *opts.KeyframePlanTimeline
+		plan.timeline = &timeline
+	}
 	if err != nil {
 		// The source's start couldn't be probed (or the caller went away
 		// during the probe), which says nothing about the file, so record
@@ -307,7 +325,7 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf("%w: the resume's keyframe index gives no plan", ErrKeyframePlanChanged)
+		return nil, fmt.Errorf("%w: the source's keyframe index gives no plan", ErrKeyframePlanChanged)
 	}
 	if err := writeCopyPlanRecord(path, plan); err != nil {
 		// Without a record a rebuilt session can't promise the same
@@ -319,6 +337,22 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		return nil, nil
 	}
 	return plan, nil
+}
+
+// keepCarriedTimeline puts a recorded plan on the timeline a start carries
+// (TranscodeOpts.KeyframePlanTimeline): a session moved back to a node that
+// still has its directory, whose record may hold no timeline or another one.
+// The record's segments were removed (removeInheritedSegments), so the
+// timeline the player's segments use wins, and the record keeps it.
+func keepCarriedTimeline(path string, plan *copySegmentPlan, opts TranscodeOpts) {
+	if !validPlanTimeline(opts.KeyframePlanTimeline) || plan.timeline != nil && *plan.timeline == *opts.KeyframePlanTimeline {
+		return
+	}
+	timeline := *opts.KeyframePlanTimeline
+	plan.timeline = &timeline
+	if err := writeCopyPlanRecord(path, plan); err != nil {
+		log.Printf("playback: session %s: record the carried keyframe plan timeline: %v", opts.SessionID, err)
+	}
 }
 
 // ErrKeyframePlanChanged reports a rebuilt session whose recorded keyframe
@@ -410,7 +444,7 @@ func (r copyPlanRecord) plan() *copySegmentPlan {
 			return nil
 		}
 	}
-	if r.Timeline != nil && (math.IsNaN(*r.Timeline) || math.IsInf(*r.Timeline, 0)) {
+	if r.Timeline != nil && !validPlanTimeline(r.Timeline) {
 		return nil
 	}
 	if r.Container != "" && r.Container != copyPlanContainerMPEGTS {
@@ -427,6 +461,11 @@ func (p *copySegmentPlan) groupFormat() copyGroupFormat {
 		return mpegtsGroups
 	}
 	return fmp4Groups
+}
+
+// validPlanTimeline reports a timeline offset a plan can use.
+func validPlanTimeline(t *float64) bool {
+	return t != nil && !math.IsNaN(*t) && !math.IsInf(*t, 0)
 }
 
 // keyframeRange returns segment n's keyframes as [first, end) indices.
@@ -645,6 +684,19 @@ func (s *TranscodeSession) plannedManifestWhenReady() ([]byte, error) {
 func audioRecipeKey(opts TranscodeOpts) string {
 	return fmt.Sprintf("%d/%d/%s/%d/%d", opts.AudioTrackIndex, opts.SourceAudioChannels,
 		strings.ToLower(opts.TargetCodecAudio), opts.TargetAudioChannels, opts.TargetAudioBitrateKbps)
+}
+
+// KeyframePlanTimeline returns a planned session's timeline once a run has
+// set it (TranscodeOpts.KeyframePlanTimeline), or nil.
+func (s *TranscodeSession) KeyframePlanTimeline() *float64 {
+	if s.copyGroups == nil {
+		return nil
+	}
+	timeline, ok := s.copyGroups.timelineOffset()
+	if !ok {
+		return nil
+	}
+	return &timeline
 }
 
 // notePlannedSegmentRequest records a request for planned segment segNum,

@@ -5033,6 +5033,13 @@ func remoteTranscodeRecipeCardV3(session *playback.Session, file *models.MediaFi
 	card.ToneMapDVConfigPresent = req.ToneMapDVConfigPresent
 	card.CopyVideoMPEGTS = req.CopyVideoMPEGTS
 	card.CopyAudioCodec = req.CopyAudioCodec
+	// Whether the node serves the keyframe plan, and on which timeline: a
+	// move to another node must serve the same playlist and line its
+	// segments up with the ones the player has.
+	card.KeyframePlanned = nodeResp.KeyframePlanned
+	if nodeResp.KeyframePlanned {
+		card.KeyframePlanTimeline = nodeResp.KeyframePlanTimeline
+	}
 	if encoderHWAccel := strings.TrimSpace(nodeResp.EncoderHWAccel); encoderHWAccel != "" {
 		card.EncoderHWAccel = encoderHWAccel
 	}

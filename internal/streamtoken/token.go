@@ -196,6 +196,12 @@ type Claims struct {
 	TargetAudioChannels    int     `json:"tac,omitempty"`
 	TargetAudioBitrateKbps int     `json:"tabr,omitempty"`
 
+	// KeyframePlanned and KeyframePlanTimeline record that a node serves the
+	// keyframe plan, and on which timeline, so a move of the transport to
+	// another node can require the plan and keep the timeline.
+	KeyframePlanned      bool     `json:"kfpd,omitempty"`
+	KeyframePlanTimeline *float64 `json:"kfpt,omitempty"`
+
 	// SubtitleRenditionTracks lists the on-demand subtitle renditions by
 	// container track number, in order, SubtitleRenditionDefault names the
 	// default one (0 for none), and SubtitleRenditionSourceSize and

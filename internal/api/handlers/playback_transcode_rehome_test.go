@@ -40,7 +40,10 @@ type fakeRehomeNode struct {
 	starts      atomic.Int32
 	stops       atomic.Int32
 	legacyAudio bool
-	release     chan struct{} // when non-nil, a start waits for it to close
+	// keyframeEcho echoes keyframe_playlist without planning, like a node
+	// that can't plan the copy (keyframe_planned omitted).
+	keyframeEcho bool
+	release      chan struct{} // when non-nil, a start waits for it to close
 
 	mu       sync.Mutex
 	lastSeen transcodenode.TranscodeStartRequest
@@ -71,7 +74,8 @@ func newFakeRehomeNode(t *testing.T, gated bool) *fakeRehomeNode {
 			w.WriteHeader(http.StatusAccepted)
 			// Like a node from before MPEG-TS copy attestation: it echoes the
 			// copy-fMP4 recipe version but not copy_video_mpegts.
-			_ = json.NewEncoder(w).Encode(transcodenode.TranscodeStartResponse{SessionID: req.SessionID, Status: "started", CopyFMP4RecipeVersion: req.CopyFMP4RecipeVersion, RequireAudioTrack: req.RequireAudioTrack && !node.legacyAudio})
+			_ = json.NewEncoder(w).Encode(transcodenode.TranscodeStartResponse{SessionID: req.SessionID, Status: "started", CopyFMP4RecipeVersion: req.CopyFMP4RecipeVersion, RequireAudioTrack: req.RequireAudioTrack && !node.legacyAudio,
+				KeyframePlaylist: req.KeyframePlaylist && node.keyframeEcho})
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/transcode/"+rehomeTestTransport+"/segment/"):
 			_, _ = io.WriteString(w, "moved:"+strings.TrimPrefix(r.URL.Path, "/transcode/"+rehomeTestTransport+"/segment/"))
 		case r.Method == http.MethodDelete:
@@ -562,6 +566,75 @@ func TestRelayMoveKeepsTheKeyframePlaylist(t *testing.T) {
 	}
 	if start := legacy.lastStart(); legacy.starts.Load() != 1 || !start.KeyframePlaylist {
 		t.Fatalf("starts = %d, request = %+v; want one keyframe-playlist start", legacy.starts.Load(), start)
+	}
+}
+
+// TestRelayMoveRequiresTheKeyframePlan pins that a move of a planned session
+// gives the new node the session's timeline and refuses a node that
+// understood the keyframe playlist but didn't plan it: it would serve
+// FFmpeg's playlist under the planned one the player holds. With no executor
+// left that serves the plan, the session ends (410) rather than answer a 502
+// the player would retry into the same refusals.
+func TestRelayMoveRequiresTheKeyframePlan(t *testing.T) {
+	unplanned := newFakeRehomeNode(t, false)
+	unplanned.keyframeEcho = true
+	f := newRehomeFixture(t, []*nodepool.Node{
+		pooledNode(1, unreachableNodeURL(t)),
+		pooledNode(2, unplanned.server.URL),
+	}, "ffmpeg")
+	previous := f.handler.PlaybackConfig
+	f.handler.PlaybackConfig = func() config.PlaybackConfig {
+		cfg := previous()
+		cfg.Routing = config.DefaultPlaybackRoutingPolicy()
+		cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
+		return cfg
+	}
+	card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
+	card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio = "h264", "copy", "copy"
+	timeline := 0.083
+	card.KeyframePlaylist, card.KeyframePlanned, card.KeyframePlanTimeline = true, true, &timeline
+	f.token = f.handler.signSessionToken(*card, false)
+
+	if rr := f.segment("seg_00003.ts"); rr.Code != http.StatusGone || !strings.Contains(rr.Body.String(), playbackSessionEndedErrorCode) {
+		t.Fatalf("status = %d, body = %q; want the node that didn't plan refused and the session ended", rr.Code, rr.Body.String())
+	}
+	start := unplanned.lastStart()
+	if unplanned.starts.Load() != 1 || start.KeyframePlanTimeline == nil || *start.KeyframePlanTimeline != timeline {
+		t.Fatalf("starts = %d, request timeline = %v; want one start carrying %v", unplanned.starts.Load(), start.KeyframePlanTimeline, timeline)
+	}
+}
+
+// TestRelayMoveKeepsATimelineLearnedAfterTheToken pins that a move of a
+// transport whose stream token predates its timeline takes the one its stored
+// recipe learned on an earlier move.
+func TestRelayMoveKeepsATimelineLearnedAfterTheToken(t *testing.T) {
+	node := newFakeRehomeNode(t, false)
+	node.keyframeEcho = true
+	f := newRehomeFixture(t, []*nodepool.Node{
+		pooledNode(1, unreachableNodeURL(t)),
+		pooledNode(2, node.server.URL),
+	}, "ffmpeg")
+	previous := f.handler.PlaybackConfig
+	f.handler.PlaybackConfig = func() config.PlaybackConfig {
+		cfg := previous()
+		cfg.Routing = config.DefaultPlaybackRoutingPolicy()
+		cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
+		return cfg
+	}
+	card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
+	card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio = "h264", "copy", "copy"
+	card.KeyframePlaylist, card.KeyframePlanned = true, true
+	f.token = f.handler.signSessionToken(*card, false)
+	stored := *card
+	timeline := 0.083
+	stored.KeyframePlanTimeline = &timeline
+	f.handler.NodeRecipeStore = newSharedRecipeStore(stored)
+
+	_ = f.segment("seg_00003.ts")
+	if start := node.lastStart(); node.starts.Load() != 1 || start.KeyframePlanTimeline == nil || *start.KeyframePlanTimeline != timeline {
+		t.Fatalf("starts = %d, request timeline = %v; want one start carrying the stored %v", node.starts.Load(), start.KeyframePlanTimeline, timeline)
 	}
 }
 
