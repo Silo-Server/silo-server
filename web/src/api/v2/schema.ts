@@ -6525,6 +6525,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/users/{id}/collections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List an account's personal collections.
+     * @description The native personal collections the account's profiles made, oldest first, of one profile when profile_id is sent. A collection other profiles see through is_shared is listed once, under its owner. getAdminAccountCapabilities reports personal_collection_management.
+     */
+    get: operations["listAdminUserCollections"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{id}/collections/{collection_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get one personal collection of an account with its titles.
+     * @description The collection as listAdminUserCollections reports it, with its stored titles in order: what putAdminUserCollection needs to write the same collection on another account. 404 not_found when the account has no such collection.
+     */
+    get: operations["getAdminUserCollection"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{id}/collections/by-ref/{external_ref}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Create or replace a personal collection on an account's profile.
+     * @description Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation, profile_id, item_ids and poster_from; poster_from and poster_source_url are exclusive, and without either the collection shows its generated collage and a replace clears an earlier poster. An imported collection read from another account is written as manual with its item_ids. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. A poster is stored after the definition and titles commit: when that last step fails the request answers an error with the collection already written, so read it back by profile and external_ref before repeating. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment, and not starting with a dot, so a browser never rewrites it as . or ... It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.
+     */
+    put: operations["putAdminUserCollection"];
+    post?: never;
+    /**
+     * Delete an account's personal collections by reference.
+     * @description Deletes the collection putAdminUserCollection wrote on profile_id under external_ref, with its artwork. A reference with no collection left is also 204. It stays non_retryable: a delayed retry would delete a collection written again under the same reference.
+     */
+    delete: operations["deleteAdminUserCollection"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/users/{id}/devices": {
     parameters: {
       query?: never;
@@ -8364,7 +8428,7 @@ export interface paths {
     /** List the acting profile's own collections in its order, then the collections other profiles on the login share, grouped by creator and each in its creator's order. */
     get: operations["listCollections"];
     put?: never;
-    /** Create a manual or smart collection for the acting profile. Not idempotent: a retry after a lost response creates a second collection. */
+    /** Create a manual or smart collection for the acting profile. Not idempotent: a retry after a lost response creates a second collection. Send description only when getCollectionCapabilities reports create_description; otherwise the request fails. */
     post: operations["createCollection"];
     delete?: never;
     options?: never;
@@ -14960,6 +15024,8 @@ export interface components {
       password_reset_email: boolean;
       /** @description Whether createAdminUserPasswordReset can return a link to share; needs the server's public URL */
       password_reset_link: boolean;
+      /** @description Whether listAdminUserCollections, getAdminUserCollection, putAdminUserCollection and deleteAdminUserCollection can read any account's personal collections and write collections onto its profiles */
+      personal_collection_management: boolean;
       /** @description Whether getAdminUserPolicyDefaults reports the policy an admin or a regular account with no access group uses for fields it does not override */
       policy_defaults: boolean;
       /** @description Whether listAdminUserProfiles returns each profile's avatar, avatar_url and avatar_source as listProfiles does */
@@ -14981,6 +15047,259 @@ export interface components {
       state: "available" | "disabled" | "not_configured" | "unsupported";
       /** @description Whether getAdminUserWatchSummary can total an account's finalized plays */
       watch_summary: boolean;
+    };
+    AdminAccountCollection: {
+      /**
+       * @description manual, smart, or an import source (mdblist, tmdb, synced)
+       * @example manual
+       */
+      collection_type: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       * @example 2026-01-02T03:04:05.678Z
+       */
+      created_at: string | null;
+      /** @example  */
+      description: string;
+      /** @description Display filter fragment; absent when none */
+      display_query_definition?: unknown;
+      /**
+       * @description The reference putAdminUserCollection wrote the collection under; null for a collection the household made
+       * @example panel:share:42
+       */
+      external_ref: string | null;
+      /**
+       * @description Opaque identifier
+       * @example 01J9Z8C3W4R5T6Y7U8I9O0P1Q4
+       */
+      id: string;
+      /** @example false */
+      include_in_server_collections: boolean;
+      /**
+       * @description The other profiles on the account see the collection, read-only; its owner profile can change it
+       * @example false
+       */
+      is_shared: boolean;
+      /**
+       * Format: int64
+       * @description Titles stored in the collection, whether or not the owner can still see them; null for a smart collection, whose titles are evaluated when it is viewed
+       * @example 12
+       */
+      item_count: number | null;
+      /** @example Rainy days */
+      name: string;
+      /**
+       * @description none: no poster, so clients show the generated collage; stored: an image the server keeps for this collection; url: an image URL or bundled poster it points at. Either kind carries over to another collection with putAdminUserCollection poster_from
+       * @example stored
+       * @enum {string}
+       */
+      poster_source: "none" | "stored" | "url";
+      /** @example  */
+      poster_thumbhash: string;
+      /**
+       * Format: uri-reference
+       * @description The uploaded or imported poster; presigned and short-lived for an uploaded one. Empty when the collection shows a generated collage or has no poster
+       * @example
+       */
+      poster_url: string;
+      /**
+       * @description The profile that owns the collection
+       * @example p-owner
+       */
+      profile_id: string;
+      /** @example Main */
+      profile_name: string;
+      /** @description Smart-collection query document; {} otherwise */
+      query_definition: unknown;
+      /** @description Default sort document; {} when unset */
+      sort_config: unknown;
+      /**
+       * @description Where an imported collection syncs from; empty otherwise; not validated as a URI
+       * @example
+       */
+      source_url: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       * @example 2026-01-02T03:04:05.678Z
+       */
+      updated_at: string | null;
+    };
+    AdminAccountCollectionDetail: {
+      /**
+       * @description manual, smart, or an import source (mdblist, tmdb, synced)
+       * @example manual
+       */
+      collection_type: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       * @example 2026-01-02T03:04:05.678Z
+       */
+      created_at: string | null;
+      /** @example  */
+      description: string;
+      /** @description Display filter fragment; absent when none */
+      display_query_definition?: unknown;
+      /**
+       * @description The reference putAdminUserCollection wrote the collection under; null for a collection the household made
+       * @example panel:share:42
+       */
+      external_ref: string | null;
+      /**
+       * @description Opaque identifier
+       * @example 01J9Z8C3W4R5T6Y7U8I9O0P1Q4
+       */
+      id: string;
+      /** @example false */
+      include_in_server_collections: boolean;
+      /**
+       * @description The other profiles on the account see the collection, read-only; its owner profile can change it
+       * @example false
+       */
+      is_shared: boolean;
+      /**
+       * Format: int64
+       * @description Titles stored in the collection, whether or not the owner can still see them; null for a smart collection, whose titles are evaluated when it is viewed
+       * @example 12
+       */
+      item_count: number | null;
+      /** @description The stored titles in the collection's order, whether or not the owner can still see them; empty for a smart collection. putAdminUserCollection takes at most 10000, so a longer list cannot be written as one collection */
+      item_ids: string[];
+      /** @example Rainy days */
+      name: string;
+      /**
+       * @description none: no poster, so clients show the generated collage; stored: an image the server keeps for this collection; url: an image URL or bundled poster it points at. Either kind carries over to another collection with putAdminUserCollection poster_from
+       * @example stored
+       * @enum {string}
+       */
+      poster_source: "none" | "stored" | "url";
+      /** @example  */
+      poster_thumbhash: string;
+      /**
+       * Format: uri-reference
+       * @description The uploaded or imported poster; presigned and short-lived for an uploaded one. Empty when the collection shows a generated collage or has no poster
+       * @example
+       */
+      poster_url: string;
+      /**
+       * @description The profile that owns the collection
+       * @example p-owner
+       */
+      profile_id: string;
+      /** @example Main */
+      profile_name: string;
+      /** @description Smart-collection query document; {} otherwise */
+      query_definition: unknown;
+      /** @description Default sort document; {} when unset */
+      sort_config: unknown;
+      /**
+       * @description Where an imported collection syncs from; empty otherwise; not validated as a URI
+       * @example
+       */
+      source_url: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       * @example 2026-01-02T03:04:05.678Z
+       */
+      updated_at: string | null;
+    };
+    AdminAccountCollectionItemSkip: {
+      /**
+       * @description Opaque identifier
+       * @example 01J9Z8C3W4R5T6Y7U8I9O0P1Q5
+       */
+      item_id: string;
+      /**
+       * @description not_visible: the profile cannot see the title, or it is not in the catalog
+       * @example not_visible
+       * @enum {string}
+       */
+      reason: "not_visible";
+    };
+    AdminAccountCollectionItemsSkipped: {
+      /**
+       * Format: int64
+       * @example 1
+       */
+      count: number;
+      items: components["schemas"]["AdminAccountCollectionItemSkip"][];
+    };
+    AdminAccountCollectionPosterFrom: {
+      /** @example 01J9Z8C3W4R5T6Y7U8I9O0P1Q4 */
+      collection_id: string;
+      /**
+       * @description The account that owns the collection
+       * @example 7
+       */
+      user_id: string;
+    };
+    AdminAccountCollectionPut: {
+      /**
+       * @description Defaults to manual
+       * @example manual
+       * @enum {string}
+       */
+      collection_type?: "manual" | "smart";
+      /**
+       * @description Empty when omitted
+       * @example For wet afternoons
+       */
+      description?: string;
+      /** @description Display filter fragment */
+      display_query_definition?: unknown;
+      /**
+       * @description Also show the collection among the server's collections; defaults to false
+       * @example false
+       */
+      include_in_server_collections?: boolean;
+      /**
+       * @description Show the collection, read-only, to the other profiles on the login; its creator can still change it. Defaults to false
+       * @example false
+       */
+      is_shared?: boolean;
+      /** @description A manual collection's titles in order; a smart collection takes none. Titles the profile cannot see are skipped and listed in items_skipped */
+      item_ids?: string[];
+      /** @example Rainy days */
+      name: string;
+      /** @description Take the poster of this personal collection: a stored image is copied into the collection's own storage (byte for byte, or decoded and stored anew for a legacy poster stored without a content revision), an image URL is reused, and none, or a stored image that is gone, leaves the generated collage. Not with poster_source_url */
+      poster_from?: components["schemas"]["AdminAccountCollectionPosterFrom"];
+      /**
+       * Format: uri-reference
+       * @description An image URL the server fetches and stores as the poster
+       * @example
+       */
+      poster_source_url?: string;
+      /**
+       * @description A profile of the account; another account's profile is 422 validation_failed
+       * @example p-friend
+       */
+      profile_id: string;
+      /** @description Smart-collection query document; required to be valid when collection_type is smart */
+      query_definition?: unknown;
+      /** @description Default sort document */
+      sort_config?: unknown;
+    };
+    AdminAccountCollectionWrite: {
+      /**
+       * @description Whether this call created the collection; false when it replaced the one the profile already had under external_ref
+       * @example true
+       */
+      created: boolean;
+      /**
+       * @description The collection, a personal collection of the profile
+       * @example 01J9Z8C3W4R5T6Y7U8I9O0P1Q6
+       */
+      id: string;
+      /**
+       * Format: int64
+       * @description Titles stored in the collection; 0 for a smart collection
+       * @example 11
+       */
+      items_added: number;
+      items_skipped: components["schemas"]["AdminAccountCollectionItemsSkipped"];
     };
     AdminAccountCreateBody: {
       /**
@@ -28463,6 +28782,12 @@ export interface components {
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
+    CollectionAdminAccountCollection: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminAccountCollection"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+    };
     CollectionAdminAccountProfile: {
       /** @description The page's items; empty, never null */
       items: components["schemas"]["AdminAccountProfile"][];
@@ -35355,7 +35680,7 @@ export interface components {
       /** @example false */
       include_in_server_collections: boolean;
       /**
-       * @description Every profile on the login sees the collection read-only, including profiles added later; otherwise only its creator does
+       * @description Every other profile on the login sees the collection, read-only, including profiles added later; otherwise only its creator does. The creator can always change it
        * @example false
        */
       is_shared: boolean;
@@ -35458,16 +35783,19 @@ export interface components {
        */
       collection_type?: "manual" | "smart";
       /**
-       * @description Empty when omitted. Send only when getCollectionCapabilities reports create_description; otherwise the request fails
+       * @description Empty when omitted
        * @example For wet afternoons
        */
       description?: string;
       /** @description Display filter fragment */
       display_query_definition?: unknown;
-      /** @example false */
+      /**
+       * @description Also show the collection among the server's collections; defaults to false
+       * @example false
+       */
       include_in_server_collections?: boolean;
       /**
-       * @description Show the collection to every profile on the login; defaults to false
+       * @description Show the collection, read-only, to the other profiles on the login; its creator can still change it. Defaults to false
        * @example false
        */
       is_shared?: boolean;
@@ -101648,6 +101976,483 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["CollectionAdminAPIKeyListItem"];
         };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminUserCollections: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Only this profile's collections; 404 not_found when the account has no such profile */
+        profile_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionAdminAccountCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminUserCollection: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        collection_id: string;
+        /** @description The account */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminAccountCollectionDetail"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  putAdminUserCollection: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        external_ref: string;
+        /** @description The account that receives the collection */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminAccountCollectionPut"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminAccountCollectionWrite"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteAdminUserCollection: {
+    parameters: {
+      query: {
+        /** @description The profile whose collection under external_ref is deleted */
+        profile_id: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        external_ref: string;
+        /** @description The account that holds the collections */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Bad Request */
       400: {

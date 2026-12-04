@@ -562,18 +562,6 @@ func (s *PostgresUserStore) ListCollectionItems(ctx context.Context, collectionI
 // occurrence of a repeated media item wins. The statement count does not grow
 // with the list size.
 func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collectionID string, items []userstore.CollectionItemReplacement) error {
-	ids := make([]string, 0, len(items))
-	positions := make([]int, 0, len(items))
-	seen := make(map[string]struct{}, len(items))
-	for _, item := range items {
-		if _, dup := seen[item.MediaItemID]; dup {
-			continue
-		}
-		seen[item.MediaItemID] = struct{}{}
-		ids = append(ids, item.MediaItemID)
-		positions = append(positions, item.Position)
-	}
-
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("beginning collection items replace: %w", err)
@@ -586,18 +574,35 @@ func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collecti
 	if err := s.lockExistingCollectionRow(ctx, tx, collectionID); err != nil {
 		return err
 	}
+	if err := s.replaceCollectionItems(ctx, tx, collectionID, items); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// replaceCollectionItems is ReplaceCollectionItems in tx, which already
+// holds the collection's row lock. It locks the members itself, again for a
+// caller that locked them before taking the revision row: a caller that found
+// no row to lock first may own members by the time it gets here.
+func (s *PostgresUserStore) replaceCollectionItems(ctx context.Context, tx pgx.Tx, collectionID string, items []userstore.CollectionItemReplacement) error {
+	ids := make([]string, 0, len(items))
+	positions := make([]int, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		if _, dup := seen[item.MediaItemID]; dup {
+			continue
+		}
+		seen[item.MediaItemID] = struct{}{}
+		ids = append(ids, item.MediaItemID)
+		positions = append(positions, item.Position)
+	}
+
 	// Lock the current members before the first write. Each item statement's
 	// trigger then holds the revision row until commit, and a provider-ID
 	// merge locks a member row before it takes that revision row. Waiting on
 	// a member after the DELETE would close that cycle into a deadlock.
-	if _, err := tx.Exec(ctx, `
-		SELECT 1 FROM user_personal_collection_items
-		WHERE user_id = $1 AND collection_id = $2 AND sub_item_id = ''
-		ORDER BY media_item_id
-		FOR UPDATE`,
-		s.userID, collectionID,
-	); err != nil {
-		return fmt.Errorf("locking collection items: %w", err)
+	if err := s.lockCollectionMembers(ctx, tx, collectionID); err != nil {
+		return err
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -633,8 +638,7 @@ func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collecti
 	); err != nil {
 		return fmt.Errorf("inserting collection items: %w", err)
 	}
-
-	return tx.Commit(ctx)
+	return nil
 }
 
 func (s *PostgresUserStore) UpdateCollectionSyncState(ctx context.Context, input userstore.UpdateCollectionSyncStateInput) error {
@@ -654,6 +658,21 @@ func (s *PostgresUserStore) UpdateCollectionSyncState(ctx context.Context, input
 	)
 	if err != nil {
 		return fmt.Errorf("updating collection sync state: %w", err)
+	}
+	return nil
+}
+
+// lockCollectionMembers locks a collection's whole-item members in tx, in
+// media item order, before a write that takes the collection's revision row.
+func (s *PostgresUserStore) lockCollectionMembers(ctx context.Context, tx pgx.Tx, collectionID string) error {
+	if _, err := tx.Exec(ctx, `
+		SELECT 1 FROM user_personal_collection_items
+		WHERE user_id = $1 AND collection_id = $2 AND sub_item_id = ''
+		ORDER BY media_item_id
+		FOR UPDATE`,
+		s.userID, collectionID,
+	); err != nil {
+		return fmt.Errorf("locking collection items: %w", err)
 	}
 	return nil
 }

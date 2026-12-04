@@ -29,7 +29,7 @@ type PersonalCollection struct {
 	Name                       string          `json:"name" example:"Rainy days"`
 	Description                string          `json:"description" example:""`
 	CollectionType             string          `json:"collection_type" doc:"manual, smart, or an import source (mdblist, tmdb)" example:"manual"`
-	IsShared                   bool            `json:"is_shared" doc:"Every profile on the login sees the collection read-only, including profiles added later; otherwise only its creator does" example:"false"`
+	IsShared                   bool            `json:"is_shared" doc:"Every other profile on the login sees the collection, read-only, including profiles added later; otherwise only its creator does. The creator can always change it" example:"false"`
 	QueryDefinition            json.RawMessage `json:"query_definition" doc:"Smart-collection query document; {} for a manual collection"`
 	SortConfig                 json.RawMessage `json:"sort_config" doc:"Default sort document; {} when unset"`
 	SortOrder                  int             `json:"sort_order" doc:"Position in its creator's own order of collections" example:"0"`
@@ -95,14 +95,41 @@ type PersonalCollectionCreatedOutput struct {
 // PersonalCollectionCreate is the createCollection body.
 type PersonalCollectionCreate struct {
 	Name                       string          `json:"name" minLength:"1" example:"Rainy days"`
-	Description                *string         `json:"description,omitempty" nullable:"false" doc:"Empty when omitted. Send only when getCollectionCapabilities reports create_description; otherwise the request fails" example:"For wet afternoons"`
+	Description                *string         `json:"description,omitempty" nullable:"false" doc:"Empty when omitted" example:"For wet afternoons"`
 	CollectionType             *string         `json:"collection_type,omitempty" nullable:"false" enum:"manual,smart" doc:"Defaults to manual" example:"manual"`
-	IsShared                   *bool           `json:"is_shared,omitempty" nullable:"false" doc:"Show the collection to every profile on the login; defaults to false" example:"false"`
+	IsShared                   *bool           `json:"is_shared,omitempty" nullable:"false" doc:"Show the collection, read-only, to the other profiles on the login; its creator can still change it. Defaults to false" example:"false"`
 	QueryDefinition            json.RawMessage `json:"query_definition,omitempty" doc:"Smart-collection query document; required to be valid when collection_type is smart"`
 	SortConfig                 json.RawMessage `json:"sort_config,omitempty" doc:"Default sort document"`
 	DisplayQueryDefinition     json.RawMessage `json:"display_query_definition,omitempty" doc:"Display filter fragment"`
-	IncludeInServerCollections *bool           `json:"include_in_server_collections,omitempty" nullable:"false" example:"false"`
+	IncludeInServerCollections *bool           `json:"include_in_server_collections,omitempty" nullable:"false" doc:"Also show the collection among the server's collections; defaults to false" example:"false"`
 	PosterSourceURL            *string         `json:"poster_source_url,omitempty" format:"uri-reference" nullable:"false" doc:"An image URL the server fetches and stores as the poster" example:""`
+}
+
+// request lowers the body to the create request, an omitted member to its
+// default.
+func (b PersonalCollectionCreate) request() handlers.PersonalCollectionCreateRequest {
+	req := handlers.PersonalCollectionCreateRequest{
+		Name:                   b.Name,
+		QueryDefinition:        b.QueryDefinition,
+		SortConfig:             b.SortConfig,
+		DisplayQueryDefinition: b.DisplayQueryDefinition,
+	}
+	if b.Description != nil {
+		req.Description = *b.Description
+	}
+	if b.CollectionType != nil {
+		req.CollectionType = *b.CollectionType
+	}
+	if b.IsShared != nil {
+		req.IsShared = *b.IsShared
+	}
+	if b.IncludeInServerCollections != nil {
+		req.IncludeInServerCollections = *b.IncludeInServerCollections
+	}
+	if b.PosterSourceURL != nil {
+		req.PosterSourceURL = *b.PosterSourceURL
+	}
+	return req
 }
 
 // PersonalCollectionCreateInput is the createCollection request.
@@ -441,7 +468,7 @@ func registerPersonalCollections(reg *Registry) {
 		"List the acting profile's own collections in its order, then the collections other profiles on the login share, grouped by creator and each in its creator's order.")), reg.listCollections)
 
 	create := humaOp(http.MethodPost, Prefix+"/collections", "createCollection", "collections",
-		"Create a manual or smart collection for the acting profile. Not idempotent: a retry after a lost response creates a second collection.")
+		"Create a manual or smart collection for the acting profile. Not idempotent: a retry after a lost response creates a second collection. Send description only when getCollectionCapabilities reports create_description; otherwise the request fails.")
 	create.DefaultStatus = http.StatusCreated
 	createOp := write(create)
 	// A description or poster the acting account's store cannot keep.
@@ -700,30 +727,8 @@ func (reg *Registry) createCollection(ctx context.Context, in *PersonalCollectio
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
 	}
-	b := in.Body
-	req := handlers.PersonalCollectionCreateRequest{
-		Name:                   b.Name,
-		QueryDefinition:        b.QueryDefinition,
-		SortConfig:             b.SortConfig,
-		DisplayQueryDefinition: b.DisplayQueryDefinition,
-	}
-	if b.Description != nil {
-		req.Description = *b.Description
-	}
-	if b.CollectionType != nil {
-		req.CollectionType = *b.CollectionType
-	}
-	if b.IsShared != nil {
-		req.IsShared = *b.IsShared
-	}
-	if b.IncludeInServerCollections != nil {
-		req.IncludeInServerCollections = *b.IncludeInServerCollections
-	}
-	if b.PosterSourceURL != nil {
-		req.PosterSourceURL = *b.PosterSourceURL
-	}
 	view, err := svc.CreatePersonalCollection(ctx, handlers.PersonalCollectionCreateCommand{
-		UserID: userID, ProfileID: profileFrom(ctx), Request: req,
+		UserID: userID, ProfileID: profileFrom(ctx), Request: in.Body.request(),
 	})
 	if err != nil {
 		return nil, collectionProblem(err)

@@ -5,7 +5,9 @@
 
 A personal collection belongs to the profile that created it (`creator_profile_id`). Collections
 for the whole server are admin collections and are not covered here. Paths below omit the
-`/api/v2` prefix.
+`/api/v2` prefix. A server administrator can also read any account's personal collections and
+write collections onto its profiles; see
+[personal collections](admin-users-api.md#personal-collections) in the account administration API.
 
 ## Who sees a collection
 

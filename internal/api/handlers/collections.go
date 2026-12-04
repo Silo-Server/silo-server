@@ -401,24 +401,26 @@ func (h *CollectionHandler) storeCollectionPoster(
 		return fmt.Errorf("poster: %w", err)
 	}
 
+	return h.pointCollectionAtPoster(ctx, store, collectionID, requestProfileID, existing.PosterURL, s3Path, poster.variants.thumbhash)
+}
+
+// pointCollectionAtPoster commits newPath as the collection's poster once its
+// objects are stored, then removes oldPath, the poster it replaced.
+func (h *CollectionHandler) pointCollectionAtPoster(ctx context.Context, store userstore.UserStore, collectionID, requestProfileID, oldPath, newPath, thumbhash string) error {
 	if err := store.UpdateCollection(ctx, userstore.UpdateCollectionInput{
 		ID:               collectionID,
 		RequestProfileID: requestProfileID,
-		PosterURL:        &s3Path,
-		PosterThumbhash:  &poster.variants.thumbhash,
+		PosterURL:        &newPath,
+		PosterThumbhash:  &thumbhash,
 	}); err != nil {
-		if strings.Contains(err.Error(), "creator") {
+		// Only the store's ownership refusal is a 403; a collection that
+		// went away meanwhile ("loading collection creator: no rows") is not.
+		if strings.Contains(err.Error(), "only the creator") {
 			return apiError(http.StatusForbidden, "forbidden", "Only the creator can edit this collection")
 		}
 		return fmt.Errorf("persisting poster: %w", err)
 	}
-	cleanUpReplacedCollectionImage(ctx, artwork, userCollectionImagePrefix, collectionID, collectionImagePoster, existing.PosterURL, func(ctx context.Context) (string, error) {
-		current, err := store.GetCollection(ctx, collectionID)
-		if err != nil {
-			return "", err
-		}
-		return current.PosterURL, nil
-	})
+	cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, collectionID, collectionImagePoster, oldPath, currentPersonalPoster(store, collectionID))
 	return nil
 }
 

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -142,30 +143,9 @@ func (h *CollectionHandler) CreatePersonalCollection(ctx context.Context, cmd Pe
 			return none, err
 		}
 	}
-	queryDefinitionJSON := defaultJSON(req.QueryDefinition)
-	collectionType := firstNonEmptyCollection(req.CollectionType, "manual")
-	if collectionType == collectionTypeSmart {
-		queryDefinitionJSON, err = normalizeSmartCollectionQueryDefinitionJSON(queryDefinitionJSON, true, true)
-		if err != nil {
-			return none, fieldError("query_definition", "Invalid query_definition")
-		}
-		if err := requireSmartCollectionRule(queryDefinitionJSON); err != nil {
-			return none, err
-		}
-	} else if len(req.QueryDefinition) > 0 {
-		queryDefinitionJSON, err = normalizeQueryDefinitionJSON(queryDefinitionJSON, true, true)
-		if err != nil {
-			return none, fieldError("query_definition", "Invalid query_definition")
-		}
-	}
-	queryDefinition := string(queryDefinitionJSON)
-	sortConfig, err := NormalizeCollectionSortConfig(req.SortConfig, true)
+	def, err := normalizeCollectionDefinition(req)
 	if err != nil {
-		return none, fieldError("sort_config", err.Error())
-	}
-	displayQueryDefinition, err := catalog.NormalizeDisplayQueryFragment(req.DisplayQueryDefinition)
-	if err != nil {
-		return none, fieldError("display_query_definition", err.Error())
+		return none, err
 	}
 	// The poster is read and decoded before the insert: one the server cannot
 	// use, or is too busy to decode, creates nothing, so repeating the request
@@ -178,11 +158,11 @@ func (h *CollectionHandler) CreatePersonalCollection(ctx context.Context, cmd Pe
 		CreatorProfileID:           cmd.ProfileID,
 		Name:                       req.Name,
 		Description:                req.Description,
-		CollectionType:             collectionType,
+		CollectionType:             def.collectionType,
 		IsShared:                   req.IsShared,
-		QueryDefinition:            queryDefinition,
-		SortConfig:                 sortConfig,
-		DisplayQueryDefinition:     displayQueryDefinition,
+		QueryDefinition:            def.query,
+		SortConfig:                 def.sort,
+		DisplayQueryDefinition:     def.display,
 		IncludeInServerCollections: req.IncludeInServerCollections,
 	})
 	if err != nil {
@@ -199,6 +179,57 @@ func (h *CollectionHandler) CreatePersonalCollection(ctx context.Context, cmd Pe
 	}
 	h.refreshCollage(ctx, store, cmd.UserID, collection)
 	return h.collectionView(ctx, store, cmd.UserID, cmd.ProfileID, *collection)
+}
+
+// collectionDefinition is a create request's type, query, sort and display
+// filter, validated and normalized for the store.
+type collectionDefinition struct {
+	collectionType, query, sort, display string
+}
+
+// normalizeCollectionDefinition validates a create request's definition: a
+// smart collection needs a valid query with a rule, and every document must
+// parse. A failure is a field error naming the member.
+func normalizeCollectionDefinition(req PersonalCollectionCreateRequest) (collectionDefinition, error) {
+	var none collectionDefinition
+	collectionType := firstNonEmptyCollection(req.CollectionType, "manual")
+	queryDefinitionJSON, err := normalizeCreateQueryDefinition(collectionType, req.QueryDefinition)
+	if err != nil {
+		return none, err
+	}
+	sortConfig, err := NormalizeCollectionSortConfig(req.SortConfig, true)
+	if err != nil {
+		return none, fieldError("sort_config", err.Error())
+	}
+	displayQueryDefinition, err := catalog.NormalizeDisplayQueryFragment(req.DisplayQueryDefinition)
+	if err != nil {
+		return none, fieldError("display_query_definition", err.Error())
+	}
+	return collectionDefinition{collectionType: collectionType, query: string(queryDefinitionJSON), sort: sortConfig, display: displayQueryDefinition}, nil
+}
+
+// normalizeCreateQueryDefinition normalizes a new collection's query: a smart
+// collection's must be valid and hold a rule; another type's is only parsed
+// when sent.
+func normalizeCreateQueryDefinition(collectionType string, raw json.RawMessage) (json.RawMessage, error) {
+	queryDefinitionJSON := defaultJSON(raw)
+	if collectionType != collectionTypeSmart && len(raw) == 0 {
+		return queryDefinitionJSON, nil
+	}
+	normalize := normalizeQueryDefinitionJSON
+	if collectionType == collectionTypeSmart {
+		normalize = normalizeSmartCollectionQueryDefinitionJSON
+	}
+	queryDefinitionJSON, err := normalize(queryDefinitionJSON, true, true)
+	if err != nil {
+		return nil, fieldError("query_definition", "Invalid query_definition")
+	}
+	if collectionType == collectionTypeSmart {
+		if err := requireSmartCollectionRule(queryDefinitionJSON); err != nil {
+			return nil, err
+		}
+	}
+	return queryDefinitionJSON, nil
 }
 
 // ReorderPersonalCollections replaces the order of the profile's own
