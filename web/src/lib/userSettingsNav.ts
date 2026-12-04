@@ -670,8 +670,8 @@ export interface UserSettingsNavAccess {
   /** Whether the server has requests turned on. */
   requestsEnabled: boolean;
   apiKeys: {
-    /** An admin account manages its own keys whatever the server setting says. */
-    accountIsAdmin: boolean;
+    /** An admin on the account's primary profile creates keys whatever the server setting says. */
+    actingAdmin: boolean;
     /** The server setting that lets every account and profile create keys. */
     userKeysEnabled: boolean;
     /** Keys made before the setting was turned off keep working until revoked. */
@@ -688,7 +688,7 @@ export function visibleUserSettingsGroups({
   requestsEnabled,
   apiKeys,
 }: UserSettingsNavAccess): UserSettingsNavGroup[] {
-  const apiKeysListed = apiKeys.accountIsAdmin || apiKeys.userKeysEnabled || apiKeys.holdsKeys;
+  const apiKeysListed = apiKeys.actingAdmin || apiKeys.userKeysEnabled || apiKeys.holdsKeys;
   return USER_SETTINGS_GROUPS.map((group) => ({
     label: t(group.label),
     items: group.items

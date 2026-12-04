@@ -10,12 +10,12 @@ describe("visibleUserSettingsGroups", () => {
     ["a regular account while user keys are off", false, false, false, false],
     ["a regular account while user keys are on", false, true, false, true],
     ["a regular account that still holds keys", false, false, true, true],
-    ["an admin account while user keys are off", true, false, false, true],
-  ])("lists API Keys for %s: %s", (_, accountIsAdmin, userKeysEnabled, holdsKeys, listed) => {
+    ["an acting admin while user keys are off", true, false, false, true],
+  ])("lists API Keys for %s: %s", (_, actingAdmin, userKeysEnabled, holdsKeys, listed) => {
     const paths = listedPaths({
       canManageProfiles: true,
       requestsEnabled: true,
-      apiKeys: { accountIsAdmin, userKeysEnabled, holdsKeys },
+      apiKeys: { actingAdmin, userKeysEnabled, holdsKeys },
     });
     expect(paths.includes("api-keys")).toBe(listed);
   });
