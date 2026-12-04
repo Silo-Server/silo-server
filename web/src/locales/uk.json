@@ -72675,6 +72675,18 @@
       "value": "Репозиторій вилучено"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося перевірити з’єднання з репозиторієм."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Виберіть профіль адміністратора, перш ніж перевіряти репозиторій."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -73239,16 +73251,134 @@
       "value": "Додати репозиторій"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Додати репозиторій плагінів"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Автентифіковано"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Надсилається на хост репозиторію як заголовок Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Використовуйте токен доступу Forgejo або Gitea з областю read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Використовуйте детальний персональний токен доступу GitHub (fine-grained) з дозволом Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Використовуйте токен доступу GitLab для проєкту, групи або персональний токен із роллю Reporter та областю read_api (токени розгортання, Deploy Tokens, не підтримують Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Пароль або токен"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Хост репозиторію змінено. Щоб зберегти, введіть облікові дані ще раз."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Залиште порожнім, щоб зберегти поточні облікові дані"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Токен доступу"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Автентифікація"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Немає (загальнодоступний)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Токен доступу"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Ім’я користувача"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Звідки Silo бере плагіни."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Додайте URL-адресу індексу каталогу Silo або прямий репозиторій плагіна на GitHub, GitLab, Forgejo чи Gitea для автоматичних оновлень."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Вимкнути"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Редагувати"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Редагувати "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Редагувати репозиторій плагінів"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -73261,6 +73391,12 @@
     {
       "type": 0,
       "value": "Увімкнути"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo читає релізи, що містять двійкові файли для платформ (наприклад, plugin-linux-amd64), checksums.txt і manifest.json (долучений до релізу або в репозиторії за тегом релізу)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -73297,10 +73433,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Індекс каталогу (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Репозиторій Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Репозиторій Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Репозиторій GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Репозиторій GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Тип джерела"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Додати"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Перевірити з’єднання"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Перевірка…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -136451,6 +136635,12 @@
       "value": "Вилучити зі списку перегляду"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Повідомити про проблему"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -149783,7 +149973,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера вашого повідомлення не бачать."
+      "value": "Ваше повідомлення бачите лише ви та адміністратори."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -149795,7 +149985,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера вашого повідомлення не бачать. Його також разом із вашим ім’ям буде надіслано до системи відстеження проблем, якою користуються адміністратори."
+      "value": "Ваше повідомлення в Silo бачите лише ви та адміністратори. Його також разом із вашим ім’ям буде надіслано до системи відстеження проблем, якою користуються адміністратори."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -149875,7 +150065,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Відомості про відтворення (версія й позначка часу) буде додано для адміністраторів."
+      "value": "До повідомлення додано відомості про відтворення (версія й позначка часу)."
     }
   ],
   "web.issues.report.send": [
@@ -149926,6 +150116,12 @@
     {
       "type": 0,
       "value": "Повідомити про проблему"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "До повідомлення додано відомості про цей елемент."
     }
   ],
   "web.issues.report.versionLabel": [

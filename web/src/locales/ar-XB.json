@@ -63044,6 +63044,18 @@
       "value": "\u200F\u202ERepository removed\u202C"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not test repository connection.\u202C"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESelect an administrator profile before testing a repository.\u202C"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -63560,16 +63572,134 @@
       "value": "\u200F\u202EAdd repository\u202C"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd plugin repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAuthenticated\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESent as an Authorization: Bearer header to the repository host.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a Forgejo or Gitea access token with read:repository scope.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a GitHub fine-grained personal access token with Contents: Read-only access.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a GitLab Project, Group, or Personal Access Token with Reporter role and read_api scope (Deploy Tokens do not support the Releases API).\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword or token\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe repository host changed. Re-enter the credential to save.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELeave blank to keep saved credential\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccess token\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHTTP Basic\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAuthentication\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENone (public)\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccess token\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsername\u202C"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "\u200F\u202EWhere Silo finds plugins.\u202C"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd a Silo catalog index URL or a direct GitHub, GitLab, Forgejo, or Gitea plugin repository for automatic updates.\u202C"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "\u200F\u202EDisable\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit plugin repository\u202C"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -63582,6 +63712,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnable\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo reads releases containing platform binaries (for example, plugin-linux-amd64), checksums.txt, and manifest.json (attached to the release or in the repository at the release tag).\u202C"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -63618,10 +63754,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECatalog index (JSON)\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EForgejo repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGitea repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGitHub repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGitLab repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESource type\u202C"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "\u200F\u202EAdd\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest connection\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETesting…\u202C"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -121337,6 +121521,12 @@
       "value": "\u200F\u202ERemove from Watchlist\u202C"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReport an Issue\u202C"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -133175,7 +133365,7 @@
   "web.issues.actions.viewProblemReports": [
     {
       "type": 0,
-      "value": "\u200F\u202EView issues\u202C"
+      "value": "\u200F\u202EView Issues\u202C"
     }
   ],
   "web.issues.activity.author.admin": [
@@ -133679,7 +133869,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it.\u202C"
+      "value": "\u200F\u202EOnly you and the admins can see your report.\u202C"
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -133691,7 +133881,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it. It's also sent, with your name, to the issue tracker the admins use.\u202C"
+      "value": "\u200F\u202EOnly you and the admins can see your report in Silo. It's also sent, with your name, to the issue tracker the admins use.\u202C"
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -133771,7 +133961,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "\u200F\u202EPlayback details (version and timestamp) are included for the admins.\u202C"
+      "value": "\u200F\u202EPlayback details (version and timestamp) are included.\u202C"
     }
   ],
   "web.issues.report.send": [
@@ -133826,6 +134016,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EReport an issue\u202C"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDetails about this title are included.\u202C"
     }
   ],
   "web.issues.report.versionLabel": [

@@ -59180,6 +59180,18 @@
       "value": "रिपॉज़िटरी हटाई गई"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "रिपॉज़िटरी कनेक्शन की जाँच नहीं की जा सकी।"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "रिपॉज़िटरी की जाँच करने से पहले कोई एडमिनिस्ट्रेटर प्रोफ़ाइल चुनें।"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59680,16 +59692,134 @@
       "value": "रिपॉज़िटरी जोड़ें"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "प्लगइन रिपॉज़िटरी जोड़ें"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "प्रमाणित"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "रिपॉज़िटरी होस्ट को Authorization: Bearer हेडर के रूप में भेजा जाता है।"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "read:repository स्कोप वाले Forgejo या Gitea ऐक्सेस टोकन का इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Contents: Read-only ऐक्सेस वाले GitHub fine-grained personal access token का इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Reporter रोल और read_api स्कोप वाले GitLab Project, Group या Personal Access Token का इस्तेमाल करें (Deploy Tokens, Releases API को सपोर्ट नहीं करते)।"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "पासवर्ड या टोकन"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "रिपॉज़िटरी होस्ट बदल गया है। सेव करने के लिए क्रेडेंशियल फिर से डालें।"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "सेव किया गया क्रेडेंशियल रखने के लिए खाली छोड़ें"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "ऐक्सेस टोकन"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "ऑथेंटिकेशन"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "कोई नहीं (सार्वजनिक)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "ऐक्सेस टोकन"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "उपयोगकर्ता नाम"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Silo यहाँ से प्लगइन ढूँढता है।"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "अपने-आप अपडेट के लिए Silo कैटलॉग इंडेक्स URL या कोई सीधी GitHub, GitLab, Forgejo या Gitea प्लगइन रिपॉज़िटरी जोड़ें।"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "बंद करें"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "बदलाव करें"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " में बदलाव करें"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "प्लगइन रिपॉज़िटरी में बदलाव करें"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59702,6 +59832,12 @@
     {
       "type": 0,
       "value": "चालू करें"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo ऐसी रिलीज़ पढ़ता है जिनमें प्लैटफ़ॉर्म बाइनरी (जैसे plugin-linux-amd64), checksums.txt और manifest.json (रिलीज़ के साथ अटैच की गई या रिलीज़ टैग पर रिपॉज़िटरी में मौजूद) हों।"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59738,10 +59874,58 @@
       "value": " हटाएँ"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "कैटलॉग इंडेक्स (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo रिपॉज़िटरी"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea रिपॉज़िटरी"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub रिपॉज़िटरी"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab रिपॉज़िटरी"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "सोर्स का प्रकार"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "जोड़ें"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "कनेक्शन की जाँच करें"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "जाँच हो रही है…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -114873,6 +115057,12 @@
       "value": "वॉचलिस्ट से हटाएँ"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "समस्या की रिपोर्ट करें"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126595,7 +126785,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे नहीं देखते।"
+      "value": "आपकी रिपोर्ट सिर्फ़ आपको और एडमिन को दिखती है।"
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126607,7 +126797,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे नहीं देखते। इसे आपके नाम के साथ उस इश्यू ट्रैकर पर भी भेजा जाता है, जिसका इस्तेमाल एडमिन करते हैं।"
+      "value": "Silo में आपकी रिपोर्ट सिर्फ़ आपको और एडमिन को दिखती है। इसे आपके नाम के साथ उस इश्यू ट्रैकर पर भी भेजा जाता है जिसका इस्तेमाल एडमिन करते हैं।"
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126687,7 +126877,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "एडमिन के लिए प्लेबैक की जानकारी (वर्शन और टाइमस्टैम्प) शामिल की गई है।"
+      "value": "प्लेबैक की जानकारी (वर्शन और टाइमस्टैम्प) शामिल की गई है।"
     }
   ],
   "web.issues.report.send": [
@@ -126742,6 +126932,12 @@
     {
       "type": 0,
       "value": "समस्या की रिपोर्ट करें"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "इस टाइटल की जानकारी शामिल की गई है।"
     }
   ],
   "web.issues.report.versionLabel": [

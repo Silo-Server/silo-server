@@ -59716,6 +59716,18 @@
       "value": "Đã xóa kho lưu trữ"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Không thể kiểm tra kết nối kho lưu trữ."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Chọn một hồ sơ quản trị viên trước khi kiểm tra kho lưu trữ."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -60216,16 +60228,134 @@
       "value": "Thêm kho lưu trữ"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Thêm kho lưu trữ plugin"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Đã xác thực"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Được gửi đến máy chủ kho lưu trữ dưới dạng header Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Dùng access token của Forgejo hoặc Gitea có phạm vi read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Dùng fine-grained personal access token của GitHub có quyền Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Dùng Project, Group hoặc Personal Access Token của GitLab có vai trò Reporter và phạm vi read_api (Deploy Token không hỗ trợ Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Mật khẩu hoặc token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Máy chủ kho lưu trữ đã thay đổi. Nhập lại thông tin xác thực để lưu."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Để trống để giữ thông tin xác thực đã lưu"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Access token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Xác thực"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Không có (công khai)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Access token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Tên người dùng"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Nơi Silo tìm plugin."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Thêm URL chỉ mục danh mục Silo hoặc kho lưu trữ plugin GitHub, GitLab, Forgejo hay Gitea trực tiếp để tự động cập nhật."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Tắt"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa kho lưu trữ plugin"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -60238,6 +60368,12 @@
     {
       "type": 0,
       "value": "Bật"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo đọc các bản phát hành có chứa tệp nhị phân theo nền tảng (ví dụ: plugin-linux-amd64), checksums.txt và manifest.json (đính kèm trong bản phát hành hoặc nằm trong kho lưu trữ tại tag của bản phát hành)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -60274,10 +60410,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Chỉ mục danh mục (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Kho lưu trữ Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Kho lưu trữ Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Kho lưu trữ GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Kho lưu trữ GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Loại nguồn"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Thêm"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Kiểm tra kết nối"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Đang kiểm tra…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -115891,6 +116075,12 @@
       "value": "Xóa khỏi danh sách xem"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Báo cáo sự cố"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -127669,7 +127859,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này."
+      "value": "Chỉ bạn và quản trị viên có thể xem báo cáo của bạn."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -127681,7 +127871,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này. Nội dung này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố mà quản trị viên sử dụng."
+      "value": "Chỉ bạn và quản trị viên có thể xem báo cáo của bạn trong Silo. Báo cáo này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố mà quản trị viên sử dụng."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127761,7 +127951,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Thông tin phát (phiên bản và mốc thời gian) sẽ được gửi kèm cho quản trị viên."
+      "value": "Báo cáo có kèm thông tin phát (phiên bản và mốc thời gian)."
     }
   ],
   "web.issues.report.send": [
@@ -127812,6 +128002,12 @@
     {
       "type": 0,
       "value": "Báo cáo sự cố"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Báo cáo có kèm thông tin về nội dung này."
     }
   ],
   "web.issues.report.versionLabel": [

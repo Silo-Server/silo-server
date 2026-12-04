@@ -66154,6 +66154,18 @@
       "value": "Repozitorij je uklonjen"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće testirati vezu s repozitorijem."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Odaberite administratorski profil prije testiranja repozitorija."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -66686,16 +66698,134 @@
       "value": "Dodaj repozitorij"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Dodaj repozitorij dodataka"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autentificirano"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Šalje se hostu repozitorija kao zaglavlje Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Upotrijebite pristupni token za Forgejo ili Giteu s opsegom read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Upotrijebite GitHubov fine-grained personal access token s pristupom Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Upotrijebite GitLabov Project, Group ili Personal Access Token s ulogom Reporter i opsegom read_api (Deploy Tokens ne podržavaju Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Lozinka ili token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Host repozitorija se promijenio. Ponovno unesite vjerodajnicu da biste spremili."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Ostavite prazno da biste zadržali spremljenu vjerodajnicu"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Pristupni token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autentifikacija"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Bez autentifikacije (javno)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Pristupni token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Korisničko ime"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Mjesta na kojima Silo pronalazi dodatke."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Dodajte URL indeksa kataloga Silo ili izravni repozitorij dodataka na GitHubu, GitLabu, Forgeju ili Gitei za automatska ažuriranja."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Onemogući"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Uredi"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Uredi "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Uredi repozitorij dodataka"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -66708,6 +66838,12 @@
     {
       "type": 0,
       "value": "Omogući"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo čita izdanja koja sadrže binarne datoteke za platforme (na primjer plugin-linux-amd64), checksums.txt i manifest.json (priložen izdanju ili u repozitoriju na oznaci izdanja)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -66744,10 +66880,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Indeks kataloga (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Repozitorij na Forgeju"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Repozitorij na Gitei"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Repozitorij na GitHubu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Repozitorij na GitLabu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Vrsta izvora"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Dodaj"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Testiraj vezu"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testiranje…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -126182,6 +126366,12 @@
       "value": "Ukloni s popisa za gledanje"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Prijavi problem"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -138681,7 +138871,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide."
+      "value": "Vašu prijavu možete vidjeti samo vi i administratori."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -138693,7 +138883,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide. Prijava se, zajedno s vašim imenom, šalje i u sustav za praćenje problema koji administratori koriste."
+      "value": "Vašu prijavu u Silu možete vidjeti samo vi i administratori. Zajedno s vašim imenom šalje se i u sustav za praćenje problema koji administratori koriste."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -138773,7 +138963,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Podaci o reprodukciji (verzija i vremenska oznaka) šalju se administratorima."
+      "value": "Prilažu se podaci o reprodukciji (verzija i vremenska oznaka)."
     }
   ],
   "web.issues.report.send": [
@@ -138824,6 +139014,12 @@
     {
       "type": 0,
       "value": "Prijavi problem"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Prilažu se podaci o ovom naslovu."
     }
   ],
   "web.issues.report.versionLabel": [

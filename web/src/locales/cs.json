@@ -72872,6 +72872,18 @@
       "value": "Repozitář byl odebrán"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Připojení k repozitáři se nepodařilo otestovat."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Před testováním repozitáře vyberte profil správce."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -73436,16 +73448,134 @@
       "value": "Přidat repozitář"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Přidat repozitář pluginů"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Ověřeno"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Odesílá se hostiteli repozitáře jako hlavička Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Použijte přístupový token Forgejo nebo Gitea s rozsahem read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Použijte detailní osobní přístupový token GitHub (fine-grained) s oprávněním Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Použijte projektový, skupinový nebo osobní přístupový token GitLab s rolí Reporter a rozsahem read_api (tokeny pro nasazení nepodporují Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Heslo nebo token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Hostitel repozitáře se změnil. Pro uložení znovu zadejte přihlašovací údaj."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Ponechte prázdné, chcete-li zachovat uložený přihlašovací údaj"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Přístupový token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Ověření"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Žádné (veřejný)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Přístupový token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Uživatelské jméno"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Kde Silo hledá pluginy."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Pro automatické aktualizace přidejte URL indexu katalogu Silo nebo přímo repozitář pluginu na GitHubu, GitLabu, Forgejo nebo Gitea."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Vypnout"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Upravit"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Upravit repozitář "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Upravit repozitář pluginů"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -73458,6 +73588,12 @@
     {
       "type": 0,
       "value": "Zapnout"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo čte vydání obsahující binární soubory pro platformy (například plugin-linux-amd64), checksums.txt a manifest.json (připojený k vydání nebo uložený v repozitáři u značky vydání)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -73494,10 +73630,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Index katalogu (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Repozitář Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Repozitář Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Repozitář GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Repozitář GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Typ zdroje"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Přidat"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Otestovat připojení"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testování…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -136791,6 +136975,12 @@
       "value": "Odebrat ze seznamu ke zhlédnutí"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Nahlásit problém"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -150037,7 +150227,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí."
+      "value": "Vaše hlášení vidíte jen vy a správci."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -150049,7 +150239,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí. Hlášení se spolu s vaším jménem odešle také do systému pro sledování problémů, který správci používají."
+      "value": "Vaše hlášení v aplikaci Silo vidíte jen vy a správci. Spolu s vaším jménem se odešle také do systému pro sledování problémů, který správci používají."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -150129,7 +150319,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Pro správce se přikládají podrobnosti o přehrávání (verze a časová značka)."
+      "value": "Přikládají se podrobnosti o přehrávání (verze a časová značka)."
     }
   ],
   "web.issues.report.send": [
@@ -150180,6 +150370,12 @@
     {
       "type": 0,
       "value": "Nahlásit problém"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Přikládají se podrobnosti o tomto titulu."
     }
   ],
   "web.issues.report.versionLabel": [

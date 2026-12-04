@@ -59676,6 +59676,18 @@
       "value": "Хранилището е премахнато"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се провери връзката с хранилището."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Изберете администраторски профил, преди да проверите хранилище."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -60176,16 +60188,134 @@
       "value": "Добавяне на хранилище"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Добавяне на хранилище за плъгини"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "С удостоверяване"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Изпраща се като заглавка Authorization: Bearer към хоста на хранилището."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Използвайте токен за достъп от Forgejo или Gitea с обхват read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Използвайте детайлизиран личен токен за достъп от GitHub с разрешение Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Използвайте токен за достъп от GitLab за проект, група или личен (Project, Group или Personal Access Token) с роля Reporter и обхват read_api (Deploy Tokens не поддържат Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Парола или токен"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Хостът на хранилището е променен. Въведете отново идентификационните данни, за да запазите."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Оставете празно, за да останат запазените идентификационни данни"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Токен за достъп"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Удостоверяване"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Без удостоверяване (публично)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Токен за достъп"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Потребителско име"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Откъде Silo взема плъгините."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Добавете URL адрес на каталожен индекс на Silo или директно хранилище за плъгини в GitHub, GitLab, Forgejo или Gitea за автоматични актуализации."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Деактивиране"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Редактиране"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Редактиране на хранилището "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Редактиране на хранилище за плъгини"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -60198,6 +60328,12 @@
     {
       "type": 0,
       "value": "Активиране"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo чете издания, които съдържат двоични файлове за платформите (например plugin-linux-amd64), checksums.txt и manifest.json (прикачен към изданието или в хранилището при етикета на изданието)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -60234,10 +60370,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Каталожен индекс (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Хранилище в Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Хранилище в Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Хранилище в GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Хранилище в GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Тип на източника"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Добавяне"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Проверка на връзката"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Проверява се…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -115963,6 +116147,12 @@
       "value": "Премахване от списъка за гледане"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Подаване на сигнал за проблем"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -127255,7 +127445,7 @@
   "web.issues.actions.reportProblem": [
     {
       "type": 0,
-      "value": "Сигнал за проблем"
+      "value": "Подаване на сигнал за проблем"
     }
   ],
   "web.issues.actions.viewProblemReports": [
@@ -127745,7 +127935,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала."
+      "value": "Само вие и администраторите можете да видите сигнала ви."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -127757,7 +127947,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала. Той се изпраща и с вашето име в системата за проследяване на проблеми, която използват администраторите."
+      "value": "Само вие и администраторите можете да видите сигнала ви в Silo. Той се изпраща и с вашето име в системата за проследяване на проблеми, която използват администраторите."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127837,7 +128027,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Данните за възпроизвеждането (версия и времева позиция) се изпращат на администраторите."
+      "value": "Включени са данните за възпроизвеждането (версия и времева позиция)."
     }
   ],
   "web.issues.report.send": [
@@ -127888,6 +128078,12 @@
     {
       "type": 0,
       "value": "Сигнал за проблем"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Включени са подробности за това заглавие."
     }
   ],
   "web.issues.report.versionLabel": [
