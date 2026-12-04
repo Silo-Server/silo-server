@@ -21,12 +21,14 @@ import (
 
 // TestSaveAccountProfileOverridesCountsSectionsByTheAccountsLibraries is the
 // access an administrator's scoped save uses for the collision refusal: the
-// owning account's library policy, not the administrator's request scope. The
-// admin section on the page is limited to library B. It catches a save that
-// passes the acting profile's access (the request scope) to the refusal, which
-// would let the administrator's libraries decide what another account's page
-// holds. It needs a database: the account's policy is read through the
-// concrete user repository.
+// owning account's library policy narrowed by the profile's own library limit,
+// not the administrator's request scope. The admin section on the page is
+// limited to library B. It catches a save that passes the acting profile's
+// access (the request scope) to the refusal, which would let the
+// administrator's libraries decide what another account's page holds, and one
+// that ignores the profile's limit, which would refuse a save the profile
+// itself could make. It needs a database: the account's policy is read
+// through the concrete user repository.
 func TestSaveAccountProfileOverridesCountsSectionsByTheAccountsLibraries(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -49,19 +51,27 @@ func TestSaveAccountProfileOverridesCountsSectionsByTheAccountsLibraries(t *test
 	tests := []struct {
 		name        string
 		accountLibs []int
+		profileLibs []int
 		adminLibs   []int
 		wantRefusal bool
 	}{
 		{name: "the account may see the section and the administrator may not", accountLibs: []int{libB}, adminLibs: []int{libA}, wantRefusal: true},
 		{name: "the account may not see the section and the administrator may", accountLibs: []int{libA}, adminLibs: []int{libB}},
+		{name: "the account may see the section and the profile's limit hides it", accountLibs: []int{libA, libB}, profileLibs: []int{libA}, adminLibs: []int{libB}},
 	}
 	for i, tc := range tests {
 		// The user store is named by position: a subtest's own name holds spaces and
 		// slashes, which the in-memory database name cannot.
-		store := newAccountProfileStore(t, strconv.Itoa(i), "p-kid")
+		store := newAccountProfileStore(t, strconv.Itoa(i), "p-main", "p-kid")
 		userName := fmt.Sprintf("collision-%d-%d", suffix, i)
 		t.Run(tc.name, func(t *testing.T) {
 			userID := insertTestUser(t, pool, userName, tc.accountLibs)
+			if tc.profileLibs != nil {
+				limited, libs := true, tc.profileLibs
+				if err := store.UpdateProfile(t.Context(), "p-kid", userstore.UpdateProfileInput{LibraryRestrictionsEnabled: &limited, AllowedLibraryIDs: &libs}); err != nil {
+					t.Fatalf("limit profile: %v", err)
+				}
+			}
 			built := []userstore.SectionOverride{{ID: "s-lib-b", IsUserAdded: true, UserSectionType: "recently_added", UserTitle: "Built"}}
 			if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, built); err != nil {
 				t.Fatalf("seed built row: %v", err)

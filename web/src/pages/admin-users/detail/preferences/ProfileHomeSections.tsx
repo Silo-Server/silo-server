@@ -25,9 +25,9 @@ import { fetchRecipeCatalog } from "@/lib/recipes";
 
 import { DetailCard } from "../ui";
 
-// The field codes of the scoped save's two refusals. Their details are for API
+// The field codes of the scoped save's refusals. Their details are for API
 // callers and are English only, so the editor shows its generic message.
-const SCOPED_SAVE_REFUSALS = new Set(["duplicate", "out_of_range"]);
+const SCOPED_SAVE_REFUSALS = new Set(["duplicate", "out_of_range", "required"]);
 
 // A refused save names its reason in the problem's first error (a 400 from
 // recipe validation) or in its detail. A save the server didn't refuse (a

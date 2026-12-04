@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
@@ -69,7 +70,7 @@ func (h *SectionHandler) ListAccountProfileOverrides(ctx context.Context, q Sect
 // ResolveAccountProfileSectionSettings is ResolveProfileSectionSettings for a
 // profile of any account. It applies no viewer filter: the administrator sees
 // every section the profile's layout orders, including ones the account's
-// library access currently hides, so a full-replacement save keeps them.
+// library access currently hides, so the admin editor can list and save them.
 func (h *SectionHandler) ResolveAccountProfileSectionSettings(ctx context.Context, q SectionOverridesQuery, libraryID *int) ([]sections.ResolvedSection, error) {
 	if err := h.requireAccountPage(ctx, q); err != nil {
 		return nil, err
@@ -89,11 +90,33 @@ func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q Sect
 	if err != nil {
 		return err
 	}
-	if err := h.saveProfileOverrides(ctx, q, listed, writes, ownerIsAdmin, h.accountAccessFilter); err != nil {
+	if err := h.saveProfileOverrides(ctx, q, listed, writes, ownerIsAdmin, h.accountProfilePageAccess(q.ProfileID)); err != nil {
 		return err
 	}
 	auditProfileSections(ctx, settingsAuditActionSet, q)
 	return nil
+}
+
+// accountProfilePageAccess is the library access of profileID on another
+// account: the account's own policy narrowed by the profile's library limit,
+// as the profile's own request scope computes it.
+func (h *SectionHandler) accountProfilePageAccess(profileID string) pageAccessFunc {
+	return func(ctx context.Context, userID int) (catalog.AccessFilter, error) {
+		filter, err := h.accountAccessFilter(ctx, userID)
+		if err != nil {
+			return catalog.AccessFilter{}, err
+		}
+		store, err := h.StoreProvider.ForUser(ctx, userID)
+		if err != nil {
+			return catalog.AccessFilter{}, err
+		}
+		profile, err := store.GetProfile(ctx, profileID)
+		if err != nil {
+			return catalog.AccessFilter{}, err
+		}
+		filter.AllowedLibraryIDs, _ = access.ProfileLibraries(filter.AllowedLibraryIDs, profile)
+		return filter, nil
+	}
 }
 
 // ResetAccountProfileOverrides is ResetProfileOverrides for a profile of any
