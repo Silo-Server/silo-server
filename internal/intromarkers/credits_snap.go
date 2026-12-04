@@ -6,7 +6,8 @@ import "math"
 // begins or the tail's picture changes, which is near the cut the release
 // authored but rarely on it. When the file has chapters, a chapter boundary a
 // few seconds before that start, or just after it, is usually that cut, titled
-// or not. The reach is the one intro edges snap with (snapBoundary).
+// or not. The reach was measured for credits on its own; retune it the same
+// way rather than in step with the intro snap.
 const (
 	creditsChapterSnapBeforeSeconds = 5.0
 	creditsChapterSnapAfterSeconds  = 2.0
