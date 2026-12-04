@@ -292,6 +292,38 @@ describe("RangeReader seek", () => {
  * playback clock. The bounds are main's figures under the same driver, with one 20 ms step of
  * tolerance; a figure past its bound is a regression to report, not a bound to loosen.
  */
+describe("RangeReader after a seek, when an old range fails", () => {
+  // The old stretch's range at 16 MiB fails for good after a read made after the seek, in a stretch
+  // that starts at 10 MiB, came to wait on it. That stretch fetches the bytes again.
+  it("serves a read in another stretch that the failed range covered", async () => {
+    const server = new FakeServer(pattern(SIZE));
+    let failing = true;
+    server.fault = (request) => {
+      if (request.start !== 16 * MIB || !failing) return undefined;
+      failing = false;
+      return { kind: "holdBodyThenError" };
+    };
+    const getRetryDelay = vi.fn<RetryDelay>(() => null);
+    const { reader } = await opened(server, { getRetryDelay, storeBytes: 8 * MIB }, HEAD_URL);
+    await readBytes(reader, 0, KIB);
+    await vi.waitFor(() => expect(media(server).some((r) => r.start === 22 * MIB)).toBe(true));
+    await vi.waitFor(() => expect(server.inFlight).toBe(1));
+    await reader.seek();
+    // A read elsewhere lands and the store evicts the head, so a read at 10 MiB starts a stretch.
+    await readBytes(reader, 60 * MIB, 60 * MIB + KIB);
+    // With only the old range in flight, the read at 10 MiB takes a free slot and aborts nothing.
+    await vi.waitFor(() => expect(server.inFlight).toBe(1));
+    await readBytes(reader, 10 * MIB, 10 * MIB + KIB);
+    expect(media(server).some((r) => r.start === 10 * MIB)).toBe(true);
+    const reading = readBytes(reader, 16 * MIB, 16 * MIB + KIB);
+    reading.catch(() => undefined);
+    // The read waits on the old range, then the old range fails.
+    for (let i = 0; i < 5; i++) await tick();
+    server.releaseHeld();
+    expect(same(await reading, server.bytes.subarray(16 * MIB, 16 * MIB + KIB))).toBe(true);
+  });
+});
+
 describe("RangeReader after a seek, under the stall model", () => {
   const RATE = 512 * KIB;
   const HEADER_MS = 500;

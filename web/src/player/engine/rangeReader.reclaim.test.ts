@@ -265,10 +265,11 @@ describe("RangeReader after a seek, with every slot held by old ranges that send
   });
 
   // A read made after the seek, 8 MiB past where the open stretch is current again: the freed slot
-  // must ask for the read's bytes, not the stretch's next missing byte behind it.
+  // must ask for the read's bytes, not the stretch's next missing byte behind it, and so must the
+  // slots that free after it while the read still needs bytes.
   it("starts the freed slot's range at the waiting read's first missing byte", async () => {
     const server = new FakeServer(pattern(SIZE));
-    const answered = new Set([0, 20, 30].map((mib) => mib * MIB));
+    const answered = new Set([0, 20, 30, 32, 34].map((mib) => mib * MIB));
     server.fault = (request) =>
       answered.has(request.start) ? undefined : { kind: "holdBodyUntilAbort" };
     const { reader } = await opened(server, {}, HEAD_URL);
@@ -279,10 +280,10 @@ describe("RangeReader after a seek, with every slot held by old ranges that send
     await vi.waitFor(() => expect(server.inFlight).toBe(4));
     await reader.seek();
     await readBytes(reader, 20 * MIB, 22 * MIB);
-    const reading = readBytes(reader, 30 * MIB, 30 * MIB + KIB);
+    const reading = readBytes(reader, 30 * MIB, 35 * MIB);
     reading.catch(() => undefined);
     const requested = () => media(server).some((r) => r.start === 30 * MIB);
     await vi.waitFor(() => expect(requested(), "a request for the waiting read").toBe(true));
-    expect(same(await reading, server.bytes.subarray(30 * MIB, 30 * MIB + KIB))).toBe(true);
+    expect(same(await reading, server.bytes.subarray(30 * MIB, 35 * MIB))).toBe(true);
   });
 });

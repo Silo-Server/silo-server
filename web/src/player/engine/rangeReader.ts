@@ -54,9 +54,9 @@
  * per read, one at a time; a read that overlaps one already charged shares its abort. The range
  * owes the most bytes of those no waiting read needs, and is no current stretch's range from byte 0
  * that has sent nothing; if the stretch that serves the read holds 4 ranges already, it is one of
- * that stretch's. The first slot to free goes to the read's stretch, for a range that reaches the
- * read; no other read is charged until then. A stretch is current again once a read after the seek
- * lands in it.
+ * that stretch's. Each slot that frees goes first to the read's stretch, for a range that reaches
+ * the read, until it waits on no unrequested byte; no other read is charged until then. A stretch
+ * is current again once a read after the seek lands in it.
  */
 import { ahead, chooseVictim, ownRanges } from "./rangeReclaim";
 import {
@@ -188,7 +188,7 @@ export class RangeReader {
    */
   private positions: number[] = [];
   private active = 0;
-  /** The read `reclaim()` aborted a range for, until its stretch gets a slot or it needs none. */
+  /** The read `reclaim()` aborted a range for, while it waits on a byte no request covers. */
   private reclaimFor: Demand | null = null;
   private stripesInFlight = 0;
   private headOpen = true;
@@ -432,10 +432,17 @@ export class RangeReader {
   /** The next stretch: `reclaimFor`'s, with its position, once it may plan; else the first. */
   private takeNext(): { stretch: Stretch; read?: number } {
     const read = this.reclaimFor;
-    const index = read ? this.queue.findIndex((s) => s === read.stretch && this.eligible(s)) : -1;
+    const index =
+      read && this.stillNeeds(read)
+        ? this.queue.findIndex((s) => s === read.stretch && this.eligible(s))
+        : -1;
     if (index < 0) return { stretch: this.queue.shift()! };
-    this.reclaimFor = null;
     return { stretch: this.queue.splice(index, 1)[0]!, read: read!.position };
+  }
+
+  /** True while the read waits on a byte no request covers. */
+  private stillNeeds(read: Demand): boolean {
+    return this.demands.has(read) && this.nextMissing(read.position).start < read.end;
   }
 
   /**
@@ -443,10 +450,7 @@ export class RangeReader {
    * made after the latest seek. A read is charged once, however many ranges it needs.
    */
   private reclaim(): void {
-    const read = this.reclaimFor;
-    if (read && (!this.demands.has(read) || this.nextMissing(read.position).start >= read.end)) {
-      this.reclaimFor = null;
-    }
+    if (this.reclaimFor && !this.stillNeeds(this.reclaimFor)) this.reclaimFor = null;
     if (this.active < MAX_RANGES_IN_FLIGHT || this.reclaimFor) return;
     const pick = chooseVictim({
       seeks: this.seeks,
@@ -590,7 +594,6 @@ export class RangeReader {
    * store.
    */
   private ended(entry: Entry, failure: { error: unknown } | null): void {
-    const plannedEnd = entry.end;
     const stretch = entry.stretch;
     entry.inFlight = false;
     entry.end = entry.start + entry.received;
@@ -604,14 +607,9 @@ export class RangeReader {
     if (this.disposed) return;
     if (failure) {
       stretch.target = Math.min(stretch.target, entry.end);
-      for (const demand of this.demands) {
-        if (demand.position < plannedEnd && entry.end < demand.end) {
-          this.demands.delete(demand);
-          demand.controller.error(failure.error);
-        }
-      }
-      // A stream waiting past the failed range errors too when no current stretch will fetch its
-      // next missing byte. `wants()` plans only below a target, so a byte at one is not fetched.
+      // A stream waiting at or past the failed range errors when no current stretch will fetch
+      // its next missing byte; after a seek, another stretch may fetch what an old range failed
+      // on. `wants()` plans only below a target, so a byte at one is not fetched.
       for (const demand of this.demands) {
         const gap = this.nextMissing(demand.position).start;
         if (demand.end <= entry.end || gap >= demand.end) continue;
