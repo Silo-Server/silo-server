@@ -1523,20 +1523,6 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 		return false, nil
 	}
 
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return false, fmt.Errorf("begin marker mutation transaction: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	state, err := loadMarkerMutationState(ctx, tx, fileID)
-	if err != nil {
-		return false, err
-	}
-	if update != nil && update.ExpectedFile != nil && models.MarkerFileIdentity(update.ExpectedFile) != models.MarkerFileIdentity(&state.file) {
-		return false, ErrStaleMarkerUpdate
-	}
-	before := state
 	mutationAt := time.Now().UTC()
 	if update != nil && !update.DetectedAt.IsZero() {
 		mutationAt = update.DetectedAt.UTC()
@@ -1545,42 +1531,77 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 	if hasUpdate {
 		applyUpdate = update
 	}
-	changed, err := applyMarkerMutation(applyUpdate, clearFlags, &state, mutationAt)
-	if err != nil {
-		return false, err
-	}
-	if !changed.any() {
-		if err := tx.Commit(ctx); err != nil {
-			return false, fmt.Errorf("commit marker no-op transaction: %w", err)
+	wrote, _, err := r.mutateMarkerState(ctx, fileID, mutationAt, func(state *markerMutationState) (markerSegmentFlags, error) {
+		if update != nil && update.ExpectedFile != nil && models.MarkerFileIdentity(update.ExpectedFile) != models.MarkerFileIdentity(&state.file) {
+			return markerSegmentFlags{}, ErrStaleMarkerUpdate
 		}
-		return false, nil
-	}
+		return applyMarkerMutation(applyUpdate, clearFlags, state, mutationAt)
+	})
+	return wrote, err
+}
 
+// mutateMarkerState applies mutate to a file's marker state in one
+// row-locking transaction, writes the state when mutate reports a changed
+// kind, and records each changed kind in marker_edit_audit when ctx carries
+// an audit context. It reports whether the row was written and which kinds
+// mutate changed.
+func (r *FileRepository) mutateMarkerState(
+	ctx context.Context, fileID int, mutationAt time.Time,
+	mutate func(*markerMutationState) (markerSegmentFlags, error),
+) (bool, markerSegmentFlags, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return false, markerSegmentFlags{}, fmt.Errorf("begin marker mutation transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	state, err := loadMarkerMutationState(ctx, tx, fileID)
+	if err != nil {
+		return false, markerSegmentFlags{}, err
+	}
+	before := state
+	changed, err := mutate(&state)
+	if err != nil || !changed.any() {
+		return false, changed, err
+	}
 	wrote, err := writeMarkerMutationState(ctx, tx, fileID, state)
 	if err != nil {
-		return false, err
+		return false, changed, err
 	}
 	if wrote {
 		if audit, ok := MarkerAuditContextFromContext(ctx); ok {
-			if err := insertMarkerEditAuditRows(ctx, tx, fileID, before, state, changed, audit, mutationAt, ""); err != nil {
-				return false, err
+			if err := insertMarkerEditAuditRows(ctx, tx, fileID, before, state, changed, audit, mutationAt); err != nil {
+				return false, changed, err
 			}
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("commit marker mutation transaction: %w", err)
+		return false, changed, fmt.Errorf("commit marker mutation transaction: %w", err)
 	}
-	return wrote, nil
+	return wrote, changed, nil
 }
 
-// The marker_edit_audit actions. A reset is recorded apart from a clear: a
-// clear stores a manual absence, a reset removes manual provenance.
-const (
-	markerAuditActionSet   = "set"
-	markerAuditActionClear = "clear"
-	markerAuditActionReset = "reset"
-)
+// markerAuditAction names a manual edit for marker_edit_audit by the state it
+// left: a reset leaves no provenance, a clear leaves a manual absence (no
+// bounds), and a set leaves a marker.
+func markerAuditAction(after segmentState) string {
+	switch {
+	case after.source == nil:
+		return "reset"
+	case after.start == nil || after.end == nil:
+		return "clear"
+	default:
+		return "set"
+	}
+}
 
+// ResetManualMarkers returns the kinds in segments (every kind when empty)
+// that hold manual provenance, a manual marker or a manual deletion, to the
+// state automatic sources fill: no bounds and no provenance. Local detection
+// and providers may then write those kinds again. Kinds from any other
+// source keep their markers. It reports the kinds it reset, in intro,
+// credits, recap, preview order, and records each in marker_edit_audit as a
+// reset when ctx carries an audit context.
 // ResetManualMarkers returns the kinds in segments (every kind when empty)
 // that hold manual provenance, a manual marker or a manual deletion, to the
 // state automatic sources fill: no bounds and no provenance. Local detection
@@ -1596,38 +1617,11 @@ func (r *FileRepository) ResetManualMarkers(ctx context.Context, fileID int, seg
 	if err != nil {
 		return nil, err
 	}
-
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin marker reset transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	state, err := loadMarkerMutationState(ctx, tx, fileID)
+	_, changed, err := r.mutateMarkerState(ctx, fileID, time.Now().UTC(), func(state *markerMutationState) (markerSegmentFlags, error) {
+		return resetManualSegments(state, flags), nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	before := state
-	changed := resetManualSegments(&state, flags)
-	if !changed.any() {
-		if err := tx.Commit(ctx); err != nil {
-			return nil, fmt.Errorf("commit marker reset no-op transaction: %w", err)
-		}
-		return []string{}, nil
-	}
-	wrote, err := writeMarkerMutationState(ctx, tx, fileID, state)
-	if err != nil {
-		return nil, err
-	}
-	if wrote {
-		if audit, ok := MarkerAuditContextFromContext(ctx); ok {
-			if err := insertMarkerEditAuditRows(ctx, tx, fileID, before, state, changed, audit, time.Now().UTC(), markerAuditActionReset); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit marker reset transaction: %w", err)
 	}
 	return changed.names(), nil
 }
@@ -1966,7 +1960,6 @@ func insertMarkerEditAuditRows(
 	changed markerSegmentFlags,
 	audit MarkerAuditContext,
 	mutationAt time.Time,
-	action string,
 ) error {
 	type changedSegment struct {
 		kind   string
@@ -1996,13 +1989,7 @@ func insertMarkerEditAuditRows(
 		if err != nil {
 			return err
 		}
-		action := action
-		if action == "" {
-			action = markerAuditActionSet
-			if len(afterJSON) == 0 {
-				action = markerAuditActionClear
-			}
-		}
+		action := markerAuditAction(segment.after)
 		_, err = tx.Exec(ctx, `
 			INSERT INTO marker_edit_audit (
 				media_file_id,

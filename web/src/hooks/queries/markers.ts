@@ -1,7 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t } from "@/i18n";
-import type { SetMarkersRequest } from "@/api/types";
+import type { FileMarkersResponse, SetMarkersRequest } from "@/api/types";
 import {
   getFileMarkerHistory,
   getFileMarkers,
@@ -69,11 +69,7 @@ export function useSetFileMarkers(itemId: string) {
       setFileMarkers(fileId, body),
     onSuccess: (data) => {
       toast.success(t("web.common.toast.markers.saved"));
-      queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
-      // The item read may name this file, so drop it too; exact, so the file
-      // entry just written stays fresh.
-      void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId), exact: true });
-      invalidateItemMarkerViews(queryClient, itemId);
+      storeFileMarkers(queryClient, itemId, data);
     },
     onError: (error: unknown) => {
       toast.error(
@@ -93,9 +89,7 @@ export function useResetFileMarkers(itemId: string) {
     mutationFn: (fileId: number) => resetFileMarkers(fileId),
     onSuccess: (data) => {
       toast.success(t("web.common.toast.markers.reset"));
-      queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
-      void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId), exact: true });
-      invalidateItemMarkerViews(queryClient, itemId);
+      storeFileMarkers(queryClient, itemId, data);
     },
     onError: (error: unknown) => {
       toast.error(
@@ -124,6 +118,15 @@ export function useFileMarkerHistory(
  * trailing libraryId/fileId discriminators) so every cached variant is
  * refreshed. The marker history root covers the item and file histories.
  */
+/** Stores one file's markers as a write returned them. */
+function storeFileMarkers(queryClient: QueryClient, itemId: string, data: FileMarkersResponse) {
+  queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
+  // The item read may name this file, so drop it too; exact, so the file
+  // entry just written stays fresh.
+  void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId), exact: true });
+  invalidateItemMarkerViews(queryClient, itemId);
+}
+
 function invalidateItemMarkerViews(queryClient: QueryClient, itemId: string) {
   void queryClient.invalidateQueries({ queryKey: ["items", "detail", itemId] });
   void queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", itemId] });

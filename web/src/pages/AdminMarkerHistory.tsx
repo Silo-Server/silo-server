@@ -25,7 +25,7 @@ import {
 import { useAllMarkerEditHistory } from "@/hooks/queries/admin/markers";
 import { MARKER_LABEL_KEYS, formatClock } from "@/lib/markers";
 import { formatTime, preferredDateLocale } from "@/lib/datetime";
-import { numberText, type Translate, useT } from "@/i18n";
+import { type MessageKey, numberText, type Translate, useT } from "@/i18n";
 
 const LIMIT_OPTIONS = ["25", "50", "100"] as const;
 
@@ -108,6 +108,12 @@ export default function AdminMarkerHistory() {
   );
 }
 
+const ACTION_LABEL_KEYS: Record<MarkerEditAuditEntry["action"], MessageKey> = {
+  set: "web.admin.markers.history.actionSet",
+  clear: "web.admin.markers.history.actionCleared",
+  reset: "web.admin.markers.history.actionReset",
+};
+
 function MarkerHistoryRow({ row }: { row: MarkerEditAuditEntry }) {
   const t = useT();
   const title =
@@ -174,11 +180,7 @@ function MarkerHistoryRow({ row }: { row: MarkerEditAuditEntry }) {
       <TableCell>
         <div className="flex items-center gap-2">
           <Badge variant={row.action === "set" ? "secondary" : "outline"}>
-            {row.action === "clear"
-              ? t("web.admin.markers.history.actionCleared")
-              : row.action === "reset"
-                ? t("web.admin.markers.history.actionReset")
-                : t("web.admin.markers.history.actionSet")}
+            {t(ACTION_LABEL_KEYS[row.action])}
           </Badge>
           <span className="text-muted-foreground font-mono text-xs">
             {t("web.admin.markers.history.rangeChange", {
