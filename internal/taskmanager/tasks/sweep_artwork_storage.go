@@ -26,7 +26,12 @@ const ArtworkStorageSweepCheckpointKey = config.ArtworkStorageSweepCheckpointKey
 // Each provider namespace here is written by the image cache as
 // {provider}/{type}/{id}/... into the same catalog columns the reference check
 // reads, so a plugin provider such as Mediux is handled like TMDB and TVDB.
-var artworkSweepPrefixes = []string{"local/", "mediux/", "tmdb/", "tvdb/"}
+//
+// Add a prefix at the end. A node still on the old list restarts at the first
+// prefix when it reads a checkpoint for one it does not know, which is where
+// its own rotation wraps after the last entry it knows, so a rolling upgrade
+// does not throw away the cursor of a prefix both lists share.
+var artworkSweepPrefixes = []string{"local/", "tmdb/", "tvdb/", "mediux/"}
 
 // artworkSweepPagesPerRun bounds one scheduled run. The sweep is a background
 // reclaim, not a deadline: capping the work keeps a run's storage cost
