@@ -211,47 +211,12 @@ func ffmpegMajorVersion(t *testing.T, ffmpeg string) int {
 // muxer writes a single description, so the boxes are written here.
 func joinSampleDescriptions(t *testing.T, out string, segments [3]string) {
 	t.Helper()
-	ffprobe, err := exec.LookPath("ffprobe")
-	if err != nil {
-		t.Skip("ffprobe is not installed")
-	}
-	type sample struct {
-		data        []byte
-		key         bool
-		description uint32
-	}
-	var samples []sample
+	var samples []mp4Sample
 	var entries [3][]byte
 	for i, segment := range segments {
-		data, err := os.ReadFile(segment)
-		if err != nil {
-			t.Fatal(err)
-		}
-		stsd := findMP4Box(t, data, "moov", "trak", "mdia", "minf", "stbl", "stsd")
-		// Version and flags, the entry count, then the first entry.
-		entries[i] = stsd[8 : 8+binary.BigEndian.Uint32(stsd[8:12])]
-		output, err := exec.Command(ffprobe, "-v", "error", "-select_streams", "v:0",
-			"-show_entries", "packet=pos,size,flags", "-of", "json", segment).Output()
-		if err != nil {
-			t.Fatalf("probe packets: %v", err)
-		}
-		var probe struct {
-			Packets []struct {
-				Pos, Size, Flags string
-			}
-		}
-		if err := json.Unmarshal(output, &probe); err != nil {
-			t.Fatal(err)
-		}
-		description := uint32(1 + i%2)
-		for _, packet := range probe.Packets {
-			pos, err1 := strconv.Atoi(packet.Pos)
-			size, err2 := strconv.Atoi(packet.Size)
-			if err := errors.Join(err1, err2); err != nil {
-				t.Fatal(err)
-			}
-			samples = append(samples, sample{data[pos : pos+size], strings.Contains(packet.Flags, "K"), description})
-		}
+		var segmentSamples []mp4Sample
+		entries[i], segmentSamples = readMP4Samples(t, segment, uint32(1+i%2))
+		samples = append(samples, segmentSamples...)
 	}
 	// Only the parameter sets count: a bitrate box may differ.
 	avcC := func(entry []byte) []byte {
@@ -318,6 +283,53 @@ func joinSampleDescriptions(t *testing.T, out string, segments [3]string) {
 	if err := os.WriteFile(out, file, 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// mp4Sample is one packet of a track joinSampleDescriptions writes.
+type mp4Sample struct {
+	data        []byte
+	key         bool
+	description uint32
+}
+
+// readMP4Samples returns the sample description of the MP4 at path's video
+// track and its packets, each under description.
+func readMP4Samples(t *testing.T, path string, description uint32) ([]byte, []mp4Sample) {
+	t.Helper()
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("ffprobe is not installed")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stsd := findMP4Box(t, data, "moov", "trak", "mdia", "minf", "stbl", "stsd")
+	// Version and flags, the entry count, then the first entry.
+	entry := stsd[8 : 8+binary.BigEndian.Uint32(stsd[8:12])]
+	output, err := exec.Command(ffprobe, "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "packet=pos,size,flags", "-of", "json", path).Output()
+	if err != nil {
+		t.Fatalf("probe packets: %v", err)
+	}
+	var probe struct {
+		Packets []struct {
+			Pos, Size, Flags string
+		}
+	}
+	if err := json.Unmarshal(output, &probe); err != nil {
+		t.Fatal(err)
+	}
+	var samples []mp4Sample
+	for _, packet := range probe.Packets {
+		pos, err1 := strconv.Atoi(packet.Pos)
+		size, err2 := strconv.Atoi(packet.Size)
+		if err := errors.Join(err1, err2); err != nil {
+			t.Fatal(err)
+		}
+		samples = append(samples, mp4Sample{data[pos : pos+size], strings.Contains(packet.Flags, "K"), description})
+	}
+	return entry, samples
 }
 
 // findMP4Box returns the payload of the first box at path in data.
