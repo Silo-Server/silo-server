@@ -192,6 +192,7 @@ function SubtitleProviderTile({
   const [loadingEditor, setLoadingEditor] = useState(false);
   const [saveAttempted, setSaveAttempted] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const loadGeneration = useRef(0);
   const updateProvider = useUpdateSubtitleProvider();
   const testProvider = useTestSubtitleProvider();
@@ -250,6 +251,7 @@ function SubtitleProviderTile({
     const generation = ++loadGeneration.current;
     setLoadingEditor(true);
     setFeedback(status);
+    setLoadFailed(false);
     try {
       const intent = captureProviderEditIntent(providerName, scope);
       const loaded = await getProviderEditor(intent);
@@ -260,10 +262,10 @@ function SubtitleProviderTile({
     } catch {
       if (generation === loadGeneration.current) {
         setEditor(null);
-        // A save that landed stays reported: losing the reload after it must
-        // not read as the save itself failing.
-        const loadFailed = t("web.admin.settings.providers.subtitles.loadFailed");
-        setFeedback(status ? `${status} ${loadFailed}` : loadFailed);
+        // A save that landed stays reported on its own line: losing the
+        // reload after it must not read as the save itself failing.
+        setLoadFailed(true);
+        if (status) resetDrafts();
       }
     } finally {
       if (generation === loadGeneration.current) setLoadingEditor(false);
@@ -281,11 +283,12 @@ function SubtitleProviderTile({
       {
         onSuccess: (saved) => {
           if (!providerIntentActive(editor.intent)) return;
-          resetDrafts();
           onTested(undefined);
           // The editor still holds the state and validator from before the
           // save; reload them so the tile shows the stored account, the
           // switch follows the saved value, and the next save is accepted.
+          // The drafts stay until the reload replaces them, so the locked
+          // tile shows what was saved rather than the state before it.
           void loadEditor(providerSaveMessage(saved));
         },
         onError: () => {
@@ -377,6 +380,7 @@ function SubtitleProviderTile({
       }
     >
       {feedback && <p role="status">{feedback}</p>}
+      {loadFailed && <p role="status">{t("web.admin.settings.providers.subtitles.loadFailed")}</p>}
       {loadingEditor && (
         <p role="status">{t("web.admin.settings.providers.subtitles.loadingEditor")}</p>
       )}

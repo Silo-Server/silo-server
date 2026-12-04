@@ -361,6 +361,48 @@ describe("ProvidersSettings", () => {
     expect(panel.getByRole("switch", { name: "Enable SubDL" })).toBeChecked();
   });
 
+  it("shows what was saved, not the state before it, while the reload after a save runs", async () => {
+    let releaseReload = () => {};
+    let reads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockImplementation(async () => {
+        reads += 1;
+        if (reads === 2) await new Promise<void>((resolve) => (releaseReload = resolve));
+        return new Response(
+          JSON.stringify({
+            provider_name: "subdl",
+            enabled: reads > 1,
+            has_api_key: reads > 1,
+            has_credentials: false,
+          }),
+          { headers: { "Content-Type": "application/json", ETag: `"v${reads}"` } },
+        );
+      }),
+    );
+    mocks.updateProvider.mockImplementation((_vars, options) =>
+      options.onSuccess({
+        saved_revision: "2",
+        local_apply: "applied",
+        local_applied_revision: "2",
+      }),
+    );
+    const user = userEvent.setup();
+    render(<ProvidersSettings />);
+    const panel = within(screen.getByRole("group", { name: "SubDL" }));
+    await user.click(panel.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(panel.getByLabelText("API key")).toBeEnabled());
+    await user.type(panel.getByLabelText("API key"), "first-key");
+    await user.click(panel.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(panel.getByText("Loading saved settings…")).toBeInTheDocument());
+    expect(panel.getByRole("switch", { name: "Enable SubDL" })).toBeChecked();
+
+    releaseReload();
+    await waitFor(() => expect(panel.getByRole("button", { name: "Save" })).toBeEnabled());
+    expect(panel.getByRole("switch", { name: "Enable SubDL" })).toBeChecked();
+  });
+
   it("keeps a first-connected provider off when the admin switched it off", async () => {
     const user = userEvent.setup();
     render(<ProvidersSettings />);
