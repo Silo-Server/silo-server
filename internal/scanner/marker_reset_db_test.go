@@ -120,25 +120,44 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 		t.Fatalf("second reset = %v, %v; want no kinds", again, err)
 	}
 
-	// Local detection never places a recap, so resetting only a manual recap
-	// makes providers due without re-running the season's analysis.
-	manualRecapEnd := 45.0
-	manualRecap := MarkerUpdate{MarkersSource: models.MarkerSourceManual, MarkersConfidence: &one, MarkersAlgorithm: markers.ManualAlgorithm,
-		RecapStart: &recapStart, RecapEnd: &manualRecapEnd}
-	if _, err := repo.UpsertMarkers(ctx, fileID, manualRecap); err != nil {
+}
+
+// Local detection never places a recap, so resetting only a manual recap
+// makes providers due without re-running the analysis of the file's season.
+func TestResetManualRecapKeepsDetectionSettledDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	ctx := context.Background()
+	repo := NewFileRepository(pool)
+	folderID := seedDeadRootTestFolder(t, pool, "movies", "Marker recap reset")
+
+	var fileID int
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, file_size, duration)
+		VALUES ($1, $2, 1024, 3600)
+		RETURNING id`, folderID, fmt.Sprintf("/media/marker-recap-reset-%d.mkv", folderID)).Scan(&fileID); err != nil {
+		t.Fatalf("seed file: %v", err)
+	}
+	one, recapStart, recapEnd := 1.0, 0.0, 45.0
+	manual := MarkerUpdate{MarkersSource: models.MarkerSourceManual, MarkersConfidence: &one, MarkersAlgorithm: markers.ManualAlgorithm,
+		RecapStart: &recapStart, RecapEnd: &recapEnd}
+	if _, err := repo.UpsertMarkers(ctx, fileID, manual); err != nil {
 		t.Fatalf("manual recap: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE marker_fetch_state SET retry_at = now() + interval '30 days' WHERE media_file_id = $1 AND provider = 'introdb'`, fileID); err != nil {
-		t.Fatalf("settle fetch state: %v", err)
+	if _, err := pool.Exec(ctx, `INSERT INTO marker_fetch_state (media_file_id, provider, identity_key, provider_revision, outcome, fetched_at, retry_at)
+		VALUES ($1, 'introdb', 'movie:1', 'r1', 'hit', now(), now() + interval '30 days')`, fileID); err != nil {
+		t.Fatalf("seed fetch state: %v", err)
 	}
-	invalidatedBefore, _ = readResetRevisitState(t, pool, fileID)
-	if reset, err := repo.ResetManualMarkers(auditCtx, fileID, []string{models.MarkerSegmentRecap}); err != nil || !slices.Equal(reset, []string{models.MarkerSegmentRecap}) {
+	invalidatedBefore, _ := readResetRevisitState(t, pool, fileID)
+
+	if reset, err := repo.ResetManualMarkers(ctx, fileID, []string{models.MarkerSegmentRecap}); err != nil || !slices.Equal(reset, []string{models.MarkerSegmentRecap}) {
 		t.Fatalf("recap reset = %v, %v; want recap", reset, err)
 	}
-	if invalidatedAfter, fetchDue := readResetRevisitState(t, pool, fileID); !fetchDue ||
-		(invalidatedAfter == nil) != (invalidatedBefore == nil) || (invalidatedAfter != nil && !invalidatedAfter.Equal(*invalidatedBefore)) {
-		t.Fatalf("after recap reset markers_invalidated_at = %v (was %v), provider fetch due = %v; want it unchanged and providers due",
-			invalidatedAfter, invalidatedBefore, fetchDue)
+	invalidatedAfter, fetchDue := readResetRevisitState(t, pool, fileID)
+	if !fetchDue {
+		t.Fatal("provider fetch not due after a recap reset")
+	}
+	if (invalidatedAfter == nil) != (invalidatedBefore == nil) || (invalidatedAfter != nil && !invalidatedAfter.Equal(*invalidatedBefore)) {
+		t.Fatalf("markers_invalidated_at = %v after a recap reset, was %v; want it unchanged", invalidatedAfter, invalidatedBefore)
 	}
 }
 
