@@ -320,10 +320,13 @@ tombstone is no marker to clients, as a manual clear is.
 Manual provenance, a manual marker or a manual clear, ends only with another
 manual write or a reset (`FileRepository.ResetManualMarkers`), which blanks the
 kind's bounds and provenance so every automatic writer may fill it again. A
-reset also advances the file's `markers_invalidated_at` and makes its
-`marker_fetch_state` rows due, so detection and provider sync revisit the file
-even when its earlier analysis or fetch had settled. The markers API
-queues a refresh of the item after a reset that changed a kind.
+reset makes the file's `marker_fetch_state` rows due, and a reset of an intro
+or credits, the kinds local detection places, also advances the file's
+`markers_invalidated_at`, so detection and provider sync revisit the file even
+when its earlier analysis or fetch had settled. A recap or preview reset leaves
+`markers_invalidated_at` alone, since advancing it re-runs the analysis of the
+file's whole season group. The markers API asks for a best-effort refresh of
+the item after a reset that changed a kind.
 
 ## Versions and caches
 
