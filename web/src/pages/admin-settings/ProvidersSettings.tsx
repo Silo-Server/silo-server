@@ -276,12 +276,9 @@ function SubtitleProviderTile({
     setSaveAttempted(true);
     const savedBody = clear
       ? { ...editor.body, enabled: false, has_api_key: false, has_credentials: false }
-      : {
-          ...editor.body,
-          enabled,
-          has_api_key: editor.body.has_api_key || (!usesAccount && credentialTyped),
-          has_credentials: editor.body.has_credentials || (usesAccount && credentialTyped),
-        };
+      : usesAccount
+        ? { ...editor.body, enabled, has_credentials: configured || credentialTyped }
+        : { ...editor.body, enabled, has_api_key: configured || credentialTyped };
     updateProvider.mutate(
       {
         editor,
