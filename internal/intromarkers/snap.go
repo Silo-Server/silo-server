@@ -11,10 +11,10 @@ import (
 //
 // A comparison places an edge where the sound changes, which is usually a
 // fraction of a second away from the cut the release itself carries: the last
-// title card ends on a hard cut back to the story, and the roll starts on a
-// cut. A skip a few seconds wide is no fault, but the frame an edge lands on is
-// the one the player shows, and an intro that ends inside the last title card —
-// or four seconds into the episode — reads as approximate.
+// title card ends on a hard cut back to the story. A skip a few seconds wide is
+// no fault, but the frame an edge lands on is the one the player shows, and an
+// intro that ends inside the last title card — or four seconds into the
+// episode — reads as approximate.
 //
 // A release that ships chapters ships an authored cut list, so every chapter
 // edge is a boundary the release states. An edge moves onto the nearest one
@@ -59,28 +59,6 @@ func snapIntroToChapter(segment Segment, chapters []models.MediaChapter, profile
 		return segment
 	}
 	return snapped
-}
-
-// snapCreditsStart moves a placed credits start onto the nearest chapter edge,
-// when one lies within snapChapterSeconds of it. The move is kept only when the
-// placement guards that accepted the original segment still accept it: snapping
-// can shorten the roll or cross the tail window, and a marker the guards
-// rejected must not be written.
-func (a *Analyzer) snapCreditsStart(candidate Candidate, segment Segment, limits creditsLimits) Segment {
-	if len(candidate.Chapters) == 0 || segment.Start <= 0 {
-		return segment
-	}
-	start := snapToNearestEdge(segment.Start, chapterEdges(candidate.Chapters))
-	if start == segment.Start || start >= segment.End {
-		return segment
-	}
-	moved := segment
-	moved.Start = start
-	guarded, ok := applyCreditsGuards(moved, candidate, limits)
-	if !ok || guarded.End <= guarded.Start {
-		return segment
-	}
-	return guarded
 }
 
 // chapterEdges returns the edges an edge may move onto: every chapter start and

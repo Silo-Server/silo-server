@@ -95,7 +95,10 @@ for a single item does not take the lock.
      open, a silence of 0.8 to 3 seconds that ends within 8 seconds of the
      start moves the start to its end. The first silence that begins within
      15 seconds before the end moves the end to its start. Neither trim
-     leaves less than 9.5 seconds.
+     leaves less than 9.5 seconds. When the file has chapters, each edge
+     then moves onto the nearest chapter start or end within 5 seconds,
+     whatever the chapter is titled. A start at zero stays, and a move that
+     would leave less than 5 seconds or break the bounds below is dropped.
    - **Bounds.** A match lasts 8 seconds to 3 minutes. One shorter than 20
      seconds needs two partner episodes, and one shorter than 9.5 seconds
      also needs a clean pair score.

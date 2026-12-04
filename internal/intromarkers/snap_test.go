@@ -67,13 +67,13 @@ func TestSnapIntroToChapterLeavesADistantChapterAlone(t *testing.T) {
 	}
 }
 
-// A file that opens on its titles has no earlier mark: the chapter that starts
-// at zero does not move the start, though its end still does.
+// A file that opens on its titles has no earlier mark: a start at zero stays
+// there even with a chapter edge in reach, though the end still moves.
 func TestSnapIntroToChapterKeepsAStartAtZero(t *testing.T) {
 	profile := introProfile(DefaultConfig("ffmpeg"))
-	got := snapIntroToChapter(Segment{Start: 0.04, End: 40.8}, chaptersAt("Intro", 0, 42), profile)
-	if got.Start != 0.04 {
-		t.Fatalf("start moved from 0.04 to %v", got.Start)
+	got := snapIntroToChapter(Segment{Start: 0, End: 40.8}, chaptersAt("Intro", 0, 3, 3, 42), profile)
+	if got.Start != 0 {
+		t.Fatalf("start moved from 0 to %v", got.Start)
 	}
 	if got.End != 42 {
 		t.Fatalf("end %v, want the chapter end 42", got.End)
@@ -86,17 +86,19 @@ func TestSnapIntroToChapterKeepsTheDurationBounds(t *testing.T) {
 	cfg := DefaultConfig("ffmpeg")
 	cfg.MaximumIntroDurationSeconds = 20
 	profile := introProfile(cfg)
-	segment := Segment{Start: 0.2, End: 24.9}
-	if got := snapIntroToChapter(segment, chaptersAt("Intro", 0.2, 25), profile); got != segment {
+	segment := Segment{Start: 4, End: 19.5}
+	if got := snapIntroToChapter(segment, chaptersAt("Intro", 0.5, 23), profile); got != segment {
 		t.Fatalf("intro %+v moved to %+v, past the 20s maximum", segment, got)
 	}
 }
 
 // A move that would leave less than the shortest intro does not happen.
 func TestSnapIntroToChapterKeepsAShortResult(t *testing.T) {
-	profile := introProfile(DefaultConfig("ffmpeg"))
-	segment := Segment{Start: 61.4, End: 63.2}
-	if got := snapIntroToChapter(segment, chaptersAt("Intro", 60, 62.6), profile); got != segment {
+	cfg := DefaultConfig("ffmpeg")
+	cfg.MinimumIntroDurationSeconds = 3
+	profile := introProfile(cfg)
+	segment := Segment{Start: 61.4, End: 66}
+	if got := snapIntroToChapter(segment, chaptersAt("Intro", 60, 64.9), profile); got != segment {
 		t.Fatalf("intro %+v moved to %+v, shorter than the 5s minimum", segment, got)
 	}
 }
@@ -106,43 +108,5 @@ func TestSnapIntroToChapterKeepsAFileWithoutChapters(t *testing.T) {
 	segment := Segment{Start: 71.2, End: 116}
 	if got := snapIntroToChapter(segment, nil, profile); got != segment {
 		t.Fatalf("intro %+v changed to %+v without chapters", segment, got)
-	}
-}
-
-// The credits start takes the chapter edge beside it, titled or not.
-func TestSnapCreditsStartMovesOntoABareChapter(t *testing.T) {
-	analyzer := &Analyzer{}
-	candidate := Candidate{DurationSeconds: 1400, Chapters: []models.MediaChapter{
-		{Title: "Kapitel 6", StartSeconds: 1200, EndSeconds: 1290},
-		{Title: "Kapitel 7", StartSeconds: 1290, EndSeconds: 1400},
-	}}
-	got := analyzer.snapCreditsStart(candidate, Segment{Start: 1293.2, End: 1400, Confidence: 0.9}, creditsLimitsFor(false))
-	if got.Start != 1290 {
-		t.Fatalf("credits start %v, want the chapter edge at 1290", got.Start)
-	}
-}
-
-// A chapter far from the placement says nothing about it.
-func TestSnapCreditsStartLeavesADistantChapterAlone(t *testing.T) {
-	analyzer := &Analyzer{}
-	candidate := Candidate{DurationSeconds: 1400, Chapters: []models.MediaChapter{
-		{Title: "End Credits", StartSeconds: 1300, EndSeconds: 1400},
-	}}
-	segment := Segment{Start: 1290, End: 1400, Confidence: 0.9}
-	if got := analyzer.snapCreditsStart(candidate, segment, creditsLimitsFor(false)); got != segment {
-		t.Fatalf("credits %+v changed to %+v with the chapter 10s away", segment, got)
-	}
-}
-
-// The guards that accepted the placement still rule after a move: a chapter
-// start that would leave too little of the roll is refused rather than written.
-func TestSnapCreditsStartKeepsThePlacementWhenTheMoveFailsTheGuards(t *testing.T) {
-	analyzer := &Analyzer{}
-	candidate := Candidate{DurationSeconds: 1400, Chapters: []models.MediaChapter{
-		{Title: "End Credits", StartSeconds: 1395, EndSeconds: 1400},
-	}}
-	segment := Segment{Start: 1290, End: 1400, Confidence: 0.9}
-	if got := analyzer.snapCreditsStart(candidate, segment, creditsLimitsFor(false)); got != segment {
-		t.Fatalf("credits %+v moved to %+v onto an edge that leaves five seconds", segment, got)
 	}
 }
