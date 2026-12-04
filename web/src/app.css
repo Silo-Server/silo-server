@@ -1587,20 +1587,18 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
   /* ── Media Card ──────────────────────────────────────────── */
   /* Hover effect for poster/backdrop cards.
-     Scale is applied to the image inside the overflow-hidden
-     .media-card-image container so it stays visually contained
-     and doesn't overlap adjacent carousels.
+     Scale and brightness are applied to the artwork image inside the
+     overflow-hidden .media-card-image container so zoom stays visually
+     contained and the filter does not brighten or thicken overlay badge
+     or caption text.
      Usage: <div class="media-card">
               <div class="media-card-image"><img … /></div>
               <div>Title</div>
             </div>                                              */
   .media-card {
-    transition:
-      transform var(--duration-normal) var(--ease-gentle),
-      filter var(--duration-fast) var(--ease-default);
+    transition: transform var(--duration-normal) var(--ease-gentle);
   }
   .media-card:hover {
-    filter: brightness(1.1);
     transform: translateY(-4px);
   }
 
@@ -1728,13 +1726,15 @@ html[data-navigation-direction]::view-transition-new(main-content) {
       inset 0 1px 0 rgb(255 255 255 / 0.05),
       0 24px 40px -26px rgb(0 0 0 / 0.8);
   }
-  .media-card-image img {
+  .media-card-image img:not([data-card-overlays] img) {
     transition:
       transform var(--duration-normal) var(--ease-gentle),
+      filter var(--duration-normal) var(--ease-gentle),
       opacity var(--duration-normal) var(--ease-default);
   }
-  .media-card:hover .media-card-image img {
+  .media-card:hover .media-card-image img:not([data-card-overlays] img) {
     transform: scale(1.06);
+    filter: brightness(1.1);
   }
 
   /* Default artwork for a poster, cover or still with no image (DefaultArtwork):
