@@ -1,0 +1,130 @@
+{
+ "items": {
+  "bk1": "Arthur Conan Doyle/Sherlock Holmes/1 - The Adventures of Sherlock Holmes",
+  "bk2": "Arthur Conan Doyle/Sherlock Holmes/2 - The Memoirs of Sherlock Holmes",
+  "alice": "Lewis Carroll/Alice's Adventures in Wonderland",
+  "tm": "H. G. Wells/The Time Machine",
+  "wotw": "H. G. Wells/The War of the Worlds"
+ },
+ "calls": [
+  {
+   "name": "collection create",
+   "method": "POST",
+   "path": "/api/collections",
+   "body": {
+    "libraryId": "{lib}",
+    "name": "Audit Collection",
+    "description": "made by absdiff",
+    "books": [
+     "{bk1}"
+    ]
+   },
+   "capture": {
+    "cid": "id"
+   }
+  },
+  {
+   "name": "collection get",
+   "method": "GET",
+   "path": "/api/collections/{cid}"
+  },
+  {
+   "name": "collection add book (ABS body form)",
+   "method": "POST",
+   "path": "/api/collections/{cid}/book",
+   "body": {
+    "id": "{alice}"
+   }
+  },
+  {
+   "name": "collection batch add",
+   "method": "POST",
+   "path": "/api/collections/{cid}/batch/add",
+   "body": {
+    "books": [
+     "{tm}",
+     "{wotw}"
+    ]
+   }
+  },
+  {
+   "name": "collection batch remove",
+   "method": "POST",
+   "path": "/api/collections/{cid}/batch/remove",
+   "body": {
+    "books": [
+     "{wotw}"
+    ]
+   }
+  },
+  {
+   "name": "collection update",
+   "method": "PATCH",
+   "path": "/api/collections/{cid}",
+   "body": {
+    "name": "Audit Collection Renamed",
+    "description": "changed"
+   }
+  },
+  {
+   "name": "collection reorder",
+   "method": "PATCH",
+   "path": "/api/collections/{cid}",
+   "body": {
+    "books": [
+     "{tm}",
+     "{alice}",
+     "{bk1}"
+    ]
+   }
+  },
+  {
+   "name": "collection remove book",
+   "method": "DELETE",
+   "path": "/api/collections/{cid}/book/{alice}"
+  },
+  {
+   "name": "collections list",
+   "method": "GET",
+   "path": "/api/collections"
+  },
+  {
+   "name": "library collections",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/collections"
+  },
+  {
+   "name": "playlist from collection",
+   "method": "POST",
+   "path": "/api/playlists/collection/{cid}",
+   "capture": {
+    "pid": "id"
+   }
+  },
+  {
+   "name": "playlist from collection get",
+   "method": "GET",
+   "path": "/api/playlists/{pid}"
+  },
+  {
+   "name": "playlist from collection delete",
+   "method": "DELETE",
+   "path": "/api/playlists/{pid}"
+  },
+  {
+   "name": "collection add book (Silo path form)",
+   "method": "POST",
+   "path": "/api/collections/{cid}/book/{wotw}"
+  },
+  {
+   "name": "collection delete",
+   "method": "DELETE",
+   "path": "/api/collections/{cid}"
+  },
+  {
+   "name": "collection get deleted",
+   "method": "GET",
+   "path": "/api/collections/{cid}"
+  }
+ ]
+}

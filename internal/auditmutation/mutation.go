@@ -154,10 +154,24 @@ func WithDomainAudit(ctx context.Context) context.Context {
 	return context.WithValue(ctx, domainAuditKey{}, true)
 }
 
+type adminAuditKey struct{}
+
+// WithAdminAudit opts an administration request outside /api/v2 into domain
+// audit rows: the Audiobookshelf-compatible admin routes, which change
+// accounts and API keys through the same services as /api/v2/admin, so the
+// actions are recorded whichever API an administrator uses.
+func WithAdminAudit(ctx context.Context) context.Context {
+	return context.WithValue(ctx, adminAuditKey{}, true)
+}
+
 // recordsDomainActions reports whether the request may write domain rows:
-// every v2 administration operation, and v2 operations that opted in.
+// every v2 administration operation, v2 operations that opted in, and
+// compatibility admin requests (WithAdminAudit).
 func recordsDomainActions(ctx context.Context, path string) bool {
 	if strings.HasPrefix(path, "/api/v2/admin/") {
+		return true
+	}
+	if admin, _ := ctx.Value(adminAuditKey{}).(bool); admin {
 		return true
 	}
 	optedIn, _ := ctx.Value(domainAuditKey{}).(bool)
