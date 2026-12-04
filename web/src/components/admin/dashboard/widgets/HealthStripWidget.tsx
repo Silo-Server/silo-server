@@ -79,7 +79,7 @@ export function HealthStripWidget() {
     // taller than the row leaves inside it and would otherwise lose its bottom
     // edge. Because that second line can be out of view, a cell with a warning
     // or error moves ahead of the healthy ones there (see HealthCell), so the
-    // visible line never looks healthy while Redis, Nodes or Errors is not.
+    // visible line never looks healthy while a cell out of view has a warning or error.
     <Card className="@container/health h-full py-3">
       <CardContent className="grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 @max-2xl/health:-my-3 @max-2xl/health:content-center-safe @max-2xl/health:overflow-y-auto @max-2xl/health:py-3 lg:min-[1024px]:@2xl/health:grid-cols-6">
         <HealthCell
@@ -237,12 +237,13 @@ function HealthCell({
     </>
   );
 
-  // Only in the narrow strip, where the cells wrap to a line that can be
-  // scrolled out of view: errors first, then warnings, each in their usual
-  // order. The six-column strip shows every cell and keeps the fixed order.
+  // Only in the narrow strip of the fixed-row layout, where the cells wrap to
+  // a line that can be scrolled out of view: errors first, then warnings, each
+  // in their usual order. The six-column strip shows every cell, and below the
+  // lg-and-1024px pair rows are content-sized, so both keep the fixed order.
   const order = cn(
-    tone === "error" && "@max-2xl/health:-order-2",
-    tone === "warn" && "@max-2xl/health:-order-1",
+    tone === "error" && "lg:min-[1024px]:@max-2xl/health:-order-2",
+    tone === "warn" && "lg:min-[1024px]:@max-2xl/health:-order-1",
   );
 
   return (
