@@ -305,6 +305,7 @@ func TestEmbedRecordsUsage(t *testing.T) {
 			body:    `{"data":[{"embedding":[0.1,0.2],"index":0}],"usage":{"prompt_tokens":3.0}}`,
 			want:    want(3),
 		},
+		{name: "OpenAI-compatible malformed usage", baseURL: "https://api.example.test/v1", body: `{"data":[{"embedding":[0.1,0.2],"index":0}],"usage":[]}`, want: want(0)},
 		{
 			// A refusal inside a 200 bills nothing and is not counted.
 			name:    "OpenAI-compatible error without usage",
@@ -354,6 +355,7 @@ func TestEmbedRecordsUsage(t *testing.T) {
 			body:    `{"embeddings":[{"values":[0.1,0.2]}],"usageMetadata":{"promptTokenCount":17}}`,
 			want:    want(17),
 		},
+		{name: "Gemini malformed usage metadata", baseURL: "https://generativelanguage.googleapis.com", body: `{"embeddings":[{"values":[0.1,0.2]}],"usageMetadata":[]}`, want: want(0)},
 		{
 			// Older Gemini responses report no tokens; the request still counts.
 			name:    "Gemini",

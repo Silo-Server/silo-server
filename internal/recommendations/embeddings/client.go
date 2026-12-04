@@ -104,9 +104,12 @@ type embeddingResponse struct {
 		// used instead.
 		Index *int `json:"index"`
 	} `json:"data"`
-	Usage struct {
-		PromptTokens usage.Count `json:"prompt_tokens"`
-	} `json:"usage"`
+	// Usage is decoded on its own by read, leniently.
+	Usage embeddingUsage `json:"-"`
+}
+
+type embeddingUsage struct {
+	PromptTokens usage.Count `json:"prompt_tokens"`
 }
 
 // --- Gemini types ---
@@ -132,9 +135,12 @@ type geminiEmbedResponse struct {
 	Embeddings []struct {
 		Values []float32 `json:"values"`
 	} `json:"embeddings"`
-	UsageMetadata struct {
-		PromptTokenCount usage.Count `json:"promptTokenCount"`
-	} `json:"usageMetadata"`
+	// UsageMetadata is decoded on its own by read, leniently.
+	UsageMetadata geminiUsage `json:"-"`
+}
+
+type geminiUsage struct {
+	PromptTokenCount usage.Count `json:"promptTokenCount"`
 }
 
 // maxRetryDelay caps how long one retry waits after a 429. A provider that
@@ -343,7 +349,17 @@ func (c *Client) embedOpenAI(ctx context.Context, texts []string) ([][]float32, 
 // read decodes an OpenAI-compatible reply into r and returns one checked
 // vector per input. r keeps the reported usage when the vectors are rejected.
 func (r *embeddingResponse) read(body io.Reader, inputs int) ([][]float32, error) {
-	if err := json.NewDecoder(body).Decode(r); err != nil {
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		return nil, fmt.Errorf("read embedding response: %w", err)
+	}
+	// A malformed usage object reads as no usage and never rejects the vectors.
+	var meta struct {
+		Usage embeddingUsage `json:"usage"`
+	}
+	_ = json.Unmarshal(raw, &meta)
+	r.Usage = meta.Usage
+	if err := json.Unmarshal(raw, r); err != nil {
 		return nil, fmt.Errorf("decode embedding response: %w", err)
 	}
 	if len(r.Data) != inputs {
@@ -467,7 +483,17 @@ func (c *Client) embedGemini(ctx context.Context, texts []string) ([][]float32, 
 // read decodes a batchEmbedContents reply into r and returns one checked
 // vector per input. r keeps the reported usage when the vectors are rejected.
 func (r *geminiEmbedResponse) read(body io.Reader, inputs int) ([][]float32, error) {
-	if err := json.NewDecoder(body).Decode(r); err != nil {
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		return nil, fmt.Errorf("read gemini embedding response: %w", err)
+	}
+	// Malformed usage metadata reads as no usage and never rejects the vectors.
+	var meta struct {
+		UsageMetadata geminiUsage `json:"usageMetadata"`
+	}
+	_ = json.Unmarshal(raw, &meta)
+	r.UsageMetadata = meta.UsageMetadata
+	if err := json.Unmarshal(raw, r); err != nil {
 		return nil, fmt.Errorf("decode gemini embedding response: %w", err)
 	}
 	if len(r.Embeddings) != inputs {
