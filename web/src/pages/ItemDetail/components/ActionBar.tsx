@@ -1050,7 +1050,7 @@ export default function ActionBar({
         onAction={() => setReportOpen(true)}
       >
         <Flag className="size-4" />
-        {t("web.issues.actions.reportProblem")}
+        {t("web.detail.actions.reportIssue")}
       </DetailOverflowMenuItem>
     ),
   ];

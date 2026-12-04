@@ -115229,6 +115229,12 @@
       "value": "Remove from Watchlist"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Report an Issue"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126479,7 +126485,7 @@
   "web.issues.actions.viewProblemReports": [
     {
       "type": 0,
-      "value": "View issues"
+      "value": "View Issues"
     }
   ],
   "web.issues.activity.author.admin": [
@@ -126957,7 +126963,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Let the admins know what's wrong. Other people on this server don't see it."
+      "value": "Only you and the admins can see your report."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126969,7 +126975,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Let the admins know what's wrong. Other people on this server don't see it. It's also sent, with your name, to the issue tracker the admins use."
+      "value": "Only you and the admins can see your report in Silo. It's also sent, with your name, to the issue tracker the admins use."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127049,7 +127055,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Playback details (version and timestamp) are included for the admins."
+      "value": "Playback details (version and timestamp) are included."
     }
   ],
   "web.issues.report.send": [
@@ -127100,6 +127106,12 @@
     {
       "type": 0,
       "value": "Report an issue"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Details about this title are included."
     }
   ],
   "web.issues.report.versionLabel": [
