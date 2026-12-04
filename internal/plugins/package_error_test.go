@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -322,6 +323,14 @@ func TestServiceInstallLocalRefusesBeforeStoppingInstalledPlugin(t *testing.T) {
 		}},
 		{name: "unsupported API", want: `needs Silo plugin API "v2"`, write: func(t *testing.T, path string) {
 			writePluginArchive(t, path, future)
+		}},
+		{name: "too many entries", want: "at most 4096 files", write: func(t *testing.T, path string) {
+			entries := make([]testZipEntry, maxPluginArchiveEntries)
+			entries[0] = testBinaryEntry
+			for index := 1; index < len(entries); index++ {
+				entries[index].name = fmt.Sprintf("assets/%d", index)
+			}
+			writeTestPluginZip(t, path, nil, entries...)
 		}},
 		// The admin sees what is wrong with the manifest, not only that the
 		// archive was refused.

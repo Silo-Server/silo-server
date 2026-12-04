@@ -51,22 +51,31 @@ func AsPackageError(err error) (*PackageError, bool) {
 	return packageErr, true
 }
 
-// fetchPackageResource GETs a catalog index, checksum file or plugin
-// download. subject names it for the admin, such as "the plugin". An
+// fetchPackageResource GETs a plugin archive or binary, refusing a body over
+// maxPluginDownloadBytes with a PackageError that names the limit. Catalog
+// indexes and checksum files use fetchPackageResourceLimited with their own
+// caps. subject names it for the admin, such as "the plugin". An
 // unreachable host, 429, 5xx or a cut-off body is a transient PackageError;
 // an address that isn't a valid http or https link, or any other status, is
 // a permanent one. A body that sends nothing for packageFetchReadIdleTimeout
 // counts as cut off. A canceled ctx returns its own error, not a PackageError.
 func fetchPackageResource(ctx context.Context, client *http.Client, rawURL, subject string) ([]byte, error) {
-	return fetchPackageResourceWithIdle(ctx, client, rawURL, subject, packageFetchReadIdleTimeout, 0)
+	data, err := fetchPackageResourceLimited(ctx, client, rawURL, subject, maxPluginDownloadBytes)
+	if errors.Is(err, errPackageResourceTooLarge) {
+		return nil, packageError(err, "The download of %s exceeds the %d MiB size limit.", subject, maxPluginDownloadBytes>>20)
+	}
+	return data, err
 }
+
+// Match the package size accepted by plugin uploads.
+const maxPluginDownloadBytes = 256 << 20
 
 // errPackageResourceTooLarge is the cause when a body exceeds the limit given
 // to fetchPackageResourceLimited.
 var errPackageResourceTooLarge = errors.New("response body exceeds the size limit")
 
-// fetchPackageResourceLimited is fetchPackageResource for a small resource:
-// a body longer than maxBytes stops the read and returns
+// fetchPackageResourceLimited is fetchPackageResource with the caller's
+// limit: a body longer than maxBytes stops the read and returns
 // errPackageResourceTooLarge, which the caller turns into its own
 // PackageError.
 func fetchPackageResourceLimited(ctx context.Context, client *http.Client, rawURL, subject string, maxBytes int64) ([]byte, error) {
@@ -108,6 +117,9 @@ func fetchPackageResourceWithIdle(ctx context.Context, client *http.Client, rawU
 			return nil, transientPackageError(statusErr, "Silo couldn't download %s: its host answered HTTP %d. Try again in a moment.", subject, resp.StatusCode)
 		}
 		return nil, packageError(statusErr, "Silo couldn't download %s: its host answered HTTP %d.", subject, resp.StatusCode)
+	}
+	if maxBytes > 0 && resp.ContentLength > maxBytes {
+		return nil, fmt.Errorf("read %q: %w (%d bytes)", rawURL, errPackageResourceTooLarge, maxBytes)
 	}
 	body := newIdleTimeoutReader(resp.Body, readIdle, cancel)
 	defer body.stop()
