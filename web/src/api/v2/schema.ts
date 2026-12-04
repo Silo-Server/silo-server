@@ -62067,7 +62067,7 @@ export interface operations {
         cursor?: string;
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
-        /** @description Opaque identifier */
+        /** @description Lists only this history import source's rows; absent, the list is not filtered by source */
         source_id?: string;
       };
       header?: {
@@ -63025,7 +63025,7 @@ export interface operations {
         cursor?: string;
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
-        /** @description Opaque identifier */
+        /** @description Lists only this history import source's rows; absent, the list is not filtered by source */
         source_id?: string;
       };
       header?: {

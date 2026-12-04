@@ -210,13 +210,9 @@ func registerAdminHistoryImportRuns(reg *Registry, op func(string, string, strin
 		if p != nil {
 			return nil, p
 		}
-		var source *int
-		if in.SourceID != "" {
-			id, p := adminHistoryID(in.SourceID)
-			if p != nil {
-				return nil, p
-			}
-			source = &id
+		source, p := adminHistoryOptionalID(in.SourceID)
+		if p != nil {
+			return nil, p
 		}
 		scope := adminHistoryCursorScope(ctx, "listAdminHistoryImportRuns", string(in.SourceID))
 		scope.Sort = "-created_at,-id"
