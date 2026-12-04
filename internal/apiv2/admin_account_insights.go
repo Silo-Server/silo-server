@@ -11,10 +11,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 )
 
-// AdminAccountDeviceService lists one account's devices
+// AdminAccountDeviceService lists one account's devices, and the names the
+// direct-connection peer list shows for several accounts at once
 // (*handlers.AdminHandler).
 type AdminAccountDeviceService interface {
 	ReadAdminUserDevices(context.Context, int) ([]handlers.AdminUserDeviceView, error)
+	ReadAdminPeerNames(context.Context, []int) (map[int]handlers.AdminAccountPeerNames, error)
 }
 
 // AdminWatchSummaryService totals one account's finalized playback attempts

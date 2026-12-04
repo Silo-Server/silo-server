@@ -1,6 +1,7 @@
 package userdb
 
 import (
+	"database/sql"
 	"path/filepath"
 	"testing"
 
@@ -24,6 +25,13 @@ func newConformanceStore(t *testing.T) userstore.UserStore {
 func TestSQLiteUnmarkKeepsHistory(t *testing.T) {
 	storetest.RunUnmarkKeepsHistory(t, newConformanceStore)
 	storetest.RunPlayFinishedAfterUnmark(t, newConformanceStore)
+}
+
+// TestSQLiteImportedCompletionAfterSameSecondPartial runs the same-second
+// import conformance test against the SQLite backend; the Postgres backend
+// runs it in internal/userstore/pgstore.
+func TestSQLiteImportedCompletionAfterSameSecondPartial(t *testing.T) {
+	storetest.RunImportedCompletionAfterSameSecondPartial(t, newConformanceStore)
 }
 
 func TestSQLiteDatedMarkWatchedBatchAtomic(t *testing.T) {
@@ -60,4 +68,26 @@ func TestSQLiteDeleteProfileRemovesProfileState(t *testing.T) {
 
 func TestSQLiteCollectionsHolding(t *testing.T) {
 	storetest.RunCollectionsHolding(t, newConformanceStore(t))
+}
+
+// TestSQLiteScopedSectionOverrideSave runs the scoped section-override save
+// conformance test against the SQLite backend; the Postgres backend runs it in
+// internal/userstore/pgstore.
+func TestSQLiteScopedSectionOverrideSave(t *testing.T) {
+	var db *sql.DB
+	storetest.RunScopedSectionOverrideSave(t, func(t *testing.T) userstore.UserStore {
+		store, ok := newConformanceStore(t).(*SQLiteUserStore)
+		if !ok {
+			t.Fatal("SQLite fixture unavailable")
+		}
+		db = store.db
+		return store
+	}, func(t *testing.T, _, _, _ string, ids []string, createdAt, updatedAt string) {
+		t.Helper()
+		for _, id := range ids {
+			if _, err := db.Exec(`UPDATE profile_section_overrides SET created_at = ?, updated_at = ? WHERE id = ?`, createdAt, updatedAt, id); err != nil {
+				t.Fatalf("backdate %s: %v", id, err)
+			}
+		}
+	})
 }

@@ -60,8 +60,9 @@ collection:
 ```
 
 The list holds 1 to 30 entries with no collection twice. An administrator row
-(`createAdminSection`, `updateAdminSection`, `bulkCreateAdminSections`) lists server collections
-only and answers `422` for a `user_collection_id`; a profile's own row may mix its visible personal
+(`createAdminSection`, `updateAdminSection`, `bulkCreateAdminSections`, and the preview
+`previewAdminSection`) lists server collections only and answers `422` for a
+`user_collection_id`; a profile's own row may mix its visible personal
 collections with server collections. A row of collections can't be the hero banner: saving one
 with `featured: true` stores it as not featured.
 
@@ -224,11 +225,13 @@ parameters, so an older server answers a prefetch read with `422`.
 `GET /api/v2/catalog/filters` (`getCatalogFilters`) lists the facet values of a
 scope. The `technical` lists (resolutions, audio languages, and subtitle
 languages) come from the scope's files, and building them reads every present
-file in the scope. Each node keeps them for five minutes, keyed by the scope's
-full SQL and arguments like the typeahead lists below, so viewers with
-different access never share them. A value that only a newly added or removed
-file brings or takes away can take up to five minutes to appear in or leave
-`technical`. The other lists are read on every request. Pass
+file in the scope. Resolutions are listed highest first (4320p, 2160p, 1080p,
+720p, 480p). Labels that share a rank, such as 2160p and 4k, are in text
+order, and labels with no rank come last. Each node keeps them for five
+minutes, keyed by the scope's full SQL and arguments like the typeahead lists
+below, so viewers with different access never share them. A value that only a
+newly added or removed file brings or takes away can take up to five minutes to
+appear in or leave `technical`. The other lists are read on every request. Pass
 `skip_technical=true` when a screen does not show the technical lists. The
 audio and subtitle language lists of the Jellyfin-compatible `/Items/Filters2`
 share these cached lists.
@@ -313,7 +316,9 @@ sorts. An empty `field` pins the profile to list source order.
 Collection kinds also require `collection_id` on DELETE.
 
 When a catalog request has no explicit sort, its saved preference is applied
-before the source default. `GET /api/v2/catalog` reports an applied saved/default
+before the source default, unless the preference sorts by a rating the
+administrator hides, which is skipped (see "Ratings on title pages").
+`GET /api/v2/catalog` reports an applied saved/default
 sort as `effective_sort`; source order omits that field. `effective_sort` is
 reported the same way for `group=work` requests, and `sort_metrics` on each item
 describes the effective sort rather than the (possibly empty) requested one.
@@ -373,15 +378,57 @@ Both collection capability documents, `getCollectionCapabilities` and
   storing it. A cron `sync_schedule` with a `TZ=` or `CRON_TZ=` prefix runs in the zone
   the prefix names instead.
 
+`getCollectionCapabilities` also reports `mdblist_account_lists`; see
+[Private MDBList lists](#private-mdblist-lists).
+
 `getCollectionCapabilities` also reports `sync_schedule_editable`, `true` when `updateCollection`
 accepts `sync_schedule`; see [Personal sync schedules](#personal-sync-schedules).
 
 `getCollectionCapabilities` also reports `contains_item`, `true` when `listCollections` accepts
 `contains_item`; see [Collections that hold a title](#collections-that-hold-a-title).
 
+`getAdminCollectionCapabilities` also reports `mdblist_account_lists`; see
+[Private MDBList lists](#private-mdblist-lists).
+
 `getAdminCollectionCapabilities` also reports `section_references`, `true` when
 `listAdminCollectionSections` is available and `listAdminCollections` items carry row counts; see
 [Rows that show a server collection](#rows-that-show-a-server-collection).
+
+## Private MDBList lists
+
+A server collection can follow a private MDBList list that the server's MDBList API key can
+read: one the key's account owns. `mdblist_account_lists` in the
+`getAdminCollectionCapabilities` document is `true` when the server has a key.
+
+- **Sync.** A sync reads the list's public feed first, so a public list costs no API quota.
+  When the feed refuses the list with its error object, as it does for a private list, the
+  sync reads the list through the MDBList API with the server's key: it looks up the list's
+  IDs from its `/lists/{user}/{slug}` URL (a movie list and a show list sharing one name have
+  two), reads each, and keeps MDBList's rank order. A link by numeric ID (`/lists/{id}`) skips
+  the lookup. Other paths, such as an external list's, keep the feed's refusal. When this read
+  fails, the stored sync message says why and what to change: no key, a key MDBList rejected,
+  a key that can't read the list, or the key's daily limit.
+- **Picking a list.** `listAdminMDBListLists` (`GET /api/v2/admin/collections/mdblist/lists`)
+  returns the lists of the account that owns the key: its own, private ones included, then the
+  ones it liked. Each item's `url` is what an import stores; a movie list and a show list that
+  share a name are one item with both `media_types`. External lists are left out. Without a
+  key it answers `configured: false` with no items. It reads the account's private lists, so
+  only administrators can call it.
+
+A personal collection follows a private MDBList list through its owner profile's own
+MDBList watch provider connection, never the server's key: a profile can read only the
+private lists of the MDBList account it connected. `mdblist_account_lists` in the
+`getCollectionCapabilities` document is `true` when the acting profile has that
+connection and the installed MDBList plugin reads lists.
+
+- **Sync.** As for a server collection, the public feed answers first. A refused list
+  is read with the connection of the collection's creator profile. Without one, the
+  stored sync message says to connect MDBList under Watch providers; an MDBList plugin
+  too old to read lists says to update it. A rate limit on the read also defers the
+  connection's watch sync, which shares the key.
+- **Picking a list.** `listMyMDBListLists` (`GET /api/v2/collections/import/mdblist/mine`)
+  returns the acting profile's own and liked MDBList lists in the same shape as
+  `listAdminMDBListLists`, or `configured: false` with no items.
 
 ## Personal collection descriptions
 
@@ -502,9 +549,14 @@ parameter as unknown.
 
 `library_id` on `getCatalogItem`, `listCatalogItemVersions`, `listCatalogItemEpisodes`,
 `listSeriesSeasons`, `getSeriesSeason`, and `listSeasonEpisodes` names the library the
-viewer opened the item from. It always validates that the item is a member of that
-library and picks the library's metadata language as the presentation fallback. A
-season, and the season and episode lists, are members through their series. On these
+viewer opened the item from. When the item is a member of that library, the read is
+presented from it: the library's metadata language is the presentation fallback. A
+season, and the season and episode lists, are members through their series. When the
+item is not a member, the read answers as if no `library_id` were sent rather than
+`404`: a server collection can hold titles from several libraries, and a client
+browsing it sends the library it opened the collection from. The viewer's library
+access still applies, so an item outside the viewer's libraries is `404` under any
+`library_id`. On these
 native reads an episode is a member when it or its series is in the library: the
 series' lists name every episode under any library that holds the series, so an
 episode with no file in that library still opens from it. Native v2
@@ -515,11 +567,22 @@ and "Movies 4K" split still shows both files from either library.
 
 The administrator setting `catalog.scope_versions_to_library` (default `false`)
 makes those reads answer only the versions stored in the named library, so an
-episode with no file there lists no versions. A read without `library_id` is
+episode with no file there lists no versions. An item that is not a member of the
+named library is read as if no `library_id` were sent, so it lists every accessible
+version. A read without `library_id` is
 unaffected, and so is `getWatchState`, watch-together selection, and the Jellyfin
 compatibility surface: an item always plays from its full accessible version list.
 No client change is needed: the setting only changes what an existing `library_id`
 request returns.
+
+A `Section` whose filter names exactly one library the viewer can open carries
+that library as `library_id` (`listHomeSections`, `getHomeLayout`'s `included_sections`,
+`getHomeSectionItems`, and the library section reads). A client sends it as
+`library_id` when it opens one of the section's cards, so a Home row such as
+"Recently Added in Movies 4K" opens its titles in that library, as the library
+page does. A section over no library or several, such as Continue Watching or a
+Home row over every movie library, carries none, and its cards open without a
+library. So does a section whose one library is outside the viewer's access.
 
 The web app keeps the library on links from a series to its seasons and episodes,
 but not on Play links. An episode card whose list entry has no file keeps no library,
@@ -537,8 +600,14 @@ unknown), then HDR before SDR, then the larger file. Files that start playback (
 file, or a multipart presentation's first part) all come before any later part, which
 follows in the same order, so `versions[0]` is a later part only when the list holds
 no starting file (for example, when the viewer may access only a later part). `playback_variants`
-keeps its own order: a variant comes before another when its lowest file ID is lower.
-Audiobook and ebook versions keep their part and file order.
+is ordered by the server for the acting viewer so `playback_variants[0]` is the recommended
+default edition: a variant holding an explicitly scoped `file_id` comes first; then the first
+available remembered edition from `effective_version_edition_key`, `user_data.last_edition_key`,
+or the variant holding `user_data.last_file_id`; then standard/unnamed editions before theatrical
+editions before other named cuts; then first-part default version quality (higher resolution,
+then HDR); and finally the variant's lowest file ID on ties. Watch Together room defaults reuse
+this canonical edition ordering without personal watch history, preferring an opening part over
+later-part-only variants. Audiobook and ebook versions keep their part and file order.
 
 For standalone movies and individual episodes, the server can group recognized
 spellings of a named edition. Every present file the profile may access in the
@@ -550,12 +619,12 @@ key, and each file still reports its original `edition_raw`. Resume hints are
 projected to the same edition key. Untagged files and other cuts keep their
 own editions.
 
-Clients choose the edition a detail page opens on in the same way. A picked edition
-wins, then `user_data.last_edition_key`, then the edition holding
-`user_data.last_file_id`. With no history, the edition is chosen by name before
-quality: an unnamed or standard edition first, then a theatrical one, then any other.
-Only editions in the first of those groups present are compared on quality (a file
-within the quality cap, then higher resolution, then HDR), and ties keep server order.
+Clients open a detail page or direct play on the server's order without re-ranking
+editions or versions on the client. An explicit user pick wins; otherwise the client
+opens on `playback_variants[0]` (or its remembered edition key) and chooses the first
+version in that variant's active part that fits the client's local quality cap, falling
+back to the variant's first version when none fits. Clients always send a concrete
+`file_id` to `POST /api/v2/playback/start`.
 
 ## Device-scoped playback answers
 
@@ -976,7 +1045,9 @@ show's newest episode with a file in a library, so movies never match them. An
 episode the metadata provider lists but no library has a file for does not count,
 even after its air date. The `last_air_date` sort follows the same rule. A show's
 `last_air_date` response field still reports its newest aired episode, with or
-without a file, so it can be later than the date the rule and sort use. An episode row never matches
+without a file, and skips specials (season 0) unless no regular episode has aired,
+so a special that aired after the finale does not extend the show's run. The rule and sort still count a special with
+a file, so the field can differ from the date they use. An episode row never matches
 `latest_episode_added`, and in the `episode` scope `last_air_date` is the
 episode's own air date. Rules on `rating_rt_critic` and `rating_rt_audience`
 still apply when an administrator hides that rating source, so a saved collection
@@ -1554,6 +1625,18 @@ Browse follows the choice too. A catalog browse sorted by
 `rating_rt_critic` or `rating_rt_audience` while that source is hidden orders
 as if no sort was given: the saved or default order, reported as
 `effective_sort`.
+
+A hidden rating never orders a list that is not a browse request either. A
+collection skips a saved sort, or a creator default, that is by a hidden
+rating and lists by the next choice. Where no earlier choice applies, a smart
+collection whose own query sorts by a hidden rating lists the members that
+query selects by date added, newest first, and reports that order as
+`effective_sort`; a stored collection keeps its stored order. A watchlist or
+favorites list skips a saved sort by a hidden rating and keeps its list order.
+A custom filter or genre row, its See all page, and a smart collection row on
+the home screen list by date added, newest first, when their own sort is by a
+hidden rating. A query's own limit still picks the same titles; only their
+order changes. The sorts return when the administrator shows the source.
 
 `GET /api/v2/capabilities/ratings` (`getRatingsCapability`) is the feature
 check. It answers `state: available` on a server whose item detail carries

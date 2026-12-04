@@ -5,8 +5,18 @@ import type { components } from "@/api/v2/schema";
 import { SaveBar } from "@/components/SaveBar";
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { Button } from "@/components/ui/button";
+import { formatRelative } from "@/components/admin/deviceOverrides";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  useAdminDirectConnectionPeers,
   useAdminDirectConnectionsStatus,
   useRefreshDirectConnections,
   type DirectConnectionsHostStatus,
@@ -23,7 +33,8 @@ import { SettingField } from "@/pages/admin-settings/SettingField";
 const ENABLED = "direct_connections.enabled";
 const PORT_MAPPING = "direct_connections.port_mapping";
 const STUN_SERVERS = "direct_connections.stun_servers";
-const ADVANCED_KEYS = [PORT_MAPPING, STUN_SERVERS];
+const ANNOUNCED_ENDPOINTS = "direct_connections.announced_endpoints";
+const ADVANCED_KEYS = [PORT_MAPPING, STUN_SERVERS, ANNOUNCED_ENDPOINTS];
 const KEYS = [ENABLED, ...ADVANCED_KEYS];
 
 type Feature = components["schemas"]["DirectConnectionsFeature"];
@@ -78,6 +89,7 @@ const REASON_LABELS = {
   gateway_unsupported: "web.admin.settings.network.direct.reason.gateway_unsupported",
   mapping_varies: "web.admin.settings.network.direct.reason.mapping_varies",
   not_measured: "web.admin.settings.network.direct.reason.not_measured",
+  no_outside_peer: "web.admin.settings.network.direct.reason.no_outside_peer",
   module_missing: "web.admin.settings.network.direct.reason.module_missing",
   module_not_loaded: "web.admin.settings.network.direct.reason.module_not_loaded",
   overridden: "web.admin.settings.network.direct.reason.overridden",
@@ -98,6 +110,7 @@ const REASON_LABELS = {
   udp_port_invalid: "web.admin.settings.network.direct.reason.udp_port_invalid",
   udp_port_bind_failed: "web.admin.settings.network.direct.reason.udp_port_bind_failed",
   engine_start_failed: "web.admin.settings.network.direct.reason.engine_start_failed",
+  state_store_unavailable: "web.admin.settings.network.direct.reason.state_store_unavailable",
 } satisfies Record<NonNullable<Feature["reason"]>, MessageKey> & Record<string, MessageKey>;
 
 const PORT_MAPPING_LABELS: Record<string, string> = {
@@ -291,7 +304,9 @@ function HostRow({ host }: { host: DirectConnectionsHostStatus }) {
                   <p className="text-muted-foreground text-xs">
                     {feature.feature === "reachability" || feature.feature === "nat_mapping"
                       ? t("web.admin.settings.network.direct.observedAddress", {
-                          address: feature.detail,
+                          // Reachability lists the engine's STUN-observed
+                          // endpoints, one per family.
+                          address: joinList(feature.detail.split(",")),
                         })
                       : feature.feature === "port_mapping"
                         ? joinList(
@@ -303,6 +318,13 @@ function HostRow({ host }: { host: DirectConnectionsHostStatus }) {
                               ),
                           )
                         : feature.detail}
+                  </p>
+                ) : null}
+                {feature.observed_at ? (
+                  <p className="text-muted-foreground text-xs">
+                    {t("web.admin.settings.network.direct.outsideObservedAt", {
+                      time: formatDateTime(feature.observed_at, { seconds: false }),
+                    })}
                   </p>
                 ) : null}
               </DiagnosticRow>
@@ -501,54 +523,135 @@ function Diagnostics() {
   );
 }
 
-/** Readiness controls shown after an administrator enables the hidden setting through the API. */
+function ConnectedDevices() {
+  const t = useT();
+  const peers = useAdminDirectConnectionPeers();
+
+  return (
+    <div className="space-y-2 py-4">
+      <h4 className="font-medium">{t("web.admin.settings.network.direct.connected.title")}</h4>
+      {peers.isLoading ? (
+        <Skeleton className="h-12 w-full" aria-busy="true" />
+      ) : peers.isError ? (
+        <p className="text-destructive text-sm" role="alert">
+          {peers.error.message}
+        </p>
+      ) : !peers.data?.items.length ? (
+        <p className="text-muted-foreground text-sm">
+          {t("web.admin.settings.network.direct.connected.emptyOnThisServer")}
+        </p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("web.admin.settings.network.direct.connected.device")}</TableHead>
+              <TableHead>{t("web.admin.settings.network.direct.connected.account")}</TableHead>
+              <TableHead>{t("web.admin.settings.network.direct.connected.peerEndpoint")}</TableHead>
+              <TableHead>
+                {t("web.admin.settings.network.direct.connected.connectedSince")}
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {peers.data.items.map((peer) => (
+              <TableRow key={`${peer.user_id}/${peer.device_id}`}>
+                <TableCell className="max-w-48">
+                  <span dir="auto" className="block w-fit max-w-full truncate">
+                    {peer.device_name || peer.device_id}
+                  </span>
+                </TableCell>
+                <TableCell>{peer.username || peer.user_id}</TableCell>
+                <TableCell className="font-mono text-xs whitespace-nowrap">
+                  <span dir="ltr">{peer.peer_endpoint}</span>
+                  <span className="text-muted-foreground ms-1">
+                    {t("web.admin.settings.network.direct.connected.toPort", {
+                      port: peer.local_port,
+                    })}
+                  </span>
+                </TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {formatRelative(peer.connected_at)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+/** The direct-connections toggle, and its readiness and connected devices once the setting is on. */
 export function DirectConnectionsSection() {
   const t = useT();
   const form = useSettingsForm({ keys: KEYS });
-
-  // Unsaved edits keep the controls and SaveBar reachable, so an administrator can still
-  // save or discard a draft after another administrator turns the feature off.
-  if (form.getPersistedValue(ENABLED) !== "true" && form.dirtyCount === 0) return null;
+  // Readiness and connected devices follow the saved value. A staged Advanced edit keeps
+  // Advanced and the SaveBar reachable after the feature turns off, so an administrator can
+  // still save or discard it.
+  const enabled = form.getPersistedValue(ENABLED) === "true";
+  const advancedDirty = ADVANCED_KEYS.some((key) => form.isDirty(key));
 
   return (
     <>
       <FieldGroup
         label={t("web.admin.settings.network.direct.title")}
-        description={t("web.admin.settings.network.direct.description")}
+        description={t("web.admin.settings.network.direct.udpDescription", {
+          variable: "SILO_NET_DIRECT_UDP_PORT",
+        })}
         dirty={form.dirtyCount > 0}
       >
+        {form.loadError && !form.loaded ? (
+          <div role="alert" className="flex items-center justify-between gap-3 text-sm">
+            <p>{t("web.admin.settings.network.direct.loadError")}</p>
+            <Button variant="outline" size="sm" onClick={() => void form.retryLoad()}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : null}
+        {/* Until the settings load the toggle shows no saved value, so it cannot be edited. */}
         <SettingField
           label={t("web.admin.settings.network.direct.enable")}
           type="toggle"
           value={form.getValue(ENABLED)}
           onChange={(value) => form.setValue(ENABLED, value)}
           dirty={form.isDirty(ENABLED)}
-          disabled={form.isSaving}
+          disabled={form.isSaving || !form.loaded}
         />
-        <Diagnostics />
-        <AdvancedSection
-          id="network-access.direct-connections"
-          count={ADVANCED_KEYS.length}
-          forceOpen={ADVANCED_KEYS.some((key) => form.isDirty(key))}
-        >
-          <SettingField
-            label={t("web.admin.settings.network.direct.portMapping.label")}
-            type="toggle"
-            description={t("web.admin.settings.network.direct.portMapping.description")}
-            value={form.getValue(PORT_MAPPING)}
-            onChange={(value) => form.setValue(PORT_MAPPING, value)}
-            dirty={form.isDirty(PORT_MAPPING)}
-            disabled={form.isSaving}
-          />
-          <SettingField
-            label={t("web.admin.settings.network.direct.stunServers.label")}
-            description={t("web.admin.settings.network.direct.stunServers.description")}
-            value={form.getValue(STUN_SERVERS)}
-            onChange={(value) => form.setValue(STUN_SERVERS, value)}
-            dirty={form.isDirty(STUN_SERVERS)}
-            disabled={form.isSaving}
-          />
-        </AdvancedSection>
+        {enabled ? <Diagnostics /> : null}
+        {enabled ? <ConnectedDevices /> : null}
+        {enabled || advancedDirty ? (
+          <AdvancedSection
+            id="network-access.direct-connections"
+            count={ADVANCED_KEYS.length}
+            forceOpen={advancedDirty}
+          >
+            <SettingField
+              label={t("web.admin.settings.network.direct.portMapping.label")}
+              type="toggle"
+              description={t("web.admin.settings.network.direct.portMapping.description")}
+              value={form.getValue(PORT_MAPPING)}
+              onChange={(value) => form.setValue(PORT_MAPPING, value)}
+              dirty={form.isDirty(PORT_MAPPING)}
+              disabled={form.isSaving}
+            />
+            <SettingField
+              label={t("web.admin.settings.network.direct.stunServers.label")}
+              description={t("web.admin.settings.network.direct.stunServers.description")}
+              value={form.getValue(STUN_SERVERS)}
+              onChange={(value) => form.setValue(STUN_SERVERS, value)}
+              dirty={form.isDirty(STUN_SERVERS)}
+              disabled={form.isSaving}
+            />
+            <SettingField
+              label={t("web.admin.settings.network.direct.announcedEndpoints.label")}
+              description={t("web.admin.settings.network.direct.announcedEndpoints.description")}
+              value={form.getValue(ANNOUNCED_ENDPOINTS)}
+              onChange={(value) => form.setValue(ANNOUNCED_ENDPOINTS, value)}
+              dirty={form.isDirty(ANNOUNCED_ENDPOINTS)}
+              disabled={form.isSaving}
+            />
+          </AdvancedSection>
+        ) : null}
       </FieldGroup>
       <SaveBar
         dirtyCount={form.dirtyCount}

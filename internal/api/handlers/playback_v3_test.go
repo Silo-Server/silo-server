@@ -29,6 +29,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
@@ -1648,7 +1649,7 @@ func marshalV3StartRequest(t *testing.T, request playback.StartRequestV3) string
 	return string(body)
 }
 
-func TestReusedHLSRouteAllowedV3HonorsCurrentHardPolicy(t *testing.T) {
+func TestReusedRouteAllowedV3HonorsCurrentHardPolicy(t *testing.T) {
 	result := playback.PlannerResultV3{Plan: &playback.PlanV3{Delivery: playback.DeliveryRemuxHLSV3}}
 	local := &playback.Session{
 		RoutingWorkload:  string(noderouting.WorkloadRemux),
@@ -1681,6 +1682,7 @@ func TestReusedHLSRouteAllowedV3HonorsCurrentHardPolicy(t *testing.T) {
 			policy.RemuxEgress = config.PlaybackEgressAPIOnly
 		}},
 		{name: "remote proxy is client incompatible", session: remote, proxyAllowed: false},
+		{name: "remote remains legal under soft preferences", session: remote, proxyAllowed: true, want: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -1688,14 +1690,123 @@ func TestReusedHLSRouteAllowedV3HonorsCurrentHardPolicy(t *testing.T) {
 			if test.mutate != nil {
 				test.mutate(&policy)
 			}
-			if got := reusedHLSRouteAllowedV3(test.session, result, policy, test.proxyAllowed); got != test.want {
-				t.Fatalf("reusedHLSRouteAllowedV3() = %t, want %t", got, test.want)
+			if got := reusedRouteAllowedV3(t.Context(), test.session, result, policy, test.proxyAllowed); got != test.want {
+				t.Fatalf("reusedRouteAllowedV3() = %t, want %t", got, test.want)
 			}
 		})
 	}
 }
 
-func TestSidecarOnlyHLSReplanRejectsSourceVideoExecutionFactDrift(t *testing.T) {
+// A reused transport keeps its plan's expiry, so a replan near or past that
+// deadline prepares a fresh transport and renews the attempt instead.
+func TestRetainedPlanLastsV3(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		expiresAt string
+		want      bool
+	}{
+		{expiresAt: now.Add(2 * time.Hour).Format(time.RFC3339), want: true},
+		{expiresAt: now.Add(30 * time.Minute).Format(time.RFC3339)},
+		{expiresAt: now.Add(-time.Minute).Format(time.RFC3339)},
+		{expiresAt: ""},
+	} {
+		record := &playback.AttemptRecordV3{CurrentPlan: playback.PlanV3{ExpiresAt: test.expiresAt}}
+		if got := retainedPlanLastsV3(record, now); got != test.want {
+			t.Errorf("retainedPlanLastsV3(expires %q) = %t, want %t", test.expiresAt, got, test.want)
+		}
+	}
+}
+
+// Direct play keeps its URL only when this process's session committed the
+// current plan: a session another API process rebuilt from an older stream
+// token carries no plan and may name a route the attempt has since left.
+func TestHasActiveTransportV3BindsDirectPlayToItsPlan(t *testing.T) {
+	record := &playback.AttemptRecordV3{CurrentPlanID: "plan-b", CurrentPlan: playback.PlanV3{Delivery: playback.DeliveryOriginalHTTPV3}}
+	handler := &PlaybackHandler{}
+	for _, test := range []struct {
+		name   string
+		planID string
+		want   bool
+	}{
+		{name: "session committed the current plan", planID: "plan-b", want: true},
+		{name: "session rebuilt without a plan", planID: ""},
+		{name: "session holds an older plan", planID: "plan-a"},
+	} {
+		session := &playback.Session{ID: "s", PlayMethod: playback.PlayDirect, PlanID: test.planID}
+		if got := handler.hasActiveTransportV3(session, record); got != test.want {
+			t.Errorf("%s: hasActiveTransportV3() = %t, want %t", test.name, got, test.want)
+		}
+	}
+}
+
+// proxyLookupPlannerV3 is a session planner whose pool holds the given proxies.
+type proxyLookupPlannerV3 struct{ proxies []*nodepool.Node }
+
+func (proxyLookupPlannerV3) PlanSession(string, string, bool, int) nodepool.Plan {
+	return nodepool.Plan{}
+}
+
+func (p proxyLookupPlannerV3) ProxyNodeByURL(nodeURL string) (*nodepool.Node, bool) {
+	for _, node := range p.proxies {
+		if node.URL == nodeURL {
+			return node, true
+		}
+	}
+	return nil, false
+}
+
+// A reused transport keeps the stream URL and media transport the client
+// already holds, so both must still be what a fresh preparation would publish
+// to this request: the same direct or regular path, and a proxy origin the
+// client can still reach.
+func TestReusedMediaOriginCurrentV3(t *testing.T) {
+	const lanProxy, tailnetOrigin = "http://proxy-1.example", "https://proxy-1.tail.example"
+	connected := netaccess.NodeNetworkAccess{"tailscale": {State: netaccess.StateConnected, Origin: tailnetOrigin}}
+	apiSession := func(transport string, generation uint64) *playback.Session {
+		return &playback.Session{RoutingEgress: string(noderouting.EgressAPI), MediaTransport: transport, PathGeneration: generation}
+	}
+	proxySession := &playback.Session{
+		RoutingEgress: string(noderouting.EgressProxy), RoutingEgressNodeID: 42, RoutingEgressNodeURL: lanProxy, MediaTransport: playback.MediaTransportRegularV3,
+	}
+	directReady := &directRequestV3{requested: playback.MediaTransportDirectV3, enrolled: true, device: directconn.DeviceDirect{APIReady: true, PathGeneration: 7}}
+	regular := &directRequestV3{enrolled: true, device: directconn.DeviceDirect{APIReady: true, PathGeneration: 7}}
+	tests := []struct {
+		name     string
+		session  *playback.Session
+		direct   *directRequestV3
+		provider string
+		proxies  []*nodepool.Node
+		url      string
+		want     bool
+	}{
+		{name: "regular API stream", session: apiSession(playback.MediaTransportRegularV3, 0), direct: regular, url: "/api/v2/stream/s", want: true},
+		{name: "direct API stream on the same path", session: apiSession(playback.MediaTransportDirectV3, 7), direct: directReady, url: "/api/v2/stream/s", want: true},
+		{name: "client leaves the direct path", session: apiSession(playback.MediaTransportDirectV3, 7), direct: regular, url: "/api/v2/stream/s"},
+		{name: "client moves onto the direct path", session: apiSession(playback.MediaTransportRegularV3, 0), direct: directReady, url: "/api/v2/stream/s"},
+		{name: "direct path changed", session: apiSession(playback.MediaTransportDirectV3, 6), direct: directReady, url: "/api/v2/stream/s"},
+		{name: "API session holds an older route than the proxy URL", session: apiSession(playback.MediaTransportRegularV3, 0), direct: regular, url: lanProxy + "/stream/direct/token"},
+		{name: "proxy origin unchanged", session: proxySession, direct: regular, proxies: []*nodepool.Node{{ID: 42, Enabled: true, URL: lanProxy}}, url: lanProxy + "/stream/direct/token", want: true},
+		{name: "proxy origin on the tailnet path", session: proxySession, direct: regular, provider: "tailscale", proxies: []*nodepool.Node{{ID: 42, Enabled: true, URL: lanProxy, NetworkAccess: connected}}, url: tailnetOrigin + "/stream/direct/token", want: true},
+		{name: "client moved to the tailnet path", session: proxySession, direct: regular, provider: "tailscale", proxies: []*nodepool.Node{{ID: 42, Enabled: true, URL: lanProxy, NetworkAccess: connected}}, url: lanProxy + "/stream/direct/token"},
+		{name: "proxy lost its tailnet origin", session: proxySession, direct: regular, provider: "tailscale", proxies: []*nodepool.Node{{ID: 42, Enabled: true, URL: lanProxy}}, url: tailnetOrigin + "/stream/direct/token"},
+		{name: "proxy public URL changed", session: proxySession, direct: regular, proxies: []*nodepool.Node{{ID: 42, Enabled: true, URL: lanProxy, PublicURL: new("https://media.example")}}, url: lanProxy + "/stream/direct/token"},
+		{name: "proxy base moved up a path", session: proxySession, direct: regular, proxies: []*nodepool.Node{{ID: 42, Enabled: true, URL: lanProxy}}, url: lanProxy + "/proxy/stream/direct/token"},
+		{name: "proxy left the pool", session: proxySession, direct: regular, url: lanProxy + "/stream/direct/token"},
+		{name: "proxy registered again at the same URL", session: proxySession, direct: regular, proxies: []*nodepool.Node{{ID: 43, Enabled: true, URL: lanProxy}}, url: lanProxy + "/stream/direct/token"},
+		{name: "proxy disabled", session: proxySession, direct: regular, proxies: []*nodepool.Node{{ID: 42, URL: lanProxy}}, url: lanProxy + "/stream/direct/token"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handler := &PlaybackHandler{NodePlanner: proxyLookupPlannerV3{proxies: test.proxies}}
+			ctx := context.WithValue(netaccess.WithPath(t.Context(), netaccess.Path{Provider: test.provider}), directRequestKeyV3{}, test.direct)
+			if got := handler.reusedMediaOriginCurrentV3(ctx, test.session, test.url); got != test.want {
+				t.Fatalf("reusedMediaOriginCurrentV3() = %t, want %t", got, test.want)
+			}
+		})
+	}
+}
+
+func TestSidecarOnlyReplanRejectsSourceVideoExecutionFactDrift(t *testing.T) {
 	currentPlan := playback.PlanV3{
 		PlanID:               "current-plan",
 		Delivery:             playback.DeliveryTranscodeHLSV3,
@@ -1735,7 +1846,7 @@ func TestSidecarOnlyHLSReplanRejectsSourceVideoExecutionFactDrift(t *testing.T) 
 				TargetVideoCodec: "h264", TargetAudioCodec: "aac",
 				FrozenSourceMetadata: &candidateSource,
 			})
-			if _, reused := sidecarOnlyHLSReplanV3(record, &candidatePlan, candidateRecipe, "output-context"); reused {
+			if _, reused := sidecarOnlyReplanV3(record, &candidatePlan, candidateRecipe, "output-context"); reused {
 				t.Fatalf("sidecar-only replan reused A/V bytes after source video %s changed", test.name)
 			}
 		})
@@ -1856,6 +1967,13 @@ func (p *progressiveFallbackPlannerV3) PlanRoute(request nodepool.RouteRequest) 
 
 func (p *progressiveFallbackPlannerV3) ReleaseSession(sessionID string) {
 	p.released = append(p.released, sessionID)
+}
+
+func (p *progressiveFallbackPlannerV3) ProxyNodeByURL(nodeURL string) (*nodepool.Node, bool) {
+	if p.proxy == nil || p.proxy.URL != nodeURL {
+		return nil, false
+	}
+	return p.proxy, true
 }
 
 func (p *progressiveFallbackPlannerV3) ProxyNodeURLs() []string {
@@ -2257,7 +2375,7 @@ func TestIdentityStreamURLV3VersionsOnlyBoostedRemuxRoutes(t *testing.T) {
 		PlayMethod: playback.PlayRemux, TranscodeAudio: true,
 		TargetAudioCodec: "aac", SourceAudioChannels: 6, TargetAudioChannels: 2,
 	}
-	boostedURL, servedByProxy := handler.identityStreamURLV3(boosted, file, proxy, netaccess.Path{})
+	boostedURL, servedByProxy := handler.identityStreamURLV3(boosted, file, proxy, netaccess.Path{}, nodepool.DirectMedia{})
 	boostedPrefix := "http://proxy-1/stream/remux/audio-v2/"
 	if !servedByProxy || !strings.HasPrefix(boostedURL, boostedPrefix) {
 		t.Fatalf("boosted remux URL = %q (proxy %v), want the audio-v2 route", boostedURL, servedByProxy)
@@ -2285,7 +2403,7 @@ func TestIdentityStreamURLV3VersionsOnlyBoostedRemuxRoutes(t *testing.T) {
 			ordinary := *boosted
 			ordinary.ID = "ordinary"
 			test.mutate(&ordinary)
-			ordinaryURL, ordinaryByProxy := handler.identityStreamURLV3(&ordinary, file, proxy, netaccess.Path{})
+			ordinaryURL, ordinaryByProxy := handler.identityStreamURLV3(&ordinary, file, proxy, netaccess.Path{}, nodepool.DirectMedia{})
 			legacyPrefix := "http://proxy-1/stream/remux/"
 			if !ordinaryByProxy || !strings.HasPrefix(ordinaryURL, legacyPrefix) || strings.HasPrefix(ordinaryURL, boostedPrefix) {
 				t.Fatalf("ordinary remux URL = %q (proxy %v), want the legacy route", ordinaryURL, ordinaryByProxy)
@@ -3124,7 +3242,7 @@ func (f *versionChangeFixtureV3) qualityChange(t *testing.T, previous playback.D
 	return f.replan(t, previous, id, playback.ReplanOperationQualityChangeV3, quality, playback.SelectedTracksV3{Audio: previous.PlaybackPlan.SelectedTracks.Audio})
 }
 
-func TestReplanPlaybackV2TriesLater4KAlternateAfterNon4KTerminal(t *testing.T) { //nolint:funlen // ported unchanged from the retired v1 handler test
+func TestReplanPlaybackV2TriesLater4KAlternateAfterNon4KTerminal(t *testing.T) { //nolint:funlen // ported from the retired v1 handler test; the fixed case also checks plan attribution after the planner terminal
 	for _, fixed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("fixed=%t", fixed), func(t *testing.T) {
 			source := v3HandlerFixtureFile(t)
@@ -3214,6 +3332,15 @@ func TestReplanPlaybackV2TriesLater4KAlternateAfterNon4KTerminal(t *testing.T) {
 				record, err := handler.PlanStoreV3.GetAttempt(t.Context(), started.SessionID)
 				if err != nil || record.EffectiveMediaFileID != source.ID || record.NormalizedRequest.AllowsAlternateVersions() {
 					t.Fatalf("fixed source was not retained: record=%+v error=%v", record, err)
+				}
+				// The planner ended the replan, yet the stored attribution must move to
+				// the new replan request, so a late summary still records a sample.
+				identity, err := handler.PlanStoreV3.GetAttemptPlanIdentity(t.Context(), started.SessionID, started.PlaybackPlan.PlanID)
+				if err != nil {
+					t.Fatalf("GetAttemptPlanIdentity: %v", err)
+				}
+				if !identity.Trusted || len(identity.Entries) != 1 {
+					t.Fatalf("reads trusted=%t with %d entries, want trusted with its one entry", identity.Trusted, len(identity.Entries))
 				}
 				return
 			}
@@ -5362,7 +5489,7 @@ func TestReusedHLSTransportKeepsTheMarkerOfTheURLItRepublishes(t *testing.T) {
 	const sessionID = "6f8a2c1e-0b3d-4e5f-9a7b-1c2d3e4f5a6b"
 	streamURL := "/api/v2/playback/transcode/" + sessionID + "/master.m3u8?" + playback.TransportQueryParam + "=planaaaaaaaa-cccc1111"
 	for _, recorded := range []string{"", sessionID + "-planaaaaaaaa-cccc1111"} {
-		transport := reusedHLSTransportV3(&playback.Session{ID: sessionID, TransportGeneration: recorded}, streamURL)
+		transport := reusedTransportV3(&playback.Session{ID: sessionID, TransportGeneration: recorded}, streamURL)
 		parsed, err := url.Parse(transport.url)
 		if err != nil {
 			t.Fatal(err)
@@ -5370,5 +5497,66 @@ func TestReusedHLSTransportKeepsTheMarkerOfTheURLItRepublishes(t *testing.T) {
 		if transport.generation == "" || playback.TransportSuperseded(sessionID, transport.generation, parsed.Query()) {
 			t.Fatalf("recorded generation %q: reused transport generation %q does not match the URL it republishes", recorded, transport.generation)
 		}
+	}
+}
+
+// A transcode resume saved past the end of a file's video (its stored
+// duration runs longer, #5127) starts at the last segment that holds video,
+// so the player's first segment has media. A probe that fails keeps the
+// requested start.
+func TestTranscodeTimelineStartsATailResumeAtTheLastVideoSegment(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		resolved  float64
+		probeErr  error
+		wantStart float64
+		wantSeek  float64
+		wantSeg   int
+		requested float64
+		duration  float64
+		noProbe   bool
+	}{
+		{name: "inside the tail", resolved: 18, wantStart: 18, wantSeek: 18, wantSeg: 9},
+		{name: "probe failed", resolved: 0, probeErr: errors.New("ffmpeg failed"), wantStart: 24, wantSeek: 24, wantSeg: 12},
+		{name: "mid-file start is not probed", requested: 10, duration: 120, wantStart: 10, wantSeek: 10, wantSeg: 5, noProbe: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+			requested, stored := 24.0, 30.0
+			if tc.requested > 0 {
+				requested, stored = tc.requested, tc.duration
+			}
+			var probed []float64
+			handler.transcodeStart = func(_ context.Context, _ string, _ string, requested, duration float64, _ int) (float64, error) {
+				if duration != stored {
+					t.Errorf("probe duration = %v, want the stored %v", duration, stored)
+				}
+				probed = append(probed, requested)
+				return tc.resolved, tc.probeErr
+			}
+			plan := &playback.PlanV3{Delivery: playback.DeliveryTranscodeHLSV3, Timeline: playback.TimelineV3{SourceStartSeconds: requested}}
+			result := playback.PlannerResultV3{
+				Plan:                 plan,
+				TargetVideoCodec:     "h264",
+				FrozenSourceMetadata: &playback.SourceExecutionMetadataV3{DurationSeconds: stored},
+			}
+			file := &models.MediaFile{ID: 1, FilePath: "/media/tail.mkv", Duration: int(stored)}
+			timeline, timelineErr := handler.prepareTransportTimelineV3(context.Background(), &playback.Session{ID: "tail-resume"}, file, result)
+			if timelineErr != nil {
+				t.Fatalf("prepare timeline: %v", timelineErr)
+			}
+			switch {
+			case tc.noProbe && len(probed) != 0:
+				t.Fatalf("probed starts = %v, want no probe", probed)
+			case !tc.noProbe && (len(probed) != 1 || probed[0] != 24):
+				t.Fatalf("probed starts = %v, want [24]", probed)
+			}
+			if timeline.seekSeconds != tc.wantSeek || timeline.startSegmentNumber != tc.wantSeg {
+				t.Fatalf("timeline = %#v, want seek %v at segment %d", timeline, tc.wantSeek, tc.wantSeg)
+			}
+			if plan.Timeline.SourceStartSeconds != tc.wantStart || plan.Timeline.PlayerStartSeconds != tc.wantStart {
+				t.Fatalf("plan timeline = %#v, want source and player start %v", plan.Timeline, tc.wantStart)
+			}
+		})
 	}
 }

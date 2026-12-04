@@ -10,9 +10,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Library } from "@/api/types";
 import {
+  adminCapabilities,
   adminCollection,
   adminCollectionList,
   adminSyncedCollection,
+  personalCapabilities,
   personalSyncedCollection,
 } from "@/test/fixtures/collectionAnswers";
 import { artworkTile, chooseArtwork } from "@/test/collectionArtwork";
@@ -164,6 +166,32 @@ describe("admin Synced list step", () => {
     ]);
     expect(v2Recorder.writes()).toEqual(goldens.adminTemplateMDBListPick);
   });
+
+  it("creates from one of the server MDBList account's own lists, private ones included", async () => {
+    v2Recorder.answer("GET /api/v2/admin/collections/capabilities", {
+      ...adminCapabilities,
+      mdblist_account_lists: true,
+    });
+    v2Recorder.answer("GET /api/v2/admin/collections/mdblist/lists", {
+      configured: true,
+      items: [ownMDBList("Weekend Picks", "weekend-picks", true)],
+    });
+    showEditorPage("/admin/collections/new?type=synced&libraryId=1");
+    const pick = await screen.findByRole("radio", { name: "Weekend Picks" });
+    expect(pick).toHaveAccessibleDescription(/^Private/);
+    fireEvent.click(pick);
+    await createAndLeave();
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        operation: "POST /api/v2/admin/collections/import/mdblist",
+        body: expect.objectContaining({
+          title: "Weekend Picks",
+          url: "https://mdblist.com/lists/alice/weekend-picks/json",
+          library_ids: ["1"],
+        }),
+      }),
+    ]);
+  });
 });
 
 describe("personal Synced list step", () => {
@@ -172,6 +200,51 @@ describe("personal Synced list step", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Trending Movies This Week" }));
     await createAndLeave();
     expect(v2Recorder.writes()).toEqual(goldens.personalTemplateTMDB);
+  });
+
+  it("creates from one of the profile's own MDBList lists, searched with MDBList search off", async () => {
+    v2Recorder.answer("GET /api/v2/collections/capabilities", {
+      ...personalCapabilities,
+      mdblist_search: false,
+      mdblist_account_lists: true,
+    });
+    v2Recorder.answer("GET /api/v2/collections/import/mdblist/mine", {
+      configured: true,
+      items: [
+        ownMDBList("Weekend Picks", "weekend-picks", true),
+        ownMDBList("Holiday Movies", "holiday-movies", false),
+      ],
+    });
+    showEditorPage("/collections/new?type=synced");
+    // MDBList search being off disables browsing, not the profile's own lists.
+    expect(await screen.findByLabelText("Search lists")).toBeEnabled();
+    await type("Search lists", "weekend");
+    const pick = await screen.findByRole("radio", { name: "Weekend Picks" });
+    expect(pick).toHaveAccessibleDescription(/^Private/);
+    expect(screen.queryByRole("radio", { name: "Holiday Movies" })).toBeNull();
+    fireEvent.click(pick);
+    await createAndLeave();
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        operation: "POST /api/v2/collections/import/mdblist",
+        body: expect.objectContaining({
+          title: "Weekend Picks",
+          url: "https://mdblist.com/lists/alice/weekend-picks/json",
+        }),
+      }),
+    ]);
+  });
+
+  it("tells a profile without an MDBList connection where to connect it", async () => {
+    v2Recorder.answer("GET /api/v2/collections/capabilities", {
+      ...personalCapabilities,
+      mdblist_account_lists_connectable: true,
+    });
+    showEditorPage("/collections/new?type=synced");
+    expect(await screen.findByRole("link", { name: "Settings › Watch providers" })).toHaveAttribute(
+      "href",
+      "/settings/watch-providers",
+    );
   });
 });
 
@@ -310,3 +383,16 @@ describe("personal Synced list editor", () => {
     expect(v2Recorder.writes()).toEqual(goldens.personalSyncedClearLimit);
   });
 });
+
+/** One of the key account's own MDBList lists, as the account-list operations answer it. */
+function ownMDBList(name: string, slug: string, isPrivate: boolean) {
+  return {
+    name,
+    url: `https://mdblist.com/lists/alice/${slug}`,
+    media_types: ["movie"],
+    items: 3,
+    private: isPrivate,
+    dynamic: false,
+    owned: true,
+  };
+}

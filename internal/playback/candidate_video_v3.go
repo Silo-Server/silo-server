@@ -43,9 +43,9 @@ type remuxAudioFactsV3 struct {
 	progressiveCodecConverts, progressiveChannelLimited, progressiveConverts bool
 	hlsCodecConverts, hlsChannelLimited, hlsTranscode, hlsQuirkConverts      bool
 	// hlsConverts includes the device quirk that converts audio HLS could copy.
-	hlsConverts          bool
-	hlsAACChannels       int
-	firefoxAAC, hlsQuirk *AppliedQuirkV3
+	hlsConverts                            bool
+	progressiveAACChannels, hlsAACChannels int
+	firefoxAAC, hlsQuirk                   *AppliedQuirkV3
 }
 
 func (f *videoFactsV3) originalRangeOK() bool {
@@ -75,7 +75,7 @@ func (p *candidatePlannerV3) videoFacts() *PlannerResultV3 {
 	in, file, source, f := p.input, p.file, p.source, &p.video
 	request := in.Request
 	policy := func(class string) SubtitlePolicyResultV3 {
-		return ResolveSubtitlePolicyV3(file, request, in.Settings.TranscodeEnabled, class, in.AdditionalSubtitles, in.AudioTrackIndex, in.SubtitleTrackFacts)
+		return ResolveSubtitlePolicyV3(file, request, in.Settings.transcodes(), class, in.AdditionalSubtitles, in.AudioTrackIndex, in.SubtitleTrackFacts)
 	}
 	f.subtitle, f.remuxSubtitle, f.hlsSubtitle = policy(DeliveryClassOriginalHTTPV3), policy(DeliveryClassProgressiveV3), policy(DeliveryClassHLSV3)
 	if f.subtitle.Terminal != nil && f.remuxSubtitle.Terminal != nil && f.hlsSubtitle.Terminal != nil {
@@ -116,7 +116,9 @@ func (p *candidatePlannerV3) videoFacts() *PlannerResultV3 {
 	stripUnsupported := p.dolbyVisionFacts()
 	// Name the real cause, a source whose Dolby Vision metadata cannot be
 	// removed, when nothing else can play it and no tone-map encode can run.
-	if stripUnsupported && !f.originalRangeOK() && !f.serverDV81 && !f.clientDV81 && !f.clientHDR10 &&
+	// With transcoding off, the transcode gate names the cause instead
+	// (transcoding_disabled), and another version may still play.
+	if stripUnsupported && in.Settings.transcodes() && !f.originalRangeOK() && !f.serverDV81 && !f.clientDV81 && !f.clientHDR10 &&
 		(!resolveToneMapRecipeV3(in, source, nil).ok || !encodeCanRunV3(in, source)) {
 		return refusalV3(terminalPlannerResultV3(TerminalDVConversionUnsupportedV3,
 			"This source's Dolby Vision metadata cannot be removed cleanly, and this device cannot play the source as it is.", false))
@@ -192,8 +194,12 @@ func (p *candidatePlannerV3) videoBase(videoClaims VideoClaimsV3, passthrough, s
 func (p *candidatePlannerV3) routeFacts(evidenceInsufficient bool) {
 	in, source, f := p.input, p.source, &p.video
 	anySubtitle := f.originalSubtitleOK || f.remuxSubtitleOK || f.hlsSubtitleOK
+	// The lower version serves the 4K version's reductions, not its own: when
+	// the lower version cannot be encoded either, its reduction is dropped
+	// like any other version's.
+	lowerVersionServes := is4KSourceV3(in.EffectiveFile, source) && lowerVersionServesQualitiesV3(in)
 	if in.ServerBitrateCapKbps == 0 && f.quality.RequiresTranscode && !f.quality.ExplicitRung && !f.quality.SourceExceedsCap && anySubtitle && f.videoOK &&
-		f.anyCopyRange() && !encodeCanRunV3(in, source) && !lowerVersionServesQualitiesV3(in) {
+		f.anyCopyRange() && !encodeCanRunV3(in, source) && !lowerVersionServes {
 		warnings := append(f.quality.Warnings, DegradationWarningV3{Code: "quality_reduction_unavailable", Message: "Reduced-quality transcoding is unavailable for this source; it is delivered at original quality."})
 		f.quality = originalQualityResultV3(source)
 		f.quality.Warnings = warnings
@@ -238,7 +244,9 @@ func (p *candidatePlannerV3) remuxAudioFacts() {
 	a := &f.remuxAudio
 	a.progressiveChannelLimited = !f.noAudioTrack && deliveryExceedsMaxChannelsV3(request, DeliveryClassProgressiveV3, source.AudioCodec, source.AudioChannels)
 	a.hlsChannelLimited = !f.noAudioTrack && deliveryExceedsMaxChannelsV3(request, DeliveryClassHLSV3, source.AudioCodec, source.AudioChannels)
-	progressiveCodecOK := f.noAudioTrack || deliverySupportsAudioClaimV3(request, DeliveryClassProgressiveV3, source.AudioCodec, f.audioClaims, f.audioOK)
+	progressiveDecodes := deliverySupportsAudioClaimV3(request, DeliveryClassProgressiveV3, source.AudioCodec, f.audioClaims, f.audioOK)
+	progressiveFitsMP4 := progressiveCopyFitsMP4V3(source.AudioCodec)
+	progressiveCodecOK := f.noAudioTrack || progressiveFitsMP4 && progressiveDecodes
 	hlsCodecOK := f.noAudioTrack || hlsNativeAudioCodecV3(source.AudioCodec) &&
 		deliverySupportsAudioClaimV3(request, DeliveryClassHLSV3, source.AudioCodec, f.audioClaims, f.audioOK)
 	// Matroska AAC timestamps break Firefox once copied into MP4, so both
@@ -246,6 +254,10 @@ func (p *candidatePlannerV3) remuxAudioFacts() {
 	a.firefoxAAC, _ = firefoxMatroskaAACTimingQuirkV3(source, request)
 	a.progressiveCodecConverts = !progressiveCodecOK || a.firefoxAAC != nil
 	a.progressiveConverts = a.progressiveCodecConverts || a.progressiveChannelLimited
+	// A codec the client decodes but MP4 cannot carry keeps its surround, as
+	// many channels as a ceiling allows.
+	a.progressiveAACChannels = aacOutputChannelsV3(request, DeliveryClassProgressiveV3, source.AudioChannels,
+		a.progressiveChannelLimited || progressiveDecodes && !progressiveFitsMP4)
 	a.hlsCodecConverts = !hlsCodecOK || a.firefoxAAC != nil
 	a.hlsTranscode = a.hlsCodecConverts || a.hlsChannelLimited
 	a.hlsQuirk, _ = hlsEAC3AudioCorrectionV3(source, request)

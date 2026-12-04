@@ -36,9 +36,9 @@ again before editing further. Deletion returns 204.
 
 An update signs the account out everywhere (its login, impersonation and
 Audiobookshelf-compatible sessions, approved device sign-ins not yet collected,
-and its Jellyfin-compatible sessions) only when it sets a password or changes
-`enabled`. Access-group, permission and playback-quality changes keep the
-account signed in: they advance `access_policy_revision`, each request resolves
+and its Jellyfin-compatible sessions) only when it sets a password, changes
+`enabled`, or promotes the account to admin. Access-group, permission and
+playback-quality changes keep the account signed in: they advance `access_policy_revision`, each request resolves
 the current policy, and connected events sockets receive `access_changed` (see
 [realtime-api.md](realtime-api.md#access-changes)). Profile verification tokens
 stay valid: they are bound to each profile's own PIN, not to the account's
@@ -47,7 +47,13 @@ policy (see
 Library, stream-limit and download overrides never signed the account out and
 still do not.
 
-A role change also keeps the account signed in, but admin checks trust the role
+A promotion signs the account out because its sessions were opened for an
+ordinary account, possibly by people the operator never meant to make
+administrators (every visitor on a [public demo](auth-api.md#demo-sign-in) holds
+one). Every session starts again under the new role, as it does when a sign-in
+provider's role mapping or owner recovery promotes an account.
+
+A demotion keeps the account signed in, but admin checks trust the role
 in the access token, so the token must be replaced. Every request that presents
 an access token minted before the change gets `401 token_refresh_required`. The login session and its refresh token stay valid, and a
 refresh issues a token with the new role, so a demoted administrator loses admin
@@ -272,6 +278,13 @@ account the Owner, enables it, and grants it the administrator role if needed; a
 role or status change signs the account out. The previous Owner stays an
 administrator.
 
+The Audiobookshelf listener's user routes (beta, `/api/users`) change accounts
+through the same account administration, so these rules apply there too: an
+Audiobookshelf user is a login account, and the server Owner is its `root` user.
+An account created there gets a default profile and, without an email, a
+reserved `.invalid` placeholder address that the listener reports as no email.
+Its library permissions change only the account's audiobook libraries.
+
 ## Access groups
 
 `/api/v2/admin/access-groups` supports bounded list and create operations; the
@@ -283,6 +296,13 @@ ETag; delete returns 204. Missing/stale guards return 428/412.
 default group in the same transaction and advances their
 `access_policy_revision`. Members stay signed in and get the default group's
 access on their next request, as for a single account moved between groups.
+A group that a sign-in provider's group mapping uses, as a rule's target or its
+fallback, is not deleted: 409 `conflict` names the plugin. Change the mapping
+first ([Access groups from provider groups](architecture/external-sign-in.md#access-groups-from-provider-groups)).
+
+Changing an account's `access_group_id` pins it: a linked sign-in provider's
+group rules leave the account alone until an administrator hands it back with
+`updateAdminUserAccessGroupManagement` or adoption ([auth-api.md](auth-api.md#external-sign-in)).
 
 Group configuration changes advance a monotonic revision, including default-group
 changes. Canonical editor responses exclude changing membership counts; list
@@ -383,7 +403,7 @@ routes, so a client reuses its types and editor:
 | --- | --- |
 | `GET /sections` | The profile's saved overrides (`listAdminUserProfileSectionOverrides`), as `listProfileSectionOverrides` |
 | `GET /sections/settings` | The page as the profile's layout orders it (`getAdminUserProfileSectionSettings`), as `getProfileSectionSettings` |
-| `PUT /sections` | Replaces the override set (`replaceAdminUserProfileSectionOverrides`); 204 |
+| `PUT /sections` | Replaces the override set (`replaceAdminUserProfileSectionOverrides`); with `listed_ids` present it replaces only the listed and named rows and keeps every other saved override, and refuses with 422 a page that would exceed 500 entries after the merge, a write that reuses the `id` of a row the save keeps, a listed id that names both a section on the page and a profile-built row, and a profile-built row with no `id`; 204 |
 | `DELETE /sections` | Deletes the override set, so the profile follows the admin layout again (`resetAdminUserProfileSectionOverrides`); 204 |
 
 A profile that is not one of the account's answers 404, as does an unknown account
@@ -391,11 +411,11 @@ or, for a library page, a library that does not exist or is disabled. The
 administrator's own library access does not limit which library pages they can address.
 Each write acts on that one profile; other profiles on the account and on the
 server keep their layouts. `PUT` runs the profile route's validation and recipe
-gate with the account's own role, not the administrator's: the profile re-saves
-its whole set on every change, so a section it could not save itself would make
-its later saves fail. The settings read applies no library-access
+gate with the account's own role, not the administrator's: the profile can send
+any saved row again on a later save, so a section it could not save itself would
+make that save fail. The settings read applies no library-access
 filter: it lists every section the layout orders, including ones the account cannot
-currently see, so a full-replacement save keeps their positions.
+currently see, so the editor can list them and a save keeps their positions.
 
 A write or reset for a profile other than the caller's acting profile logs the
 same structured audit record as an administrator's setting write (`settings changed

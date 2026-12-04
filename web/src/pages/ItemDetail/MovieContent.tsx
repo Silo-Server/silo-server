@@ -17,7 +17,6 @@ import MovieBoxSetRow from "@/components/boxsets/MovieBoxSetRow";
 import ItemCollectionsRow from "@/components/collections/ItemCollectionsRow";
 import { buildCrewGroups } from "@/components/castCrewGroups";
 import DownloadVersionPicker from "@/components/DownloadVersionPicker";
-import EditMetadataDialog from "@/components/EditMetadataDialog";
 import MediaLocations from "@/components/MediaLocations";
 import MatchItemDialog from "@/components/MatchItemDialog";
 import SplitItemDialog from "@/components/SplitItemDialog";
@@ -52,6 +51,7 @@ import { useQualityPreferenceState } from "@/hooks/queries/qualityPreference";
 import { useDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import { useT } from "@/i18n";
+import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 export default function MovieContent({
   item,
@@ -281,6 +281,7 @@ export default function MovieContent({
             <MediaUserActionBar
               item={item}
               contentId={item.content_id}
+              reportKind="movie"
               watchTogether={watchTogether.menu}
               playHref={item.versions.length > 0 ? `/watch/${item.content_id}` : undefined}
               playLabel={primaryAction.label}
@@ -367,8 +368,8 @@ export default function MovieContent({
       }
       overlays={
         <>
-          {canCurateMetadata && (
-            <EditMetadataDialog item={item} open={editOpen} onOpenChange={setEditOpen} />
+          {canCurateMetadata && editOpen && (
+            <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
           )}
           {canCurateMetadata && (
             <MatchItemDialog

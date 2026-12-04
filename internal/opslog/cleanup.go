@@ -3,11 +3,13 @@ package opslog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -289,17 +291,15 @@ func pruneByRowCap(ctx context.Context, pool *pgxpool.Pool, maxRows int64, compo
 	// Find the timestamp of the row at position maxRows — everything older
 	// is beyond the cap. This single OFFSET query is index-backed and much
 	// cheaper than using OFFSET inside every DELETE batch.
-	filters, args, nextArg := scopeFilterArgs(component, level)
-	args = append(args, maxRows)
+	query, args := cutoffQuery(component, level, maxRows)
 	var cutoff time.Time
-	err := pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT "timestamp" FROM operational_logs
-		WHERE 1=1%s
-		ORDER BY "timestamp" DESC, id DESC
-		OFFSET $%d LIMIT 1`, filters, nextArg), args...,
-	).Scan(&cutoff)
+	err := pool.QueryRow(ctx, query, args...).Scan(&cutoff)
 	if err != nil {
-		// No row at offset = fewer than maxRows rows, nothing to prune.
+		// No row at offset = fewer than maxRows rows, nothing to prune. Any
+		// other error skips this pass's cap, so say so.
+		if !errors.Is(err, pgx.ErrNoRows) {
+			slog.WarnContext(ctx, "opslog row-cap cutoff error", "component", "opslog", "error", err, "target_component", component, "target_level", level)
+		}
 		return 0
 	}
 
@@ -378,16 +378,13 @@ func pruneBySizeCap(ctx context.Context, pool *pgxpool.Pool, maxSizeMB int64, co
 		return 0
 	}
 
-	filters3, args3, nextArg := scopeFilterArgs(component, level)
-	args3 = append(args3, keepRows)
+	query, cutoffArgs := cutoffQuery(component, level, keepRows)
 	var cutoff time.Time
-	err = pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT "timestamp" FROM operational_logs
-		WHERE 1=1%s
-		ORDER BY "timestamp" DESC, id DESC
-		OFFSET $%d LIMIT 1`, filters3, nextArg), args3...,
-	).Scan(&cutoff)
+	err = pool.QueryRow(ctx, query, cutoffArgs...).Scan(&cutoff)
 	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			slog.WarnContext(ctx, "opslog size-cap cutoff error", "component", "opslog", "error", err, "target_component", component, "target_level", level)
+		}
 		return 0
 	}
 
@@ -415,6 +412,24 @@ func pruneBySizeCap(ctx context.Context, pool *pgxpool.Pool, maxSizeMB int64, co
 			return totalDeleted
 		}
 	}
+}
+
+// cutoffQuery returns the statement that selects the timestamp of the row at
+// position offset (zero-based, newest first) among the rows of one bucket, or
+// of every row when component and level are empty, and its arguments.
+//
+// The order is by timestamp alone. The timestamp at position n of the
+// descending timestamps does not depend on how ties are ordered, and the
+// delete removes every row at or before it, so id cannot change the result.
+// Adding id back forces a sort that the bucket index cannot serve.
+func cutoffQuery(component, level string, offset int64) (string, []any) {
+	filters, args, nextArg := scopeFilterArgs(component, level)
+	args = append(args, offset)
+	return fmt.Sprintf(`
+		SELECT "timestamp" FROM operational_logs
+		WHERE 1=1%s
+		ORDER BY "timestamp" DESC
+		OFFSET $%d LIMIT 1`, filters, nextArg), args
 }
 
 func scopeFilterArgs(component, level string) (string, []any, int) {

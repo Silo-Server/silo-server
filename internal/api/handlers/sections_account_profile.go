@@ -69,7 +69,7 @@ func (h *SectionHandler) ListAccountProfileOverrides(ctx context.Context, q Sect
 // ResolveAccountProfileSectionSettings is ResolveProfileSectionSettings for a
 // profile of any account. It applies no viewer filter: the administrator sees
 // every section the profile's layout orders, including ones the account's
-// library access currently hides, so a full-replacement save keeps them.
+// library access currently hides, so the admin editor can list and save them.
 func (h *SectionHandler) ResolveAccountProfileSectionSettings(ctx context.Context, q SectionOverridesQuery, libraryID *int) ([]sections.ResolvedSection, error) {
 	if err := h.requireAccountPage(ctx, q); err != nil {
 		return nil, err
@@ -79,9 +79,9 @@ func (h *SectionHandler) ResolveAccountProfileSectionSettings(ctx context.Contex
 
 // SaveAccountProfileOverrides is SaveProfileOverrides for a profile of any
 // account, audited. The recipe gate checks the owning account's role, not the
-// administrator's: the profile re-saves the whole set on its next change, so a
-// section it could not save itself would fail every later save it makes.
-func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q SectionOverridesQuery, writes []SectionOverrideWrite) error {
+// administrator's: the profile can send any saved row again on a later save, so
+// a section it could not save itself would fail that save.
+func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q SectionOverridesQuery, listed []string, writes []SectionOverrideWrite) error {
 	if err := h.requireAccountPage(ctx, q); err != nil {
 		return err
 	}
@@ -89,11 +89,22 @@ func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q Sect
 	if err != nil {
 		return err
 	}
-	if err := h.saveProfileOverrides(ctx, q, writes, ownerIsAdmin); err != nil {
+	if err := h.saveProfileOverrides(ctx, q, listed, writes, ownerIsAdmin, everyPageSection); err != nil {
 		return err
 	}
 	auditProfileSections(ctx, settingsAuditActionSet, q)
 	return nil
+}
+
+// everyPageSection is the access an administrator's scoped save for another
+// account's profile counts admin sections with: no limit. The admin editor
+// lists every section the profile's layout orders, because
+// ResolveAccountProfileSectionSettings applies no viewer filter, so a listed id
+// can mean any of them. Counting fewer would let a save drop a profile-built row
+// that shares a hidden section's id instead of refusing it. The administrator
+// already sees every section, so the refusal reveals nothing.
+func everyPageSection(context.Context, int) (catalog.AccessFilter, error) {
+	return catalog.AccessFilter{}, nil
 }
 
 // ResetAccountProfileOverrides is ResetProfileOverrides for a profile of any

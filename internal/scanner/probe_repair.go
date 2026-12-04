@@ -193,8 +193,9 @@ type PlaybackProbeEnsurer struct {
 	ffmpegPath  string
 	livePaths   atomic.Pointer[probeBinaries]
 	timeout     time.Duration
-	// probeFile is the ffprobe entry point; nil means probeFileStreamsOnly,
-	// or probeMarkedFileStreamsOnly for a row marked damaged.
+	// probeFile is the ffprobe entry point; nil means ProbeAudioFile for an
+	// audio file and probeFileStreamsOnly otherwise, or their marked variants
+	// for a row marked damaged (markedProbeLimits).
 	// Tests substitute it to drive the coalescing behavior deterministically.
 	probeFile func(context.Context, string, string) (*ProbeData, error)
 	// probeRepair collapses concurrent repairs of the same source revision so a
@@ -483,9 +484,16 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		}
 		probeFile := e.probeFile
 		if probeFile == nil {
-			probeFile = probeFileStreamsOnly
-			if current.ProbeFailedAt != nil {
+			marked := current.ProbeFailedAt != nil
+			switch audio := models.IsAudioBaseType(current.BaseType); {
+			case audio && marked:
+				probeFile = probeMarkedAudioFile
+			case audio:
+				probeFile = ProbeAudioFile
+			case marked:
 				probeFile = probeMarkedFileStreamsOnly
+			default:
+				probeFile = probeFileStreamsOnly
 			}
 		}
 		probe, err := probeFile(probeCtx, ffprobePath, current.FilePath)

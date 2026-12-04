@@ -92,6 +92,17 @@ func (r testEpisodeRepo) GetBySeriesAndNumber(_ context.Context, seriesID string
 	return got, nil
 }
 
+func (r testEpisodeRepo) GetBySeriesAndProviderNumber(_ context.Context, seriesID string, season, episode int) (*models.Episode, error) {
+	got, ok := r.byKey[seriesID]
+	if !ok {
+		return nil, catalog.ErrEpisodeNotFound
+	}
+	if s, e := got.ProviderNumbers(); s != season || e != episode {
+		return nil, catalog.ErrEpisodeNotFound
+	}
+	return got, nil
+}
+
 type testProviderIDRepo struct {
 	ids map[string][]*models.MediaItemProviderID
 	err error

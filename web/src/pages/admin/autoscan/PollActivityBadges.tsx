@@ -80,7 +80,7 @@ export function ScanResultText({
     <span
       className={cn(
         "text-xs tabular-nums",
-        summary.tone === "skipped" && "text-amber-500",
+        summary.tone === "skipped" && "text-warning-label",
         summary.tone === "errors" && "text-destructive",
         summary.tone === "changes" && "text-foreground",
         summary.tone === "none" && "text-muted-foreground",
@@ -145,19 +145,19 @@ export function PollMetricStrip({
       key: "created",
       label: t("web.admin.autoscan.activity.metrics.created", rawCountValues(event.scans_created)),
       inlineTone:
-        event.scans_created > 0 ? "text-emerald-500 font-medium" : "text-muted-foreground/60",
+        event.scans_created > 0 ? "text-success-label font-medium" : "text-muted-foreground/60",
       pillTone:
         event.scans_created > 0
-          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500 font-medium"
+          ? "border-success/30 bg-success/10 text-success-label font-medium"
           : "border-border/50 text-muted-foreground/60",
     },
     {
       key: "reused",
       label: t("web.admin.autoscan.activity.metrics.reused", rawCountValues(event.scans_reused)),
-      inlineTone: event.scans_reused > 0 ? "text-sky-500" : "text-muted-foreground/60",
+      inlineTone: event.scans_reused > 0 ? "text-info-label" : "text-muted-foreground/60",
       pillTone:
         event.scans_reused > 0
-          ? "border-sky-500/30 bg-sky-500/10 text-sky-500"
+          ? "border-info/30 bg-info/10 text-info-label"
           : "border-border/50 text-muted-foreground/60",
     },
     {
@@ -166,10 +166,10 @@ export function PollMetricStrip({
         "web.admin.autoscan.activity.metrics.suppressed",
         rawCountValues(event.scans_suppressed),
       ),
-      inlineTone: event.scans_suppressed > 0 ? "text-amber-500" : "text-muted-foreground/60",
+      inlineTone: event.scans_suppressed > 0 ? "text-warning-label" : "text-muted-foreground/60",
       pillTone:
         event.scans_suppressed > 0
-          ? "border-amber-500/30 bg-amber-500/10 text-amber-500"
+          ? "border-warning/30 bg-warning/10 text-warning-label"
           : "border-border/50 text-muted-foreground/60",
     },
   ];
@@ -268,7 +268,7 @@ export function ChangeExplanation({
         <div
           className={cn(
             "text-xs [overflow-wrap:anywhere]",
-            change.outcome === "unresolved" ? "text-amber-500" : "text-muted-foreground",
+            change.outcome === "unresolved" ? "text-warning-label" : "text-muted-foreground",
           )}
         >
           {library ? t("web.admin.autoscan.activity.change.withLibrary", { text, library }) : text}

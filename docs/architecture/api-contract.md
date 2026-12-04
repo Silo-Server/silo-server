@@ -523,6 +523,13 @@ client upgrade required, and internal error. Domain-specific types are added onl
 needs distinct corrective behavior. `token_refresh_required` (401) is one: the login
 session is valid but the access token predates a change to the account's role, so the client
 refreshes and retries instead of signing out.
+`direct_device_limit` and `direct_node_key_conflict` (both 409) are two more, on direct
+connection enrollment: the first tells the client to show the account's device limit, the second to
+make a new node key and enroll again. The validation code `missing` is the code of
+`body.connection_receipt` on `reportPlaybackBandwidthProbe` when a device that holds a direct
+connection enrollment sends no receipt; it differs from `required` because account state, not the
+schema, makes the field mandatory. `invalid` at the same location means the receipt is not the
+probe host's for that account and device.
 
 The foundation adapter replaces Huma's default problem output where necessary: every response has
 a Silo type and instance; validation details add stable codes and omit Huma's rejected `value`;
@@ -1109,37 +1116,61 @@ owning section instead of being flattened by foundation middleware.
 
 ### Browser origins
 
-The native `/api/v2` JSON surface has no global CORS middleware. Silo's bundled web application
-and plugin pages use the server's own origin, while Apple, Android, and other native clients are
-not governed by browser CORS. The narrow plugin launch cookie remains same-origin and path-scoped;
-it does not authorize cross-origin API access.
+Every native `/api/v2` answer is readable from a page on any origin. Packaged TV and desktop web
+apps load their pages from the device (`file://`, so `Origin: null`) or from a host name of their
+own, and call the server directly. The `crossOrigin` router middleware (`internal/apiv2/cors.go`)
+runs right after request ID and observation:
 
-Three kinds of native media response are readable cross-origin, each with
-`Access-Control-Allow-Origin: *` and no credentials:
+- Every answer, refusals and recovered panics included, carries `Access-Control-Allow-Origin: *`
+  and `Access-Control-Expose-Headers` (the wildcard, plus the names clients read for engines that
+  predate it). The headers do not depend on the request's `Origin`, so a cache that ignores `Vary`
+  still serves them.
+- A preflight (an `OPTIONS` carrying `Origin` and `Access-Control-Request-Method`) is answered
+  `204` before routing and authorization, with the methods the API uses, the requested headers
+  reflected (the wildcard would not cover `Authorization`), and `Access-Control-Max-Age: 7200`.
+  Any other `OPTIONS` is routed like any other method. The activity log records no row for an
+  answered preflight.
+- A preflight never grants a forwarding header (`Forwarded`, `X-Forwarded-For`,
+  `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP`, the ingress headers). The server honors
+  them from trusted proxies, by default every private address, so a page in a visitor's browser
+  must not be able to say where its request came from; the browser refuses a request whose
+  preflight left out a header it asked for.
+- No answer carries `Access-Control-Allow-Credentials`. A browser therefore never sends cookies
+  with a preflighted cross-origin request and never shows a page a response to one that carried
+  them, so the plugin launch and OAuth handshake cookies authorize nothing cross-origin.
+- Dynamic plugin mounts (`/api/v2/plugin-content/plugins/...` and `.../plugin-assets/...`) carry no
+  CORS headers: plugin pages run on the server's own origin, and the plugin proxy forwards only a
+  few representation headers, so a plugin cannot add its own. A sign-in provider's icon served from
+  its plugin's assets can be shown in an `<img>` on another origin but not read.
 
-- The original-file stream route, `/api/v2/stream/{session_id}`. `GET` and `HEAD` set
-  `RawOperation.CrossOrigin`, so every answer, authorization refusals included, carries the
-  wildcard, allows the `Range` request header and exposes `Content-Range`; the web player reads ranges from the administrator's
-  media origin. The `OPTIONS` preflight is answered by the router's `playbackMediaCORS`
-  middleware with `204`, before authentication. Authorization stays in the URL's `token` and
-  `st`.
-- The HLS manifest and segment routes (`/api/v2/playback/transcode/{session_id}/...`), through
-  `RawOperation.CrossOrigin`, with the same wildcard and the `Range` request header allowed on
-  every answer. They answer no preflight.
-- Subtitle sidecar responses (`/api/v2/stream/{session_id}/subtitles/{track}`), which send the
-  wildcard from their handler; a refusal before the handler runs carries no CORS header.
+CORS is never an authorization mechanism. Native operations authorize by a credential the caller
+sends itself: a bearer token, an API key, or a signed URL. An operation that acts on what the
+request itself is instead sets `Operation.SameOrigin`: today first-run `setupServer` (no
+credential yet) and `signInWithNetworkIdentity` and `linkAccountIdentityWithNetwork` (the network
+access provider vouches for the device). Its answers carry no CORS headers and its preflight is
+not granted, so a page on another origin can neither send it JSON nor read the answer; a
+cross-site form or `text/plain` post still arrives, and the media-type gate refuses it. As a second line, its gate refuses a request
+whose `Sec-Fetch-Site` names another site with `403 permission_denied` before any other gate, so
+the refusal spends no rate-limit budget. Browsers send Fetch Metadata only to HTTPS and loopback
+origins, and native clients send none.
 
-Every other native `/api/v2` route answers without CORS headers.
+`listAuthProviders` must stay readable to every page, so it lists no network provider, and looks
+up no peer, for a browser request from another origin: `Sec-Fetch-Site` decides, and without it
+`Origin` is compared with the origin the request arrived on (`clientip.RequestOrigin`), failing
+closed on ambiguous proxy scheme metadata.
 
-Media proxy routes retain their explicit cross-origin behavior because a browser player can fetch
-streams from a separate proxy or transcode-node origin. Those routes still perform their normal
-token or bearer authorization and do not enable credentialed wildcard CORS; CORS is never an
-authorization mechanism. Jellyfin compatibility and other non-native surfaces retain their own
-tested policies. The native HLS manifest and segment routes send the same uncredentialed
-wildcard on every answer, authorization refusals included, because a Google Cast receiver plays
-them from a script on Google's origin; a raw operation opts in with `RawOperation.CrossOrigin`.
-Support for a separately hosted browser client may later add an explicit
-administrator-configured origin allowlist without changing the default native contract.
+The original-file stream and HLS routes also send `Timing-Allow-Origin: *`
+(`RawOperation.TimingAllowOrigin`), so a player on another origin can tell whether a range came
+over HTTP/2 or HTTP/3.
+
+The events, playback-control, Watch Party and admin-log WebSockets accept any `Origin`: they
+authorize with a single-use ticket in the handshake's subprotocols, which a page on any origin can
+mint with its own credential ([native-raw-handshakes](native-raw-handshakes.md#websocket-origin)).
+Direct-connection signaling is for native clients only: its ticket travels in a header a browser
+WebSocket cannot send.
+
+Media proxy routes and the Jellyfin compatibility listener keep their own, equivalent wildcard
+policies.
 
 ### What Huma covers
 
@@ -1229,6 +1260,13 @@ contract is:
   with `status` `draining`, then `drained` once it has no work left; the values are additive to
   the frozen shape, and the status code does not change, so probes keep passing while the node
   finishes its sessions. See [node-drain.md](node-drain.md).
+  Revision (2026-11-26, with job kind balancing): a transcode node adds `active_jobs_by_kind`, an
+  object naming every job kind with its count, which the API server stores in the node's
+  `last_stats` and balances placements on; additive to the frozen shape. See
+  [admin-api.md](../admin-api.md#job-kind-balancing).
+  Revision (2026-11-26, with process CPU percent): the optional `attribution` object, the same
+  type `GET /api/v2/admin/system/resources` returns, gains `process.cpu_pct` and
+  `children.cpu_pct`; both are additive and omitted when not measured.
 
 Probe traffic is excluded from request and activity logging. Consumers stay where they are:
 container `HEALTHCHECK`s (`Dockerfile`, `Dockerfile.dev`, `dev/compose.yml`), orchestrator
@@ -1458,6 +1496,34 @@ an `admin_only` recipe (Editor's picks, `admin_curated_list`); a row of that kin
 the page is kept and may change. The refusal is `403 permission_denied` saying only an admin can
 add an Editor's picks row. Every profile mutation in the section is demo-restricted (v1's demo guard listed none of them), and `createProfile`'s `Location` names the `PATCH`/`DELETE` resource; the created profile is read back through `listProfiles`.
 
+`replaceProfileSectionOverrides` and its admin counterpart take an optional `listed_ids` beside
+`overrides`: the id of every row the editor showed (an admin row's section id, a profile-built
+row's override id) plus every profile-built row it deleted, at most 5,000 ids of at most 128
+characters each. Without `listed_ids` the save replaces the page's whole override set, and the
+layout import sends that form. With it (a present empty array counts, `null`
+is refused) the save replaces only the saved overrides of the listed rows and of the rows
+`overrides` names, and keeps every other saved override, fields and stamps unchanged. A client
+lists what it read because an editor never sees every saved row: a row an administrator turned
+off, or one in a library the profile cannot see, is not in the settings read, and a whole-page
+save would delete its override. The PUT is scoped rather than a change list so both editors keep
+sending the page they hold, and a write for a row takes effect even when the row is not listed.
+Two saves refuse with `422 validation_failed` at `body.overrides`, leaving the stored set
+unchanged: code `duplicate` when a write reuses the id of a saved row the save keeps, and
+`out_of_range` when the profile's entries on the page would exceed 500 after the merge, even
+when the request itself holds fewer. Two more saves refuse with `422 validation_failed`, also
+leaving the stored set unchanged. A listed id that names both an admin section and a profile-built
+row on the page refuses at `body.listed_ids` with code `duplicate`: listing it would drop the saved
+override of the kind the editor did not mean. The admin section is one the profile may see (a
+stored section, enabled or not, or, when none is enabled, a default one) or one the profile has a
+saved or written override for. On the admin route every section on the page counts, whatever the
+libraries the account, the profile or the administrator may see, because the admin editor's settings
+read lists them all. The profile-built row is a saved override with no `section_id` or a
+written one with none. A profile-built row with no `id` refuses at `body.overrides[i].id` with code `required`, so
+replaying a save whose response was lost cannot add a second row; a save without `listed_ids`
+still gives such a row an id.
+`getProfileSectionFlags` reports `scoped_override_replace`, always `true`, so a client can tell a
+server that accepts `listed_ids` from an older one that refuses the member.
+
 `getProfileSectionBaseline` (added after the port, with no v1 counterpart) serves home layout
 export and import. For one page (`scope`, `library_id`) it returns `section_tokens`, opaque
 tokens for the server rows on the page in libraries the acting profile is allowed: every stored
@@ -1671,7 +1737,9 @@ repeat cards on later pages. PostgreSQL and SQLite share this witness rule. A pa
 short or empty; clients follow `page.next_cursor` until absent, regardless of item count.
 The cursor advances over scanned rows, including omitted cards. History ordering retains
 whole-second timestamps with the unique history ID as its descending tiebreaker, including
-when PostgreSQL stores fractional seconds. The witness lookup uses that same ordering.
+when PostgreSQL stores fractional seconds. The witness lookup orders the same way, except
+that within one second a completed play wins over a partial one before the ID is compared, so a
+card shows the completed play and appears on the page that holds its witness row.
 The operation answers
 `CatalogItem` cards with a `watch` record (`media_item_id`,
 `watched_at` instant, `duration_seconds`, `completed`, `source`); `removeHistoryEntries` takes a
@@ -2530,7 +2598,8 @@ item has no poster; storage keys are never serialized. Creation, bulk creation, 
 and a PATCH that changes `section_type` or `config` run the recipe's own config check and answer
 `validation_failed` when it fails, for example an Editor's Picks list with no items; a PATCH that
 leaves both unchanged, including one that echoes their stored values, does not re-check the stored
-config. Capabilities report whether the
+config. Preview also runs the config checks single-row creation runs, so it answers
+`validation_failed` for any config those checks reject. Capabilities report whether the
 service, preview, and atomic profile reset are available. Clients do not automatically replay
 administrator section operations after a conflict or a partial multi-request flow.
 

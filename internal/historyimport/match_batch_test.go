@@ -66,6 +66,11 @@ func TestMatchAllAgreesWithMatchDB(t *testing.T) {
 		id("series"), id("tvdb-s"), id("tmdb-s"))
 	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, tvdb_id) VALUES
 		($1, $2, 1, 1, 'Pilot', $3), ($4, $2, 1, 2, 'Second', '')`, id("ep1"), id("series"), id("tvdb-e1"), id("ep2"))
+	// Season 2 is shown in another order: sources number episodes in the
+	// provider's default order (provider_*), and a parked row matches nothing.
+	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, provider_season_number, provider_episode_number, unlisted, title) VALUES
+		($1, $2, 2, 3, 2, 2, false, 'Default 2x2'), ($3, $2, 2, 2, 2, 3, false, 'Default 2x3'), ($4, $2, 2, 7, 2, 7, true, 'Parked')`,
+		id("ep-2x2"), id("series"), id("ep-2x3"), id("ep-parked"))
 
 	records := []Record{
 		{Kind: KindMovie, TMDBID: id("tmdb-1")},
@@ -78,7 +83,11 @@ func TestMatchAllAgreesWithMatchDB(t *testing.T) {
 		{Kind: KindEpisode, SeriesTMDBID: id("tmdb-s"), SeasonNumber: 1, EpisodeNumber: 1},
 		{Kind: KindEpisode, SeriesTVDBID: id("tvdb-s"), SeasonNumber: 3, EpisodeNumber: 9},
 		{Kind: KindEpisode, TVDBID: id("missing"), SeasonNumber: 1, EpisodeNumber: 1},
+		{Kind: KindEpisode, SeriesTVDBID: id("tvdb-s"), SeasonNumber: 2, EpisodeNumber: 2},
+		{Kind: KindEpisode, SeriesTMDBID: id("tmdb-s"), SeasonNumber: 2, EpisodeNumber: 3},
+		{Kind: KindEpisode, SeriesTVDBID: id("tvdb-s"), SeasonNumber: 2, EpisodeNumber: 7},
 	}
+	byProviderNumber := map[int]string{10: id("ep-2x2"), 11: id("ep-2x3"), 12: ""}
 	for i := range 5000 {
 		records = append(records, Record{Kind: KindMovie, TMDBID: fmt.Sprintf("none-%d-%s", i, sfx)},
 			Record{Kind: KindEpisode, TVDBID: fmt.Sprintf("none-e-%d", i), SeriesTVDBID: fmt.Sprintf("none-s-%d", i), SeasonNumber: 1, EpisodeNumber: i + 1})
@@ -99,6 +108,15 @@ func TestMatchAllAgreesWithMatchDB(t *testing.T) {
 		}
 		if (want == nil) != (all[i] == nil) || want != nil && *want != *all[i] {
 			t.Errorf("record %d (%+v): MatchAllOn = %+v, Match = %+v", i, r, all[i], want)
+		}
+		if wantID, ok := byProviderNumber[i]; ok {
+			got := ""
+			if all[i] != nil {
+				got = all[i].MediaItemID
+			}
+			if got != wantID {
+				t.Errorf("record %d (%+v) matched %q, want %q (provider numbers)", i, r, got, wantID)
+			}
 		}
 		if i < 8 && (i == 2) != (want == nil) {
 			t.Errorf("record %d (%+v): fixture expects a match only where one row has its id, got %+v", i, r, want)

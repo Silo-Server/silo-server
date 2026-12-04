@@ -24,6 +24,13 @@ export interface SectionOverrideIds {
    * row counts as changed.
    */
   baseline?: SettingsSectionEntry[];
+  /**
+   * The ids of the rows this save lists (see `SaveOverridesRequest.listed_ids`).
+   * With it, a `removed` marker goes out only for a listed row: a saved marker
+   * for a row the editor never read stays as stored. Without it every removal
+   * the page holds is sent.
+   */
+  listed?: ReadonlySet<string>;
 }
 
 type ServerRowFields = Pick<SectionOverride, "title" | "featured" | "item_limit" | "config">;
@@ -85,11 +92,15 @@ function movedNewRow(sections: SettingsSectionEntry[], baseline: SettingsSection
  * save stored), and positions only once the profile has ordered the page
  * itself. Admin sections it left alone get no override, so an admin's later
  * edit still reaches them. Rows the profile added always store every field.
+ *
+ * With `listed`, the save names the rows it covers and the server keeps every
+ * other saved override, so the set carries a removal marker only for a listed
+ * row.
  */
 export function buildSectionOverrides(
   sections: SettingsSectionEntry[],
   removedSystemSections: RemovedSystemOverride[] = [],
-  { savedOverrides = [], newId = () => randomUUID(), baseline }: SectionOverrideIds = {},
+  { savedOverrides = [], newId = () => randomUUID(), baseline, listed }: SectionOverrideIds = {},
 ): SectionOverride[] {
   // The server resolves the last saved override for a section. One saved
   // without an ID still holds the profile's changes; it gets a new ID below.
@@ -149,6 +160,7 @@ export function buildSectionOverrides(
     });
   }
   for (const section of removedSystemSections) {
+    if (listed && !listed.has(section.id)) continue;
     overrides.push({
       section_id: section.id,
       id: savedId(section.id),

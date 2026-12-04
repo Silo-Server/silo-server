@@ -108,6 +108,9 @@ type AdminCatalogCapabilities struct {
 	ItemMetadataReset     bool `json:"item_metadata_reset" doc:"refreshAdminItemMetadata accepts mode reset, which resets an item, season or episode to its providers"`
 	ItemFilePaths         bool `json:"item_file_paths" doc:"listAdminCatalogItems accepts include_file_paths from this caller: a login session, an unscoped key, or a key holding admin:catalog:paths"`
 	ItemPosters           bool `json:"item_posters" doc:"listAdminCatalogItems returns poster_url, and admin poster URLs (here and on session rows) are always paths on this server"`
+	MetadataListing       bool `json:"metadata_listing" doc:"listAdminMetadataItems is served: movies and series with lock counts and missing-artwork flags, filterable by locked and missing_artwork"`
+	ImageSlotLocks        bool `json:"image_slot_locks" doc:"locked_fields accepts one lock per image (14 poster, 15 backdrop, 16 logo, 17 episode still), and choosing or uploading an image locks only that image on its own item, season or episode"`
+	EpisodeStills         bool `json:"episode_stills" doc:"listAdminItemImages lists an episode's still choices and current still_url, and uploadAdminItemImage accepts type still for an episode"`
 }
 type AdminCatalogCapabilitiesOutput struct {
 	Status       int
@@ -131,6 +134,9 @@ func registerAdminCatalogItems(reg *Registry) {
 			ItemMetadataReset:     reg.deps.AdminItemMetadata != nil,
 			ItemFilePaths:         served && adminCatalogFilePathsAllowed(ctx),
 			ItemPosters:           served && reg.deps.ItemPosters != nil,
+			MetadataListing:       reg.deps.AdminMetadataItems != nil,
+			ImageSlotLocks:        reg.deps.AdminItemMetadata != nil,
+			EpisodeStills:         reg.deps.AdminCatalogImages != nil,
 		}}, nil
 	})
 

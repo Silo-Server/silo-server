@@ -37,6 +37,7 @@ type ExternalSignInService interface {
 	LinkAccountIdentityCredentials(ctx context.Context, userID int, in handlers.CredentialsLinkInput) (handlers.ExternalIdentityView, error)
 	NetworkLinkingAvailable() bool
 	LinkAccountIdentityNetwork(ctx context.Context, userID int, in handlers.NetworkLinkInput) (handlers.ExternalIdentityView, error)
+	ListLocalPasswordOffAccounts(ctx context.Context, q auth.LocalPasswordOffQuery) (auth.LocalPasswordOffPage, error)
 }
 
 // ExternalSignInCapabilities describes the external sign-in operations this
@@ -61,6 +62,8 @@ type ExternalSignInCapabilities struct {
 	// network identity to describe: servers before it turned the password off.
 	// It describes the linking rule, not whether the link operations are
 	// served (NetworkSignIn).
+	// LocalPasswordOffAccounts: listAdminLocalPasswordOffAccounts is served.
+	LocalPasswordOffAccounts bool `json:"local_password_off_accounts" doc:"Whether listAdminLocalPasswordOffAccounts lists the accounts that lose their way in when auth.local_password_login is turned off, and whether updateAdminSettings refuses turning it off without an enabled OIDC or LDAP provider (sign_in_provider_required)"`
 	NetworkLinkKeepsPassword bool `json:"network_link_keeps_password" doc:"Whether linking a network identity (linkAccountIdentityWithNetwork, or createAdminUserIdentity at a network provider) keeps the account's local password sign-in. While the provider's latest answer refuses the person, that password is refused with not_permitted (break-glass accounts excepted); an unavailable or unsupported answer keeps the refusal, and it ends when the provider vouches again or the network provider is turned off. Servers without the field turn local password sign-in off on such a link. network_sign_in says whether the link operations are served"`
 }
 
@@ -351,6 +354,7 @@ func registerExternalSignIn(reg *Registry) {
 				out.Body.CredentialsLinking = svc.CredentialsLinkingAvailable()
 				out.Body.NetworkSignIn = svc.NetworkLinkingAvailable() && reg.deps.Sessions != nil
 				out.Body.NetworkLinkKeepsPassword = true
+				out.Body.LocalPasswordOffAccounts = true
 			}
 			return out, nil
 		})
@@ -478,10 +482,10 @@ func registerExternalSignIn(reg *Registry) {
 
 	network := humaOp(http.MethodPost, Prefix+"/account/identities/link-network", "linkAccountIdentityWithNetwork", "account",
 		"Link the network identity of this device (such as its Tailscale login) to the caller's account.")
-	network.Description = "Only a request that arrived through the network identity provider's own network address can link: the provider's plugin says who owns the device that sent it, and that identity is linked to this account after the account re-enters its local password, with the same rules as other linking except one: the account keeps its local password sign-in (audited). While the provider refuses the person at a re-check, that password is refused with not_permitted too, except for a break-glass account; an unavailable or unsupported answer keeps the refusal, which ends when the provider vouches for the person again or the network provider is turned off. listAuthProviders lists the provider, with the device owner's name, only to such a request. Answers 201 with the linked identity as listAccountIdentities shows it. Refusals, by problem type: 403 network_identity_required (the request did not come through that provider's network); 422 validation_failed at body.password (wrong local password); 409 local_password_required; 403 not_permitted (the provider refuses this device, for example a tagged device or one its policy leaves out); 403 permission_denied (the Silo account is disabled, or the caller is an API key or impersonation session); 409 identity_linked_elsewhere; 409 already_linked; 404 not_found (not an enabled network identity provider); 503 provider_unavailable. Spends the login rate-limit budget. getExternalSignInCapabilities reports network_sign_in."
+	network.Description = "Only a request that arrived through the network identity provider's own network address can link: the provider's plugin says who owns the device that sent it, and that identity is linked to this account after the account re-enters its local password, with the same rules as other linking except one: the account keeps its local password sign-in (audited). While the provider refuses the person at a re-check, that password is refused with not_permitted too, except for a break-glass account; an unavailable or unsupported answer keeps the refusal, which ends when the provider vouches for the person again or the network provider is turned off. listAuthProviders lists the provider, with the device owner's name, only to such a request. Answers 201 with the linked identity as listAccountIdentities shows it. Its preflight is not granted and its answers carry no CORS headers, so a page on another origin can neither send it JSON nor read the answer. Refusals, by problem type: 403 permission_denied (the request's Sec-Fetch-Site names another site); 403 network_identity_required (the request did not come through that provider's network); 422 validation_failed at body.password (wrong local password); 409 local_password_required; 403 not_permitted (the provider refuses this device, for example a tagged device or one its policy leaves out); 403 permission_denied (the Silo account is disabled, or the caller is an API key or impersonation session); 409 identity_linked_elsewhere; 409 already_linked; 404 not_found (not an enabled network identity provider); 503 provider_unavailable. Spends the login rate-limit budget. getExternalSignInCapabilities reports network_sign_in."
 	network.DefaultStatus = http.StatusCreated
 	network.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable}
-	Register(reg, Operation{Operation: network, Class: ClassAuthenticated, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, RateLimitBucket: loginDomain, DemoRestricted: true},
+	Register(reg, Operation{Operation: network, Class: ClassAuthenticated, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, RateLimitBucket: loginDomain, DemoRestricted: true, SameOrigin: true},
 		func(ctx context.Context, in *AccountIdentityNetworkLinkInput) (*AccountIdentityOutput, error) {
 			svc, p := reg.externalSignIn()
 			if p != nil {
@@ -632,4 +636,6 @@ func registerExternalSignIn(reg *Registry) {
 		}
 		return out, nil
 	})
+
+	registerLocalPasswordOffAccounts(reg)
 }

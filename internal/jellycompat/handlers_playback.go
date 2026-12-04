@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/transcodeproxy"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
 
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/sync/singleflight"
@@ -66,7 +67,12 @@ const (
 )
 
 type playbackInfoRequest struct {
-	serverBitrateCapKbps int
+	// accountTranscodingDisabled is the account's transcode_allowed=false.
+	// Every HLS route starts its session as a transcode, which admission
+	// refuses such an account, so it is offered none, as Jellyfin offers a
+	// user without EnableVideoPlaybackTranscoding none.
+	accountTranscodingDisabled bool
+	serverBitrateCapKbps       int
 	// episode says the item is an episode, which picks its end-credits
 	// window (see PlaybackMediaSource.EndCreditsStart).
 	episode                             bool
@@ -138,6 +144,23 @@ type SessionManagerInterface interface {
 	SetTranscodeNodeURL(sessionID, url string) error
 	BeginTransport(sessionID string) error
 	EndTransport(sessionID string) error
+}
+
+// playbackLimitsReader reads the account limits session admission enforces.
+type playbackLimitsReader interface {
+	LimitsForUser(ctx context.Context, userID int) (playback.SessionLimits, error)
+}
+
+// compatPlaybackLimits returns the account limits admission enforces, so
+// negotiation offers only routes admission accepts. A manager without limits
+// reports none. A failed lookup is returned: admission refuses every play
+// while it fails, so no route negotiated without the limits would start.
+func compatPlaybackLimits(ctx context.Context, manager any, userID int) (playback.SessionLimits, error) {
+	reader, ok := manager.(playbackLimitsReader)
+	if !ok || userID <= 0 {
+		return playback.SessionLimits{}, nil
+	}
+	return reader.LimitsForUser(ctx, userID)
 }
 
 type sessionStarterContext interface {
@@ -362,8 +385,11 @@ type PlaybackHandler struct {
 	NodeKeys nodeauth.Keyring
 	// SourceGrants grants a transcode node the source of each start; nil
 	// sends none.
-	SourceGrants            nodesource.FileGranter
-	signalsNotifier         signalsChangedNotifier
+	SourceGrants    nodesource.FileGranter
+	signalsNotifier signalsChangedNotifier
+	// completionObserver hears about each item a progress report marks
+	// watched; it takes a finished movie off the watchlist. Optional.
+	completionObserver      watchstate.CompletionObserver
 	FFmpegPath              string
 	HWAccel                 string
 	TranscodeDir            string
@@ -1186,6 +1212,7 @@ func (h *PlaybackHandler) compatHLSResolveRequest(
 		// path; nil on the default path, so every healthy proxy stays eligible.
 		ProxyEligible:    nodepool.ClientReachableVia(netaccess.PathFromContext(ctx), nil),
 		ExcludedShapeIDs: excludedShapes,
+		TranscodesAudio:  compatHLSTranscodesAudio(source),
 	}, nil
 }
 
@@ -1354,52 +1381,6 @@ func NewPlaybackHandler(
 		RegisterReconstructedWithLimits(context.Context, *playback.Session) (*playback.Session, error)
 	}); ok {
 		h.tm.Sessions = reg
-	}
-	h.tm.OnFFmpegCrash = func(ctx context.Context, sessionID string, dead *playback.TranscodeSession) {
-		// ffmpeg crash: drop the dead transcode and stop the upstream native
-		// session. The recipe stays in the compat store so a resume reconstructs.
-		nodeURL := ""
-		var upstreamSession *playback.Session
-		if h.sessionMgr != nil {
-			if up, err := h.sessionMgr.GetSession(sessionID); err == nil && up != nil {
-				upstreamSession = up
-				nodeURL = up.TranscodeNodeURL
-			}
-		}
-		// Guarded close is the authoritative gate: only tear down if the live entry
-		// is still the crashed one. We must NOT stop the upstream session before this
-		// check — if a successor reconstructed under the same id between ffmpeg's exit
-		// and here, an early StopSession would orphan its ffmpeg (live transcode, no
-		// session). The recipe stays in the compat store either way so a resume
-		// reconstructs.
-		if h.sessionMgr == nil || !h.tm.CloseTranscodeSessionIf(sessionID, dead, nodeURL) {
-			return
-		}
-		var playSession *PlaybackSession
-		if h.playbackStore != nil {
-			if found, ok := h.playbackStore.FindByUpstreamSessionID(sessionID); ok {
-				playSession = found
-			}
-		}
-		// With the dead transcode out of the map, a request can already have
-		// rebuilt the play: as a local transcode, which registers under the
-		// lifecycle lock, or on a transcode node, bound as the session's route.
-		// That play keeps its session, which is all that would expire its
-		// transcode. Under the lock, nothing registers between the check and
-		// the stop. A session that has already ended has nothing left to pause
-		// or stop.
-		unlock := h.tm.LockSessionLifecycle(sessionID)
-		defer unlock()
-		if h.tm.GetTranscodeSession(sessionID) != nil {
-			return
-		}
-		if current, err := h.sessionMgr.GetSession(sessionID); err != nil || current == nil || !sameCompatNode(current.TranscodeNodeURL, nodeURL) {
-			return
-		}
-		if playSession != nil {
-			_ = h.dispatchCompatScrobble(ctx, compatScrobblePause, playSession, upstreamSession, nil)
-		}
-		_ = h.sessionMgr.StopSession(sessionID)
 	}
 	if adder, ok := sessionMgr.(sessionExpirationHookAdder); ok {
 		adder.AddExpirationHook(h.handleExpiredSession)
@@ -1868,6 +1849,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		}
 	}
 	sourceVideoCodec, sourceVideoProfile, sourceVideoBitDepth := playback.SourceVideoTranscodeFacts(file)
+	sourceVideoWidth, sourceVideoHeight := playback.SourceVideoDimensions(file)
 	toneMapRecipe := compatToneMapRecipe{}
 	var toneMapCapabilities tonemap.Capabilities
 	nodeProbeTimeoutMillis := int64(0)
@@ -1930,6 +1912,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		SourceVideoCodec:       sourceVideoCodec,
 		SourceVideoProfile:     sourceVideoProfile,
 		SourceVideoBitDepth:    sourceVideoBitDepth,
+		SourceVideoProgressive: playback.SourceVideoProgressive(file),
+		SourceVideoWidth:       sourceVideoWidth,
+		SourceVideoHeight:      sourceVideoHeight,
 		SeekSeconds:            initialSeekSeconds,
 		StreamOriginSeconds:    streamOriginSeconds,
 		CopySeekAnchorResolved: copySeekAnchorResolved,
@@ -2236,6 +2221,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		SourceVideoCodec:       reqBody.SourceVideoCodec,
 		SourceVideoProfile:     reqBody.SourceVideoProfile,
 		SourceVideoBitDepth:    reqBody.SourceVideoBitDepth,
+		SourceVideoProgressive: reqBody.SourceVideoProgressive,
+		SourceVideoWidth:       reqBody.SourceVideoWidth,
+		SourceVideoHeight:      reqBody.SourceVideoHeight,
 		SeekSeconds:            reqBody.SeekSeconds,
 		StreamOriginSeconds:    reqBody.StreamOriginSeconds,
 		CopySeekAnchorResolved: reqBody.CopySeekAnchorResolved,
@@ -2515,6 +2503,13 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	req.streamLocation = string(streamlocation.FromContext(r.Context()))
+	limits, err := compatPlaybackLimits(r.Context(), h.sessionMgr, session.StreamAppUserID)
+	if err != nil {
+		slog.WarnContext(r.Context(), "jellycompat could not load playback limits", "component", "jellycompat", "error", err)
+		writeError(w, http.StatusServiceUnavailable, "PlaybackUnavailable", "The server could not load the account's playback limits")
+		return
+	}
+	req.accountTranscodingDisabled = limits.TranscodingDisabled
 	// PlaybackInfo is authorized by the token-derived session. Some clients
 	// retain a previous UserId in their request body while moving to the next
 	// item; that advisory value must not turn an otherwise authorized playback
@@ -3014,7 +3009,7 @@ func (h *PlaybackHandler) buildPlaybackSource(
 	supportsDirectPlay = supportsDirectPlay && !bitrateRequiresEncode && !channelsRequireEncode
 	audioSupported := !channelsRequireEncode && profile.SupportsAudioCodecForDirectStreamForAudioStream(version, selectedAudioIndex)
 	videoSupported := !bitrateRequiresEncode && profile.SupportsVideoCodecForDirectStreamForAudioStream(version, selectedAudioIndex)
-	enableTranscoding := boolDefault(req.EnableTranscoding, true)
+	enableTranscoding := boolDefault(req.EnableTranscoding, true) && !req.accountTranscodingDisabled
 	// FFmpeg can neither decode nor MP4-copy an audio track the probe could
 	// not name, and direct-play matching would judge it by another track's
 	// codec, so no route carries an explicit choice of one.

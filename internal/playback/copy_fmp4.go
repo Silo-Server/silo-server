@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 )
 
 // The few fMP4 boxes a keyframe-planned session reads: which track is the
@@ -12,6 +14,53 @@ import (
 // FFmpeg writes starts (from its first moof). See copy_group_assembler.go.
 
 var errFMP4Box = errors.New("malformed fMP4 box")
+
+// fmp4Groups packages a planned session's groups and segments as fMP4
+// fragments that share the run's init.mp4.
+var fmp4Groups = copyGroupFormat{ext: fmp4SegmentExt, newReader: func(dir string) copyGroupReader {
+	return &fmp4GroupReader{dir: dir}
+}}
+
+// fmp4GroupReader reads one run's fMP4 groups. The run's tracks come from the
+// init.mp4 it writes before its first group.
+type fmp4GroupReader struct {
+	dir       string
+	trackID   uint32
+	timescale uint32
+	scales    map[uint32]uint32
+}
+
+func (r *fmp4GroupReader) start(group []byte) (float64, error) {
+	if r.trackID == 0 {
+		init, err := os.ReadFile(filepath.Join(r.dir, hlsInitSegmentName)) //nolint:gosec // G703: the session's own output directory and a fixed name.
+		if err != nil {
+			return 0, fmt.Errorf("read init segment: %w", err)
+		}
+		r.trackID, r.timescale, err = fmp4VideoTrack(init)
+		if err != nil {
+			return 0, err
+		}
+		if r.scales, err = fmp4TrackTimescales(init); err != nil {
+			return 0, err
+		}
+	}
+	pts, err := fmp4FirstVideoPTS(group, r.trackID)
+	if err != nil {
+		return 0, err
+	}
+	return float64(pts) / float64(r.timescale), nil
+}
+
+func (r *fmp4GroupReader) join(groups [][]byte, shift float64) ([]byte, error) {
+	joined, err := joinFMP4Groups(groups)
+	if err != nil {
+		return nil, err
+	}
+	if math.Abs(shift) <= 1e-6 {
+		return joined, nil
+	}
+	return shiftFMP4Decode(joined, shift, r.scales, r.trackID)
+}
 
 const (
 	boxMoof = "moof"

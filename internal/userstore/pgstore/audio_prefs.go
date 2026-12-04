@@ -87,14 +87,14 @@ func scanOptionalAudioPreference(row pgx.Row) (*userstore.AudioPreference, error
 	return pref, err
 }
 
-// ListAudioPreferences reads the profile's stored audio preferences for
-// several series (or movies) in one query, each identical to what
-// GetAudioPreference returns for it. Ids with no stored preference are absent
-// from the result.
-func (s *PostgresUserStore) ListAudioPreferences(ctx context.Context, profileID string, seriesIDs []string) (map[string]*userstore.AudioPreference, error) {
+var _ userstore.AudioPreferenceBatchReader = (*PostgresUserStore)(nil)
+
+// ListAudioPreferences implements userstore.AudioPreferenceBatchReader in one
+// query.
+func (s *PostgresUserStore) ListAudioPreferences(ctx context.Context, profileID string, seriesIDs []string) (map[string]*userstore.AudioPreference, bool, error) {
 	prefs := make(map[string]*userstore.AudioPreference, len(seriesIDs))
 	if len(seriesIDs) == 0 {
-		return prefs, nil
+		return prefs, true, nil
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+audioPreferenceColumns+`
@@ -103,20 +103,20 @@ func (s *PostgresUserStore) ListAudioPreferences(ctx context.Context, profileID 
 		s.userID, profileID, seriesIDs,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("listing audio preferences for profile %q: %w", profileID, err)
+		return nil, true, fmt.Errorf("listing audio preferences for profile %q: %w", profileID, err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		pref, err := scanAudioPreference(rows)
 		if err != nil {
-			return nil, fmt.Errorf("listing audio preferences for profile %q: %w", profileID, err)
+			return nil, true, fmt.Errorf("listing audio preferences for profile %q: %w", profileID, err)
 		}
 		prefs[pref.SeriesID] = pref
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("listing audio preferences for profile %q: %w", profileID, err)
+		return nil, true, fmt.Errorf("listing audio preferences for profile %q: %w", profileID, err)
 	}
-	return prefs, nil
+	return prefs, true, nil
 }
 
 // scanAudioPreference reads one row selected with audioPreferenceColumns.

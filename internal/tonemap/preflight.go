@@ -707,7 +707,8 @@ func sourceConversionPreflightArgs(request SourcePreflightRequest, position floa
 			if device == "" {
 				device = "0"
 			}
-			args = append(args, "-init_hw_device", "cuda=cu:"+device, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+			args = append(args, CUDAInitDeviceArgs("cu", device)...)
+			args = append(args, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
 		case BackendVideoToolbox:
 			if request.SoftwareVideoDecode {
 				args = append(args, "-init_hw_device", "videotoolbox=vt", "-filter_hw_device", "vt")

@@ -71,6 +71,7 @@ because each request reads the session, profile, and blob stores.
 | `GET /Localization/Cultures` | Language choices with two- and three-letter ISO codes. Accepts case-insensitive paths, including `/Localization/cultures`. |
 | `GET /UserViews/GroupingOptions`, `/Users/{userId}/GroupingOptions` | Authenticated empty array; library grouping is unsupported. The legacy alias requires the current profile's user ID. |
 | `GET /SyncPlay/List` | Authenticated empty array for client discovery. Group playback remains unsupported and user policy reports `SyncPlayAccess: "None"`. |
+| `GET /Plugins`, `GET /Packages` | Authenticated empty arrays; Silo has no Jellyfin plugins. Infuse lists both while adding a server and fails the add when either request fails. Jellyfin restricts both to administrators; Silo answers every signed-in user, as every compat user reports `IsAdministrator: false`. Paths match case-insensitively. Installing or configuring plugins is not served. |
 
 User-data updates support `Played`, `IsFavorite`, `PlaybackPositionTicks`,
 `PlayedPercentage`, `LastPlayedDate`, and `PlayCount` values 0 or 1. Omitted
@@ -256,13 +257,30 @@ recursively even without `Recursive`. A non-recursive library browse whose
 `Episode` comes only from `ExcludeItemTypes` returns the library's direct
 children, which are never episodes. `IsFavorite=true` and an `Ids` list
 narrow both parts the same way, so `Ids` with a type filter that names
-`Episode` returns the named episodes. On such a lookup a series or season
-`ParentId` keeps only its own episodes, and a collection `ParentId` lists
-none of the named episodes.
+`Episode` returns the named episodes. A series or season `ParentId` keeps
+such a lookup to its own episodes, as in Jellyfin, and a collection
+`ParentId` keeps it to the collection's members, the episodes of an
+episode-scoped smart collection included. A recursive lookup that also
+filters or sorts and asks for the collection's playable leaves (an
+`IncludeItemTypes` that names `Episode` but no `Series` or `Season`, or
+`Filters=IsNotFolder` or `IsFolder=false`) keeps only the members that listing
+returns: movies and episodes, and, when it allows `Episode`, the episodes of
+member series in place of the series. It leaves out other members, such as
+series. An `Ids` lookup that neither filters nor sorts does not apply a
+collection `ParentId` yet (#5771). A catalog, search, or user-state filter
+keeps it to the direct members, as it does the listing. Without
+`IncludeItemTypes` or `ExcludeItemTypes`,
+a favorites request at the user root or a recursive one under a library
+`ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
+as in Jellyfin, so they return favorite or named episodes the same way. A
+browse without a type filter, favorites or `Ids` still lists no episodes.
 
 `/Shows/{id}/Episodes` accepts numeric `Season`, `SeasonId`, `StartItemId`,
 `StartIndex`, and `Limit`. As in Jellyfin 12.1, an explicit `SeasonId` selects
 its owning series and takes precedence over the path series and numeric season.
+`SortBy=SortName` keeps season and episode order on this route and on series
+and season `/Items?ParentId=` episode listings, as on the flat episode browse
+above, and `SortBy=Name` sorts by episode title.
 When `Limit` is omitted, episode listings on this route and series/season
 `/Items?ParentId=` requests use a 1,000-row page. Explicit limits retain their
 requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
@@ -273,8 +291,21 @@ filters, searches, or sorts, that list is capped at 1,000 rows. Other `/Items`
 browsing retains the 24-row default.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
-the episodes of episode-scoped smart collections) in collection order unless
-`SortBy` is sent. Members get the same detail fields, such as `MediaSources` and
+the episodes of episode-scoped smart collections) in the order the native API
+lists the collection for that viewer, unless the request sends `SortBy` or a
+catalog or user-state filter: the profile's saved sort for the collection, then
+the collection's default sort, then its own order (stored order, or a smart
+query's own sort). A sort by a rating the administrator hides is skipped, and a
+smart collection whose own sort is by a hidden rating lists its members by date
+added, newest first, or by the creator's default sort when that is shown. A
+listing that filters by item type keeps the catalog's sort, except that an
+episode-scoped smart collection lists in its own order, which is date added,
+newest first, when that order is by a hidden rating. A saved sort on
+viewer state (progress, date viewed, plays) applies only on a server whose user
+store runs catalog SQL; otherwise the listing keeps the collection's own order,
+except that a smart collection whose own sort is by a hidden rating still lists
+as described above. The Play all listing below follows the same order. Members
+get the same detail fields, such as `MediaSources` and
 `Path`, as they do when listed from their library. Episode-scoped smart
 collections honor `SortBy` over their own members; catalog and user-state
 filters on them are not supported yet and return no episodes.
@@ -292,8 +323,11 @@ poster and the collage is built in the background for the next request.
 `IncludeItemTypes` that names `Episode` but not `Series` or `Season`, returns the
 collection's playable leaves for Play all and Shuffle: movies and episodes, with
 member series expanded to the episodes that have a live file in a library the
-profile may access. Regular seasons come first, then specials. `SortBy=Random`
-shuffles the leaves; other sorts keep collection order. Other recursive
+profile may access. Regular seasons come first, then specials. Without `SortBy`
+the leaves follow the resolved order described above, on the direct and the
+expanded path alike; `SortBy=Random` shuffles them; any other `SortBy` keeps
+collection order (stored order, or a smart query's own sort, which is date
+added, newest first, when that sort is by a hidden rating). Other recursive
 requests list the members. For members and leaves alike, `Limit=0` returns no
 `Items`, only `TotalRecordCount`.
 
@@ -480,7 +514,14 @@ unless the body names a `MediaSourceId`. A stale body `MediaSourceId` falls back
 to the route's version, and a route version the item no longer has answers
 `404`. The negotiated session keeps that media-source id as its route item id,
 in the form Silo sends it, so the stream URLs it hands out and later session
-reports can carry that id.
+reports can carry that id. When a client instead negotiates `PlaybackInfo` on
+the item id and then opens a stream or manifest route under an offered
+`MediaSources[i].Id` (as Kodi's JellyCon does with
+`/Videos/{mediaSourceId}/stream?static=True&PlaySessionId=...&MediaSourceId={mediaSourceId}`),
+`PlaySessionId` grants, per-play `tag` grants, and token-authenticated route
+resolution accept that offered media-source id in the item position as long as
+any `MediaSourceId` parameter matches it. The credential-less address-only
+static-stream grant still requires the negotiated route item id.
 
 Media-source ids take Jellyfin's Guid form, 32 lowercase hex digits without
 dashes, like user ids. Infuse cuts a dashed `MediaSourceId` at its first dash

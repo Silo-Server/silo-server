@@ -25,6 +25,7 @@ import { PathText } from "@/components/PathText";
 import { useItemFiles, useSearchItemMatchCandidates, useSplitItem } from "@/hooks/queries/items";
 import { codeNumber, useT, type MessageKey } from "@/i18n";
 import { libraryIdsOfFiles } from "@/lib/itemLibraries";
+import { itemTypeLabel } from "@/lib/itemTypeLabels";
 import { cn } from "@/lib/utils";
 
 interface SplittableItem {
@@ -223,7 +224,7 @@ export default function SplitItemDialog({ item, open, onOpenChange }: SplitItemD
               </span>
             ) : null}
             <Badge variant="secondary" className="ms-2 text-[0.625rem]">
-              {item.type}
+              {itemTypeLabel(t, item.type)}
             </Badge>
           </div>
 

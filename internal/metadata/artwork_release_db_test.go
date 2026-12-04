@@ -63,7 +63,7 @@ func storedArtworkReleaseTestPool(t *testing.T) *pgxpool.Pool {
 	);
 	CREATE TABLE media_item_backdrops (content_id TEXT NOT NULL, path TEXT DEFAULT '');
 	CREATE TABLE seasons (
-		content_id TEXT PRIMARY KEY, series_id TEXT NOT NULL,
+		content_id TEXT PRIMARY KEY, series_id TEXT NOT NULL, locked_fields INTEGER[] NOT NULL DEFAULT '{}',
 		poster_path TEXT DEFAULT '', poster_source_path TEXT DEFAULT '', poster_thumbhash TEXT DEFAULT '',
 		backdrop_path TEXT DEFAULT '', backdrop_source_path TEXT DEFAULT '', backdrop_thumbhash TEXT DEFAULT '',
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -74,7 +74,7 @@ func storedArtworkReleaseTestPool(t *testing.T) *pgxpool.Pool {
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (season_content_id, language)
 	);
 	CREATE TABLE episodes (
-		content_id TEXT PRIMARY KEY, series_id TEXT NOT NULL,
+		content_id TEXT PRIMARY KEY, series_id TEXT NOT NULL, locked_fields INTEGER[] NOT NULL DEFAULT '{}',
 		still_path TEXT DEFAULT '', still_source_path TEXT DEFAULT '', still_thumbhash TEXT DEFAULT '',
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	);
@@ -148,6 +148,14 @@ func TestStoredArtworkReleaseDB(t *testing.T) {
 	exec(`INSERT INTO season_localizations (season_content_id, language, poster_path, poster_source_path) VALUES ('season-1', 'de', $1, 'tvdb://s1de.jpg')`, stored)
 	exec(`INSERT INTO episodes (content_id, series_id, still_path, still_source_path) VALUES
 		('episode-1', 'series-s', $1, 'https://img.example/e1.jpg'), ('episode-2', 'series-s', $1, 'file:///m/s/e2-thumb.jpg?v=1-1')`, stored)
+	// A slot lock keeps that slot's copy only: movie-h's poster, season-2's
+	// backdrop, episode-3's still.
+	exec(`INSERT INTO media_items (content_id, type, locked_fields, last_refreshed, poster_path, poster_source_path, backdrop_path, backdrop_source_path) VALUES
+		('movie-h', 'movie', '{14}', NOW(), $1, 'tmdb://poster/h.jpg', $1, 'tmdb://backdrop/h.jpg')`, stored)
+	exec(`INSERT INTO seasons (content_id, series_id, locked_fields, poster_path, poster_source_path, backdrop_path, backdrop_source_path)
+		VALUES ('season-2', 'series-s', '{15}', $1, 'tvdb://s2.jpg', $1, 'tvdb://s2-backdrop.jpg')`, stored)
+	exec(`INSERT INTO episodes (content_id, series_id, locked_fields, still_path, still_source_path) VALUES
+		('episode-3', 'series-s', '{17}', $1, 'https://img.example/e3.jpg')`, stored)
 
 	r := newTestStoredArtworkReleaser(pool)
 	stats, err := r.Run(ctx)
@@ -161,9 +169,9 @@ func TestStoredArtworkReleaseDB(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	// movie-a, its fr and de localizations, season-1, its de localization,
-	// episode-1.
-	if stats.Released != 6 {
-		t.Errorf("released = %d, want 6", stats.Released)
+	// episode-1, movie-h and season-2.
+	if stats.Released != 8 {
+		t.Errorf("released = %d, want 8", stats.Released)
 	}
 	text := func(sql string, args ...any) string {
 		t.Helper()
@@ -174,18 +182,23 @@ func TestStoredArtworkReleaseDB(t *testing.T) {
 		return v
 	}
 	for name, got := range map[string][2]string{
-		"movie-a poster":        {text(`SELECT poster_path || '|' || poster_thumbhash FROM media_items WHERE content_id = 'movie-a'`), source + "|hash"},
-		"movie-a backdrop":      {text(`SELECT backdrop_path || '|' || backdrop_thumbhash FROM media_items WHERE content_id = 'movie-a'`), local + "|bhash"},
-		"movie-a fr poster":     {text(`SELECT poster_path || '|' || poster_thumbhash FROM media_item_localizations WHERE content_id = 'movie-a' AND language = 'fr'`), "tmdb://poster/fr.jpg|frhash"},
-		"movie-a de poster":     {text(`SELECT poster_path FROM media_item_localizations WHERE content_id = 'movie-a' AND language = 'de'`), ""},
-		"movie-b poster":        {text(`SELECT poster_path FROM media_items WHERE content_id = 'movie-b'`), stored},
-		"movie-b fr poster":     {text(`SELECT poster_path FROM media_item_localizations WHERE content_id = 'movie-b'`), stored},
-		"book-c poster":         {text(`SELECT poster_path FROM media_items WHERE content_id = 'book-c'`), stored},
-		"season-1 poster":       {text(`SELECT poster_path FROM seasons`), "tvdb://s1.jpg"},
-		"season-1 backdrop":     {text(`SELECT backdrop_path FROM seasons`), "tvdb://s1-backdrop.jpg"},
-		"season-1 de poster":    {text(`SELECT poster_path FROM season_localizations`), "tvdb://s1de.jpg"},
-		"episode-1 still":       {text(`SELECT still_path FROM episodes WHERE content_id = 'episode-1'`), "https://img.example/e1.jpg"},
-		"episode-2 local still": {text(`SELECT still_path FROM episodes WHERE content_id = 'episode-2'`), stored},
+		"movie-a poster":           {text(`SELECT poster_path || '|' || poster_thumbhash FROM media_items WHERE content_id = 'movie-a'`), source + "|hash"},
+		"movie-a backdrop":         {text(`SELECT backdrop_path || '|' || backdrop_thumbhash FROM media_items WHERE content_id = 'movie-a'`), local + "|bhash"},
+		"movie-a fr poster":        {text(`SELECT poster_path || '|' || poster_thumbhash FROM media_item_localizations WHERE content_id = 'movie-a' AND language = 'fr'`), "tmdb://poster/fr.jpg|frhash"},
+		"movie-a de poster":        {text(`SELECT poster_path FROM media_item_localizations WHERE content_id = 'movie-a' AND language = 'de'`), ""},
+		"movie-b poster":           {text(`SELECT poster_path FROM media_items WHERE content_id = 'movie-b'`), stored},
+		"movie-b fr poster":        {text(`SELECT poster_path FROM media_item_localizations WHERE content_id = 'movie-b'`), stored},
+		"book-c poster":            {text(`SELECT poster_path FROM media_items WHERE content_id = 'book-c'`), stored},
+		"season-1 poster":          {text(`SELECT poster_path FROM seasons WHERE content_id = 'season-1'`), "tvdb://s1.jpg"},
+		"season-1 backdrop":        {text(`SELECT backdrop_path FROM seasons WHERE content_id = 'season-1'`), "tvdb://s1-backdrop.jpg"},
+		"movie-h locked poster":    {text(`SELECT poster_path FROM media_items WHERE content_id = 'movie-h'`), stored},
+		"movie-h backdrop":         {text(`SELECT backdrop_path FROM media_items WHERE content_id = 'movie-h'`), "tmdb://backdrop/h.jpg"},
+		"season-2 poster":          {text(`SELECT poster_path FROM seasons WHERE content_id = 'season-2'`), "tvdb://s2.jpg"},
+		"season-2 locked backdrop": {text(`SELECT backdrop_path FROM seasons WHERE content_id = 'season-2'`), stored},
+		"episode-3 locked still":   {text(`SELECT still_path FROM episodes WHERE content_id = 'episode-3'`), stored},
+		"season-1 de poster":       {text(`SELECT poster_path FROM season_localizations`), "tvdb://s1de.jpg"},
+		"episode-1 still":          {text(`SELECT still_path FROM episodes WHERE content_id = 'episode-1'`), "https://img.example/e1.jpg"},
+		"episode-2 local still":    {text(`SELECT still_path FROM episodes WHERE content_id = 'episode-2'`), stored},
 	} {
 		if got[0] != got[1] {
 			t.Errorf("%s = %q, want %q", name, got[0], got[1])

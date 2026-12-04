@@ -34,6 +34,9 @@ type ExecutableRecipeV3 struct {
 	SourceVideoCodec            string                 `json:"source_video_codec,omitempty"`
 	SourceVideoProfile          string                 `json:"source_video_profile,omitempty"`
 	SourceVideoBitDepth         int                    `json:"source_video_bit_depth,omitempty"`
+	SourceVideoProgressive      bool                   `json:"source_video_progressive,omitempty"`
+	SourceVideoWidth            int                    `json:"source_video_width,omitempty"`
+	SourceVideoHeight           int                    `json:"source_video_height,omitempty"`
 	SourceAudioChannels         int                    `json:"source_audio_channels,omitempty"`
 	SoftwareVideoDecode         bool                   `json:"software_video_decode,omitempty"`
 	SourceDurationSeconds       float64                `json:"source_duration_seconds,omitempty"`
@@ -119,6 +122,9 @@ func FreezeExecutableRecipeV3(result PlannerResultV3) ExecutableRecipeV3 {
 		SourceVideoCodec:              sourceMetadata.VideoCodec,
 		SourceVideoProfile:            sourceMetadata.VideoProfile,
 		SourceVideoBitDepth:           sourceMetadata.VideoBitDepth,
+		SourceVideoProgressive:        sourceMetadata.VideoProgressive,
+		SourceVideoWidth:              sourceMetadata.VideoWidth,
+		SourceVideoHeight:             sourceMetadata.VideoHeight,
 		SourceAudioChannels:           result.SourceAudioChannels,
 		SoftwareVideoDecode:           sourceMetadata.SoftwareVideoDecode,
 		SourceDurationSeconds:         sourceMetadata.DurationSeconds,
@@ -305,6 +311,9 @@ func (r ExecutableRecipeV3) PlannerResult(plan *PlanV3) PlannerResultV3 {
 			VideoCodec:                 r.SourceVideoCodec,
 			VideoProfile:               r.SourceVideoProfile,
 			VideoBitDepth:              r.SourceVideoBitDepth,
+			VideoProgressive:           r.SourceVideoProgressive,
+			VideoWidth:                 r.SourceVideoWidth,
+			VideoHeight:                r.SourceVideoHeight,
 			SoftwareVideoDecode:        r.SoftwareVideoDecode,
 			DurationSeconds:            r.SourceDurationSeconds,
 			ToneMapSourceKind:          r.ToneMapSourceKind,
