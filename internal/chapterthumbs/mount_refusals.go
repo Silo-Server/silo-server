@@ -15,7 +15,8 @@ import (
 const mountRefusalTTL = time.Hour
 
 // chapterThumbnailNodeMountRefusedReason is reserveRemoteNode's reason when
-// every node that could take the frame has refused the file's mount.
+// every node that could take the frame has refused the file's mount, so the
+// frame goes local without the info log a missing node gets.
 const chapterThumbnailNodeMountRefusedReason = "transcode_node_mount_refused"
 
 // remoteStatusError is a node's answer other than 200, with its status.
@@ -43,6 +44,10 @@ func isMountRefusal(err error) bool {
 type mountRefusals struct {
 	mu    sync.Mutex
 	until map[mountRefusalKey]time.Time
+	// nextSweep is when note next drops lapsed entries. Sweeping once per
+	// mountRefusalTTL keeps a node refusing a whole library from scanning
+	// every entry on each refusal, and an entry at most 2*mountRefusalTTL.
+	nextSweep time.Time
 }
 
 type mountRefusalKey struct {
@@ -55,7 +60,7 @@ func refusalKey(node *nodepool.Node, path string) mountRefusalKey {
 }
 
 // note records that node refused path's source at now, and drops the entries
-// that have lapsed.
+// that have lapsed when a sweep is due.
 func (m *mountRefusals) note(node *nodepool.Node, path string, now time.Time) {
 	if node == nil {
 		return
@@ -65,10 +70,13 @@ func (m *mountRefusals) note(node *nodepool.Node, path string, now time.Time) {
 	if m.until == nil {
 		m.until = make(map[mountRefusalKey]time.Time)
 	}
-	for key, until := range m.until {
-		if !now.Before(until) {
-			delete(m.until, key)
+	if !now.Before(m.nextSweep) {
+		for key, until := range m.until {
+			if !now.Before(until) {
+				delete(m.until, key)
+			}
 		}
+		m.nextSweep = now.Add(mountRefusalTTL)
 	}
 	m.until[refusalKey(node, path)] = now.Add(mountRefusalTTL)
 }

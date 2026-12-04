@@ -2,6 +2,7 @@ package chapterthumbs
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -106,5 +107,37 @@ func TestMountRefusalLapses(t *testing.T) {
 	kept, refused = refusals.without([]*nodepool.Node{node, other}, "/unmounted/show.mkv", now.Add(mountRefusalTTL))
 	if refused || len(kept) != 2 {
 		t.Fatalf("once the refusal lapses: kept %v (refused %v), want both nodes", kept, refused)
+	}
+}
+
+// TestMountRefusalUnderTranscodeOnlyAsksTheNodeAgain: without a local
+// fallback, a refused file's frames still go to the node. Each fails with the
+// node's answer for that file, never ErrExtractionUnavailable, which would stop
+// a whole extras or frame-poster pass, and a mount fixed meanwhile is used.
+func TestMountRefusalUnderTranscodeOnlyAsksTheNodeAgain(t *testing.T) {
+	remote := &testRemoteFrameExtractor{
+		reason: chapterThumbnailNodeUnavailableReason,
+		err:    &remoteStatusError{status: http.StatusConflict, message: "source mount mismatch"},
+	}
+	pool := nodepooltest.NewTranscodePool()
+	pool.SetNodes([]*nodepool.Node{{ID: 1, URL: "http://node-1", Enabled: true, Healthy: true}})
+	s := &Service{
+		settings: testSettingsReader{values: map[string]string{
+			chapterThumbnailExecutionSetting: chapterThumbnailExecutionTranscodeOnly,
+		}},
+		transcodePool:      pool,
+		remoteReservations: &nodepool.Reservations{},
+		remoteExtractor:    remote,
+		nodeKeys:           nodeauthtest.NodeKey("secret"),
+		sourceGrants:       fakeFileGranter{},
+	}
+	file := &models.MediaFile{FilePath: "/unmounted/movie.mkv"}
+	for attempt := range 2 {
+		if _, err := s.ExtractStill(t.Context(), file, 60); err == nil || errors.Is(err, ErrExtractionUnavailable) {
+			t.Fatalf("attempt %d = %v, want the node's refusal for this file", attempt, err)
+		}
+	}
+	if len(remote.requests) != 2 {
+		t.Fatalf("%d node requests for 2 attempts, want 2", len(remote.requests))
 	}
 }
