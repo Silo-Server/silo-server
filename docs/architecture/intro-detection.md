@@ -421,6 +421,11 @@ end within 15 seconds of the end of the file becomes the end of the file.
    end of the file during matching. The audio match and the
    keyframes are then combined per file (see [Combining](#combining)).
 
+In an episode with chapters, credits placed from audio or video then start on
+the nearest chapter boundary from 5 seconds before the placed start to 2
+seconds after it, whatever the chapter is titled: the reach intro edges snap
+with. The move is dropped when the credits it leaves fail the checks below.
+
 Before any credits marker other than a chapter's is written, it must start
 inside the tail window and after the file's intro ends, last 15 to 450
 seconds, end by the end of the file, and rate at least 0.55. A preview marker

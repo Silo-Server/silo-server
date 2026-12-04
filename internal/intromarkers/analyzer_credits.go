@@ -261,6 +261,7 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 			}
 			continue
 		}
+		segment = snapCreditsStartToChapter(segment, candidate, limits)
 		found++
 		if !a.patchCredits(ctx, candidate, segment, &summary) {
 			continue
