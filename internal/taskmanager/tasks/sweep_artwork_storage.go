@@ -22,7 +22,16 @@ const ArtworkStorageSweepCheckpointKey = config.ArtworkStorageSweepCheckpointKey
 // holds namespaces this task does not model (book-provider caches, diagnostics,
 // collection images), and a sweep that deleted from a namespace whose reference
 // rules it does not know would be destroying data on an assumption.
-var artworkSweepPrefixes = []string{"local/", "tmdb/", "tvdb/"}
+//
+// Each provider namespace here is written by the image cache as
+// {provider}/{type}/{id}/... into the same catalog columns the reference check
+// reads, so a plugin provider such as Mediux is handled like TMDB and TVDB.
+//
+// Add a prefix at the end. A node still on the old list restarts at the first
+// prefix when it reads a checkpoint for one it does not know. With the new
+// prefix last, that is where the old node's own rotation wraps anyway; placed
+// anywhere else, a rolling upgrade sends old nodes back to the start mid-cycle.
+var artworkSweepPrefixes = []string{"local/", "tmdb/", "tvdb/", "mediux/"}
 
 // artworkSweepPagesPerRun bounds one scheduled run. The sweep is a background
 // reclaim, not a deadline: capping the work keeps a run's storage cost
