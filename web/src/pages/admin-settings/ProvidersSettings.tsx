@@ -265,7 +265,6 @@ function SubtitleProviderTile({
         // A save that landed stays reported on its own line: losing the
         // reload after it must not read as the save itself failing.
         setLoadFailed(true);
-        if (status) resetDrafts();
       }
     } finally {
       if (generation === loadGeneration.current) setLoadingEditor(false);
@@ -275,6 +274,14 @@ function SubtitleProviderTile({
   function save(clear: boolean) {
     if (!editor || saveAttempted || loadingEditor || updateProvider.isPending) return;
     setSaveAttempted(true);
+    const savedBody = clear
+      ? { ...editor.body, enabled: false, has_api_key: false, has_credentials: false }
+      : {
+          ...editor.body,
+          enabled,
+          has_api_key: editor.body.has_api_key || (!usesAccount && credentialTyped),
+          has_credentials: editor.body.has_credentials || (usesAccount && credentialTyped),
+        };
     updateProvider.mutate(
       {
         editor,
@@ -283,12 +290,15 @@ function SubtitleProviderTile({
       {
         onSuccess: (saved) => {
           if (!providerIntentActive(editor.intent)) return;
+          resetDrafts();
           onTested(undefined);
           // The editor still holds the state and validator from before the
           // save; reload them so the tile shows the stored account, the
           // switch follows the saved value, and the next save is accepted.
-          // The drafts stay until the reload replaces them, so the locked
-          // tile shows what was saved rather than the state before it.
+          // Until the reload lands, the locked tile shows what this save
+          // stored; its stale validator can't be sent, since the tile stays
+          // locked until the reload replaces it.
+          setEditor({ ...editor, body: savedBody });
           void loadEditor(providerSaveMessage(saved));
         },
         onError: () => {

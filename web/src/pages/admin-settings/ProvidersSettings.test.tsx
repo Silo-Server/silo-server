@@ -397,6 +397,9 @@ describe("ProvidersSettings", () => {
 
     await waitFor(() => expect(panel.getByText("Loading saved settings…")).toBeInTheDocument());
     expect(panel.getByRole("switch", { name: "Enable SubDL" })).toBeChecked();
+    // The saved key is no longer a draft, so leaving the page doesn't warn.
+    expect(panel.getByLabelText("API key")).toHaveValue("");
+    expect(panel.getByLabelText("API key")).toHaveAttribute("placeholder", "••••••••••••");
 
     releaseReload();
     await waitFor(() => expect(panel.getByRole("button", { name: "Save" })).toBeEnabled());
