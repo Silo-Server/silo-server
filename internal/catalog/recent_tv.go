@@ -622,15 +622,20 @@ func (r *RecentTVRepository) listNewestBounded(ctx context.Context, q RecentTVQu
 		err := queryWithoutJIT(ctx, r.pool, `
 			SELECT newest[$2], newest[$3]
 			FROM (
-				SELECT array_agg(recent.first_seen_at ORDER BY recent.first_seen_at DESC) AS newest
-				FROM unnest($1::int[]) AS folder(id)
-				CROSS JOIN LATERAL (
-					SELECT el.first_seen_at
-					FROM episode_libraries el
-					WHERE el.media_folder_id = folder.id
-					ORDER BY el.first_seen_at DESC
+				SELECT array_agg(first_seen_at ORDER BY first_seen_at DESC) AS newest
+				FROM (
+					SELECT recent.first_seen_at
+					FROM unnest($1::int[]) AS folder(id)
+					CROSS JOIN LATERAL (
+						SELECT el.first_seen_at
+						FROM episode_libraries el
+						WHERE el.media_folder_id = folder.id
+						ORDER BY el.first_seen_at DESC
+						LIMIT $3
+					) recent
+					ORDER BY recent.first_seen_at DESC
 					LIMIT $3
-				) recent
+				) top
 			) arrivals
 		`, []any{q.LibraryIDs, window, window * (1 + recentTVNewestLookbackWindows)}, func(rows pgx.Rows) error {
 			return rows.Scan(&cutoff, &floor)
@@ -671,7 +676,8 @@ const (
 // buildRecentTVNewestQuery renders one ListNewest window: unique targets whose
 // newest arrival is at or after cutoff, grouped from the recent arrivals of
 // the shows active since cutoff. The lookback starts recentTVNewestLookback
-// before cutoff, or at floor when that is later (nil: no floor).
+// before cutoff, or at floor when that is later (nil: no floor). floor must not
+// be after cutoff, or arrivals between them would go unread.
 func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time, floor *time.Time) (string, []any) {
 	c := buildRecentTVConditions(q)
 	args := append(c.args, cutoff, q.Limit+1, 0, floor)
