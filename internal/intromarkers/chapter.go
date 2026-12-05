@@ -16,17 +16,18 @@ var introWordChapterPattern = regexp.MustCompile(`(?i)(^|\s)(intro|introduction)
 // Scene titles use the word opening in other senses (opening night, an opening
 // statement, a pre-opening scene), so a title names the intro by it only in
 // these forms, read with typographic dashes as hyphens: Opening followed by
-// what the intro is (Opening Credits, Opening & Credits, Opening Theme)
-// anywhere in the title; after any chapter number, Opening alone or followed
-// by a number, a colon, a spaced dash or parentheses (7. Opening, Opening —
-// Blue Sky, Opening (Song)); or Opening after a colon or spaced dash at the
-// end of the title (<show>: Opening).
+// what the intro is (Opening Credits, Opening & Credits, Opening Theme), at
+// the start of the title or after a space, bracket, comma, semicolon, colon,
+// slash or bar, never after a hyphen; after any chapter number, Opening alone
+// or followed by a number, a colon, a spaced dash or parentheses (7. Opening,
+// Opening — Blue Sky, Opening (Song)); or Opening after a colon or spaced dash
+// at the end of the title (<show>: Opening).
 var (
-	openingIntroPartPattern   = regexp.MustCompile(`(?i)(^|[^\w-])opening\s+((&|and)\s+)?(credits?|titles?|theme|sequence|song|video)\b`)
+	openingIntroPartPattern   = regexp.MustCompile(`(?i)(^|[\s(\[,;:/|])opening\s+((&|and)\s+)?(credits?|titles?|theme|sequence|song|video)\b`)
 	openingIntroTitlePattern  = regexp.MustCompile(`(?i)^opening(\s*\d+)?((\s*[:(]|\s+-).*)?$`)
 	openingIntroSuffixPattern = regexp.MustCompile(`(?i)(:|\s-)\s*opening(\s*\d+)?$`)
 	chapterNumberPattern      = regexp.MustCompile(`^\d+[.):\-]?\s*`)
-	typographicDashes         = strings.NewReplacer("\u2013", "-", "\u2014", "-")
+	typographicDashes         = strings.NewReplacer("\u2010", "-", "\u2011", "-", "\u2013", "-", "\u2014", "-")
 )
 
 // openingSongChapterPattern matches an Opening chapter as anime releases name

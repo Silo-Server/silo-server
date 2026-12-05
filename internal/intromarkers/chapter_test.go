@@ -124,6 +124,7 @@ func TestDetectChapterIntroOpeningInSceneTitles(t *testing.T) {
 		{name: "named Opening after a colon", chapters: withTitle("The Show: Opening"), wantOK: true, wantStart: 100, wantEnd: 160},
 		{name: "intro inside a longer title", chapters: withTitle("Introduction to the case"), wantOK: true, wantStart: 100, wantEnd: 160},
 		{name: "pre-opening scene before Opening Credits", chapters: preOpeningScene, wantOK: true, wantStart: 120, wantEnd: 150},
+		{name: "pre-opening scene with a nonbreaking hyphen", chapters: withTitle("Pre\u2011Opening Credits Scene")},
 		{name: "song after an em dash", chapters: withTitle("Opening \u2014 Blue Sky"), wantOK: true, wantStart: 100, wantEnd: 160},
 		{name: "song in parentheses", chapters: withTitle("Opening (Blue Sky)"), wantOK: true, wantStart: 100, wantEnd: 160},
 		{name: "Opening after an en dash", chapters: withTitle("Ep 4 \u2013 Opening"), wantOK: true, wantStart: 100, wantEnd: 160},

@@ -47,7 +47,8 @@ for a single item does not take the lock.
    starts with `OP`, or names the opening, with typographic dashes read as
    hyphens: `Opening` followed by what plays (`Opening Credits`,
    `Opening & Credits`, `Opening Titles`, `Opening Theme`, `Opening Sequence`,
-   `Opening Song`, `Opening Video`) anywhere in the title; after any chapter
+   `Opening Song`, `Opening Video`) anywhere in the title except right after a
+   hyphen; after any chapter
    number, `Opening` alone or followed by a number, a colon, a spaced dash, or
    parentheses (`7. Opening`, `Opening — <song>`, `Opening (<song>)`); or
    `Opening` after a colon or spaced dash at the end (`<show>: Opening`). Scene
