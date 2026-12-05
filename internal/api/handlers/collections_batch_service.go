@@ -115,7 +115,11 @@ func (h *CollectionHandler) ListPersonalCollectionSortPreferences(ctx context.Co
 	}
 	out := make([]CollectionSortPreferenceResponse, 0, len(prefs))
 	for _, p := range prefs {
-		if !h.canSaveCollectionSortPreferenceContext(ctx, profileID, access, store, p.CollectionKind, p.CollectionID) {
+		openable, err := h.sortPreferenceTargetOpenable(ctx, profileID, access, store, p.CollectionKind, p.CollectionID)
+		if err != nil {
+			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list sort preferences")
+		}
+		if !openable {
 			continue
 		}
 		out = append(out, CollectionSortPreferenceResponse{

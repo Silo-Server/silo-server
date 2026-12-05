@@ -3,9 +3,13 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -145,7 +149,7 @@ func (l libraryCollectionsByID) GetByID(_ context.Context, id string) (*models.L
 	if c, ok := l[id]; ok {
 		return c, nil
 	}
-	return nil, errors.New("not found")
+	return nil, fmt.Errorf("scanning library collection: %w", pgx.ErrNoRows)
 }
 
 // The list keeps only the preferences the profile could save again: its
@@ -188,5 +192,25 @@ func TestListPersonalCollectionSortPreferencesKeepsWhatTheProfileCanOpen(t *test
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("preferences = %+v, want %+v", got, want)
+	}
+}
+
+type failingLibraryCollections struct{}
+
+func (failingLibraryCollections) GetByID(context.Context, string) (*models.LibraryCollection, error) {
+	return nil, errors.New("connection reset")
+}
+
+// A collection the list cannot read for a reason other than its being gone
+// fails the list: a tool copying the list must not get it short by one.
+func TestListPersonalCollectionSortPreferencesFailsOnAReadError(t *testing.T) {
+	store := &sortPrefStore{prefs: []userstore.CollectionSortPreference{
+		{ProfileID: "owner", CollectionKind: "library", CollectionID: "open", SortField: "year", SortOrder: "desc"},
+	}}
+	h := NewCollectionHandler(storeOnlyProvider{store: store})
+	h.LibraryCollections = failingLibraryCollections{}
+	got, err := h.ListPersonalCollectionSortPreferences(t.Context(), 7, "owner", catalog.AccessFilter{})
+	if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.Status != http.StatusInternalServerError {
+		t.Fatalf("list = %+v, %v; want 500", got, err)
 	}
 }

@@ -188,28 +188,25 @@ func AddCollectionItem(db *sql.DB, collectionID, mediaItemID string, position in
 // AppendCollectionItems adds the titles the collection does not hold yet
 // after its last one, in the order given, in one transaction, and returns the
 // ids it added in that order. A title the collection holds keeps its
-// position and added time.
-func AppendCollectionItems(ctx context.Context, db *sql.DB, collectionID string, mediaItemIDs []string) ([]string, error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
+// position and added time. It reads the last position before it writes, so
+// exec must be a transaction that already holds the writer (BEGIN
+// IMMEDIATE): a deferred one cannot upgrade once a concurrent append commits.
+func AppendCollectionItems(ctx context.Context, exec preferenceSettingsExecutor, collectionID string, mediaItemIDs []string) ([]string, error) {
 	var exists int
-	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM personal_collections WHERE id = ?`, collectionID).Scan(&exists); err != nil {
+	if err := exec.QueryRowContext(ctx, `SELECT 1 FROM personal_collections WHERE id = ?`, collectionID).Scan(&exists); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("collection %s: %w", collectionID, userstore.ErrCollectionNotFound)
 		}
 		return nil, err
 	}
 	var last int
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(position), -1) FROM personal_collection_items WHERE collection_id = ?`, collectionID).Scan(&last); err != nil {
+	if err := exec.QueryRowContext(ctx, `SELECT COALESCE(MAX(position), -1) FROM personal_collection_items WHERE collection_id = ?`, collectionID).Scan(&last); err != nil {
 		return nil, err
 	}
 	now := nowUTC()
 	added := make([]string, 0, len(mediaItemIDs))
 	for _, id := range mediaItemIDs {
-		res, err := tx.ExecContext(ctx,
+		res, err := exec.ExecContext(ctx,
 			`INSERT OR IGNORE INTO personal_collection_items (collection_id, media_item_id, position, added_at) VALUES (?, ?, ?, ?)`,
 			collectionID, id, last+1, now,
 		)
@@ -224,9 +221,6 @@ func AppendCollectionItems(ctx context.Context, db *sql.DB, collectionID string,
 			added = append(added, id)
 			last++
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
 	}
 	return added, nil
 }

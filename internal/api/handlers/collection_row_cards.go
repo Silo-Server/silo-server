@@ -174,7 +174,12 @@ func (c *CollectionRowCards) userCards(ctx context.Context, ids []string, scope 
 	if len(picked) == 0 {
 		return out, nil
 	}
-	for _, view := range h.collectionViews(WithNativeAPIV2(ctx), store, scope.UserID, scope.ProfileID, picked, scope.Filter) {
+	// Home and library pages hand the row the profile's restrictions only.
+	// Smart rules on the profile's own watch state, and the collages and
+	// counts its collection list already keyed, need the profile named too.
+	viewer := scope.Filter
+	viewer.UserID, viewer.ProfileID = scope.UserID, scope.ProfileID
+	for _, view := range h.collectionViews(WithNativeAPIV2(ctx), store, scope.UserID, scope.ProfileID, picked, viewer) {
 		creator := view.CreatorProfileID
 		out[view.ID] = sections.CollectionCard{
 			ID:               view.ID,

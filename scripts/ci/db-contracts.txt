@@ -1364,6 +1364,7 @@
 ./internal/api/handlers TestServerCollectionsFollowTheGivenFilterDB
 ./internal/api/handlers TestCollectionRowCardsFollowTheViewerDB
 ./internal/api/handlers TestCollectionRowCardsShowVisiblePersonalCollectionsDB
+./internal/api/handlers TestCollectionRowCardsCountPersonalRulesForTheRowProfileDB
 ./internal/api/handlers TestItemCollectionsDB
 ./internal/api/handlers TestItemCollectionsPreviewDB
 ./internal/api/handlers TestItemCollectionsPreviewLibraryDB
