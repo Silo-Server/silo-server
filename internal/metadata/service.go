@@ -7584,6 +7584,7 @@ func selectAirDateEpisodeCandidate(candidates []*models.Episode, seriesItem *mod
 	// A provider ID doesn't settle it when the rows carrying it are all
 	// unlisted and listed ones would be dropped: the unlisted rows are
 	// another numbering of the same day (reconcileDefaultOrderListing).
+	// Then no provider narrows at all, and the title and season decide.
 	listed := func(episodes []*models.Episode) bool {
 		return slices.ContainsFunc(episodes, func(episode *models.Episode) bool { return !episode.Unlisted })
 	}
@@ -7591,8 +7592,10 @@ func selectAirDateEpisodeCandidate(candidates []*models.Episode, seriesItem *mod
 		if len(remaining) < 2 {
 			break
 		}
-		if filtered := filterEpisodesByProviderID(remaining, provider); len(filtered) > 0 && (listed(filtered) || !listed(remaining)) {
-			remaining = filtered
+		if filtered := filterEpisodesByProviderID(remaining, provider); len(filtered) > 0 {
+			if listed(filtered) || !listed(remaining) {
+				remaining = filtered
+			}
 			break
 		}
 	}

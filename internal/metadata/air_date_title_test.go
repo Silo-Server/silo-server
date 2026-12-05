@@ -62,4 +62,11 @@ func TestSelectAirDateEpisodeCandidateKeepsTheListedRowOverAProviderID(t *testin
 	if !ok || got.ContentID != "tmdb-s1e35" {
 		t.Errorf("linked to %+v (%v), want tmdb-s1e35", got, ok)
 	}
+	// With a TMDB ID too, the next provider doesn't narrow either, so a file
+	// the unlisted row's title names still links to it.
+	series.TmdbID = "1"
+	got, ok = selectAirDateEpisodeCandidate([]*models.Episode{unlisted, listed}, series, episodeLinkHint{airDate: "2099-12-07", title: "Finale", ok: true})
+	if !ok || got.ContentID != "tvdb-s2e10" {
+		t.Errorf("titled file linked to %+v (%v), want tvdb-s2e10", got, ok)
+	}
 }
