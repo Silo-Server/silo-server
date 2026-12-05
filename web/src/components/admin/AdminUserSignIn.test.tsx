@@ -173,6 +173,17 @@ function mount(
   );
 }
 
+/** A 422 that refuses the password itself, with the rule it broke. */
+function passwordRefusal(detail: string) {
+  return new V2ProblemError("op", {
+    type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
+    title: "Validation failed",
+    status: 422,
+    detail: "The request is not valid.",
+    errors: [{ location: "body.password", code: "invalid", detail }],
+  } as never);
+}
+
 const opCalls = (op: string) => calls.filter((call) => call.op === op);
 
 describe("AdminUserSignIn identities", () => {
@@ -265,15 +276,7 @@ describe("AdminUserSignIn password and break-glass", () => {
   it("counts password limits the way the server does and shows its field detail", async () => {
     const user = userEvent.setup();
     const detail = "The password must be at most 72 bytes.";
-    state.updateAdminUser.mockRejectedValueOnce(
-      new V2ProblemError("op", {
-        type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
-        title: "Validation failed",
-        status: 422,
-        detail: "The request is not valid.",
-        errors: [{ location: "body.password", code: "invalid", detail }],
-      } as never),
-    );
+    state.updateAdminUser.mockRejectedValueOnce(passwordRefusal(detail));
     mount();
     await user.click(screen.getByRole("button", { name: "Set a password" }));
     const dialog = await screen.findByRole("dialog");
@@ -298,15 +301,7 @@ describe("AdminUserSignIn password and break-glass", () => {
     const detail = "Include at least one capital letter.";
     state.updateAdminUser
       .mockRejectedValueOnce(problem("conflict", 409, "The account changed."))
-      .mockRejectedValueOnce(
-        new V2ProblemError("op", {
-          type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
-          title: "Validation failed",
-          status: 422,
-          detail: "The request is not valid.",
-          errors: [{ location: "body.password", code: "invalid", detail }],
-        } as never),
-      );
+      .mockRejectedValueOnce(passwordRefusal(detail));
     mount();
     await user.click(screen.getByRole("button", { name: "Set a password" }));
     const dialog = await screen.findByRole("dialog");
@@ -350,15 +345,7 @@ describe("AdminUserSignIn password and break-glass", () => {
     await user.click(within(dialog).getByRole("button", { name: "Set password" }));
     await waitFor(() => expect(state.updateAdminUser).toHaveBeenCalled());
     await user.type(input, "!");
-    refuse(
-      new V2ProblemError("op", {
-        type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
-        title: "Validation failed",
-        status: 422,
-        detail: "The request is not valid.",
-        errors: [{ location: "body.password", code: "invalid", detail: "Too weak." }],
-      } as never),
-    );
+    refuse(passwordRefusal("Too weak."));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Too weak.");
     expect(input).not.toHaveAttribute("aria-invalid");
