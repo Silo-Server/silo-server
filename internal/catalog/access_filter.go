@@ -466,11 +466,17 @@ func EpisodePlayableUnderCeilingSQL(episodeExpr string, filter AccessFilter, bin
 	if MediaFileQualityCeilingSQL("mf", filter.MaxPlaybackQuality) == "" {
 		return ""
 	}
-	fileAccess := strings.Join(mediaFileAccessConditions("mf", filter, bind), " AND ")
+	return EpisodePlayableSQL(episodeExpr, filter, bind)
+}
+
+// EpisodePlayableSQL is EpisodePlayableUnderCeilingSQL whether or not the
+// filter sets a ceiling: it also leaves out an episode whose files are all
+// missing, which the scan keeps in the catalog after its last file is deleted.
+func EpisodePlayableSQL(episodeExpr string, filter AccessFilter, bind func(any) int) string {
+	fileAccess := strings.Join(append([]string{playableFileExists}, mediaFileAccessConditions("mf", filter, bind)...), " AND ")
 	return `(EXISTS (
 		SELECT 1 FROM media_files mf
 		WHERE mf.episode_id = ` + episodeExpr + `
-		  AND mf.missing_since IS NULL
 		  AND ` + fileAccess + `
 	) OR ` + SpanningEpisodeFileExistsSQL(episodeExpr, fileAccess) + `)`
 }
