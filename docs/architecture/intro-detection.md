@@ -44,13 +44,17 @@ for a single item does not take the lock.
    the result (`episode-version-copy:v1`).
 
    A title is intro-like when it holds the word `Intro` or `Introduction`,
-   starts with `OP`, or names the opening: `Opening` followed by what plays
-   (`Opening Credits`, `Opening Titles`, `Opening Theme`, `Opening Sequence`,
-   `Opening Song`, `Opening Video`) anywhere in the title, an opening song
-   title (below) after any chapter number (`7. Opening`), or `Opening` after a
-   colon or dash at the end (`<show>: Opening`). Scene titles use the word in
-   other senses (`… opening night`, `… opening statement`), and such a chapter
-   is not the intro.
+   starts with `OP`, or names the opening, with typographic dashes read as
+   hyphens: `Opening` followed by what plays (`Opening Credits`,
+   `Opening & Credits`, `Opening Titles`, `Opening Theme`, `Opening Sequence`,
+   `Opening Song`, `Opening Video`) anywhere in the title; after any chapter
+   number, `Opening` alone or followed by a number, a colon, a spaced dash, or
+   parentheses (`7. Opening`, `Opening — <song>`, `Opening (<song>)`); or
+   `Opening` after a colon or spaced dash at the end (`<show>: Opening`). Scene
+   titles use the word in other senses (`… opening night`, `… opening
+   statement`, `Pre-Opening …`, `Grand Re-Opening`), and such a chapter is not
+   the intro. A title holding the word `opening` in any sense is not end
+   credits either.
 
    Many anime releases title the cold open `Intro` and the opening song `OP`.
    So when any file of the season group (below), the file itself included,
