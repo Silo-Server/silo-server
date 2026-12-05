@@ -163,16 +163,21 @@ func markerRanges(payload SegmentPayload) []models.MarkerSegment {
 }
 
 // seasonScoredFamilies are the scanner detectors whose results are rated
-// against a whole season, each with the infix its refined results carry:
-// Chromaprint intros refined by subtitles, and credits audio refined by video.
-var seasonScoredFamilies = []struct{ family, refined string }{
-	{"chromaprint:", "dialogue:"}, //nolint:misspell // Persisted algorithm identifier.
-	{"credits-audio:", "video:"},
+// against a whole season, each with the infixes its other results carry:
+// Chromaprint intros refined by subtitles or placed from an anchor episode,
+// and credits audio refined by video.
+var seasonScoredFamilies = []struct {
+	family string
+	infix  []string
+}{
+	{"chromaprint:", []string{"dialogue:", "anchor:"}}, //nolint:misspell // Persisted algorithm identifier.
+	{"credits-audio:", []string{"video:"}},
 }
 
-// sameSeasonScoredVersion reports whether two scanner algorithms are the
-// plain or refined result of one version of a season-scored detector, whose
-// confidence is recomputed from the whole season each time it is analyzed.
+// sameSeasonScoredVersion reports whether two scanner algorithms are results
+// of one version of a season-scored detector, plain, refined, or placed from
+// an anchor, whose result is recomputed from the whole season each time it is
+// analyzed.
 func sameSeasonScoredVersion(a, b string) bool {
 	for _, f := range seasonScoredFamilies {
 		version := func(algorithm string) (string, bool) {
@@ -180,7 +185,10 @@ func sameSeasonScoredVersion(a, b string) bool {
 			if !ok {
 				return "", false
 			}
-			return strings.TrimPrefix(rest, f.refined), true
+			for _, infix := range f.infix {
+				rest = strings.TrimPrefix(rest, infix)
+			}
+			return rest, true
 		}
 		va, okA := version(a)
 		vb, okB := version(b)
@@ -236,7 +244,7 @@ func scannerAlgorithmPriority(algorithm string) int {
 		return 25
 	case "episode-version-copy:v1":
 		return 24
-	case "chromaprint:v5":
+	case "chromaprint:v5", "chromaprint:anchor:v5":
 		return 23
 	case "chromaprint:dialogue:v4": //nolint:misspell // Persisted algorithm identifier.
 		return 22

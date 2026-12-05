@@ -127,14 +127,16 @@ type audiobookDiskFile struct {
 //
 // Every part of a multi-file book carries the chapter the scanner synthesized
 // for it. Earlier builds let playback's probe repair erase those, so a part
-// without chapters is reprocessed to restore them.
+// without chapters is reprocessed to restore them. A part probed before
+// per-file audio details were stored, or before the probe's current
+// models.AudioFileDetailsVersion, is reprocessed once to record them.
 func audiobookFolderUnchanged(existing []*models.MediaFile, onDisk []audiobookDiskFile) bool {
 	if len(existing) != len(onDisk) {
 		return false
 	}
 	byPath := make(map[string]*models.MediaFile, len(existing))
 	for _, mf := range existing {
-		if mf == nil || mf.HasLegacyAttachedPictureVideo() {
+		if mf == nil || mf.HasLegacyAttachedPictureVideo() || mf.AudioDetails == nil || mf.AudioDetails.Version < models.AudioFileDetailsVersion {
 			return false
 		}
 		if len(existing) > 1 && len(mf.Chapters) == 0 {
@@ -780,9 +782,12 @@ func (s *Scanner) reconcileAudiobookAliases(ctx context.Context, folder *models.
 //
 // The returned ScanResult counts files, as it does for other libraries: New
 // are the files this scan added, Updated the files of books it rewrote that
-// were already indexed, Unchanged the files of books it skipped, and Missing
-// the files it newly marked missing. Library ingest reads it to decide whether
-// the scan changed the catalog.
+// were already indexed, Unchanged the files of books it skipped, Missing the
+// files it newly marked missing, and MissingSkippedProtected the files it left
+// alone under offline or unreadable storage. Errors is the exception: it counts
+// the books the scan could not read, which the audiobook metadata refresh
+// reports as failed. Library ingest reads the result to decide whether the scan
+// changed the catalog.
 func (s *Scanner) ScanAudiobookFolder(ctx context.Context, folder *models.MediaFolder, fullScan bool) (*ScanResult, error) {
 	if folder == nil {
 		return nil, errors.New("ScanAudiobookFolder: nil folder")
@@ -855,6 +860,7 @@ func (s *Scanner) scanAudiobookPathsInto(ctx context.Context, folder *models.Med
 			slog.WarnContext(ctx, "audiobook scan: every root walk failed; skipping missing-file reconciliation", "component", "scanner",
 				"folder_id", folder.ID)
 		}
+		s.countAudiobookFilesUnderFailedRoots(ctx, folder, scans, reconcileRoots, inventoryAt, result)
 		if walkFailures > 0 {
 			return s.setPartialWalkWarning(ctx, folder.ID, walkFailures, true)
 		}
@@ -873,6 +879,7 @@ func (s *Scanner) scanAudiobookPathsInto(ctx context.Context, folder *models.Med
 	if err := s.reconcileAudiobookMissingFiles(ctx, folder, reconcileRoots, inventoryAt, seenPaths, protectedPaths, fullScan, result); err != nil {
 		slog.WarnContext(ctx, "audiobook scan: missing-file reconcile failed", "component", "scanner", "folder_id", folder.ID, "error", err)
 	}
+	s.countAudiobookFilesUnderFailedRoots(ctx, folder, scans, reconcileRoots, inventoryAt, result)
 	if walkFailures > 0 {
 		return s.setPartialWalkWarning(ctx, folder.ID, walkFailures, true)
 	}
@@ -886,7 +893,8 @@ func (s *Scanner) scanAudiobookPathsInto(ctx context.Context, folder *models.Med
 // parallel. ffprobe dominates per-book wall time (hundreds of ms each), so
 // single-threaded scans of a large library take days; the worker pool brings
 // this to hours. It fails when the scan is canceled, or when every attempted
-// book failed. It adds the files of the books it wrote and skipped to result.
+// book failed. It adds the files of the books it wrote and skipped, and the
+// books it could not read, to result.
 func (s *Scanner) reconcileAudiobookCandidates(ctx context.Context, folder *models.MediaFolder, candidates [][]string, inventory audiobookInventory, inventoryAt time.Time, result *ScanResult) error {
 	workers := audiobookScanWorkers()
 	slog.InfoContext(ctx, "audiobook scan: starting", "component", "scanner",
@@ -914,6 +922,7 @@ func (s *Scanner) reconcileAudiobookCandidates(ctx context.Context, folder *mode
 		result.New += int(atomic.LoadInt64(&files.added))
 		result.Updated += int(atomic.LoadInt64(&files.updated))
 		result.Unchanged += int(atomic.LoadInt64(&files.unchanged))
+		result.Errors += int(atomic.LoadInt64(&failed))
 	}()
 	for range workers {
 		wg.Go(func() {
@@ -998,7 +1007,9 @@ func (s *Scanner) reconcileAudiobookCandidates(ctx context.Context, folder *mode
 // indexed path instead of leaving a stale duplicate). A scan that saw zero
 // files while the DB still has rows only reconciles when the operator has
 // confirmed cleanup, so an unmounted source can't wipe the catalog. It adds
-// the files it newly marked missing and the rows its sweep removed to result.
+// the files it newly marked missing, the files it left alone under a protected
+// path, and the rows its sweep removed to result, and sets EmptyRootGuarded
+// when the guard blocked cleanup.
 func (s *Scanner) reconcileAudiobookMissingFiles(ctx context.Context, folder *models.MediaFolder, roots []string, inventoryAt time.Time, seenPaths map[string]bool, protectedPaths []string, fullScan bool, result *ScanResult) error {
 	if s.fileRepo == nil || s.libraryRepo == nil || len(roots) == 0 {
 		return nil
@@ -1011,6 +1022,7 @@ func (s *Scanner) reconcileAudiobookMissingFiles(ctx context.Context, folder *mo
 		return err
 	}
 	if blockAll {
+		result.EmptyRootGuarded = true
 		return nil
 	}
 	// Protect configured roots that are unreachable or suspect-empty (a lost
@@ -1024,13 +1036,22 @@ func (s *Scanner) reconcileAudiobookMissingFiles(ctx context.Context, folder *mo
 
 	now := time.Now().UTC()
 	missing := 0
+	// A file under nested library roots is listed once per root.
+	kept := make(map[string]bool)
 	for _, root := range roots {
 		existing, err := s.fileRepo.ListScanPresenceWrittenBefore(ctx, folder.ID, root, inventoryAt)
 		if err != nil {
 			return fmt.Errorf("listing existing audiobook files for %q: %w", root, err)
 		}
 		for _, mf := range existing {
-			if seenPaths[mf.FilePath] || pathWithinAnyRoot(mf.FilePath, protectedPaths) {
+			if seenPaths[mf.FilePath] {
+				continue
+			}
+			if pathWithinAnyRoot(mf.FilePath, protectedPaths) {
+				if !kept[mf.FilePath] {
+					kept[mf.FilePath] = true
+					result.MissingSkippedProtected++
+				}
 				continue
 			}
 			if mf.MissingSince == nil {
@@ -1156,7 +1177,7 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 		}
 		return nil
 	}
-	parsed, err := parseAudiobookFolder(ctx, s.ffprobePath, folderPath, allowedPaths, walked)
+	parsed, err := parseAudiobookFolder(ctx, s.ffprobePath, folderPath, folder.Paths, allowedPaths, walked)
 	if err != nil {
 		if errors.Is(err, errFolderHasNoMedia) {
 			return err
@@ -1671,6 +1692,8 @@ const (
 	lockedFieldCast         = 4
 	lockedFieldCrew         = 5
 	lockedFieldReleaseDates = 13
+	lockedFieldSeries       = 18
+	lockedFieldLanguage     = 19
 )
 
 // applyBookToMediaItem copies parsed-audiobook tag fields onto the
@@ -1723,7 +1746,7 @@ func applyBookToMediaItem(item *models.MediaItem, book *parsedAudiobook, provide
 	if rd := normalizeReleaseDateForSQL(book.ReleaseDate); rd != "" && !releaseDatesLocked && (!providerMatched || item.ReleaseDate == nil || *item.ReleaseDate == "") {
 		item.ReleaseDate = &rd
 	}
-	if book.Language != "" && item.OriginalLanguage == "" {
+	if book.Language != "" && item.OriginalLanguage == "" && !slices.Contains(item.LockedFields, lockedFieldLanguage) {
 		item.OriginalLanguage = book.Language
 	}
 }
@@ -1890,6 +1913,8 @@ func (s *Scanner) upsertAudiobookPresentationTx(
 			ProbeSource:        "local",
 			ProbeUpdatedAt:     &probeUpdatedAt,
 			Duration:           af.Duration,
+			PreciseDuration:    af.PreciseDuration,
+			AudioDetails:       af.AudioDetails,
 			Bitrate:            af.Bitrate,
 			CodecAudio:         af.CodecAudio,
 			Container:          af.Container,
@@ -2188,7 +2213,8 @@ func audiobookProviderMatched(ctx context.Context, q fileQueryer, contentID stri
 // the audiobook_series table, overwriting any prior row (e.g. one populated
 // by migration 145's title-pattern backfill). A blank book.Series clears
 // the row so books explicitly retagged out of a series stop appearing in
-// the "In this series" rail on the next scan.
+// the "In this series" rail on the next scan. The series lock keeps the row
+// an admin set.
 func (s *Scanner) upsertAudiobookSeriesTx(ctx context.Context, tx pgx.Tx, contentID string, book *parsedAudiobook) error {
 	if s.fileRepo == nil {
 		return fmt.Errorf("fileRepo not configured on Scanner")
@@ -2197,13 +2223,19 @@ func (s *Scanner) upsertAudiobookSeriesTx(ctx context.Context, tx pgx.Tx, conten
 	desiredIdx := parseSeriesIndex(book.SeriesPosition)
 
 	// Read current row.
+	var locked bool
 	var currentName *string
 	var currentIdx *float64
 	err := tx.QueryRow(ctx, `
-		SELECT series_name, series_index FROM audiobook_series WHERE content_id = $1
-	`, contentID).Scan(&currentName, &currentIdx)
+		SELECT $2 = ANY(COALESCE(mi.locked_fields, '{}'::integer[])), s.series_name, s.series_index
+		FROM media_items mi LEFT JOIN audiobook_series s ON s.content_id = mi.content_id
+		WHERE mi.content_id = $1
+	`, contentID, lockedFieldSeries).Scan(&locked, &currentName, &currentIdx)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("query audiobook_series: %w", err)
+	}
+	if locked {
+		return nil
 	}
 
 	if desiredName == "" {
@@ -2320,6 +2352,52 @@ func parseSeriesIndex(raw string) *float64 {
 		return nil
 	}
 	return &v
+}
+
+// countAudiobookFilesUnderFailedRoots adds the cataloged files under the
+// scanned roots the walk could not stat or read to
+// result.MissingSkippedProtected: missing-file reconciliation never lists
+// those roots and leaves their files alone, because their storage is offline.
+// Files under a root the scan reconciled were counted there. A root held
+// because part of it was unreadable can still have files the walk saw, as a
+// scoped scan of a book with an unreadable disc folder does; those are not
+// counted. Nothing is counted when the empty-root guard blocked cleanup, as
+// the video scan counts nothing then. A failed listing is logged and leaves
+// the count short.
+func (s *Scanner) countAudiobookFilesUnderFailedRoots(ctx context.Context, folder *models.MediaFolder, scans []audiobookRootScan, reconciledRoots []string, inventoryAt time.Time, result *ScanResult) {
+	if s.fileRepo == nil || result.EmptyRootGuarded {
+		return
+	}
+	listedRoots := make(map[string]bool)
+	counted := make(map[string]bool)
+	seen := func(path string) bool {
+		for i := range scans {
+			if scans[i].seenPaths[path] {
+				return true
+			}
+		}
+		return false
+	}
+	for i := range scans {
+		root := scans[i].root
+		if listedRoots[root] || pathWithinAnyRoot(root, reconciledRoots) {
+			continue
+		}
+		listedRoots[root] = true
+		existing, err := s.fileRepo.ListScanPresenceWrittenBefore(ctx, folder.ID, root, inventoryAt)
+		if err != nil {
+			slog.WarnContext(ctx, "audiobook scan: listing files under an unreadable root failed", "component", "scanner",
+				"folder_id", folder.ID, "root", root, "error", err)
+			continue
+		}
+		for _, mf := range existing {
+			if counted[mf.FilePath] || seen(mf.FilePath) || pathWithinAnyRoot(mf.FilePath, reconciledRoots) {
+				continue
+			}
+			counted[mf.FilePath] = true
+			result.MissingSkippedProtected++
+		}
+	}
 }
 
 // audiobookFileCounts counts the files behind the books a scan wrote or

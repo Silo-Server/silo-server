@@ -62,6 +62,7 @@ import {
 } from "@/api/v2/adminDownloadPreparations";
 import { adminDownloadStorageRootKey } from "@/api/v2/adminDownloadStorageCache";
 import { adminStatsKey } from "@/hooks/queries/admin/stats";
+import { adminImportRunsPollInterval } from "@/hooks/queries/admin/history-import-admin";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { usePageActivity } from "@/hooks/usePageActivity";
@@ -148,6 +149,25 @@ export const EVENTS_AUTHORITY_UNAVAILABLE_CLOSE_CODE = 4004;
 
 const CREDENTIAL_INVALID_RECONNECT_DELAY_MS = 30_000;
 const AUTHORITY_UNAVAILABLE_RECONNECT_DELAY_MS = 5_000;
+
+/** The first reconnect wait; it doubles with each failure in a row. */
+const RECONNECT_BASE_DELAY_MS = 1_000;
+/** The longest reconnect wait; with jitter, a long outage costs two to four requests a minute. */
+const RECONNECT_MAX_DELAY_MS = 30_000;
+/** The longest a refused mint's Retry-After holds back the next one. */
+const RECONNECT_MAX_RETRY_AFTER_MS = 60_000;
+
+/**
+ * How long to wait before reconnecting after `failures` failed attempts in a
+ * row: 1, 2, 4, 8, 16, then 30 seconds, each less up to half at random so
+ * the tabs a restart dropped do not all come back in the same second. Never
+ * sooner than `retryAfterMs`, capped at a minute.
+ */
+function reconnectDelayMs(failures: number, retryAfterMs: number) {
+  const step = Math.min(RECONNECT_BASE_DELAY_MS * 2 ** failures, RECONNECT_MAX_DELAY_MS);
+  const jittered = step * (1 - Math.random() / 2);
+  return Math.max(jittered, Math.min(retryAfterMs, RECONNECT_MAX_RETRY_AFTER_MS));
+}
 
 /**
  * How long the events socket stays open after the page is hidden. Its frames
@@ -428,30 +448,40 @@ function applyScanUpdate(queryClient: QueryClient, scan: ScanRun, eventName: str
   }
 }
 
-function updateHistoryImportCaches(queryClient: QueryClient, run?: HistoryImportRun) {
+/**
+ * Refreshes the history import run lists after a run event. A bulk import
+ * sends many events a second and the admin runs list reads each active run,
+ * so the lists go through the coalescing refresh (one read now, then at
+ * most one per window), not one refetch per event. The per-run entries the
+ * admin list caches are skipped, and the scheduler leaves a list that is
+ * polling its active runs to that poll. Mappings carry no run state, so a
+ * run event leaves them alone (#5261).
+ */
+function updateHistoryImportCaches(
+  queryClient: QueryClient,
+  refreshQueries: (...filters: QueryFilters[]) => void,
+  run?: HistoryImportRun,
+) {
   if (run) {
     queryClient.setQueryData(historyImportKeys.run(run.id), run);
     queryClient.setQueryData(adminKeys.historyImportAdminRun(run.id), run);
   }
 
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === historyImportKeys.all[0] &&
-      query.queryKey[1] === "runs",
-  });
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === adminKeys.historyImportAdminRuns({})[0] &&
-      query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1],
-  });
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === adminKeys.historyImportMappings(undefined)[0] &&
-      query.queryKey[1] === adminKeys.historyImportMappings(undefined)[1],
-  });
+  refreshQueries(
+    {
+      predicate: (query) =>
+        Array.isArray(query.queryKey) &&
+        query.queryKey[0] === historyImportKeys.all[0] &&
+        query.queryKey[1] === "runs",
+    },
+    {
+      predicate: (query) =>
+        Array.isArray(query.queryKey) &&
+        query.queryKey[0] === adminKeys.historyImportAdminRuns({})[0] &&
+        query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1] &&
+        query.queryKey[2] !== "detail",
+    },
+  );
 }
 
 function handleUserStateEvent(
@@ -717,6 +747,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     message: EventsSnapshotMessage,
     refreshSessions: () => void,
     refreshQueries: (...filters: QueryFilters[]) => void,
+    refreshHistoryImports: (run?: HistoryImportRun) => void,
     refreshDownloadPreparations: () => void,
     refreshDownloadStorage: () => void,
   ) {
@@ -757,7 +788,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         hydrateScans(queryClient, (message.data as ScanRun[]) ?? []);
         break;
       case "history_import":
-        updateHistoryImportCaches(queryClient);
+        refreshHistoryImports();
         break;
       case "notifications":
         if (Array.isArray(message.data)) {
@@ -809,6 +840,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     realtimeAuthority: ProfileRequestContextSnapshot | null,
     refreshSessions: () => void,
     refreshQueries: (...filters: QueryFilters[]) => void,
+    refreshHistoryImports: (run?: HistoryImportRun) => void,
     refreshDownloadPreparations: () => void,
     refreshDownloadStorage: () => void,
   ) {
@@ -890,7 +922,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         applyScanUpdate(queryClient, message.data as ScanRun, message.event);
         break;
       case "history_import":
-        updateHistoryImportCaches(queryClient, message.data as HistoryImportRun);
+        refreshHistoryImports(message.data as HistoryImportRun);
         break;
       case "settings":
         if (message.event === "jellyfin_compat.web_operation.updated") {
@@ -1088,6 +1120,27 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       authorityActive,
       (queryKey) => !isDashboardQueryKey(queryKey) || allowDashboardRealtimeUpdatesRef.current,
     );
+    // History imports get their own window: a bulk import's runs list reads
+    // one run per request, and that read must not hold back the session,
+    // task and request refreshes sharing adminRefresh. A runs list polling
+    // its active runs is left to that poll, checked when the refresh runs;
+    // one that is mid-read is still caught up after it, in case it fails.
+    const historyImportRefresh = createRealtimeQueryRefreshScheduler(
+      queryClient,
+      authorityActive,
+      (queryKey) => {
+        const state = queryClient.getQueryState(queryKey);
+        return (
+          !state ||
+          state.fetchStatus === "fetching" ||
+          adminImportRunsPollInterval(
+            state as Parameters<typeof adminImportRunsPollInterval>[0],
+          ) === false
+        );
+      },
+    );
+    const refreshHistoryImports = (run?: HistoryImportRun) =>
+      updateHistoryImportCaches(queryClient, historyImportRefresh.schedule, run);
     const refreshSessions = () => {
       if (!authority.profileId) return;
       adminRefresh.schedule(
@@ -1105,6 +1158,8 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     };
     let closedByEffect = false;
     let activeSocket: WebSocket | null = null;
+    // Reconnects since a socket last got its hello; the wait grows with it.
+    let reconnectFailures = 0;
 
     const clearReconnect = () => {
       if (reconnectTimerRef.current !== undefined) {
@@ -1113,14 +1168,17 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    const scheduleReconnect = () => {
+    // retryAfterMs is a refused mint's Retry-After, when it sent one.
+    const scheduleReconnect = (retryAfterMs = 0) => {
       if (closedByEffect || reconnectTimerRef.current !== undefined) {
         return;
       }
-      // The profile-rebind path stretches the delay so a persistently failing
-      // ticket mint cannot turn into a tight reconnect loop.
-      const delay = nextReconnectDelayRef.current ?? 1_000;
+      // A close code that says how long to wait (an access change, a revoked
+      // credential, a profile rebind) sets the delay; otherwise it backs off.
+      const delay =
+        nextReconnectDelayRef.current ?? reconnectDelayMs(reconnectFailures, retryAfterMs);
       nextReconnectDelayRef.current = null;
+      reconnectFailures += 1;
       reconnectTimerRef.current = window.setTimeout(() => {
         reconnectTimerRef.current = undefined;
         if (closedByEffect) {
@@ -1142,10 +1200,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
           if (closedByEffect || !authorityActive()) return;
           openSocket(ticket.ticket);
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (closedByEffect || !authorityActive()) return;
           updateConnectionState("disconnected");
-          scheduleReconnect();
+          scheduleReconnect(v2RetryDelayMs(error, 0));
         });
     };
 
@@ -1200,6 +1258,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         switch (message.type) {
           case "hello":
             helloReceivedRef.current = true;
+            reconnectFailures = 0;
             sendSubscribe();
             return;
           case "subscribed": {
@@ -1251,6 +1310,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
               message,
               refreshSessions,
               adminRefresh.schedule,
+              refreshHistoryImports,
               refreshDownloadPreparations,
               refreshDownloadStorage,
             );
@@ -1261,6 +1321,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
               authority,
               refreshSessions,
               adminRefresh.schedule,
+              refreshHistoryImports,
               refreshDownloadPreparations,
               refreshDownloadStorage,
             );
@@ -1330,6 +1391,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       closedByEffect = true;
       connectionStateRef.current = "disconnected";
       adminRefresh.cancel();
+      historyImportRefresh.cancel();
       clearReconnect();
       // The server job outlives this socket: keep waiting on it by polling.
       for (const waiter of waitersRef.current.values()) {

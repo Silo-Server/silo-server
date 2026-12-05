@@ -140,6 +140,9 @@ export function SecretField({
         <Input
           id={controlId}
           type="password"
+          // Every caller stores a service's secret, never the admin's own Silo
+          // password, so a password manager must not fill the saved login here.
+          autoComplete="new-password"
           placeholder={
             clearStaged
               ? t("web.settings.secretField.willClear")

@@ -61,8 +61,8 @@ func (s Status) Connected() bool { return s.State == StateConnected }
 
 // StatusCache holds the most recent status of every provider instance
 // running in this process. Plugins push on every change; the cache is the
-// host's view between pushes and answers the WebSocket origin check with the
-// overlay origins currently connected.
+// host's view between pushes and answers the OAuth start's known-origin check
+// with the overlay origins currently connected.
 type StatusCache struct {
 	mu      sync.RWMutex
 	entries map[int]Status

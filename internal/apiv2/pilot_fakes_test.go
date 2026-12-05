@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	mediacatalog "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -231,6 +232,9 @@ type fakeProfiles struct {
 	// 403 profile_management the real service returns.
 	lockedPrimary string
 }
+
+// AvatarUploadEnabled matches UploadAvatar: only noAvatarStore refuses.
+func (f *fakeProfiles) AvatarUploadEnabled() bool { return !f.noAvatarStore }
 
 func (f *fakeProfiles) ListProfiles(_ context.Context, _ int) (handlers.ProfileListView, error) {
 	if f.err != nil {
@@ -970,7 +974,7 @@ func (f *fakeProfileSections) ListProfileOverrides(_ context.Context, q handlers
 	return f.rows, nil
 }
 
-func (f *fakeProfileSections) SaveProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery, writes []handlers.SectionOverrideWrite) error {
+func (f *fakeProfileSections) SaveProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery, _ []string, writes []handlers.SectionOverrideWrite) error {
 	f.lastQuery, f.lastWrites = q, writes
 	return f.err
 }
@@ -1242,7 +1246,7 @@ type fakeSessionService struct {
 	lastLogin       handlers.LoginInput
 	lastLoginDevice auth.ClientDevice
 	// networkPeer makes discovery list the network provider (installation
-	// 5), as for a request that came through that provider's overlay.
+	// 5) to a request that came through a provider's overlay.
 	// NetworkSignIn signs laura in at installation 5 and answers installation
 	// 7 as a request from off the overlay; lastNetwork is its last input.
 	networkPeer  bool
@@ -1296,7 +1300,7 @@ func (f *fakeSessionService) EndImpersonation(_ context.Context, claims *auth.Cl
 	return nil
 }
 
-func (f *fakeSessionService) DiscoverProviders(context.Context) (auth.ProviderDiscovery, error) {
+func (f *fakeSessionService) DiscoverProviders(ctx context.Context) (auth.ProviderDiscovery, error) {
 	sso := auth.LoginProviderInfo{ID: "plugin-3", DisplayName: "Example SSO", Mode: auth.ProviderModeOAuth, IconURL: "https://plugins.example.test/icon.svg", InstallationID: 3}
 	var discovery auth.ProviderDiscovery
 	if f.localLoginOff {
@@ -1307,7 +1311,7 @@ func (f *fakeSessionService) DiscoverProviders(context.Context) (auth.ProviderDi
 			{ID: "local", DisplayName: "Silo account", Mode: auth.ProviderModeCredentials, Default: true}, sso,
 		}, PasswordLogin: true}
 	}
-	if f.networkPeer {
+	if f.networkPeer && !netaccess.PathFromContext(ctx).IsDefault() {
 		discovery.Providers = append(discovery.Providers, auth.LoginProviderInfo{
 			ID: "plugin:5:tailscale", DisplayName: "Tailscale", Mode: auth.ProviderModeNetwork, InstallationID: 5,
 			NetworkIdentity: &auth.NetworkIdentityPreview{DisplayName: "Laura Example", Username: "laura@example.test"},

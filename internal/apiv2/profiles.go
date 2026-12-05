@@ -601,14 +601,20 @@ func (reg *Registry) uploadProfileAvatar(ctx context.Context, in *ProfileAvatarU
 	if claims == nil {
 		return nil, NewProblem(TypeAuthenticationRequired, "Authentication is required.")
 	}
-	form := in.RawBody.Data()
+	return reg.putProfileAvatar(ctx, claims.UserID, string(in.ID), in.RawBody.Data())
+}
+
+// putProfileAvatar stores form's avatar on profileID of account userID and
+// answers the profile; uploadProfileAvatar and uploadAdminUserProfileAvatar
+// share it.
+func (reg *Registry) putProfileAvatar(ctx context.Context, userID int, profileID string, form *ProfileAvatarForm) (*ProfileOutput, error) {
 	if form == nil || !form.Avatar.IsSet || form.Avatar.File == nil {
 		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 			WithErrors(ProblemError{Location: locationAvatarPart, Code: codeRequired, Detail: "The avatar part is required."})
 	}
 	defer func() { _ = form.Avatar.Close() }()
 	view, err := reg.deps.Profiles.UploadAvatar(ctx, handlers.ProfileAvatarUpload{
-		UserID: claims.UserID, ProfileID: string(in.ID), ContentType: form.Avatar.ContentType, File: form.Avatar.File,
+		UserID: userID, ProfileID: profileID, ContentType: form.Avatar.ContentType, File: form.Avatar.File,
 	})
 	if err != nil {
 		return nil, avatarProblem(err)

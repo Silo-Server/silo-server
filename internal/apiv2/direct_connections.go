@@ -30,7 +30,12 @@ type DirectConnectionsHostStatus struct {
 }
 
 // DirectConnectionsFeature uses the shared service and log feature vocabulary.
-type DirectConnectionsFeature directconn.Feature
+// ObservedAt is when an enrolled device outside the server's networks last
+// reached this server directly; only the reachability row carries it.
+type DirectConnectionsFeature struct {
+	directconn.Feature
+	ObservedAt *Instant `json:"observed_at,omitempty"`
+}
 
 // DirectConnectionsListener reports a bound TCP listener.
 type DirectConnectionsListener struct {
@@ -96,7 +101,11 @@ func registerDirectConnections(reg *Registry) {
 		}
 		features := make([]DirectConnectionsFeature, len(status.Features))
 		for i, f := range status.Features {
-			features[i] = DirectConnectionsFeature(f)
+			features[i] = DirectConnectionsFeature{Feature: f}
+			if !f.ObservedAt.IsZero() {
+				observed := NewInstant(f.ObservedAt)
+				features[i].ObservedAt = &observed
+			}
 		}
 		listeners := make([]DirectConnectionsListener, len(status.Listeners))
 		for i, l := range status.Listeners {

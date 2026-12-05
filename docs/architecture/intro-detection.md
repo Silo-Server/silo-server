@@ -95,7 +95,10 @@ for a single item does not take the lock.
      open, a silence of 0.8 to 3 seconds that ends within 8 seconds of the
      start moves the start to its end. The first silence that begins within
      15 seconds before the end moves the end to its start. Neither trim
-     leaves less than 9.5 seconds.
+     leaves less than 9.5 seconds. When the file has chapters, each edge
+     then moves onto the nearest chapter start or end within 5 seconds,
+     whatever the chapter is titled. A start at zero stays, and a move that
+     would leave less than 5 seconds or break the bounds below is dropped.
    - **Bounds.** A match lasts 8 seconds to 3 minutes. One shorter than 20
      seconds needs two partner episodes, and one shorter than 9.5 seconds
      also needs a clean pair score.
@@ -103,6 +106,74 @@ for a single item does not take the lock.
    A fingerprint cached before silences were stored is still used. Its file
    is matched the same way without the silence steps, and the opening is not
    read again.
+3. **Anchor transfer** (`chromaprint:anchor:v5`). An anchor is a file of the
+   season group whose intro bounds are already known: a file in the
+   comparison whose own chapters mark an intro, taken at the chapter's bounds
+   before any silence extension, or a file whose intro a person set. The
+   fingerprint points that cover an anchor's intro are searched for in every
+   other file with the pair matcher, and where they are found the anchor's
+   bounds move by that alignment. The result carries the edges the chapter's
+   author or the person chose, where step 2 can only report the audio two
+   files share, which often runs past the intro on either side.
+
+   - A transfer counts when at least 40 percent of the anchor's intro matches
+     the file at one alignment and the moved bounds last 8 seconds to 3
+     minutes. The alignment is the one whose matching runs add up to the
+     most, so an intro that matches in parts is not lost to one longer run
+     elsewhere.
+   - A chapter is no anchor when step 2 found, in the same file, an intro
+     that is the chapter moved as a whole: both edges off the same way by
+     more than 5 seconds and by amounts within 4 seconds of each other. The
+     season's shared audio then has the chapter's length but lies elsewhere,
+     as when a release carries chapters authored for another cut. The file
+     keeps its chapter marker; the other files keep their step 2 results. A
+     manual anchor is not checked this way.
+   - Each file tries anchors nearest first in episode order, up to 16 files,
+     and stops at five anchor episodes that match. An episode with several
+     versions counts once, by the version that matched best. Placements
+     within 4 seconds of one another on both edges agree. The place the most
+     anchor episodes agree on wins, the nearest anchor's on a tie, and the
+     intro is the median of those placements, so anchors that disagree are
+     never averaged into a range none of them gave.
+   - Each edge then moves onto the nearest chapter boundary of its own file
+     within 2 seconds, so a release with untitled chapters at the intro's
+     edges keeps them.
+   - A transfer replaces the step 2 result for its file. A file no anchor
+     matches keeps the step 2 result, or none.
+   - A manually marked file is held out of the comparison and is never
+     written, but its fingerprint is read so it can anchor the others, and a
+     season with a single unmarked episode is analyzed when another episode
+     has a manual intro. A manual clear has no bounds and anchors nothing. A
+     save stored as `manual:withheld:v1` is not an anchor either: its bounds
+     repeat a provider's marker, and intros placed from it would carry that
+     provider's data to episodes where [contribution](#contribution) no
+     longer withholds it. Provider markers are not anchors for the same
+     reason, and because they describe other copies of the episode. A
+     chapter file whose intro a provider holds is held out and anchors
+     nothing.
+   - The group's input signature includes its manual anchors' files and
+     bounds, so the next run analyzes the season again after a person sets,
+     moves, or clears one. It also includes a digest of its files' chapter
+     titles and bounds, because a new probe of an unchanged file can read
+     chapters differently. A save does not start that analysis itself. An
+     intro an anchor placed is withdrawn when that analysis has every
+     fingerprint and places none on the file, even in a group with held-out
+     files: manual anchors are read each time, so a held-out file cannot be
+     what placed it. The exception is a group where a held-out file that is
+     no manual anchor has chapters, such as a chapter file a provider has
+     since marked. Its chapter is not read and may be what placed the
+     intro, so that group withdraws nothing.
+
+   In replay over seasons kept out of tuning, with chapters hidden and the
+   chapter of one random episode per season revealed as the anchor, both
+   edges fell within 2 seconds of the authored chapter on 78 percent of the
+   other episodes, against 57 percent for step 2 alone, and 8.5 percent were
+   in the wrong place, started more than 5 seconds early, or ended more than
+   5 seconds late, against 20 percent. With three anchor episodes those were
+   82 and 7 percent. The replay had no stored silences, so step 2 ran
+   without its silence steps, and with chapters hidden it did not exercise
+   the move onto chapter boundaries. It scores against authored chapters, so
+   it cannot show an anchor chapter that is itself wrong.
 
 Earlier versions moved a Chromaprint start past subtitle cues in its first
 15 seconds (`chromaprint:dialogue:v4`). Most such cues belonged to the opening
@@ -144,6 +215,15 @@ failed extraction and leaves its group partial, a tail pass is stored
 `failed` with backoff, and the other files carry on. A tail pass whose
 hardware attempt times out tries software on a deadline of its own.
 
+An episode with no audio has no intro fingerprint and is not a failed
+extraction: intro detection skips a file whose probe names no audio codec,
+and a run that ffmpeg ends because the file has no audio stream to
+fingerprint (`no_stream`) counts the same way. Nothing is stored for it, so
+it doesn't keep its group partial; a group of only such files settles as
+`not_found`. The group's input signature names each file (candidate or
+manual anchor) whose probe names no audio, so a later probe that finds the
+audio sends the settled group back to analysis.
+
 ## Confidence
 
 Chromaprint confidence is the rate at which markers of the same kind covered
@@ -154,6 +234,7 @@ at least 80 percent of the authored intro chapter in replay:
 | At least 20 seconds, confirmed by two or more pairs, and within 1.5 seconds of the season's usual intro duration, which at least half the season's episodes share | 0.90 |
 | Other markers of at least 20 seconds | 0.65 |
 | Shorter than 20 seconds, confirmed by two or more pairs | 0.30 |
+| Placed from an anchor (`chromaprint:anchor:v5`), any length | 0.90 |
 
 A match shorter than 20 seconds that only one partner episode confirms is not
 written: a recurring music cue is often shared by a single pair of episodes,
@@ -270,12 +351,22 @@ tombstone is no marker to clients, as a manual clear is.
   the group is analyzed again and its markers come back, even when the
   invalidation lands while a run is analyzing the group. A file never
   invalidated adds nothing to the signature. Credits season state follows
-  the same rule.
+  the same rule, and its signature also covers the files' chapter titles and
+  bounds, since placed credits start on a nearby chapter boundary. A run
+  without tail passes ignores the chapters when it checks for a group a
+  tail-capable run settled, so changed chapters never let its audio-only
+  result replace audio and video credits.
 - Algorithm identifiers are stored with each marker. Between two scanner
   results, `markers.scannerAlgorithmPriority` decides which may replace the
   other before confidence is compared. A new identifier needs a rank above the
   one it supersedes, or re-analysis cannot overwrite what the old version
   wrote.
+- `chromaprint:anchor:v5` and `chromaprint:v5` are one detector version to
+  the marker writer (`markers.sameSeasonScoredVersion`), so the latest
+  analysis replaces either with the other: a season that gains an anchor
+  moves its files to the transferred intro, and one that loses its anchor
+  goes back to the season comparison. Both are in the `chromaprint:` family
+  that a complete comparison withdraws when it finds no intro.
 - `SilenceConfigHash` covers the silence settings. Changing them re-queues
   chapter files the backfill already tried.
 
@@ -336,6 +427,11 @@ end within 15 seconds of the end of the file becomes the end of the file.
    differ in length still agree; boundaries do not snap to chapters or to the
    end of the file during matching. The audio match and the
    keyframes are then combined per file (see [Combining](#combining)).
+
+In an episode with chapters, credits placed from audio or video then start on
+the nearest chapter boundary from 5 seconds before the placed start to 2
+seconds after it, whatever the chapter is titled. The move is dropped when
+the credits it leaves fail the checks below.
 
 Before any credits marker other than a chapter's is written, it must start
 inside the tail window and after the file's intro ends, last 15 to 450
@@ -471,9 +567,11 @@ These rules were validated on frame-checked episodes and movies from several
 series; every start they placed early was checked against frames and cut no
 story.
 
-Automatic contribution to online providers shares detected episode credits as
-it does intros, when they meet the provider's minimum confidence. At the default 0.95,
-that is chapter credits and season-agreed audio credits that video moved.
+Automatic contribution to online providers shares detected credits as it does
+intros, when they meet the provider's minimum confidence. At the default 0.95,
+that is chapter credits and season-agreed audio credits that video moved. For a
+movie it is chapter credits alone: a movie's video credits rate 0.55 or 0.60, so
+they are shared only with a provider whose minimum is set that low.
 
 Credits versions and caches:
 
@@ -600,7 +698,7 @@ playback priority. Admin refresh of a movie analyzes each of its files.
 Providers with contribution enabled receive this server's markers through
 `markers.ContributionService`: a manual save sends the saved kinds at once,
 and the daily "Share detected markers" task (`contribute_markers`) sends the
-scanner intros and credits of episodes, not specials or movies, at or above
+scanner intros and credits of episodes and movies, not specials, at or above
 each provider's minimum confidence to providers with automatic sharing on. Online
 and plugin markers are never sent, so a provider's data does not reach
 another provider through this server. Automated "nothing found" results are
@@ -617,11 +715,20 @@ below matches them against the stored tombstone.
 Each attempt first claims a target in `marker_contributions`, keyed by
 provider, kind, and `target_key`; a partial unique index allows one active
 claim per target. The target key is the item kind, the provider's first
-required external ID (or else TMDB, TVDB, then IMDb), and the season and
-episode. An active claim blocks every later payload for that target, whatever
-times it carries, because most providers keep one submission per account for
-each item. A stale in-flight claim, a retryable error, and an `invalid`
-refusal older than 30 days free the target.
+required external ID (or else TMDB, TVDB, then IMDb), the season and episode
+(`0|0` for a movie), and the marker's algorithm. An active claim blocks every later payload for that
+target, whatever times it carries, because most providers keep one submission
+per account for each item. The algorithm is in the key so that a marker a new
+detector version finds (`chromaprint:v4` to `chromaprint:v5`), or a manual
+marker saved over a shared detection, is a new submission, while a re-analysis
+that only rescores the same detector is not. Claims recorded before the key
+carried the algorithm match no new key, so each marker they cover is offered
+once more. A stale in-flight claim, a retryable error, and an `invalid` refusal
+older than 30 days free the target. Before taking a target, `Claim` checks
+under a share lock on the file row that the file still holds the marker the
+payload describes (source, bounds, and algorithm), so a run that read the file
+before a save or a new detection reports a superseded skip instead of sending
+the old marker.
 
 A provider whose marker capability declares `supports_amend` replaces its
 earlier submission instead. For it, the target key is `file:<media_file_id>`,
@@ -662,8 +769,22 @@ provider that declares `supports_absent`. The run uses
 enabled that supports amend, whether or not automatic sharing is on, before
 the scanner passes. The state is in the database, so this works whichever
 server saved. A manual marker or clear at a provider that holds nothing for
-the file is never offered. Providers without
-`supports_amend` get only scanner markers from the daily task.
+the file is never offered.
+
+A provider without `supports_amend` cannot take a correction, so the daily
+task resends it the manual marker itself when the save's submission did not
+go through. `CandidateFailedManualSubmissions` returns each (file, provider,
+kind) whose manual submission ended in a retryable error, an in-flight claim
+past its lease, or an `invalid` refusal due for its recheck, while no manual
+claim holds the segment. A detection's claim does not count, because its
+target names its own algorithm. The run uses `ContributeOptions.Manual` with
+that provider and kind, for every provider with contribution enabled that
+lacks amend, after the corrections pass and before the scanner passes. A
+manual clear is resent only to a provider that declares `supports_absent`.
+Each resend names one provider, so a run of failures there ends only the
+resend pass, and the scanner passes still run for the other providers. A
+manual marker that never reached `Claim` (the save's server stopped first)
+leaves no row and is not resent.
 
 A manual save of a kind whose bounds are both within a second of a marker an
 online or plugin provider supplied, as the user was shown it, may repeat that

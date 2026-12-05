@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -154,10 +155,24 @@ func WithDomainAudit(ctx context.Context) context.Context {
 	return context.WithValue(ctx, domainAuditKey{}, true)
 }
 
+type adminAuditKey struct{}
+
+// WithAdminAudit opts an administration request outside /api/v2 into domain
+// audit rows: the Audiobookshelf-compatible admin routes, which change
+// accounts and API keys through the same services as /api/v2/admin, so the
+// actions are recorded whichever API an administrator uses.
+func WithAdminAudit(ctx context.Context) context.Context {
+	return context.WithValue(ctx, adminAuditKey{}, true)
+}
+
 // recordsDomainActions reports whether the request may write domain rows:
-// every v2 administration operation, and v2 operations that opted in.
+// every v2 administration operation, v2 operations that opted in, and
+// compatibility admin requests (WithAdminAudit).
 func recordsDomainActions(ctx context.Context, path string) bool {
 	if strings.HasPrefix(path, "/api/v2/admin/") {
+		return true
+	}
+	if admin, _ := ctx.Value(adminAuditKey{}).(bool); admin {
 		return true
 	}
 	optedIn, _ := ctx.Value(domainAuditKey{}).(bool)
@@ -202,6 +217,41 @@ func LockActors(ctx context.Context, tx pgx.Tx) error {
 	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = ANY($1) ORDER BY id FOR KEY SHARE`, ids); err != nil {
 		return fmt.Errorf("locking audit actors: %w", err)
+	}
+	return nil
+}
+
+// AccountLock is the row lock LockAccountWithActors takes on the account.
+type AccountLock string
+
+const (
+	// AccountKeyShare only keeps the account from being deleted or rekeyed.
+	// A later UPDATE of the row upgrades the lock without queueing behind
+	// other waiters, and library deletion's NO KEY UPDATE does not conflict
+	// with it.
+	AccountKeyShare AccountLock = "FOR KEY SHARE"
+	// AccountNoKeyUpdate serializes the transaction with other writers of the
+	// account row from the start.
+	AccountNoKeyUpdate AccountLock = "FOR NO KEY UPDATE"
+)
+
+// LockAccountWithActors locks accountID in mode and the other ActorIDs
+// accounts FOR KEY SHARE, one row at a time in ascending id order. Use it
+// instead of LockActors when the transaction locks or writes an account that
+// need not be an actor (an administrator changing another account):
+// LockActors would take a higher-id actor before that account and deadlock
+// with an ownership transfer, which locks both in id order.
+func LockAccountWithActors(ctx context.Context, tx pgx.Tx, accountID int, mode AccountLock) error {
+	ids := append([]int{accountID}, ActorIDs(ctx)...)
+	slices.Sort(ids)
+	for _, id := range slices.Compact(ids) {
+		lock := AccountKeyShare
+		if id == accountID {
+			lock = mode
+		}
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 `+string(lock), id); err != nil {
+			return fmt.Errorf("locking account %d: %w", id, err)
+		}
 	}
 	return nil
 }

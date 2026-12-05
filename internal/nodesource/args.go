@@ -24,6 +24,16 @@ const ProtocolWhitelist = "http,tcp"
 // (mediacontainer.Demuxers).
 var AdmittedFormats = strings.Join(mediacontainer.Demuxers(), ",")
 
+// ConcatEntryOptions are the ffconcat directives that follow a relayed entry
+// of a concat list, which the argv guard cannot see: they hold the entry to
+// the relay's protocols and the admitted demuxers, replacing what it inherits
+// from the list, and make it bypass the proxy in the http_proxy environment
+// variable, as inputRestrictions does for an argv input. An ffconcat option
+// cannot be empty and FFmpeg uses a proxy only for a value starting with
+// http://, so the proxy is "direct". The list itself opens with the relay's
+// protocols added to its own and the concat demuxer alone.
+var ConcatEntryOptions = "option protocol_whitelist " + ProtocolWhitelist + "\noption http_proxy direct\noption format_whitelist " + AdmittedFormats + "\n"
+
 // The FFmpeg input options that restrict a relayed input.
 const (
 	protocolWhitelistOption = "-protocol_whitelist"

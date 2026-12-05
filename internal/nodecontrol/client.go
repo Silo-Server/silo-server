@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -247,7 +248,13 @@ func (c *Client) OpenSource(ctx context.Context, grant string) (*nodesource.Open
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return nil, &nodesource.StatusError{Op: "open", Status: resp.StatusCode}
+		var retryAfter time.Duration
+		if raw := strings.TrimSpace(resp.Header.Get("Retry-After")); raw != "" {
+			if secs, err := strconv.Atoi(raw); err == nil && secs > 0 {
+				retryAfter = time.Duration(secs) * time.Second
+			}
+		}
+		return nil, &nodesource.StatusError{Op: "open", Status: resp.StatusCode, RetryAfter: retryAfter}
 	}
 	var opened nodesource.OpenResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxOpenResponseBytes)).Decode(&opened); err != nil {

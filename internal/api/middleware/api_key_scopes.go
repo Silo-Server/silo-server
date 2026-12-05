@@ -135,7 +135,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/playback-history$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/playback-history/capabilities$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/playback-history/[^/]+$`)},
-		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/insights/(capabilities|activity|people|devices|bandwidth|titles|library)$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/insights/(capabilities|activity|people|devices|bandwidth|titles|library|ai)$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/insights/titles/[^/]+$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/stats/(timeseries|playback-activity|top-activity|downloads)$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/users$`)},
@@ -155,6 +155,9 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests/(counts|capabilities)$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests/[^/]+/(events|poster)$`)},
+		// Problem counts only: the queue carries reporters' words and
+		// tracker errors.
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/issues/counts$`)},
 	},
 	// The catalog listing with file paths, which the listing handler gives
 	// only to unscoped callers and keys holding this scope.

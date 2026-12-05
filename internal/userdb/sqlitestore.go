@@ -429,8 +429,11 @@ func (s *SQLiteUserStore) ListSectionOverrides(_ context.Context, profileID, sco
 	return ListSectionOverrides(s.db, profileID, scope, libraryID)
 }
 
-func (s *SQLiteUserStore) SaveSectionOverrides(_ context.Context, profileID, scope, libraryID string, overrides []userstore.SectionOverride) error {
-	return SaveSectionOverrides(s.db, profileID, scope, libraryID, overrides)
+func (s *SQLiteUserStore) SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride) error {
+	if listed == nil {
+		return SaveSectionOverrides(s.db, profileID, scope, libraryID, overrides)
+	}
+	return s.saveScopedSectionOverrides(ctx, profileID, scope, libraryID, listed, overrides)
 }
 
 func (s *SQLiteUserStore) RenameCollectionRows(ctx context.Context, kind, collectionID, oldTitle, newTitle string, visibleTo func(profileID string) bool) error {
@@ -643,6 +646,6 @@ func (s *SQLiteUserStore) DeleteExpiredSettingMutations(_ context.Context, befor
 	return DeleteExpiredSettingMutations(s.db, before)
 }
 
-func (s *SQLiteUserStore) ListAdminSettingValuesPage(ctx context.Context, after userstore.SettingIdentity, limit int) ([]userstore.SettingValue, bool, error) {
-	return listAdminSettingValuesPage(ctx, s.db, after, limit)
+func (s *SQLiteUserStore) ListAdminSettingValuesPage(ctx context.Context, filter userstore.AdminSettingValueFilter, after userstore.SettingIdentity, limit int) ([]userstore.SettingValue, bool, error) {
+	return listAdminSettingValuesPage(ctx, s.db, filter, after, limit)
 }

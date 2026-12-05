@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // Suppressor debounces repeated reports of the same observed change. A claim
@@ -19,7 +21,8 @@ import (
 // The window drops a report only when the path still looks exactly as it did
 // at the live claim: a duplicate delivery of a change that a scan has already
 // been queued for. A report that observes a different state (the file was
-// deleted, replaced, or re-imported since the claim) claims again and scans.
+// deleted, or its size or modification time changed since the claim) claims
+// again and scans.
 type Suppressor interface {
 	// ShouldScan atomically claims key for the observed state. It returns
 	// true, recording state with a ttl expiry, when no claim is live or the
@@ -91,11 +94,15 @@ const stateUnobserved = "unobserved"
 
 // observePathState returns the debounce state of a local path and whether a
 // repeated report of it may be debounced at all. A missing path is "absent";
-// a regular file is identified by its size, modification time, and (on Unix)
-// inode number, as "file:<size>:<mtimeNs>:<inode>". A delete, a rewrite, or a
-// replacement at the same path reads as a new state, including a replacement
-// that keeps the old size and modification time. Claims recorded in an older
-// token format never match, so they only ever cause an extra scan.
+// a regular file is identified by its size and modification time to the
+// microsecond, as "file:<size>:<mtimeUs>". A delete, or a change of either,
+// reads as a new state. A replacement with the same size and the same
+// microsecond modification time reads as the same state, so a repeat report of
+// it inside the window is dropped: the scan it would queue also decides change
+// by size and microsecond modification time (internal/scanner). A claim
+// recorded in an older token format can match only when its old nanosecond
+// value equals the new microsecond value, which no real file reaches; any other
+// old claim never matches, so it only causes an extra scan.
 //
 // Anything else is never debounced. A directory's own metadata does not
 // change when a file deeper in its tree does, so a repeated directory report
@@ -110,11 +117,7 @@ func observePathState(path string) (string, bool) {
 	case err != nil:
 		return "", false
 	case info.Mode().IsRegular():
-		state := fmt.Sprintf("file:%d:%d", info.Size(), info.ModTime().UnixNano())
-		if id := fileIdentity(info); id != "" {
-			state += ":" + id
-		}
-		return state, true
+		return fmt.Sprintf("file:%d:%d", info.Size(), models.NormalizeFileModifiedAt(info.ModTime()).UnixMicro()), true
 	default:
 		return "", false
 	}

@@ -43,7 +43,7 @@ func (f *fakeAdminProfileSections) ListAccountProfileOverrides(_ context.Context
 	return f.rows[q.ProfileID], nil
 }
 
-func (f *fakeAdminProfileSections) SaveAccountProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery, writes []handlers.SectionOverrideWrite) error {
+func (f *fakeAdminProfileSections) SaveAccountProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery, _ []string, writes []handlers.SectionOverrideWrite) error {
 	if err := f.target(q); err != nil {
 		return err
 	}

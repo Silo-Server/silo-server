@@ -99,6 +99,9 @@ func NewRouter(deps Dependencies) chi.Router {
 
 	systemHandler := NewSystemHandler(deps.CurrentConfig)
 	authHandler := NewAuthHandler(deps.CurrentConfig, deps.LoginResolver, deps.Authenticator).WithUserStore(deps.UserStoreProvider)
+	if reader, ok := deps.SessionMgr.(playbackLimitsReader); ok {
+		authHandler.playbackLimits = reader
+	}
 	nextUpRepo := catalog.NewNextUpRepository(deps.DB, deps.UserStoreProvider)
 	var subtitleRepo subtitles.Repository
 	if deps.SubtitleRepo != nil {
@@ -122,6 +125,14 @@ func NewRouter(deps Dependencies) chi.Router {
 		// Smart (live-query) collections derive membership at read time, so the
 		// BoxSet children path needs a query executor to resolve them.
 		itemsHandler.queryExecutor = &catalog.QueryExecutor{Pool: deps.DB}
+		if deps.BrowseRepo != nil && deps.ItemRepo != nil {
+			// A BoxSet listed without SortBy follows the order the native API
+			// resolves: the viewer's saved sort, then the collection's default,
+			// never a sort by a rating the administrator hides.
+			itemsHandler.resolver = catalog.NewCatalogResolver(deps.BrowseRepo, deps.ItemRepo).
+				WithUserStoreProvider(deps.UserStoreProvider).
+				WithRatingSources(deps.RatingSources)
+		}
 		// Continue Watching (Resume) fast path: serve via the capped native
 		// continue-watching fetcher instead of an unbounded progress scan. This is
 		// the section subsystem's read-time fetcher only — no hub-section/virtual-
@@ -203,6 +214,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	if deps.RecWorker != nil {
 		playbackHandler.signalsNotifier = deps.RecWorker
 	}
+	playbackHandler.completionObserver = deps.WatchCompletionObserver
 	playbackHandler.SettingsRepo = deps.SettingsRepo
 	playbackHandler.ratings = shownRatings
 	playbackHandler.RecipeNodeStore = deps.RecipeNodeStore
@@ -350,9 +362,11 @@ func NewRouter(deps Dependencies) chi.Router {
 			r.Get("/Localization/Cultures", authHandler.HandleCultures)
 			r.Get("/System/Configuration/{key}", systemHandler.HandleNamedConfiguration)
 			// Clients probe group discovery even when SyncPlayAccess is None.
-			r.Get("/SyncPlay/List", func(w http.ResponseWriter, r *http.Request) {
-				writeJSON(w, http.StatusOK, []struct{}{})
-			})
+			r.Get("/SyncPlay/List", writeEmptyJSONArray)
+			// Silo has no Jellyfin plugins. Infuse lists both while adding a
+			// server and fails the add when either request does.
+			r.Get("/Plugins", writeEmptyJSONArray)
+			r.Get("/Packages", writeEmptyJSONArray)
 			r.Post("/UserFavoriteItems/{itemId}", userDataHandler.HandleAddFavorite)
 			r.Delete("/UserFavoriteItems/{itemId}", userDataHandler.HandleRemoveFavorite)
 			r.Post("/UserPlayedItems/{itemId}", userDataHandler.HandleMarkPlayed)

@@ -418,7 +418,7 @@ freshness or worker protocol compatibility.
 | `active_jobs`, `egress_kbps` | int | Last health-reported load. `egress_kbps` is a rolling average and is currently non-zero for proxy nodes only. |
 | `group` | string \| null | Co-location group. A group is only eligible while every enabled member is healthy. |
 | `max_jobs`, `max_bandwidth_kbps` | int \| null | Capacity caps. `null` means unlimited. `max_jobs` limits streams and file downloads on a proxy and transcodes on a transcode node. `max_bandwidth_kbps` limits a proxy's egress, and a proxy with it set takes no file downloads, because a download's rate is unknown and cannot be reserved; it is stored for a transcode node but not enforced, because a transcode node's output leaves through a proxy or the API server. |
-| `last_health_check` | RFC3339 string \| null | When the node was last checked. |
+| `last_health_check` | RFC3339 string \| null | When the node's last health check was sent. The load and sample fields come from that check's answer. |
 | `created_at` | RFC3339 string | When the node was registered. |
 | `capabilities` | object | The node's last stored capability report — the same body `GET /hw-capabilities` returns on the node. Omitted until one has been stored. |
 | `capabilities_hash` | string | Identity of that report, as computed by the node. Omitted with `capabilities`. |
@@ -431,7 +431,7 @@ freshness or worker protocol compatibility.
 | `download_artifact_max_bytes_override` | int64 | This node's own prepared-download budget in bytes; `0` means no budget. Omitted when the node uses `download.artifact_max_bytes`. |
 | `capability_drift` | string | Human-readable note describing how the node's hardware got worse at the last capability refetch. Omitted when the last refetch found no regression (see below). |
 | `capability_drift_baseline` | object | What that note is waiting on — `{"backends": ["nvenc"], "devices": [{"uuid": "GPU-8a7b…", "aliases": ["GPU-8a7b…", "0000:03:00.0", "/dev/dri/renderD128"]}]}`. Never present without `capability_drift`; absent with it only for a note written before this field existed (see below). Each device carries every stable name it answered to, so it is recognized if it returns renumbered; `uuid` is held apart because it is the only name that can prove a *different* card, a replacement in the same slot inheriting both the slot and the render path. Either key is omitted when empty. |
-| `network_access` | object | The node's last report about the network access provider plugins running beside it, keyed by provider slug — `{"tailscale": {"state": "connected", "origin": "https://proxy-1.tail1234.ts.net", "hostname": "proxy-1.tail1234.ts.net", "updated_at": "…"}}`. `state` is one of `disconnected`, `awaiting_authorization`, `connecting`, `connected`, `error`; `origin`, `hostname` and `updated_at` are omitted when the provider did not report them. Written by the same health check that writes `last_stats`, so it is exactly as fresh as `last_health_check`, and a check that carries no report clears it. Omitted when the node reports no providers. Only proxy nodes report it: clients never talk to transcode nodes. See [proxy origins by access path](#proxy-origins-by-access-path). |
+| `network_access` | object | The node's last report about the network access provider plugins running beside it, keyed by provider slug — `{"tailscale": {"state": "connected", "origin": "https://proxy-1.tail1234.ts.net", "hostname": "proxy-1.tail1234.ts.net", "updated_at": "…"}}`. `state` is one of `disconnected`, `awaiting_authorization`, `connecting`, `connected`, `error`; `origin`, `hostname` and `updated_at` are omitted when the provider did not report them. Written by the same health check that writes `last_stats`, so it comes from the same check as `last_health_check`, and a check that carries no report clears it. Omitted when the node reports no providers. Only proxy nodes report it: clients never talk to transcode nodes. See [proxy origins by access path](#proxy-origins-by-access-path). |
 
 ### `GET /api/v2/admin/nodes/summary`
 
@@ -632,8 +632,10 @@ declaration again every 30 seconds until the main server takes it.
 
 ### `last_stats`
 
-Written by the same 30-second health check that writes `active_jobs`, so it is
-exactly as old as `last_health_check` and never fresher. It is the current
+Written by the same 30-second health check that writes `active_jobs`, from the
+answer to the check `last_health_check` records. That field is when the check
+was sent, so the sample can be up to the check's five-second timeout newer than
+it. It is the current
 sample only: nothing here is a time series, and operators who want history
 scrape the node's own `GET /metrics` (unauthenticated, on the node's listener,
 same `streamapp_node_*` gauges, with disk series labeled by role rather than by
@@ -2189,9 +2191,9 @@ Connect to `/api/v2/admin/logs/ws` offering exactly `silo.admin-logs.v2` then
 selection (`stream=app|audit`, required) and the same filters as `GET /admin/logs/app` and
 `GET /admin/logs/audit` (`limit`, `cursor`, `level`, `component`, `node_id`, `q`, `method`,
 `path_prefix`, `status_code`, `client_ip`, `request_id`, `user_id`, `session_id`,
-`playback_session_id`, `from`, `to`); a `token` or `ticket` query, a request body, a foreign
-Origin, a missing protocol, an invalid stream or filter, or a malformed upgrade is refused
-before the credential is consumed. After consumption the login session, account, profile
+`playback_session_id`, `from`, `to`); any Origin is accepted, since the ticket authorizes. A
+`token` or `ticket` query, a request body, a missing protocol, an invalid stream or filter, or
+a malformed upgrade is refused before the credential is consumed. After consumption the login session, account, profile
 proof and administrator role are validated again before 101.
 
 The connection ends at the earlier of five minutes or access-token expiry, and the handler
@@ -2399,8 +2401,8 @@ window. The implementation and its edge cases are documented in
 - `GET /api/v2/admin/insights/capabilities` (`getAdminInsightsCapabilities`) advertises
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
-  (`profile_filter`), the Library read (`library`), and the breakdown fields listed below
-  (`breakdowns`).
+  (`profile_filter`), the Library read (`library`), the breakdown fields listed below
+  (`breakdowns`), and the AI usage read (`ai_usage`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2460,6 +2462,19 @@ window. The implementation and its edge cases are documented in
   historical totals or peaks) to report multi-year egress volume, API vs. node totals, peak
   throughput, per-node daily breakdown, and remote vs. local session share. Activity's
   `peak_streams` series uses the same UTC-day daily rollup union.
+- `GET /api/v2/admin/insights/ai` (`getAdminInsightsAI`) reads `ai_usage_daily`: one row per
+  UTC day, AI provider, model and feature, which every API replica adds to as provider
+  requests are answered (`internal/ai/usage`). A request counts once per answered attempt, so
+  a retried reply Silo could not use counts twice when the provider reported usage for it.
+  Refusals do not count: a 4xx, or an error object or failed stream event inside a 200 that
+  reports no usage. Tokens are what the provider reports: `input_tokens` includes
+  `cached_input_tokens`, `output_tokens` includes reasoning, and a usable reply from a server
+  that reports none still counts the request. Speech models report `audio_seconds` instead of
+  tokens; a Gemini embedding response without `usageMetadata` counts zero tokens.
+  `models[].provider_name` and `provider_type` come from the current provider registry
+  (`chatgpt` for a connected ChatGPT plan) and are empty once a provider is removed.
+  `tracking_since` is a UTC date: the earlier of the day the usage table was installed and
+  the first recorded day; usage before it was not recorded.
 - `GET /api/v2/admin/insights/library` (`getAdminInsightsLibrary`) accepts optional
   `library_id`, `user_id` and `profile_id` and reads the catalog against the window's plays.
   Titles are movies and series; a series is played when any of its episodes has a play.
@@ -2506,8 +2521,9 @@ token or an explicit empty-string clear. Source and mapping deletes, including t
 clear, return 204. Mapping labels and import timestamps are not canonical editor fields.
 
 Lists return `items` and `page`; follow the opaque `next_cursor`. Limits default to 50
-and cannot exceed 200. Mapping lists require `source_id`; run lists optionally filter
-by it. Source and mapping configuration sets and upstream user discovery are read as
+and cannot exceed 200. Mapping and run lists optionally filter by `source_id`; without
+it they are not filtered by source, so the run list also includes personal runs that have
+no source. Source and mapping configuration sets and upstream user discovery are read as
 sets and exposed in bounded ID-ordered pages. Run history uses database keyset paging.
 Cursors are bound to the acting account, profile, operation, and filter. IDs are strings
 and run timestamps are UTC instants.
@@ -3552,17 +3568,14 @@ uncertain persistence before another explicit submission.
 debounce_seconds is the window in which autoscan drops repeat reports of a path.
 A report is dropped only when the same reported path in the same library was
 claimed within the window and still looks as it did at that claim: still missing,
-or a regular file with the same size, modification time and, on Unix, inode. A
-deleted file, or one whose size, modification time or inode changed, queues a
-scan. A rewrite that keeps the size and inode within the filesystem's timestamp
-resolution, or that a network mount's attribute cache hides, can still be
-dropped, as can a same-size, same-time replacement on filesystems that derive
-inode numbers from the path. Reports of existing directories are never dropped.
-Repeats do not extend the window, and 0 disables it. Claims live in Redis and
-are shared by all nodes; on mounts where each node assigns its own inode numbers
-(some FUSE and SMB setups), a repeat handled by a different node does not match
-and scans again. Without Redis, or when a Redis call fails, every report is
-processed.
+or a regular file with the same size and the same modification time to the
+microsecond. A deleted file, or one whose size or modification time changed,
+queues a scan. A same-size replacement that keeps the modification time is
+dropped too, as is a rewrite that keeps the size and the modification time
+within the microsecond, or that a network mount's attribute cache hides.
+Reports of existing directories are never dropped. Repeats do not extend the
+window, and 0 disables it. Claims live in Redis and are shared by all nodes.
+Without Redis, or when a Redis call fails, every report is processed.
 
 The web enable switch and advanced form capture body and authority, disable retry
 and authentication replay, and invalidate the canonical reader only for the active

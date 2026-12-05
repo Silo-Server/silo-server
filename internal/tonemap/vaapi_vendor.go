@@ -27,6 +27,12 @@ func vaapiFilter(hardwareDevice string) string {
 	return HardwareFilterVAAPI
 }
 
+// IsIntelDRMDevice reports whether a DRM render device node belongs to an Intel
+// GPU according to sysfs.
+func IsIntelDRMDevice(device string) bool {
+	return isIntelDRMDevice(device)
+}
+
 func isIntelDRMDevice(device string) bool {
 	return strings.EqualFold(drmVendor(device), intelPCIVendorID)
 }

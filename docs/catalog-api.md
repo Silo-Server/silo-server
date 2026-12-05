@@ -60,8 +60,9 @@ collection:
 ```
 
 The list holds 1 to 30 entries with no collection twice. An administrator row
-(`createAdminSection`, `updateAdminSection`, `bulkCreateAdminSections`) lists server collections
-only and answers `422` for a `user_collection_id`; a profile's own row may mix its visible personal
+(`createAdminSection`, `updateAdminSection`, `bulkCreateAdminSections`, and the preview
+`previewAdminSection`) lists server collections only and answers `422` for a
+`user_collection_id`; a profile's own row may mix its visible personal
 collections with server collections. A row of collections can't be the hero banner: saving one
 with `featured: true` stores it as not featured.
 
@@ -224,11 +225,13 @@ parameters, so an older server answers a prefetch read with `422`.
 `GET /api/v2/catalog/filters` (`getCatalogFilters`) lists the facet values of a
 scope. The `technical` lists (resolutions, audio languages, and subtitle
 languages) come from the scope's files, and building them reads every present
-file in the scope. Each node keeps them for five minutes, keyed by the scope's
-full SQL and arguments like the typeahead lists below, so viewers with
-different access never share them. A value that only a newly added or removed
-file brings or takes away can take up to five minutes to appear in or leave
-`technical`. The other lists are read on every request. Pass
+file in the scope. Resolutions are listed highest first (4320p, 2160p, 1080p,
+720p, 480p). Labels that share a rank, such as 2160p and 4k, are in text
+order, and labels with no rank come last. Each node keeps them for five
+minutes, keyed by the scope's full SQL and arguments like the typeahead lists
+below, so viewers with different access never share them. A value that only a
+newly added or removed file brings or takes away can take up to five minutes to
+appear in or leave `technical`. The other lists are read on every request. Pass
 `skip_technical=true` when a screen does not show the technical lists. The
 audio and subtitle language lists of the Jellyfin-compatible `/Items/Filters2`
 share these cached lists.
@@ -313,7 +316,9 @@ sorts. An empty `field` pins the profile to list source order.
 Collection kinds also require `collection_id` on DELETE.
 
 When a catalog request has no explicit sort, its saved preference is applied
-before the source default. `GET /api/v2/catalog` reports an applied saved/default
+before the source default, unless the preference sorts by a rating the
+administrator hides, which is skipped (see "Ratings on title pages").
+`GET /api/v2/catalog` reports an applied saved/default
 sort as `effective_sort`; source order omits that field. `effective_sort` is
 reported the same way for `group=work` requests, and `sort_metrics` on each item
 describes the effective sort rather than the (possibly empty) requested one.
@@ -570,6 +575,15 @@ compatibility surface: an item always plays from its full accessible version lis
 No client change is needed: the setting only changes what an existing `library_id`
 request returns.
 
+A `Section` whose filter names exactly one library the viewer can open carries
+that library as `library_id` (`listHomeSections`, `getHomeLayout`'s `included_sections`,
+`getHomeSectionItems`, and the library section reads). A client sends it as
+`library_id` when it opens one of the section's cards, so a Home row such as
+"Recently Added in Movies 4K" opens its titles in that library, as the library
+page does. A section over no library or several, such as Continue Watching or a
+Home row over every movie library, carries none, and its cards open without a
+library. So does a section whose one library is outside the viewer's access.
+
 The web app keeps the library on links from a series to its seasons and episodes,
 but not on Play links. An episode card whose list entry has no file keeps no library,
 so with the setting on, an episode the opened library has no file for opens with
@@ -586,8 +600,14 @@ unknown), then HDR before SDR, then the larger file. Files that start playback (
 file, or a multipart presentation's first part) all come before any later part, which
 follows in the same order, so `versions[0]` is a later part only when the list holds
 no starting file (for example, when the viewer may access only a later part). `playback_variants`
-keeps its own order: a variant comes before another when its lowest file ID is lower.
-Audiobook and ebook versions keep their part and file order.
+is ordered by the server for the acting viewer so `playback_variants[0]` is the recommended
+default edition: a variant holding an explicitly scoped `file_id` comes first; then the first
+available remembered edition from `effective_version_edition_key`, `user_data.last_edition_key`,
+or the variant holding `user_data.last_file_id`; then standard/unnamed editions before theatrical
+editions before other named cuts; then first-part default version quality (higher resolution,
+then HDR); and finally the variant's lowest file ID on ties. Watch Together room defaults reuse
+this canonical edition ordering without personal watch history, preferring an opening part over
+later-part-only variants. Audiobook and ebook versions keep their part and file order.
 
 For standalone movies and individual episodes, the server can group recognized
 spellings of a named edition. Every present file the profile may access in the
@@ -599,12 +619,12 @@ key, and each file still reports its original `edition_raw`. Resume hints are
 projected to the same edition key. Untagged files and other cuts keep their
 own editions.
 
-Clients choose the edition a detail page opens on in the same way. A picked edition
-wins, then `user_data.last_edition_key`, then the edition holding
-`user_data.last_file_id`. With no history, the edition is chosen by name before
-quality: an unnamed or standard edition first, then a theatrical one, then any other.
-Only editions in the first of those groups present are compared on quality (a file
-within the quality cap, then higher resolution, then HDR), and ties keep server order.
+Clients open a detail page or direct play on the server's order without re-ranking
+editions or versions on the client. An explicit user pick wins; otherwise the client
+opens on `playback_variants[0]` (or its remembered edition key) and chooses the first
+version in that variant's active part that fits the client's local quality cap, falling
+back to the variant's first version when none fits. Clients always send a concrete
+`file_id` to `POST /api/v2/playback/start`.
 
 ## Device-scoped playback answers
 
@@ -862,19 +882,26 @@ answers `403` otherwise.
 - `GET /api/v2/catalog/items/{id}/title-allowances` lists every other profile
   on the account with its `state` for the movie or series: `within_limits`,
   `allowed`, `allowed_by_collection`, `above_limit` (can be allowed), or
-  `no_library_access`.
+  `no_library_access`. An episode or season answers `422` with the field code
+  `not_a_title`.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}` add and
-  remove one allowance; both answer `204` and repeat safely. `PUT` answers `422`
-  for an episode or season (allow the series), for a profile with no limit
-  (`no_maturity_limits`), and for a title in a library the profile cannot see
-  (`no_library_access`). `GET /api/v2/profiles/{id}/allowed-titles` lists the
+  remove one allowance; both answer `204` and repeat safely. `PUT` refuses with
+  `422 validation_failed` and one field error whose `code` names the reason:
+  `not_a_title` at `path.item_id` for an episode or season (allow the series),
+  `no_maturity_limits` at `path.id` for a profile with no limit, and
+  `no_library_access` at `path.item_id` for a title in a library the profile
+  cannot see. `GET /api/v2/profiles/{id}/allowed-titles` lists the
   profile's own allowances as catalog cards, newest first, paged with `limit`
   and `cursor`. Cards for titles the acting profile cannot see are left out, so
   a page can hold fewer cards than its limit while `page.has_more` is true.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-collections/{collection_id}`
   allow a personal collection as it changes: titles added to it later are
   allowed too. Only a manual collection the acting primary profile created can
-  be allowed this way; any other answers `422` (`collection_not_live`).
+  be allowed this way: `PUT` answers `422 validation_failed` with the field code
+  `collection_not_live` at `path.collection_id` for any other, and
+  `no_maturity_limits` at `path.id` for a profile with no limit, as copying
+  below does. `DELETE` runs neither check, so it removes an allowance even
+  after the profile's limits are cleared.
   `GET /api/v2/profiles/{id}/allowed-collections` lists them, with `live: false`
   for a collection that no longer qualifies and so allows nothing.
 - `POST /api/v2/profiles/{id}/allowed-titles/copy-collection` with
@@ -1633,6 +1660,18 @@ Browse follows the choice too. A catalog browse sorted by
 `rating_rt_critic` or `rating_rt_audience` while that source is hidden orders
 as if no sort was given: the saved or default order, reported as
 `effective_sort`.
+
+A hidden rating never orders a list that is not a browse request either. A
+collection skips a saved sort, or a creator default, that is by a hidden
+rating and lists by the next choice. Where no earlier choice applies, a smart
+collection whose own query sorts by a hidden rating lists the members that
+query selects by date added, newest first, and reports that order as
+`effective_sort`; a stored collection keeps its stored order. A watchlist or
+favorites list skips a saved sort by a hidden rating and keeps its list order.
+A custom filter or genre row, its See all page, and a smart collection row on
+the home screen list by date added, newest first, when their own sort is by a
+hidden rating. A query's own limit still picks the same titles; only their
+order changes. The sorts return when the administrator shows the source.
 
 `GET /api/v2/capabilities/ratings` (`getRatingsCapability`) is the feature
 check. It answers `state: available` on a server whose item detail carries

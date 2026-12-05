@@ -2,12 +2,16 @@ package intromarkers
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -811,17 +815,14 @@ func (a *Analyzer) episodeGroups(ctx context.Context, kind markerKind, remaining
 			}
 			seasonCandidates[key] = groupCandidates
 		}
-		owned := ownCandidates(groupCandidates, kind)
-		if distinctEpisodeCount(owned) < minEpisodes {
+		if len(groupCandidates) == 0 {
 			continue
 		}
-		groupsByKey[key] = candidateGroup{
-			SeasonID:         candidate.SeasonID,
-			MediaFolderID:    candidate.MediaFolderID,
-			AnalysisGroupKey: candidate.AnalysisGroupKey(),
-			Candidates:       owned,
-			HeldOut:          len(owned) < len(groupCandidates),
+		group := newCandidateGroup(groupCandidates, kind)
+		if !group.hasEpisodes(minEpisodes) {
+			continue
 		}
+		groupsByKey[key] = group
 	}
 	groups := make([]candidateGroup, 0, len(groupsByKey))
 	for _, group := range groupsByKey {
@@ -1325,6 +1326,55 @@ type candidateGroup struct {
 	// Candidates because a higher-priority source holds its marker, so the
 	// comparison may lack partners that confirmed an earlier result.
 	HeldOut bool
+	// ManualAnchors are the files of an intro group left out of Candidates
+	// because a person set their intro. Their bounds place the intros of
+	// Candidates (anchor.go); analysis never writes to them.
+	ManualAnchors []Candidate
+	// ChaptersHeldOut reports that a held-out file of an intro group other
+	// than a manual anchor has chapters. Its chapter may have placed an
+	// intro while analysis still owned the file, and is not read now.
+	ChaptersHeldOut bool
+	// OpeningNamed is the group's openingNamedGroups entry, read over every
+	// file of the group, held-out ones included.
+	OpeningNamed bool
+}
+
+// newCandidateGroup builds the season group of kind from files, which must be
+// every file of one season group.
+func newCandidateGroup(files []Candidate, kind markerKind) candidateGroup {
+	group := candidateGroup{
+		SeasonID:         files[0].SeasonID,
+		MediaFolderID:    files[0].MediaFolderID,
+		AnalysisGroupKey: files[0].AnalysisGroupKey(),
+	}
+	for _, candidate := range files {
+		if chaptersNameOpening(candidate.Chapters) {
+			group.OpeningNamed = true
+		}
+		if candidate.ownsMarker(kind) {
+			group.Candidates = append(group.Candidates, candidate)
+			continue
+		}
+		group.HeldOut = true
+		if kind != kindIntro {
+			continue
+		}
+		if candidate.hasManualMarker(kindIntro) {
+			group.ManualAnchors = append(group.ManualAnchors, candidate)
+		} else if len(candidate.Chapters) > 0 {
+			group.ChaptersHeldOut = true
+		}
+	}
+	return group
+}
+
+// hasEpisodes reports whether the group has a file to analyze and at least
+// minEpisodes episodes its analysis can use: those of Candidates, and for an
+// intro group those of its manual anchors, which can place a lone remaining
+// episode.
+func (g candidateGroup) hasEpisodes(minEpisodes int) bool {
+	return len(g.Candidates) > 0 &&
+		distinctEpisodeCount(slices.Concat(g.Candidates, g.ManualAnchors)) >= minEpisodes
 }
 
 type analyzeGroupOptions struct {
@@ -1384,35 +1434,19 @@ func (a *Analyzer) creditsTailReady(ctx context.Context) bool {
 // such episodes. candidates must hold whole season groups, so a group knows
 // whether any of its files was held out.
 func groupCandidates(candidates []Candidate, kind markerKind, minEpisodes int) []candidateGroup {
-	byKey := map[string]*candidateGroup{}
+	byKey := map[string][]Candidate{}
 	for _, candidate := range candidates {
 		key := seasonGroupKey(candidate)
-		group := byKey[key]
-		if group == nil {
-			group = &candidateGroup{
-				SeasonID:         candidate.SeasonID,
-				MediaFolderID:    candidate.MediaFolderID,
-				AnalysisGroupKey: candidate.AnalysisGroupKey(),
-			}
-			byKey[key] = group
-		}
-		if !candidate.ownsMarker(kind) {
-			group.HeldOut = true
-			continue
-		}
-		group.Candidates = append(group.Candidates, candidate)
+		byKey[key] = append(byKey[key], candidate)
 	}
 
 	groups := make([]candidateGroup, 0, len(byKey))
-	for _, group := range byKey {
-		episodeIDs := map[string]struct{}{}
-		for _, candidate := range group.Candidates {
-			episodeIDs[candidate.EpisodeID] = struct{}{}
-		}
-		if len(episodeIDs) < minEpisodes {
+	for _, files := range byKey {
+		group := newCandidateGroup(files, kind)
+		if !group.hasEpisodes(minEpisodes) {
 			continue
 		}
-		groups = append(groups, *group)
+		groups = append(groups, group)
 	}
 	sortCandidateGroups(groups)
 	return groups
@@ -1451,7 +1485,10 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		return summary, nil
 	}
 
-	inputs, counts, err := a.ensureFingerprints(ctx, group.Candidates)
+	// A manual anchor needs its fingerprint to be found in the other files,
+	// so it is read with them. It is no comparison partner and gets no result.
+	fingerprinted, counts, err := a.ensureFingerprints(ctx, slices.Concat(group.Candidates, group.ManualAnchors))
+	inputs, manualInputs := splitInputs(fingerprinted, candidateFileIDs(group.ManualAnchors))
 	summary.FingerprintCacheHits += counts.hits
 	summary.FingerprintsComputed += counts.computed
 	summary.FingerprintExtractionErrors += counts.failed
@@ -1465,7 +1502,7 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		summary.Errors = append(summary.Errors, err.Error())
 		return summary, err
 	}
-	if distinctFingerprintEpisodeCount(inputs) < 2 {
+	if distinctFingerprintEpisodeCount(fingerprinted) < 2 {
 		state.LastError = "too few fingerprints"
 		settle(seasonStatusNotFound)
 		if opts.persistState {
@@ -1478,10 +1515,16 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 	}
 
 	segments := CompareFingerprints(inputs, a.config)
+	// An anchor's bounds were authored for its episode, so where one is found
+	// in a file it replaces what the season's shared audio gave.
+	profile := introProfile(a.config)
+	anchors := append(chapterIntroAnchors(inputs, group.OpeningNamed, segments), manualIntroAnchors(manualInputs, profile)...)
+	maps.Copy(segments, transferAnchorIntros(inputs, anchors, profile))
 	// Only a comparison over every file of the season group may withdraw an
 	// intro: a file whose extraction failed, or one held out because another
 	// source marked it, could be the partner that confirms it.
-	complete := counts.failed == 0 && counts.deferred == 0 && !group.HeldOut
+	fingerprintsComplete := counts.failed == 0 && counts.deferred == 0
+	complete := fingerprintsComplete && !group.HeldOut
 	writeFailures := 0
 	for _, input := range inputs {
 		candidate := input.Candidate
@@ -1490,7 +1533,12 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		}
 		segment, found := segments[candidate.FileID]
 		if !found {
-			if complete && a.withdrawChromaprintIntro(ctx, candidate, &summary) != nil {
+			// Held-out manual anchors are read in this analysis, so an
+			// intro an anchor placed that none places now is stale even in a
+			// group with held-out files, unless one of those has chapters:
+			// its chapter is not read and may be what placed the intro.
+			staleAnchor := fingerprintsComplete && !group.ChaptersHeldOut && candidate.holdsAnchorIntro()
+			if (complete || staleAnchor) && a.withdrawChromaprintIntro(ctx, candidate, &summary) != nil {
 				writeFailures++
 			}
 			continue
@@ -1515,6 +1563,9 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 		}
 		if applied {
 			summary.ChromaprintMarkersWritten++
+			if segment.Algorithm == ChromaprintAnchorAlgorithm {
+				summary.AnchorMarkersWritten++
+			}
 		}
 	}
 
@@ -1543,12 +1594,77 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 // reads. A group with held-out files withdraws nothing, so its signature
 // differs from the same files' signature without them: once none is held out,
 // as after the held-out file is deleted, the group is compared again in full.
+// Manual anchors add their files and bounds, so the group is analyzed again
+// after a person sets, moves, or clears one of them. Chapters place and snap
+// intros too, so a group with any adds what the analysis reads of them. A
+// file whose probe names no audio is skipped (ensureFingerprints), so a group
+// with any names them: a probe repair that finds the audio analyzes the group
+// again (#5628 review). A group whose files all have audio keeps its
+// signature.
 func groupInputSignature(group candidateGroup) string {
 	signature := InputSignature(group.Candidates)
 	if group.HeldOut {
 		signature += ":held-out"
 	}
+	// Manual anchors are fingerprinted with the group, so they count too.
+	var noAudio []string
+	for _, c := range slices.Concat(group.Candidates, group.ManualAnchors) {
+		if !c.hasAudio() {
+			noAudio = append(noAudio, strconv.Itoa(c.FileID))
+		}
+	}
+	if len(noAudio) > 0 {
+		sort.Strings(noAudio)
+		signature += ":no-audio=" + strings.Join(noAudio, ",")
+	}
+	if digest := chapterDigest(group.Candidates); digest != "" {
+		signature += ":chapters=" + digest
+	}
+	if group.OpeningNamed {
+		signature += ":opening-named"
+	}
+	if group.ChaptersHeldOut {
+		signature += ":chapters-held-out"
+	}
+	if len(group.ManualAnchors) > 0 {
+		parts := make([]string, 0, len(group.ManualAnchors))
+		for _, anchor := range group.ManualAnchors {
+			parts = append(parts, fmt.Sprintf("%d:%.3f:%.3f", anchor.FileID, *anchor.IntroStart, *anchor.IntroEnd))
+		}
+		sort.Strings(parts)
+		signature += ":anchors=" + InputSignature(group.ManualAnchors) + ":" + strings.Join(parts, ",")
+	}
 	return signature
+}
+
+// chapterDigest is a digest of the titles and bounds of the candidates'
+// chapters, or empty when none has chapters. A file's identity does not
+// cover them: a new probe of an unchanged file can read them differently.
+func chapterDigest(candidates []Candidate) string {
+	var parts []string
+	for _, candidate := range candidates {
+		for _, chapter := range candidate.Chapters {
+			parts = append(parts, fmt.Sprintf("%d:%q:%.3f:%.3f", candidate.FileID, chapter.Title, chapter.StartSeconds, chapter.EndSeconds))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	sort.Strings(parts)
+	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
+	return hex.EncodeToString(sum[:8])
+}
+
+// splitInputs separates the inputs whose file is in fileIDs from the rest.
+func splitInputs(inputs []fingerprintInput, fileIDs map[int]struct{}) (rest, selected []fingerprintInput) {
+	for _, input := range inputs {
+		if _, ok := fileIDs[input.Candidate.FileID]; ok {
+			selected = append(selected, input)
+		} else {
+			rest = append(rest, input)
+		}
+	}
+	return rest, selected
 }
 
 // withdrawChromaprintIntro clears a file's intro when an earlier Chromaprint
@@ -1712,6 +1828,13 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 				count(&counts.deferred, nil)
 				return
 			}
+			// A file with no audio has nothing to fingerprint, like an
+			// extraction that finds none, and isn't a failed one: it would
+			// keep its group partial and analyzed again every week (#5560).
+			// The movie path gates its silence pass the same way.
+			if !candidate.hasAudio() {
+				return
+			}
 
 			release, err := acquire(ctx)
 			if err != nil {
@@ -1723,6 +1846,13 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 			if err != nil {
 				if ctx.Err() != nil {
 					setErr(ctx.Err())
+					return
+				}
+				// Probe metadata can name audio the file doesn't have; ffmpeg
+				// then has no stream to fingerprint, which is the same no-audio
+				// case, as the credits path reads it (#5560).
+				if mediasample.Classify(err) == mediasample.ReasonNoStream {
+					a.logger.DebugContext(ctx, "marker fingerprint has no audio stream", "kind", kindIntro.String(), "file_id", candidate.FileID, "path", candidate.FilePath)
 					return
 				}
 				a.logger.WarnContext(ctx, "marker fingerprint extraction failed", "kind", kindIntro.String(), "file_id", candidate.FileID, "path", candidate.FilePath, "error", err)
@@ -1794,6 +1924,7 @@ func mergeRunSummary(dst *RunSummary, src RunSummary) {
 	dst.FingerprintCacheHits += src.FingerprintCacheHits
 	dst.ChapterMarkersWritten += src.ChapterMarkersWritten
 	dst.ChromaprintMarkersWritten += src.ChromaprintMarkersWritten
+	dst.AnchorMarkersWritten += src.AnchorMarkersWritten
 	dst.ChromaprintMarkersWithdrawn += src.ChromaprintMarkersWithdrawn
 	dst.ChapterMarkersWithdrawn += src.ChapterMarkersWithdrawn
 	dst.GroupsNotFound += src.GroupsNotFound

@@ -3220,12 +3220,12 @@ func (s *Scanner) processFile(
 		fileHash := hints.FileHash
 
 		// Try to get probe data.
-		probe, probeSource, probeRejected := s.probeFile(ctx, filePath)
+		rejectionStands := probeRejectionStands(existing, fileSize, fileModifiedAt)
+		probe, probeSource, probeRejected := s.probeFile(ctx, filePath, rejectionStands)
 		probe, noVideo := s.confirmNoVideo(ctx, folder, filePath, probe)
 		if noVideo {
 			return s.excludeNoVideoFile(ctx, folder, existing, noVideoFile{FilePath: filePath, FileSize: fileSize, FileModifiedAt: fileModifiedAt, FileHash: fileHash})
 		}
-		rejectionStands := probeRejectionStands(existing, fileSize, fileModifiedAt)
 		if shouldPreserveExistingProbeAfterProbeFailure(updateReasons, probe, rejectionStands) {
 			if probeRejected {
 				// Nothing else about the row changes here, so the rejection
@@ -3340,7 +3340,7 @@ func (s *Scanner) processFile(
 	}
 
 	// Try to get probe data.
-	probe, probeSource, probeRejected := s.probeFile(ctx, filePath)
+	probe, probeSource, probeRejected := s.probeFile(ctx, filePath, false)
 	probe, noVideo := s.confirmNoVideo(ctx, folder, filePath, probe)
 	if noVideo {
 		return s.excludeNoVideoFile(ctx, folder, nil, noVideoFile{FilePath: filePath, FileSize: fileSize, FileModifiedAt: fileModifiedAt, FileHash: fileHash})
@@ -4312,6 +4312,8 @@ func applyProbeData(mf *models.MediaFile, probe *ProbeData, probeSource string) 
 	mf.HDR = probe.HDR
 	mf.Container = probe.Container
 	mf.Duration = probe.Duration
+	mf.PreciseDuration = probe.PreciseDuration
+	mf.AudioDetails = probe.AudioDetails
 	mf.Bitrate = probe.Bitrate
 	mf.ProbeSource = probeSource
 
@@ -4425,13 +4427,18 @@ const probeSourceLocal = "local"
 // probeFile attempts to get probe data by running local ffprobe. rejected
 // reports that ffprobe ran and refused the file (see IsProbeRejection), as
 // opposed to no probe having run or one failing for reasons unrelated to the
-// file.
-func (s *Scanner) probeFile(ctx context.Context, filePath string) (probe *ProbeData, probeSource string, rejected bool) {
+// file. marked reports that the stored row's damaged mark still stands for
+// these bytes (probeRejectionStands); see markedProbeLimits.
+func (s *Scanner) probeFile(ctx context.Context, filePath string, marked bool) (probe *ProbeData, probeSource string, rejected bool) {
 	probeSource = probeSourceLocal
 	if s.ffprobePath == "" {
 		return nil, probeSource, false
 	}
-	probe, err := ProbeFile(ctx, s.ffprobePath, filePath)
+	limits := defaultProbeLimits
+	if marked {
+		limits = markedProbeLimits(limits)
+	}
+	probe, err := probeFileWithin(ctx, s.ffprobePath, filePath, limits)
 	if err != nil {
 		slog.WarnContext(ctx, "scanner: ffprobe failed", "component", "scanner", "path", filePath, "error", err)
 		return nil, probeSource, IsProbeRejection(ctx, filePath, err)

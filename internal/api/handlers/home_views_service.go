@@ -188,6 +188,7 @@ func (h *SectionHandler) homeSectionRow(ctx context.Context, s sections.Resolved
 			HasMore:     hasMore,
 			TitleKey:    row.TitleKey,
 			TitleArgs:   row.TitleArgs,
+			LibraryID:   row.SingleLibraryID(viewer.Access),
 		}
 	}
 	built[0].HasMore = hasMore
@@ -243,7 +244,8 @@ func (h *SectionHandler) homeLayoutWithItems(ctx context.Context, viewer Section
 	if n <= 0 || h.fetcher == nil {
 		return view, nil
 	}
-	view.IncludedSections = h.includedHomeRows(sections.WithCollectionCardGate(ctx), resolved[:n], h.homeHidesWatchedItems(ctx), viewer, budget,
+	// The rows share one read of the profile's dropped series, as FetchAll's do.
+	view.IncludedSections = h.includedHomeRows(sections.WithCollectionCardGate(catalog.WithDroppedSeriesMemo(ctx)), resolved[:n], h.homeHidesWatchedItems(ctx), viewer, budget,
 		func(ctx context.Context, s sections.ResolvedSection) (sections.SectionWithItems, error) {
 			return h.fetcher.FetchOne(ctx, s, nil, libraryIDs, userID, profileID, accessFilter)
 		})

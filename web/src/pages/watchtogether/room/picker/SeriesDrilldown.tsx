@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ClampedText } from "@/components/ClampedText";
 import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
 import { Play, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -285,15 +286,21 @@ export function SeriesDrilldown({
             <p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-[0.18em] uppercase">
               {t("web.watchTogether.series.eyebrow")}
             </p>
-            <h3 className="line-clamp-2 text-base leading-tight font-semibold">{series.title}</h3>
+            <ClampedText
+              as="h3"
+              text={series.title}
+              className="line-clamp-2 text-base leading-tight font-semibold"
+            />
             <p className="text-muted-foreground mt-1 text-xs">{meta.join(" · ")}</p>
             {item?.overview ? (
-              <p className="text-muted-foreground mt-1 line-clamp-2 max-w-3xl text-xs leading-relaxed">
-                {item.overview}
+              <ClampedText
+                text={item.overview}
+                className="text-muted-foreground mt-1 line-clamp-2 max-w-3xl text-xs leading-relaxed"
+              >
                 {hasMachineTranslation(item.machine_translated_fields) && (
                   <MachineTranslatedLabel compact className="ms-1.5 align-middle" />
                 )}
-              </p>
+              </ClampedText>
             ) : detail.isLoading ? (
               <Skeleton className="mt-1.5 h-3 w-64 rounded" />
             ) : null}
@@ -424,7 +431,9 @@ export function SeriesDrilldown({
                                   number: formatEpisodeNumberRange(episode),
                                 })}
                             </span>
-                            <span className="truncate text-sm font-medium">{episode.title}</span>
+                            <span dir="auto" className="bidi-text truncate text-sm font-medium">
+                              {episode.title}
+                            </span>
                             <EpisodeRangeBadge episode={episode} />
                             <span className="text-muted-foreground shrink-0 text-xs">
                               {episode.runtime
@@ -440,9 +449,11 @@ export function SeriesDrilldown({
                               )}
                           </span>
                           {episode.overview && !(spoilerPrefs.hideOverviews && unwatched) ? (
-                            <span className="text-muted-foreground mt-0.5 line-clamp-2 text-xs leading-relaxed">
-                              {episode.overview}
-                            </span>
+                            <ClampedText
+                              as="span"
+                              text={episode.overview}
+                              className="text-muted-foreground mt-0.5 line-clamp-2 text-xs leading-relaxed"
+                            />
                           ) : null}
                           <span className="mt-1.5 block">
                             <EpisodeStateDots

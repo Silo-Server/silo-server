@@ -347,7 +347,8 @@ approved path, or with core source access its relay URL, never on `input_path`
 (a text burn-in that cannot be staged on a core-access node is 409), keeping the source open for the
 session's life across FFmpeg restarts and seeks. `playback_session_id`,
 `user_id`, `profile_id` and `media_file_id` name the playback session the node
-files its session record and stream telemetry under. Audio/copy/tone-map
+files its session record, stream telemetry and FFmpeg and job lifecycle log
+lines under (see [transcode node API](../transcode-node-api.md)). Audio/copy/tone-map
 recipe checks, GPU admission and the configuration reload guard run before
 execution. Same-ID replacement may remove the predecessor before a later start
 fails.
@@ -393,8 +394,10 @@ claims must select the committed proxy and recipe family; partial routing return
 method authority only within their token lifetime. Download, remux and transcode
 tokens are not interchangeable with direct-file authority.
 
-Both methods use the existing ServeDirectPlay path and viewer tracking. File
-identity supplies the strong ETag used by conditional resume; local file media
+Both methods use the existing ServeDirectPlay path and viewer tracking. The
+ETag used by conditional resume is a hash of the file's size,
+modification time and sampled bytes, described in
+[direct-stream-resume.md](direct-stream-resume.md); local file media
 comes from the owning extension map. Single/multipart ranges, 304, 412 and 416
 retain standard conditional behavior. HEAD suppresses bytes. Rolling write
 deadlines and stream accounting remain unchanged; a later read failure can

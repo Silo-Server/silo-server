@@ -239,19 +239,10 @@ func (h *LibraryHandler) seedSections(ctx context.Context, folder *models.MediaF
 	if h.SectionRepo == nil {
 		return nil
 	}
-	var errs []error
-	if err := h.SectionRepo.SeedDefaults(ctx, "library", &folder.ID, sections.DefaultLibrarySectionsForType(&folder.ID, folder.Type)); err != nil {
-		errs = append(errs, fmt.Errorf("seed default sections: %w", err))
+	if err := h.SectionRepo.SeedNewLibrarySections(ctx, folder.ID, folder.Name, folder.Type); err != nil {
+		return []error{err}
 	}
-	if sections.IsAudiobookLibraryType(folder.Type) {
-		if _, err := h.SectionRepo.EnsureHomeContinueListeningSection(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("ensure home continue listening section: %w", err))
-		}
-	}
-	if _, err := h.SectionRepo.CreateGeneratedHomeLibraryRecentSections(ctx, folder.ID, folder.Name, folder.Type); err != nil {
-		errs = append(errs, fmt.Errorf("seed generated home sections: %w", err))
-	}
-	return errs
+	return nil
 }
 
 // seedChain sets a restored library's default provider chain, unless a
@@ -297,6 +288,9 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 	if req.ChapterThumbnailsEnabled != nil && *req.ChapterThumbnailsEnabled && h.ArtworkStore == nil {
 		return LibraryView{}, fieldError("chapter_thumbnails_enabled", "Chapter thumbnails require configured artwork storage")
 	}
+	if req.EpisodeOrderProvider != nil && !models.ValidEpisodeOrderProvider(*req.EpisodeOrderProvider) {
+		return LibraryView{}, fieldError("episode_order_provider", "Invalid episode_order_provider; must be tvdb, tmdb or empty")
+	}
 	if req.TrickplayEnabled != nil && *req.TrickplayEnabled && h.ArtworkStore == nil {
 		return LibraryView{}, fieldError("trickplay_enabled", "Seek previews require configured artwork storage")
 	}
@@ -309,6 +303,12 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		}
 		slog.ErrorContext(ctx, "fetching library for update", "component", "api", "error", err)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to fetch library")
+	}
+
+	if req.EpisodeOrderProvider != nil && *req.EpisodeOrderProvider != oldFolder.EpisodeOrderProvider {
+		if err := h.requireNoLibraryRefresh(ctx, id); err != nil {
+			return LibraryView{}, err
+		}
 	}
 
 	libraryType := oldFolder.Type
@@ -334,6 +334,7 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		BoxSetsEnabled:           req.BoxSetsEnabled,
 		BoxSetMinMovies:          req.BoxSetMinMovies,
 		BoxSetsInSearch:          req.BoxSetsInSearch,
+		EpisodeOrderProvider:     req.EpisodeOrderProvider,
 	})
 	if err != nil {
 		if errors.Is(err, catalog.ErrFolderNotFound) {
@@ -379,19 +380,17 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 	if languageChanged {
 		h.wakeMetadataMatcher(ctx, folder.ID)
 	}
-	if h.JobRepo != nil && languageChanged {
-		job, jobErr := h.JobRepo.CreateLibraryRefresh(ctx, userID, adminjob.LibraryRefreshRequest{
-			LibraryID:   folder.ID,
-			LibraryName: folder.Name,
-			Mode:        adminjob.LibraryRefreshModeQuick,
-		}, "Queued metadata refresh after library language change")
-		if jobErr != nil {
-			var conflict *adminjob.ActiveJobConflictError
-			if !errors.As(jobErr, &conflict) {
-				slog.WarnContext(ctx, "queue language-change metadata refresh failed", "component", "api", "library_id", folder.ID, "error", jobErr)
-			}
-		} else {
-			publishEventJob(ctx, h.EventsHub, "job.created", job)
+	// A new episode order renumbers the library's shows, which a full
+	// refresh does as it fetches each show's episodes.
+	if h.JobRepo != nil && oldFolder.EpisodeOrderProvider != folder.EpisodeOrderProvider {
+		if err := h.queueSettingsRefresh(ctx, userID, folder, adminjob.LibraryRefreshModeFull,
+			"Queued metadata refresh after episode order change"); err != nil {
+			slog.WarnContext(ctx, "queue episode-order metadata refresh failed", "component", "api", "library_id", folder.ID, "error", err)
+		}
+	} else if h.JobRepo != nil && languageChanged {
+		if err := h.queueSettingsRefresh(ctx, userID, folder, adminjob.LibraryRefreshModeQuick,
+			"Queued metadata refresh after library language change"); err != nil {
+			slog.WarnContext(ctx, "queue language-change metadata refresh failed", "component", "api", "library_id", folder.ID, "error", err)
 		}
 	}
 
@@ -433,6 +432,51 @@ func (h *LibraryHandler) publishLibraryEnabledChanged(ctx context.Context, libra
 	}); err != nil {
 		slog.WarnContext(ctx, "publish library enabled change", "component", "api", "library_id", libraryID, "error", err)
 	}
+}
+
+// requireNoLibraryRefresh refuses a new episode order while a metadata
+// refresh of the library is queued or running: that refresh may already have
+// passed some shows, which would keep the old numbering with no full refresh
+// able to queue behind it.
+func (h *LibraryHandler) requireNoLibraryRefresh(ctx context.Context, libraryID int) error {
+	lookup, ok := h.JobRepo.(interface {
+		GetActiveLibraryRefreshByLibraryID(context.Context, int) (*models.AdminJob, error)
+	})
+	if !ok {
+		return nil
+	}
+	job, err := lookup.GetActiveLibraryRefreshByLibraryID(ctx, libraryID)
+	switch {
+	case err == nil && job != nil:
+		return &APIError{Status: http.StatusConflict, Code: policyErrorConflict,
+			Message: "A metadata refresh of this library is running; change its episode order when it finishes",
+			cause:   &adminjob.ActiveJobConflictError{Job: job}}
+	case err != nil && !errors.Is(err, adminjob.ErrJobNotFound):
+		slog.ErrorContext(ctx, "checking for a running library refresh", "component", "api", "library_id", libraryID, "error", err)
+		return apiError(http.StatusInternalServerError, "internal_error", "Failed to check the library's metadata refresh")
+	}
+	return nil
+}
+
+// queueSettingsRefresh queues a metadata refresh of folder in mode after a
+// library setting changed and announces the job. A refresh already running
+// for the library covers the change, so that conflict is not an error; the
+// caller logs other failures, which do not fail the update.
+func (h *LibraryHandler) queueSettingsRefresh(ctx context.Context, userID int, folder *models.MediaFolder, mode adminjob.LibraryRefreshMode, reason string) error {
+	job, err := h.JobRepo.CreateLibraryRefresh(ctx, userID, adminjob.LibraryRefreshRequest{
+		LibraryID:   folder.ID,
+		LibraryName: folder.Name,
+		Mode:        mode,
+	}, reason)
+	if err != nil {
+		var conflict *adminjob.ActiveJobConflictError
+		if errors.As(err, &conflict) {
+			return nil
+		}
+		return err
+	}
+	publishEventJob(ctx, h.EventsHub, "job.created", job)
+	return nil
 }
 
 // DeleteLibrary disables the library, queues its deletion job and cancels
@@ -521,7 +565,7 @@ func (h *LibraryHandler) ListMetadataMatchQueues(ctx context.Context) ([]Metadat
 	}
 	folders, err := h.folderRepo.List(ctx)
 	if err != nil {
-		slog.ErrorContext(ctx, "metadata queue: failed to list libraries", "component", "api", "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "metadata queue: failed to list libraries", "component", "api", "error", err)
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list metadata matcher queues")
 	}
 	folderIDs := make([]int, 0, len(folders))
@@ -532,7 +576,7 @@ func (h *LibraryHandler) ListMetadataMatchQueues(ctx context.Context) ([]Metadat
 	}
 	statuses, err := h.metadataMatchQueueStatuses(ctx, folderIDs)
 	if err != nil {
-		slog.ErrorContext(ctx, "metadata queue: failed to load queue statuses", "component", "api", "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "metadata queue: failed to load queue statuses", "component", "api", "error", err)
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to load metadata matcher queues")
 	}
 	resp := make([]MetadataMatchQueueStatusView, 0, len(folderIDs))
@@ -1042,7 +1086,7 @@ func (h *LibraryHandler) ListUnmatchedItems(ctx context.Context, search string, 
 
 	var total int
 	if err := h.pool.QueryRow(ctx, countSQL, filterArgs...).Scan(&total); err != nil {
-		slog.ErrorContext(ctx, "counting unmatched items", "component", "api", "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "counting unmatched items", "component", "api", "error", err)
 		return nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to count unmatched items")
 	}
 
@@ -1067,7 +1111,7 @@ func (h *LibraryHandler) ListUnmatchedItems(ctx context.Context, search string, 
 
 	rows, err := h.pool.Query(ctx, listSQL, listArgs...)
 	if err != nil {
-		slog.ErrorContext(ctx, "listing unmatched items", "component", "api", "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "listing unmatched items", "component", "api", "error", err)
 		return nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to list unmatched items")
 	}
 	defer rows.Close()
@@ -1082,7 +1126,7 @@ func (h *LibraryHandler) ListUnmatchedItems(ctx context.Context, search string, 
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
-		slog.ErrorContext(ctx, "iterating unmatched items", "component", "api", "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "iterating unmatched items", "component", "api", "error", err)
 		return nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to iterate items")
 	}
 	return items, total, nil
@@ -1310,7 +1354,7 @@ func (h *LibraryHandler) GetMetadataMatchQueue(ctx context.Context, id, limit, o
 	}
 	status, err := h.metadataMatchQueueStatus(ctx, id)
 	if err != nil {
-		slog.ErrorContext(ctx, "metadata queue: failed to load queue status", "component", "api", "library_id", id, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "metadata queue: failed to load queue status", "component", "api", "library_id", id, "error", err)
 		return MetadataMatchQueueDetailView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load metadata matcher queue")
 	}
 	resp := MetadataMatchQueueDetailView{
@@ -1324,7 +1368,7 @@ func (h *LibraryHandler) GetMetadataMatchQueue(ctx context.Context, id, limit, o
 	if h.MovieMatchQueueRepo != nil {
 		movies, total, err := h.MovieMatchQueueRepo.ListByFolder(ctx, id, limit, offset)
 		if err != nil {
-			slog.ErrorContext(ctx, "metadata queue: failed to list movie queue", "component", "api", "library_id", id, "error", err)
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "metadata queue: failed to list movie queue", "component", "api", "library_id", id, "error", err)
 			return MetadataMatchQueueDetailView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to list metadata matcher queue")
 		}
 		resp.MovieTotal = total
@@ -1351,7 +1395,7 @@ func (h *LibraryHandler) GetMetadataMatchQueue(ctx context.Context, id, limit, o
 	if h.SeriesMatchQueueRepo != nil {
 		series, total, err := h.SeriesMatchQueueRepo.ListByFolder(ctx, id, limit, offset)
 		if err != nil {
-			slog.ErrorContext(ctx, "metadata queue: failed to list series queue", "component", "api", "library_id", id, "error", err)
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "metadata queue: failed to list series queue", "component", "api", "library_id", id, "error", err)
 			return MetadataMatchQueueDetailView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to list metadata matcher queue")
 		}
 		resp.SeriesTotal = total
@@ -1377,7 +1421,7 @@ func (h *LibraryHandler) GetMetadataMatchQueue(ctx context.Context, id, limit, o
 	if h.RawMatchBacklogRepo != nil {
 		rawFiles, total, err := h.RawMatchBacklogRepo.ListUnmatchedMatchBacklogByFolder(ctx, id, h.rawMatchBacklogMode(), limit, offset)
 		if err != nil {
-			slog.ErrorContext(ctx, "metadata queue: failed to list raw backlog", "component", "api", "library_id", id, "error", err)
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "metadata queue: failed to list raw backlog", "component", "api", "library_id", id, "error", err)
 			return MetadataMatchQueueDetailView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to list metadata matcher backlog")
 		}
 		resp.RawFileTotal = total

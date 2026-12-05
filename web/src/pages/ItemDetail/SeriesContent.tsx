@@ -16,7 +16,8 @@ import { useMissingSeasonsRequestable } from "@/hooks/useCanRequest";
 import { RequestSeasonsDialog } from "@/components/RequestSeasonsDialog";
 import CastCarousel from "@/components/CastCarousel";
 import { buildCrewGroups } from "@/components/castCrewGroups";
-import EditMetadataDialog from "@/components/EditMetadataDialog";
+import EpisodeOrderDialog from "@/components/EpisodeOrderDialog";
+import EpisodeOrderSummary from "@/components/EpisodeOrderSummary";
 import MatchItemDialog from "@/components/MatchItemDialog";
 import SplitItemDialog from "@/components/SplitItemDialog";
 import PageBack from "@/components/PageBack";
@@ -43,6 +44,7 @@ import { cn } from "@/lib/utils";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useT } from "@/i18n";
+import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 /** Series lead with their creators; one without Creator credits keeps showing its directors. */
 const SERIES_LEAD_JOBS = ["Creator", "Director"] as const;
@@ -89,6 +91,7 @@ export default function SeriesContent({
   const [editOpen, setEditOpen] = useState(false);
   const [matchOpen, setMatchOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
   const [requestSeasonsOpen, setRequestSeasonsOpen] = useState(false);
   const tmdbID = Number(item.tmdb_id) || 0;
   const canRequestSeasons = useMissingSeasonsRequestable(Boolean(currentProfile?.id) && tmdbID > 0);
@@ -227,6 +230,7 @@ export default function SeriesContent({
                 compactMobile
                 item={item}
                 contentId={item.content_id}
+                reportKind="series"
                 watchTogether={watchTogether.menu}
                 playHref={primaryAction.href}
                 playLabel={primaryAction.label}
@@ -247,6 +251,7 @@ export default function SeriesContent({
                 onEditMetadata={canCurateMetadata ? () => setEditOpen(true) : undefined}
                 onMatchItem={canCurateMetadata ? () => setMatchOpen(true) : undefined}
                 onSplitItem={canCurateMetadata ? () => setSplitOpen(true) : undefined}
+                onArrangeSeries={canCurateMetadata ? () => setOrderOpen(true) : undefined}
                 onRequestSeasons={canRequestSeasons ? () => setRequestSeasonsOpen(true) : undefined}
                 onShuffle={
                   episodeCount > 1
@@ -306,14 +311,22 @@ export default function SeriesContent({
               ) : (
                 <SeasonCarousel seasons={seasons} libraryId={libraryId} />
               )}
+              {canCurateMetadata && !seasonsLoading && (
+                <div className="mt-4">
+                  <EpisodeOrderSummary
+                    contentId={item.content_id}
+                    onChange={() => setOrderOpen(true)}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
       }
       overlays={
         <>
-          {canCurateMetadata && (
-            <EditMetadataDialog item={item} open={editOpen} onOpenChange={setEditOpen} />
+          {canCurateMetadata && editOpen && (
+            <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
           )}
           {canCurateMetadata && (
             <MatchItemDialog
@@ -322,6 +335,14 @@ export default function SeriesContent({
               open={matchOpen}
               onOpenChange={setMatchOpen}
               onReplaced={followReplacedItem}
+            />
+          )}
+          {canCurateMetadata && (
+            <EpisodeOrderDialog
+              contentId={item.content_id}
+              title={title}
+              open={orderOpen}
+              onOpenChange={setOrderOpen}
             />
           )}
           {canCurateMetadata && (

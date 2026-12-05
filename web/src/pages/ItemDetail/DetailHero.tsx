@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import { imageIdentity, useImageLoaded } from "@/hooks/useImageLoaded";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { useShowTitleArt } from "@/hooks/useTitleArt";
+import { useTitleLogo } from "@/hooks/useTitleArt";
 import { HeroBackdropArtwork } from "@/components/HeroBackdropArtwork";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { useT } from "@/i18n";
@@ -101,11 +101,7 @@ export default function DetailHero({
     onLoad: onPosterLoad,
     onError: onPosterError,
   } = useImageLoaded(posterUrl);
-  const showTitleArt = useShowTitleArt();
-  const titleLogoUrl = showTitleArt ? logoUrl : undefined;
-  // Until the profile's choice is known, a title with a logo reserves the logo
-  // box without fetching the art or drawing the text.
-  const holdTitle = showTitleArt === undefined && Boolean(logoUrl);
+  const { titleLogoUrl, holdTitle } = useTitleLogo(logoUrl);
   // A plain-text context is the title's type; it shares one eyebrow line with
   // the studio or network. Richer context (an episode breadcrumb) keeps its own row.
   const eyebrowType = typeof context === "string" ? context : undefined;

@@ -24,10 +24,25 @@ admin role, even when its profile is the primary one on an admin account.
 Deleting a profile deletes its keys. `GET /api/v2/profiles` lists only the bound
 profile to a profile key.
 
-Every key also shares its owner's [authenticated account allowance](auth-api.md#authenticated-account-allowance)
-with that account's other keys, profiles, sessions and devices. On the native API,
-the key's own tier, IP and global budgets still apply. Raising a key's tier does not
-raise its owner's shared allowance.
+The Audiobookshelf-compatible listener (beta) accepts an unscoped account key
+as a bearer, the way Audiobookshelf clients send an Audiobookshelf API key. The
+key acts as its account's primary profile without that profile's PIN, or as the
+account when it has no profiles. Scoped and profile keys are refused there with
+`401`.
+
+An acting admin can also manage keys there through Audiobookshelf's
+`/api/api-keys` routes. They list every key, showing the keys that listener
+accepts as active and scoped or profile keys as inactive. They mint unscoped
+account keys under the same Owner rules as `createAdminAPIKey` and delete keys
+under the rules of `deleteAdminAPIKey`. Silo keys never expire and cannot be
+paused or moved to another account, so a request for an expiring or inactive
+key, or to change a key's `isActive` or `userId`, is refused with `400`.
+
+On the native API, every key shares its owner's [authenticated account allowance](auth-api.md#authenticated-account-allowance)
+with that account's other keys, profiles, sessions and devices, and the key's
+own tier, IP and global budgets still apply. Raising a key's tier does not
+raise its owner's shared allowance. The separate Audiobookshelf-compatible
+listener does not mount the native account rate limiter.
 
 ## Scopes
 
@@ -190,7 +205,7 @@ admin-scoped account key is unaffected by the setting and the limit, and an
 admin binds a key to a profile under the same rules as everyone else.
 
 User keys share the `standard` rate tier; only an admin changes a key's tier.
-The Jellyfin and plugin surfaces refuse them, as they refuse every scoped key.
+The Jellyfin, Audiobookshelf and plugin surfaces refuse them, as they refuse every scoped key.
 
 ## User scopes
 
@@ -243,7 +258,7 @@ answers any owner.
 | Area | Paths under `/api/v2` |
 |---|---|
 | Live sessions | `/admin/sessions`, `/admin/sessions/summary`, `/admin/sessions/capabilities`, `/admin/sessions/command-capabilities`, `/events/capabilities` |
-| History and stats | `/admin/playback-history`, `/admin/playback-history/capabilities`, `/admin/playback-history/{session_id}`, `/admin/stats/timeseries`, `/admin/stats/playback-activity`, `/admin/stats/top-activity`, `/admin/stats/downloads`, `/admin/insights/capabilities`, `/admin/insights/activity`, `/admin/insights/people`, `/admin/insights/devices`, `/admin/insights/bandwidth`, `/admin/insights/titles`, `/admin/insights/titles/{content_id}`, `/admin/insights/library` |
+| History and stats | `/admin/playback-history`, `/admin/playback-history/capabilities`, `/admin/playback-history/{session_id}`, `/admin/stats/timeseries`, `/admin/stats/playback-activity`, `/admin/stats/top-activity`, `/admin/stats/downloads`, `/admin/insights/capabilities`, `/admin/insights/activity`, `/admin/insights/people`, `/admin/insights/devices`, `/admin/insights/bandwidth`, `/admin/insights/titles`, `/admin/insights/titles/{content_id}`, `/admin/insights/library`, `/admin/insights/ai` |
 | Accounts | `/admin/users`, `/admin/users/capabilities`, `/admin/users/{id}`, and `/admin/users/{id}/` `profiles`, `devices`, `ips`, `downloads`, `downloads/summary`, `watch-summary` |
 | Devices and addresses | `/admin/devices`, `/admin/devices/capabilities`, `/admin/ips` |
 | Downloads | `/admin/downloads/entries`, `/admin/downloads/devices`, `/admin/downloads/storage/capabilities`, `/admin/downloads/preparations`, `/admin/downloads/preparations/capabilities` |

@@ -238,6 +238,7 @@ var _ userstore.WatchedBatchWriter = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.VisibleHistoryAdder = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.HistoryVisibilityStore = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.ItemUserFlagStore = (*interestTrackingStore)(nil)
+var _ userstore.AudioPreferenceBatchReader = (*interestTrackingStore)(nil)
 var _ userstore.SeriesEpisodeRollupStore = (*interestTrackingStoreWithRollup)(nil)
 var _ userstore.SeriesEpisodeRollupStore = (*interestTrackingStoreWithDevicesAndRollup)(nil)
 var _ userstore.DeviceRegistry = (*interestTrackingStoreWithDevicesAndRollup)(nil)
@@ -668,6 +669,16 @@ func (s *interestTrackingStore) ItemUserFlags(ctx context.Context, profileID str
 	return reader.ItemUserFlags(ctx, profileID, mediaItemIDs, playedIDs)
 }
 
+// ListAudioPreferences forwards the batched audio preference read, reporting
+// false when the backing store has none so callers read each preference.
+func (s *interestTrackingStore) ListAudioPreferences(ctx context.Context, profileID string, seriesIDs []string) (map[string]*userstore.AudioPreference, bool, error) {
+	reader, ok := s.UserStore.(userstore.AudioPreferenceBatchReader)
+	if !ok {
+		return nil, false, nil
+	}
+	return reader.ListAudioPreferences(ctx, profileID, seriesIDs)
+}
+
 func (s *interestTrackingStore) DeleteHistoryBySource(ctx context.Context, profileID string, mediaItemIDs []string, source userstore.WatchHistorySource) error {
 	err := s.UserStore.DeleteHistoryBySource(ctx, profileID, mediaItemIDs, source)
 	if err == nil {
@@ -779,12 +790,12 @@ func (p *interestTrackingProvider) StoresAccountsIn(pool *pgxpool.Pool) bool {
 	return ok && provider.StoresAccountsIn(pool)
 }
 
-func (s *interestTrackingStore) ListAdminSettingValuesPage(ctx context.Context, after userstore.SettingIdentity, limit int) ([]userstore.SettingValue, bool, error) {
+func (s *interestTrackingStore) ListAdminSettingValuesPage(ctx context.Context, filter userstore.AdminSettingValueFilter, after userstore.SettingIdentity, limit int) ([]userstore.SettingValue, bool, error) {
 	pager, ok := s.UserStore.(userstore.AdminSettingValuePager)
 	if !ok {
 		return nil, false, fmt.Errorf("administrator setting pagination is unsupported")
 	}
-	return pager.ListAdminSettingValuesPage(ctx, after, limit)
+	return pager.ListAdminSettingValuesPage(ctx, filter, after, limit)
 }
 
 // ApplyJellycompatProgress preserves the atomic leaf edit through the production

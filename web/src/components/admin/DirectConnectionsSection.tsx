@@ -33,7 +33,8 @@ import { SettingField } from "@/pages/admin-settings/SettingField";
 const ENABLED = "direct_connections.enabled";
 const PORT_MAPPING = "direct_connections.port_mapping";
 const STUN_SERVERS = "direct_connections.stun_servers";
-const ADVANCED_KEYS = [PORT_MAPPING, STUN_SERVERS];
+const ANNOUNCED_ENDPOINTS = "direct_connections.announced_endpoints";
+const ADVANCED_KEYS = [PORT_MAPPING, STUN_SERVERS, ANNOUNCED_ENDPOINTS];
 const KEYS = [ENABLED, ...ADVANCED_KEYS];
 
 type Feature = components["schemas"]["DirectConnectionsFeature"];
@@ -88,6 +89,7 @@ const REASON_LABELS = {
   gateway_unsupported: "web.admin.settings.network.direct.reason.gateway_unsupported",
   mapping_varies: "web.admin.settings.network.direct.reason.mapping_varies",
   not_measured: "web.admin.settings.network.direct.reason.not_measured",
+  no_outside_peer: "web.admin.settings.network.direct.reason.no_outside_peer",
   module_missing: "web.admin.settings.network.direct.reason.module_missing",
   module_not_loaded: "web.admin.settings.network.direct.reason.module_not_loaded",
   overridden: "web.admin.settings.network.direct.reason.overridden",
@@ -302,7 +304,9 @@ function HostRow({ host }: { host: DirectConnectionsHostStatus }) {
                   <p className="text-muted-foreground text-xs">
                     {feature.feature === "reachability" || feature.feature === "nat_mapping"
                       ? t("web.admin.settings.network.direct.observedAddress", {
-                          address: feature.detail,
+                          // Reachability lists the engine's STUN-observed
+                          // endpoints, one per family.
+                          address: joinList(feature.detail.split(",")),
                         })
                       : feature.feature === "port_mapping"
                         ? joinList(
@@ -314,6 +318,13 @@ function HostRow({ host }: { host: DirectConnectionsHostStatus }) {
                               ),
                           )
                         : feature.detail}
+                  </p>
+                ) : null}
+                {feature.observed_at ? (
+                  <p className="text-muted-foreground text-xs">
+                    {t("web.admin.settings.network.direct.outsideObservedAt", {
+                      time: formatDateTime(feature.observed_at, { seconds: false }),
+                    })}
                   </p>
                 ) : null}
               </DiagnosticRow>
@@ -629,6 +640,14 @@ export function DirectConnectionsSection() {
               value={form.getValue(STUN_SERVERS)}
               onChange={(value) => form.setValue(STUN_SERVERS, value)}
               dirty={form.isDirty(STUN_SERVERS)}
+              disabled={form.isSaving}
+            />
+            <SettingField
+              label={t("web.admin.settings.network.direct.announcedEndpoints.label")}
+              description={t("web.admin.settings.network.direct.announcedEndpoints.description")}
+              value={form.getValue(ANNOUNCED_ENDPOINTS)}
+              onChange={(value) => form.setValue(ANNOUNCED_ENDPOINTS, value)}
+              dirty={form.isDirty(ANNOUNCED_ENDPOINTS)}
               disabled={form.isSaving}
             />
           </AdvancedSection>

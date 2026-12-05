@@ -89,4 +89,25 @@ describe("accentDeclarations", () => {
       }
     },
   );
+
+  // Borders, rings, and other non-text marks: the indigo preset and a far
+  // darker custom accent reach 3:1; an accent already there is kept.
+  it.each([
+    ["#4f46e5", undefined],
+    ["#2a1a5e", undefined],
+    ["#f59e0b", "#f59e0b"],
+    ["#ffffff", "#ffffff"],
+  ])("draws %s as a mark at 3:1 or more on Cinema Dark", (accent, unchanged) => {
+    const declarations = accentDeclarations(accent)!;
+    const variants: [string | undefined, string][] = [
+      [declarations["primary-mark"], LIGHTEST_SURFACE],
+      [declarations["primary-mark-high-contrast"], LIGHTEST_SURFACE_HIGH_CONTRAST],
+    ];
+    for (const [mark, surface] of variants) {
+      expect(mark).toBeDefined();
+      expect(contrast(mark!, surface)).toBeGreaterThanOrEqual(3);
+      expect(contrast(mark!, tint(accent, surface))).toBeGreaterThanOrEqual(3);
+    }
+    if (unchanged) expect(declarations["primary-mark"]).toBe(unchanged);
+  });
 });

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/procgroup"
 	"github.com/Silo-Server/silo-server/internal/procgroup/procgrouptest"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 const startupTestManifest = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n#EXT-X-ENDLIST\n"
@@ -681,5 +682,94 @@ func TestStderrWriterStopsOnlyOnAV1DecoderRejection(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A startup whose overlay_cuda composite failed retries on the same GPU decode
+// and encoder with the subtitle composited on the CPU. An SDR attempt then
+// walks the decode fallback; a tone-mapped one, whose graph names its
+// executor, stops there.
+func TestSoftwareDecodeRetryPipelineAnswersAFailedGPUComposite(t *testing.T) {
+	sdr := TranscodeOpts{
+		InputPath: "/media/movie.mkv", OutputDir: t.TempDir(), SessionID: "composite-retry",
+		SourceVideoCodec: "h264", TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+		HWAccel: transcodeHWNVENC, SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
+		nvencOverlayCUDAState: nvencOverlayCUDAEnabled,
+	}
+	stderr := "Impossible to convert between the formats supported by the filter 'Parsed_hwupload_13' and the filter 'auto_scale_0'\n" +
+		"[fc#0 @ 0x1] Error reinitializing filters!\n"
+	cause := classifyGenerationFailure(errors.New("exit status 218"), sdr, stderr)
+	if !errors.Is(cause, ErrGPUCompositeFailed) {
+		t.Fatalf("a failed overlay_cuda graph was not classified as ErrGPUCompositeFailed: %v", cause)
+	}
+
+	pipeline := NewSoftwareDecodeRetryPipeline(sdr, cause)
+	first := pipeline.Current()
+	if !pipeline.Enabled() || !first.gpuCompositeFailed || first.SoftwareVideoDecode {
+		t.Fatalf("first retry = enabled %v, CPU composite %v, CPU decode %v; want the CPU composite on GPU decode",
+			pipeline.Enabled(), first.gpuCompositeFailed, first.SoftwareVideoDecode)
+	}
+	if joined := strings.Join(buildFFmpegArgs(first), " "); strings.Contains(joined, "overlay_cuda") || !strings.Contains(joined, "-hwaccel cuda") {
+		t.Fatalf("first retry should composite on the CPU and keep GPU decode:\n%s", joined)
+	}
+	if !pipeline.AdvanceAfterFailure("") || !pipeline.Current().SoftwareVideoDecode {
+		t.Fatal("an SDR composite retry that fails again should move on to CPU decode")
+	}
+	// The retry's own failure is no longer a GPU composite failure.
+	if errors.Is(classifyGenerationFailure(errors.New("exit status 218"), first, stderr), ErrGPUCompositeFailed) {
+		t.Fatal("a CPU-composite generation was classified as a GPU composite failure")
+	}
+
+	hdr := sdr
+	hdr.SourceVideoCodec, hdr.SourceVideoBitDepth = "hevc", 10
+	hdr.ToneMapPolicy, hdr.ToneMapMode = tonemap.PolicyHardwareOnly, tonemap.ModeHardware
+	hdr.ToneMapSourceKind, hdr.ToneMapFilter = tonemap.SourcePQ, tonemap.HardwareFilterCUDA
+	hdr.ToneMapRecipeVersion = TransformationHDRToSDRToneMapRecipeVersionV3
+	hdrPipeline := NewSoftwareDecodeRetryPipeline(hdr, classifyGenerationFailure(errors.New("exit status 218"), hdr, stderr))
+	if !hdrPipeline.Enabled() || !hdrPipeline.Current().gpuCompositeFailed {
+		t.Fatal("a tone-mapped start whose overlay_cuda graph failed should retry on the CPU composite")
+	}
+	if hdrPipeline.AdvanceAfterFailure("") {
+		t.Fatal("a tone-mapped composite retry must not move to another decode path")
+	}
+
+	// The same stderr from a generation that never used overlay_cuda keeps the
+	// decoder-rejection retry.
+	plain := sdr
+	plain.nvencOverlayCUDAState = nvencOverlayCUDADisabled
+	if errors.Is(classifyGenerationFailure(errors.New("exit status 218"), plain, stderr), ErrGPUCompositeFailed) {
+		t.Fatal("a generation without overlay_cuda was classified as a GPU composite failure")
+	}
+}
+
+// An hw_accel=auto start whose full-hardware attempt failed its overlay_cuda
+// composite retries that stage with the subtitle composited on the CPU before
+// the pipeline gives up GPU decode.
+func TestStartReadyTranscodeRetriesAFailedGPUCompositeBeforeCPUDecode(t *testing.T) {
+	opts := startupTestOpts()
+	opts.HWAccel = transcodeHWNVENC
+	opts.SubtitleTrackIndex, opts.SubtitleBurnIn, opts.SubtitleCodec = 0, true, "hdmv_pgs_subtitle"
+	pipeline := newResolvedAutoTranscodePipeline(opts, newAutoTranscodePipelineCache())
+	var attempts []TranscodeOpts
+	start := func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+		attempts = append(attempts, opts)
+		if len(attempts) == 1 {
+			opts.nvencOverlayCUDAState = nvencOverlayCUDAEnabled
+			session := fakeStartupSession(t, opts, t.TempDir(), false, false)
+			_, _ = session.stderr.Write([]byte("[fc#0 @ 0x1] Error reinitializing filters!\n"))
+			return session, nil
+		}
+		return fakeStartupSession(t, opts, t.TempDir(), true, false), nil
+	}
+
+	if _, err := StartReadyTranscode(context.Background(), pipeline, TranscodeStartup{Timeout: time.Millisecond, Start: start}); err != nil {
+		t.Fatalf("StartReadyTranscode() error = %v", err)
+	}
+	if len(attempts) != 2 {
+		t.Fatalf("attempts = %d, want 2", len(attempts))
+	}
+	if retry := attempts[1]; !retry.gpuCompositeFailed || retry.SoftwareVideoDecode || retry.HWAccel != transcodeHWNVENC {
+		t.Fatalf("retry = CPU composite %v, CPU decode %v, %s; want the CPU composite on GPU decode and NVENC",
+			retry.gpuCompositeFailed, retry.SoftwareVideoDecode, retry.HWAccel)
 	}
 }

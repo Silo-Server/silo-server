@@ -2862,3 +2862,54 @@ func TestOutputBoundRouteAnswersForTheNodesSessions(t *testing.T) {
 		t.Fatalf("unsigned read: status %d, want 401", rr.Code)
 	}
 }
+
+// recordingFFmpegLogSink keeps the session id and attributes of each FFmpeg
+// event a node files.
+type recordingFFmpegLogSink struct {
+	mu     sync.Mutex
+	events []recordedFFmpegEvent
+}
+
+type recordedFFmpegEvent struct {
+	sessionID string
+	attrs     playback.FFmpegLogAttrs
+}
+
+func (s *recordingFFmpegLogSink) WriteLine(context.Context, string, playback.FFmpegLogAttrs, string) {
+}
+
+func (s *recordingFFmpegLogSink) WriteEvent(_ context.Context, sessionID string, attrs playback.FFmpegLogAttrs, _ string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events = append(s.events, recordedFFmpegEvent{sessionID: sessionID, attrs: attrs})
+}
+
+// A native transcode runs on the node under a transport id that extends the
+// playback session id. Its FFmpeg lines are filed under the playback session,
+// which is what the admin logs filter and a diagnostics report's session link
+// look up, and name the transport on their own.
+func TestHandleStartFilesFFmpegLogsUnderThePlaybackSession(t *testing.T) {
+	server := newLoopingFFmpegServer(t)
+	sink := &recordingFFmpegLogSink{}
+	server.SetFFmpegLogSink(sink)
+	const playbackSessionID = "03f32627-34e3-4d96-abed-0c2290d47d36"
+	const transportID = playbackSessionID + "-5d12dbee4753-7a96fd8c"
+	startRegisteredSession(t, server, TranscodeStartRequest{
+		SessionID: transportID, PlaybackSessionID: playbackSessionID,
+		InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+	})
+
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	if len(sink.events) == 0 {
+		t.Fatal("no FFmpeg event was logged")
+	}
+	for _, event := range sink.events {
+		if event.sessionID != playbackSessionID {
+			t.Fatalf("FFmpeg event filed under %q, want the playback session %q", event.sessionID, playbackSessionID)
+		}
+		if event.attrs.TransportID != transportID {
+			t.Fatalf("FFmpeg event transport = %q, want %q", event.attrs.TransportID, transportID)
+		}
+	}
+}

@@ -26,6 +26,7 @@ import { usePolicyCapability } from "@/hooks/queries/admin/policy";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useBuildInfo } from "@/hooks/queries/admin/system";
 import { useAdminRequestCounts } from "@/hooks/queries/admin/requests";
+import { useAdminIssueCounts } from "@/hooks/queries/admin/issues";
 import { usePrefetchAdminServerSettings } from "@/hooks/queries/admin/settings";
 import { cn } from "@/lib/utils";
 import { numberText, useT } from "@/i18n";
@@ -122,10 +123,21 @@ export default function AdminSidebar({
         </span>
       </span>
     ) : undefined;
+  const openIssues = useAdminIssueCounts().data?.open ?? 0;
+  const issuesBadge =
+    openIssues > 0 ? (
+      <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-px text-[0.625rem] font-semibold tabular-nums">
+        <span aria-hidden="true">{numberText(openIssues)}</span>
+        <span className="sr-only">
+          {t("web.admin.issues.nav.openBadge", { count: openIssues, count_text: openIssues })}
+        </span>
+      </span>
+    ) : undefined;
   const badges: Record<string, ReactNode> = {
     ...useBrokenSettingsBadges(),
     "/admin/insights": activityBadge,
     "/admin/requests": requestsBadge,
+    "/admin/issues": issuesBadge,
   };
   const sections = buildAdminNavSections({
     policyEditorAvailable: policyCapability.data?.editor_available === true,
