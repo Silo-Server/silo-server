@@ -427,9 +427,9 @@ func registerAdminProfileCollectionMembers(reg *Registry) {
 			return reg.listAdminProfileCollectionItems(ctx, cursors, in)
 		})
 
-	Register(reg, noContent(op(http.MethodPut, "/{collection_id}/items/{item_id}", "addAdminUserProfileCollectionItem",
+	Register(reg, declareConflict(noContent(op(http.MethodPut, "/{collection_id}/items/{item_id}", "addAdminUserProfileCollectionItem",
 		"Add a title to a profile's manual collection.",
-		"As addCollectionItem for the acting profile; a title the profile cannot access is 404 not_found.")),
+		"As addCollectionItem for the acting profile; a title the profile cannot access is 404 not_found.")), collectionNotManualDescription),
 		reg.addAdminProfileCollectionItem)
 	batch := op(http.MethodPut, "/{collection_id}/items/batch", "addAdminUserProfileCollectionItems",
 		"Add several titles to a profile's manual collection.",
@@ -437,9 +437,9 @@ func registerAdminProfileCollectionMembers(reg *Registry) {
 	batch.RetrySafety = RetrySafetyNaturalIdempotent
 	batch.Errors = append(batch.Errors, http.StatusConflict)
 	Register(reg, batch, reg.addAdminProfileCollectionItems)
-	Register(reg, noContent(op(http.MethodDelete, "/{collection_id}/items/{item_id}", "removeAdminUserProfileCollectionItem",
+	Register(reg, declareConflict(noContent(op(http.MethodDelete, "/{collection_id}/items/{item_id}", "removeAdminUserProfileCollectionItem",
 		"Remove a title from a profile's manual collection.",
-		"As removeCollectionItem for the acting profile.")),
+		"As removeCollectionItem for the acting profile.")), collectionNotManualDescription),
 		reg.removeAdminProfileCollectionItem)
 
 	Register(reg, op(http.MethodGet, "/{collection_id}/items/order", "getAdminUserProfileCollectionItemsOrder",
@@ -461,9 +461,9 @@ func registerAdminProfileCollectionMembers(reg *Registry) {
 		"As deleteCollectionImage for the acting profile; the collection shows its collage again.")),
 		reg.deleteAdminProfileCollectionImage)
 
-	Register(reg, op(http.MethodPost, "/{collection_id}/sync", "syncAdminUserProfileCollection",
+	Register(reg, declareConflict(op(http.MethodPost, "/{collection_id}/sync", "syncAdminUserProfileCollection",
 		"Synchronize a profile's imported collection.",
-		"As syncCollection for the acting profile. The operation is not retryable and does not provide cluster-wide coalescing."),
+		"As syncCollection for the acting profile. The operation is not retryable and does not provide cluster-wide coalescing."), collectionSyncInFlightDescription),
 		reg.syncAdminProfileCollection)
 }
 

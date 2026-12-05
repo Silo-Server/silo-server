@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -145,6 +146,25 @@ func (reg *Registry) collectionLifecycle() (personalCollectionLifecycle, *Proble
 	}
 	return s, nil
 }
+
+// The 409 answers of the collection item and sync operations, which the
+// handlers report as collection_not_manual and sync_in_flight and
+// serviceProblem renders as conflict. The admin counterparts declare the same.
+const (
+	collectionNotManualDescription    = "conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed"
+	collectionSyncInFlightDescription = "conflict: a scheduled sync of this collection is running on the server that took the request"
+)
+
+// declareConflict adds 409 to o's declared errors with description.
+func declareConflict(o Operation, description string) Operation {
+	o.Errors = append(o.Errors, http.StatusConflict)
+	if o.Responses == nil {
+		o.Responses = map[string]*huma.Response{}
+	}
+	o.Responses[strconv.Itoa(http.StatusConflict)] = &huma.Response{Description: description}
+	return o
+}
+
 func registerPersonalCollectionLifecycle(reg *Registry) {
 	op := func(method, path, id, summary string) Operation {
 		o := Operation{Operation: humaOp(method, Prefix+path, id, "collections", summary), Class: ClassProfileScoped, ServiceBacked: true}
@@ -168,8 +188,8 @@ func registerPersonalCollectionLifecycle(reg *Registry) {
 		return o
 	}
 	Register(reg, noContent(http.MethodDelete, "/collections/{id}", "deleteCollection", "Delete the creator's collection."), reg.deletePersonalCollection)
-	Register(reg, noContent(http.MethodPut, "/collections/{id}/items/{item_id}", "addCollectionItem", "Add an item to the creator's manual collection."), reg.addPersonalCollectionItem)
-	Register(reg, noContent(http.MethodDelete, "/collections/{id}/items/{item_id}", "removeCollectionItem", "Remove an item from the creator's manual collection."), reg.removePersonalCollectionItem)
+	Register(reg, declareConflict(noContent(http.MethodPut, "/collections/{id}/items/{item_id}", "addCollectionItem", "Add an item to the creator's manual collection."), collectionNotManualDescription), reg.addPersonalCollectionItem)
+	Register(reg, declareConflict(noContent(http.MethodDelete, "/collections/{id}/items/{item_id}", "removeCollectionItem", "Remove an item from the creator's manual collection."), collectionNotManualDescription), reg.removePersonalCollectionItem)
 	Register(reg, op(http.MethodPut, "/collections/{id}/items/order", "reorderCollectionItems", "Replace the manual collection item order."), reg.reorderPersonalCollectionItems)
 	preview := op(http.MethodPost, "/collections/preview", "previewCollection", "Preview a smart query within the acting profile's access.")
 	preview.RetrySafety = RetrySafetyNaturalIdempotent
@@ -178,7 +198,7 @@ func registerPersonalCollectionLifecycle(reg *Registry) {
 	Register(reg, op(http.MethodPut, "/collections/sort-preference", "setCollectionSortPreference", "Save the acting profile's collection sort preference."), reg.setPersonalCollectionSortPreference)
 	Register(reg, noContent(http.MethodDelete, "/collections/sort-preference", "clearCollectionSortPreference", "Clear the acting profile's collection sort preference."), reg.clearPersonalCollectionSortPreference)
 	Register(reg, op(http.MethodGet, "/collections/templates", "listCollectionTemplates", "List supported collection import templates."), reg.listPersonalCollectionTemplates)
-	Register(reg, op(http.MethodPost, "/collections/{id}/sync", "syncCollection", "Synchronize the creator's imported collection. The operation is not retryable and does not provide cluster-wide coalescing."), reg.syncPersonalCollection)
+	Register(reg, declareConflict(op(http.MethodPost, "/collections/{id}/sync", "syncCollection", "Synchronize the creator's imported collection. The operation is not retryable and does not provide cluster-wide coalescing."), collectionSyncInFlightDescription), reg.syncPersonalCollection)
 	Register(reg, op(http.MethodGet, "/collections/server", "listServerCollections", "List visible server collections grouped by library."), reg.listServerCollections)
 }
 func (reg *Registry) getPersonalCollection(ctx context.Context, in *PersonalCollectionIDInput) (*PersonalCollectionOutput, error) {
