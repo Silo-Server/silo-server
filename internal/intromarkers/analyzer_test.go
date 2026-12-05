@@ -686,3 +686,28 @@ func TestRunEpisodesWithdrawsAChapterIntroThatStartsAtAnotherChapter(t *testing.
 		t.Fatalf("withdrawals %+v, patches %+v, want the silence-extended 0-38 s intro kept", repo.withdrawals, repo.patches)
 	}
 }
+
+// A version copy that no longer starts where its sibling's chapter intro does
+// is replaced from the sibling's stored intro, though the sibling keeps it and
+// so is not placed again in this run.
+func TestRunEpisodesRecopiesAStaleVersionCopyFromAKeptChapterIntro(t *testing.T) {
+	scanner := models.MarkerSourceScanner
+	chaptered := Candidate{FileID: 1, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash1", FileSize: 1, DurationSeconds: 1422,
+		Chapters: []models.MediaChapter{chapter("Prologue", 0, 61), chapter("Intro", 61, 121), chapter("Part A", 121, 1422)}}
+	chaptered.IntroStart, chaptered.IntroEnd, chaptered.IntroMarkersSource, chaptered.IntroMarkersAlgorithm = floatPtr(61), floatPtr(121), &scanner, strPtr(ChapterAlgorithm)
+	copied := Candidate{FileID: 2, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash2", FileSize: 2, DurationSeconds: 1421}
+	copied.IntroStart, copied.IntroEnd, copied.IntroMarkersSource, copied.IntroMarkersAlgorithm = floatPtr(60), floatPtr(120), &scanner, strPtr(EpisodeVersionCopyAlgorithm)
+	repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{chaptered, copied}}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	if len(repo.withdrawals) != 1 || repo.withdrawals[0].FileID != 2 {
+		t.Fatalf("withdrawals %+v, want only the 60-120 s copy withdrawn", repo.withdrawals)
+	}
+	if len(repo.patches) != 1 || repo.patches[0].FileID != 2 || repo.patches[0].Algorithm != EpisodeVersionCopyAlgorithm ||
+		repo.patches[0].Start != 61 || repo.patches[0].End != 121 {
+		t.Fatalf("patches %+v, want the kept 61-121 s chapter intro copied to file 2", repo.patches)
+	}
+}

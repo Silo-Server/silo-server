@@ -878,6 +878,11 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 		}
 		segment, ok := detected[i], found[i]
 		if !a.chapterMayPlaceIntro(ctx, candidate, segment, ok, chapterSources[candidate.EpisodeID], opts, &summary, withdrawn) {
+			// A kept chapter intro is still a source for the episode's other
+			// versions, such as one whose stale copy was just withdrawn.
+			if kept, current := currentChapterIntro(candidate, segment, ok); current {
+				setBestChapterSource(directByEpisode, candidate, kept)
+			}
 			continue
 		}
 		if !ok {
@@ -1716,7 +1721,8 @@ func staleChapterIntro(candidate Candidate, segment Segment, ok bool, sources []
 	}
 	switch {
 	case slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm):
-		return !ok || !stored.startsAt(segment)
+		_, current := currentChapterIntro(candidate, segment, ok)
+		return !current
 	case *stored.Algorithm == EpisodeVersionCopyAlgorithm:
 		for _, source := range sources {
 			if source.candidate.FileID != candidate.FileID && compatibleEpisodeVersionDuration(source.candidate, candidate) &&
@@ -1728,6 +1734,18 @@ func staleChapterIntro(candidate Candidate, segment Segment, ok bool, sources []
 	default:
 		return false
 	}
+}
+
+// currentChapterIntro returns a file's stored intro when local analysis placed
+// it from the file's own chapters and those chapters (segment, ok) still
+// produce an intro that starts where it does.
+func currentChapterIntro(candidate Candidate, segment Segment, ok bool) (Segment, bool) {
+	stored := candidate.marker(kindIntro)
+	if !ok || !stored.present() || stored.Algorithm == nil || candidate.effectiveSource(kindIntro) != models.MarkerSourceScanner ||
+		!slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm) || !stored.startsAt(segment) {
+		return Segment{}, false
+	}
+	return Segment{Start: *stored.Start, End: *stored.End, Algorithm: *stored.Algorithm}, true
 }
 
 // withdrawChapterIntro clears a file's chapter intro once staleChapterIntro
