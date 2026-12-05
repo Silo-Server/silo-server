@@ -2368,10 +2368,30 @@ func viewerCanAccessLibrary(ctx context.Context, libraryID int) bool {
 	if !ok {
 		return true
 	}
-	if scope.AllowedLibraryIDs == nil {
-		return !slices.Contains(scope.DisabledLibraryIDs, libraryID)
+	return scopeCanAccessLibrary(scope, libraryID)
+}
+
+// scopeCanAccessLibrary is viewerCanAccessLibrary for a scope the caller
+// resolved itself, such as another account's profile an administrator acts
+// on.
+func scopeCanAccessLibrary(scope access.Scope, libraryID int) bool {
+	return libraryInScope(scope.AllowedLibraryIDs, scope.DisabledLibraryIDs, libraryID)
+}
+
+// filterCanAccessLibrary is viewerCanAccessLibrary for the viewer filter
+// describes. A filter built from the request (AccessFilterFromContext)
+// carries the scope's library lists, so both answer alike for it.
+func filterCanAccessLibrary(filter catalog.AccessFilter, libraryID int) bool {
+	return libraryInScope(filter.AllowedLibraryIDs, filter.DisabledLibraryIDs, libraryID)
+}
+
+// libraryInScope applies a viewer's library lists: an allow list names every
+// library it may open; without one, every library but the disabled ones.
+func libraryInScope(allowed, disabled []int, libraryID int) bool {
+	if allowed == nil {
+		return !slices.Contains(disabled, libraryID)
 	}
-	return slices.Contains(scope.AllowedLibraryIDs, libraryID)
+	return slices.Contains(allowed, libraryID)
 }
 
 func slugifyCollectionName(title string) string {

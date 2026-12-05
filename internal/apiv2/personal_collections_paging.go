@@ -3,7 +3,6 @@ package apiv2
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
@@ -49,7 +48,12 @@ func registerCollectionPaging(reg *Registry) {
 	})
 }
 func collectionPageScope(ctx context.Context, operation, filter string) CursorScope {
-	return CursorScope{OperationID: operation, Security: strconv.Itoa(claimsFrom(ctx).UserID) + ":" + profileFrom(ctx) + ":" + viewerScopeDigest(ctx), Filter: filter, Sort: "position", Tiebreaker: collectionItemTiebreaker}
+	return collectionPageScopeFor(requestCollectionBinding(ctx), operation, filter)
+}
+
+// collectionPageScopeFor is collectionPageScope bound to binding.
+func collectionPageScopeFor(binding, operation, filter string) CursorScope {
+	return CursorScope{OperationID: operation, Security: binding, Filter: filter, Sort: "position", Tiebreaker: collectionItemTiebreaker}
 }
 func collectionPageOptions(c *Cursors, s CursorScope, cursor string, limit int) (userstore.CollectionItemsPageOptions, *Problem) {
 	o := userstore.CollectionItemsPageOptions{Limit: limit}
@@ -80,23 +84,33 @@ func collectionPageNext(c *Cursors, s CursorScope, more bool, revision int64, la
 	}
 	return c.Encode(s, collectionContinuation{Revision: revision, Position: *last})
 }
+
+// personalCollectionPager pages a personal collection's items under an
+// explicit access filter.
+type personalCollectionPager interface {
+	PersonalCollectionItemsPage(context.Context, int, string, string, catalogsvc.AccessFilter, userstore.CollectionItemsPageOptions, *catalogsvc.QueryCursor) (handlers.PersonalCollectionPageView, error)
+}
+
 func (reg *Registry) personalCollectionPage(ctx context.Context, c *Cursors, in *PersonalCollectionItemsInput) (*PersonalCollectionItemsOutput, error) {
-	s, ok := reg.deps.PersonalCollections.(interface {
-		PersonalCollectionItemsPage(context.Context, int, string, string, catalogsvc.AccessFilter, userstore.CollectionItemsPageOptions, *catalogsvc.QueryCursor) (handlers.PersonalCollectionPageView, error)
-	})
+	s, ok := reg.deps.PersonalCollections.(personalCollectionPager)
 	if !ok {
 		return nil, unavailable("collection paging")
 	}
-	u, p := actingUserID(ctx)
-	if p != nil {
+	if _, p := actingUserID(ctx); p != nil {
 		return nil, p
 	}
-	scope := collectionPageScope(ctx, "getCollectionItems", string(in.ID))
+	return pagePersonalCollection(ctx, s, c, requestCollectionOwner(ctx), handlers.AccessFilterFromContext(ctx, ""), "getCollectionItems", in)
+}
+
+// pagePersonalCollection pages owner's collection in.ID under access, with
+// cursors bound to owner and operationID.
+func pagePersonalCollection(ctx context.Context, s personalCollectionPager, c *Cursors, o collectionOwner, access catalogsvc.AccessFilter, operationID string, in *PersonalCollectionItemsInput) (*PersonalCollectionItemsOutput, error) {
+	scope := collectionPageScopeFor(o.binding, operationID, string(in.ID))
 	opts, p := collectionPageOptions(c, scope, in.Cursor, in.Limit)
 	if p != nil {
 		return nil, p
 	}
-	v, e := s.PersonalCollectionItemsPage(ctx, u, profileFrom(ctx), string(in.ID), handlers.AccessFilterFromContext(ctx, ""), opts, collectionQueryPosition(c, scope, in.Cursor))
+	v, e := s.PersonalCollectionItemsPage(ctx, o.userID, o.profileID, string(in.ID), access, opts, collectionQueryPosition(c, scope, in.Cursor))
 	if e != nil {
 		return nil, collectionProblem(e)
 	}

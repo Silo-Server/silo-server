@@ -18,10 +18,10 @@ It also reports the account projections below that depend on optional services:
 and series monitors), `request_usage`, `profile_sections` (profile page layouts) and
 `profile_management` (profile reads and writes, below). A read whose flag is false answers 503.
 `profile_avatars` reports that the profile collection below carries avatars.
-The flags for managing one profile on another account (`profile_catalog`,
-`profile_libraries`, `settings_effective`, `settings_batch`, `settings_filters`,
-`navigation_shortcuts`, `plugin_settings`, `profile_avatar_writes`, `title_allowances`
-and `home_dismissals`) are described
+The flags for managing one profile on another account (`profile_collections`,
+`profile_catalog`, `profile_libraries`, `settings_effective`, `settings_batch`,
+`settings_filters`, `navigation_shortcuts`, `plugin_settings`,
+`profile_avatar_writes`, `title_allowances` and `home_dismissals`) are described
 [below](#managing-one-profile-on-another-account).
 Unsupported services return a capability or dependency Problem Details response.
 The existing paginated account list remains at `GET /api/v2/admin/users`.
@@ -443,7 +443,8 @@ Common rules:
   a malformed account id answers 422.
 - Reads are open to every acting administrator. Writes follow the Owner rules: only
   the server Owner may change the Owner's account or another admin account (403
-  `permission_denied`).
+  `permission_denied`). `GET .../collections/import/mdblist/mine` applies the Owner
+  rules too, because it reads with the profile's stored MDBList connection.
 - Writes are audited like other admin mutations and keep the demo write guard.
 - ETags and cursors are bound to the account, the profile and the profile's access
   policy, under the administrator routes. A validator or cursor from the profile's
@@ -454,10 +455,64 @@ Common rules:
 - Each family has a flag on `GET /api/v2/admin/users/capabilities`, true only when
   its services are configured.
 
-Unless a route says otherwise, catalog and allowance routes use the profile's
-content access: libraries the profile only hides from its own browsing still
-count, because hiding a library is a browsing preference, not an access limit.
-Home routes use its browsing view.
+Unless a route says otherwise, catalog, collection and allowance routes use the
+profile's content access: libraries the profile only hides from its own browsing
+still count, because hiding a library is a browsing preference, not an access
+limit. Home routes use its browsing view.
+
+#### Personal collections (`profile_collections`)
+
+| Route below `/api/v2/admin/users/{id}/profiles/{profile_id}/collections` | As |
+| --- | --- |
+| `GET /`, `POST /` | `listCollections` (with `contains_item`), `createCollection`; `Location` names the admin route |
+| `GET /order`, `PUT /order` | `getCollectionOrder`, `reorderCollections` |
+| `GET /{collection_id}`, `PATCH`, `DELETE` | `getCollection`, `updateCollection`, `deleteCollection` |
+| `GET /{collection_id}/items` | `getCollectionItems` |
+| `PUT`, `DELETE /{collection_id}/items/{item_id}` | `addCollectionItem`, `removeCollectionItem` |
+| `PUT /{collection_id}/items/batch` | Adds up to 500 titles in one write (`addAdminUserProfileCollectionItems`) |
+| `GET`, `PUT /{collection_id}/items/order` | `getCollectionItemsOrder`, `reorderCollectionItems` |
+| `PUT /{collection_id}/poster`, `DELETE /{collection_id}/image` | `uploadCollectionPoster`, `deleteCollectionImage` |
+| `POST /{collection_id}/sync` | `syncCollection` |
+| `POST /import/mdblist`, `/import/tmdb`, `/import/tmdb-list` | the three import operations |
+| `GET /import/mdblist/mine`, `/import/mdblist/search`, `/import/mdblist/top` | `listMyMDBListLists`, `searchMDBListLists`, `listTopMDBListLists` |
+| `POST /preview` | `previewCollection` |
+| `PUT`, `DELETE /sort-preference` | the sort-preference operations |
+| `GET /sort-preferences` | The profile's saved sorts (`listAdminUserProfileCollectionSortPreferences`) |
+| `GET /server` | `listServerCollections`, filtered to the libraries the profile can open |
+
+Item counts, collages, preview results and the titles a collection can take follow
+what the profile can access. Only the profile's own collections change; another
+profile's shared collection answers 403, as it does for the profile itself.
+Personal collection groups are not offered.
+
+The batch add takes `{"item_ids": [...]}` (1 to 500 content ids, no repeats) and
+adds them to the profile's manual collection after its last title, in the order
+sent, in one write. The answer lists each id once: in `added`, in
+`already_present` (left where it was), or in `skipped` with reason `not_found`
+(missing, or outside the profile's access; the two are not told apart). A
+repeated id is 422 at `body.item_ids[i]`; a smart or synced collection is 409, a
+collection another profile shared is 403, and one the profile cannot see is 404.
+Repeating the request changes nothing. Like the single add, it takes no `If-Match`
+and returns no validator.
+
+The sort-preference list answers the sorts the profile saved, in the shape
+`PUT /sort-preference` takes, so a tool can copy them to another profile. Only
+preferences the profile could save again are listed: its watchlist and favorites,
+and collections it can still open.
+
+The three imports also take `include_in_server_collections`, set on the collection
+as it is created: false when omitted, and `null` is 422 as on `PATCH`.
+
+`GET /server` lists at most 20 collections per library and leaves out hidden ones.
+To pick from all of them, `GET /api/v2/admin/users/{id}/profiles/{profile_id}/libraries/{library_id}/collections`
+(`listAdminUserProfileLibraryCollections`, same flag) pages every server collection
+of one library as the profile may see it, with `getLibraryCollections`' rows,
+`limit` and `cursor`. It uses the profile's content access, and rating limits apply:
+a collection whose titles the profile can open none of is left out, and
+`item_count` is the profile's. `include_hidden=true` also lists collections hidden
+from the collection lists (`visibility: "hidden"`). A library the profile may not
+access is 404. Cursors are bound to the account, profile, library, `include_hidden`
+and access policy.
 
 #### Catalog and libraries (`profile_catalog`, `profile_libraries`)
 
