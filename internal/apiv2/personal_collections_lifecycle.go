@@ -186,11 +186,17 @@ func (reg *Registry) getPersonalCollection(ctx context.Context, in *PersonalColl
 	if p != nil {
 		return nil, p
 	}
-	v, err := svc.PersonalCollectionEditor(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), string(in.ID))
+	return readPersonalCollection(ctx, svc, requestCollectionOwner(ctx), string(in.ID))
+}
+
+// readPersonalCollection reads collection id as owner sees it, with its
+// validator.
+func readPersonalCollection(ctx context.Context, s collectionEditorReads, o collectionOwner, id string) (*PersonalCollectionOutput, error) {
+	v, err := s.PersonalCollectionEditor(ctx, o.userID, o.profileID, id)
 	if err != nil {
 		return nil, collectionProblem(err)
 	}
-	return &PersonalCollectionOutput{ETag: personalCollectionEditorTag(ctx, string(in.ID), v).String(), Body: personalCollectionOf(v.Collection)}, nil
+	return &PersonalCollectionOutput{ETag: personalCollectionEditorTag(o.binding, id, v).String(), Body: personalCollectionOf(v.Collection)}, nil
 }
 func (reg *Registry) updatePersonalCollection(ctx context.Context, in *PersonalCollectionUpdateInput) (*PersonalCollectionOutput, error) {
 	s, p := reg.collectionLifecycle()
@@ -208,26 +214,9 @@ func (reg *Registry) updatePersonalCollection(ctx context.Context, in *PersonalC
 	if p != nil {
 		return nil, p
 	}
-	if in.Body.PosterSourceURL != nil {
-		return nil, NewProblem(TypeValidationFailed, "Update artwork using the separate poster operation.")
-	}
-	b := in.Body
-	r := handlers.PersonalCollectionUpdateRequest{Name: b.Name, Description: b.Description, IsShared: b.IsShared, QueryDefinition: b.QueryDefinition, SortConfig: b.SortConfig, SourceURL: b.SourceURL, MaxItems: b.MaxItems, DisplayQueryDefinition: b.DisplayQueryDefinition, IncludeInServerCollections: b.IncludeInServerCollections, PosterSourceURL: b.PosterSourceURL, SyncSchedule: b.SyncSchedule}
-	if b.LibraryIDs != nil {
-		ids, p := intsOfIDs(*b.LibraryIDs, "library_ids")
-		if p != nil {
-			return nil, p
-		}
-		r.LibraryIDs = &ids
-	}
-	var fields map[string]json.RawMessage
-	if e := json.Unmarshal(in.RawBody, &fields); e != nil {
-		return nil, collectionProblem(e)
-	}
-	if raw, ok := fields["group_id"]; ok {
-		if e := json.Unmarshal(raw, &r.GroupID); e != nil {
-			return nil, collectionProblem(e)
-		}
+	r, p := personalCollectionUpdateRequest(in.Body, in.RawBody)
+	if p != nil {
+		return nil, p
 	}
 	_, e := s.UpdatePersonalCollection(guarded, handlers.PersonalCollectionUpdateCommand{UserID: u, ProfileID: profileFrom(ctx), CollectionID: string(in.ID), Request: r})
 	if e != nil {
@@ -235,6 +224,33 @@ func (reg *Registry) updatePersonalCollection(ctx context.Context, in *PersonalC
 	}
 	return reg.getPersonalCollection(ctx, &PersonalCollectionIDInput{ID: in.ID})
 }
+
+// personalCollectionUpdateRequest lowers an updateCollection body onto the
+// service request; raw is the body as sent, for group_id's presence.
+func personalCollectionUpdateRequest(b PersonalCollectionUpdate, raw []byte) (handlers.PersonalCollectionUpdateRequest, *Problem) {
+	if b.PosterSourceURL != nil {
+		return handlers.PersonalCollectionUpdateRequest{}, NewProblem(TypeValidationFailed, "Update artwork using the separate poster operation.")
+	}
+	r := handlers.PersonalCollectionUpdateRequest{Name: b.Name, Description: b.Description, IsShared: b.IsShared, QueryDefinition: b.QueryDefinition, SortConfig: b.SortConfig, SourceURL: b.SourceURL, MaxItems: b.MaxItems, DisplayQueryDefinition: b.DisplayQueryDefinition, IncludeInServerCollections: b.IncludeInServerCollections, PosterSourceURL: b.PosterSourceURL, SyncSchedule: b.SyncSchedule}
+	if b.LibraryIDs != nil {
+		ids, p := intsOfIDs(*b.LibraryIDs, "library_ids")
+		if p != nil {
+			return r, p
+		}
+		r.LibraryIDs = &ids
+	}
+	var fields map[string]json.RawMessage
+	if e := json.Unmarshal(raw, &fields); e != nil {
+		return r, collectionProblem(e)
+	}
+	if rawGroup, ok := fields["group_id"]; ok {
+		if e := json.Unmarshal(rawGroup, &r.GroupID); e != nil {
+			return r, collectionProblem(e)
+		}
+	}
+	return r, nil
+}
+
 func (reg *Registry) deletePersonalCollection(ctx context.Context, in *PersonalCollectionIDInput) (*struct{}, error) {
 	svc, p := reg.collectionLifecycle()
 	if p != nil {
@@ -296,7 +312,13 @@ func (reg *Registry) previewPersonalCollection(ctx context.Context, in *Personal
 	if p != nil {
 		return nil, p
 	}
-	v, e := s.PreviewPersonalCollection(ctx, handlers.PersonalCollectionPreviewRequest{QueryDefinition: in.Body.QueryDefinition, Limit: in.Body.Limit, WithPosters: true}, handlers.AccessFilterFromContext(ctx, ""))
+	return previewPersonalCollectionUnder(ctx, s, in.Body.QueryDefinition, in.Body.Limit, handlers.AccessFilterFromContext(ctx, ""))
+}
+
+// previewPersonalCollectionUnder previews up to limit titles of a smart
+// query within access.
+func previewPersonalCollectionUnder(ctx context.Context, s personalCollectionLifecycle, queryDefinition json.RawMessage, limit int, access catalogsvc.AccessFilter) (*PersonalCollectionPreviewOutput, error) {
+	v, e := s.PreviewPersonalCollection(ctx, handlers.PersonalCollectionPreviewRequest{QueryDefinition: queryDefinition, Limit: limit, WithPosters: true}, access)
 	if e != nil {
 		return nil, collectionProblem(e)
 	}
@@ -332,8 +354,14 @@ func (reg *Registry) setPersonalCollectionSortPreference(ctx context.Context, in
 	if p != nil {
 		return nil, p
 	}
-	b := in.Body
-	v, e := s.SetPersonalCollectionSortPreference(ctx, u, profileFrom(ctx), handlers.AccessFilterFromContext(ctx, ""), handlers.CollectionSortPreferenceRequest{CollectionKind: b.CollectionKind, CollectionID: string(b.CollectionID), Field: b.Field, Order: b.Order})
+	return setCollectionSortPreferenceFor(ctx, s, u, profileFrom(ctx), handlers.AccessFilterFromContext(ctx, ""), in.Body)
+}
+
+// setCollectionSortPreferenceFor saves b as profile profileID's sort
+// preference on account userID; access decides which collections it may
+// name.
+func setCollectionSortPreferenceFor(ctx context.Context, s personalCollectionLifecycle, userID int, profileID string, access catalogsvc.AccessFilter, b CollectionSortPreference) (*CollectionSortPreferenceOutput, error) {
+	v, e := s.SetPersonalCollectionSortPreference(ctx, userID, profileID, access, handlers.CollectionSortPreferenceRequest{CollectionKind: b.CollectionKind, CollectionID: string(b.CollectionID), Field: b.Field, Order: b.Order})
 	if e != nil {
 		return nil, collectionProblem(e)
 	}
@@ -391,7 +419,11 @@ func (reg *Registry) syncPersonalCollection(ctx context.Context, in *PersonalCol
 	if p != nil {
 		return nil, p
 	}
-	v, e := s.SyncPersonalCollection(ctx, u, profileFrom(ctx), string(in.ID))
+	return personalSyncOutput(s.SyncPersonalCollection(ctx, u, profileFrom(ctx), string(in.ID)))
+}
+
+// personalSyncOutput renders a syncCollection outcome.
+func personalSyncOutput(v *usercollections.SyncResult, e error) (*PersonalCollectionSyncOutput, error) {
 	if e != nil {
 		return nil, personalSyncProblem(e)
 	}
@@ -411,13 +443,19 @@ func personalSyncProblem(err error) *Problem {
 	return collectionProblem(err)
 }
 func (reg *Registry) listServerCollections(ctx context.Context, _ *struct{}) (*ServerCollectionsOutput, error) {
+	return reg.serverCollectionsUnder(ctx, handlers.AccessFilterFromContext(ctx, ""))
+}
+
+// serverCollectionsUnder lists the server collections access can see,
+// grouped by library.
+func (reg *Registry) serverCollectionsUnder(ctx context.Context, access catalogsvc.AccessFilter) (*ServerCollectionsOutput, error) {
 	s, ok := reg.deps.LibraryCollections.(interface {
 		ListServerCollections(context.Context, catalogsvc.AccessFilter) (handlers.ServerCollectionsView, error)
 	})
 	if !ok {
 		return nil, unavailable("server collections")
 	}
-	v, e := s.ListServerCollections(ctx, handlers.AccessFilterFromContext(ctx, ""))
+	v, e := s.ListServerCollections(ctx, access)
 	if e != nil {
 		return nil, collectionProblem(e)
 	}
@@ -440,39 +478,51 @@ func (reg *Registry) uploadPersonalCollectionPoster(ctx context.Context, in *Per
 	if p != nil {
 		return nil, p
 	}
-	form := in.RawBody.Data()
-	if form != nil && form.SourceURL != "" {
-		if form.Poster.IsSet {
-			return nil, NewProblem(TypeValidationFailed, "Supply either poster or source_url, not both.")
-		}
+	sourceURL, data, p := collectionPosterFormOf(in.RawBody.Data())
+	if p != nil {
+		return nil, p
+	}
+	if sourceURL != "" {
 		source, ok := reg.deps.PersonalCollections.(interface {
 			SetPersonalCollectionPosterSource(context.Context, int, string, string, string) (handlers.PersonalCollectionView, error)
 		})
 		if !ok {
 			return nil, unavailable("collection artwork")
 		}
-		v, err := source.SetPersonalCollectionPosterSource(ctx, u, profileFrom(ctx), string(in.ID), form.SourceURL)
+		v, err := source.SetPersonalCollectionPosterSource(ctx, u, profileFrom(ctx), string(in.ID), sourceURL)
 		if err != nil {
 			return nil, collectionProblem(err)
 		}
 		return &PersonalCollectionOutput{Body: personalCollectionOf(v)}, nil
-	}
-	if form == nil || !form.Poster.IsSet {
-		return nil, NewProblem(TypeValidationFailed, "A poster file is required.")
-	}
-	if form.Poster.Size > maxPosterBytes {
-		return nil, NewProblem(TypePayloadTooLarge, "The poster exceeds the 10 MiB limit.")
-	}
-	data, e := io.ReadAll(io.LimitReader(form.Poster, maxPosterBytes+1))
-	if e != nil {
-		return nil, NewProblem(TypeInternalError, "Failed to read the poster.")
-	}
-	if len(data) > maxPosterBytes {
-		return nil, NewProblem(TypePayloadTooLarge, "The poster exceeds the 10 MiB limit.")
 	}
 	v, e := s.UploadPersonalCollectionPoster(ctx, u, profileFrom(ctx), string(in.ID), data)
 	if e != nil {
 		return nil, collectionProblem(e)
 	}
 	return &PersonalCollectionOutput{Body: personalCollectionOf(v)}, nil
+}
+
+// collectionPosterFormOf validates an uploadCollectionPoster form: it names
+// an image URL to fetch (sourceURL) or carries the image (data), not both.
+func collectionPosterFormOf(form *PersonalCollectionPosterForm) (sourceURL string, data []byte, p *Problem) {
+	if form != nil && form.SourceURL != "" {
+		if form.Poster.IsSet {
+			return "", nil, NewProblem(TypeValidationFailed, "Supply either poster or source_url, not both.")
+		}
+		return form.SourceURL, nil, nil
+	}
+	if form == nil || !form.Poster.IsSet {
+		return "", nil, NewProblem(TypeValidationFailed, "A poster file is required.")
+	}
+	if form.Poster.Size > maxPosterBytes {
+		return "", nil, NewProblem(TypePayloadTooLarge, "The poster exceeds the 10 MiB limit.")
+	}
+	data, e := io.ReadAll(io.LimitReader(form.Poster, maxPosterBytes+1))
+	if e != nil {
+		return "", nil, NewProblem(TypeInternalError, "Failed to read the poster.")
+	}
+	if len(data) > maxPosterBytes {
+		return "", nil, NewProblem(TypePayloadTooLarge, "The poster exceeds the 10 MiB limit.")
+	}
+	return "", data, nil
 }

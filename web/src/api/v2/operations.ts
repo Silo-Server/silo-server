@@ -53,6 +53,14 @@ export const v2Operations = {
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/{item_id}":
     "disallowAdminUserProfileTitle",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/avatar": "deleteAdminUserProfileAvatar",
+  "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/collections/sort-preference":
+    "clearAdminUserProfileCollectionSortPreference",
+  "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}":
+    "deleteAdminUserProfileCollection",
+  "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}/image":
+    "deleteAdminUserProfileCollectionImage",
+  "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}/items/{item_id}":
+    "removeAdminUserProfileCollectionItem",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/home/dismissals/{surface}/{item_id}":
     "undismissAdminUserProfileHomeItem",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/sections":
@@ -362,11 +370,35 @@ export const v2Operations = {
     "getAdminUserProfileCatalogFilters",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/catalog/items/{item_id}":
     "getAdminUserProfileCatalogItem",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/collections":
+    "listAdminUserProfileCollections",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/collections/import/mdblist/mine":
+    "listAdminUserProfileMDBListLists",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/collections/import/mdblist/search":
+    "searchAdminUserProfileMDBListLists",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/collections/import/mdblist/top":
+    "listAdminUserProfileTopMDBListLists",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/collections/order":
+    "getAdminUserProfileCollectionOrder",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/collections/server":
+    "listAdminUserProfileServerCollections",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/collections/sort-preferences":
+    "listAdminUserProfileCollectionSortPreferences",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}":
+    "getAdminUserProfileCollection",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}/items":
+    "listAdminUserProfileCollectionItems",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}/items/order":
+    "getAdminUserProfileCollectionItemsOrder",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/home/dismissals":
     "listAdminUserProfileHomeDismissals",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/libraries": "listAdminUserProfileLibraries",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/libraries/{library_id}/collections":
+    "listAdminUserProfileLibraryCollections",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections":
     "listAdminUserProfileSectionOverrides",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections/baseline":
+    "getAdminUserProfileSectionBaseline",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections/settings":
     "getAdminUserProfileSectionSettings",
   "GET /api/v2/admin/users/{id}/settings/plugins": "listAdminUserPluginSettings",
@@ -679,6 +711,8 @@ export const v2Operations = {
   "PATCH /api/v2/admin/sections/{id}": "updateAdminSection",
   "PATCH /api/v2/admin/subtitles/{id}": "updateAdminSubtitleMetadata",
   "PATCH /api/v2/admin/users/{id}/profiles/{profile_id}": "updateAdminUserProfile",
+  "PATCH /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}":
+    "updateAdminUserProfileCollection",
   "PATCH /api/v2/collections/groups/{id}": "updateCollectionGroup",
   "PATCH /api/v2/collections/{id}": "updateCollection",
   "PATCH /api/v2/devices/{device_id}": "updateDevice",
@@ -862,6 +896,20 @@ export const v2Operations = {
     "allowAdminUserProfileCollectionTitles",
   "POST /api/v2/admin/users/{id}/profiles/{profile_id}/catalog/query":
     "queryAdminUserProfileCatalogItems",
+  "POST /api/v2/admin/users/{id}/profiles/{profile_id}/collections":
+    "createAdminUserProfileCollection",
+  "POST /api/v2/admin/users/{id}/profiles/{profile_id}/collections/import/mdblist":
+    "importAdminUserProfileMDBListCollection",
+  "POST /api/v2/admin/users/{id}/profiles/{profile_id}/collections/import/tmdb":
+    "importAdminUserProfileTMDBCollection",
+  "POST /api/v2/admin/users/{id}/profiles/{profile_id}/collections/import/tmdb-list":
+    "importAdminUserProfileTMDBListCollection",
+  "POST /api/v2/admin/users/{id}/profiles/{profile_id}/collections/preview":
+    "previewAdminUserProfileCollection",
+  "POST /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}/sync":
+    "syncAdminUserProfileCollection",
+  "POST /api/v2/admin/users/{id}/profiles/{profile_id}/sections/preview":
+    "previewAdminUserProfileSection",
   "POST /api/v2/admin/users/{id}/settings/values/effective": "resolveAdminUserEffectiveSettings",
   "POST /api/v2/admin/users/{id}/transfer-ownership": "transferAdminUserOwnership",
   "POST /api/v2/api-keys": "createPersonalAPIKey",
@@ -1057,6 +1105,18 @@ export const v2Operations = {
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/{item_id}":
     "allowAdminUserProfileTitle",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/avatar": "uploadAdminUserProfileAvatar",
+  "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/collections/order":
+    "reorderAdminUserProfileCollections",
+  "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/collections/sort-preference":
+    "setAdminUserProfileCollectionSortPreference",
+  "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}/items/batch":
+    "addAdminUserProfileCollectionItems",
+  "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}/items/order":
+    "reorderAdminUserProfileCollectionItems",
+  "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}/items/{item_id}":
+    "addAdminUserProfileCollectionItem",
+  "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}/poster":
+    "uploadAdminUserProfileCollectionPoster",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/home/dismissals/{surface}/{item_id}":
     "dismissAdminUserProfileHomeItem",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/sections":

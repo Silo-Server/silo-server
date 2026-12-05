@@ -21,11 +21,15 @@ type PersonalCollectionUpdateCommand struct {
 	ProfileID    string
 	CollectionID string
 	Request      PersonalCollectionUpdateRequest
+	// Access is the profile's catalog access filter, as on
+	// PersonalCollectionCreateCommand; nil uses the request's own viewer.
+	Access *catalog.AccessFilter
 }
 
 func (h *CollectionHandler) UpdatePersonalCollection(ctx context.Context, cmd PersonalCollectionUpdateCommand) (PersonalCollectionView, error) {
 	var none PersonalCollectionView
 	userID, profileID, collectionID, req := cmd.UserID, cmd.ProfileID, cmd.CollectionID, cmd.Request
+	access := commandAccess(ctx, cmd.Access)
 
 	if collectionID == "" {
 		return none, apiError(http.StatusBadRequest, "bad_request", "Collection ID is required")
@@ -218,9 +222,9 @@ func (h *CollectionHandler) UpdatePersonalCollection(ctx context.Context, cmd Pe
 		}
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to retrieve updated collection")
 	}
-	h.refreshCollage(ctx, store, userID, collection)
+	h.refreshCollage(store, userID, collection, access)
 
-	return h.collectionView(ctx, store, userID, profileID, *collection)
+	return h.collectionView(ctx, store, userID, profileID, *collection, access)
 }
 
 func (h *CollectionHandler) PreviewPersonalCollection(ctx context.Context, req PersonalCollectionPreviewRequest, filter catalog.AccessFilter) (PersonalCollectionPreviewView, error) {
@@ -302,6 +306,13 @@ func (h *CollectionHandler) DeletePersonalCollection(ctx context.Context, userID
 }
 
 func (h *CollectionHandler) AddPersonalCollectionItem(ctx context.Context, userID int, profileID, collectionID, itemID string, position int) error {
+	return h.AddPersonalCollectionItemWithAccess(ctx, userID, profileID, collectionID, itemID, position, AccessFilterFromContext(ctx, ""))
+}
+
+// AddPersonalCollectionItemWithAccess is AddPersonalCollectionItem for a
+// profile whose access filter the caller resolved: a title outside access is
+// not found.
+func (h *CollectionHandler) AddPersonalCollectionItemWithAccess(ctx context.Context, userID int, profileID, collectionID, itemID string, position int, access catalog.AccessFilter) error {
 
 	if collectionID == "" || itemID == "" {
 		return apiError(http.StatusBadRequest, "bad_request", "Collection ID and item ID are required")
@@ -315,19 +326,26 @@ func (h *CollectionHandler) AddPersonalCollectionItem(ctx context.Context, userI
 	if collection.CollectionType != collectionManagementModeManual {
 		return apiError(http.StatusConflict, "collection_not_manual", "Only manual collection membership can be edited")
 	}
-	if err := h.requireVisibleCollectionItem(ctx, itemID); err != nil {
+	if err := h.requireVisibleCollectionItem(ctx, itemID, access); err != nil {
 		return err
 	}
 
 	if err := store.AddCollectionItem(ctx, collectionID, itemID, position); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to add item to collection")
 	}
-	h.refreshCollage(ctx, store, userID, collection)
+	h.refreshCollage(store, userID, collection, access)
 
 	return nil
 }
 
 func (h *CollectionHandler) ReorderPersonalCollectionItems(ctx context.Context, userID int, profileID, collectionID string, orderedIDs []string) error {
+	return h.ReorderPersonalCollectionItemsWithAccess(ctx, userID, profileID, collectionID, orderedIDs, AccessFilterFromContext(ctx, ""))
+}
+
+// ReorderPersonalCollectionItemsWithAccess is ReorderPersonalCollectionItems
+// for a profile whose access filter the caller resolved; the filter only
+// shapes the collage rebuilt afterwards.
+func (h *CollectionHandler) ReorderPersonalCollectionItemsWithAccess(ctx context.Context, userID int, profileID, collectionID string, orderedIDs []string, access catalog.AccessFilter) error {
 
 	if collectionID == "" {
 		return apiError(http.StatusBadRequest, "bad_request", "Collection ID is required")
@@ -348,12 +366,19 @@ func (h *CollectionHandler) ReorderPersonalCollectionItems(ctx context.Context, 
 		}
 		return apiError(http.StatusBadRequest, "bad_request", err.Error())
 	}
-	h.refreshCollage(ctx, store, userID, collection)
+	h.refreshCollage(store, userID, collection, access)
 
 	return nil
 }
 
 func (h *CollectionHandler) RemovePersonalCollectionItem(ctx context.Context, userID int, profileID, collectionID, itemID string) error {
+	return h.RemovePersonalCollectionItemWithAccess(ctx, userID, profileID, collectionID, itemID, AccessFilterFromContext(ctx, ""))
+}
+
+// RemovePersonalCollectionItemWithAccess is RemovePersonalCollectionItem for
+// a profile whose access filter the caller resolved; the filter only shapes
+// the collage rebuilt afterwards.
+func (h *CollectionHandler) RemovePersonalCollectionItemWithAccess(ctx context.Context, userID int, profileID, collectionID, itemID string, access catalog.AccessFilter) error {
 
 	if collectionID == "" || itemID == "" {
 		return apiError(http.StatusBadRequest, "bad_request", "Collection ID and item ID are required")
@@ -371,12 +396,19 @@ func (h *CollectionHandler) RemovePersonalCollectionItem(ctx context.Context, us
 	if err := store.RemoveCollectionItem(ctx, collectionID, itemID); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove item from collection")
 	}
-	h.refreshCollage(ctx, store, userID, collection)
+	h.refreshCollage(store, userID, collection, access)
 
 	return nil
 }
 
 func (h *CollectionHandler) DeletePersonalCollectionImage(ctx context.Context, userID int, profileID, collectionID, imageType string) error {
+	return h.DeletePersonalCollectionImageWithAccess(ctx, userID, profileID, collectionID, imageType, AccessFilterFromContext(ctx, ""))
+}
+
+// DeletePersonalCollectionImageWithAccess is DeletePersonalCollectionImage
+// for a profile whose access filter the caller resolved; the filter only
+// shapes the collage the collection shows again.
+func (h *CollectionHandler) DeletePersonalCollectionImageWithAccess(ctx context.Context, userID int, profileID, collectionID, imageType string, access catalog.AccessFilter) error {
 	if collectionID == "" {
 		return apiError(http.StatusBadRequest, "bad_request", "Collection ID is required")
 	}
@@ -414,17 +446,17 @@ func (h *CollectionHandler) DeletePersonalCollectionImage(ctx context.Context, u
 	})
 	// The collection shows its collage again.
 	collection.PosterURL = ""
-	h.refreshCollage(ctx, store, userID, collection)
+	h.refreshCollage(store, userID, collection, access)
 	return nil
 }
 
-// refreshCollage builds, in the background, the collage the acting profile
-// sees for c when c has no uploaded or imported poster, so it is ready before
-// the next read. Only the creator changes a collection, so the acting
-// profile's filter is the owner's. Stores kept outside Postgres have no
+// refreshCollage builds, in the background, the collage the profile viewing
+// under viewer sees for c when c has no uploaded or imported poster, so it
+// is ready before the next read. Only the creator changes a collection, so
+// that profile's filter is the owner's. Stores kept outside Postgres have no
 // collage.
-func (h *CollectionHandler) refreshCollage(ctx context.Context, store userstore.UserStore, userID int, c *userstore.Collection) {
-	usercollections.RefreshCollage(h.Collages, store, userID, c, AccessFilterFromContext(ctx, ""))
+func (h *CollectionHandler) refreshCollage(store userstore.UserStore, userID int, c *userstore.Collection, viewer catalog.AccessFilter) {
+	usercollections.RefreshCollage(h.Collages, store, userID, c, viewer)
 }
 
 // personalCollectionStore checks the account and profile before exposing or changing a collection.
@@ -451,16 +483,29 @@ func (h *CollectionHandler) personalCollectionStore(ctx context.Context, userID 
 
 // GetPersonalCollection returns one collection visible to the selected profile.
 func (h *CollectionHandler) GetPersonalCollection(ctx context.Context, userID int, profileID, id string) (PersonalCollectionView, error) {
+	return h.getPersonalCollection(ctx, userID, profileID, id, AccessFilterFromContext(ctx, ""))
+}
+
+// getPersonalCollection is GetPersonalCollection with its item_count counted
+// under viewer.
+func (h *CollectionHandler) getPersonalCollection(ctx context.Context, userID int, profileID, id string, viewer catalog.AccessFilter) (PersonalCollectionView, error) {
 	store, c, err := h.personalCollectionStore(ctx, userID, profileID, id, false)
 	if err != nil {
 		return PersonalCollectionView{}, err
 	}
-	return h.collectionView(ctx, store, userID, profileID, *c)
+	return h.collectionView(ctx, store, userID, profileID, *c, viewer)
 }
 
 // UploadPersonalCollectionPoster stores uploaded image bytes for a collection's
 // creator. The transport must bound the request body before calling this service.
 func (h *CollectionHandler) UploadPersonalCollectionPoster(ctx context.Context, userID int, profileID, collectionID string, data []byte) (PersonalCollectionView, error) {
+	return h.UploadPersonalCollectionPosterWithAccess(ctx, userID, profileID, collectionID, data, AccessFilterFromContext(ctx, ""))
+}
+
+// UploadPersonalCollectionPosterWithAccess is UploadPersonalCollectionPoster
+// for a profile whose access filter the caller resolved; the filter only
+// counts the item_count of the collection it answers.
+func (h *CollectionHandler) UploadPersonalCollectionPosterWithAccess(ctx context.Context, userID int, profileID, collectionID string, data []byte, access catalog.AccessFilter) (PersonalCollectionView, error) {
 	store, _, err := h.personalCollectionStore(ctx, userID, profileID, collectionID, true)
 	if err != nil {
 		return PersonalCollectionView{}, err
@@ -474,11 +519,18 @@ func (h *CollectionHandler) UploadPersonalCollectionPoster(ctx context.Context, 
 	if err := h.processCollectionPoster(ctx, store, collectionID, profileID, data, ""); err != nil {
 		return PersonalCollectionView{}, personalCollectionPosterError(ctx, collectionID, err)
 	}
-	return h.GetPersonalCollection(ctx, userID, profileID, collectionID)
+	return h.getPersonalCollection(ctx, userID, profileID, collectionID, access)
 }
 
 // SetPersonalCollectionPosterSource fetches artwork outside guarded definition writes.
 func (h *CollectionHandler) SetPersonalCollectionPosterSource(ctx context.Context, userID int, profileID, id, source string) (PersonalCollectionView, error) {
+	return h.SetPersonalCollectionPosterSourceWithAccess(ctx, userID, profileID, id, source, AccessFilterFromContext(ctx, ""))
+}
+
+// SetPersonalCollectionPosterSourceWithAccess is
+// SetPersonalCollectionPosterSource for a profile whose access filter the
+// caller resolved, as UploadPersonalCollectionPosterWithAccess.
+func (h *CollectionHandler) SetPersonalCollectionPosterSourceWithAccess(ctx context.Context, userID int, profileID, id, source string, access catalog.AccessFilter) (PersonalCollectionView, error) {
 	store, _, err := h.personalCollectionStore(ctx, userID, profileID, id, true)
 	if err != nil {
 		return PersonalCollectionView{}, err
@@ -492,7 +544,7 @@ func (h *CollectionHandler) SetPersonalCollectionPosterSource(ctx context.Contex
 	if err := h.processCollectionPoster(ctx, store, id, profileID, nil, source); err != nil {
 		return PersonalCollectionView{}, personalCollectionPosterError(ctx, id, err)
 	}
-	return h.GetPersonalCollection(ctx, userID, profileID, id)
+	return h.getPersonalCollection(ctx, userID, profileID, id, access)
 }
 
 // normalizeEditableSourceURL validates a new source URL for the collections

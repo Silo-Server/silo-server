@@ -238,6 +238,8 @@ var _ userstore.WatchedBatchWriter = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.VisibleHistoryAdder = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.HistoryVisibilityStore = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.ItemUserFlagStore = (*interestTrackingStore)(nil)
+var _ userstore.CollectionItemsAppender = (*interestTrackingStore)(nil)
+var _ userstore.CollectionSortPreferenceLister = (*interestTrackingStore)(nil)
 var _ userstore.AudioPreferenceBatchReader = (*interestTrackingStore)(nil)
 var _ userstore.SeriesEpisodeRollupStore = (*interestTrackingStoreWithRollup)(nil)
 var _ userstore.SeriesEpisodeRollupStore = (*interestTrackingStoreWithDevicesAndRollup)(nil)
@@ -262,6 +264,26 @@ func (s *interestTrackingStore) WithPreferenceSettingsTransaction(
 		return fmt.Errorf("wrapped user store does not support atomic preference settings synchronization")
 	}
 	return transactioner.WithPreferenceSettingsTransaction(ctx, fn)
+}
+
+// AppendCollectionItems preserves the wrapped store's batch collection add.
+// Collection membership does not affect notification interests.
+func (s *interestTrackingStore) AppendCollectionItems(ctx context.Context, collectionID string, mediaItemIDs []string) ([]string, error) {
+	appender, ok := s.UserStore.(userstore.CollectionItemsAppender)
+	if !ok {
+		return nil, errors.New("wrapped user store does not support adding several collection items at once")
+	}
+	return appender.AppendCollectionItems(ctx, collectionID, mediaItemIDs)
+}
+
+// ListCollectionSortPreferences preserves the wrapped store's sort
+// preference list.
+func (s *interestTrackingStore) ListCollectionSortPreferences(ctx context.Context, profileID string) ([]userstore.CollectionSortPreference, error) {
+	lister, ok := s.UserStore.(userstore.CollectionSortPreferenceLister)
+	if !ok {
+		return nil, errors.New("wrapped user store does not list collection sort preferences")
+	}
+	return lister.ListCollectionSortPreferences(ctx, profileID)
 }
 
 // CompareAndSetSettingValue preserves the semantic-document CAS capability of
