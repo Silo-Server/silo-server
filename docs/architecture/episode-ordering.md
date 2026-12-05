@@ -3,7 +3,8 @@
 How a series' seasons and episode numbers are chosen, how stored episodes
 follow a change of order, and how files find their episodes. The code is the
 source of truth; the main pieces are `internal/metadata/series_structure.go`,
-`episode_order.go`, `episode_order_custom.go` and `episode_renumber.go`.
+`episode_order.go`, `episode_order_custom.go`, `episode_renumber.go` and
+`default_order_listing.go`.
 
 ## Who numbers a series
 
