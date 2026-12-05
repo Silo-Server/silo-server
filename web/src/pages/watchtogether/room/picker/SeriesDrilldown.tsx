@@ -244,7 +244,7 @@ export function SeriesDrilldown({
     t("web.watchTogether.series.pickLabel", {
       action: actionLabel,
       season: season ?? episode.season_number,
-      episode: episode.episode_number,
+      episode: formatEpisodeNumberRange(episode),
     });
   const seasonHeading = currentSeason
     ? seasonName(currentSeason, t)

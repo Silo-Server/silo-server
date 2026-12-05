@@ -42,9 +42,10 @@ func FoldSpannedEpisodes(episodes []*models.Episode, served map[string][]*models
 		if ep == nil {
 			continue
 		}
-		first := byID[spanningFirstEpisode(ep.ContentID, playable(ep.ContentID))]
+		epFiles := playable(ep.ContentID)
+		first := byID[spanningFirstEpisode(ep.ContentID, epFiles)]
 		if first == nil || folded[first.ContentID] || first.SeasonNumber != ep.SeasonNumber ||
-			!everyFileSpans(first.ContentID, playable(first.ContentID), ep.EpisodeNumber) {
+			!sameMultiEpisodeFiles(first.ContentID, playable(first.ContentID), epFiles) {
 			continue
 		}
 		last, ok := reached[first.ContentID]
@@ -65,11 +66,14 @@ func FoldSpannedEpisodes(episodes []*models.Episode, served map[string][]*models
 }
 
 // spanningFirstEpisode returns the episode every one of files is linked to
-// when that is an episode other than episodeID, or "".
+// when every file is a multi-episode file linked to an episode other than
+// episodeID, or "".
 func spanningFirstEpisode(episodeID string, files []*models.MediaFile) string {
 	first := ""
 	for _, f := range files {
-		if f == nil || f.EpisodeID == "" || f.EpisodeID == episodeID || (first != "" && f.EpisodeID != first) {
+		if f == nil || f.EpisodeID == "" || f.EpisodeID == episodeID ||
+			f.MultiEpisodeEnd <= f.MultiEpisodeStart ||
+			(first != "" && f.EpisodeID != first) {
 			return ""
 		}
 		first = f.EpisodeID
@@ -77,17 +81,36 @@ func spanningFirstEpisode(episodeID string, files []*models.MediaFile) string {
 	return first
 }
 
-// everyFileSpans reports whether files is non-empty and every one is a
-// multi-episode file linked to firstID whose range holds episodeNumber.
-func everyFileSpans(firstID string, files []*models.MediaFile, episodeNumber int) bool {
-	if len(files) == 0 {
+// sameMultiEpisodeFiles reports whether firstFiles is non-empty and every file
+// in it is a multi-episode file linked to firstID that also serves ep. Because
+// ServedEpisodeFilesSQL already resolves each file's span in file-number order
+// (including alternate episode orders and parked episodes), matching by file
+// identity keeps folding aligned with playback even when a series is renumbered.
+func sameMultiEpisodeFiles(firstID string, firstFiles, epFiles []*models.MediaFile) bool {
+	if len(firstFiles) == 0 || len(epFiles) == 0 {
 		return false
 	}
-	for _, f := range files {
+	for _, f := range firstFiles {
 		if f == nil || f.EpisodeID != firstID || f.MultiEpisodeEnd <= f.MultiEpisodeStart ||
-			episodeNumber < f.MultiEpisodeStart || episodeNumber > f.MultiEpisodeEnd {
+			!containsMediaFile(epFiles, f) {
 			return false
 		}
 	}
 	return true
+}
+
+func containsMediaFile(files []*models.MediaFile, target *models.MediaFile) bool {
+	for _, f := range files {
+		if f == nil {
+			continue
+		}
+		if target.ID > 0 {
+			if f.ID == target.ID {
+				return true
+			}
+		} else if f == target {
+			return true
+		}
+	}
+	return false
 }

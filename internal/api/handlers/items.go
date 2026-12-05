@@ -2466,19 +2466,25 @@ func (h *ItemsHandler) resolveWatchedTargets(ctx context.Context, contentID stri
 // episode's own files; an episode with no multi-episode file among them folds
 // nothing, so only such a row costs further lookups.
 func (h *ItemsHandler) foldedEpisodeTargets(ctx context.Context, episode *models.Episode, files []*models.MediaFile, filter catalog.AccessFilter) ([]watchedLeafTarget, error) {
-	last := episode.EpisodeNumber
+	hasMulti := false
 	for _, f := range files {
 		if f != nil && f.EpisodeID == episode.ContentID && f.MultiEpisodeEnd > f.MultiEpisodeStart {
-			last = max(last, min(f.MultiEpisodeEnd, episode.EpisodeNumber+catalog.MaxEpisodeSpan))
+			hasMulti = true
+			break
 		}
 	}
-	if last == episode.EpisodeNumber || h.episodeRepo == nil {
+	if !hasMulti || h.episodeRepo == nil {
 		return nil, nil
 	}
 	season, err := h.episodeRepo.ListBySeason(ctx, episode.SeriesID, episode.SeasonNumber)
 	if err != nil {
 		return nil, err
 	}
+	// A multi-episode file covers at most catalog.MaxEpisodeSpan episodes past
+	// its anchor, and folding advances consecutively in display order; bounding
+	// by display episode number also handles renumbered orders where
+	// MultiEpisodeEnd is in file numbers rather than display numbers.
+	last := episode.EpisodeNumber + catalog.MaxEpisodeSpan
 	var candidates []*models.Episode
 	for _, ep := range season {
 		if ep.ContentID == episode.ContentID || (ep.EpisodeNumber > episode.EpisodeNumber && ep.EpisodeNumber <= last) {

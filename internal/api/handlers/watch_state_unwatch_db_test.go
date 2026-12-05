@@ -644,4 +644,49 @@ func TestMarkingMultiEpisodeRowCoversItsFoldedEpisodesPostgres(t *testing.T) {
 	if completed(e1) || completed(e2) {
 		t.Fatalf("after marking the E1-E2 row unwatched: e1=%v e2=%v, want neither", completed(e1), completed(e2))
 	}
+
+	assertRenumberedMultiEpisodeFoldAndWatch(t, pool, handler, completed, exec, prefix, folder, userID, profileID)
+}
+
+func assertRenumberedMultiEpisodeFoldAndWatch(
+	t *testing.T,
+	pool *pgxpool.Pool,
+	handler *ItemsHandler,
+	completed func(string) bool,
+	exec func(string, ...any),
+	prefix string,
+	folder, userID int,
+	profileID string,
+) {
+	t.Helper()
+	ctx := t.Context()
+	// Alternate episode order: a file named S01E01-E02 (multi_episode_start=1,
+	// multi_episode_end=2) displayed at S01E04-E05 folds and marks both rows.
+	renumberedSeries := prefix + "-renumbered"
+	r4, r5 := prefix+"-s01e04", prefix+"-s01e05"
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id=$1`, renumberedSeries)
+	})
+	exec(`INSERT INTO media_items (content_id,type,title) VALUES ($1,'series','Renumbered Multi-episode Series')`, renumberedSeries)
+	exec(`INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2)`, renumberedSeries, folder)
+	exec(`INSERT INTO episodes (content_id,series_id,season_number,episode_number,file_season_number,file_episode_number,title) VALUES
+		($1,$3,1,4,1,1,'Renumbered one'), ($2,$3,1,5,1,2,'Renumbered two')`, r4, r5, renumberedSeries)
+	exec(`INSERT INTO episode_libraries (episode_id,media_folder_id) VALUES ($1,$3), ($2,$3)`, r4, r5, folder)
+	exec(`INSERT INTO media_files (episode_id,media_folder_id,file_path,file_size,duration,multi_episode_start,multi_episode_end) VALUES ($1,$2,$3,1,2640,1,2)`, r4, folder, "/"+r4)
+
+	renumberedEps, err := handler.episodeRepo.ListBySeason(ctx, renumberedSeries, 1)
+	if err != nil {
+		t.Fatalf("list renumbered season: %v", err)
+	}
+	rows := handler.buildEpisodeResponses(ctx, ItemViewer{UserID: userID, ProfileID: profileID}, renumberedEps)
+	if len(rows) != 1 || rows[0].ContentID != r4 || rows[0].EpisodeNumberEnd != 5 || len(rows[0].SpannedEpisodes) != 1 || rows[0].SpannedEpisodes[0].ContentID != r5 {
+		t.Fatalf("renumbered season rows = %+v; want r4 folding r5 (episode_number_end=5)", rows)
+	}
+	rView, err := handler.SetWatchedState(ctx, userID, profileID, r4, true, false, catalog.AccessFilter{})
+	if err != nil {
+		t.Fatalf("mark renumbered row watched: %v", err)
+	}
+	if !completed(r4) || !completed(r5) || rView.AffectedCount != 2 {
+		t.Fatalf("after marking renumbered E4-E5 row watched: r4=%v r5=%v affected=%d; want both", completed(r4), completed(r5), rView.AffectedCount)
+	}
 }

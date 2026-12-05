@@ -31,3 +31,35 @@ func TestFoldSpannedEpisodesStopsAtAnEpisodeWithItsOwnFile(t *testing.T) {
 		t.Fatalf("parts = %v, folded = %v; want E2 and E3 folded into E1", parts, folded)
 	}
 }
+
+func TestFoldSpannedEpisodesFollowsServedFilesAcrossRenumberedOrder(t *testing.T) {
+	// A series displayed in an alternate order shows file S01E01-E02 at S01E04-E05.
+	// ServedEpisodeFilesSQL matches by file numbers and returns distinct MediaFile
+	// structs with the same ID for both episodes; folding must follow that span.
+	e4 := &models.Episode{ContentID: "e4", SeasonNumber: 1, EpisodeNumber: 4}
+	e5 := &models.Episode{ContentID: "e5", SeasonNumber: 1, EpisodeNumber: 5}
+	e6 := &models.Episode{ContentID: "e6", SeasonNumber: 1, EpisodeNumber: 6}
+	served := map[string][]*models.MediaFile{
+		"e4": {{ID: 10, EpisodeID: "e4", MultiEpisodeStart: 1, MultiEpisodeEnd: 2}},
+		"e5": {{ID: 10, EpisodeID: "e4", MultiEpisodeStart: 1, MultiEpisodeEnd: 2}},
+		"e6": {{ID: 11, EpisodeID: "e6"}},
+	}
+	parts, folded := FoldSpannedEpisodes([]*models.Episode{e4, e5, e6}, served, AccessFilter{})
+	if got := parts["e4"]; len(got) != 1 || got[0] != e5 || !folded["e5"] || folded["e6"] {
+		t.Fatalf("parts = %v, folded = %v; want E5 folded into E4", parts, folded)
+	}
+
+	// Two multi-episode versions with different spans (1-2 and 1-3): E5 folds
+	// because both versions serve it; E6 stays because only one version reaches it.
+	shortVer := &models.MediaFile{ID: 20, EpisodeID: "e4", MultiEpisodeStart: 1, MultiEpisodeEnd: 2}
+	longVer := &models.MediaFile{ID: 21, EpisodeID: "e4", MultiEpisodeStart: 1, MultiEpisodeEnd: 3}
+	served = map[string][]*models.MediaFile{
+		"e4": {shortVer, longVer},
+		"e5": {shortVer, longVer},
+		"e6": {longVer},
+	}
+	parts, folded = FoldSpannedEpisodes([]*models.Episode{e4, e5, e6}, served, AccessFilter{})
+	if got := parts["e4"]; len(got) != 1 || got[0] != e5 || !folded["e5"] || folded["e6"] {
+		t.Fatalf("parts = %v, folded = %v; want only E5 folded when one version stops at E5", parts, folded)
+	}
+}
