@@ -1702,10 +1702,13 @@ var fileChapterIntroAlgorithms = []string{ChapterAlgorithm, ChapterSilenceAlgori
 // staleChapterIntro reports whether a file holds an intro local analysis
 // placed from chapters that the chapters no longer produce. For its own
 // chapter result, that is when its chapters (segment, ok) give no intro or one
-// that does not overlap it, as when an Intro chapter read as the intro before
-// an OP chapter later in the file is now a cold open. For a copy from another
-// version, it is when no version of sources it could be copied from gives an
-// intro that overlaps it.
+// that starts elsewhere, as when an Intro chapter read as the intro before an
+// OP chapter later in the file is now a cold open. An intro whose silence
+// extension ran into the start of the chapter now read as the intro overlaps
+// it but still marks the chapter before. For a copy from another version, it
+// is when no version of sources it could be copied from gives an intro with
+// its start. A chapter intro always starts at its chapter: silence refinement
+// moves only the end, and edge snapping moves only Chromaprint results.
 func staleChapterIntro(candidate Candidate, segment Segment, ok bool, sources []chapterSourceMarker) bool {
 	stored := candidate.marker(kindIntro)
 	if !stored.present() || stored.Algorithm == nil || candidate.effectiveSource(kindIntro) != models.MarkerSourceScanner {
@@ -1713,11 +1716,11 @@ func staleChapterIntro(candidate Candidate, segment Segment, ok bool, sources []
 	}
 	switch {
 	case slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm):
-		return !ok || !stored.overlaps(segment)
+		return !ok || !stored.startsAt(segment)
 	case *stored.Algorithm == EpisodeVersionCopyAlgorithm:
 		for _, source := range sources {
 			if source.candidate.FileID != candidate.FileID && compatibleEpisodeVersionDuration(source.candidate, candidate) &&
-				stored.overlaps(source.segment) {
+				stored.startsAt(source.segment) {
 				return false
 			}
 		}

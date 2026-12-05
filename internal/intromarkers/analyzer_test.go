@@ -652,3 +652,37 @@ func TestRunEpisodesPlacesIntrosFromAManualAnchor(t *testing.T) {
 		t.Fatalf("withdrawals %+v, want episode 2's anchored intro kept beside a provider-marked chapter file", repo.withdrawals)
 	}
 }
+
+// A stored chapter intro that silence refinement carried a second into the
+// chapter that now reads as the intro still marks the chapter before it, as
+// after a remux renames the chapters: the run withdraws it and places the
+// intro on the new chapter. One whose chapter still reads as the intro stays.
+func TestRunEpisodesWithdrawsAChapterIntroThatStartsAtAnotherChapter(t *testing.T) {
+	scanner := models.MarkerSourceScanner
+	file := Candidate{FileID: 1, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash1", FileSize: 1, DurationSeconds: 1422,
+		Chapters: []models.MediaChapter{chapter("Cold Open", 0, 35), chapter("Bumper", 35, 37), chapter("Opening Credits", 37, 67), chapter("Part A", 67, 1422)}}
+	file.IntroStart, file.IntroEnd, file.IntroMarkersSource, file.IntroMarkersAlgorithm = floatPtr(0), floatPtr(38), &scanner, strPtr(ChapterSilenceAlgorithm)
+	repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{file}}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	if len(repo.withdrawals) != 1 || repo.withdrawals[0].FileID != 1 {
+		t.Fatalf("withdrawals %+v, want the 0-38 s intro withdrawn", repo.withdrawals)
+	}
+	if len(repo.patches) != 1 || repo.patches[0].Start != 37 || repo.patches[0].End != 67 {
+		t.Fatalf("patches %+v, want the intro placed on the 37-67 s Opening Credits chapter", repo.patches)
+	}
+
+	// The same extension on the chapter that still reads as the intro stays.
+	file.Chapters[0].Title = "Intro"
+	repo = &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{file}}
+	analyzer.repo = repo
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	if len(repo.withdrawals) != 0 || len(repo.patches) != 0 {
+		t.Fatalf("withdrawals %+v, patches %+v, want the silence-extended 0-38 s intro kept", repo.withdrawals, repo.patches)
+	}
+}
