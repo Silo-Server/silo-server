@@ -363,7 +363,10 @@ export const v2Operations = {
     "listAdminUserProfileSectionOverrides",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections/settings":
     "getAdminUserProfileSectionSettings",
+  "GET /api/v2/admin/users/{id}/settings/plugins": "listAdminUserPluginSettings",
+  "GET /api/v2/admin/users/{id}/settings/plugins/{installation_id}": "getAdminUserPluginSettings",
   "GET /api/v2/admin/users/{id}/settings/values": "listAdminUserSettingValues",
+  "GET /api/v2/admin/users/{id}/settings/values/effective": "listAdminUserEffectiveSettings",
   "GET /api/v2/admin/users/{id}/watch-summary": "getAdminUserWatchSummary",
   "GET /api/v2/admin/users/{user_id}/login-sessions": "listAdminUserLoginSessions",
   "GET /api/v2/api-keys": "listPersonalAPIKeys",
@@ -851,6 +854,7 @@ export const v2Operations = {
   "POST /api/v2/admin/users/{id}/profiles": "createAdminUserProfile",
   "POST /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/copy-collection":
     "allowAdminUserProfileCollectionTitles",
+  "POST /api/v2/admin/users/{id}/settings/values/effective": "resolveAdminUserEffectiveSettings",
   "POST /api/v2/admin/users/{id}/transfer-ownership": "transferAdminUserOwnership",
   "POST /api/v2/api-keys": "createPersonalAPIKey",
   "POST /api/v2/auth/demo": "demoLogin",
@@ -1049,6 +1053,11 @@ export const v2Operations = {
     "dismissAdminUserProfileHomeItem",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/sections":
     "replaceAdminUserProfileSectionOverrides",
+  "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/settings/values/nav.shortcuts/item":
+    "updateAdminUserProfileNavigationShortcut",
+  "PUT /api/v2/admin/users/{id}/settings/plugins/{installation_id}":
+    "updateAdminUserPluginSettings",
+  "PUT /api/v2/admin/users/{id}/settings/values/batch": "updateAdminUserSettingValues",
   "PUT /api/v2/admin/users/{id}/settings/values/{key}": "setAdminUserSettingValue",
   "PUT /api/v2/audio-prefs/{series_id}": "updateAudioPreference",
   "PUT /api/v2/collections/groups/order": "reorderCollectionGroups",

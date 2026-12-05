@@ -18,8 +18,9 @@ It also reports the account projections below that depend on optional services:
 and series monitors), `request_usage`, `profile_sections` (profile page layouts) and
 `profile_management` (profile reads and writes, below). A read whose flag is false answers 503.
 `profile_avatars` reports that the profile collection below carries avatars.
-The flags for managing one profile on another account (`profile_avatar_writes`,
-`title_allowances` and `home_dismissals`) are described
+The flags for managing one profile on another account (`settings_effective`,
+`settings_batch`, `settings_filters`, `navigation_shortcuts`, `plugin_settings`,
+`profile_avatar_writes`, `title_allowances` and `home_dismissals`) are described
 [below](#managing-one-profile-on-another-account).
 Unsupported services return a capability or dependency Problem Details response.
 The existing paginated account list remains at `GET /api/v2/admin/users`.
@@ -456,6 +457,55 @@ Unless a route says otherwise, allowance routes use the profile's content access
 libraries the profile only hides from its own browsing still count, because
 hiding a library is a browsing preference, not an access limit. Home routes use
 its browsing view.
+
+#### Settings (`settings_effective`, `settings_batch`, `settings_filters`, `navigation_shortcuts`, `plugin_settings`)
+
+| Route below `/api/v2/admin/users/{id}` | Response |
+| --- | --- |
+| `GET /settings/values?scope=&profile_id=&keys=` | The stored values, narrowed by the optional filters; a cursor is valid only with the filter it was issued under |
+| `GET`, `POST /settings/values/effective` | `listEffectiveSettings`, `resolveEffectiveSettings` for the account or one profile |
+| `PUT /settings/values/batch` | Stores and clears up to 200 values in one all-or-nothing request (`updateAdminUserSettingValues`) |
+| `PUT /profiles/{profile_id}/settings/values/nav.shortcuts/item` | `updateNavigationShortcut` for the profile |
+| `GET /settings/plugins` | `listPluginSettings`; the same for every account |
+| `GET`, `PUT /settings/plugins/{installation_id}` | `getPluginSettings`, `updatePluginSettings` for the account |
+
+The effective reads resolve every scope from the default to the series, with server
+policy constraints (`constrained`, `constrained_by`, `permitted_values`), under the
+profile's own access policy. `profile_id`, `device_id` and `client_family`, and on
+`GET` also `keys`, `library_ids` and `series_ids`, are query parameters. Without
+`profile_id` only the account scope and the defaults take part, under the account's
+own policy (its access group and overrides). Without `device_id` the per-device
+layer takes no part; the profile's own route refuses that case.
+
+A setting value's identity is its key, its scope, and exactly the members that
+scope uses: `profile_id` for every scope but `account`, plus `client_family`
+(`profile_client`), `device_id` (`profile_device`), `library_id`
+(`profile_library`) or `series_id` (`profile_series`). `PUT` and
+`DELETE /settings/values/{key}` take them as query parameters, batch entries as
+members. A member the scope does not use is refused rather than ignored, and so is
+one the scope needs but the request lacks: 422 `validation_failed` with one error
+per member, at `query.<member>` or `body.entries[i].<member>`. An unknown key is
+422 at `path.key`. A profile that is not on the account is 404 on the single routes.
+
+Each batch entry names a key, a scope and the identity members that scope needs,
+plus either `value` or `"delete": true`. Every entry is validated before anything is
+written, then all are written in one transaction. A refused entry answers 422 at
+`body.entries[i]`, whatever the single write would answer, and nothing is written.
+Clearing a value that is not stored changes nothing, so repeating a batch is safe.
+Two entries may not change the same stored value, including the two halves of a
+mirrored pair. A store that cannot write atomically answers 501.
+
+An administrator never sees a plugin's secret values: settings whose schema says
+`writeOnly` or `format: password`, and stored values the current schema no longer
+declares, are left out of `values`. `configured_secrets` lists, sorted, the secret
+settings that hold a non-empty value, so a tool can show "set" or "not set". A
+plugin `PUT` that leaves a secret out of `values` keeps whatever value is stored
+when the write runs; the kept value is never read and written back, so a secret the
+account rotates meanwhile keeps its new value. Sending the key replaces it. Naming
+an optional secret in `clear_secrets` removes its value; naming a required secret, a
+non-secret setting, or a key also in `values` is 422 at `body.clear_secrets[i]`. A
+required setting left without a value is 422 at `body.values.<key>`. A failure to
+store is 500, not a validation error.
 
 #### Profile avatars, allowances and home cards (`profile_avatar_writes`, `title_allowances`, `home_dismissals`)
 
