@@ -31,6 +31,10 @@ var (
 	// namedCreditsPattern matches titles that name the credits outright,
 	// unlike "Ending" or "Outro", which can also name the story's final scene.
 	namedCreditsPattern = regexp.MustCompile(`(?i)(^|\s)(credits?|end\s+titles?)(\s|:|$)`)
+	// openingWordPattern matches a title that holds the word opening in any
+	// sense. Such a title is never end credits, even when it does not name
+	// the intro, as in "Opening a Line of Credit".
+	openingWordPattern = regexp.MustCompile(`(?i)(^|\s)opening(\s|:|$)`)
 )
 
 // maximumAmbiguousCreditsChapterSeconds bounds a chapter that counts as
@@ -130,7 +134,7 @@ func ambiguousCreditsTitle(title string) bool {
 func isCreditsChapterTitle(title string, isMovie bool) bool {
 	title = strings.TrimSpace(title)
 	if title == "" || generatedChapterPattern.MatchString(title) || isIntroChapterTitle(title) ||
-		aroundCreditsPattern.MatchString(title) {
+		openingWordPattern.MatchString(title) || aroundCreditsPattern.MatchString(title) {
 		return false
 	}
 	explicitED := explicitEDChapterPattern.MatchString(title)
