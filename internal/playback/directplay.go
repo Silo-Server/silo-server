@@ -2,7 +2,9 @@ package playback
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -116,6 +118,14 @@ func ServeDirectPlay(w http.ResponseWriter, r *http.Request, filePath string) er
 	w.Header().Del("ETag")
 	etag, err := DirectPlayEntityTag(f, stat)
 	if err != nil {
+		// Most callers discard the returned error, so log the storage fault
+		// here. The structured log never carries the media path.
+		cause := err
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			cause = pathErr.Err
+		}
+		slog.WarnContext(r.Context(), "direct stream entity tag failed", "component", "playback", "error", cause)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return fmt.Errorf("direct play entity tag: %w", err)
 	}

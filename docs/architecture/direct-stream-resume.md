@@ -20,9 +20,10 @@ strong-form, opaque `ETag`: a SHA-256 over the file's size, its modification
 time to the microsecond, and its first and last 64 KiB (the whole file when it
 is under 128 KiB). The tag holds no device, inode, or change time, so it
 survives inode churn on a FUSE mount, `chmod`, a hardlink removal, and a switch
-between API servers. The exception is a rolling upgrade from a build that sends
-the older `dsr1` tag: old and new servers send different tags for the same
-file, so a resume that crosses them gets `200 OK`. Status-specific header rules
+between API servers. The exception is an upgrade from a build that sends the
+older `dsr1` tag: every tag changes once, so a resume that carries a `dsr1` tag
+gets `200 OK`, on a single server as well as across old and new servers during
+a rolling upgrade. Status-specific header rules
 stay as they are: for example, `http.ServeContent` strips the tag from a `416`.
 
 The server samples the file only on a cache miss. A process-wide cache of 4,096
@@ -46,8 +47,11 @@ The tag does not prove byte equality. Two changes keep the old tag:
 
 - A same-size edit that keeps or restores the modification time and leaves both
   sampled ends unchanged.
-- On a mount whose stat hides a write, an edit at a sampled end, until the next
-  stat change, restart, or eviction.
+- An edit at a sampled end that the local stat does not show, until the next
+  stat change, restart, or eviction. A network mount whose attribute cache
+  hides the write does this, and so does a same-size rewrite on a local disk
+  that restores the modification time inside one tick of the coarse change-time
+  clock.
 
 For either, a stale matching `If-Range` gets `206` with the requested range of
 the current file, which a client may append to bytes it received from the

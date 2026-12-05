@@ -314,12 +314,12 @@ func TestServeDirectPlayChangedEntityRejectsOldValidators(t *testing.T) {
 		t.Fatal("test fixture must preserve file size")
 	}
 
-	// Size and mtime are pinned identical on purpose, so the inode change time
-	// is the only thing left that can distinguish the two entities. Linux
-	// stamps ctime from a coarse clock — the whole rewrite finishes inside one
-	// tick — so writing once and reading immediately usually produces the same
-	// ctime and the test fails for a reason that has nothing to do with the
-	// validator. Rewrite until the stamp actually moves.
+	// Size and mtime are pinned identical on purpose, so only the bytes
+	// distinguish the two entities. The tag cache notices the rewrite only
+	// through the filesystem revision, and Linux stamps ctime from a coarse
+	// clock: a rewrite inside one tick keeps the revision, the cached tag is
+	// returned, and the test would fail for a reason that has nothing to do
+	// with the tag's inputs. Rewrite until the revision actually moves.
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		if err := os.WriteFile(filePath, []byte(replacement), 0o600); err != nil {
@@ -336,7 +336,7 @@ func TestServeDirectPlayChangedEntityRejectsOldValidators(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("file revision never changed across a replacement; the platform exposes no usable validator")
+			t.Fatal("ETag never changed across a same-size replacement with different bytes")
 		}
 		time.Sleep(time.Millisecond)
 	}
