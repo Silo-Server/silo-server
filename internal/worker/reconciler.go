@@ -113,6 +113,7 @@ type Reconciler struct {
 	sessionProvider SessionSyncProvider
 	interval        time.Duration
 	stop            chan struct{}
+	work            sync.WaitGroup
 	EventBus        cache.EventBus
 	EventsHub       *evt.Hub
 	PreSync         PreSyncHook
@@ -711,7 +712,7 @@ func (r *Reconciler) ReconcileAggregates(ctx context.Context, userID int, totals
 // Start begins the background reconciliation loop. It runs until Stop is
 // called. On each tick it syncs active playback sessions to PostgreSQL.
 func (r *Reconciler) Start() {
-	go func() {
+	r.work.Go(func() {
 		ticker := time.NewTicker(r.interval)
 		defer ticker.Stop()
 
@@ -723,7 +724,7 @@ func (r *Reconciler) Start() {
 				r.tick()
 			}
 		}
-	}()
+	})
 }
 
 // tick runs one reconciliation cycle.
@@ -753,6 +754,10 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 	}
 
 	r.syncMu.Lock()
+	if r.stopping() {
+		r.syncMu.Unlock()
+		return nil
+	}
 	if r.syncRunning {
 		// The in-flight sync may have captured a snapshot that predates this
 		// caller's state change; have the owner run one more pass.
@@ -761,6 +766,8 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 		return nil
 	}
 	r.syncRunning = true
+	r.work.Add(1)
+	defer r.work.Done()
 	// The fresh capture below supersedes any pass queued before ownership.
 	r.syncPending = false
 	r.syncMu.Unlock()
@@ -770,7 +777,7 @@ func (r *Reconciler) SyncNow(ctx context.Context) error {
 		r.syncMu.Lock()
 		// Leave a queued pass for the next caller (the periodic tick at the
 		// latest) rather than burning it on an already-expired context.
-		if !r.syncPending || ctx.Err() != nil {
+		if !r.syncPending || ctx.Err() != nil || r.stopping() {
 			r.syncRunning = false
 			r.syncMu.Unlock()
 			return err
@@ -805,9 +812,23 @@ func (r *Reconciler) syncOnce(ctx context.Context) error {
 	return r.ReconcileSessions(ctx, sessions)
 }
 
-// Stop signals the reconciliation loop to stop.
+func (r *Reconciler) stopping() bool {
+	select {
+	case <-r.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Stop rejects new session syncs and waits for the periodic loop and any
+// request-owned session sync to finish.
 func (r *Reconciler) Stop() {
+	// Close admission under the same lock used to register session syncs.
+	r.syncMu.Lock()
 	close(r.stop)
+	r.syncMu.Unlock()
+	r.work.Wait()
 }
 
 func equalOptionalString(a, b *string) bool {

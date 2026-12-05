@@ -4382,11 +4382,9 @@ func main() {
 			log.Fatal("reconciler must be initialized before starting workers")
 		}
 		reconciler.Start()
-		defer reconciler.Stop()
 
 		if heartbeatWriter != nil {
 			heartbeatWriter.Start()
-			defer heartbeatWriter.Stop()
 		}
 
 		// RefreshWorker is kept as a RefreshCandidateFinder for the task manager's
@@ -4878,6 +4876,14 @@ func main() {
 	}); err != nil {
 		slog.Error("playback cleanup did not finish before shutdown deadline", "error", err)
 	}
+	// Join the writers before saving watch time or deleting their shared rows.
+	if heartbeatWriter != nil {
+		heartbeatWriter.Stop()
+	}
+	if reconciler != nil {
+		reconciler.Stop()
+	}
+
 	// The cleanup steps below get their own deadline each: when a request
 	// never finishes, the HTTP drain above uses all of shutdownCtx, and they
 	// must still run (#5094).
@@ -4931,8 +4937,6 @@ func main() {
 	// 4. (match worker is now managed by the task manager — no separate cancel needed)
 
 	// Suppress unused variable warnings for workers used only in deferred calls.
-	_ = reconciler
-	_ = heartbeatWriter
 	_ = refreshWorker
 	_ = adminJobRunner
 
