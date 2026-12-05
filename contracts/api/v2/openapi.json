@@ -1693,6 +1693,10 @@
             "description": "Whether administrators can inspect and revoke a user's login sessions; separate from playback sessions and device registrations",
             "type": "boolean"
           },
+          "navigation_shortcuts": {
+            "description": "Whether updateAdminUserProfileNavigationShortcut adds or removes one navigation shortcut of a profile",
+            "type": "boolean"
+          },
           "ownership_transfer": {
             "description": "Whether transferAdminUserOwnership can make another enabled admin the server Owner",
             "type": "boolean"
@@ -1703,6 +1707,10 @@
           },
           "password_reset_link": {
             "description": "Whether createAdminUserPasswordReset can return a link to share; needs the server's public URL",
+            "type": "boolean"
+          },
+          "plugin_settings": {
+            "description": "Whether listAdminUserPluginSettings, getAdminUserPluginSettings and updateAdminUserPluginSettings read and replace an account's plugin settings; secret values are withheld",
             "type": "boolean"
           },
           "policy_defaults": {
@@ -1736,6 +1744,18 @@
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
+          },
+          "settings_batch": {
+            "description": "Whether updateAdminUserSettingValues stores and clears up to 200 setting values in one all-or-nothing request",
+            "type": "boolean"
+          },
+          "settings_effective": {
+            "description": "Whether listAdminUserEffectiveSettings and resolveAdminUserEffectiveSettings resolve an account's or profile's effective settings, with server policy constraints",
+            "type": "boolean"
+          },
+          "settings_filters": {
+            "description": "Whether listAdminUserSettingValues takes the scope, profile_id and keys filters",
+            "type": "boolean"
           },
           "state": {
             "description": "Support and configuration state, not health",
@@ -1775,6 +1795,11 @@
           "profile_avatars",
           "profile_sections",
           "profile_management",
+          "settings_effective",
+          "settings_batch",
+          "settings_filters",
+          "navigation_shortcuts",
+          "plugin_settings",
           "profile_avatar_writes",
           "title_allowances",
           "home_dismissals",
@@ -22909,6 +22934,71 @@
         ],
         "type": "object"
       },
+      "AdminPluginSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "configured_secrets": {
+            "description": "The keys of the plugin's secret settings that hold a non-empty stored value, sorted; empty, never null. Their values are never shown",
+            "examples": [
+              [
+                "api_token"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "installation": {
+            "$ref": "#/components/schemas/PluginSettingsInstallation",
+            "description": "The installation and what it asks for"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The account's stored values; empty, never null",
+            "type": "object",
+            "x-silo-extension-bag": "plugin-setting-values"
+          }
+        },
+        "required": [
+          "configured_secrets",
+          "installation",
+          "values"
+        ],
+        "type": "object"
+      },
+      "AdminPluginSettingsWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_secrets": {
+            "description": "Keys of optional secret settings whose stored value to remove. A secret setting values leaves out otherwise keeps its value. A key that is not a secret setting, is also in values, or is required is refused at its entry",
+            "examples": [
+              [
+                "api_token"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The account's values, replacing the stored set; keys are the plugin's user_config_schema keys",
+            "type": "object",
+            "x-silo-extension-bag": "plugin-setting-values"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "type": "object"
+      },
       "AdminPluginSignature": {
         "additionalProperties": false,
         "properties": {
@@ -26805,6 +26895,114 @@
           "restart_requested",
           "health",
           "artwork_storage"
+        ],
+        "type": "object"
+      },
+      "AdminSettingBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "description": "The values to store or clear, applied together or not at all; no two entries may change the same stored value",
+            "items": {
+              "$ref": "#/components/schemas/AdminSettingBatchEntry"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "type": "object"
+      },
+      "AdminSettingBatchEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "client_family": {
+            "description": "The client family of a profile_client value; required at that scope and refused at every other",
+            "enum": [
+              "tv",
+              "mobile",
+              "tablet",
+              "desktop",
+              "web"
+            ],
+            "examples": [
+              "tv"
+            ],
+            "type": "string"
+          },
+          "delete": {
+            "description": "true clears the value at this identity so it inherits again; clearing a value that is not stored changes nothing",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "device_id": {
+            "description": "The device of a profile_device value; required at that scope and refused at every other",
+            "examples": [
+              "tv-1"
+            ],
+            "maxLength": 128,
+            "type": "string"
+          },
+          "key": {
+            "description": "The setting key, as defined in the settings contract",
+            "examples": [
+              "ui.theme"
+            ],
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "library_id": {
+            "description": "The library of a profile_library value; required at that scope and refused at every other",
+            "examples": [
+              "3"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "profile_id": {
+            "description": "The account's profile the value belongs to; required for every scope but account, and refused at account scope",
+            "examples": [
+              "p-owner"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "scope": {
+            "description": "The scope the value is stored at",
+            "enum": [
+              "account",
+              "profile",
+              "profile_client",
+              "profile_device",
+              "profile_library",
+              "profile_series"
+            ],
+            "examples": [
+              "profile"
+            ],
+            "type": "string"
+          },
+          "series_id": {
+            "description": "The series of a profile_series value; required at that scope and refused at every other",
+            "examples": [
+              "tv:12345"
+            ],
+            "maxLength": 128,
+            "type": "string"
+          },
+          "value": {
+            "description": "The value to store, validated and normalized against the key's value_schema; required unless delete is true, and absent when it is"
+          }
+        },
+        "required": [
+          "key",
+          "scope"
         ],
         "type": "object"
       },
@@ -162073,8 +162271,772 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/admin/users/{id}/profiles/{profile_id}/settings/values/nav.shortcuts/item": {
+      "put": {
+        "description": "Takes the updateNavigationShortcut body and applies it to the profile's nav.shortcuts document with the same compare-and-set loop, answering the stored document. 404 not_found when the profile does not belong to the account. 409 conflict, safe to retry, when concurrent shortcut updates exhaust the loop. Only the server Owner may change the Owner's or another admin account's settings (403 permission_denied otherwise).",
+        "operationId": "updateAdminUserProfileNavigationShortcut",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A profile of the account",
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "description": "A profile of the account",
+              "examples": [
+                "p-owner"
+              ],
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NavigationShortcutMutation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingValue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "retryable conflict: concurrent shortcut updates exhausted the compare-and-set retries; retry the request"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Add or remove one navigation shortcut of a profile.",
+        "tags": [
+          "admin-users"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/users/{id}/settings/plugins": {
+      "get": {
+        "description": "The enabled plugins with user settings or navigable routes, as listPluginSettings answers. Every account sees the same list; read an account's values with getAdminUserPluginSettings. 404 not_found when the account does not exist.",
+        "operationId": "listAdminUserPluginSettings",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginSettingsInstallationCollection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the plugins that expose settings to an account.",
+        "tags": [
+          "admin-users"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/users/{id}/settings/plugins/{installation_id}": {
+      "get": {
+        "description": "The installation's user settings and the account's stored values, as getPluginSettings answers the account itself, except that it shows only values of settings the plugin declares and does not mark secret: a value whose schema says writeOnly or format password, or that the current schema no longer declares, is left out. configured_secrets lists the secret settings that hold a non-empty value, without their values. 404 not_found when the account does not exist, or the installation is unknown, disabled, built in, or exposes no user settings.",
+        "operationId": "getAdminUserPluginSettings",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The plugin installation",
+            "in": "path",
+            "name": "installation_id",
+            "required": true,
+            "schema": {
+              "description": "The plugin installation",
+              "examples": [
+                "3"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPluginSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get an account's values for a plugin installation's settings.",
+        "tags": [
+          "admin-users"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      },
+      "put": {
+        "description": "Takes the updatePluginSettings body and replaces the account's stored values, as updatePluginSettings checks them against the plugin's schema (every key declared, every required setting left with a value), then answers as getAdminUserPluginSettings. A secret setting values leaves out keeps the value stored at the time of the write; sending its key replaces it, and naming it in clear_secrets removes it. A stored value the current schema no longer declares is kept too. A refused value is 422 validation_failed at body.values.\u003ckey\u003e (a required setting left without a value included) or body.clear_secrets[i]. 404 not_found as getAdminUserPluginSettings. Only the server Owner may change the Owner's or another admin account's settings (403 permission_denied otherwise).",
+        "operationId": "updateAdminUserPluginSettings",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The plugin installation",
+            "in": "path",
+            "name": "installation_id",
+            "required": true,
+            "schema": {
+              "description": "The plugin installation",
+              "examples": [
+                "3"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPluginSettingsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPluginSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace an account's values for a plugin installation's settings.",
+        "tags": [
+          "admin-users"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/admin/users/{id}/settings/values": {
       "get": {
+        "description": "Every explicit value stored on the account and its profiles, at every scope, in a stable keyset order. scope, profile_id and keys narrow the list; a cursor works only with the filter it was issued under. profile_id naming a profile that is not on the account is 404 not_found.",
         "operationId": "listAdminUserSettingValues",
         "parameters": [
           {
@@ -162136,6 +163098,60 @@
             "name": "cursor",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Only values stored at this scope; absent lists every scope",
+            "explode": false,
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "description": "Only values stored at this scope; absent lists every scope",
+              "enum": [
+                "account",
+                "profile",
+                "profile_client",
+                "profile_device",
+                "profile_library",
+                "profile_series"
+              ],
+              "examples": [
+                "profile"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only values belonging to this profile of the account; absent lists every profile's values and the account's own",
+            "explode": false,
+            "in": "query",
+            "name": "profile_id",
+            "schema": {
+              "description": "Only values belonging to this profile of the account; absent lists every profile's values and the account's own",
+              "examples": [
+                "p-owner"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these setting keys, one keys parameter per key; absent lists every key",
+            "explode": true,
+            "in": "query",
+            "name": "keys",
+            "schema": {
+              "description": "Only these setting keys, one keys parameter per key; absent lists every key",
+              "examples": [
+                [
+                  "ui.theme"
+                ]
+              ],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 200,
+              "type": "array"
             }
           }
         ],
@@ -162246,7 +163262,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Manage login accounts and their household configuration.",
+        "summary": "List the setting values stored on an account.",
         "tags": [
           "admin-users"
         ],
@@ -162254,8 +163270,729 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/admin/users/{id}/settings/values/batch": {
+      "put": {
+        "description": "Every entry is validated as setAdminUserSettingValue or deleteAdminUserSettingValue would validate it, then all are written in one transaction: a refused entry is 422 validation_failed located at body.entries[i], and nothing is written. Entries addressing a profile, library or setting that does not exist are refused the same way. Clearing a value that is not stored changes nothing, so the batch can be repeated. A store that cannot write the batch atomically answers 501 capability_unsupported instead of writing part of it. Answers each addressed value after the batch, in entry order, as listSettingValues reports a value. Only the server Owner may change the Owner's or another admin account's settings (403 permission_denied otherwise).",
+        "operationId": "updateAdminUserSettingValues",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminSettingBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingValueCollection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "501": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Store and clear several setting values on an account at once.",
+        "tags": [
+          "admin-users"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/users/{id}/settings/values/effective": {
+      "get": {
+        "description": "The value each setting resolves to for the account, or for one of its profiles, through the contract's resolution order (default, account, profile, profile_client, profile_device, profile_library, profile_series), with the profile's own access policy applied (constrained, constrained_by, permitted_values): the body listEffectiveSettings answers that profile. A layer takes part only when its identity is named: profile_id for the profile layers, device_id, client_family, library_ids and series_ids for theirs. Unlike listEffectiveSettings, an absent device is not refused; profile_device values then take no part. 404 not_found when the account does not exist, the profile is not on it, or the device is not registered to the profile.",
+        "operationId": "listAdminUserEffectiveSettings",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The setting keys to resolve, one keys parameter per key; absent resolves every server-stored setting",
+            "explode": true,
+            "in": "query",
+            "name": "keys",
+            "schema": {
+              "description": "The setting keys to resolve, one keys parameter per key; absent resolves every server-stored setting",
+              "examples": [
+                [
+                  "ui.theme"
+                ]
+              ],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 200,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Libraries whose profile_library values take part, one library_ids parameter per id",
+            "explode": true,
+            "in": "query",
+            "name": "library_ids",
+            "schema": {
+              "description": "Libraries whose profile_library values take part, one library_ids parameter per id",
+              "examples": [
+                [
+                  "3"
+                ]
+              ],
+              "items": {
+                "description": "Opaque identifier",
+                "examples": [
+                  "1"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 200,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Series whose profile_series values take part, one series_ids parameter per id",
+            "explode": true,
+            "in": "query",
+            "name": "series_ids",
+            "schema": {
+              "description": "Series whose profile_series values take part, one series_ids parameter per id",
+              "examples": [
+                [
+                  "tv:12345"
+                ]
+              ],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 200,
+              "type": "array"
+            }
+          },
+          {
+            "description": "The account's profile to resolve for, under that profile's own access policy; absent resolves the account scope and the defaults only, under the account's own access policy",
+            "explode": false,
+            "in": "query",
+            "name": "profile_id",
+            "schema": {
+              "description": "The account's profile to resolve for, under that profile's own access policy; absent resolves the account scope and the defaults only, under the account's own access policy",
+              "examples": [
+                "p-owner"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A registered device of the profile whose profile_device values take part; absent leaves that layer out. Needs profile_id",
+            "explode": false,
+            "in": "query",
+            "name": "device_id",
+            "schema": {
+              "description": "A registered device of the profile whose profile_device values take part; absent leaves that layer out. Needs profile_id",
+              "examples": [
+                "tv-1"
+              ],
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The client family whose profile_client values take part; absent leaves that layer out",
+            "explode": false,
+            "in": "query",
+            "name": "client_family",
+            "schema": {
+              "description": "The client family whose profile_client values take part; absent leaves that layer out",
+              "enum": [
+                "tv",
+                "mobile",
+                "tablet",
+                "desktop",
+                "web"
+              ],
+              "examples": [
+                "tv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectiveSettingCollection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Resolve an account's effective settings.",
+        "tags": [
+          "admin-users"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      },
+      "post": {
+        "description": "Takes the resolveEffectiveSettings body and answers its body, resolved for the account or the profile profile_id names, under that profile's own access policy, as listAdminUserEffectiveSettings does. A read: it changes nothing. 404 not_found when the account does not exist, the profile is not on it, or the device is not registered to the profile.",
+        "operationId": "resolveAdminUserEffectiveSettings",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account's profile to resolve for, under that profile's own access policy; absent resolves the account scope and the defaults only, under the account's own access policy",
+            "explode": false,
+            "in": "query",
+            "name": "profile_id",
+            "schema": {
+              "description": "The account's profile to resolve for, under that profile's own access policy; absent resolves the account scope and the defaults only, under the account's own access policy",
+              "examples": [
+                "p-owner"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A registered device of the profile whose profile_device values take part; absent leaves that layer out. Needs profile_id",
+            "explode": false,
+            "in": "query",
+            "name": "device_id",
+            "schema": {
+              "description": "A registered device of the profile whose profile_device values take part; absent leaves that layer out. Needs profile_id",
+              "examples": [
+                "tv-1"
+              ],
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The client family whose profile_client values take part; absent leaves that layer out",
+            "explode": false,
+            "in": "query",
+            "name": "client_family",
+            "schema": {
+              "description": "The client family whose profile_client values take part; absent leaves that layer out",
+              "enum": [
+                "tv",
+                "mobile",
+                "tablet",
+                "desktop",
+                "web"
+              ],
+              "examples": [
+                "tv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EffectiveSettingsBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectiveSettingContextCollection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Resolve an account's effective settings under several content contexts.",
+        "tags": [
+          "admin-users"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/admin/users/{id}/settings/values/{key}": {
       "delete": {
+        "description": "Clears the value at the scope and identity the query names so it inherits again, as deleteSettingValue does. The query names the identity as setAdminUserSettingValue's does, refused the same way. 404 not_found when no value is stored there or the profile is not on the account. Only the server Owner may change the Owner's or another admin account's settings (403 permission_denied otherwise).",
         "operationId": "deleteAdminUserSettingValue",
         "parameters": [
           {
@@ -162322,24 +164059,26 @@
             }
           },
           {
-            "description": "Opaque identifier",
+            "description": "The account's profile the value belongs to; required for every scope but account, and refused at account scope",
             "explode": false,
             "in": "query",
             "name": "profile_id",
             "schema": {
-              "description": "Opaque identifier",
+              "description": "The account's profile the value belongs to; required for every scope but account, and refused at account scope",
               "examples": [
-                "1"
+                "p-owner"
               ],
               "minLength": 1,
               "type": "string"
             }
           },
           {
+            "description": "The client family of a profile_client value; required at that scope and refused at every other",
             "explode": false,
             "in": "query",
             "name": "client_family",
             "schema": {
+              "description": "The client family of a profile_client value; required at that scope and refused at every other",
               "enum": [
                 "tv",
                 "mobile",
@@ -162347,37 +164086,50 @@
                 "desktop",
                 "web"
               ],
+              "examples": [
+                "tv"
+              ],
               "type": "string"
             }
           },
           {
+            "description": "The device of a profile_device value; required at that scope and refused at every other",
             "explode": false,
             "in": "query",
             "name": "device_id",
             "schema": {
+              "description": "The device of a profile_device value; required at that scope and refused at every other",
+              "examples": [
+                "tv-1"
+              ],
               "maxLength": 128,
               "type": "string"
             }
           },
           {
-            "description": "Opaque identifier",
+            "description": "The library of a profile_library value; required at that scope and refused at every other",
             "explode": false,
             "in": "query",
             "name": "library_id",
             "schema": {
-              "description": "Opaque identifier",
+              "description": "The library of a profile_library value; required at that scope and refused at every other",
               "examples": [
-                "1"
+                "3"
               ],
               "minLength": 1,
               "type": "string"
             }
           },
           {
+            "description": "The series of a profile_series value; required at that scope and refused at every other",
             "explode": false,
             "in": "query",
             "name": "series_id",
             "schema": {
+              "description": "The series of a profile_series value; required at that scope and refused at every other",
+              "examples": [
+                "tv:12345"
+              ],
               "maxLength": 128,
               "type": "string"
             }
@@ -162483,7 +164235,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Manage login accounts and their household configuration.",
+        "summary": "Remove one setting value from an account.",
         "tags": [
           "admin-users"
         ],
@@ -162493,6 +164245,7 @@
         "x-silo-service-backed": true
       },
       "put": {
+        "description": "Stores the value at the scope and identity the query names, validated and normalized as updateSettingValue does. The query names exactly the identity the scope uses: profile_id for every scope but account, plus client_family, device_id, library_id or series_id for profile_client, profile_device, profile_library or profile_series. A member the scope does not use, or one it needs and lacks, is 422 validation_failed at that member. A profile that is not on the account is 404 not_found. Only the server Owner may change the Owner's or another admin account's settings (403 permission_denied otherwise).",
         "operationId": "setAdminUserSettingValue",
         "parameters": [
           {
@@ -162559,24 +164312,26 @@
             }
           },
           {
-            "description": "Opaque identifier",
+            "description": "The account's profile the value belongs to; required for every scope but account, and refused at account scope",
             "explode": false,
             "in": "query",
             "name": "profile_id",
             "schema": {
-              "description": "Opaque identifier",
+              "description": "The account's profile the value belongs to; required for every scope but account, and refused at account scope",
               "examples": [
-                "1"
+                "p-owner"
               ],
               "minLength": 1,
               "type": "string"
             }
           },
           {
+            "description": "The client family of a profile_client value; required at that scope and refused at every other",
             "explode": false,
             "in": "query",
             "name": "client_family",
             "schema": {
+              "description": "The client family of a profile_client value; required at that scope and refused at every other",
               "enum": [
                 "tv",
                 "mobile",
@@ -162584,37 +164339,50 @@
                 "desktop",
                 "web"
               ],
+              "examples": [
+                "tv"
+              ],
               "type": "string"
             }
           },
           {
+            "description": "The device of a profile_device value; required at that scope and refused at every other",
             "explode": false,
             "in": "query",
             "name": "device_id",
             "schema": {
+              "description": "The device of a profile_device value; required at that scope and refused at every other",
+              "examples": [
+                "tv-1"
+              ],
               "maxLength": 128,
               "type": "string"
             }
           },
           {
-            "description": "Opaque identifier",
+            "description": "The library of a profile_library value; required at that scope and refused at every other",
             "explode": false,
             "in": "query",
             "name": "library_id",
             "schema": {
-              "description": "Opaque identifier",
+              "description": "The library of a profile_library value; required at that scope and refused at every other",
               "examples": [
-                "1"
+                "3"
               ],
               "minLength": 1,
               "type": "string"
             }
           },
           {
+            "description": "The series of a profile_series value; required at that scope and refused at every other",
             "explode": false,
             "in": "query",
             "name": "series_id",
             "schema": {
+              "description": "The series of a profile_series value; required at that scope and refused at every other",
+              "examples": [
+                "tv:12345"
+              ],
               "maxLength": 128,
               "type": "string"
             }
@@ -162767,7 +164535,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Manage login accounts and their household configuration.",
+        "summary": "Store one setting value on an account.",
         "tags": [
           "admin-users"
         ],

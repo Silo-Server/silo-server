@@ -110,8 +110,8 @@ func (reg *Registry) adminProfileTarget(ctx context.Context, rawID ID, profileID
 		return adminTarget{}, p
 	}
 	if profileID == "" {
-		// An empty profile would resolve the account's own scope, not a
-		// profile's.
+		// An empty profile would resolve the account's own scope
+		// (adminResolveAccountScope), not a profile's.
 		return adminTarget{}, NewProblem(TypeNotFound, "Profile not found.")
 	}
 	scope, p := reg.adminResolve(ctx, view.User.ID, profileID, opts.ContentAccessOnly)
@@ -119,6 +119,13 @@ func (reg *Registry) adminProfileTarget(ctx context.Context, rawID ID, profileID
 		return adminTarget{}, p
 	}
 	return adminTarget{UserID: view.User.ID, ProfileID: profileID, Scope: scope}, nil
+}
+
+// adminResolveAccountScope resolves account userID's own viewer scope, with
+// no profile: its access group and account overrides, as a request from the
+// account that names no profile resolves.
+func (reg *Registry) adminResolveAccountScope(ctx context.Context, userID int) (access.Scope, *Problem) {
+	return reg.adminResolve(ctx, userID, "", false)
 }
 
 // adminResolve resolves profileID's viewer scope on account userID (the
@@ -153,9 +160,17 @@ func (reg *Registry) adminProfileCapabilities(out *AdminAccountCapabilitiesOutpu
 	d := reg.deps
 	account := d.AdminAccounts != nil
 	target := account && d.ViewerAccess != nil
+	_, settingsMore := d.AdminAccountSettings.(adminAccountSettingsMore)
+	_, settingsFilter := d.AdminAccountSettings.(adminAccountSettingsFilterer)
+	_, plugins := d.PluginSettings.(adminPluginSettings)
 	_, dismissals := d.HomeDismissals.(AdminHomeDismissalLister)
 	avatars, _ := d.Profiles.(interface{ AvatarUploadEnabled() bool })
 
+	out.SettingsEffective = target && settingsMore
+	out.SettingsBatch = account && settingsMore
+	out.SettingsFilters = account && settingsFilter
+	out.NavigationShortcuts = target && d.SettingValues != nil
+	out.PluginSettings = account && plugins
 	out.ProfileAvatarWrites = account && avatars != nil && avatars.AvatarUploadEnabled()
 	out.TitleAllowances = target && d.TitleAllowances != nil
 	out.HomeDismissals = target && dismissals

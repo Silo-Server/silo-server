@@ -7001,6 +7001,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/users/{id}/profiles/{profile_id}/settings/values/nav.shortcuts/item": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Add or remove one navigation shortcut of a profile.
+     * @description Takes the updateNavigationShortcut body and applies it to the profile's nav.shortcuts document with the same compare-and-set loop, answering the stored document. 404 not_found when the profile does not belong to the account. 409 conflict, safe to retry, when concurrent shortcut updates exhaust the loop. Only the server Owner may change the Owner's or another admin account's settings (403 permission_denied otherwise).
+     */
+    put: operations["updateAdminUserProfileNavigationShortcut"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{id}/settings/plugins": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the plugins that expose settings to an account.
+     * @description The enabled plugins with user settings or navigable routes, as listPluginSettings answers. Every account sees the same list; read an account's values with getAdminUserPluginSettings. 404 not_found when the account does not exist.
+     */
+    get: operations["listAdminUserPluginSettings"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{id}/settings/plugins/{installation_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get an account's values for a plugin installation's settings.
+     * @description The installation's user settings and the account's stored values, as getPluginSettings answers the account itself, except that it shows only values of settings the plugin declares and does not mark secret: a value whose schema says writeOnly or format password, or that the current schema no longer declares, is left out. configured_secrets lists the secret settings that hold a non-empty value, without their values. 404 not_found when the account does not exist, or the installation is unknown, disabled, built in, or exposes no user settings.
+     */
+    get: operations["getAdminUserPluginSettings"];
+    /**
+     * Replace an account's values for a plugin installation's settings.
+     * @description Takes the updatePluginSettings body and replaces the account's stored values, as updatePluginSettings checks them against the plugin's schema (every key declared, every required setting left with a value), then answers as getAdminUserPluginSettings. A secret setting values leaves out keeps the value stored at the time of the write; sending its key replaces it, and naming it in clear_secrets removes it. A stored value the current schema no longer declares is kept too. A refused value is 422 validation_failed at body.values.<key> (a required setting left without a value included) or body.clear_secrets[i]. 404 not_found as getAdminUserPluginSettings. Only the server Owner may change the Owner's or another admin account's settings (403 permission_denied otherwise).
+     */
+    put: operations["updateAdminUserPluginSettings"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/users/{id}/settings/values": {
     parameters: {
       query?: never;
@@ -7008,7 +7072,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Manage login accounts and their household configuration. */
+    /**
+     * List the setting values stored on an account.
+     * @description Every explicit value stored on the account and its profiles, at every scope, in a stable keyset order. scope, profile_id and keys narrow the list; a cursor works only with the filter it was issued under. profile_id naming a profile that is not on the account is 404 not_found.
+     */
     get: operations["listAdminUserSettingValues"];
     put?: never;
     post?: never;
@@ -7026,11 +7093,61 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Manage login accounts and their household configuration. */
+    /**
+     * Store one setting value on an account.
+     * @description Stores the value at the scope and identity the query names, validated and normalized as updateSettingValue does. The query names exactly the identity the scope uses: profile_id for every scope but account, plus client_family, device_id, library_id or series_id for profile_client, profile_device, profile_library or profile_series. A member the scope does not use, or one it needs and lacks, is 422 validation_failed at that member. A profile that is not on the account is 404 not_found. Only the server Owner may change the Owner's or another admin account's settings (403 permission_denied otherwise).
+     */
     put: operations["setAdminUserSettingValue"];
     post?: never;
-    /** Manage login accounts and their household configuration. */
+    /**
+     * Remove one setting value from an account.
+     * @description Clears the value at the scope and identity the query names so it inherits again, as deleteSettingValue does. The query names the identity as setAdminUserSettingValue's does, refused the same way. 404 not_found when no value is stored there or the profile is not on the account. Only the server Owner may change the Owner's or another admin account's settings (403 permission_denied otherwise).
+     */
     delete: operations["deleteAdminUserSettingValue"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{id}/settings/values/batch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Store and clear several setting values on an account at once.
+     * @description Every entry is validated as setAdminUserSettingValue or deleteAdminUserSettingValue would validate it, then all are written in one transaction: a refused entry is 422 validation_failed located at body.entries[i], and nothing is written. Entries addressing a profile, library or setting that does not exist are refused the same way. Clearing a value that is not stored changes nothing, so the batch can be repeated. A store that cannot write the batch atomically answers 501 capability_unsupported instead of writing part of it. Answers each addressed value after the batch, in entry order, as listSettingValues reports a value. Only the server Owner may change the Owner's or another admin account's settings (403 permission_denied otherwise).
+     */
+    put: operations["updateAdminUserSettingValues"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{id}/settings/values/effective": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Resolve an account's effective settings.
+     * @description The value each setting resolves to for the account, or for one of its profiles, through the contract's resolution order (default, account, profile, profile_client, profile_device, profile_library, profile_series), with the profile's own access policy applied (constrained, constrained_by, permitted_values): the body listEffectiveSettings answers that profile. A layer takes part only when its identity is named: profile_id for the profile layers, device_id, client_family, library_ids and series_ids for theirs. Unlike listEffectiveSettings, an absent device is not refused; profile_device values then take no part. 404 not_found when the account does not exist, the profile is not on it, or the device is not registered to the profile.
+     */
+    get: operations["listAdminUserEffectiveSettings"];
+    put?: never;
+    /**
+     * Resolve an account's effective settings under several content contexts.
+     * @description Takes the resolveEffectiveSettings body and answers its body, resolved for the account or the profile profile_id names, under that profile's own access policy, as listAdminUserEffectiveSettings does. A read: it changes nothing. 404 not_found when the account does not exist, the profile is not on it, or the device is not registered to the profile.
+     */
+    post: operations["resolveAdminUserEffectiveSettings"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -15169,12 +15286,16 @@ export interface components {
       home_dismissals: boolean;
       /** @description Whether administrators can inspect and revoke a user's login sessions; separate from playback sessions and device registrations */
       login_sessions: boolean;
+      /** @description Whether updateAdminUserProfileNavigationShortcut adds or removes one navigation shortcut of a profile */
+      navigation_shortcuts: boolean;
       /** @description Whether transferAdminUserOwnership can make another enabled admin the server Owner */
       ownership_transfer: boolean;
       /** @description Whether createAdminUserPasswordReset can email the link; needs the public URL and a configured mail server */
       password_reset_email: boolean;
       /** @description Whether createAdminUserPasswordReset can return a link to share; needs the server's public URL */
       password_reset_link: boolean;
+      /** @description Whether listAdminUserPluginSettings, getAdminUserPluginSettings and updateAdminUserPluginSettings read and replace an account's plugin settings; secret values are withheld */
+      plugin_settings: boolean;
       /** @description Whether getAdminUserPolicyDefaults reports the policy an admin or a regular account with no access group uses for fields it does not override */
       policy_defaults: boolean;
       /** @description Whether uploadAdminUserProfileAvatar and deleteAdminUserProfileAvatar upload and remove a profile's avatar */
@@ -15191,6 +15312,12 @@ export interface components {
       request_usage: boolean;
       /** @description Opaque revision of this document */
       revision: string;
+      /** @description Whether updateAdminUserSettingValues stores and clears up to 200 setting values in one all-or-nothing request */
+      settings_batch: boolean;
+      /** @description Whether listAdminUserEffectiveSettings and resolveAdminUserEffectiveSettings resolve an account's or profile's effective settings, with server policy constraints */
+      settings_effective: boolean;
+      /** @description Whether listAdminUserSettingValues takes the scope, profile_id and keys filters */
+      settings_filters: boolean;
       /**
        * @description Support and configuration state, not health
        * @enum {string}
@@ -23926,6 +24053,34 @@ export interface components {
        */
       state: "stopped" | "starting" | "running" | "backoff" | "failed";
     };
+    AdminPluginSettings: {
+      /**
+       * @description The keys of the plugin's secret settings that hold a non-empty stored value, sorted; empty, never null. Their values are never shown
+       * @example [
+       *       "api_token"
+       *     ]
+       */
+      configured_secrets: string[];
+      /** @description The installation and what it asks for */
+      installation: components["schemas"]["PluginSettingsInstallation"];
+      /** @description The account's stored values; empty, never null */
+      values: {
+        [key: string]: string;
+      };
+    };
+    AdminPluginSettingsWrite: {
+      /**
+       * @description Keys of optional secret settings whose stored value to remove. A secret setting values leaves out otherwise keeps its value. A key that is not a secret setting, is also in values, or is required is refused at its entry
+       * @example [
+       *       "api_token"
+       *     ]
+       */
+      clear_secrets?: string[];
+      /** @description The account's values, replacing the stored set; keys are the plugin's user_config_schema keys */
+      values: {
+        [key: string]: string;
+      };
+    };
     AdminPluginSignature: {
       /**
        * Format: uri
@@ -25453,6 +25608,62 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       started_at: string;
+    };
+    AdminSettingBatch: {
+      /** @description The values to store or clear, applied together or not at all; no two entries may change the same stored value */
+      entries: components["schemas"]["AdminSettingBatchEntry"][];
+    };
+    AdminSettingBatchEntry: {
+      /**
+       * @description The client family of a profile_client value; required at that scope and refused at every other
+       * @example tv
+       * @enum {string}
+       */
+      client_family?: "tv" | "mobile" | "tablet" | "desktop" | "web";
+      /**
+       * @description true clears the value at this identity so it inherits again; clearing a value that is not stored changes nothing
+       * @example false
+       */
+      delete?: boolean;
+      /**
+       * @description The device of a profile_device value; required at that scope and refused at every other
+       * @example tv-1
+       */
+      device_id?: string;
+      /**
+       * @description The setting key, as defined in the settings contract
+       * @example ui.theme
+       */
+      key: string;
+      /**
+       * @description The library of a profile_library value; required at that scope and refused at every other
+       * @example 3
+       */
+      library_id?: string;
+      /**
+       * @description The account's profile the value belongs to; required for every scope but account, and refused at account scope
+       * @example p-owner
+       */
+      profile_id?: string;
+      /**
+       * @description The scope the value is stored at
+       * @example profile
+       * @enum {string}
+       */
+      scope:
+        | "account"
+        | "profile"
+        | "profile_client"
+        | "profile_device"
+        | "profile_library"
+        | "profile_series";
+      /**
+       * @description The series of a profile_series value; required at that scope and refused at every other
+       * @example tv:12345
+       */
+      series_id?: string;
+      /** @description The value to store, validated and normalized against the key's value_schema; required unless delete is true, and absent when it is */
+      value?: unknown;
     };
     AdminSettingReadOutputBody: {
       key: string;
@@ -106173,12 +106384,537 @@ export interface operations {
       };
     };
   };
+  updateAdminUserProfileNavigationShortcut: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+        /** @description A profile of the account */
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NavigationShortcutMutation"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SettingValue"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description retryable conflict: concurrent shortcut updates exhausted the compare-and-set retries; retry the request */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminUserPluginSettings: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PluginSettingsInstallationCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminUserPluginSettings: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+        /** @description The plugin installation */
+        installation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPluginSettings"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminUserPluginSettings: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+        /** @description The plugin installation */
+        installation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminPluginSettingsWrite"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPluginSettings"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listAdminUserSettingValues: {
     parameters: {
       query?: {
         cursor?: string;
+        /** @description Only these setting keys, one keys parameter per key; absent lists every key */
+        keys?: string[];
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
+        /** @description Only values belonging to this profile of the account; absent lists every profile's values and the account's own */
+        profile_id?: string;
+        /** @description Only values stored at this scope; absent lists every scope */
+        scope?:
+          | "account"
+          | "profile"
+          | "profile_client"
+          | "profile_device"
+          | "profile_library"
+          | "profile_series";
       };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
@@ -106289,11 +107025,13 @@ export interface operations {
   setAdminUserSettingValue: {
     parameters: {
       query: {
+        /** @description The client family of a profile_client value; required at that scope and refused at every other */
         client_family?: "tv" | "mobile" | "tablet" | "desktop" | "web";
+        /** @description The device of a profile_device value; required at that scope and refused at every other */
         device_id?: string;
-        /** @description Opaque identifier */
+        /** @description The library of a profile_library value; required at that scope and refused at every other */
         library_id?: string;
-        /** @description Opaque identifier */
+        /** @description The account's profile the value belongs to; required for every scope but account, and refused at account scope */
         profile_id?: string;
         scope:
           | "account"
@@ -106302,6 +107040,7 @@ export interface operations {
           | "profile_device"
           | "profile_library"
           | "profile_series";
+        /** @description The series of a profile_series value; required at that scope and refused at every other */
         series_id?: string;
       };
       header?: {
@@ -106445,11 +107184,13 @@ export interface operations {
   deleteAdminUserSettingValue: {
     parameters: {
       query: {
+        /** @description The client family of a profile_client value; required at that scope and refused at every other */
         client_family?: "tv" | "mobile" | "tablet" | "desktop" | "web";
+        /** @description The device of a profile_device value; required at that scope and refused at every other */
         device_id?: string;
-        /** @description Opaque identifier */
+        /** @description The library of a profile_library value; required at that scope and refused at every other */
         library_id?: string;
-        /** @description Opaque identifier */
+        /** @description The account's profile the value belongs to; required for every scope but account, and refused at account scope */
         profile_id?: string;
         scope:
           | "account"
@@ -106458,6 +107199,7 @@ export interface operations {
           | "profile_device"
           | "profile_library"
           | "profile_series";
+        /** @description The series of a profile_series value; required at that scope and refused at every other */
         series_id?: string;
       };
       header?: {
@@ -106520,6 +107262,424 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminUserSettingValues: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminSettingBatch"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SettingValueCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminUserEffectiveSettings: {
+    parameters: {
+      query?: {
+        /** @description The client family whose profile_client values take part; absent leaves that layer out */
+        client_family?: "tv" | "mobile" | "tablet" | "desktop" | "web";
+        /** @description A registered device of the profile whose profile_device values take part; absent leaves that layer out. Needs profile_id */
+        device_id?: string;
+        /** @description The setting keys to resolve, one keys parameter per key; absent resolves every server-stored setting */
+        keys?: string[];
+        /** @description Libraries whose profile_library values take part, one library_ids parameter per id */
+        library_ids?: string[];
+        /** @description The account's profile to resolve for, under that profile's own access policy; absent resolves the account scope and the defaults only, under the account's own access policy */
+        profile_id?: string;
+        /** @description Series whose profile_series values take part, one series_ids parameter per id */
+        series_ids?: string[];
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EffectiveSettingCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  resolveAdminUserEffectiveSettings: {
+    parameters: {
+      query?: {
+        /** @description The client family whose profile_client values take part; absent leaves that layer out */
+        client_family?: "tv" | "mobile" | "tablet" | "desktop" | "web";
+        /** @description A registered device of the profile whose profile_device values take part; absent leaves that layer out. Needs profile_id */
+        device_id?: string;
+        /** @description The account's profile to resolve for, under that profile's own access policy; absent resolves the account scope and the defaults only, under the account's own access policy */
+        profile_id?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EffectiveSettingsBatch"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EffectiveSettingContextCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };
