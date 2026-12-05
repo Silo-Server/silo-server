@@ -299,3 +299,48 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 		t.Fatalf("store failure: err = %v, want a 500", err)
 	}
 }
+
+// An administrator's plugin write decides what to keep from the handler's read
+// of the plugin's schema. When an upgrade lands before the store's write and
+// changes which keys are declared, required or secret, the write is refused as
+// a 409 and stores nothing: under the new schema it could delete a value the
+// administrator was never shown or did not ask to clear.
+func TestAdminPluginSettingsWriteRefusesSchemaChangedByUpgrade(t *testing.T) {
+	ctx := t.Context()
+	region := &pluginv1.ConfigSchema{Key: "region", JsonSchema: `{"type":"string"}`}
+	note := &pluginv1.ConfigSchema{Key: "note", JsonSchema: `{"type":"string"}`}
+	token := &pluginv1.ConfigSchema{Key: "token", JsonSchema: `{"type":"string","format":"password"}`}
+	requiredToken := &pluginv1.ConfigSchema{Key: "token", Required: true, JsonSchema: `{"type":"string","format":"password"}`}
+	for name, c := range map[string]struct {
+		before, after pluginSchemas
+		write         AdminPluginSettingsWrite
+	}{
+		"a stored key becomes a secret": {pluginSchemas{region}, pluginSchemas{region, token}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}},
+		"a setting is removed":          {pluginSchemas{region, note, token}, pluginSchemas{region, token}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}},
+		"a cleared secret is required":  {pluginSchemas{region, token}, pluginSchemas{region, requiredToken}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}, ClearSecrets: []string{"token"}}},
+		"a schema appears":              {nil, pluginSchemas{token}, AdminPluginSettingsWrite{Values: map[string]string{}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, sqlite := newValuesTestHandler(t)
+			want := map[string]string{"region": "us", "note": "n-1", "token": "t-1"}
+			for key, value := range want {
+				if err := sqlite.SetSetting(ctx, "plugin.3."+key, value); err != nil {
+					t.Fatal(err)
+				}
+			}
+			upgraded := plugins.NewUserConfigStore(testUserStoreProvider{store: sqlite}, c.after)
+			err := replaceAdminUserConfig(ctx, upgraded, seamUserID, 3, &pluginv1.PluginManifest{UserConfigSchema: c.before}, c.write)
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.Status != 409 {
+				t.Fatalf("err = %v, want a 409", err)
+			}
+			got, err := upgraded.Get(ctx, seamUserID, 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !maps.Equal(got, want) {
+				t.Fatalf("stored = %v, want %v unchanged", got, want)
+			}
+		})
+	}
+}
