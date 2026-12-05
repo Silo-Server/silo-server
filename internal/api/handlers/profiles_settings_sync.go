@@ -224,7 +224,10 @@ func (h *ProfileHandler) createProfileWithSettingsSync(
 			// The account and the audit row's accounts, in one id order, come
 			// before the acting profile's row lock, in the order deleting the
 			// account takes them.
-			if err := auditmutation.LockAccountWithActors(ctx, audited.AuditTx(), userID); err != nil {
+			// KEY SHARE on the account: an allowed library's foreign key is
+			// locked after it, and deleting a library locks the library before
+			// it prunes the account's library list.
+			if err := auditmutation.LockAccountWithActors(ctx, audited.AuditTx(), userID, auditmutation.AccountKeyShare); err != nil {
 				return err
 			}
 		}
@@ -300,7 +303,10 @@ func (h *ProfileHandler) applyProfileUpdateSettingsSync(
 			// The account and the audit row's accounts, in one id order, come
 			// before the acting and edited profiles' row locks, in the order
 			// deleting the account takes them.
-			if err := auditmutation.LockAccountWithActors(ctx, audited.AuditTx(), userID); err != nil {
+			// KEY SHARE on the account: an allowed library's foreign key is
+			// locked after it, and deleting a library locks the library before
+			// it prunes the account's library list.
+			if err := auditmutation.LockAccountWithActors(ctx, audited.AuditTx(), userID, auditmutation.AccountKeyShare); err != nil {
 				return err
 			}
 		}

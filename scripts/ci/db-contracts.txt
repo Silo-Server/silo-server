@@ -946,6 +946,7 @@
 ./internal/api/handlers TestProfileAuditDB
 ./internal/api/handlers TestProfileWritesQueueBehindAccountLockDB
 ./internal/api/handlers TestAdminProfileWritesQueueBehindOwnershipTransferDB
+./internal/api/handlers TestAdminProfileLibraryWriteQueuesBehindLibraryDeleteDB
 ./internal/auth TestImpersonationAuditDB
 ./internal/auth TestOwnershipTransferAuditDB
 ./internal/auth TestPasswordChangeAuditDB
