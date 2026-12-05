@@ -29,6 +29,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/logredact"
@@ -2817,7 +2818,7 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 		if targetID != "" {
 			event := h.scrobbleEventForSession(ctx, &task.session, targetID, float64(task.file.Duration), task.session.Position)
 			if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
-				slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
+				slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
 			}
 		}
 	}
@@ -2849,6 +2850,11 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 		preferenceFile = &task.file
 	}
 	h.persistSeriesPlaybackPreference(ctx, task.userID, task.profileID, preferenceFile)
+	// A stop cancels this task and runs its own sync after it; the task's
+	// deadline still syncs, and logs the sync if it fails.
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
 	h.syncSessionsNow(ctx, "v3_start")
 }
 
