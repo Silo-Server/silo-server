@@ -236,3 +236,46 @@ func TestRefreshSeriesChildTarget_SecondaryProviderDoesNotCreateExtraSlots(t *te
 		t.Fatalf("GetBySeriesAndNumber S02E01 err = %v, want ErrEpisodeNotFound", err)
 	}
 }
+
+// A scoped refresh of a library whose Seasons chain lacks the preferred
+// provider still numbers episodes by the preferred provider, as a full
+// refresh does, so the season provider's extra episodes aren't created.
+func TestRefreshSeriesChildTarget_SeasonChainWithoutPreferredProvider(t *testing.T) {
+	tvdb := &targetRefreshProvider{
+		slug:             "tvdb",
+		episodesBySeason: map[int][]EpisodeResult{1: {{SeasonNumber: 1, EpisodeNumber: 1, Title: "TVDB Ep 1"}}},
+	}
+	tmdb := &targetRefreshProvider{
+		slug:    "tmdb",
+		seasons: []SeasonResult{{SeasonNumber: 1, Title: "TMDB Season 1"}},
+		episodesBySeason: map[int][]EpisodeResult{1: {
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "TMDB Ep 1"},
+			{SeasonNumber: 1, EpisodeNumber: 35, Title: "Episode 35"},
+		}},
+	}
+	h := newTestHarness()
+	h.service.seasonRepo = newFakeSeasonRepo()
+	h.service.episodeRepo = newFakeEpisodeRepo()
+	expiresAt := time.Now().Add(time.Hour)
+	h.service.chainCache = map[string]chainCacheEntry{
+		"0:series":  {providers: []Provider{tvdb, tmdb}, expiresAt: expiresAt},
+		"0:season":  {providers: []Provider{tmdb}, expiresAt: expiresAt},
+		"0:episode": {providers: []Provider{tvdb, tmdb}, expiresAt: expiresAt},
+	}
+	seriesID, seasonID := "series-season-chain", "season-season-chain-s01"
+	h.itemRepo.items[seriesID] = &models.MediaItem{
+		ContentID: seriesID, Type: "series", Title: "Season chain", TvdbID: "1", TmdbID: "2",
+		Status: "matched", DefaultMetadataLanguage: "en",
+	}
+	_ = h.service.seasonRepo.Upsert(context.Background(), &models.Season{ContentID: seasonID, SeriesID: seriesID, SeasonNumber: 1, MetadataSource: "provider"})
+
+	if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetSeason, seasonID); err != nil {
+		t.Fatalf("RefreshScheduledTarget season 1: %v", err)
+	}
+	if ep, err := h.service.episodeRepo.GetBySeriesAndNumber(context.Background(), seriesID, 1, 1); err != nil || ep.Title != "TVDB Ep 1" {
+		t.Fatalf("S01E01 = %+v (err=%v), want TVDB's", ep, err)
+	}
+	if _, err := h.service.episodeRepo.GetBySeriesAndNumber(context.Background(), seriesID, 1, 35); !errors.Is(err, catalog.ErrEpisodeNotFound) {
+		t.Fatalf("S01E35 err = %v, want ErrEpisodeNotFound", err)
+	}
+}

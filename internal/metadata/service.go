@@ -2449,10 +2449,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 			defaultSeasons, defaultEpisodes, defaultListing, defaultFailed := mergeDefaultSeriesStructure(structures, preferred, req.Language)
 			if defaultFailed {
+				// The stored seasons and episodes stay, so the refresh
+				// answered for no season: it clears no season's backdrop.
 				allSeasons, allEpisodes = nil, nil
+				ctx = withSeasonBackdropAuthority(ctx, min(seasonBackdropAuthorityOf(ctx), seasonBackdropsAnswered))
 			} else {
 				allSeasons, allEpisodes = defaultSeasons, defaultEpisodes
-				structure.defaultListing = defaultListing
+				// A series with its own order lists its episodes by
+				// that order, never by this one.
+				if !explicitOrder {
+					structure.defaultListing = defaultListing
+				}
 			}
 		}
 		ctx = withEpisodeStructure(ctx, structure)
@@ -5013,7 +5020,11 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if err != nil {
 			return err
 		}
-		if (episodeNumber > 0 && len(episodes) == 0) || (len(seasons) == 0 && len(episodes) == 0) {
+		// An episode refresh whose structure provider doesn't list the episode
+		// writes nothing, so a secondary provider's slot can't be refreshed
+		// back in. A Reset to Provider still goes on: the provider answered
+		// without the episode, so the reset empties it.
+		if (len(seasons) == 0 && len(episodes) == 0) || (episodeNumber > 0 && len(episodes) == 0 && reset == nil) {
 			continue
 		}
 		if canonical {
@@ -5147,7 +5158,7 @@ func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, s
 // fetchTargetSeasonResults also reports localArtworkSeason when the local
 // provider answered, as processInternal records it, whether every season
 // provider answered (which decides the write's seasonBackdropAuthority), and
-// the remote structure provider slug selected for the series' seasons.
+// the remote provider its seasons came from (mergeDefaultSeasonStructure).
 func (s *MetadataService) fetchTargetSeasonResults(ctx context.Context, providerIDs map[string]string, folderID int, language string, seasonNumber int, preferred string, childCtx seriesChildLocalContext, skipLocal, reset bool) ([]SeasonResult, localArtworkLevel, bool, string, error) {
 	seasonChain, err := s.resolveChainCached(ctx, folderID, "season")
 	if err != nil {
@@ -5201,7 +5212,8 @@ func (s *MetadataService) fetchTargetSeasonResults(ctx context.Context, provider
 	}
 	merged, structureSlug, failed := mergeDefaultSeasonStructure(structures, preferred, language)
 	if failed {
-		return nil, searched, false, "", nil
+		// Another provider's seasons may be numbered differently.
+		return nil, searched, false, "", errEpisodeOrderProviderUnavailable
 	}
 	filtered := make([]SeasonResult, 0, 1)
 	for _, season := range merged {
@@ -5213,12 +5225,13 @@ func (s *MetadataService) fetchTargetSeasonResults(ctx context.Context, provider
 }
 
 // fetchTargetEpisodeResults also reports localArtworkEpisode when the local
-// provider answered, as processInternal records it. It collects each
+// provider answered, as processInternal records it. seasonStructure is the
+// provider fetchTargetSeasonResults took the seasons from. It collects each
 // provider's full episode list for seasonNumber before filtering by
 // episodeNumber so single-episode refreshes follow the same remote structure
 // provider as full refreshes and never pull unlisted slots from a secondary
 // remote provider.
-func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, providerIDs map[string]string, folderID int, language string, seasonNumber int, episodeNumber int, preferred, lockedStructureSlug string, childCtx seriesChildLocalContext, skipLocal, reset bool) ([]EpisodeResult, localArtworkLevel, error) {
+func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, providerIDs map[string]string, folderID int, language string, seasonNumber int, episodeNumber int, preferred, seasonStructure string, childCtx seriesChildLocalContext, skipLocal, reset bool) ([]EpisodeResult, localArtworkLevel, error) {
 	episodeChain, err := s.resolveChainCached(ctx, folderID, "episode")
 	if err != nil {
 		return nil, 0, fmt.Errorf("resolve episode provider chain: %w", err)
@@ -5273,9 +5286,10 @@ func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, provide
 			structure.episodes = append(structure.episodes, episode)
 		}
 	}
-	merged, _, failed := mergeDefaultEpisodeStructure(structures, preferred, lockedStructureSlug, language)
+	merged, _, failed := mergeDefaultEpisodeStructure(structures, preferred, seasonStructure, language)
 	if failed {
-		return nil, searched, nil
+		// Another provider's episodes may be numbered differently.
+		return nil, searched, errEpisodeOrderProviderUnavailable
 	}
 	if episodeNumber <= 0 {
 		return merged, searched, nil
@@ -5581,15 +5595,9 @@ func accumulateEpisodeResults(accumulator map[episodeResultKey]*EpisodeResult, e
 // only into episode slots that already exist in accumulator.
 func fillExistingEpisodeResults(accumulator map[episodeResultKey]*EpisodeResult, episodes []EpisodeResult, language string) {
 	for _, episode := range episodes {
-		key := episodeResultKey{
-			seasonNumber:  episode.SeasonNumber,
-			episodeNumber: episode.EpisodeNumber,
+		if existing := accumulator[episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}]; existing != nil {
+			mergeEpisodeInto(existing, episode, language)
 		}
-		existing := accumulator[key]
-		if existing == nil {
-			continue
-		}
-		mergeEpisodeInto(existing, episode, language)
 	}
 }
 
@@ -6291,6 +6299,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		if err != nil && !errors.Is(err, catalog.ErrSeasonNotFound) {
 			slog.WarnContext(ctx, "metadata: failed to load season before upsert", "component", "metadata",
 				"series_id", seriesID, "season", season.SeasonNumber, "error", err)
+			return preparedSeasonWrite{}, false
+		}
+		// Like its episodes, a localization pass writes only seasons the
+		// canonical pass created.
+		if existingSeason == nil && !isCanonicalWrite && episodeStructureOf(ctx).existingEpisodesOnly {
 			return preparedSeasonWrite{}, false
 		}
 		// The series' Images lock covers both slots; a season's own slot
@@ -7241,7 +7254,7 @@ func (s *MetadataService) synthesizeFallbackSeriesStructure(ctx context.Context,
 			// the file link pass below attaches the imported file.
 			if slotEp, slotErr := s.episodeRepo.GetBySeriesAndNumber(ctx, seriesID, seasonNum, episodeNum); slotErr == nil {
 				if slotEp != nil && slotEp.Unlisted {
-					if _, relistErr := s.relistDefaultOrderEpisodeSlot(ctx, seriesID, slotEp.ContentID); relistErr != nil {
+					if relistErr := s.relistDefaultOrderEpisodeSlot(ctx, seriesID, slotEp.ContentID, file.MediaFolderID); relistErr != nil {
 						return relistErr
 					}
 				}

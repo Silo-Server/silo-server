@@ -572,7 +572,7 @@ func (s *MetadataService) fillTargetChildText(
 	folderID int,
 	language string,
 	seasonNumber, episodeNumber int,
-	preferredStructure, lockedStructureSlug string,
+	preferredStructure, seasonStructure string,
 	childCtx seriesChildLocalContext,
 	seasons []SeasonResult,
 	episodes []EpisodeResult,
@@ -614,7 +614,7 @@ func (s *MetadataService) fillTargetChildText(
 		}
 	}
 	if len(episodeSeasons) > 0 {
-		found, _, err := s.fetchTargetEpisodeResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, episodeNumber, preferredStructure, lockedStructureSlug, childCtx, true, reset != nil)
+		found, _, err := s.fetchTargetEpisodeResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, episodeNumber, preferredStructure, seasonStructure, childCtx, true, reset != nil)
 		switch {
 		case err == nil:
 			fetched.episodes = make(map[episodeResultKey]EpisodeResult)

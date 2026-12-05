@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 )
 
@@ -677,21 +676,6 @@ func (s *MetadataService) seriesDefaultStructureProvider(ctx context.Context, co
 		return slug, nil
 	}
 	return firstRemoteEpisodeProvider(fallbackChain), nil
-}
-
-// uniqueEpisodeSeasonNumbers lists the distinct valid season numbers present in
-// episodes, sorted ascending.
-func uniqueEpisodeSeasonNumbers(episodes []EpisodeResult) []int32 {
-	seen := make(map[int]bool)
-	var out []int32
-	for _, ep := range episodes {
-		if !seen[ep.SeasonNumber] && catalog.FitsPostgresInteger(ep.SeasonNumber) {
-			seen[ep.SeasonNumber] = true
-			out = append(out, int32(ep.SeasonNumber)) //nolint:gosec // FitsPostgresInteger checked the range
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out
 }
 
 // seriesEpisodeOrderProvider returns the provider whose episode order a

@@ -712,3 +712,23 @@ func TestMergeDefaultSeriesStructure_AnnouncedThirdPartyAndLocalNFO(t *testing.T
 		}
 	})
 }
+
+// A library whose Seasons chain lacks the episode structure provider still
+// writes the Seasons chain's seasons, for the seasons the structure's
+// episodes are in.
+func TestMergeDefaultSeriesStructure_SeasonsFromSeasonChain(t *testing.T) {
+	tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot"}}}
+	tmdb := providerStructure{
+		slug:                 "tmdb",
+		seasonsAuthoritative: true,
+		seasons:              []SeasonResult{{SeasonNumber: 1, Title: "TMDB Season 1"}, {SeasonNumber: 2, Title: "TMDB Season 2"}},
+	}
+	s := makeTestProviderStructures([]string{"tmdb"}, []string{"tvdb"}, tvdb, tmdb)
+	seasons, _, listing, failed := mergeDefaultSeriesStructure(s, "tvdb", "en")
+	if failed || listing.slug != "tvdb" {
+		t.Fatalf("failed=%v listing=%+v, want tvdb", failed, listing)
+	}
+	if len(seasons) != 1 || seasons[0].Title != "TMDB Season 1" {
+		t.Fatalf("seasons = %+v, want TMDB's season 1 only", seasons)
+	}
+}

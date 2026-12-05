@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -534,9 +535,18 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 	checkUnlisted(fx.epS1E3Linked, false, "linked-file S1E3")
 
 	var leakedE4, staleS3, stamped int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = 4`, fx.series).Scan(&leakedE4)
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM seasons WHERE series_id = $1 AND season_number = 3`, fx.series).Scan(&staleS3)
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE series_id = $1 AND provider_numbering IS NOT NULL`, fx.series).Scan(&stamped)
+	for _, count := range []struct {
+		query string
+		into  *int
+	}{
+		{`SELECT count(*) FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = 4`, &leakedE4},
+		{`SELECT count(*) FROM seasons WHERE series_id = $1 AND season_number = 3`, &staleS3},
+		{`SELECT count(*) FROM episodes WHERE series_id = $1 AND provider_numbering IS NOT NULL`, &stamped},
+	} {
+		if err := pool.QueryRow(ctx, count.query, fx.series).Scan(count.into); err != nil {
+			t.Fatalf("count: %v", err)
+		}
+	}
 	if leakedE4 != 0 || staleS3 != 0 || stamped != 0 {
 		t.Errorf("leakedE4=%d staleS3=%d stamped=%d, want 0/0/0", leakedE4, staleS3, stamped)
 	}
@@ -548,9 +558,9 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 	}
 	checkUnlisted(fx.epS2E1, false, "TVDB S2E1 after non-authoritative season 1 reconcile")
 
-	relisted, err := f.service.relistDefaultOrderEpisodeSlot(ctx, fx.series, fx.epS1E2Ghost)
-	if err != nil || !relisted {
-		t.Fatalf("relistDefaultOrderEpisodeSlot = (%v, %v), want (true, nil)", relisted, err)
+	f.service.chainCache = map[string]chainCacheEntry{"0:episode": {providers: []Provider{tvdb, tmdb}, expiresAt: time.Now().Add(time.Hour)}}
+	if err := f.service.relistDefaultOrderEpisodeSlot(ctx, fx.series, fx.epS1E2Ghost, 0); err != nil {
+		t.Fatalf("relistDefaultOrderEpisodeSlot: %v", err)
 	}
 	checkUnlisted(fx.epS1E2Ghost, false, "relisted S1E2")
 }

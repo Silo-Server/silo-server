@@ -868,7 +868,6 @@ type Season struct {
 	TvdbID        string
 }
 
-// Episode represents a row in the episodes table.
 // MediaItemRoot represents a row in the media_item_roots table.
 // It records which content_id owns a given canonical root path within a library folder.
 type MediaItemRoot struct {

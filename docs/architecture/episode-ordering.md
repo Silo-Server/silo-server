@@ -12,15 +12,19 @@ A series without an explicit order is never renumbered and carries no
 providers) create seasons and episode slots (`mergeDefaultSeriesStructure`):
 the library's preferred provider or the first remote provider of its combined
 enabled libraries' Episodes chain (`seriesDefaultStructureProvider`). Other
-remote providers only fill empty fields on slots that already exist, and a
-transient failure on the candidate remote provider keeps the stored seasons and
-episodes alone rather than falling through to a secondary provider. Scoped
-season and episode refreshes apply the same single-structure-provider rule.
+remote providers merge by number into slots that already exist and create
+none, and a transient failure on the candidate remote provider keeps the
+stored seasons and episodes alone rather than falling through to a secondary
+provider. When the Seasons chain lacks that provider, the Seasons chain's
+providers supply the seasons its episodes are in. Scoped season and episode
+refreshes apply the same rule: when their seasons came from the preferred
+provider, it numbers their episodes even if it lists none in that season.
 After confirmed episode writes on a canonical full refresh,
 `reconcileDefaultOrderListing` marks stale metadata-only rows from another
-provider's numbering `unlisted` (leaving rows with an `episode_libraries` link
-listed) and prunes emptied non-customized seasons when `GetSeasons` answered
-authoritatively.
+provider's numbering `unlisted` and prunes emptied non-customized seasons when
+`GetSeasons` answered authoritatively. A row with an `episode_libraries` link
+is always listed, including one a scan linked while the pass ran, which the
+next pass relists. A series with an explicit order never runs this pass.
 
 A series has an explicit order (`seriesShowsOtherNumberingFor`)
 when an admin chose one, when its library follows a provider other than the
