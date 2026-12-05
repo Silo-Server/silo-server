@@ -527,6 +527,8 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 			"fr": {
 				{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1 FR", ProviderIDs: map[string]string{"tmdb": "m1" + fx.tvdbID}},
 				{SeasonNumber: 1, EpisodeNumber: 4, Title: "Episode 4 FR", AirDate: "2099-12-14", ProviderIDs: map[string]string{"tmdb": "m4" + fx.tvdbID}},
+				// A slot only the French list has.
+				{SeasonNumber: 1, EpisodeNumber: 6, Title: "Episode 6 FR", AirDate: "2099-12-28", ProviderIDs: map[string]string{"tmdb": "m6" + fx.tvdbID}},
 			},
 		},
 	}
@@ -554,6 +556,7 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 	checkUnlisted(1, 2, true, "fileless TMDB S1E2")
 	checkUnlisted(1, 4, true, "fileless TMDB S1E4, stored by the merge")
 	checkUnlisted(1, 3, false, "TMDB S1E3 with a file")
+	checkUnlisted(1, 6, true, "TMDB S1E6 a French pass created")
 	var stamped int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE series_id = $1 AND provider_numbering IS NOT NULL`, fx.series).
 		Scan(&stamped); err != nil {

@@ -197,7 +197,7 @@ func (r *CalendarRepository) buildFilteredEpisodesCTE(startArg, endArg, restrict
 	conditions := []string{
 		fmt.Sprintf("e.air_date BETWEEN $%d::date AND $%d::date", startArg, endArg),
 		"e.season_number > 0", // exclude specials
-		"NOT e.unlisted",
+		episodeShownSQL("e"),
 	}
 	r.appendLibraryExistsClauses("e.series_id", f, &conditions, args, argIdx)
 	r.appendContentRatingClause("mi", f, &conditions, args, argIdx)
@@ -229,7 +229,7 @@ func (r *CalendarRepository) buildFilteredSeasonsCTE(startArg, endArg, restrictA
 	conditions := []string{
 		fmt.Sprintf("s.air_date BETWEEN $%d::date AND $%d::date", startArg, endArg),
 		"s.season_number > 0", // exclude specials
-		"(NOT EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number) OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number AND NOT e.unlisted))",
+		"(NOT EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number) OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number AND " + episodeShownSQL("e") + "))",
 	}
 	r.appendLibraryExistsClauses("s.series_id", f, &conditions, args, argIdx)
 	r.appendContentRatingClause("mi", f, &conditions, args, argIdx)

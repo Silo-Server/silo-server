@@ -498,6 +498,68 @@ func firstRemoteEpisodeProvider(chain []Provider) string {
 	return ""
 }
 
+// numbers returns the listed episodes' season and episode numbers and the
+// loaded seasons as query arguments.
+func (listing defaultOrderListing) numbers() (seasons, numbers, loaded []int32) {
+	seasons, numbers = make([]int32, 0, len(listing.listed)), make([]int32, 0, len(listing.listed))
+	for _, ep := range listing.listed {
+		if catalog.FitsPostgresInteger(ep.SeasonNumber) && catalog.FitsPostgresInteger(ep.EpisodeNumber) {
+			seasons = append(seasons, int32(ep.SeasonNumber))  //nolint:gosec // FitsPostgresInteger checked the range
+			numbers = append(numbers, int32(ep.EpisodeNumber)) //nolint:gosec // FitsPostgresInteger checked the range
+		}
+	}
+	loaded = listing.loadedSeasons
+	if loaded == nil {
+		loaded = []int32{}
+	}
+	return seasons, numbers, loaded
+}
+
+// unlistCreatedEpisodes marks the rows a localization pass created unlisted
+// unless the series' numbering provider, as that pass read it (listing), lists
+// them, by the rule markDefaultListedEpisodes applies; a row with a file stays
+// listed. When the pass has no listing (the provider had nothing in that
+// language), every row it created came from another provider and starts
+// unlisted. Only the canonical pass marks the series' other rows, and it
+// lists any of these its numbering provider has.
+func (s *MetadataService) unlistCreatedEpisodes(ctx context.Context, seriesID string, created []string, listing *defaultOrderListing) error {
+	if s == nil || s.dbPool == nil || len(created) == 0 {
+		return nil
+	}
+	known := listing != nil
+	if listing == nil {
+		listing = &defaultOrderListing{}
+	}
+	seasons, numbers, loaded := listing.numbers()
+	tx, err := s.dbPool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("default listing: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
+		UPDATE episodes e SET unlisted = true, updated_at = NOW()
+		WHERE e.series_id = $1
+		  AND e.content_id = ANY($2::text[])
+		  AND NOT e.unlisted
+		  AND NOT EXISTS (SELECT 1 FROM unnest($3::int[], $4::int[]) AS v(s, n)
+		                  WHERE v.s = e.season_number AND v.n = e.episode_number)
+		  AND NOT EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id)
+		  AND (NOT $7::bool
+		       OR e.season_number = ANY($5::int[])
+		       OR ($6::int[] IS NOT NULL AND NOT (e.season_number = ANY($6::int[]))))`,
+		seriesID, created, seasons, numbers, loaded, listing.shownSeasons, known)
+	if err != nil {
+		return fmt.Errorf("unlisting created episodes of %s: %w", seriesID, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil
+	}
+	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
+		return fmt.Errorf("default listing: refresh series air dates: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
 // seriesDefaultStructureProvider is the provider that numbers a series
 // without an explicit order: the first remote episode provider of the
 // combined chain of its enabled libraries, in library order (as
@@ -610,18 +672,7 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 // season; a season it says nothing about keeps its marks. It returns how many
 // rows changed.
 func markDefaultListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID string, listing defaultOrderListing) (int64, error) {
-	n := len(listing.listed)
-	seasons, numbers := make([]int32, 0, n), make([]int32, 0, n)
-	for _, ep := range listing.listed {
-		if catalog.FitsPostgresInteger(ep.SeasonNumber) && catalog.FitsPostgresInteger(ep.EpisodeNumber) {
-			seasons = append(seasons, int32(ep.SeasonNumber))  //nolint:gosec // FitsPostgresInteger checked the range
-			numbers = append(numbers, int32(ep.EpisodeNumber)) //nolint:gosec // FitsPostgresInteger checked the range
-		}
-	}
-	loaded := listing.loadedSeasons
-	if loaded == nil {
-		loaded = []int32{}
-	}
+	seasons, numbers, loaded := listing.numbers()
 	tag, err := tx.Exec(ctx, `
 		WITH listed AS (SELECT DISTINCT s, n FROM unnest($2::int[], $3::int[]) AS v(s, n)),
 		marks AS (

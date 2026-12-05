@@ -204,9 +204,12 @@ type episodeStructure struct {
 	fileNumbers bool
 	order       episodeOrderSettings
 	orderRead   bool
-	// defaultListing is set on a series without an explicit order: what
-	// its numbering provider lists, which persisting marks
-	// (reconcileDefaultOrderListing).
+	// defaultOrder marks a series without an explicit order, and
+	// defaultListing is what its numbering provider lists, when known; a
+	// canonical write marks the series' rows by it
+	// (reconcileDefaultOrderListing), and a localization write the rows it
+	// created (unlistCreatedEpisodes).
+	defaultOrder   bool
 	defaultListing *defaultOrderListing
 }
 

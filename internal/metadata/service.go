@@ -2440,6 +2440,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			// explicit order, the calendar and air dates follow the
 			// provider that numbers the series.
 			if !explicitOrder {
+				structure.defaultOrder = true
 				preferred, err := s.seriesDefaultStructureProvider(ctx, req.ContentID, episodeChain)
 				if err != nil {
 					return nil, err
@@ -6639,6 +6640,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 	}
 
+	// The episodes this write created, which a localization pass marks
+	// (unlistCreatedEpisodes).
+	var createdIDs []string
+
 	// Phase 3: Prefetch the requested episode rows, including provider-only rows
 	// without episode_libraries membership, then persist the prepared models as
 	// one transaction-backed batch.
@@ -6895,6 +6900,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					if upsertEpisodeModel(write) {
 						finishEpisodeSequential(write)
 						created = created || write.created
+						if write.created {
+							createdIDs = append(createdIDs, write.model.ContentID)
+						}
 					}
 				}
 			}
@@ -6931,6 +6939,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				finishEpisodes(successfulWrites)
 				for _, write := range successfulWrites {
 					created = created || write.created
+					if write.created {
+						createdIDs = append(createdIDs, write.model.ContentID)
+					}
 				}
 			}
 		}
@@ -6945,8 +6956,15 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 	}
 
-	if listing := episodeStructureOf(ctx).defaultListing; listing != nil && isCanonicalWrite {
-		if err := s.reconcileDefaultOrderListing(ctx, seriesID, *listing, false); err != nil {
+	if structure := episodeStructureOf(ctx); structure.defaultOrder {
+		var err error
+		switch {
+		case !isCanonicalWrite:
+			err = s.unlistCreatedEpisodes(ctx, seriesID, createdIDs, structure.defaultListing)
+		case structure.defaultListing != nil:
+			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.defaultListing, false)
+		}
+		if err != nil {
 			slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
 				"series_id", seriesID, "error", err)
 		}
