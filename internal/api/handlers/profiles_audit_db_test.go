@@ -301,12 +301,13 @@ func TestAdminProfileWritesQueueBehindOwnershipTransferDB(t *testing.T) {
 	}
 }
 
-// TestAdminProfileLibraryWriteQueuesBehindLibraryDeleteDB allows a library on
-// a profile as an administrator while another transaction deletes that
-// library, which locks it and then prunes it from the account's library list.
-// The profile write must not hold the account in a mode that blocks the prune
-// while it waits for the library.
-func TestAdminProfileLibraryWriteQueuesBehindLibraryDeleteDB(t *testing.T) {
+// TestAdminProfileLibraryWriteLetsLibraryPruneThroughDB allows a library on a
+// profile as an administrator while another transaction holds that library
+// and then prunes it from the account's library list, the order deleting a
+// library takes them in. The profile write must not hold the account in a
+// mode that blocks the prune while it waits for the library. The delete's
+// cascade into existing allowlist rows is a separate order, tracked in #5884.
+func TestAdminProfileLibraryWriteLetsLibraryPruneThroughDB(t *testing.T) {
 	d := newProfileAuditDB(t)
 	parent := d.create("", ProfileCreateRequest{Name: "Parent"})
 	child := d.create(parent.ID, ProfileCreateRequest{Name: "Kid"})
@@ -324,13 +325,13 @@ func TestAdminProfileLibraryWriteQueuesBehindLibraryDeleteDB(t *testing.T) {
 	ctx, _ := audittest.Context(t, d.pool, audittest.Request{Method: http.MethodPatch,
 		Pattern: "/api/v2/admin/users/{id}/profiles/{profile_id}", Path: path, UserID: &admin})
 
-	libraryDelete, err := d.pool.Begin(t.Context())
+	libraryPrune, err := d.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = libraryDelete.Rollback(context.WithoutCancel(t.Context())) }()
+	defer func() { _ = libraryPrune.Rollback(context.WithoutCancel(t.Context())) }()
 	var holder int
-	if err := libraryDelete.QueryRow(t.Context(), `SELECT pg_backend_pid() FROM media_folders WHERE id = $1 FOR UPDATE`, library).Scan(&holder); err != nil {
+	if err := libraryPrune.QueryRow(t.Context(), `SELECT pg_backend_pid() FROM media_folders WHERE id = $1 FOR UPDATE`, library).Scan(&holder); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -342,14 +343,14 @@ func TestAdminProfileLibraryWriteQueuesBehindLibraryDeleteDB(t *testing.T) {
 	}()
 	waitBlockedBy(t, d.pool, holder, done, "profile library write")
 	// The delete prunes the library from the account's list next.
-	if _, err := libraryDelete.Exec(t.Context(), `UPDATE users SET library_ids = '{}' WHERE id = $1`, d.account); err != nil {
-		t.Fatalf("library delete behind a profile library write: %v", err)
+	if _, err := libraryPrune.Exec(t.Context(), `UPDATE users SET library_ids = '{}' WHERE id = $1`, d.account); err != nil {
+		t.Fatalf("library prune behind a profile library write: %v", err)
 	}
-	if err := libraryDelete.Rollback(t.Context()); err != nil {
+	if err := libraryPrune.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
-		t.Fatalf("profile library write behind a library delete: %v", err)
+		t.Fatalf("profile library write behind a library prune: %v", err)
 	}
 }
 
@@ -376,7 +377,12 @@ func waitBlockedBy(t *testing.T, pool *pgxpool.Pool, holder int, done <-chan err
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
 	for waiting := false; !waiting; {
-		if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&waiting); err != nil {
+		// Bounded, so a pool with no free connection fails here instead of
+		// hanging until the test binary times out.
+		query, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		err := pool.QueryRow(query, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&waiting)
+		cancel()
+		if err != nil {
 			t.Fatal(err)
 		}
 		select {

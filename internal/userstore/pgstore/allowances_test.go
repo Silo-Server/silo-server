@@ -385,7 +385,9 @@ func TestAdminAllowanceWriteQueuesBehindOwnershipTransferDB(t *testing.T) {
 	if admin < f.userID {
 		t.Fatalf("admin id %d sorts before the account %d; the case needs it after", admin, f.userID)
 	}
-	// The audit row names the administrator, not the account it changes.
+	// The audit row names the administrator, not the account it changes, as
+	// on an admin allowance route (#5873). The household routes on main name
+	// the account itself, which LockActors already took in id order.
 	path := "/api/v2/admin/users/" + strconv.Itoa(f.userID) + "/profiles/kid/allowed-titles/" + f.id("movie-hidden")
 	ctx, _ := audittest.Context(t, f.pool, audittest.Request{Method: http.MethodPut,
 		Pattern: "/api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/{item_id}", Path: path, UserID: &admin})
