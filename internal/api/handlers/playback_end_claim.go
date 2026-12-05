@@ -32,6 +32,30 @@ type nativeEndClaim struct {
 	earlierStopID string
 }
 
+// sharedPlanStore is a plan store every API server shares, with the progress
+// each of them saves.
+type sharedPlanStore interface {
+	playback.PlanStoreV3
+	playback.SharedProgressStore
+}
+
+// UseSharedPlanStore makes store the handler's plan store, and the one that
+// decides whether a play this server sees as stalled ends on every server.
+func (h *PlaybackHandler) UseSharedPlanStore(store sharedPlanStore) {
+	h.PlanStoreV3 = store
+	if manager, ok := h.sessionMgr.(sharedProgressUser); ok {
+		manager.SetSharedProgress(store, expiredStopID)
+	}
+}
+
+type sharedProgressUser interface {
+	SetSharedProgress(store playback.SharedProgressStore, stopID func(sessionID string) string)
+}
+
+// The session manager is probed at run time; without this, a renamed method
+// would leave each server ending plays from its own copy without a sign.
+var _ sharedProgressUser = (*playback.SessionManager)(nil)
+
 // claimNativeEnd denies the session's tokens everywhere, stops its attempt
 // row under stopID, and claims the finalization of whichever stop won the
 // row, so a winner that died before finishing is taken over here.

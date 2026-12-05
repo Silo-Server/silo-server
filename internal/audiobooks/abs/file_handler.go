@@ -320,6 +320,9 @@ func (h *Handler) handlePublicTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.beginNativePlaybackTransport(sid) {
+		w = httpstream.NotifyDelivery(w, r, func() {
+			h.deps.NativeSessions.TouchPlayback(sid, playback.WholeStream)
+		})
 		defer h.endNativePlaybackTransport(sid)
 	}
 

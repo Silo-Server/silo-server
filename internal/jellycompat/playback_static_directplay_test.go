@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // newStaticDirectPlayHandler builds a PlaybackHandler wired for an end-to-end
@@ -96,14 +97,19 @@ func TestHandleVideoStream_StaticBypassesNegotiatedCapabilityRejection(t *testin
 	}
 }
 
-// serveStaticStream issues a GET /Videos/{id}/stream with the given raw query
-// (no leading "?"), the chi "id" route param, and a compat session in context.
+// serveStaticStream is requestStaticStream for a GET.
 func serveStaticStream(handler *PlaybackHandler, encodedID, rawQuery string) *httptest.ResponseRecorder {
+	return requestStaticStream(handler, "GET", encodedID, rawQuery)
+}
+
+// requestStaticStream requests /Videos/{id}/stream with the given raw query
+// (no leading "?"), the chi "id" route param, and a compat session in context.
+func requestStaticStream(handler *PlaybackHandler, method, encodedID, rawQuery string) *httptest.ResponseRecorder {
 	target := "/Videos/" + encodedID + "/stream"
 	if rawQuery != "" {
 		target += "?" + rawQuery
 	}
-	req := httptest.NewRequest("GET", target, nil)
+	req := httptest.NewRequest(method, target, nil)
 	routeCtx := chi.NewRouteContext()
 	routeCtx.URLParams.Add("id", encodedID)
 	ctx := context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx)
@@ -113,4 +119,33 @@ func serveStaticStream(handler *PlaybackHandler, encodedID, rawQuery string) *ht
 	rec := httptest.NewRecorder()
 	handler.HandleVideoStream(rec, req)
 	return rec
+}
+
+// The bytes of a progressive response are the play's progress. Opening one that
+// delivers nothing, as a HEAD does, is not.
+func TestHandleVideoStreamDeliveryIsPlaybackProgress(t *testing.T) {
+	handler, encodedID, _ := newStaticDirectPlayHandler(t)
+	sourceID := NewResourceIDCodec().EncodeIntID(EncodedIDMediaSource, 42)
+	sessions := &testCompatSessionManager{sessions: map[string]*playback.Session{
+		"upstream-1": {ID: "upstream-1", MediaFileID: 42, PlayMethod: playback.PlayDirect, BasePlayMethod: playback.PlayDirect},
+	}}
+	handler.sessionMgr = sessions
+	handler.playbackStore.Put(PlaybackSession{
+		ID: "play-1", CompatToken: "token-1", ItemID: "movie-1", RouteItemID: encodedID, UserID: "user-1",
+		UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "direct", UpstreamMediaFileID: 42,
+		MediaSources: []PlaybackMediaSource{{
+			ID: sourceID, FileID: 42, Version: catalog.FileVersion{FileID: 42, Container: "mkv", Duration: 3600},
+			SupportsDirectPlay: true, SupportsDirectStream: true,
+		}},
+	})
+	query := "Static=true&PlaySessionId=play-1&MediaSourceId=" + url.QueryEscape(sourceID)
+	if rec := requestStaticStream(handler, "HEAD", encodedID, query); rec.Code != 200 || len(sessions.delivered) != 0 {
+		t.Fatalf("HEAD = %d, delivered %v; want 200 and nothing", rec.Code, sessions.delivered)
+	}
+	if rec := serveStaticStream(handler, encodedID, query); rec.Code != 200 {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if len(sessions.delivered) != 1 || sessions.delivered[0] != playback.WholeStream {
+		t.Fatalf("delivered %v, want one whole stream", sessions.delivered)
+	}
 }

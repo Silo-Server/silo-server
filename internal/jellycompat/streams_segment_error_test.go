@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -250,5 +253,45 @@ func TestHandleAudioV2HLSSegmentDoesNotReconstructStaleAudioRecipe(t *testing.T)
 	persisted, _ := store.Get("play-v2")
 	if persisted.Recipe == nil || persisted.Recipe.AudioTrackIndex != 0 || persisted.Recipe.SourceAudioChannels != 0 {
 		t.Fatalf("stale recipe was partially adopted or rewritten: %#v", persisted.Recipe)
+	}
+}
+
+// A Jellyfin segment is playback progress once its bytes reach the client. A
+// playlist, an init segment and a segment the node fails are not, however often
+// the client asks.
+func TestHLSSegmentDeliveryIsPlaybackProgress(t *testing.T) {
+	var status atomic.Int64
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(int(status.Load()))
+		_, _ = w.Write([]byte("media"))
+	}))
+	t.Cleanup(node.Close)
+	f := newCompatMoveFixtureOn(t, node.URL, false, noderouting.EgressAPI)
+	for _, tc := range []struct {
+		name, segment, container string
+		status                   int
+		want                     []int
+	}{
+		{"init segment", "init", "mp4", http.StatusOK, nil},
+		{"failed segment", "seg_00019", "ts", http.StatusNotFound, nil},
+		{"segment", "seg_00019", "ts", http.StatusOK, []int{19}},
+	} {
+		status.Store(int64(tc.status))
+		f.sessions.delivered = nil
+		routeCtx := chi.NewRouteContext()
+		routeCtx.URLParams.Add("id", "item-1")
+		routeCtx.URLParams.Add("playlistId", "play-1")
+		routeCtx.URLParams.Add("segmentId", tc.segment)
+		routeCtx.URLParams.Add("segmentContainer", tc.container)
+		ctx := context.WithValue(t.Context(), chi.RouteCtxKey, routeCtx)
+		ctx = context.WithValue(ctx, compatSessionKey, &Session{Token: "compat-token", StreamAppUserID: 7})
+		recorder := httptest.NewRecorder()
+		f.handler.HandleHLSSegment(recorder, httptest.NewRequest(http.MethodGet, "/Videos/item-1/hls/play-1/"+tc.segment+"."+tc.container, nil).WithContext(ctx))
+		if recorder.Code != tc.status {
+			t.Fatalf("%s: status = %d %s, want %d", tc.name, recorder.Code, recorder.Body.String(), tc.status)
+		}
+		if !slices.Equal(f.sessions.delivered, tc.want) {
+			t.Errorf("%s: delivered %v, want %v", tc.name, f.sessions.delivered, tc.want)
+		}
 	}
 }

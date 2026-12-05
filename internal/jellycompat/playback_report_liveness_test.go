@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -248,4 +249,36 @@ func (m *racingStartSessionManager) StartSession(userID int, profileID string, f
 		m.sessions["upstream-winner"] = &playback.Session{ID: "upstream-winner", MediaFileID: m.winnerFileID, PlayMethod: method}
 	}
 	return m.testCompatSessionManager.StartSession(userID, profileID, fileID, method, transcodeAudio)
+}
+
+// A Jellyfin player that has the whole file only sends reports, so those of a
+// play sent as one response count as playback progress, measured against the
+// version it streams. An HLS play's do not.
+func TestReportsOfSingleResponsePlaysArePlaybackProgress(t *testing.T) {
+	for method, want := range map[string]bool{
+		string(playback.PlayDirect):    true,
+		string(playback.PlayRemux):     true,
+		string(playback.PlayTranscode): false,
+	} {
+		t.Run(method, func(t *testing.T) {
+			h, mgr, item, source := newReportLivenessHandler("upstream-1", true)
+			stored, _ := h.playbackStore.Get("play-1")
+			play := *stored
+			play.UpstreamPlayMethod = method
+			play.MediaSources[0].Version.Duration = 3600
+			play.UpstreamMediaFileID = play.MediaSources[0].FileID
+			h.playbackStore.Put(play)
+			rec := postProgressReport(h, `{"PlaySessionId":"play-1","ItemId":"`+item+`","MediaSourceId":"`+source+`","PositionTicks":1200000000}`)
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+			}
+			var wantReports []playback.PositionReport
+			if want {
+				wantReports = []playback.PositionReport{{Position: 120, Runtime: 3600}}
+			}
+			if !slices.Equal(mgr.positionReports, wantReports) {
+				t.Fatalf("counted %+v, want %+v", mgr.positionReports, wantReports)
+			}
+		})
+	}
 }
