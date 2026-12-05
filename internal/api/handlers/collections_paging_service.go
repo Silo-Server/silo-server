@@ -107,7 +107,7 @@ func (h *CollectionHandler) PersonalCollectionItemsPage(ctx context.Context, use
 		return out, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
 	}
 	catalogItems := catalog.NewItemRepository(h.Executor.Pool)
-	page, visible, err := pageShownMembers(ctx, opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
+	page, visible, last, err := pageShownMembers(ctx, opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
 		return pager.ListCollectionItemsPage(ctx, id, o)
 	}, func(ids []string) ([]*models.MediaItem, error) {
 		return catalogItems.GetListedByIDsWithAccess(ctx, ids, access)
@@ -127,31 +127,40 @@ func (h *CollectionHandler) PersonalCollectionItemsPage(ctx context.Context, use
 	}
 	out.Revision = page.Revision
 	out.HasMore = page.HasMore
-	out.Last = lastShownMember(page)
+	out.Last = last
 	return out, nil
 }
 
 // skippedMembersWindow is how many members pageShownMembers reads at a time
 // once a window held nothing the viewer is shown: the most one membership
 // read may return (userstore.CollectionItemsPageOptions.Validate).
-const skippedMembersWindow = 500
+// maxSkippedWindows bounds how many such windows one request reads.
+const (
+	skippedMembersWindow = 500
+	maxSkippedWindows    = 10
+)
 
 // pageShownMembers reads windows of a manual collection's members from opts
 // until one holds a member the viewer is shown or the collection ends, and
 // answers at most opts.Limit of that window's shown members with their
 // catalog items. visible looks up the catalog items of a window's titles that
-// the viewer may see. The continuation is built from the last member the page
-// shows, so a window that ends on titles outside the viewer's access never
-// puts their ids in the cursor, and a window of only such titles moves on
-// instead of answering an empty page. Windows after the first read
-// skippedMembersWindow members, so a request costs one membership read and
-// one catalog lookup per 500 members it skips.
-func pageShownMembers(ctx context.Context, opts userstore.CollectionItemsPageOptions, read func(userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error), visible func(ids []string) ([]*models.MediaItem, error)) (userstore.CollectionItemsPage, []*models.MediaItem, error) {
+// the viewer may see. The page continues from the last member it shows, so a
+// window that ends on titles outside the viewer's access never puts their ids
+// in the cursor, and a window of only such titles moves on instead of
+// answering an empty page.
+//
+// Windows after the first read skippedMembersWindow members, at most
+// maxSkippedWindows of them. A request that reaches that bound answers an
+// empty page that continues at the position of the last member it read, with
+// no member id; it keeps reading only while every member it read shares one
+// position, where that continuation would not move forward.
+func pageShownMembers(ctx context.Context, opts userstore.CollectionItemsPageOptions, read func(userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error), visible func(ids []string) ([]*models.MediaItem, error)) (userstore.CollectionItemsPage, []*models.MediaItem, *userstore.CollectionItemPosition, error) {
 	limit := opts.Limit
-	for {
+	first := -1
+	for skipped := 0; ; skipped++ {
 		page, err := read(opts)
 		if err != nil {
-			return page, nil, err
+			return page, nil, nil, err
 		}
 		ids := make([]string, 0, len(page.Items))
 		for _, i := range page.Items {
@@ -159,7 +168,7 @@ func pageShownMembers(ctx context.Context, opts userstore.CollectionItemsPageOpt
 		}
 		items, err := visible(ids)
 		if err != nil {
-			return page, nil, err
+			return page, nil, nil, err
 		}
 		shown := make(map[string]bool, len(items))
 		for _, i := range items {
@@ -176,19 +185,42 @@ func pageShownMembers(ctx context.Context, opts userstore.CollectionItemsPageOpt
 				kept, page.HasMore = kept[:limit], true
 			}
 			page.Items = kept
-			return page, items, nil
+			return page, itemsOfMembers(items, kept), lastShownMember(page), nil
 		}
 		if err := ctx.Err(); err != nil {
-			return page, nil, err
+			return page, nil, nil, err
+		}
+		if first < 0 {
+			first = page.Items[0].Position
 		}
 		last := page.Items[len(page.Items)-1]
+		if skipped >= maxSkippedWindows && last.Position > first {
+			page.Items = nil
+			return page, nil, &userstore.CollectionItemPosition{Position: last.Position}, nil
+		}
 		opts.After = &userstore.CollectionItemPosition{Position: last.Position, MediaItemID: last.MediaItemID}
 		opts.Revision = page.Revision
 		opts.Limit = max(limit, skippedMembersWindow)
 	}
 }
 
-// lastShownMember is the continuation of a page from pageShownMembers.
+// itemsOfMembers keeps the catalog items of members, so a page builds cards
+// only for the titles it answers.
+func itemsOfMembers(items []*models.MediaItem, members []userstore.CollectionItem) []*models.MediaItem {
+	ids := make(map[string]bool, len(members))
+	for _, m := range members {
+		ids[m.MediaItemID] = true
+	}
+	out := make([]*models.MediaItem, 0, len(members))
+	for _, i := range items {
+		if ids[i.ContentID] {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// lastShownMember is the position of a page's last member, if it has one.
 func lastShownMember(page userstore.CollectionItemsPage) *userstore.CollectionItemPosition {
 	if len(page.Items) == 0 {
 		return nil
@@ -246,7 +278,7 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 		return out, collectionPageError(userstore.ErrCollectionChanged)
 	}
 	opts.Revision = witness
-	page, items, err := pageShownMembers(ctx, opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
+	page, items, last, err := pageShownMembers(ctx, opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
 		return h.repo.ListItemsPage(ctx, id, o)
 	}, func(ids []string) ([]*models.MediaItem, error) {
 		return h.itemRepo.GetListedByIDsWithAccess(ctx, ids, access)
@@ -269,6 +301,6 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 	}
 	out.Revision = page.Revision
 	out.HasMore = page.HasMore
-	out.Last = lastShownMember(page)
+	out.Last = last
 	return out, nil
 }

@@ -13,6 +13,10 @@ var ErrCollectionNotFound = errors.New("collection not found")
 var ErrCollectionChanged = errors.New("collection changed during pagination")
 var ErrCollectionPagingUnsupported = errors.New("collection paging is unsupported")
 
+// CollectionItemPosition is a place in a collection's member order. A page
+// continues after the member at Position with MediaItemID; with no
+// MediaItemID it continues at Position itself, so a continuation can move
+// past members without naming any of them.
 type CollectionItemPosition struct {
 	Position    int
 	MediaItemID string
@@ -29,7 +33,7 @@ func (o CollectionItemsPageOptions) Validate() error {
 	if o.Limit < 1 || o.Limit > 500 {
 		return errors.New("collection page limit must be between 1 and 500")
 	}
-	if o.Revision < 0 || (o.After != nil && (o.Revision == 0 || o.After.MediaItemID == "")) {
+	if o.Revision < 0 || (o.After != nil && o.Revision == 0) {
 		return errors.New("invalid collection continuation")
 	}
 	return nil

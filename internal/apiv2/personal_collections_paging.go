@@ -58,7 +58,7 @@ func collectionPageOptions(c *Cursors, s CursorScope, cursor string, limit int) 
 		if p := c.Decode(s, cursor, &pos); p != nil {
 			return o, p
 		}
-		if pos.Revision <= 0 || (pos.Position.MediaItemID == "" && pos.Query == nil) {
+		if pos.Revision <= 0 {
 			return o, NewProblem(TypeInvalidCursor, "The continuation has no collection witness.")
 		}
 		o.Revision = pos.Revision
