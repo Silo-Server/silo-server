@@ -168834,7 +168834,7 @@
                 }
               }
             },
-            "description": "conflict: a scheduled sync of this collection is running on the server that took the request"
+            "description": "conflict: the scheduler on the server that took the request is handling a sync of this collection"
           },
           "422": {
             "content": {
@@ -196643,7 +196643,7 @@
                 }
               }
             },
-            "description": "conflict: a scheduled sync of this collection is running on the server that took the request"
+            "description": "conflict: the scheduler on the server that took the request is handling a sync of this collection"
           },
           "422": {
             "content": {

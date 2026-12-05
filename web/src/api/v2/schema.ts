@@ -108970,7 +108970,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description conflict: a scheduled sync of this collection is running on the server that took the request */
+      /** @description conflict: the scheduler on the server that took the request is handling a sync of this collection */
       409: {
         headers: {
           [name: string]: unknown;
@@ -125771,7 +125771,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description conflict: a scheduled sync of this collection is running on the server that took the request */
+      /** @description conflict: the scheduler on the server that took the request is handling a sync of this collection */
       409: {
         headers: {
           [name: string]: unknown;

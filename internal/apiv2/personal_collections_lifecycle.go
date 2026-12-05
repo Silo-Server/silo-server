@@ -152,7 +152,7 @@ func (reg *Registry) collectionLifecycle() (personalCollectionLifecycle, *Proble
 // serviceProblem renders as conflict. The admin counterparts declare the same.
 const (
 	collectionNotManualDescription    = "conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed"
-	collectionSyncInFlightDescription = "conflict: a scheduled sync of this collection is running on the server that took the request"
+	collectionSyncInFlightDescription = "conflict: the scheduler on the server that took the request is handling a sync of this collection"
 )
 
 // declareConflict adds 409 to o's declared errors with description.
