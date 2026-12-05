@@ -976,7 +976,11 @@ the caller runs the job elsewhere. A chapter thumbnail job refused for those
 two reasons, or because the node is draining or re-probing its hardware,
 carries reason `transcode_node_unavailable`, which the core's chapter client
 answers by extracting the frame itself under `prefer_transcode_nodes`
-(`chapterthumbs.IsInfrastructureRemoteFailure`). Each job holds its source for its life (a
+(`chapterthumbs.IsInfrastructureRemoteFailure`). Under that setting, after a
+`409` the core process that saw it sends no more of that file's frames to that
+node for an hour (`chapterthumbs.mountRefusals`, in memory, so each replica
+learns it once): a mismatch holds for the node's mount, not for one frame. Under `transcode_nodes_only` the node is still asked, so each frame
+fails with its answer for that file alone. Each job holds its source for its life (a
 transcode session across FFmpeg restarts and seeks, one remux request, one
 preparation, one trickplay, chapter or sample run) and derives its context from
 it, so a source the core withdraws ends the job (`watchSessionSource` for HLS
@@ -1186,7 +1190,9 @@ relayed input the list opens with `-protocol_whitelist http,tcp,pipe
 followed by `option protocol_whitelist http,tcp`, `option http_proxy direct`
 (an ffconcat option cannot be empty, and FFmpeg uses a proxy only for a value
 starting with `http://`) and `option format_whitelist` of the admitted
-demuxers, which replace what the entry inherits from the list.
+demuxers, which replace what the entry inherits from the list. The repair
+of missing seek-preview cells adds `-auto_convert 0` to the list's options,
+as it does for a local input ([media sampling](media-sampling.md)).
 `mediasample.Capabilities` checks that form against a URL nothing listens on
 (`checkRelayedConcatSamples`). An FFmpeg that cannot read it refuses a relayed
 sample run as `unsupported`, which is not permanent, so the caller moves the

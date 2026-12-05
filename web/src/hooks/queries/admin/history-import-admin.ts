@@ -154,6 +154,20 @@ export function useAdminBulkRun() {
   });
 }
 
+/**
+ * How often an admin runs list polls: while a run it shows is active, at the
+ * shortest Retry-After those runs gave; not after an error or with none
+ * active. Realtime refreshes leave a list that is polling to its poll.
+ */
+export function adminImportRunsPollInterval(state: {
+  status: string;
+  data?: { pages?: { items: AdminImportRun[] }[] };
+}): number | false {
+  if (state.status === "error") return false;
+  const active = (state.data?.pages?.flatMap((page) => page.items) ?? []).filter(importRunActive);
+  return active.length ? Math.min(...active.map((run) => run.retryAfterMs ?? 5000)) : false;
+}
+
 export function useAdminHistoryImportRuns(sourceId?: number, enabled = true) {
   const queryClient = useQueryClient();
   const scope = adminImportScope();
@@ -185,13 +199,7 @@ export function useAdminHistoryImportRuns(sourceId?: number, enabled = true) {
       last.nextCursor && !params.includes(last.nextCursor) ? last.nextCursor : undefined,
     retry: false,
     staleTime: 5000,
-    refetchInterval: (query) => {
-      if (query.state.status === "error") return false;
-      const active = (query.state.data?.pages.flatMap((page) => page.items) ?? []).filter(
-        importRunActive,
-      );
-      return active.length ? Math.min(...active.map((run) => run.retryAfterMs ?? 5000)) : false;
-    },
+    refetchInterval: (query) => adminImportRunsPollInterval(query.state),
   });
   return {
     data: query.data?.pages.flatMap((page) => page.items),

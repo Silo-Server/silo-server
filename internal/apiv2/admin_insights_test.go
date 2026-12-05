@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
@@ -255,6 +256,36 @@ func (f *fakeAdminInsights) ReadAdminInsightsTitle(_ context.Context, q handlers
 	}, nil
 }
 
+func (f *fakeAdminInsights) ReadAdminInsightsAI(_ context.Context, _ handlers.AdminInsightsAIQuery) (*handlers.AdminInsightsAI, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	day := fixedTime().Truncate(24 * time.Hour)
+	since := day.AddDate(0, 0, -40)
+	chat := usage.Totals{Requests: 812, InputTokens: 1_640_000, CachedInputTokens: 610_000, OutputTokens: 1_280_000}
+	asr := usage.Totals{Requests: 36, AudioSeconds: 14_400}
+	return &handlers.AdminInsightsAI{
+		From: day.AddDate(0, 0, -29), To: fixedTime(), TrackingSince: &since,
+		Report: usage.Report{
+			Summary: usage.Totals{Requests: 848, InputTokens: 1_640_000, CachedInputTokens: 610_000, OutputTokens: 1_280_000, AudioSeconds: 14_400},
+			Models:  []usage.ModelUsage{{ProviderID: "openai-1", Model: "gpt-5-mini", Totals: chat}, {ProviderID: "groq-1", Model: "whisper-large-v3-turbo", Totals: asr}},
+			Features: []usage.FeatureUsage{
+				{Feature: usage.FeatureSubtitleTranslation, Models: []string{"gpt-5-mini"}, Totals: chat},
+				{Feature: usage.FeatureTranscription, Models: []string{"whisper-large-v3-turbo"}, Totals: asr},
+			},
+			Points: []usage.DayUsage{{
+				Date: fixedTime().Format("2006-01-02"), InputTokens: 1_640_000, OutputTokens: 1_280_000,
+				TokensByModel:   map[string]int64{usage.ModelKey("openai-1", "gpt-5-mini"): 2_920_000},
+				TokensByFeature: map[usage.Feature]int64{usage.FeatureSubtitleTranslation: 2_920_000},
+			}},
+		},
+		Providers: map[string]handlers.AdminInsightsAIProvider{
+			"openai-1": {Name: "OpenAI", Type: "openai"},
+			"groq-1":   {Name: "Groq", Type: "groq"},
+		},
+	}, nil
+}
+
 func adminInsightsFixtureCases() []fixtureCase {
 	return []fixtureCase{
 		{name: "get_admin_insights_capabilities_ok", operationID: "getAdminInsightsCapabilities", method: http.MethodGet, path: Prefix + "/admin/insights/capabilities", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/AdminInsightsCapabilities", scenario: "Administrator insights capabilities advertise available Monitor -> Insights tabs and archival datasets."},
@@ -264,6 +295,7 @@ func adminInsightsFixtureCases() []fixtureCase {
 		{name: "get_admin_insights_bandwidth_ok", operationID: "getAdminInsightsBandwidth", method: http.MethodGet, path: Prefix + "/admin/insights/bandwidth?range=30d&tz=UTC", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsBandwidth", scenario: "Administrator insights bandwidth returns daily archive + live egress totals and per-node breakdown."},
 		{name: "get_admin_insights_titles_ok", operationID: "getAdminInsightsTitles", method: http.MethodGet, path: Prefix + "/admin/insights/titles?range=30d&tz=UTC&sort=plays&limit=10", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsTitles", scenario: "Administrator insights titles ranks the most watched movies, series and libraries."},
 		{name: "get_admin_insights_title_ok", operationID: "getAdminInsightsTitle", method: http.MethodGet, path: Prefix + "/admin/insights/titles/series-1?range=30d&tz=UTC", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsTitle", scenario: "Administrator insights title detail returns a series' plays over time, viewers, and episodes."},
+		{name: "get_admin_insights_ai_ok", operationID: "getAdminInsightsAI", method: http.MethodGet, path: Prefix + "/admin/insights/ai?range=30d", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsAI", scenario: "Administrator insights AI usage returns token and audio totals per model, feature and UTC day."},
 		{name: "get_admin_insights_library_ok", operationID: "getAdminInsightsLibrary", method: http.MethodGet, path: Prefix + "/admin/insights/library?range=30d&tz=UTC", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsLibrary", scenario: "Administrator insights library returns per-library coverage, plays by genre, decade and rating, and how soon new titles get a first play."},
 	}
 }
@@ -294,6 +326,7 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 		"/admin/insights/titles?range=30d&refresh=true",
 		"/admin/insights/titles/series-1?range=30d",
 		"/admin/insights/library?range=30d&refresh=true",
+		"/admin/insights/ai?range=30d&refresh=true",
 		"/admin/playback-history/sess-1",
 	} {
 		rec := do(t, h, http.MethodGet, Prefix+path, "", bearer("sa_monitor"))

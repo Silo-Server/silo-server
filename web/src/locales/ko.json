@@ -305,6 +305,12 @@
       "value": "이미 사용 중인 이메일 주소예요."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "직접 만든 수동 컬렉션만 작품이 바뀌어도 계속 허용할 수 있어요. 대신 이 컬렉션의 작품을 복사하세요."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "값이 누락됐어요."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "이 프로필은 이 작품이 있는 라이브러리를 볼 수 없어요."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "이 프로필에는 예외를 적용할 관람 등급이나 연령 제한이 없어요."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "영화와 시리즈만 허용할 수 있어요. 시즌과 에피소드까지 포함하려면 시리즈를 허용하세요."
     }
   ],
   "error.field.out_of_range": [
@@ -42829,6 +42853,314 @@
       "value": " 차트가 대시보드에 있어요. 대시보드를 여세요."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "기능별"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "모델별"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "이 기간에 사용한 토큰이 없어요"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "입력"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "일별 AI 토큰"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "출력"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "모든 AI 제공자의 입력 및 출력 토큰"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "일별 토큰"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "전체"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "캐시됨"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "기능"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "입력"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "모델"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "모델"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "출력"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "요청"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "비율"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "전체"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "사용량"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "이 기간에 AI 사용량이 없어요."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "추천 및 검색"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "메타데이터 번역"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "자막 번역"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "음성 인식 자막"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "기타"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "오디오 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "기능별"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "음성 인식한 오디오"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "음성 모델은 토큰이 아닌 오디오 길이로 집계해요"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "요청"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "하루 평균 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "회"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "입력 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · 출력 "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "가장 많이 사용한 모델"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "토큰의 "
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "총 토큰"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "오디오 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "로컬"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "캐시된 입력은 입력에 포함돼요. 추론 토큰은 출력에 포함돼요."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "삭제된 제공자"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "모델별"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 0,
+      "value": "토큰 "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "AI 사용량은 "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": "부터 집계해요. 이전 요청은 기록되지 않았어요."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -44557,6 +44889,12 @@
       "value": "재생"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "AI 사용량"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -45224,6 +45562,30 @@
     {
       "type": 0,
       "value": "작품 하나로 필터링됨"
+    }
+  ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "트래커로 전송 안 됨"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "트래커에서 확인 안 됨"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "트래커로 전송 중"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "트래커로 전송됨"
     }
   ],
   "web.admin.issues.reply.everyone": [
@@ -46121,6 +46483,20 @@
       "value": "저장됨"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "이 트래커는 "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " 카테고리의 문제를 받아요. 다른 문제는 이 서버에 남아요."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -46185,6 +46561,18 @@
       "value": "이름"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "트래커와 댓글 공유"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "신고자의 댓글, 트래커에 이미 있는 문제에 합쳐지는 신고 내용, 모든 신고자에게 보내는 답글도 트래커에 전송해요. 신고자 한 명에게만 보내는 답글은 여기에만 남아요. 신고자에게는 작성한 내용이 어디로 전송되는지 안내돼요."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -46219,6 +46607,18 @@
     {
       "type": 0,
       "value": "저장 중…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "트래커 메시지를 신고자에게 표시"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "신고자는 트래커가 자신에게 남긴 메시지를 관리자의 답글로 보게 돼요. 관리자에게는 항상 모든 메시지가 표시돼요."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -53217,6 +53617,18 @@
       "value": "저장소를 제거했어요"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "저장소 연결을 테스트할 수 없어요."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "저장소를 테스트하기 전에 관리자 프로필을 선택하세요."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -53693,16 +54105,134 @@
       "value": "저장소 추가"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "플러그인 저장소 추가"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "인증됨"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "저장소 호스트에 Authorization: Bearer 헤더로 전송돼요."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "read:repository 범위가 있는 Forgejo 또는 Gitea 액세스 토큰을 사용하세요."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Contents: Read-only 권한이 있는 GitHub 세분화된 개인 액세스 토큰을 사용하세요."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Reporter 역할과 read_api 범위가 있는 GitLab 프로젝트, 그룹 또는 개인 액세스 토큰을 사용하세요(배포 토큰은 Releases API를 지원하지 않아요)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "비밀번호 또는 토큰"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "저장소 호스트가 변경됐어요. 저장하려면 인증 정보를 다시 입력하세요."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "저장된 인증 정보를 유지하려면 비워 두세요"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "액세스 토큰"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "인증"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "없음(공개)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "액세스 토큰"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "사용자 이름"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Silo가 플러그인을 찾는 곳이에요."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "자동 업데이트를 위해 Silo 카탈로그 인덱스 URL이나 GitHub, GitLab, Forgejo, Gitea 플러그인 저장소를 직접 추가하세요."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "사용 안 함"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "수정"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 저장소 수정"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "플러그인 저장소 수정"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -53715,6 +54245,12 @@
     {
       "type": 0,
       "value": "사용"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo에서는 플랫폼 바이너리(예: plugin-linux-amd64), checksums.txt, manifest.json(릴리스에 첨부되거나 릴리스 태그 시점의 저장소에 있는 파일)이 포함된 릴리스를 읽어요."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -53751,10 +54287,58 @@
       "value": " 저장소 제거"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "카탈로그 인덱스(JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo 저장소"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea 저장소"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub 저장소"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab 저장소"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "소스 유형"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "추가"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "연결 테스트"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "테스트 중…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -58944,6 +59528,12 @@
       "value": "각 AI 제공자를 한 번만 연결한 다음, 아래에서 텍스트, 음성 텍스트 변환, 임베딩에 사용할 제공자와 모델을 지정하세요."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "AI 설정을 불러올 수 없어요. 편집하기 전에 다시 시도해 주세요."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -60126,7 +60716,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "이 시간 안에 변경되지 않은 파일이 반복 보고되면 무시해요. 변경되거나 삭제된 파일은 그대로 스캔해요."
+      "value": "크기와 수정 시간이 바뀌지 않은 파일이 이 시간 안에 반복 보고되면 무시해요. 삭제된 파일과 크기나 수정 시간이 바뀐 파일은 그대로 스캔해요."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -67169,18 +67759,6 @@
     {
       "type": 0,
       "value": "실험적 기능이에요. 재생 중에 점차 늘리는 대신 키프레임으로 전체 동영상 복사 재생 목록을 처음부터 미리 구성해요. Safari가 재생 도중 멈추는 문제를 막는 데 도움이 되며, 훨씬 이후 시점으로 탐색하면 그 지점부터 다시 복사를 시작해요."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "MPEG-TS 형식으로 복사한 동영상의 전체 재생 목록"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "실험적 기능이에요. Silo가 MPEG-TS 형식으로 복사하는 동영상에도 같은 방식을 적용해요. 이 형식은 Roku 앱에서 재생돼요. 그러면 Roku에서 몇 초 지난 지점이 아니라 처음부터 재생이 시작돼요."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -105274,6 +105852,12 @@
       "value": "보고 싶은 목록에서 제거"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "문제 신고"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -115950,7 +116534,7 @@
   "web.issues.actions.viewProblemReports": [
     {
       "type": 0,
-      "value": "문제 보기"
+      "value": "문제 목록 보기"
     }
   ],
   "web.issues.activity.author.admin": [
@@ -116089,6 +116673,12 @@
     {
       "type": 0,
       "value": "댓글 보내기"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "댓글은 서버 관리자가 사용하는 이슈 트래커에도 전송돼요."
     }
   ],
   "web.issues.detail.dismissedAt": [
@@ -116428,7 +117018,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요."
+      "value": "신고 내용은 본인과 관리자만 볼 수 있어요."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -116440,7 +117030,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요. 신고 내용은 사용자 이름과 함께 관리자가 사용하는 이슈 트래커에도 전송돼요."
+      "value": "Silo에서는 본인과 관리자만 신고 내용을 볼 수 있어요. 신고 내용은 사용자 이름과 함께 관리자가 사용하는 이슈 트래커에도 전송돼요."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -116516,7 +117106,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "재생 정보(버전 및 재생 위치)가 관리자에게 함께 전달돼요."
+      "value": "재생 정보(버전 및 재생 위치)가 함께 전달돼요."
     }
   ],
   "web.issues.report.send": [
@@ -116571,6 +117161,12 @@
     {
       "type": 0,
       "value": "문제 신고"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "이 작품의 정보가 함께 전달돼요."
     }
   ],
   "web.issues.report.versionLabel": [

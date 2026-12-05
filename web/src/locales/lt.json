@@ -305,6 +305,12 @@
       "value": "Šis el. pašto adresas jau naudojamas."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Leidžiama, kad leidimas galiotų ir jai keičiantis, tik jūsų sukurtai rankinei kolekcijai. Vietoj to nukopijuokite jos elementus."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Trūksta šios reikšmės."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Šis profilis nemato bibliotekos, kurioje yra šis elementas."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Šiam profiliui nenustatyta jokia amžiaus cenzo ar amžiaus riba, kuriai būtų galima daryti išimtį."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Leisti galima tik filmus ir serialus. Leiskite serialą, kad leidimas apimtų jo sezonus ir epizodus."
     }
   ],
   "error.field.out_of_range": [
@@ -59906,6 +59930,306 @@
       "value": "“ yra valdymo skydelyje. Atidaryti valdymo skydelį."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Pagal funkciją"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Pagal modelį"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Šiuo laikotarpiu žetonų nėra"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Įvestis"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "DI žetonai per dieną"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Išvestis"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Visų DI teikėjų įvesties ir išvesties žetonai"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Žetonai per dieną"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Iš viso"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Iš talpyklos"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Funkcija"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Įvestis"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Modelis"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modeliai"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Išvestis"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Užklausos"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Dalis"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Iš viso"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Naudojimas"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Šiuo laikotarpiu DI naudojimo nėra."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Rekomendacijos ir paieška"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Metaduomenų vertimas"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Subtitrų vertimas"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Subtitrų transkribavimas"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Kita"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " garso"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Pagal funkciją"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Transkribuotas garsas"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Kalbos atpažinimo modeliai skaičiuoja garso trukmę, o ne žetonus"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Užklausos"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Vidutiniškai "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " per dieną"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "Įvestis: "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · išvestis: "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Dažniausiai naudotas modelis"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " žetonų · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Iš viso žetonų"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " garso"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Vietinis"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Įvestis iš talpyklos įskaičiuota į įvestį. Samprotavimo žetonai įskaičiuoti į išvestį."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Pašalintas teikėjas"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Pagal modelį"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 0,
+      "value": "Žetonų: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "DI naudojimas skaičiuojamas nuo "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Ankstesnės užklausos nebuvo įrašytos."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -62412,6 +62736,12 @@
       "value": "Atkūrimas"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "DI naudojimas"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -63192,6 +63522,30 @@
     {
       "type": 0,
       "value": "Filtruota pagal vieną elementą"
+    }
+  ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Neišsiųsta į sekimo sistemą"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Sekimo sistema nepatvirtino"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Siunčiama į sekimo sistemą…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Išsiųsta į sekimo sistemą"
     }
   ],
   "web.admin.issues.reply.everyone": [
@@ -64242,6 +64596,20 @@
       "value": "Išsaugotas"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Ši sekimo sistema priima šių kategorijų problemas: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Kitos problemos lieka šiame serveryje."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -64310,6 +64678,18 @@
       "value": "Pavadinimas"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Bendrinti komentarus su sekimo sistema"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Taip pat siųsti į sekimo sistemą pranešėjų komentarus, pranešimų, prijungiamų prie joje jau esančios problemos, tekstą ir jūsų atsakymus visiems pranešėjams. Atsakymai vienam pranešėjui lieka čia. Pranešėjams nurodoma, kur jie rašo."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -64344,6 +64724,18 @@
     {
       "type": 0,
       "value": "Išsaugoma…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Rodyti pranešėjams sekimo sistemos žinutes"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Pranešėjai mato sekimo sistemos jiems parašytas žinutes kaip administratorių atsakymą. Jūs visada matote visas žinutes."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -73095,6 +73487,18 @@
       "value": "Saugykla pašalinta"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko patikrinti ryšio su saugykla."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Prieš tikrindami saugyklą, pasirinkite administratoriaus profilį."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -73659,16 +74063,138 @@
       "value": "Pridėti saugyklą"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Pridėti papildinių saugyklą"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autentifikuota"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Siunčiama saugyklos serveriui kaip antraštė Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Naudokite „Forgejo“ arba „Gitea“ prieigos raktą su aprėptimi read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Naudokite „GitHub“ detalizuotą asmeninį prieigos raktą (fine-grained) su teise Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Naudokite „GitLab“ projekto, grupės arba asmeninį prieigos raktą su vaidmeniu Reporter ir aprėptimi read_api (diegimo raktai (Deploy Tokens) nepalaiko Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Slaptažodis arba prieigos raktas"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Saugyklos serveris pasikeitė. Kad galėtumėte išsaugoti, iš naujo įveskite prisijungimo duomenis."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Palikite tuščią, kad liktų išsaugoti prisijungimo duomenys"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Prieigos raktas"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autentifikavimas"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Nėra (vieša)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Prieigos raktas"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Naudotojo vardas"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Iš kur „Silo“ gauna papildinius."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Pridėkite „Silo“ katalogo indekso URL arba tiesioginę „GitHub“, „GitLab“, „Forgejo“ ar „Gitea“ papildinių saugyklą, kad papildiniai būtų atnaujinami automatiškai."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Išjungti"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Redaguoti"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Redaguoti saugyklą „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Redaguoti papildinių saugyklą"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -73681,6 +74207,12 @@
     {
       "type": 0,
       "value": "Įjungti"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "„Silo“ nuskaito leidimus, kuriuose yra platformų dvejetainiai failai (pavyzdžiui, plugin-linux-amd64), checksums.txt ir manifest.json (pridėtas prie leidimo arba esantis saugykloje ties leidimo žyme)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -73721,10 +74253,58 @@
       "value": "“"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalogo indeksas (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "„Forgejo“ saugykla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "„Gitea“ saugykla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "„GitHub“ saugykla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "„GitLab“ saugykla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Šaltinio tipas"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Pridėti"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Tikrinti ryšį"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Tikrinama…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -80793,6 +81373,12 @@
       "value": "Kiekvieną DI teikėją prijunkite vieną kartą, tada žemiau priskirkite teikėjus ir modelius tekstui, kalbos atpažinimui ir įterpiniams."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti DI nustatymų. Prieš redaguodami bandykite dar kartą."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -82184,7 +82770,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Per šį laikotarpį nepaisoma pakartotinių pranešimų apie nepakitusį failą. Pakeisti ar ištrinti failai vis tiek nuskaitomi."
+      "value": "Per šį laikotarpį nepaisoma pakartotinių pranešimų apie failą, kurio dydis ir keitimo laikas nepasikeitė. Ištrinti failai ir failai, kurių dydis ar keitimo laikas pasikeitė, vis tiek nuskaitomi."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -89623,18 +90209,6 @@
     {
       "type": 0,
       "value": "Eksperimentinė funkcija. Iš anksto pagal pagrindinius kadrus sukuria visą vaizdo kopijavimo grojaraštį, o ne pildo jį atkūrimo metu. Padeda išvengti „Safari“ strigimo atkūrimo viduryje; persukus toli į priekį, kopijavimas pradedamas iš naujo nuo tos vietos."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Pilni grojaraščiai kopijuojamam vaizdo įrašui MPEG-TS formatu"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentinis nustatymas. Tas pats taikoma vaizdo įrašams, kuriuos „Silo“ kopijuoja į MPEG-TS – šį formatą leidžia „Roku“ programa. Tada „Roku“ pradeda leisti nuo pradžios, o ne nuo kelių sekundžių."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -137643,6 +138217,12 @@
       "value": "Pašalinti iš žiūrėjimo sąrašo"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Pranešti apie problemą"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -150796,6 +151376,12 @@
       "value": "Siųsti komentarą"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentarai taip pat siunčiami į problemų sekimo sistemą, kurią naudoja jūsų serverio administratoriai."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -151137,7 +151723,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato."
+      "value": "Jūsų pranešimą matote tik jūs ir administratoriai."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -151149,7 +151735,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato. Pranešimas kartu su jūsų vardu taip pat siunčiamas į problemų sekimo sistemą, kurią naudoja administratoriai."
+      "value": "„Silo“ sistemoje jūsų pranešimą matote tik jūs ir administratoriai. Kartu su jūsų vardu jis taip pat siunčiamas į administratorių naudojamą problemų sekimo sistemą."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -151229,7 +151815,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Administratoriams pridedama atkūrimo informacija (versija ir laiko žyma)."
+      "value": "Pridedama atkūrimo informacija (versija ir laiko žyma)."
     }
   ],
   "web.issues.report.send": [
@@ -151280,6 +151866,12 @@
     {
       "type": 0,
       "value": "Pranešti apie problemą"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Pridedama informacija apie šį kūrinį."
     }
   ],
   "web.issues.report.versionLabel": [

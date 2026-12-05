@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageToWorkerMessage, WorkerToPageMessage } from "./protocol";
+import type { EngineSourceSpec } from "./source";
 
 interface Packet {
   timestamp: number;
@@ -22,7 +23,15 @@ const file = vi.hoisted(() => ({
   packets: [] as Packet[],
   description: undefined as Uint8Array | undefined,
   keyLookups: [] as number[],
+  /** Holds the next key lookup until the range reader's seek rejects it. */
+  holdNextLookup: false,
+  held: null as ((error: unknown) => void) | null,
+  lookupErrors: [] as unknown[],
+  /** The options of the latest `CustomSource` the worker built. */
+  customSourceOptions: null as Record<string, unknown> | null,
 }));
+/** The range reader's cancellation error, shared by the fake reader and the assertions. */
+const READ_CANCELLED = vi.hoisted(() => new Error("The read was cancelled by a seek"));
 
 /** One length-prefixed (4-byte) access unit from NAL units. */
 function accessUnit(...nals: number[][]): Uint8Array {
@@ -82,6 +91,15 @@ vi.mock("mediabunny", () => {
   class EncodedPacketSink {
     async getKeyPacket(timestamp: number, options?: { verifyKeyPackets?: boolean }) {
       file.keyLookups.push(timestamp);
+      if (file.holdNextLookup) {
+        file.holdNextLookup = false;
+        try {
+          await new Promise((_, reject) => (file.held = reject));
+        } catch (error) {
+          file.lookupErrors.push(error);
+          throw error;
+        }
+      }
       // On Chromium, Mediabunny verifies only IDR slices as H.264 keys.
       const verified = options?.verifyKeyPackets === true && file.description !== undefined;
       return (
@@ -112,8 +130,36 @@ vi.mock("mediabunny", () => {
       yield* file.packets.slice(file.packets.indexOf(start));
     }
   }
-  return { ALL_FORMATS: [], Input, EncodedPacketSink, UrlSource: class {} };
+  return {
+    ALL_FORMATS: [],
+    Input,
+    EncodedPacketSink,
+    UrlSource: class {},
+    CustomSource: class {
+      constructor(options: Record<string, unknown>) {
+        file.customSourceOptions = options;
+      }
+    },
+  };
 });
+/**
+ * A reader that opens ranged and, as the real one errors its streams, rejects the held read at
+ * `seek()` with its cancellation error, then resolves one macrotask later.
+ */
+vi.mock("./rangeReader", () => ({
+  READ_CANCELLED,
+  RangeReader: class {
+    async open() {
+      return { mode: "ranged", size: 1 };
+    }
+    seek() {
+      file.held?.(READ_CANCELLED);
+      file.held = null;
+      return new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    dispose() {}
+  },
+}));
 vi.mock("./wasm/silo-audio-decoders.wasm?url", () => ({ default: "" }));
 
 describe("engine worker", () => {
@@ -121,6 +167,10 @@ describe("engine worker", () => {
     file.packets = closedGop;
     file.description = undefined;
     file.keyLookups = [];
+    file.holdNextLookup = false;
+    file.held = null;
+    file.lookupErrors = [];
+    file.customSourceOptions = null;
   });
 
   afterEach(() => {
@@ -184,7 +234,7 @@ describe("engine worker", () => {
     return decoded;
   }
 
-  async function openWorker() {
+  async function openWorker(spec: Partial<EngineSourceSpec> = {}) {
     const posted: WorkerToPageMessage[] = [];
     vi.spyOn(self, "postMessage").mockImplementation((message) =>
       posted.push(message as WorkerToPageMessage),
@@ -203,6 +253,7 @@ describe("engine worker", () => {
         startSeconds: 0,
         video: { codec: "h264", width: 320, height: 180, transfer: "sdr", stripDolbyVision: false },
         audio: null,
+        ...spec,
       },
     });
     await vi.waitFor(() => expect(posted.some((m) => m.type === "ready")).toBe(true));
@@ -441,5 +492,62 @@ describe("engine worker", () => {
     );
     expect(posted.some((m) => m.type === "error")).toBe(false);
     expect(decoded[0]?.[0]).toBe(2);
+  });
+
+  it("drops the read a seek on the range reader cancels and starts the new run", async () => {
+    // A fresh worker, so that this open's first start is its first.
+    vi.resetModules();
+    stubDecoder();
+    const { posted, send } = await openWorker({ parallelRangeUrl: "/stripe" });
+    // Mediabunny's cache off and no prefetch, so every read reaches the reader.
+    expect(file.customSourceOptions).toMatchObject({ prefetchProfile: "none", maxCacheSize: 0 });
+
+    file.holdNextLookup = true;
+    send({ type: "start", generation: 20, position: 1 });
+    await vi.waitFor(() => expect(file.held).not.toBeNull());
+    send({ type: "start", generation: 21, position: 1 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "video-ended" && m.generation === 21)).toBe(true),
+    );
+    expect(file.lookupErrors).toEqual([READ_CANCELLED]);
+    expect(posted.filter((m) => m.type === "error")).toEqual([]);
+  });
+
+  it("starts only the newer of two seeks on the range reader in one task", async () => {
+    vi.resetModules();
+    stubDecoder();
+    const { posted, send } = await openWorker({ parallelRangeUrl: "/stripe" });
+
+    send({ type: "start", generation: 20, position: 1 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "video-ended" && m.generation === 20)).toBe(true),
+    );
+    const lookups = file.keyLookups.length;
+    send({ type: "start", generation: 21, position: 1 });
+    send({ type: "start", generation: 22, position: 1 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "video-ended" && m.generation === 22)).toBe(true),
+    );
+    expect(posted.some((m) => m.type === "video-ended" && m.generation === 21)).toBe(false);
+    expect(file.keyLookups.length - lookups).toBe(1);
+  });
+
+  // In a real worker, a throw out of the message handler reaches the page's `worker.onerror`.
+  it.each([
+    ["the stock source", {}],
+    ["the range reader", { parallelRangeUrl: "/stripe" }],
+  ])("throws a failed start out of the message handler on %s", async (_, spec) => {
+    vi.resetModules();
+    stubDecoder();
+    const { posted, send } = await openWorker(spec);
+
+    send({ type: "start", generation: 30, position: 1 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "video-ended" && m.generation === 30)).toBe(true),
+    );
+    vi.spyOn(VideoDecoder.prototype, "close").mockImplementation(() => {
+      throw new Error("close boom");
+    });
+    expect(() => send({ type: "start", generation: 31, position: 1 })).toThrow("close boom");
   });
 });

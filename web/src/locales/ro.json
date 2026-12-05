@@ -305,6 +305,12 @@
       "value": "Această adresă de e-mail este deja folosită."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Doar o colecție manuală pe care ați creat-o poate fi permisă pe măsură ce se modifică. Copiați în schimb titlurile din ea."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Această valoare lipsește."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Acest profil nu poate vedea biblioteca în care se află acest titlu."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Acest profil nu are nicio limită de clasificare sau de vârstă pentru care să se facă o excepție."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Pot fi permise doar filmele și serialele. Permiteți serialul pentru a include sezoanele și episoadele acestuia."
     }
   ],
   "error.field.out_of_range": [
@@ -53628,6 +53652,306 @@
       "value": " este pe tabloul de bord. Deschideți tabloul de bord."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Pe funcționalități"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Pe modele"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Niciun token în această perioadă"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Intrare"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "Tokenuri AI pe zi"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Ieșire"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Tokenurile de intrare și de ieșire de la toți furnizorii AI"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Tokenuri pe zi"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Total"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Din cache"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Funcționalitate"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Intrare"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modele"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Ieșire"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Cereri"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Pondere"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Total"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Utilizare"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Nicio utilizare AI în această perioadă."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Recomandări și căutare"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Traducerea metadatelor"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Traducerea subtitrărilor"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Transcrierea subtitrărilor"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Altele"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "Audio: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Pe funcționalități"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Audio transcris"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Modelele de vorbire contorizează durata audio, nu tokenuri"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Cereri"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "În medie, "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " pe zi"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "Intrare: "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · Ieșire: "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Cel mai folosit model"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " din tokenuri · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Total tokenuri"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "Audio: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Local"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Tokenurile de intrare din cache sunt incluse în intrare. Tokenurile de raționament sunt incluse în ieșire."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Furnizor eliminat"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Pe modele"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 0,
+      "value": "Tokenuri: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Utilizarea AI este contorizată începând cu "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Cererile anterioare nu au fost înregistrate."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -55832,6 +56156,12 @@
       "value": "Redare"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Utilizare AI"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -56569,6 +56899,30 @@
     {
       "type": 0,
       "value": "Filtru: un singur titlu"
+    }
+  ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nu a fost trimis la tracker"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Neconfirmat de tracker"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Se trimite la tracker…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Trimis la tracker"
     }
   ],
   "web.admin.issues.reply.everyone": [
@@ -57576,6 +57930,20 @@
       "value": "Salvată"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Acest tracker primește probleme din categoriile "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Celelalte probleme rămân pe acest server."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -57644,6 +58012,18 @@
       "value": "Nume"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Partajarea comentariilor cu trackerul"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Trimiteți trackerului și comentariile persoanelor care au raportat, textul raportărilor adăugate la o problemă pe care acesta o are deja și răspunsurile dvs. adresate tuturor persoanelor care au raportat. Răspunsurile adresate unei singure persoane rămân aici. Persoanele care au raportat sunt informate unde ajunge ce scriu."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -57678,6 +58058,18 @@
     {
       "type": 0,
       "value": "Se salvează…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Afișarea mesajelor trackerului pentru persoanele care au raportat"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Persoanele care au raportat văd mesajele scrise de tracker pentru ele, ca răspuns din partea administratorilor. Vedeți întotdeauna toate mesajele."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -65750,6 +66142,18 @@
       "value": "Depozitul a fost eliminat"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut testa conexiunea la depozit."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Selectați un profil de administrator înainte de a testa un depozit."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -66282,16 +66686,134 @@
       "value": "Adăugați un depozit"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Adăugați un depozit de pluginuri"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autentificat"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Se trimite gazdei depozitului ca antet Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Folosiți un token de acces Forgejo sau Gitea cu domeniul read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Folosiți un token de acces personal GitHub cu permisiuni detaliate (fine-grained), cu accesul Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Folosiți un token de acces GitLab de proiect, de grup sau personal, cu rolul Reporter și domeniul read_api (tokenurile de implementare, Deploy Tokens, nu acceptă API-ul Releases)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Parolă sau token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Gazda depozitului s-a modificat. Introduceți din nou datele de autentificare pentru a salva."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Lăsați gol pentru a păstra datele de autentificare salvate"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Token de acces"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autentificare"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Fără (public)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Token de acces"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Nume de utilizator"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Locurile în care Silo găsește pluginuri."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Adăugați adresa URL a unui index de catalog Silo sau un depozit de pluginuri GitHub, GitLab, Forgejo sau Gitea direct, pentru actualizări automate."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Dezactivați"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Editați"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Editați depozitul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Editați depozitul de pluginuri"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -66304,6 +66826,12 @@
     {
       "type": 0,
       "value": "Activați"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo citește versiunile publicate (releases) care conțin fișiere binare pentru platforme (de exemplu, plugin-linux-amd64), checksums.txt și manifest.json (atașat versiunii sau aflat în depozit la tagul versiunii)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -66340,10 +66868,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Index de catalog (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Depozit Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Depozit Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Depozit GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Depozit GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Tipul sursei"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Adăugați"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Testați conexiunea"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Se testează…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -72735,6 +73311,12 @@
       "value": "Conectați fiecare furnizor AI o singură dată, apoi atribuiți mai jos furnizori și modele pentru text, conversie vorbire-text și încorporări."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca setările AI. Reîncercați înainte de a le modifica."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -74055,7 +74637,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignoră raportările repetate ale unui fișier nemodificat în acest interval. Fișierele modificate sau șterse sunt scanate în continuare."
+      "value": "Ignoră raportările repetate din acest interval pentru un fișier a cărui dimensiune și oră de modificare nu s-au schimbat. Fișierele șterse și fișierele cu o dimensiune nouă sau o oră de modificare nouă sunt scanate în continuare."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -81366,18 +81948,6 @@
     {
       "type": 0,
       "value": "Experimental. Construiește dinainte întregul playlist de copiere video din cadrele cheie, în loc să îl extindă în timpul redării. Ajută la prevenirea blocării Safari la jumătatea redării; derularea mult înainte repornește copierea din acel punct."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Liste de redare complete pentru conținutul video copiat în MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Opțiune experimentală. Același comportament pentru conținutul video pe care Silo îl copiază în MPEG-TS, formatul redat de aplicația Roku. Astfel, aplicația Roku redă de la început, în loc să sară peste primele câteva secunde."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -125898,6 +126468,12 @@
       "value": "Eliminați din lista de vizionare"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Raportați o problemă"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -138079,6 +138655,12 @@
       "value": "Trimiteți comentariul"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Comentariile ajung și în sistemul de urmărire a problemelor folosit de administratorii serverului dvs."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -138416,7 +138998,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Spuneți-le administratorilor ce nu este în regulă. Celelalte persoane de pe acest server nu o văd."
+      "value": "Raportul poate fi văzut doar de dvs. și de administratori."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -138428,7 +139010,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Spuneți-le administratorilor ce nu este în regulă. Celelalte persoane de pe acest server nu o văd. Problema este trimisă, împreună cu numele dvs., și în sistemul de urmărire a problemelor pe care îl folosesc administratorii."
+      "value": "În Silo, raportul poate fi văzut doar de dvs. și de administratori. Este trimis, împreună cu numele dvs., și către sistemul de urmărire a problemelor pe care îl folosesc administratorii."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -138508,7 +139090,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Detaliile redării (versiunea și marcajul de timp) sunt incluse pentru administratori."
+      "value": "Sunt incluse detaliile redării (versiunea și marcajul de timp)."
     }
   ],
   "web.issues.report.send": [
@@ -138559,6 +139141,12 @@
     {
       "type": 0,
       "value": "Raportați o problemă"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Sunt incluse detalii despre acest titlu."
     }
   ],
   "web.issues.report.versionLabel": [

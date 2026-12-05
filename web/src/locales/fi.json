@@ -305,6 +305,12 @@
       "value": "Tämä sähköpostiosoite on jo käytössä."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Vain itse luomasi manuaalinen kokoelma voidaan sallia niin, että lupa kattaa myös myöhemmin lisätyt nimikkeet. Kopioi sen sijaan kokoelman nimikkeet."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Tämä arvo puuttuu."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Tämä profiili ei näe kirjastoa, jossa tämä nimike on."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Tällä profiililla ei ole luokitus- tai ikärajaa, josta voisi tehdä poikkeuksen."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Vain elokuvia ja sarjoja voi sallia. Salli sarja, niin lupa kattaa sen kaudet ja jaksot."
     }
   ],
   "error.field.out_of_range": [
@@ -47973,6 +47997,310 @@
       "value": " on koontinäytössäsi. Avaa koontinäyttö."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Toiminnoittain"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Malleittain"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Ei tokeneita tällä aikavälillä"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Syöte"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "Tekoälytokenit päivittäin"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Tuloste"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Syöte- ja tulostetokenit kaikista tekoälypalveluista"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Tokenit päivittäin"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Yhteensä"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Välimuistista"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Toiminto"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Syöte"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Malli"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Mallit"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Tuloste"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Pyynnöt"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Osuus"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Yhteensä"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Käyttö"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Ei tekoälyn käyttöä tällä aikavälillä."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Suositukset ja haku"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Metatietojen kääntäminen"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Tekstitysten kääntäminen"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Tekstitysten litterointi"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Muut"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "ääntä "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Toiminnoittain"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Litteroitu ääni"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Puhemallit mittaavat äänen pituutta, eivät tokeneita"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Pyynnöt"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "keskimäärin "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " päivässä"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "syöte "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · tuloste "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Käytetyin malli"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "osuus tokeneista "
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " · palvelu "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Tokenit yhteensä"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "ääntä "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Paikallinen"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Välimuistista haettu syöte sisältyy syötteeseen. Päättelytokenit sisältyvät tulosteeseen."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Poistettu palvelu"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Malleittain"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " tokenia"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Tekoälyn käyttöä on laskettu alkaen "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Aiempia pyyntöjä ei tallennettu."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -49911,6 +50239,12 @@
       "value": "Toisto"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Tekoälyn käyttö"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -50613,6 +50947,30 @@
     {
       "type": 0,
       "value": "Suodatettu yhteen nimikkeeseen"
+    }
+  ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Ei lähetetty vianseurantaan"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Vianseuranta ei vahvistanut"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Lähetetään vianseurantaan…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Lähetetty vianseurantaan"
     }
   ],
   "web.admin.issues.reply.everyone": [
@@ -51573,6 +51931,20 @@
       "value": "Tallennettu"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Tämä vianseuranta ottaa vastaan ongelmat seuraavista luokista: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Muut ongelmat jäävät tälle palvelimelle."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51641,6 +52013,18 @@
       "value": "Nimi"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Jaa kommentit vianseurantaan"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Lähetä vianseurantaan myös ilmoittajien kommentit, niiden ilmoitusten tekstit, jotka liitetään siellä jo olevaan ongelmaan, sekä kaikille ilmoittajille osoitetut vastauksesi. Yhdelle ilmoittajalle osoitetut vastaukset jäävät tänne. Ilmoittajille kerrotaan, minne he kirjoittavat."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51675,6 +52059,18 @@
     {
       "type": 0,
       "value": "Tallennetaan…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Näytä vianseurannan viestit ilmoittajille"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Ilmoittajat näkevät vianseurannan heille kirjoittamat viestit ylläpitäjien vastauksena. Näet itse aina kaikki viestit."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -59208,6 +59604,18 @@
       "value": "Repositorio poistettu"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Repositorion yhteyden testaaminen epäonnistui."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Valitse ylläpitäjän profiili ennen repositorion testaamista."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59708,16 +60116,134 @@
       "value": "Lisää repositorio"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Lisää laajennusrepositorio"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Todennettu"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Lähetetään repositorion palvelimelle Authorization: Bearer -otsakkeena."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Käytä Forgejo- tai Gitea-käyttöoikeustunnusta, jonka laajuus on read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Käytä GitHubin hienojakoista henkilökohtaista käyttöoikeustunnusta (fine-grained personal access token), jolla on oikeus Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Käytä GitLabin projekti-, ryhmä- tai henkilökohtaista käyttöoikeustunnusta (Project, Group tai Personal Access Token), jolla on Reporter-rooli ja read_api-laajuus (Deploy Token -tunnukset eivät tue Releases-rajapintaa)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Salasana tai tunnus"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Repositorion palvelin muuttui. Tallenna antamalla tunnistetiedot uudelleen."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Säilytä tallennetut tunnistetiedot jättämällä tyhjäksi"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Käyttöoikeustunnus"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Todennus"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Ei mitään (julkinen)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Käyttöoikeustunnus"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Käyttäjänimi"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Paikat, joista Silo löytää laajennukset."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Lisää Silo-luettelon indeksin URL-osoite tai suora GitHub-, GitLab-, Forgejo- tai Gitea-laajennusrepositorio automaattisia päivityksiä varten."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Poista käytöstä"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Muokkaa"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Muokkaa repositoriota "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Muokkaa laajennusrepositoriota"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59730,6 +60256,12 @@
     {
       "type": 0,
       "value": "Ota käyttöön"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo lukee julkaisuja, jotka sisältävät alustakohtaiset binaarit (esimerkiksi plugin-linux-amd64), tiedoston checksums.txt ja tiedoston manifest.json (julkaisun liitteenä tai repositoriossa julkaisun tagin kohdalla)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59766,10 +60298,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Luettelon indeksi (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo-repositorio"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea-repositorio"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub-repositorio"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab-repositorio"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Lähteen tyyppi"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Lisää"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Testaa yhteys"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testataan…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -65516,6 +66096,12 @@
       "value": "Yhdistä kukin tekoälypalvelu kerran ja määritä sitten alla palvelut ja mallit tekstille, puheentunnistukselle ja upotuksille."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Tekoälyasetusten lataaminen epäonnistui. Yritä uudelleen ennen muokkaamista."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -66765,7 +67351,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ohittaa muuttumattoman tiedoston toistuvat ilmoitukset tämän aikaikkunan sisällä. Muuttuneet tai poistetut tiedostot skannataan silti."
+      "value": "Ohittaa tämän aikaikkunan sisällä toistuvat ilmoitukset tiedostosta, jonka koko ja muokkausaika eivät ole muuttuneet. Poistetut tiedostot sekä tiedostot, joiden koko tai muokkausaika on muuttunut, skannataan silti."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -73940,18 +74526,6 @@
     {
       "type": 0,
       "value": "Kokeellinen. Muodostaa kopioidun videon koko soittolistan etukäteen avainkuvista sen sijaan, että sitä kasvatettaisiin toiston aikana. Auttaa estämään Safarin jäätymisen kesken toiston; kelaaminen pitkälle eteenpäin aloittaa kopioinnin uudelleen siitä kohdasta."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Täydelliset soittolistat MPEG-TS-muotoon kopioidulle videolle"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Kokeellinen. Sama videolle, jonka Silo kopioi MPEG-TS-muotoon, jota Roku-sovellus toistaa. Roku aloittaa tällöin toiston alusta eikä useita sekunteja myöhemmästä kohdasta."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115373,6 +115947,12 @@
       "value": "Poista katselulistalta"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Ilmoita ongelmasta"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126854,6 +127434,12 @@
       "value": "Lähetä kommentti"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentit menevät myös vianseurantaan, jota palvelimesi ylläpitäjät käyttävät."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -127191,7 +127777,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Kerro järjestelmänvalvojille, mikä on vialla. Muut tämän palvelimen käyttäjät eivät näe sitä."
+      "value": "Ilmoituksesi näkyy vain sinulle ja järjestelmänvalvojille."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -127203,7 +127789,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Kerro järjestelmänvalvojille, mikä on vialla. Muut tämän palvelimen käyttäjät eivät näe sitä. Ilmoitus lähetetään nimesi kanssa myös järjestelmänvalvojien käyttämään ongelmienseurantajärjestelmään."
+      "value": "Ilmoituksesi näkyy Silossa vain sinulle ja järjestelmänvalvojille. Se lähetetään nimesi kanssa myös järjestelmänvalvojien käyttämään ongelmienseurantajärjestelmään."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127283,7 +127869,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Toiston tiedot (versio ja aikakohta) lähetetään järjestelmänvalvojille."
+      "value": "Toiston tiedot (versio ja aikakohta) liitetään mukaan."
     }
   ],
   "web.issues.report.send": [
@@ -127334,6 +127920,12 @@
     {
       "type": 0,
       "value": "Ilmoita ongelmasta"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Tämän kohteen tiedot liitetään mukaan."
     }
   ],
   "web.issues.report.versionLabel": [

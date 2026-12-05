@@ -121,6 +121,17 @@ statistics. Rules:
   relayed input (a transcode node reading through the core) uses another form
   of the list, which the capability check covers; see
   [relayed concat](transcode-nodes.md#relayed-concat).
+- Lists keep the concat demuxer's default conversion of H.264 packets with
+  avcC extradata (MP4, Matroska) to Annex B, which puts each entry's
+  parameter sets before its keyframes. Each entry reopens the input, and the
+  MP4 demuxer signals new parameter sets only for a sample description that
+  differs from the first, so without the conversion an MP4 track that
+  returns to an earlier description decodes the later stretch with the
+  wrong parameter sets: wrong pictures that still count as decoded. The
+  conversion has its own failure: one malformed packet that
+  `h264_mp4toannexb` refuses ends the whole list as a read error while
+  ffmpeg still exits 0, so every later sample goes unread. Only the repair
+  of missing Sheets cells (below) turns it off, with `-auto_convert 0`.
 - Inpoints are container timestamps, while sample times count from the
   start of the file like every other result time, hence the start-time
   offset. Files remuxed with their original timestamps (`copyts`) often
@@ -661,6 +672,11 @@ after the first run and before the sheets are encoded (`sheet_repair.go`):
   keyframes only (with the codec's options above), each entry lasting until the next sample (the shortest gap
   between the run's samples): the decoder starts afresh and finds the
   keyframe before the sample, or failing that the first one after it.
+  This list opens with `-auto_convert 0`, local or relayed, so a malformed
+  H.264 packet that ended the first run at its stretch fails the decoder on
+  that packet alone, and the repair reads every sample after it. The first
+  run reads a file with several sample descriptions correctly, so its
+  missing cells come only from such a stop or the causes above.
 - Repeated cells show the same moment as the cell before: their frames lie
   within a tenth of the time between the two samples, because no keyframe
   lies between them (a GOP longer than the interval, including every sample

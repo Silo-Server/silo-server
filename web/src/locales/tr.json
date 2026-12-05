@@ -305,6 +305,12 @@
       "value": "Bu e-posta adresi zaten kullanılıyor."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Yalnızca kendi oluşturduğunuz manuel bir koleksiyon, içeriği değiştikçe izinli kalabilir. Bunun yerine koleksiyondaki içerikleri kopyalayın."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Bu değer eksik."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Bu profil, bu içeriğin bulunduğu kitaplığı göremiyor."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Bu profilin, istisna yapılabilecek bir içerik derecelendirmesi veya yaş sınırı yok."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Yalnızca filmlere ve dizilere izin verilebilir. Sezonlarını ve bölümlerini kapsamak için diziye izin verin."
     }
   ],
   "error.field.out_of_range": [
@@ -47441,6 +47465,306 @@
       "value": " grafiği panonuzda. Panoyu açın."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Özelliğe göre"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Modele göre"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Bu aralıkta token yok"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Giriş"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "Günlük yapay zekâ token sayısı"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Çıkış"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Tüm yapay zekâ sağlayıcılarındaki giriş ve çıkış tokenları"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Günlük token"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Toplam"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Önbellekte"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Özellik"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Giriş"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modeller"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Çıkış"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "İstekler"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Pay"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Toplam"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Kullanım"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Bu aralıkta yapay zekâ kullanımı yok."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Öneriler ve arama"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Meta veri çevirisi"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Altyazı çevirisi"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Altyazı transkripsiyonu"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Diğer"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ses"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Özelliğe göre"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Yazıya dökülen ses"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Konuşma modelleri token değil, ses süresi sayar"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "İstekler"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Günde ortalama "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " giriş · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " çıkış"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "En çok kullanılan model"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "Token payı: "
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Toplam token"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ses"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Yerel"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Önbellekteki giriş, girişe dahildir. Akıl yürütme tokenları çıkışa dahildir."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Kaldırılan sağlayıcı"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Modele göre"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " token"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Yapay zekâ kullanımı şu tarihten itibaren sayılıyor: "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Daha önceki istekler kaydedilmedi."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -49399,6 +49723,12 @@
       "value": "Oynatma"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Yapay zekâ kullanımı"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -50101,6 +50431,30 @@
     {
       "type": 0,
       "value": "Tek bir içeriğe göre filtrelendi"
+    }
+  ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Takip sistemine gönderilmedi"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Takip sistemi onaylamadı"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Takip sistemine gönderiliyor"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Takip sistemine gönderildi"
     }
   ],
   "web.admin.issues.reply.everyone": [
@@ -51045,6 +51399,20 @@
       "value": "Kayıtlı"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Bu takip sistemi şu kategorilerdeki sorunları alır: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Diğer sorunlar bu sunucuda kalır."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51109,6 +51477,18 @@
       "value": "Ad"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Yorumları takip sistemiyle paylaş"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Bildirenlerin yorumlarını, takip sisteminde zaten bulunan bir soruna eklenen bildirimlerin metinlerini ve tüm bildirenlere verdiğiniz yanıtları da takip sistemine gönderin. Tek bir bildirene verdiğiniz yanıtlar burada kalır. Bildirenler, yazdıklarının nereye gideceği konusunda bilgilendirilir."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51143,6 +51523,18 @@
     {
       "type": 0,
       "value": "Kaydediliyor…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Takip sisteminin mesajlarını bildirenlere göster"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Bildirenler, takip sisteminin kendileri için yazdığı mesajları yöneticilerden gelen bir yanıt olarak görür. Siz her mesajı her zaman görürsünüz."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -58604,6 +58996,18 @@
       "value": "Depo kaldırıldı"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Depo bağlantısı test edilemedi."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Bir depoyu test etmeden önce bir yönetici profili seçin."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59104,16 +59508,134 @@
       "value": "Depo ekle"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Eklenti deposu ekle"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Kimliği doğrulandı"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Depo ana bilgisayarına Authorization: Bearer üst bilgisi olarak gönderilir."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "read:repository kapsamına sahip bir Forgejo veya Gitea erişim token’ı kullanın."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Contents: Read-only erişimine sahip, ayrıntılı izinli bir GitHub kişisel erişim token’ı kullanın."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Reporter rolüne ve read_api kapsamına sahip bir GitLab proje, grup veya kişisel erişim token’ı kullanın (Deploy Token’lar Releases API’yi desteklemez)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Parola veya token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Depo ana bilgisayarı değişti. Kaydetmek için kimlik bilgisini yeniden girin."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Kayıtlı kimlik bilgisini korumak için boş bırakın"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Erişim token’ı"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Kimlik doğrulama"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Yok (herkese açık)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Erişim token’ı"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Kullanıcı adı"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Silo’nun eklentileri bulduğu yer."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Otomatik güncellemeler için bir Silo katalog dizini URL’si veya doğrudan bir GitHub, GitLab, Forgejo ya da Gitea eklenti deposu ekleyin."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Devre dışı bırak"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Düzenle"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Düzenle: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Eklenti deposunu düzenle"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59126,6 +59648,12 @@
     {
       "type": 0,
       "value": "Etkinleştir"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo; platform ikili dosyalarını (örneğin plugin-linux-amd64), checksums.txt dosyasını ve manifest.json dosyasını (sürüme ekli ya da depoda sürüm etiketinde) içeren sürümleri okur."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59162,10 +59690,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalog dizini (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Kaynak türü"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Ekle"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Bağlantıyı test et"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Test ediliyor…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -64924,6 +65500,12 @@
       "value": "Her yapay zekâ sağlayıcısını bir kez bağlayın, ardından aşağıda metin, konuşmadan metne ve gömme için sağlayıcıları ve modelleri atayın."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Yapay zekâ ayarları yüklenemedi. Düzenlemeden önce tekrar deneyin."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -66169,7 +66751,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Değişmemiş bir dosyanın bu süre içindeki tekrarlanan bildirimlerini yok sayar. Değişen veya silinen dosyalar yine de taranır."
+      "value": "Boyutu ve değiştirilme zamanı değişmemiş bir dosya için bu süre içindeki tekrarlanan bildirimleri yok sayar. Silinen dosyalar ile boyutu veya değiştirilme zamanı değişen dosyalar yine de taranır."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -73312,18 +73894,6 @@
     {
       "type": 0,
       "value": "Deneysel. Oynatma sırasında büyütmek yerine video kopyalama oynatma listesinin tamamını anahtar karelerden baştan oluşturur. Safari’nin oynatma ortasında donmasını önlemeye yardımcı olur; çok ileri sarma işlemi kopyalamayı oradan yeniden başlatır."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "MPEG-TS biçiminde kopyalanan video için tam oynatma listeleri"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Deneysel. Aynı işlemi, Silo’nun MPEG-TS biçimine kopyaladığı videolara uygular; Roku uygulaması bu videoları oynatır. Böylece Roku birkaç saniye ileriden değil, en baştan başlar."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -113951,6 +114521,12 @@
       "value": "İzleme listesinden kaldır"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Sorun bildir"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -125218,6 +125794,12 @@
       "value": "Yorumu gönder"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Yorumlar, sunucunuzun yöneticilerinin kullandığı sorun takip sistemine de gönderilir."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -125555,7 +126137,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez."
+      "value": "Bildiriminizi yalnızca siz ve yöneticiler görebilir."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -125567,7 +126149,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez. Sorun, adınızla birlikte yöneticilerin kullandığı sorun takip sistemine de gönderilir."
+      "value": "Bildiriminizi Silo’da yalnızca siz ve yöneticiler görebilir. Bildiriminiz, adınızla birlikte yöneticilerin kullandığı sorun takip sistemine de gönderilir."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -125643,7 +126225,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Oynatma ayrıntıları (sürüm ve zaman damgası) yöneticiler için eklenir."
+      "value": "Oynatma ayrıntıları (sürüm ve zaman damgası) eklenir."
     }
   ],
   "web.issues.report.send": [
@@ -125698,6 +126280,12 @@
     {
       "type": 0,
       "value": "Sorun bildir"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Bu içerikle ilgili ayrıntılar eklenir."
     }
   ],
   "web.issues.report.versionLabel": [

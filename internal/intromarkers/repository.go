@@ -801,6 +801,29 @@ func (r *Repository) UpsertSeasonState(ctx context.Context, state SeasonState, a
 	return nil
 }
 
+// UnsettleSeasonState drops a season group's stored analysis under
+// analysisHash (see LoadSeasonState), so the next run analyzes the group again
+// whatever its input signature.
+func (r *Repository) UnsettleSeasonState(ctx context.Context, state SeasonState, analysisHash string) error {
+	_, err := r.pool.Exec(ctx, `
+		DELETE FROM intro_season_analysis_state
+		WHERE season_id = $1
+		  AND media_folder_id = $2
+		  AND analysis_group_key = $3
+		  AND algorithm_version = $4
+		  AND config_hash = $5`,
+		state.SeasonID,
+		state.MediaFolderID,
+		state.AnalysisGroupKey,
+		AlgorithmVersion,
+		analysisHash,
+	)
+	if err != nil {
+		return fmt.Errorf("unsettling intro season state: %w", err)
+	}
+	return nil
+}
+
 func effectiveAudioLanguage(tracks []models.AudioTrack) string {
 	for _, track := range tracks {
 		if track.Default && strings.TrimSpace(track.Language) != "" {

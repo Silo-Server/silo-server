@@ -23,6 +23,24 @@ export function useShowTitleArt(): boolean | undefined {
 }
 
 /**
+ * How a title page names a title that may have logo artwork. `titleLogoUrl`
+ * is the logo to draw when the profile shows title art. `holdTitle` is true
+ * while that choice is still loading for a title with a logo: the page then
+ * reserves the logo's box without fetching the art or drawing the text, so
+ * the title does not flash one and swap to the other.
+ */
+export function useTitleLogo(logoUrl: string | undefined): {
+  titleLogoUrl: string | undefined;
+  holdTitle: boolean;
+} {
+  const showTitleArt = useShowTitleArt();
+  return {
+    titleLogoUrl: showTitleArt && logoUrl ? logoUrl : undefined,
+    holdTitle: showTitleArt === undefined && Boolean(logoUrl),
+  };
+}
+
+/**
  * The title-art switch and its "Apply to all devices" companion.
  *
  * ui.title_art resolves its profile value ahead of this device's own value, so

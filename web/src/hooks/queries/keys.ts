@@ -541,6 +541,7 @@ export const adminKeys = {
     ["admin", "insights", "devices", params] as const,
   insightsBandwidth: (params: Record<string, unknown>) =>
     ["admin", "insights", "bandwidth", params] as const,
+  insightsAI: (params: Record<string, unknown>) => ["admin", "insights", "ai", params] as const,
   insightsTitles: (params: Record<string, unknown>) =>
     ["admin", "insights", "titles", params] as const,
   insightsLibrary: (params: Record<string, unknown>) =>

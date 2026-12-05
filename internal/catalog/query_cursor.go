@@ -399,12 +399,13 @@ func (e *QueryExecutor) queryTuple(ctx context.Context, plan previewPagePlan, af
 		return nil, err
 	}
 	args = append(args, offset)
-	return e.scanTuple(ctx, plan, fmt.Sprintf("%s %s LIMIT 1 OFFSET $%d", where, plan.orderBy, len(args)), args)
+	return e.scanTuple(ctx, e.Pool, plan, fmt.Sprintf("%s %s LIMIT 1 OFFSET $%d", where, plan.orderBy, len(args)), args)
 }
 
-// queryTupleFor reads the sort tuple of the row with contentID, when the plan
-// matches it.
-func (e *QueryExecutor) queryTupleFor(ctx context.Context, plan previewPagePlan, contentID string) (*QueryCursor, error) {
+// queryTupleFor reads the sort tuple of the row with contentID through q, when
+// the plan matches it. The pool and a pgx.Tx both satisfy q, so a caller can
+// read tuples inside its own snapshot.
+func (e *QueryExecutor) queryTupleFor(ctx context.Context, q searchIndexProviderQuerier, plan previewPagePlan, contentID string) (*QueryCursor, error) {
 	where, args, err := plan.whereAfter(nil)
 	if err != nil {
 		return nil, err
@@ -416,12 +417,12 @@ func (e *QueryExecutor) queryTupleFor(ctx context.Context, plan previewPagePlan,
 	} else {
 		where += " AND " + match
 	}
-	return e.scanTuple(ctx, plan, where+" LIMIT 1", args)
+	return e.scanTuple(ctx, q, plan, where+" LIMIT 1", args)
 }
 
-// scanTuple selects the plan's sort tuple from its paged relation, filtered
-// and bounded by tail.
-func (e *QueryExecutor) scanTuple(ctx context.Context, plan previewPagePlan, tail string, args []any) (*QueryCursor, error) {
+// scanTuple selects the plan's sort tuple from its paged relation through q,
+// filtered and bounded by tail.
+func (e *QueryExecutor) scanTuple(ctx context.Context, q searchIndexProviderQuerier, plan previewPagePlan, tail string, args []any) (*QueryCursor, error) {
 	columns := make([]string, len(plan.cursorTerms))
 	key := &QueryCursor{Keys: make([]QueryCursorValue, len(plan.cursorTerms))}
 	dest := make([]any, len(columns))
@@ -431,7 +432,7 @@ func (e *QueryExecutor) scanTuple(ctx context.Context, plan previewPagePlan, tai
 		dest[i] = &key.Keys[i].Value
 	}
 	sql := fmt.Sprintf("%sSELECT %s %s %s", plan.withClause(), strings.Join(columns, ", "), plan.fromClausePaged, tail)
-	if err := e.Pool.QueryRow(ctx, sql, args...).Scan(dest...); err != nil {
+	if err := q.QueryRow(ctx, sql, args...).Scan(dest...); err != nil {
 		return nil, err
 	}
 	return key, nil

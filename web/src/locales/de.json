@@ -305,6 +305,12 @@
       "value": "Diese E-Mail-Adresse wird bereits verwendet."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Nur eine manuelle Sammlung, die du erstellt hast, kann einschließlich künftiger Änderungen erlaubt werden. Kopiere stattdessen ihre Titel."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Dieser Wert fehlt."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Dieses Profil hat keinen Zugriff auf die Mediathek, in der sich dieser Titel befindet."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Dieses Profil hat keine Beschränkung nach Altersfreigabe oder Alter, für die eine Ausnahme nötig wäre."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Nur Filme und Serien können erlaubt werden. Erlaube die Serie, um ihre Staffeln und Folgen einzuschließen."
     }
   ],
   "error.field.out_of_range": [
@@ -47781,6 +47805,306 @@
       "value": " ist auf deinem Dashboard. Dashboard öffnen."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Nach Funktion"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Nach Modell"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Keine Tokens in diesem Zeitraum"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Eingabe"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "KI-Tokens pro Tag"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Ausgabe"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Eingabe- und Ausgabe-Tokens über alle KI-Anbieter"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Tokens pro Tag"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Gesamt"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Zwischengespeichert"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Funktion"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Eingabe"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Modell"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modelle"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Ausgabe"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Anfragen"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Anteil"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Gesamt"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Nutzung"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Keine KI-Nutzung in diesem Zeitraum."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Empfehlungen & Suche"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Übersetzung von Metadaten"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Übersetzung von Untertiteln"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Transkription von Untertiteln"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Sonstige"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " Audio"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Nach Funktion"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Transkribiertes Audio"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Sprachmodelle zählen Audio, keine Tokens"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Anfragen"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Durchschnittlich "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " pro Tag"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " Eingabe · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " Ausgabe"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Meistgenutztes Modell"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " der Tokens · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Tokens gesamt"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " Audio"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Lokal"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Zwischengespeicherte Eingabe ist Teil der Eingabe. Reasoning-Tokens sind Teil der Ausgabe."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Entfernter Anbieter"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Nach Modell"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " Tokens"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Die KI-Nutzung wird seit "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": " erfasst. Frühere Anfragen wurden nicht aufgezeichnet."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -49735,6 +50059,12 @@
       "value": "Wiedergabe"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "KI-Nutzung"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -50433,6 +50763,30 @@
     {
       "type": 0,
       "value": "Auf einen Titel gefiltert"
+    }
+  ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nicht an Tracker gesendet"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Nicht vom Tracker bestätigt"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Wird an Tracker gesendet"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "An Tracker gesendet"
     }
   ],
   "web.admin.issues.reply.everyone": [
@@ -51389,6 +51743,20 @@
       "value": "Gespeichert"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Dieser Tracker nimmt Probleme der Kategorien "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " an. Andere Probleme bleiben auf diesem Server."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51457,6 +51825,18 @@
       "value": "Name"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Kommentare mit dem Tracker teilen"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Sende dem Tracker außerdem die Kommentare der Meldenden, den Text von Meldungen, die einem dort bereits vorhandenen Problem zugeordnet werden, und deine Antworten an alle Meldenden. Antworten an eine einzelne meldende Person bleiben hier. Meldende erfahren, wohin sie schreiben."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51491,6 +51871,18 @@
     {
       "type": 0,
       "value": "Wird gespeichert…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Nachrichten des Trackers den Meldenden anzeigen"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Meldende sehen die Nachrichten, die der Tracker für sie geschrieben hat, als Antwort der Admins. Du siehst immer alle Nachrichten."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -58980,6 +59372,18 @@
       "value": "Repository entfernt"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Die Verbindung zum Repository konnte nicht getestet werden."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Wähle ein Administrator-Profil, bevor du ein Repository testest."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59480,16 +59884,134 @@
       "value": "Repository hinzufügen"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Plugin-Repository hinzufügen"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Authentifiziert"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Wird als Header „Authorization: Bearer“ an den Repository-Host gesendet."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Verwende ein Forgejo- oder Gitea-Zugriffstoken mit dem Bereich read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Verwende ein detailliertes persönliches GitHub-Zugriffstoken (fine-grained) mit dem Zugriff „Contents: Read-only“."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Verwende ein GitLab-Projekt-, Gruppen- oder persönliches Zugriffstoken mit der Rolle Reporter und dem Bereich read_api (Deploy-Tokens unterstützen die Releases-API nicht)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Passwort oder Token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Der Repository-Host hat sich geändert. Gib die Zugangsdaten zum Speichern erneut ein."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Leer lassen, um die gespeicherten Zugangsdaten zu behalten"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Zugriffstoken"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Authentifizierung"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Keine (öffentlich)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Zugriffstoken"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Benutzername"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Hier findet Silo Plugins."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Füge für automatische Updates eine Silo-Katalogindex-URL oder direkt ein Plugin-Repository auf GitHub, GitLab, Forgejo oder Gitea hinzu."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Deaktivieren"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Bearbeiten"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " bearbeiten"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Plugin-Repository bearbeiten"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59502,6 +60024,12 @@
     {
       "type": 0,
       "value": "Aktivieren"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo liest Releases mit Binärdateien für die jeweilige Plattform (zum Beispiel plugin-linux-amd64), checksums.txt und manifest.json (am Release angehängt oder im Repository beim Release-Tag)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59538,10 +60066,58 @@
       "value": " entfernen"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalogindex (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo-Repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea-Repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub-Repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab-Repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Quelltyp"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Hinzufügen"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Verbindung testen"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Wird getestet…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -65272,6 +65848,12 @@
       "value": "Verbinde jeden KI-Anbieter einmal und weise dann unten Anbieter und Modelle für Text, Sprache-zu-Text und Embeddings zu."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Die KI-Einstellungen konnten nicht geladen werden. Versuche es erneut, bevor du Änderungen vornimmst."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -66525,7 +67107,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignoriert wiederholte Meldungen einer unveränderten Datei innerhalb dieses Zeitfensters. Geänderte oder gelöschte Dateien werden weiterhin gescannt."
+      "value": "Ignoriert wiederholte Meldungen innerhalb dieses Zeitfensters für eine Datei, deren Größe und Änderungszeit sich nicht geändert haben. Gelöschte Dateien und Dateien mit neuer Größe oder Änderungszeit werden weiterhin gescannt."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -73708,18 +74290,6 @@
     {
       "type": 0,
       "value": "Experimentell. Erstellt die vollständige Playlist für kopiertes Video vorab anhand von Keyframes, statt sie während der Wiedergabe zu erweitern. Hilft zu verhindern, dass Safari mittendrin einfriert; weites Vorspulen startet das Kopieren ab dieser Stelle neu."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Vollständige Playlists für kopiertes Video in MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimentell. Gilt ebenso für Video, das Silo in MPEG-TS kopiert – das Format, das die Roku-App abspielt. Roku startet dann am Anfang statt erst einige Sekunden später."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -114673,6 +115243,12 @@
       "value": "Von der Merkliste entfernen"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Problem melden"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126026,6 +126602,12 @@
       "value": "Kommentar senden"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentare gehen auch an den Issue-Tracker, den die Admins deines Servers verwenden."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -126363,7 +126945,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Teile den Admins mit, was nicht stimmt. Andere Personen auf diesem Server sehen es nicht."
+      "value": "Nur du und die Admins können deine Meldung sehen."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126375,7 +126957,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Teile den Admins mit, was nicht stimmt. Andere Personen auf diesem Server sehen es nicht. Es wird außerdem mit deinem Namen an den Issue-Tracker gesendet, den die Admins nutzen."
+      "value": "Nur du und die Admins können deine Meldung in Silo sehen. Sie wird außerdem mit deinem Namen an den Issue-Tracker gesendet, den die Admins nutzen."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126455,7 +127037,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Wiedergabedetails (Version und Zeitpunkt) werden für die Admins mitgesendet."
+      "value": "Wiedergabedetails (Version und Zeitpunkt) werden mitgesendet."
     }
   ],
   "web.issues.report.send": [
@@ -126506,6 +127088,12 @@
     {
       "type": 0,
       "value": "Problem melden"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Details zu diesem Titel werden mitgesendet."
     }
   ],
   "web.issues.report.versionLabel": [

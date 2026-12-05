@@ -305,6 +305,12 @@
       "value": "Ez az e-mail-cím már használatban van."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "A változásaival együtt csak olyan kézi gyűjtemény engedélyezhető, amelyet Ön hozott létre. Helyette másolja át a benne lévő címeket."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Ez az érték hiányzik."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Ez a profil nem látja azt a könyvtárat, amelyben ez a cím található."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Ennél a profilnál nincs korhatár-besorolási vagy életkori korlátozás, amely alól kivételt lehetne tenni."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Csak filmek és sorozatok engedélyezhetők. Az évadokra és epizódokra kiterjedő engedélyhez a sorozatot engedélyezze."
     }
   ],
   "error.field.out_of_range": [
@@ -47797,6 +47821,306 @@
       "value": ". Irányítópult megnyitása."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Funkciónként"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Modellenként"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Ebben az időszakban nincsenek tokenek"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Bemenet"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "MI-tokenek naponta"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Kimenet"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Bemeneti és kimeneti tokenek az összes MI-szolgáltatónál"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Tokenek naponta"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Összesen"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Gyorsítótárazott"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Funkció"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Bemenet"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Modell"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modellek"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Kimenet"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Kérések"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Arány"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Összesen"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Használat"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Ebben az időszakban nem volt MI-használat."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Ajánlások és keresés"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Metaadat-fordítás"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Feliratfordítás"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Felirat-átírás"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Egyéb"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "Hanganyag: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Funkciónként"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Átírt hanganyag"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "A beszédmodellek a hanganyag hosszát mérik, nem a tokeneket"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Kérések"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Átlagosan napi "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " bemenet · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " kimenet"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Leggyakrabban használt modell"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "Tokenarány: "
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Összes token"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "Hanganyag: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Helyi"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "A gyorsítótárazott bemenet a bemenet része. Az érvelési tokenek a kimenet részei."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Eltávolított szolgáltató"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Modellenként"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " token"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Az MI-használat számlálásának kezdete: "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". A korábbi kérések nem lettek rögzítve."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -49739,6 +50063,12 @@
       "value": "Lejátszás"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "MI-használat"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -50437,6 +50767,30 @@
     {
       "type": 0,
       "value": "Egy címre szűrve"
+    }
+  ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nincs elküldve a hibakövetőbe"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "A hibakövető nem erősítette meg"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Küldés a hibakövetőbe…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Elküldve a hibakövetőbe"
     }
   ],
   "web.admin.issues.reply.everyone": [
@@ -51397,6 +51751,20 @@
       "value": "Tárolva"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Ez a hibakövető a következő kategóriájú problémákat fogadja: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". A többi probléma ezen a szerveren marad."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51461,6 +51829,18 @@
       "value": "Név"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Megjegyzések megosztása a hibakövetővel"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "A hibakövető a bejelentők megjegyzéseit, a nála már meglévő problémához csatlakozó bejelentések szövegét és a minden bejelentőnek szóló válaszait is megkapja. Az egyetlen bejelentőnek szóló válaszok itt maradnak. A bejelentők tájékoztatást kapnak arról, hová írnak."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51495,6 +51875,18 @@
     {
       "type": 0,
       "value": "Mentés…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "A hibakövető üzeneteinek megjelenítése a bejelentőknek"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "A bejelentők a rendszergazdák válaszaként látják a hibakövető nekik írt üzeneteit. Ön mindig minden üzenetet lát."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -59012,6 +59404,18 @@
       "value": "Tároló eltávolítva"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült tesztelni a tároló kapcsolatát."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Tároló tesztelése előtt válasszon rendszergazdai profilt."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59512,16 +59916,134 @@
       "value": "Tároló hozzáadása"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Bővítménytároló hozzáadása"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Hitelesítve"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Authorization: Bearer fejlécként kerül elküldésre a tároló gazdagépének."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Használjon read:repository hatókörű Forgejo- vagy Gitea-hozzáférési tokent."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Használjon Contents: Read-only hozzáféréssel rendelkező, részletes jogosultságú (fine-grained) személyes GitHub-hozzáférési tokent."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Használjon Reporter szerepkörű és read_api hatókörű GitLab projekt-, csoport- vagy személyes hozzáférési tokent (a telepítési tokenek (Deploy Tokens) nem támogatják a Releases API-t)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Jelszó vagy token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "A tároló gazdagépe megváltozott. A mentéshez adja meg újra a hitelesítő adatot."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "A mentett hitelesítő adat megtartásához hagyja üresen"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Hozzáférési token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Hitelesítés"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Nincs (nyilvános)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Hozzáférési token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Felhasználónév"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Itt keresi a Silo a bővítményeket."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Az automatikus frissítésekhez adjon hozzá egy Silo-katalógusindex URL-t, vagy közvetlenül egy GitHub-, GitLab-, Forgejo- vagy Gitea-bővítménytárolót."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Letiltás"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Szerkesztés"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Szerkesztés: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Bővítménytároló szerkesztése"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59534,6 +60056,12 @@
     {
       "type": 0,
       "value": "Engedélyezés"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "A Silo azokat a kiadásokat olvassa be, amelyek platformonkénti binárisokat (például plugin-linux-amd64), checksums.txt és manifest.json fájlt tartalmaznak (a kiadáshoz csatolva vagy a tárolóban a kiadás címkéjénél)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59570,10 +60098,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalógusindex (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Forrás típusa"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Hozzáadás"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Kapcsolat tesztelése"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Tesztelés…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -65284,6 +65860,12 @@
       "value": "Minden AI-szolgáltatót egyszer csatlakoztasson, majd alább rendeljen szolgáltatókat és modelleket a szöveghez, a beszédátíráshoz és a beágyazásokhoz."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni az AI-beállításokat. Szerkesztés előtt próbálja újra."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -66533,7 +67115,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ezen az időablakon belül figyelmen kívül hagyja a változatlan fájlról érkező ismételt jelentéseket. A módosított vagy törölt fájlok átvizsgálása továbbra is megtörténik."
+      "value": "Ezen az időablakon belül figyelmen kívül hagyja az ismételt jelentéseket olyan fájl esetén, amelynek mérete és módosítási ideje nem változott. A törölt fájlokat, valamint az új méretű vagy új módosítási idejű fájlokat továbbra is átvizsgálja."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -73708,18 +74290,6 @@
     {
       "type": 0,
       "value": "Kísérleti. A videómásolás teljes lejátszási listáját előre felépíti a kulcskockákból, ahelyett hogy lejátszás közben bővítené. Segít megakadályozni, hogy a Safari lejátszás közben lefagyjon; jóval előrébb tekerve a másolás onnan indul újra."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Teljes lejátszási listák az MPEG-TS-be másolt videóhoz"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Kísérleti. Ugyanez vonatkozik azokra a videókra, amelyeket a Silo MPEG-TS formátumba másol; ezt a formátumot játssza le a Roku-alkalmazás. A Roku így az elejéről kezdi a lejátszást, nem néhány másodperccel később."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -114809,6 +115379,12 @@
       "value": "Eltávolítás a figyelőlistáról"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Probléma bejelentése"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126218,6 +126794,12 @@
       "value": "Megjegyzés küldése"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "A megjegyzések abba a hibakövetőbe is eljutnak, amelyet a szerver rendszergazdái használnak."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -126559,7 +127141,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják."
+      "value": "A bejelentést csak Ön és a rendszergazdák láthatják."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126571,7 +127153,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják. A bejelentést az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe is elküldjük."
+      "value": "A bejelentést a Silóban csak Ön és a rendszergazdák láthatják. Az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe is elküldjük."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126651,7 +127233,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "A lejátszás részleteit (verzió és időpont) a rendszergazdák is megkapják."
+      "value": "A lejátszás részleteit (verzió és időpont) is mellékeljük."
     }
   ],
   "web.issues.report.send": [
@@ -126702,6 +127284,12 @@
     {
       "type": 0,
       "value": "Probléma bejelentése"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Ennek az elemnek az adatait is mellékeljük."
     }
   ],
   "web.issues.report.versionLabel": [

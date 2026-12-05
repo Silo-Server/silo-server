@@ -2401,8 +2401,8 @@ window. The implementation and its edge cases are documented in
 - `GET /api/v2/admin/insights/capabilities` (`getAdminInsightsCapabilities`) advertises
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
-  (`profile_filter`), the Library read (`library`), and the breakdown fields listed below
-  (`breakdowns`).
+  (`profile_filter`), the Library read (`library`), the breakdown fields listed below
+  (`breakdowns`), and the AI usage read (`ai_usage`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2462,6 +2462,19 @@ window. The implementation and its edge cases are documented in
   historical totals or peaks) to report multi-year egress volume, API vs. node totals, peak
   throughput, per-node daily breakdown, and remote vs. local session share. Activity's
   `peak_streams` series uses the same UTC-day daily rollup union.
+- `GET /api/v2/admin/insights/ai` (`getAdminInsightsAI`) reads `ai_usage_daily`: one row per
+  UTC day, AI provider, model and feature, which every API replica adds to as provider
+  requests are answered (`internal/ai/usage`). A request counts once per answered attempt, so
+  a retried reply Silo could not use counts twice when the provider reported usage for it.
+  Refusals do not count: a 4xx, or an error object or failed stream event inside a 200 that
+  reports no usage. Tokens are what the provider reports: `input_tokens` includes
+  `cached_input_tokens`, `output_tokens` includes reasoning, and a usable reply from a server
+  that reports none still counts the request. Speech models report `audio_seconds` instead of
+  tokens; a Gemini embedding response without `usageMetadata` counts zero tokens.
+  `models[].provider_name` and `provider_type` come from the current provider registry
+  (`chatgpt` for a connected ChatGPT plan) and are empty once a provider is removed.
+  `tracking_since` is a UTC date: the earlier of the day the usage table was installed and
+  the first recorded day; usage before it was not recorded.
 - `GET /api/v2/admin/insights/library` (`getAdminInsightsLibrary`) accepts optional
   `library_id`, `user_id` and `profile_id` and reads the catalog against the window's plays.
   Titles are movies and series; a series is played when any of its episodes has a play.
@@ -2508,8 +2521,9 @@ token or an explicit empty-string clear. Source and mapping deletes, including t
 clear, return 204. Mapping labels and import timestamps are not canonical editor fields.
 
 Lists return `items` and `page`; follow the opaque `next_cursor`. Limits default to 50
-and cannot exceed 200. Mapping lists require `source_id`; run lists optionally filter
-by it. Source and mapping configuration sets and upstream user discovery are read as
+and cannot exceed 200. Mapping and run lists optionally filter by `source_id`; without
+it they are not filtered by source, so the run list also includes personal runs that have
+no source. Source and mapping configuration sets and upstream user discovery are read as
 sets and exposed in bounded ID-ordered pages. Run history uses database keyset paging.
 Cursors are bound to the acting account, profile, operation, and filter. IDs are strings
 and run timestamps are UTC instants.
@@ -3554,17 +3568,14 @@ uncertain persistence before another explicit submission.
 debounce_seconds is the window in which autoscan drops repeat reports of a path.
 A report is dropped only when the same reported path in the same library was
 claimed within the window and still looks as it did at that claim: still missing,
-or a regular file with the same size, modification time and, on Unix, inode. A
-deleted file, or one whose size, modification time or inode changed, queues a
-scan. A rewrite that keeps the size and inode within the filesystem's timestamp
-resolution, or that a network mount's attribute cache hides, can still be
-dropped, as can a same-size, same-time replacement on filesystems that derive
-inode numbers from the path. Reports of existing directories are never dropped.
-Repeats do not extend the window, and 0 disables it. Claims live in Redis and
-are shared by all nodes; on mounts where each node assigns its own inode numbers
-(some FUSE and SMB setups), a repeat handled by a different node does not match
-and scans again. Without Redis, or when a Redis call fails, every report is
-processed.
+or a regular file with the same size and the same modification time to the
+microsecond. A deleted file, or one whose size or modification time changed,
+queues a scan. A same-size replacement that keeps the modification time is
+dropped too, as is a rewrite that keeps the size and the modification time
+within the microsecond, or that a network mount's attribute cache hides.
+Reports of existing directories are never dropped. Repeats do not extend the
+window, and 0 disables it. Claims live in Redis and are shared by all nodes.
+Without Redis, or when a Redis call fails, every report is processed.
 
 The web enable switch and advanced form capture body and authority, disable retry
 and authentication replay, and invalidate the canonical reader only for the active

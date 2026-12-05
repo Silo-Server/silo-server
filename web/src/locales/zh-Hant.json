@@ -305,6 +305,12 @@
       "value": "此電子郵件地址已有人使用。"
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "只有你建立的手動合輯，才能在內容變動時持續允許觀看。請改為複製其中的作品。"
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "缺少此值。"
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "此個人檔案無法查看這部作品所在的媒體庫。"
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "此個人檔案沒有可設定例外的分級或年齡限制。"
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "只能允許電影和影集。允許影集即可涵蓋其所有季和集。"
     }
   ],
   "error.field.out_of_range": [
@@ -42927,6 +42951,310 @@
       "value": " 已在你的儀表板上。開啟儀表板。"
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "依功能"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "依模型"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "此時段內沒有 Token 用量"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "輸入"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "每日 AI Token 用量"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "輸出"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "所有 AI 提供者的輸入與輸出 Token"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "每日 Token 用量"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "總計"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "已快取"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "功能"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "輸入"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "模型"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "模型"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "輸出"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "請求次數"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "占比"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "總計"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "用量"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "此時段內沒有 AI 用量。"
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "推薦與搜尋"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "中繼資料翻譯"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "字幕翻譯"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "字幕轉錄"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "其他"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 的音訊"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "依功能"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "已轉錄音訊"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "語音模型以音訊長度計算，而非 Token"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "請求次數"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "平均每日 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 次"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "輸入 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · 輸出 "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "最常使用的模型"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "占 Token 的 "
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Token 總量"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 的音訊"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "本機"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "已快取的輸入包含在輸入中。推理 Token 包含在輸出中。"
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "已移除的提供者"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "依模型"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " 個 Token"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "AI 用量自 "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": " 起計算。先前的請求未被記錄。"
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -44623,6 +44951,12 @@
       "value": "播放"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "AI 用量"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -45282,6 +45616,30 @@
     {
       "type": 0,
       "value": "已篩選為單一作品"
+    }
+  ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "未傳送至追蹤系統"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "追蹤系統未確認"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "正在傳送至追蹤系統"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "已傳送至追蹤系統"
     }
   ],
   "web.admin.issues.reply.everyone": [
@@ -46199,6 +46557,20 @@
       "value": "已儲存"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "此追蹤系統接收 "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " 問題。其他問題會保留在此伺服器上。"
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -46267,6 +46639,18 @@
       "value": "名稱"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "與追蹤系統分享留言"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "同時將回報者的留言、併入追蹤系統既有問題的回報內容，以及你給所有回報者的回覆傳送至追蹤系統。給單一回報者的回覆會保留在這裡。回報者會得知自己寫的內容會傳送到哪裡。"
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -46301,6 +46685,18 @@
     {
       "type": 0,
       "value": "正在儲存……"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "向回報者顯示追蹤系統的訊息"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "回報者會看到追蹤系統寫給自己的訊息，並以管理員回覆的形式顯示。你一律會看到所有訊息。"
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -53327,6 +53723,18 @@
       "value": "已移除儲存庫"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "無法測試儲存庫連線。"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "測試儲存庫前，請先選擇管理員個人檔案。"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -53795,16 +54203,134 @@
       "value": "新增儲存庫"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "新增外掛程式儲存庫"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "已驗證"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "以 Authorization: Bearer 標頭傳送至儲存庫主機。"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "請使用具有 read:repository 範圍的 Forgejo 或 Gitea 存取權杖。"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "請使用具有 Contents: Read-only 存取權限的 GitHub 精細個人存取權杖。"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "請使用具有 Reporter 角色和 read_api 範圍的 GitLab 專案、群組或個人存取權杖（部署權杖不支援 Releases API）。"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "密碼或權杖"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "儲存庫主機已變更。請重新輸入憑證以儲存。"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "留空即可保留已儲存的憑證"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "存取權杖"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "驗證"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "無（公開）"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "存取權杖"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "使用者名稱"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Silo 尋找外掛程式的位置。"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "新增 Silo 目錄索引網址，或直接新增 GitHub、GitLab、Forgejo 或 Gitea 外掛程式儲存庫以自動更新。"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "停用"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "編輯"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "編輯 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "編輯外掛程式儲存庫"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -53817,6 +54343,12 @@
     {
       "type": 0,
       "value": "啟用"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo 會讀取包含平台二進位檔（例如 plugin-linux-amd64）、checksums.txt 和 manifest.json（附加於發行版本，或位於儲存庫中該發行版本的標籤）的發行版本。"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -53853,10 +54385,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "目錄索引（JSON）"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo 儲存庫"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea 儲存庫"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub 儲存庫"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab 儲存庫"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "來源類型"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "新增"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "測試連線"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "正在測試……"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -59074,6 +59654,12 @@
       "value": "每個 AI 提供者只需連結一次，接著在下方為文字、語音轉文字和嵌入指派提供者與模型。"
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "無法載入 AI 設定。請先重試再進行編輯。"
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -60288,7 +60874,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "在此時間範圍內略過未變更檔案的重複回報。已變更或已刪除的檔案仍會掃描。"
+      "value": "在此時間範圍內，若檔案的大小和修改時間都沒有變更，則略過該檔案的重複回報。已刪除的檔案，以及大小或修改時間有變更的檔案，仍會掃描。"
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -67359,18 +67945,6 @@
     {
       "type": 0,
       "value": "實驗性功能。事先根據關鍵影格建立完整的影片複製播放清單，而非在播放過程中逐步擴充。有助於防止 Safari 播放到一半凍結；大幅往後跳轉時會從該位置重新開始複製。"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "MPEG-TS 複製影片的完整播放清單"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "實驗性功能。對 Silo 複製為 MPEG-TS 的影片套用相同設定，Roku App 播放的就是此格式。如此一來，Roku 會從開頭開始播放，而不是從幾秒後才開始。"
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -105932,6 +106506,12 @@
       "value": "從待看清單中移除"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "回報問題"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -116668,7 +117248,7 @@
   "web.issues.actions.viewProblemReports": [
     {
       "type": 0,
-      "value": "查看問題回報"
+      "value": "查看問題"
     }
   ],
   "web.issues.activity.author.admin": [
@@ -116807,6 +117387,12 @@
     {
       "type": 0,
       "value": "送出留言"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "留言也會傳送至你的伺服器管理員所使用的問題追蹤系統。"
     }
   ],
   "web.issues.detail.dismissedAt": [
@@ -117150,7 +117736,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "讓管理員知道哪裡有問題。此伺服器上的其他人看不到。"
+      "value": "只有你和管理員可以看到你的回報。"
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -117162,7 +117748,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "讓管理員知道哪裡有問題。此伺服器上的其他人看不到。此問題也會連同你的名稱，一併傳送至管理員使用的問題追蹤系統。"
+      "value": "在 Silo 中，只有你和管理員可以看到你的回報。此回報也會連同你的名稱，一併傳送至管理員使用的問題追蹤系統。"
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -117242,7 +117828,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "播放詳細資訊（版本和時間點）會一併提供給管理員。"
+      "value": "已附上播放詳細資訊（版本和時間點）。"
     }
   ],
   "web.issues.report.send": [
@@ -117293,6 +117879,12 @@
     {
       "type": 0,
       "value": "回報問題"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "已附上此作品的詳細資訊。"
     }
   ],
   "web.issues.report.versionLabel": [

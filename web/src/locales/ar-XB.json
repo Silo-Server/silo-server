@@ -305,6 +305,12 @@
       "value": "\u200F\u202EThat email address is already in use.\u202C"
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly a manual collection you created can be allowed as it changes. Copy its titles instead.\u202C"
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "\u200F\u202EThis value is missing.\u202C"
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis profile can’t see the library this title is in.\u202C"
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis profile has no rating or age limit to make an exception to.\u202C"
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly movies and series can be allowed. Allow the series to cover its seasons and episodes.\u202C"
     }
   ],
   "error.field.out_of_range": [
@@ -50857,6 +50881,326 @@
       "value": "\u202E is on your dashboard. Open the dashboard.\u202C"
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBy feature\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBy model\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo tokens in this period\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInput\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI tokens per day\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOutput\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInput and output tokens across every AI provider\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETokens per day\u202C"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETotal\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECached\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFeature\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInput\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EModel\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EModels\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOutput\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShare\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETotal\u202C"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsage\u202C"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo AI usage in this period.\u202C"
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecommendations & search\u202C"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMetadata translation\u202C"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle translation\u202C"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle transcription\u202C"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOther\u202C"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of audio\u202C"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBy feature\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAudio transcribed\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESpeech models count audio, not tokens\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "\u202E per day on average\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": "\u202E in · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": "\u202E out\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMost used model\u202C"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of tokens · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETotal tokens\u202C"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of audio\u202C"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocal\u202C"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECached input is part of input. Reasoning tokens are part of output.\u202C"
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemoved provider\u202C"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBy model\u202C"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": "\u202E tokens\u202C"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI usage is counted from \u202C"
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Earlier requests were not recorded.\u202C"
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -52951,6 +53295,12 @@
       "value": "\u200F\u202EPlayback\u202C"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI usage\u202C"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -53681,6 +54031,30 @@
     {
       "type": 0,
       "value": "\u200F\u202EFiltered to one title\u202C"
+    }
+  ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot sent to tracker\u202C"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot confirmed by tracker\u202C"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESending to tracker\u202C"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESent to tracker\u202C"
     }
   ],
   "web.admin.issues.reply.everyone": [
@@ -54661,6 +55035,20 @@
       "value": "\u200F\u202EStored\u202C"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis tracker takes \u202C"
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": "\u202E issues. Other issues stay on this server.\u202C"
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -54729,6 +55117,18 @@
       "value": "\u200F\u202EName\u202C"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShare comments with the tracker\u202C"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlso send the tracker reporters' comments, the words of reports that join an issue it already has, and your replies to all reporters. Replies to one reporter stay here. Reporters are told where they write.\u202C"
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -54763,6 +55163,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ESaving…\u202C"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow the tracker's messages to reporters\u202C"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReporters see the messages the tracker wrote for them, as a reply from the administrators. You always see every message.\u202C"
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -62656,6 +63068,18 @@
       "value": "\u200F\u202ERepository removed\u202C"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not test repository connection.\u202C"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESelect an administrator profile before testing a repository.\u202C"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -63172,16 +63596,134 @@
       "value": "\u200F\u202EAdd repository\u202C"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd plugin repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAuthenticated\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESent as an Authorization: Bearer header to the repository host.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a Forgejo or Gitea access token with read:repository scope.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a GitHub fine-grained personal access token with Contents: Read-only access.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a GitLab Project, Group, or Personal Access Token with Reporter role and read_api scope (Deploy Tokens do not support the Releases API).\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword or token\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe repository host changed. Re-enter the credential to save.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELeave blank to keep saved credential\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccess token\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHTTP Basic\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAuthentication\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENone (public)\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccess token\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsername\u202C"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "\u200F\u202EWhere Silo finds plugins.\u202C"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd a Silo catalog index URL or a direct GitHub, GitLab, Forgejo, or Gitea plugin repository for automatic updates.\u202C"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "\u200F\u202EDisable\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit plugin repository\u202C"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -63194,6 +63736,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnable\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo reads releases containing platform binaries (for example, plugin-linux-amd64), checksums.txt, and manifest.json (attached to the release or in the repository at the release tag).\u202C"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -63230,10 +63778,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECatalog index (JSON)\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EForgejo repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGitea repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGitHub repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGitLab repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESource type\u202C"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "\u200F\u202EAdd\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest connection\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETesting…\u202C"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -69236,6 +69832,12 @@
       "value": "\u200F\u202EConnect each AI provider once, then assign providers and models for text, speech-to-text, and embeddings below.\u202C"
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAI settings could not be loaded. Retry before editing.\u202C"
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -70549,7 +71151,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EIgnores repeat reports of an unchanged file within this window. Changed or deleted files are still scanned.\u202C"
+      "value": "\u200F\u202EIgnores repeat reports within this window for a file whose size and modification time have not changed. Deleted files, and files with a new size or modification time, are still scanned.\u202C"
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -77860,18 +78462,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EExperimental. Builds the full video-copy playlist up front from keyframes instead of growing it during playback. Helps stop Safari freezing mid-play; seeking far ahead restarts copying from there.\u202C"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EComplete playlists for copied video in MPEG-TS\u202C"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EExperimental. The same for video Silo copies into MPEG-TS, which the Roku app plays. Roku then starts at the beginning instead of several seconds in.\u202C"
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -120961,6 +121551,12 @@
       "value": "\u200F\u202ERemove from Watchlist\u202C"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReport an Issue\u202C"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -132799,7 +133395,7 @@
   "web.issues.actions.viewProblemReports": [
     {
       "type": 0,
-      "value": "\u200F\u202EView issues\u202C"
+      "value": "\u200F\u202EView Issues\u202C"
     }
   ],
   "web.issues.activity.author.admin": [
@@ -132942,6 +133538,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESend comment\u202C"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EComments also go to the issue tracker your server's administrators use.\u202C"
     }
   ],
   "web.issues.detail.dismissedAt": [
@@ -133297,7 +133899,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it.\u202C"
+      "value": "\u200F\u202EOnly you and the admins can see your report.\u202C"
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -133309,7 +133911,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it. It's also sent, with your name, to the issue tracker the admins use.\u202C"
+      "value": "\u200F\u202EOnly you and the admins can see your report in Silo. It's also sent, with your name, to the issue tracker the admins use.\u202C"
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -133389,7 +133991,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "\u200F\u202EPlayback details (version and timestamp) are included for the admins.\u202C"
+      "value": "\u200F\u202EPlayback details (version and timestamp) are included.\u202C"
     }
   ],
   "web.issues.report.send": [
@@ -133444,6 +134046,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EReport an issue\u202C"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDetails about this title are included.\u202C"
     }
   ],
   "web.issues.report.versionLabel": [

@@ -148,6 +148,7 @@ var excludedUserTables = map[string]string{
 	"user_profile_onboarding":          "a restored profile repeats onboarding tours",
 	"media_request_follows":            "media requests are not restored",
 	"media_issue_reports":              "reported issues belong to the server's queue, not the profile",
+	"media_issue_tracker_shares":       "issue reporting's daily limit on this server",
 	"request_user_limits":              "request limits are administered per server",
 	"admin_dashboard_layouts":          excludedDashboard,
 	"admin_dashboard_layout_revisions": excludedDashboard,

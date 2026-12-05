@@ -145,6 +145,29 @@ type episodeCatalogQuery struct {
 	// requiresFullPageGate sends a short page to the general query; see
 	// episodeCatalogUserStatePlan.
 	requiresFullPageGate bool
+	// titleBearing marks a definition with a title or show-title rule.
+	titleBearing bool
+}
+
+// episodeCatalogShowTitleJoin adds the parent series' title for a show-title
+// rule. It joins on the primary key, so it adds no rows.
+const episodeCatalogShowTitleJoin = " JOIN media_items ece_show ON ece_show.content_id = ece.series_id"
+
+// episodeCatalogTitleRules reports whether any rule of the normalized def
+// names title or show_title (titleBearing), and whether any names show_title.
+// Every title-specific decision of this path reads it.
+func episodeCatalogTitleRules(def QueryDefinition) (titleBearing, showTitle bool) {
+	for _, group := range def.Groups {
+		for _, rule := range group.Rules {
+			switch rule.Field {
+			case querySortTitle:
+				titleBearing = true
+			case ruleFieldShowTitle:
+				titleBearing, showTitle = true, true
+			}
+		}
+	}
+	return titleBearing, showTitle
 }
 
 // readWhere returns the WHERE for a page or seek that reads up to rows entries
@@ -154,6 +177,63 @@ func (q episodeCatalogQuery) readWhere(rows int) string {
 		return q.fencedWhere
 	}
 	return q.where
+}
+
+// episodeCatalogDeclinesTitleRoute reports whether a title-bearing def must be
+// answered by the general path: a rule on a file or time fact, a sort on one,
+// or a progress filter with a progress sort. The one-library path answers
+// those differently from the general relation, so a title rule never moves them.
+//
+// It reads def as the caller passed it (normalized), before
+// extractEpisodeCatalogUserStatePlan moves the user-state rules out of the
+// groups, and counts every operator: isSameFileTechnicalRule skips is_not, but
+// the one-library path still reads a different file fact for it.
+//
+// The progress part: once a user-state rule is present, extraction drops the
+// progress-ratio gate (COALESCE(uwp.duration_seconds, 0) > 0), so a stored
+// negative duration with a positive position sorts first here and last (NULL)
+// on the general path, which breaks order parity.
+func episodeCatalogDeclinesTitleRoute(def QueryDefinition) bool {
+	if titleBearing, _ := episodeCatalogTitleRules(def); !titleBearing {
+		return false
+	}
+	sortField := NormalizeQuerySort(def.Sort).Field
+	if sortField == querySortResolution || sortField == querySortBitrate {
+		return true
+	}
+	progressFilter := false
+	for _, group := range def.Groups {
+		for _, rule := range group.Rules {
+			if slices.Contains(episodeCatalogTitleDeclinedFields, rule.Field) {
+				return true
+			}
+			if value, ok := rule.Value.(bool); rule.Field == ruleFieldInProgress && ok && value {
+				progressFilter = true
+			}
+		}
+	}
+	return progressFilter && sortField == querySortProgress
+}
+
+// Rule fields the title route reads by name. They are rule names, not sort
+// names: a sort field of the same spelling can change without moving them.
+const (
+	ruleFieldResolution       = "resolution"
+	ruleFieldHDR              = "hdr"
+	ruleFieldDolbyVision      = "dolby_vision"
+	ruleFieldBitrate          = "bitrate"
+	ruleFieldAudioLanguage    = "audio_language"
+	ruleFieldSubtitleLanguage = "subtitle_language"
+	ruleFieldAddedAt          = "added_at"
+	ruleFieldLastWatched      = "last_watched"
+	ruleFieldInProgress       = "in_progress"
+)
+
+// episodeCatalogTitleDeclinedFields are the rule fields that send a
+// title-bearing definition to the general path: file facts and times.
+var episodeCatalogTitleDeclinedFields = []string{
+	ruleFieldResolution, ruleFieldHDR, ruleFieldDolbyVision, ruleFieldBitrate,
+	ruleFieldAudioLanguage, ruleFieldSubtitleLanguage, ruleFieldAddedAt, ruleFieldLastWatched,
 }
 
 // usesEpisodeCatalogQueries reports whether the executor may answer from
@@ -220,14 +300,28 @@ func (e *QueryExecutor) episodeCatalogSeek(ctx context.Context, def QueryDefinit
 	}
 	args := append(append([]any{}, q.args...), offset)
 	sql := fmt.Sprintf("%sSELECT ece.episode_id %s%s %s %s LIMIT 1 OFFSET $%d", withClause, q.from, q.sortJoin, q.readWhere(offset+1), q.orderBy, len(args))
+	// A title rule can match an episode an edit then renames, so the position
+	// and the tuple are read from one snapshot, as PreviewCursorPage reads its
+	// page and total. Other queries read each on the pool as before. The reader
+	// is typed with the package's one-method QueryRow interface, which the pool
+	// and a pgx.Tx both satisfy.
+	var reader searchIndexProviderQuerier = e.Pool
+	if q.titleBearing {
+		tx, err := e.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			return nil, true, err
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		reader = tx
+	}
 	var episodeID string
-	if err := e.Pool.QueryRow(ctx, sql, args...).Scan(&episodeID); err != nil {
+	if err := reader.QueryRow(ctx, sql, args...).Scan(&episodeID); err != nil {
 		if episodeCatalogEntriesUnavailable(err) {
 			return nil, false, nil
 		}
 		return nil, true, err
 	}
-	key, err := e.queryTupleFor(ctx, plan, episodeID)
+	key, err := e.queryTupleFor(ctx, reader, plan, episodeID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The projection listed an episode the general relation does not:
 		// seek there instead of handing out a cursor it cannot continue.
@@ -247,11 +341,19 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 	if effectiveScope == "" {
 		effectiveScope = def.MediaScope
 	}
-	if !isEpisodeCatalogScope(effectiveScope) {
+	if !isEpisodeCatalogScope(effectiveScope) || episodeCatalogDeclinesTitleRoute(def) {
 		return episodeCatalogQuery{}, false, nil
 	}
 	if access.UserID == 0 || strings.TrimSpace(access.ProfileID) == "" {
 		return episodeCatalogQuery{}, false, nil
+	}
+	// The general path refuses an invalid definition. Validate the title
+	// definitions this route answers the same way; one without a title rule
+	// keeps its answer.
+	if titleBearing, _ := episodeCatalogTitleRules(def); titleBearing {
+		if err := def.ValidateWithOptions(true, true); err != nil {
+			return episodeCatalogQuery{}, true, err
+		}
 	}
 
 	plan, ok, err := extractEpisodeCatalogUserStatePlan(def)
@@ -272,6 +374,7 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 		return episodeCatalogQuery{empty: true}, true, nil
 	}
 
+	titleBearing, showTitle := episodeCatalogTitleRules(plan.entryDef)
 	args := []any{access.UserID, access.ProfileID, libraryID}
 	argIdx := 4
 	whereParts := []string{"ece.media_folder_id = $3"}
@@ -305,15 +408,20 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 	if !ok {
 		return episodeCatalogQuery{}, false, nil
 	}
+	from := episodeCatalogUserStateFromClause(plan)
+	if showTitle {
+		from += episodeCatalogShowTitleJoin
+	}
 	return episodeCatalogQuery{
 		withCTEs:             episodeCatalogUserStateCTE(plan),
-		from:                 episodeCatalogUserStateFromClause(plan),
+		from:                 from,
 		sortJoin:             episodeCatalogEntrySortJoin(plan.sortField),
 		where:                "WHERE " + strings.Join(whereParts, " AND "),
 		fencedWhere:          episodeCatalogFencedWhere(whereParts, parentChecks),
 		orderBy:              orderBy,
 		args:                 args,
 		requiresFullPageGate: plan.requiresFullPageGate,
+		titleBearing:         titleBearing,
 	}, true, nil
 }
 
@@ -323,7 +431,7 @@ func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access A
 	if effectiveScope == "" {
 		effectiveScope = def.MediaScope
 	}
-	if !isEpisodeCatalogScope(effectiveScope) {
+	if !isEpisodeCatalogScope(effectiveScope) || episodeCatalogDeclinesTitleRoute(def) {
 		return episodeCatalogQuery{}, false, nil
 	}
 
@@ -340,6 +448,7 @@ func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access A
 		return episodeCatalogQuery{empty: true}, true, nil
 	}
 
+	titleBearing, showTitle := episodeCatalogTitleRules(def)
 	whereParts := []string{"ece.media_folder_id = $1"}
 	args := []any{libraryID}
 	argIdx := 2
@@ -369,13 +478,18 @@ func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access A
 	if !ok {
 		return episodeCatalogQuery{}, false, nil
 	}
+	from := "FROM episode_catalog_entries ece"
+	if showTitle {
+		from += episodeCatalogShowTitleJoin
+	}
 	return episodeCatalogQuery{
-		from:        "FROM episode_catalog_entries ece",
-		sortJoin:    episodeCatalogEntrySortJoin(def.Sort.Field),
-		where:       "WHERE " + strings.Join(whereParts, " AND "),
-		fencedWhere: episodeCatalogFencedWhere(whereParts, parentChecks),
-		orderBy:     orderBy,
-		args:        args,
+		from:         from,
+		sortJoin:     episodeCatalogEntrySortJoin(def.Sort.Field),
+		where:        "WHERE " + strings.Join(whereParts, " AND "),
+		fencedWhere:  episodeCatalogFencedWhere(whereParts, parentChecks),
+		orderBy:      orderBy,
+		args:         args,
+		titleBearing: titleBearing,
 	}, true, nil
 }
 
@@ -459,6 +573,13 @@ func (e *QueryExecutor) episodeCatalogPreviewPage(
 		withClause = "WITH " + q.withCTEs + "\n"
 	}
 
+	if q.titleBearing {
+		return e.episodeCatalogTitlePreviewPage(ctx, q, titlePreviewBounds{
+			limit: limit, offset: offset, pageLimit: pageLimit, maxResults: maxResults,
+			includeTotal: includeTotal, pageArgs: pageArgs, limitArgIdx: limitArgIdx, offsetClause: offsetClause,
+		})
+	}
+
 	pageSQL := fmt.Sprintf(
 		`%sSELECT ece.episode_id, ece.added_at
 		%s%s
@@ -511,6 +632,102 @@ func (e *QueryExecutor) episodeCatalogPreviewPage(
 	}
 
 	return items, total, hasMore, true, nil
+}
+
+// titlePreviewBounds is the page window episodeCatalogPreviewPage computed for
+// episodeCatalogTitlePreviewPage.
+type titlePreviewBounds struct {
+	limit, offset, pageLimit, maxResults int
+	includeTotal                         bool
+	pageArgs                             []any
+	limitArgIdx                          int
+	offsetClause                         string
+}
+
+// episodeCatalogTitlePreviewPage answers a title-bearing preview the way the
+// general path does: one statement selects the page's entries in order and
+// hydrates them, so the page cannot lose a row between two statements and the
+// item's added time is the episode's created time. A page that is short of its
+// limit proves the total without a count.
+func (e *QueryExecutor) episodeCatalogTitlePreviewPage(ctx context.Context, q episodeCatalogQuery, b titlePreviewBounds) ([]*models.MediaItem, int, bool, bool, error) {
+	pageIDs := fmt.Sprintf("SELECT ece.episode_id %s%s %s %s LIMIT $%d%s",
+		q.from, q.sortJoin, q.readWhere(b.offset+b.pageLimit), q.orderBy, b.limitArgIdx, b.offsetClause)
+	items, err := e.hydrateEpisodeCatalogTitlePage(ctx, q.withCTEs, pageIDs, b.pageArgs)
+	if err != nil {
+		if episodeCatalogEntriesUnavailable(err) {
+			return nil, 0, false, false, nil
+		}
+		return nil, 0, false, true, err
+	}
+	// Every selected entry hydrates within one statement: the parent guard on
+	// the entry and the hydration's si.type = 'series' are one predicate.
+	if q.requiresFullPageGate && len(items) < b.pageLimit {
+		return nil, 0, false, false, nil
+	}
+	extraRow := len(items) > b.limit
+	if extraRow {
+		items = items[:b.limit]
+	}
+	if !b.includeTotal {
+		return items, 0, extraRow, true, nil
+	}
+	total, ok, err := e.episodeCatalogTitlePageTotal(ctx, q, b, extraRow, len(items))
+	if err != nil || !ok {
+		return nil, 0, false, ok, err
+	}
+	return items, total, total > b.offset+len(items), true, nil
+}
+
+// episodeCatalogTitlePageTotal reports the total of a title preview whose page
+// holds pageItems entries. No extra row means the page exhausted the matches
+// (or reached the configured cap), which proves the total without a count. An
+// empty offset page may have overshot the end, and a zero limit fetches
+// nothing, so neither proves an exact total and the count runs. ok is false
+// when the general query must answer.
+func (e *QueryExecutor) episodeCatalogTitlePageTotal(ctx context.Context, q episodeCatalogQuery, b titlePreviewBounds, extraRow bool, pageItems int) (total int, ok bool, err error) {
+	if !extraRow && b.limit > 0 && (pageItems > 0 || b.offset == 0) {
+		return b.offset + pageItems, true, nil
+	}
+	countSQL, countArgs := episodeCatalogCountSQL(q.withCTEs, q.from, q.where, q.args, b.maxResults)
+	if err := e.Pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+		if episodeCatalogEntriesUnavailable(err) {
+			return 0, false, nil
+		}
+		return 0, true, fmt.Errorf("counting episode catalog entries: %w", err)
+	}
+	return total, true, nil
+}
+
+// hydrateEpisodeCatalogTitlePage reads the entry IDs pageIDs selects, numbered
+// by position, and hydrates each from the episode relation in the same
+// statement, in position order. The page CTE is MATERIALIZED so the page select
+// runs once, ahead of the lateral hydration. AddedAt is the created time, as
+// executePreviewPagePlan sets it.
+func (e *QueryExecutor) hydrateEpisodeCatalogTitlePage(ctx context.Context, withCTEs, pageIDs string, args []any) ([]*models.MediaItem, error) {
+	ctes := "page AS MATERIALIZED (SELECT ids.episode_id, ids.pos FROM unnest(ARRAY(" + pageIDs + ")) WITH ORDINALITY AS ids(episode_id, pos))"
+	if strings.TrimSpace(withCTEs) != "" {
+		ctes = withCTEs + ",\n" + ctes
+	}
+	relation := fmt.Sprintf(episodeCatalogSelectBody, "e.content_id = page.episode_id")
+	sql := "WITH " + ctes + "\nSELECT hydrated.* FROM page" +
+		" JOIN LATERAL (SELECT " + qualifiedListItemColumns("mi") + " FROM " + relation + " OFFSET 0) hydrated ON true" +
+		" ORDER BY page.pos"
+	rows, err := e.Pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("querying episode catalog title page: %w", err)
+	}
+	defer rows.Close()
+	items, err := scanItems(rows)
+	if err != nil {
+		return nil, fmt.Errorf("scanning episode catalog title page: %w", err)
+	}
+	for _, item := range items {
+		if item.AddedAt == nil && !item.CreatedAt.IsZero() {
+			t := item.CreatedAt
+			item.AddedAt = &t
+		}
+	}
+	return items, nil
 }
 
 func episodeCatalogCountSQL(
@@ -985,6 +1202,10 @@ func buildEpisodeCatalogEntryRuleWhere(rule QueryRule, argIdx int) (string, []an
 	switch rule.Field {
 	case "type":
 		return buildEpisodeCatalogTypeClause(rule, argIdx)
+	case querySortTitle:
+		return buildEpisodeCatalogTextClause("ece.title", rule, argIdx)
+	case ruleFieldShowTitle:
+		return buildEpisodeCatalogTextClause("ece_show.title", rule, argIdx)
 	case "genre":
 		return buildEpisodeCatalogArrayClause("ece.genres", rule, argIdx)
 	case "studio":
@@ -1047,6 +1268,16 @@ func buildEpisodeCatalogTypeClause(rule QueryRule, argIdx int) (string, []any, i
 	default:
 		return "", nil, argIdx, true, fmt.Errorf("unsupported type operator %q", rule.Op)
 	}
+}
+
+// buildEpisodeCatalogTextClause renders a text rule through the renderer the
+// general path uses, so both read the same trimming, case and escaping.
+func buildEpisodeCatalogTextClause(column string, rule QueryRule, argIdx int) (string, []any, int, bool, error) {
+	clause, arg, err := textRuleClause(column, rule, argIdx)
+	if err != nil {
+		return "", nil, argIdx, true, err
+	}
+	return clause, []any{arg}, argIdx + 1, true, nil
 }
 
 func buildEpisodeCatalogArrayClause(column string, rule QueryRule, argIdx int) (string, []any, int, bool, error) {

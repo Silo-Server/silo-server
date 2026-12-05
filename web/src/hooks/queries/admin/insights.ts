@@ -19,6 +19,7 @@ export type AdminInsightsActivity = V2Result<"GET /api/v2/admin/insights/activit
 export type AdminInsightsPeople = V2Result<"GET /api/v2/admin/insights/people">;
 export type AdminInsightsDevices = V2Result<"GET /api/v2/admin/insights/devices">;
 export type AdminInsightsBandwidth = V2Result<"GET /api/v2/admin/insights/bandwidth">;
+export type AdminInsightsAI = V2Result<"GET /api/v2/admin/insights/ai">;
 export type AdminInsightsTitles = V2Result<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitle = V2Result<"GET /api/v2/admin/insights/titles/{content_id}">;
 export type AdminInsightsLibrary = V2Result<"GET /api/v2/admin/insights/library">;
@@ -27,6 +28,7 @@ export type AdminInsightsActivityQuery = V2Query<"GET /api/v2/admin/insights/act
 export type AdminInsightsPeopleQuery = V2Query<"GET /api/v2/admin/insights/people">;
 export type AdminInsightsDevicesQuery = V2Query<"GET /api/v2/admin/insights/devices">;
 export type AdminInsightsBandwidthQuery = V2Query<"GET /api/v2/admin/insights/bandwidth">;
+export type AdminInsightsAIQuery = V2Query<"GET /api/v2/admin/insights/ai">;
 export type AdminInsightsTitlesQuery = V2Query<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitleQuery = V2Query<"GET /api/v2/admin/insights/titles/{content_id}">;
 export type AdminInsightsLibraryQuery = V2Query<"GET /api/v2/admin/insights/library">;
@@ -318,6 +320,22 @@ export function useAdminInsightsBandwidth(
     adminKeys.insightsBandwidth(query as Record<string, unknown>),
     (profileContext, signal) =>
       v2("GET /api/v2/admin/insights/bandwidth", {
+        query: withRefreshFlag(query),
+        profileContext,
+        signal,
+      }),
+    options,
+  );
+}
+
+export function useAdminInsightsAI(
+  query: AdminInsightsAIQuery,
+  options: InsightTabQueryOptions = {},
+) {
+  return useAdminInsightQuery(
+    adminKeys.insightsAI(query as Record<string, unknown>),
+    (profileContext, signal) =>
+      v2("GET /api/v2/admin/insights/ai", {
         query: withRefreshFlag(query),
         profileContext,
         signal,

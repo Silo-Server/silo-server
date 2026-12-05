@@ -1,6 +1,6 @@
 import type { PlayerSubtitleInfo, PlayerSubtitleTrackSignature, SubtitleMode } from "../types";
 import { canonicalLanguageTag, normalizeLanguageCode } from "@/lib/languageTags";
-import { isBitmapCodec, subtitleNeedsBurnIn } from "./subtitleCodecs";
+import { isBitmapCodec, isDeliverableSubtitleCodec, subtitleNeedsBurnIn } from "./subtitleCodecs";
 
 const ORIGINAL_LANGUAGE_SENTINEL = "original";
 // playback.audio_language stores the original-language choice as this
@@ -220,35 +220,39 @@ export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): n
   const { mode, tracks, preferredLanguage, preferredTrackSignature, showForcedSubtitles } = options;
   const signature = preferredTrackSignature ?? null;
 
-  if (tracks.length === 0) return null;
+  const playable = tracks.filter((track) => track && isDeliverableSubtitleCodec(track.codec));
+  if (playable.length === 0) return null;
   const preferredSubtitleLang = normalizeConcreteLanguage(preferredLanguage);
   const audioLang = normalizeConcreteLanguage(options.audioLanguage);
   const forcedForAudio = () =>
-    showForcedSubtitles ? findForcedSubtitleIndex(tracks, audioLang) : null;
+    showForcedSubtitles ? findForcedSubtitleIndex(playable, audioLang) : null;
 
   switch (mode) {
     case "off":
       return forcedForAudio();
 
     case "always": {
-      const exactMatch = findExactSubtitleSignatureMatch(tracks, signature);
+      const exactMatch = findExactSubtitleSignatureMatch(playable, signature);
       if (exactMatch !== null) return exactMatch;
       if (!preferredLanguage) return null;
-      const match = findPreferredSubtitleIndexWithSignature(tracks, preferredLanguage, signature);
+      const match = findPreferredSubtitleIndexWithSignature(playable, preferredLanguage, signature);
       return match >= 0 ? match : null;
     }
 
     case "auto": {
+      const exactMatch = findExactSubtitleSignatureMatch(playable, signature);
+      if (exactMatch !== null) return exactMatch;
       if (preferredLanguage === "") return null;
       if (!preferredSubtitleLang || sameLanguageCode(audioLang, preferredSubtitleLang)) {
         return forcedForAudio();
       }
       const match = findPreferredSubtitleIndexWithSignature(
-        tracks,
+        playable,
         preferredSubtitleLang,
         signature,
       );
-      return match >= 0 ? match : null;
+      if (match >= 0) return match;
+      return forcedForAudio();
     }
 
     default:

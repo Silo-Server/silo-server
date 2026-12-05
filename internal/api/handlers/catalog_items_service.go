@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -77,6 +78,15 @@ func (h *CatalogHandler) Browse(ctx context.Context, v ItemViewer, req catalog.C
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
+	}
+	if v.SkipWatchlistPromotion {
+		req.SkipWatchlistPromotion = true
+	}
+	if v.UserID != 0 {
+		// A read for another account keeps its search ranking among the
+		// caller's own sessions: that account's are capped, and a read on
+		// its behalf must not evict the ones its profiles are paging.
+		req.SearchSessionAccount = apimw.GetUserID(ctx)
 	}
 	if groupedByWork {
 		result, entries, err := h.resolveGroupedCatalogByWork(ctx, req, v.Access)
@@ -271,7 +281,7 @@ func (h *CatalogHandler) AudiobookGroups(ctx context.Context, v ItemViewer, quer
 func (h *CatalogResourceHandler) ItemDetail(ctx context.Context, v ItemViewer, id string) (*catalog.ItemDetail, error) {
 	// Neither view carries playback previews, and only curators see folder
 	// paths, so the detail leaves out what the response would drop.
-	curates := h.items.CanViewFilePaths(ctx)
+	curates := h.items.canViewFilePaths(ctx, v)
 	detail, err := h.items.detailSvc.GetItemDetailWithOptions(ctx, id, v.Access, catalog.ItemDetailOptions{SkipPlaybackPreviews: true, SkipFolderPaths: !curates})
 	if err != nil {
 		if isNotFound(err) {

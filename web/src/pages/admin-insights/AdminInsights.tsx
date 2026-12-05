@@ -24,6 +24,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import type { MessageKey } from "@/locales/keys";
 
+import { AiUsageTab } from "./AiUsageTab";
 import { BandwidthTab } from "./BandwidthTab";
 import { DevicesTab } from "./DevicesTab";
 import { InsightsDashboardPinsProvider } from "./InsightsDashboardPins";
@@ -191,13 +192,15 @@ export default function AdminInsights() {
     edges: tabEdges,
     measure: measureTabStrip,
   } = useScrollStrip<HTMLDivElement>(`[role="tab"][data-state="active"]`, activeTab);
-  const showLibraryFilter = activeTab !== "bandwidth";
+  // Bandwidth and AI usage are kept per UTC day for the whole server.
+  const utcServerTab = activeTab === "bandwidth" || activeTab === "ai";
+  const showLibraryFilter = !utcServerTab;
   const showAccountFilter =
     activeTab === "playback" ||
     activeTab === "titles" ||
     activeTab === "library" ||
     activeTab === "devices";
-  const showTimezoneFilter = activeTab !== "bandwidth";
+  const showTimezoneFilter = !utcServerTab;
   // The detail panels honor only the filters this tab shows: an account or
   // library chosen on another tab stays in the URL but is hidden here.
   const detailFilters = useMemo(
@@ -281,6 +284,9 @@ export default function AdminInsights() {
               </TabsTrigger>
               <TabsTrigger value="bandwidth" className="flex-none">
                 {t("web.admin.insights.tabs.bandwidth")}
+              </TabsTrigger>
+              <TabsTrigger value="ai" className="flex-none">
+                {t("web.admin.insights.tabs.ai")}
               </TabsTrigger>
             </TabsList>
           </div>
@@ -471,6 +477,9 @@ export default function AdminInsights() {
           </TabsContent>
           <TabsContent value="bandwidth" className="mt-0 space-y-5">
             {activeTab === "bandwidth" ? <BandwidthTab filters={filters} /> : null}
+          </TabsContent>
+          <TabsContent value="ai" className="mt-0 space-y-5">
+            {activeTab === "ai" ? <AiUsageTab filters={filters} /> : null}
           </TabsContent>
         </Tabs>
 
