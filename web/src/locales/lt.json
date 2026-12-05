@@ -68066,6 +68066,12 @@
       "value": "Išvalyta"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Grąžinta"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -136711,6 +136717,18 @@
       "value": "Nepavyko grąžinti numatytųjų eilučių"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Rankinės žymės pašalintos. Aptikimas ir žymių teikėjai vėl gali jas nustatyti."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko grąžinti automatinių žymių"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -156991,7 +157009,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Nustatykite įžangos, santraukos, titrų ir peržiūros laikus. Naudokite formatą m:ss arba h:mm:ss; jei norite pašalinti žymę, palikite abu laukus tuščius. Pašalintos žymės neatsiranda per aptikimą ir pakartotinius nuskaitymus, kol vėl jų nenustatysite."
+      "value": "Nustatykite įžangos, santraukos, titrų ir peržiūros laikus. Naudokite formatą m:ss arba h:mm:ss; jei norite pašalinti žymę, palikite abu laukus tuščius. Pašalintos žymės neatsiranda per aptikimą ir pakartotinius nuskaitymus, kol vėl jų nenustatysite arba nepasirinksite parinkties „Naudoti automatines žymes“."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -157060,6 +157078,24 @@
       "value": "pradžia"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Naudoti automatines žymes"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Bus pašalintos žymės, kurias nustatėte arba pašalinote šioje versijoje, kad aptikimas ir žymių teikėjai vėl galėtų jas nustatyti."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Naudoti automatines žymes?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -157104,6 +157140,20 @@
     {
       "type": 0,
       "value": "nėra"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Žymei „"
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "“ grąžintas automatinis nustatymas"
     }
   ],
   "web.markers.history.set": [

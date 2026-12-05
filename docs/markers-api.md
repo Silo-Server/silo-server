@@ -151,7 +151,31 @@ marker.
 A manual deletion removes every occurrence of that kind for the selected file.
 The empty range retains manual provenance: provider lookups, local detection,
 rescans, and file-identity changes cannot restore it. An explicit manual set
-adds the kind again. Other marker kinds are unchanged.
+adds the kind again, and a reset hands it back to automatic sources. Other
+marker kinds are unchanged.
+
+`POST /api/v2/markers/files/{file_id}/reset` removes manual provenance, a
+manual marker or a manual deletion, from the kinds its optional `segments`
+array names, or from every kind when the body is absent. A reset kind has no
+bounds and no provenance, so provider lookups and local detection may fill it
+like a kind nobody edited. A selected kind from another source keeps its
+marker, so a reset that finds no manual kind changes nothing. A reset is not
+contributed to providers; a manual marker already shared with a provider stays
+there. After a reset that changed a kind, the server tells active playback and
+asks the online marker providers to fill that file again, in the background.
+Only the reset file is filled, and the fill is best effort. Stored provider
+lookups for it that succeeded become due again, and providers backing off
+after failures keep their backoff; when the fill does not run or does not
+finish, provider sync picks up the due lookups later. Local detection
+revisits the file on its schedule. The 200 response is the
+file's markers right after the reset; refilled markers arrive later through
+the playback update and the next read. A reset needs the same
+`marker_edit` permission as a manual write, and each reset kind is recorded in
+the marker edit history with action `reset`. A reset of an intro, credits or
+preview also makes local detection analyze the file again; a recap reset does
+not, since local detection never reads a recap.
+`GET /api/v2/markers/capabilities` needs `marker_edit` too and reports
+`manual_reset: true` on servers that support it.
 
 Manual writes require a Movie or Series library, including their mixed-library
 variants. Unsupported library kinds return `422 validation_failed` without
@@ -214,6 +238,8 @@ detection for it, through `refresh-markers`, `redetect-markers` and
 | PUT | `/api/v2/markers/files/{file_id}` | `setFileMarkers` |
 | PUT | `/api/v2/markers/items/{item_id}` | `setItemMarkers` |
 | DELETE | `/api/v2/markers/files/{file_id}/{segment}` | `clearFileMarkerSegment` |
+| POST | `/api/v2/markers/files/{file_id}/reset` | `resetFileMarkers` |
+| GET | `/api/v2/markers/capabilities` | `getMarkerCapabilities` |
 
 Item routes select the item's first accessible file, using episode files before
 content files. Every success returns HTTP 200 with a string `file_id` and four

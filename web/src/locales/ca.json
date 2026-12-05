@@ -61231,6 +61231,12 @@
       "value": "Esborrat"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Restablert"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -125048,6 +125054,18 @@
       "value": "No s’han pogut restablir les files"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "S’han eliminat els marcadors manuals. La detecció i els proveïdors de marcadors els poden tornar a col·locar."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut restablir els marcadors"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -143834,7 +143852,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Defineix els temps de la introducció, el resum, els crèdits i l’avançament. Utilitza m:ss o h:mm:ss; deixa els dos camps buits per eliminar un marcador. Els marcadors eliminats no tornen a aparèixer amb la detecció ni amb les reanàlisis fins que els tornis a definir."
+      "value": "Defineix els temps de la introducció, el resum, els crèdits i l’avançament. Utilitza m:ss o h:mm:ss; deixa els dos camps buits per eliminar un marcador. Els marcadors eliminats no tornen a aparèixer amb la detecció ni amb les reanàlisis fins que els tornis a definir o utilitzis els marcadors automàtics."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -143895,6 +143913,24 @@
       "value": "inici"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Utilitza els marcadors automàtics"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Això elimina els marcadors que has definit o eliminat en aquesta versió perquè la detecció i els proveïdors de marcadors els puguin tornar a col·locar."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Vols utilitzar els marcadors automàtics?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -143935,6 +143971,20 @@
     {
       "type": 0,
       "value": "cap"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "S’ha restablert el marcador "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " al mode automàtic"
     }
   ],
   "web.markers.history.set": [

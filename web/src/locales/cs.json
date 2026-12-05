@@ -67539,6 +67539,12 @@
       "value": "Vymazáno"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Obnoveno"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -135503,6 +135509,18 @@
       "value": "Nepodařilo se obnovit vaše řádky"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ruční značky byly odebrány. Detekce a poskytovatelé značek je mohou znovu umístit."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se obnovit značky"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -155506,7 +155524,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Nastavte časy úvodu, rekapitulace, titulků a ukázky. Použijte formát m:ss nebo h:mm:ss; chcete-li značku odebrat, nechte obě pole prázdná. Odebrané značky zůstanou odebrané i při detekci a opakovaném skenování, dokud je znovu nenastavíte."
+      "value": "Nastavte časy úvodu, shrnutí, závěrečných titulků a upoutávky. Použijte formát m:ss nebo h:mm:ss; chcete-li značku odebrat, nechte obě pole prázdná. Odebrané značky zůstanou odebrané i při detekci a opakovaném skenování, dokud je znovu nenastavíte nebo nepoužijete automatické značky."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -155567,6 +155585,24 @@
       "value": "začátek"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Použít automatické značky"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tím se u této verze odeberou ručně nastavené nebo odebrané značky, takže je detekce a poskytovatelé značek budou moci znovu umístit."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Použít automatické značky?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -155607,6 +155643,16 @@
     {
       "type": 0,
       "value": "žádný"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Obnoveno na automatické: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

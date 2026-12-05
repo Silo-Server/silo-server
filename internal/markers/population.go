@@ -189,6 +189,14 @@ func (s *PopulationService) ShowsStoredMarkers(ctx context.Context) (bool, error
 	return err == nil && storage == OnlineStorageStored, err
 }
 
+// Fill populates file from the providers whatever the lazy playback setting:
+// a provider that is not due answers from its cached result, and one that is
+// due is asked again. Active leases, provider cooldowns and failed-request
+// backoff apply.
+func (s *PopulationService) Fill(ctx context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
+	return s.populate(ctx, file, false, true)
+}
+
 // Refresh bypasses successful cached results for an explicit refresh.
 // Active leases, provider cooldowns and failed-request backoff still apply.
 func (s *PopulationService) Refresh(ctx context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {

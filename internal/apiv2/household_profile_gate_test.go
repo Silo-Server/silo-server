@@ -143,6 +143,7 @@ var householdGatedOperations = []string{
 	"listStoredSubtitles",
 	"listSubtitleAIJobs",
 	"listSubtitleSync",
+	"resetFileMarkers",
 	"revokePersonalAPIKey",
 	"searchSubtitles",
 	"setFileMarkers",
@@ -313,6 +314,7 @@ var householdGateExemptOperations = map[string]string{
 
 	"getAccountPasswordCapability":    exemptProbe,
 	"getImageCapabilities":            exemptProbe,
+	"getMarkerCapabilities":           exemptProbe,
 	"getPolicyCapability":             exemptProbe,
 	"getSettingsContractCapabilities": exemptProbe,
 	"getSubtitleAIStatus":             exemptProbe,

@@ -55375,6 +55375,12 @@
       "value": "Eemaldatud"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Lähtestatud"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -115265,6 +115271,18 @@
       "value": "Oma ridade lähtestamine ebaõnnestus"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Käsitsi määratud markerid eemaldati. Tuvastus ja markerite teenusepakkujad saavad need uuesti paigutada."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Markerite lähtestamine ebaõnnestus"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -132974,7 +132992,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Määrake intro, kokkuvõtte, lõputiitrite ja eelvaate ajad. Kasutage vormingut m:ss või h:mm:ss; märgise eemaldamiseks jätke mõlemad väljad tühjaks. Eemaldatud märgised jäävad tuvastamisel ja uuesti skannimisel puudu, kuni need uuesti määrate."
+      "value": "Määrake intro, kokkuvõtte, lõputiitrite ja eelvaate ajad. Kasutage vormingut m:ss või h:mm:ss; märgise eemaldamiseks jätke mõlemad väljad tühjaks. Eemaldatud märgised jäävad tuvastamisel ja uuesti skannimisel puudu, kuni need uuesti määrate või kasutate automaatseid märgiseid."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -133035,6 +133053,24 @@
       "value": "algus"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Kasuta automaatseid märgiseid"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "See eemaldab märgised, mille selles versioonis määrasite või eemaldasite, et tuvastus ja märgiste teenusepakkujad saaksid need uuesti paigutada."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Kas kasutada automaatseid märgiseid?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -133075,6 +133111,16 @@
     {
       "type": 0,
       "value": "puudub"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Lähtestati automaatseks: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

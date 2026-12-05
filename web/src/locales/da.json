@@ -54907,6 +54907,12 @@
       "value": "Ryddet"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Nulstillet"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -114415,6 +114421,18 @@
       "value": "Kunne ikke nulstille dine rækker"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Manuelle markører fjernet. Registrering og markørudbydere kan placere dem igen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke nulstille markører"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -131932,7 +131950,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Angiv tider for intro, resumé, rulletekster og forhåndsvisning. Brug m:ss eller h:mm:ss; lad begge felter være tomme for at fjerne en markør. Fjernede markører forbliver væk under registrering og genscanninger, indtil du angiver dem igen."
+      "value": "Angiv tider for intro, resumé, rulletekster og forhåndsvisning. Brug m:ss eller h:mm:ss; lad begge felter være tomme for at fjerne en markør. Fjernede markører forbliver væk under registrering og genscanninger, indtil du angiver dem igen eller bruger automatiske markører."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -131993,6 +132011,24 @@
       "value": "start"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Brug automatiske markører"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Dette fjerner de markører, du har angivet eller fjernet i denne version, så registrering og markørudbydere kan placere dem igen."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Brug automatiske markører?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -132033,6 +132069,16 @@
     {
       "type": 0,
       "value": "ingen"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " nulstillet til automatisk"
     }
   ],
   "web.markers.history.set": [

@@ -67350,6 +67350,12 @@
       "value": "Počiščeno"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Ponastavljeno"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -135289,6 +135295,18 @@
       "value": "Ni bilo mogoče ponastaviti vaših vrstic"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ročne oznake so bile odstranjene. Zaznavanje in ponudniki oznak jih lahko znova postavijo."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče ponastaviti oznak"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -155243,7 +155261,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Nastavite čase za uvod, povzetek, odjavno špico in predogled. Uporabite m:ss ali h:mm:ss; za odstranitev oznake pustite obe polji prazni. Odstranjene oznake ostanejo odsotne tudi ob zaznavanju in ponovnih pregledih, dokler jih znova ne nastavite."
+      "value": "Nastavite čase za uvod, povzetek, odjavno špico in predogled. Uporabite m:ss ali h:mm:ss; za odstranitev oznake pustite obe polji prazni. Odstranjene oznake ostanejo odsotne tudi ob zaznavanju in ponovnih pregledih, dokler jih znova ne nastavite ali ne uporabite samodejnih oznak."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -155304,6 +155322,24 @@
       "value": "začetek"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Uporabi samodejne oznake"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "S tem odstranite oznake, ki ste jih nastavili ali odstranili v tej različici, tako da jih lahko zaznavanje in ponudniki oznak znova postavijo."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Želite uporabiti samodejne oznake?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -155344,6 +155380,16 @@
     {
       "type": 0,
       "value": "brez"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Ponastavljeno na samodejno: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

@@ -58135,6 +58135,12 @@
       "value": "\u200F\u202ECleared\u202C"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReset\u202C"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -120297,6 +120303,18 @@
       "value": "\u200F\u202ECould not reset your rows\u202C"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EManual markers removed. Detection and marker providers can place them again.\u202C"
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to reset markers\u202C"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -138730,7 +138748,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ESet intro, recap, credits, and preview times. Use m:ss or h:mm:ss; leave both fields empty to remove a marker. Removed markers stay absent through detection and rescans until you set them again.\u202C"
+      "value": "\u200F\u202ESet intro, recap, credits, and preview times. Use m:ss or h:mm:ss; leave both fields empty to remove a marker. Removed markers stay absent through detection and rescans until you set them again or use automatic markers.\u202C"
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -138807,6 +138825,24 @@
       "value": "\u200F\u202Estart\u202C"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse automatic markers\u202C"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis removes the markers you set or removed on this version, so detection and marker providers can place them again.\u202C"
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse automatic markers?\u202C"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -138851,6 +138887,20 @@
     {
       "type": 0,
       "value": "\u200F\u202Enone\u202C"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReset \u202C"
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to automatic\u202C"
     }
   ],
   "web.markers.history.set": [

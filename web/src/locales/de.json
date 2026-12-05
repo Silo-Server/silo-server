@@ -54723,6 +54723,12 @@
       "value": "Entfernt"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Zurückgesetzt"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -113997,6 +114003,18 @@
       "value": "Deine Reihen konnten nicht zurückgesetzt werden"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Manuelle Markierungen entfernt. Die Erkennung und Marker-Anbieter können sie erneut setzen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Markierungen konnten nicht zurückgesetzt werden"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -131508,7 +131526,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Lege die Zeiten für Intro, Rückblick, Abspann und Vorschau fest. Verwende m:ss oder h:mm:ss; lass beide Felder leer, um einen Marker zu entfernen. Entfernte Marker bleiben auch bei Erkennung und erneuten Scans entfernt, bis du sie wieder festlegst."
+      "value": "Lege die Zeiten für Intro, Rückblick, Abspann und Vorschau fest. Verwende m:ss oder h:mm:ss; lass beide Felder leer, um einen Marker zu entfernen. Entfernte Marker bleiben auch bei Erkennung und erneuten Scans entfernt, bis du sie wieder festlegst oder automatische Marker verwendest."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -131569,6 +131587,24 @@
       "value": "Beginn"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Automatische Marker verwenden"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Dadurch werden die Marker entfernt, die du in dieser Version gesetzt oder entfernt hast, sodass die Erkennung und Marker-Anbieter sie erneut setzen können."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Automatische Marker verwenden?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -131609,6 +131645,16 @@
     {
       "type": 0,
       "value": "keine"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " auf automatisch zurückgesetzt"
     }
   ],
   "web.markers.history.set": [

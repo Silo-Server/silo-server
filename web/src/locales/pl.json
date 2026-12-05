@@ -68045,6 +68045,12 @@
       "value": "Wyczyszczono"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Zresetowano"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -135981,6 +135987,18 @@
       "value": "Nie udało się zresetować twoich rzędów"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Usunięto ręczne znaczniki. Wykrywanie i dostawcy znaczników mogą je ponownie umieścić."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zresetować znaczników"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -155952,7 +155970,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Ustaw czasy czołówki, streszczenia, napisów końcowych i zapowiedzi. Użyj formatu m:ss lub h:mm:ss; zostaw oba pola puste, aby usunąć znacznik. Usunięte znaczniki nie wracają przy wykrywaniu ani ponownym skanowaniu, dopóki nie ustawisz ich ponownie."
+      "value": "Ustaw czasy czołówki, streszczenia, napisów końcowych i zapowiedzi. Użyj formatu m:ss lub h:mm:ss; zostaw oba pola puste, aby usunąć znacznik. Usunięte znaczniki nie wracają przy wykrywaniu ani ponownym skanowaniu, dopóki nie ustawisz ich ponownie lub nie wybierzesz opcji „Użyj automatycznych znaczników”."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -156013,6 +156031,24 @@
       "value": "początek"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Użyj automatycznych znaczników"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Spowoduje to usunięcie znaczników ustawionych lub usuniętych przez ciebie w tej wersji, aby wykrywanie i dostawcy znaczników mogli je ponownie umieścić."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Użyć automatycznych znaczników?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -156053,6 +156089,16 @@
     {
       "type": 0,
       "value": "brak"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Przełączono na automatyczne: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [
