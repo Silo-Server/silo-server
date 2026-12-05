@@ -107,7 +107,7 @@ func (h *CollectionHandler) PersonalCollectionItemsPage(ctx context.Context, use
 		return out, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
 	}
 	catalogItems := catalog.NewItemRepository(h.Executor.Pool)
-	page, visible, err := pageShownMembers(opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
+	page, visible, err := pageShownMembers(ctx, opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
 		return pager.ListCollectionItemsPage(ctx, id, o)
 	}, func(ids []string) ([]*models.MediaItem, error) {
 		return catalogItems.GetListedByIDsWithAccess(ctx, ids, access)
@@ -131,15 +131,23 @@ func (h *CollectionHandler) PersonalCollectionItemsPage(ctx context.Context, use
 	return out, nil
 }
 
+// skippedMembersWindow is how many members pageShownMembers reads at a time
+// once a window held nothing the viewer is shown: the most one membership
+// read may return (userstore.CollectionItemsPageOptions.Validate).
+const skippedMembersWindow = 500
+
 // pageShownMembers reads windows of a manual collection's members from opts
 // until one holds a member the viewer is shown or the collection ends, and
-// answers that window with only the shown members and their catalog items.
-// visible looks up the catalog items of a window's titles that the viewer may
-// see. The continuation is built from the last member the page shows, so a
-// window that ends on titles outside the viewer's access never puts their ids
-// in the cursor, and a window of only such titles moves on instead of
-// answering an empty page.
-func pageShownMembers(opts userstore.CollectionItemsPageOptions, read func(userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error), visible func(ids []string) ([]*models.MediaItem, error)) (userstore.CollectionItemsPage, []*models.MediaItem, error) {
+// answers at most opts.Limit of that window's shown members with their
+// catalog items. visible looks up the catalog items of a window's titles that
+// the viewer may see. The continuation is built from the last member the page
+// shows, so a window that ends on titles outside the viewer's access never
+// puts their ids in the cursor, and a window of only such titles moves on
+// instead of answering an empty page. Windows after the first read
+// skippedMembersWindow members, so a request costs one membership read and
+// one catalog lookup per 500 members it skips.
+func pageShownMembers(ctx context.Context, opts userstore.CollectionItemsPageOptions, read func(userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error), visible func(ids []string) ([]*models.MediaItem, error)) (userstore.CollectionItemsPage, []*models.MediaItem, error) {
+	limit := opts.Limit
 	for {
 		page, err := read(opts)
 		if err != nil {
@@ -164,12 +172,19 @@ func pageShownMembers(opts userstore.CollectionItemsPageOptions, read func(users
 			}
 		}
 		if len(kept) > 0 || !page.HasMore || len(page.Items) == 0 {
+			if len(kept) > limit {
+				kept, page.HasMore = kept[:limit], true
+			}
 			page.Items = kept
 			return page, items, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return page, nil, err
 		}
 		last := page.Items[len(page.Items)-1]
 		opts.After = &userstore.CollectionItemPosition{Position: last.Position, MediaItemID: last.MediaItemID}
 		opts.Revision = page.Revision
+		opts.Limit = max(limit, skippedMembersWindow)
 	}
 }
 
@@ -231,7 +246,7 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 		return out, collectionPageError(userstore.ErrCollectionChanged)
 	}
 	opts.Revision = witness
-	page, items, err := pageShownMembers(opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
+	page, items, err := pageShownMembers(ctx, opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
 		return h.repo.ListItemsPage(ctx, id, o)
 	}, func(ids []string) ([]*models.MediaItem, error) {
 		return h.itemRepo.GetListedByIDsWithAccess(ctx, ids, access)
