@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -375,7 +376,8 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 	}
 	// A subtree scan under a skipped library root would walk nothing and
 	// retire the subtree piece by piece, bypassing the empty-root guard. Only
-	// a full library scan decides what happens to a skipped root's catalog.
+	// a full library scan decides what happens to a skipped root's catalog,
+	// so the subtree is reported as not verified.
 	// Every root that holds the subtree counts, and a root nested in another
 	// is also skipped when the outer root's rules exclude it.
 	for _, root := range cleanScanRoots(folder.Paths) {
@@ -398,7 +400,7 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 				"root", root,
 				"scope", cleanSubtree,
 			)
-			return &ScanResult{}, nil
+			return &ScanResult{ProtectedPaths: []string{cleanSubtree}}, nil
 		}
 	}
 	watchCtx, stopWatch := s.watchFolderContext(ctx, folder.ID)
@@ -497,10 +499,48 @@ func (m walkMode) acceptsPath(path string) bool {
 	}
 }
 
+// walkReport is what the walk observes beyond the media files it catalogs.
+type walkReport struct {
+	configuredRoots []string
+	ignoredRoots    []string
+	// unsupported lists the video files skipped because of their type.
+	unsupported []UnsupportedFile
+	// unreadableEntries lists the walk failures that may be single files: an
+	// entry the walk could not stat, or a symlink it could not resolve. The
+	// other walk failures are directories it could not read.
+	unreadableEntries []string
+	// sidecars lists the local metadata and trickplay sidecars in every
+	// directory a video walk read. It is nil for other library types.
+	sidecars *walkSidecars
+}
+
+func (r *walkReport) noteIgnoredPath(path string) {
+	if r == nil {
+		return
+	}
+	for _, root := range r.configuredRoots {
+		if pathWithinAnyRoot(root, []string{path}) {
+			r.ignoredRoots = appendUniquePath(r.ignoredRoots, root)
+		}
+	}
+}
+
+func (r *walkReport) into(result *ScanResult) {
+	if r == nil || result == nil {
+		return
+	}
+	r.sidecars.into(result)
+	result.UnsupportedFiles = r.unsupported
+	result.IgnoredRoots = r.ignoredRoots
+	result.UnreadableEntries = r.unreadableEntries
+}
+
 // collectWalkFile appends path to filePaths when the walk mode accepts it.
-// Video walks log, at debug level, a video file they deliberately skip, so a
-// title missing from the catalog can be traced to the file.
-func (m walkMode) collectWalkFile(ctx context.Context, path string, filePaths *[]string) {
+// Video walks log, at debug level, a video file they deliberately skip, and
+// record video files skipped because of their type in unsupported when
+// non-nil, so a title missing from the catalog can be traced to the file.
+// Hidden files (SkippedFileName) are logged at debug level only.
+func (m walkMode) collectWalkFile(ctx context.Context, path string, filePaths *[]string, unsupported *[]UnsupportedFile) {
 	if m.acceptsPath(path) {
 		*filePaths = append(*filePaths, path)
 		return
@@ -508,8 +548,15 @@ func (m walkMode) collectWalkFile(ctx context.Context, path string, filePaths *[
 	if m != walkModeVideo && m != walkModeMovie {
 		return
 	}
+	if isHiddenVideoFile(path) {
+		slog.DebugContext(ctx, "scanner: skipped unsupported video file", "component", "scanner", "path", path, "reason", hiddenFileSkipReason)
+		return
+	}
 	if reason := unsupportedVideoFileReason(path); reason != "" {
-		slog.DebugContext(ctx, "scanner: skipped unsupported video file", "component", "scanner", "path", path, "reason", reason)
+		slog.DebugContext(ctx, "scanner: skipped unsupported video file", "component", "scanner", "path", path, "reason", UnsupportedReasonMessage(reason))
+		if unsupported != nil {
+			*unsupported = append(*unsupported, UnsupportedFile{Path: path, Reason: reason})
+		}
 	}
 }
 
@@ -630,19 +677,38 @@ func walkLogicalTree(
 	sidecars *walkSidecars,
 	readDir walkDirectoryReader,
 ) error {
+	var report *walkReport
+	if sidecars != nil {
+		report = &walkReport{sidecars: sidecars}
+	}
+	return walkLogicalTreeWithReport(ctx, logicalPath, physicalPath, mode, visitedPhysicalDirs, ignoreRulesStack, filePaths, walkFailures, report, readDir)
+}
+
+func walkLogicalTreeWithReport(
+	ctx context.Context,
+	logicalPath string,
+	physicalPath string,
+	mode walkMode,
+	visitedPhysicalDirs map[string]struct{},
+	ignoreRulesStack []ignoreRules,
+	filePaths *[]string,
+	walkFailures *[]string,
+	report *walkReport,
+	readDir walkDirectoryReader,
+) error {
 	root := walkTask{
 		logicalPath:  logicalPath,
 		physicalPath: physicalPath,
 		rules:        ignoreRulesStack[:len(ignoreRulesStack):len(ignoreRulesStack)],
 	}
 	listings := scanWalkListings(ctx)
-	walk := newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, false)
+	walk := newLogicalTreeWalkWithReport(mode, visitedPhysicalDirs, report, readDir, listings, false)
 	if err := walk.run(ctx, root); err != nil {
 		return err
 	}
 	if walk.orderDependent {
 		slog.DebugContext(ctx, "scanner: symlink alias claimed out of order; repeating walk in depth-first order", "component", "scanner", "path", logicalPath)
-		walk = newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, true)
+		walk = newLogicalTreeWalkWithReport(mode, visitedPhysicalDirs, report, readDir, listings, true)
 		worker := walkWorker{logicalTreeWalk: walk}
 		if err := worker.runTask(ctx, root); err != nil {
 			return err
@@ -661,19 +727,37 @@ func walkLogicalTree(
 		slices.Sort(walk.failures)
 		*walkFailures = append(*walkFailures, walk.failures...)
 	}
-	if sidecars != nil {
-		// Only publish the final walk, so both maps use the winning alias.
-		sidecars.metadata.merge(walk.sidecars.metadata)
-		maps.Copy(sidecars.trickplay, walk.sidecars.trickplay)
+	if report != nil {
+		// Only publish the final walk, so all reported observations use the
+		// winning alias and deterministic ordering.
+		slices.SortFunc(walk.unsupported, func(a, b UnsupportedFile) int {
+			if c := cmp.Compare(a.Path, b.Path); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.Reason, b.Reason)
+		})
+		report.unsupported = append(report.unsupported, walk.unsupported...)
+		slices.Sort(walk.ignoredRoots)
+		for _, ignored := range walk.ignoredRoots {
+			report.ignoredRoots = appendUniquePath(report.ignoredRoots, ignored)
+		}
+		slices.Sort(walk.unreadableEntries)
+		report.unreadableEntries = append(report.unreadableEntries, walk.unreadableEntries...)
+		if report.sidecars != nil {
+			report.sidecars.metadata.merge(walk.sidecars.metadata)
+			maps.Copy(report.sidecars.trickplay, walk.sidecars.trickplay)
+		}
 	}
 	return nil
 }
 
 type logicalTreeWalk struct {
-	mode         walkMode
-	readDir      walkDirectoryReader
-	wideListings chan struct{}
-	listings     *walkListings
+	mode              walkMode
+	readDir           walkDirectoryReader
+	wideListings      chan struct{}
+	listings          *walkListings
+	configuredRoots   []string
+	recordUnsupported bool
 	// sequential runs child tasks inline in entry order: the depth-first
 	// order the deterministic rerun needs.
 	sequential bool
@@ -681,12 +765,15 @@ type logicalTreeWalk struct {
 	// read-only while this walk runs.
 	prior map[string]struct{}
 
-	mu             sync.Mutex        // protects the fields below
-	claims         map[string]string // physical directory -> logical path that claimed it
-	orderDependent bool              // a later logical path won a claim race
-	files          []string
-	failures       []string
-	sidecars       *walkSidecars
+	mu                sync.Mutex        // protects the fields below
+	claims            map[string]string // physical directory -> logical path that claimed it
+	orderDependent    bool              // a later logical path won a claim race
+	files             []string
+	failures          []string
+	unsupported       []UnsupportedFile
+	ignoredRoots      []string
+	unreadableEntries []string
+	sidecars          *walkSidecars
 
 	qMu       sync.Mutex
 	cond      *sync.Cond
@@ -714,6 +801,15 @@ func newLogicalTreeWalk(mode walkMode, prior map[string]struct{}, recordSidecars
 		w.sidecars = newWalkSidecars()
 	}
 	w.cond = sync.NewCond(&w.qMu)
+	return w
+}
+
+func newLogicalTreeWalkWithReport(mode walkMode, prior map[string]struct{}, report *walkReport, readDir walkDirectoryReader, listings *walkListings, sequential bool) *logicalTreeWalk {
+	w := newLogicalTreeWalk(mode, prior, report != nil && report.sidecars != nil, readDir, listings, sequential)
+	if report != nil {
+		w.configuredRoots = report.configuredRoots
+		w.recordUnsupported = true
+	}
 	return w
 }
 
@@ -882,7 +978,7 @@ func (w *walkWorker) path(ctx context.Context, logicalPath, physicalPath string,
 	}
 	info, err := fspath.Lstat(physicalPath)
 	if err != nil {
-		w.recordFailure(ctx, "lstat", logicalPath, physicalPath, err)
+		w.recordEntryFailure(ctx, "lstat", logicalPath, physicalPath, err)
 		return nil
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
@@ -953,6 +1049,7 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		return nil
 	}
 	if skip {
+		w.noteIgnoredPath(logicalPath)
 		return nil
 	}
 	// Cap slice capacity so concurrent children appending new ignore rules
@@ -960,6 +1057,7 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 	childRules = childRules[:len(childRules):len(childRules)]
 
 	var localFiles []string
+	var localUnsupported []UnsupportedFile
 	for _, entry := range entries {
 		if ctx != nil && ctx.Err() != nil {
 			return ctx.Err()
@@ -967,6 +1065,7 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		name := entry.Name()
 		childLogical := filepath.Join(logicalPath, name)
 		if ignoreRulesMatch(childRules, childLogical, entry.IsDir()) {
+			w.noteIgnoredPath(childLogical)
 			continue
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
@@ -999,12 +1098,17 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 			continue
 		}
 		if w.mode != walkModeMovie || !shouldSkipMovieSupplementalFile(childLogical) {
-			w.mode.collectWalkFile(ctx, childLogical, &localFiles)
+			var dst *[]UnsupportedFile
+			if w.recordUnsupported {
+				dst = &localUnsupported
+			}
+			w.mode.collectWalkFile(ctx, childLogical, &localFiles, dst)
 		}
 	}
-	if len(localFiles) > 0 {
+	if len(localFiles) > 0 || len(localUnsupported) > 0 {
 		w.mu.Lock()
 		w.files = append(w.files, localFiles...)
+		w.unsupported = append(w.unsupported, localUnsupported...)
 		w.mu.Unlock()
 	}
 	return nil
@@ -1026,12 +1130,12 @@ func (w *walkWorker) listDirectory(ctx context.Context, logicalPath, physicalPat
 func (w *walkWorker) followLink(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, filterDirectory bool) error {
 	resolved, err := canonicalWalkPath(physicalPath)
 	if err != nil {
-		w.recordFailure(ctx, "resolve symlink", logicalPath, physicalPath, err)
+		w.recordEntryFailure(ctx, "resolve symlink", logicalPath, physicalPath, err)
 		return nil
 	}
 	info, err := fspath.Stat(resolved)
 	if err != nil {
-		w.recordFailure(ctx, "stat symlink target", logicalPath, resolved, err)
+		w.recordEntryFailure(ctx, "stat symlink target", logicalPath, resolved, err)
 		return nil
 	}
 	if !info.IsDir() {
@@ -1039,8 +1143,14 @@ func (w *walkWorker) followLink(ctx context.Context, logicalPath, physicalPath s
 		return nil
 	}
 	// Directory-only patterns apply once the link resolves to a directory.
-	if filterDirectory && (SkippedDirName(filepath.Base(logicalPath)) || ignoreRulesMatch(rules, logicalPath, true)) {
-		return nil
+	if filterDirectory {
+		if SkippedDirName(filepath.Base(logicalPath)) {
+			return nil
+		}
+		if ignoreRulesMatch(rules, logicalPath, true) {
+			w.noteIgnoredPath(logicalPath)
+			return nil
+		}
 	}
 	return w.directory(ctx, logicalPath, resolved, rules)
 }
@@ -1048,8 +1158,25 @@ func (w *walkWorker) followLink(ctx context.Context, logicalPath, physicalPath s
 func (w *logicalTreeWalk) collectFile(ctx context.Context, path string) {
 	if w.mode != walkModeMovie || !shouldSkipMovieSupplementalFile(path) {
 		w.mu.Lock()
-		w.mode.collectWalkFile(ctx, path, &w.files)
+		var dst *[]UnsupportedFile
+		if w.recordUnsupported {
+			dst = &w.unsupported
+		}
+		w.mode.collectWalkFile(ctx, path, &w.files, dst)
 		w.mu.Unlock()
+	}
+}
+
+func (w *logicalTreeWalk) noteIgnoredPath(path string) {
+	if len(w.configuredRoots) == 0 {
+		return
+	}
+	for _, root := range w.configuredRoots {
+		if pathWithinAnyRoot(root, []string{path}) {
+			w.mu.Lock()
+			w.ignoredRoots = append(w.ignoredRoots, root)
+			w.mu.Unlock()
+		}
 	}
 }
 
@@ -1057,6 +1184,14 @@ func (w *logicalTreeWalk) recordFailure(ctx context.Context, operation, logicalP
 	slog.WarnContext(ctx, "scanner: walk failed", "component", "scanner", "operation", operation, "path", logicalPath, "physical_path", physicalPath, "error", err)
 	w.mu.Lock()
 	w.failures = append(w.failures, logicalPath)
+	w.mu.Unlock()
+}
+
+func (w *logicalTreeWalk) recordEntryFailure(ctx context.Context, operation, logicalPath, physicalPath string, err error) {
+	slog.WarnContext(ctx, "scanner: walk failed", "component", "scanner", "operation", operation, "path", logicalPath, "physical_path", physicalPath, "error", err)
+	w.mu.Lock()
+	w.failures = append(w.failures, logicalPath)
+	w.unreadableEntries = append(w.unreadableEntries, logicalPath)
 	w.mu.Unlock()
 }
 
@@ -1076,7 +1211,7 @@ func (w *logicalTreeWalk) recordFailure(ctx context.Context, operation, logicalP
 // matters: a dangling symlink is permanent, and protecting its entire library
 // root would suppress missing-file reconciliation there on every future scan.
 func collectLogicalFilePaths(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, error) {
-	filePaths, walkFailures, _, err := collectLogicalFilePathsAndSidecars(ctx, walkRoots, libraryType, libraryRoots)
+	filePaths, walkFailures, _, err := collectLogicalFilePathsWithReport(ctx, walkRoots, libraryType, libraryRoots)
 	return filePaths, walkFailures, err
 }
 
@@ -1084,19 +1219,29 @@ func collectLogicalFilePaths(ctx context.Context, walkRoots []string, libraryTyp
 // returns the sidecars in every directory a video walk read (nil for other
 // library types).
 func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, *walkSidecars, error) {
+	filePaths, walkFailures, report, err := collectLogicalFilePathsWithReport(ctx, walkRoots, libraryType, libraryRoots)
+	return filePaths, walkFailures, report.sidecars, err
+}
+
+// collectLogicalFilePathsWithReport is collectLogicalFilePaths that also
+// returns the walk report: video files skipped because of their type, ignored
+// roots, unreadable entries, and for video libraries the sidecars in every
+// directory it read.
+func collectLogicalFilePathsWithReport(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, walkReport, error) {
 	filePaths := make([]string, 0)
 	visitedPhysicalDirs := make(map[string]struct{})
 	mode := walkModeFor(libraryType)
 	walkFailures := make([]string, 0)
-	var sidecars *walkSidecars
+	report := walkReport{unsupported: make([]UnsupportedFile, 0)}
 	if mode == walkModeVideo || mode == walkModeMovie {
-		sidecars = newWalkSidecars()
+		report.sidecars = newWalkSidecars()
+		report.configuredRoots = cleanScanRoots(libraryRoots)
 	}
 
 	for _, rootPath := range walkRoots {
 		if ctx != nil {
 			if err := ctx.Err(); err != nil {
-				return nil, nil, nil, err
+				return nil, nil, walkReport{}, err
 			}
 		}
 		cleanRoot := filepath.Clean(rootPath)
@@ -1114,14 +1259,15 @@ func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string,
 			continue
 		}
 		if ignored {
+			report.noteIgnoredPath(cleanRoot)
 			continue
 		}
-		if err := walkLogicalTree(ctx, cleanRoot, cleanRoot, mode, visitedPhysicalDirs, rules, &filePaths, &walkFailures, sidecars, fspath.ReadDirBatched); err != nil {
-			return nil, nil, nil, err
+		if err := walkLogicalTreeWithReport(ctx, cleanRoot, cleanRoot, mode, visitedPhysicalDirs, rules, &filePaths, &walkFailures, &report, fspath.ReadDirBatched); err != nil {
+			return nil, nil, walkReport{}, err
 		}
 	}
 
-	return filePaths, walkFailures, sidecars, nil
+	return filePaths, walkFailures, report, nil
 }
 
 // scopeRootVanished reports whether a walk root below a configured library
@@ -1190,15 +1336,16 @@ func (s *Scanner) scanPaths(
 		Message:      "Discovering media files",
 		CurrentScope: firstScope(reconcileRoots),
 	})
-	filePaths, walkFailures, listings, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
+	filePaths, walkFailures, walk, walkErr := collectLogicalFilePathsWithReport(ctx, walkRoots, folder.Type, folder.Paths)
 	if walkErr != nil {
 		return nil, fmt.Errorf("walking media roots: %w", walkErr)
 	}
-	listings.into(result)
+	walk.into(result)
 	slog.InfoContext(ctx, "scanner: discovered files", "component", "scanner",
 		"folder_id", folder.ID,
 		"scope", firstScope(reconcileRoots),
 		"files", len(filePaths),
+		"unsupported_files", len(walk.unsupported),
 	)
 	if len(walkFailures) > 0 {
 		logIncompleteWalk(ctx, folder.ID, reconcileRoots, walkFailures)
@@ -1256,6 +1403,8 @@ func (s *Scanner) scanPaths(
 	if err != nil {
 		return nil, err
 	}
+	unverifiedPaths := append(append([]string(nil), protectedRoots...), walkFailures...)
+	result.ProtectedPaths = unverifiedPaths
 	for _, file := range existingFiles {
 		if !seenPaths[file.FilePath] && movePending(file.IdentityJSON) {
 			protectedRoots = append(protectedRoots, file.FilePath)
@@ -1848,6 +1997,7 @@ func (s *Scanner) scanFolderByRoots(
 		}
 		if !allowEmptyCleanup {
 			result.EmptyRootGuarded = true
+			result.ProtectedPaths = slices.Concat(unreachableRoots, suspectRoots, unreadablePaths)
 			if err := s.folderRepo.SetScanWarning(ctx, folder.ID,
 				"empty_root",
 				"Scan found 0 media files; cleanup was skipped until deletion is confirmed.",
@@ -1879,6 +2029,7 @@ func (s *Scanner) scanFolderByRoots(
 	// During a total outage even rows outside the configured roots may belong
 	// to a library being moved. Defer cleanup until a root is reachable.
 	if allRootsUnreachable {
+		result.ProtectedPaths = slices.Concat(unreachableRoots, unreadablePaths)
 		// Count only files the walk did not see, as missing-file
 		// reconciliation would have done.
 		for _, pending := range pendingScopes {
@@ -1921,6 +2072,11 @@ func (s *Scanner) scanFolderByRoots(
 	// roots, suspect-empty roots, and paths no walk could read. Anything that
 	// discovers protection must land here, or the trash sweep will delete rows
 	// this scan never verified.
+	unverifiedPaths := append(append([]string(nil), unreachableRoots...), suspectRoots...)
+	for _, unreadable := range unreadablePaths {
+		unverifiedPaths = appendUniquePath(unverifiedPaths, unreadable)
+	}
+	result.ProtectedPaths = unverifiedPaths
 	protectedScanRoots := append(append([]string(nil), unreachableRoots...), suspectRoots...)
 	if movesUnsettled {
 		// A file whose source lookup failed may resume any held move.
@@ -2287,15 +2443,16 @@ func (s *Scanner) scanScope(
 		return nil, fmt.Errorf("getting existing files for folder %d path %q: %w", folder.ID, reconcileRoots[0], err)
 	}
 
-	filePaths, walkFailures, listings, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
+	filePaths, walkFailures, walk, walkErr := collectLogicalFilePathsWithReport(ctx, walkRoots, folder.Type, folder.Paths)
 	if walkErr != nil {
 		return nil, fmt.Errorf("walking media roots for %q: %w", reconcileRoots[0], walkErr)
 	}
-	listings.into(result)
+	walk.into(result)
 	slog.InfoContext(ctx, "scanner: discovered files", "component", "scanner",
 		"folder_id", folder.ID,
 		"scope", firstScope(reconcileRoots),
 		"files", len(filePaths),
+		"unsupported_files", len(walk.unsupported),
 	)
 	if len(walkFailures) > 0 {
 		logIncompleteWalk(ctx, folder.ID, reconcileRoots, walkFailures)
@@ -2453,6 +2610,9 @@ func mergeScanResult(dst *ScanResult, src *ScanResult) {
 	dst.Errors += src.Errors
 	dst.MissingSkippedProtected += src.MissingSkippedProtected
 	dst.RootObservations = append(dst.RootObservations, src.RootObservations...)
+	dst.UnsupportedFiles = append(dst.UnsupportedFiles, src.UnsupportedFiles...)
+	dst.IgnoredRoots = append(dst.IgnoredRoots, src.IgnoredRoots...)
+	dst.UnreadableEntries = append(dst.UnreadableEntries, src.UnreadableEntries...)
 	dst.EmptyRootGuarded = dst.EmptyRootGuarded || src.EmptyRootGuarded
 	if src.Sidecars != nil {
 		if dst.Sidecars == nil {
@@ -3222,8 +3382,11 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		return s.scanThemeSongs(ctx, folder, dir, true, nil)
 	}
 	if !SupportsVideoFile(cleanFile) {
+		if isHiddenVideoFile(cleanFile) {
+			return fmt.Errorf("unsupported video file %s: %s", cleanFile, hiddenFileSkipReason)
+		}
 		if reason := unsupportedVideoFileReason(cleanFile); reason != "" {
-			return fmt.Errorf("unsupported video file %s: %s", cleanFile, reason)
+			return fmt.Errorf("unsupported video file %s: %s", cleanFile, UnsupportedReasonMessage(reason))
 		}
 		return fmt.Errorf("unrecognized video extension: %s", strings.ToLower(filepath.Ext(cleanFile)))
 	}

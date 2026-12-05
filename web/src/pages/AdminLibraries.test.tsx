@@ -198,6 +198,10 @@ vi.mock("@/hooks/queries/admin/libraries", () => ({
   flattenStaleMediaIDs: () => [],
 }));
 
+vi.mock("@/components/admin/libraries/UnsupportedFilesSection", () => ({
+  UnsupportedFilesSection: () => null,
+}));
+
 vi.mock("@/components/admin/libraries/LibraryEditorDialog", () => ({
   LibraryEditorDialog: ({
     open,

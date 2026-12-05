@@ -128,6 +128,7 @@ type Executor struct {
 	matcher         Matcher
 	folders         FolderRepository
 	skippedRootRepo SkippedRootRepository
+	unsupported     UnsupportedFileRepository
 	events          cache.EventBus
 	realtime        *notifications.Hub
 	availability    *notifications.AvailabilityDetector
@@ -421,6 +422,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	if err := e.reconcileSkippedRoots(scanCtx, folder.ID, folder.Type, mode, claim.path, matchScopes, scanResult, folder.Paths...); err != nil {
 		return nil, err
 	}
+	e.recordUnsupportedFiles(scanCtx, folder, mode, claim.path, runStartedAt, scanResult)
 
 	result := &Result{
 		ScanResult:    scanResult,
