@@ -48,9 +48,8 @@ for a single item does not take the lock.
    hyphens: `Opening` followed by what plays (`Opening Credits`,
    `Opening & Credits`, `Opening Titles`, `Opening Theme`, `Opening Sequence`,
    `Opening Song`, `Opening Video`) anywhere in the title except right after a
-   hyphen; after any chapter
-   number, `Opening` alone or followed by a number, a colon, a spaced dash, or
-   parentheses (`7. Opening`, `Opening — <song>`, `Opening (<song>)`); or
+   hyphen; after any chapter number, `Opening` alone or followed by a number, a
+   colon, a spaced dash, or parentheses (`7. Opening`, `Opening — <song>`, `Opening (<song>)`); or
    `Opening` after a colon or spaced dash at the end (`<show>: Opening`). Scene
    titles use the word in other senses (`… opening night`, `… opening
    statement`, `Pre-Opening …`, `Grand Re-Opening`), and such a chapter is not
