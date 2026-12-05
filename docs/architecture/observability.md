@@ -645,7 +645,11 @@ route event (feature `playback_plan_summary_v1`), which the web, Apple and Andro
 send. Each newly inserted summary with a known buffering mode and action counts
 `silo_playback_buffering_actions_total{mode,action}`, and when it also reports valid played and
 stall times it observes `silo_playback_stall_ratio{client,delivery}` (see
-[buffering quality](playback-protocol-v3.md#buffering-quality-native-v2)). Neither native app
+[buffering quality](playback-protocol-v3.md#buffering-quality-native-v2)). These three metrics and
+`silo_playback_routing_decisions_total` export every label set they can produce at 0 when an API
+process starts (proxy and transcode nodes never observe them and do not export them), so once
+Prometheus has scraped the zero, `rate()` and `increase()` count the first observation after a
+restart. Neither native app
 consumes administrator resource DTOs, so the additive resource response needs no native model
 migration.
 
