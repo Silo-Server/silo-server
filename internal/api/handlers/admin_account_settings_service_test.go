@@ -299,3 +299,35 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 		t.Fatalf("store failure: err = %v, want a 500", err)
 	}
 }
+
+// An administrator's plugin write decides what to keep and what to validate
+// from one read of the plugin's schema. When an upgrade lands between the
+// handler's manifest read and the store's write and newly declares a stored
+// key as a secret, the write still keeps that value: the administrator was
+// never shown it and did not ask to clear it.
+func TestAdminPluginSettingsWriteKeepsSecretAnUpgradeDeclares(t *testing.T) {
+	ctx := t.Context()
+	before := pluginSchemas{{Key: "region", JsonSchema: `{"type":"string"}`}}
+	after := pluginSchemas{
+		{Key: "region", JsonSchema: `{"type":"string"}`},
+		{Key: "token", JsonSchema: `{"type":"string","format":"password"}`},
+	}
+	_, sqlite := newValuesTestHandler(t)
+	for key, value := range map[string]string{"region": "us", "token": "t-1"} {
+		if err := sqlite.SetSetting(ctx, "plugin.3."+key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upgraded := plugins.NewUserConfigStore(testUserStoreProvider{store: sqlite}, after)
+	manifest := &pluginv1.PluginManifest{UserConfigSchema: before}
+	if err := replaceAdminUserConfig(ctx, upgraded, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := upgraded.Get(ctx, seamUserID, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(got, map[string]string{"region": "gb", "token": "t-1"}) {
+		t.Fatalf("stored = %v, want region replaced and the stored token kept", got)
+	}
+}

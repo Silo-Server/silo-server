@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -74,15 +75,25 @@ func (s *UserConfigStore) Set(ctx context.Context, userID, installationID int, v
 // kept keys and the writes run in one transaction when the store offers one,
 // which both backends do.
 func (s *UserConfigStore) Replace(ctx context.Context, userID, installationID int, change UserConfigChange) error {
+	schema, err := s.schema(ctx, installationID)
+	if err != nil {
+		return err
+	}
+	return s.ReplaceWithSchema(ctx, userID, installationID, schema, change)
+}
+
+// ReplaceWithSchema is Replace validating against schema, the installation's
+// user_config_schema as the caller read it, instead of reading it again. A
+// caller that derives change.Keep from a schema passes that schema, so an
+// upgrade between the two reads cannot leave a stored key out of Keep that the
+// write then treats as declared and deletes.
+func (s *UserConfigStore) ReplaceWithSchema(ctx context.Context, userID, installationID int, schema []*pluginv1.ConfigSchema, change UserConfigChange) error {
 	store, err := s.provider.ForUser(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("load user store: %w", err)
 	}
 
-	allowed, required, err := s.schemaKeys(ctx, installationID)
-	if err != nil {
-		return err
-	}
+	allowed, required := schemaKeys(schema)
 
 	for _, key := range slices.Sorted(maps.Keys(change.Values)) {
 		if _, ok := allowed[key]; !ok {
@@ -164,31 +175,32 @@ func listUserConfig(ctx context.Context, rows userConfigRows, installationID int
 	return values, nil
 }
 
-func (s *UserConfigStore) schemaKeys(
-	ctx context.Context,
-	installationID int,
-) (map[string]struct{}, map[string]struct{}, error) {
+// schema reads the installation's user_config_schema.
+func (s *UserConfigStore) schema(ctx context.Context, installationID int) ([]*pluginv1.ConfigSchema, error) {
 	if s.schemas == nil {
-		return nil, nil, fmt.Errorf("plugin user config schema resolver is required")
+		return nil, errors.New("plugin user config schema resolver is required")
 	}
-
-	schemas, err := s.schemas.UserConfigSchema(ctx, installationID)
+	schema, err := s.schemas.UserConfigSchema(ctx, installationID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("load plugin user config schema for installation %d: %w", installationID, err)
+		return nil, fmt.Errorf("load plugin user config schema for installation %d: %w", installationID, err)
 	}
+	return schema, nil
+}
 
-	allowed := make(map[string]struct{}, len(schemas))
-	required := make(map[string]struct{})
-	for _, schema := range schemas {
-		if schema == nil || schema.GetKey() == "" {
+// schemaKeys returns the keys schema declares, and those it requires.
+func schemaKeys(schema []*pluginv1.ConfigSchema) (allowed, required map[string]struct{}) {
+	allowed = make(map[string]struct{}, len(schema))
+	required = make(map[string]struct{})
+	for _, entry := range schema {
+		if entry == nil || entry.GetKey() == "" {
 			continue
 		}
-		allowed[schema.GetKey()] = struct{}{}
-		if schema.GetRequired() {
-			required[schema.GetKey()] = struct{}{}
+		allowed[entry.GetKey()] = struct{}{}
+		if entry.GetRequired() {
+			required[entry.GetKey()] = struct{}{}
 		}
 	}
-	return allowed, required, nil
+	return allowed, required
 }
 
 func userConfigPrefix(installationID int) string {

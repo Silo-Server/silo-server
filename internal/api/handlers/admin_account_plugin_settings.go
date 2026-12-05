@@ -82,13 +82,15 @@ func (h *PluginHandler) SetAdminUserPluginSettings(ctx context.Context, userID, 
 
 // userConfigReplacer is the write *plugins.UserConfigStore offers.
 type userConfigReplacer interface {
-	Replace(ctx context.Context, userID, installationID int, change plugins.UserConfigChange) error
+	ReplaceWithSchema(ctx context.Context, userID, installationID int, schema []*pluginv1.ConfigSchema, change plugins.UserConfigChange) error
 }
 
 // replaceAdminUserConfig validates write's clear_secrets against manifest and
 // hands the store the values with every other secret setting kept, and every
 // stored value the schema no longer declares: the administrator was never
-// shown those either.
+// shown those either. The store validates against the same manifest's schema,
+// not a fresh read: a plugin upgrade in between that newly declares a stored
+// key as a secret would otherwise have the store delete a value keep left out.
 func replaceAdminUserConfig(ctx context.Context, store userConfigReplacer, userID, installationID int, manifest *pluginv1.PluginManifest, write AdminPluginSettingsWrite) error {
 	_, secrets := plugins.UserConfigKeySets(manifest)
 	required := make(map[string]bool)
@@ -117,7 +119,7 @@ func replaceAdminUserConfig(ctx context.Context, store userConfigReplacer, userI
 			keep = append(keep, key)
 		}
 	}
-	err := store.Replace(ctx, userID, installationID, plugins.UserConfigChange{Values: write.Values, Keep: keep, KeepUndeclared: true})
+	err := store.ReplaceWithSchema(ctx, userID, installationID, manifest.GetUserConfigSchema(), plugins.UserConfigChange{Values: write.Values, Keep: keep, KeepUndeclared: true})
 	return userConfigWriteError(ctx, installationID, err, true)
 }
 
