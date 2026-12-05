@@ -300,19 +300,25 @@ func markDefaultListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID string, 
 // numbers when the series has no explicit order, so the file link pass
 // attaches the file to it. A series with an explicit order parks rows its
 // order lacks, whatever their numbering columns hold, so they stay parked.
+// The episode order writes lock, taken before the check, keeps an order save
+// from landing between the check and the update. No caller holds that lock:
+// a full refresh releases it before its link pass runs.
 func (s *MetadataService) relistDefaultOrderEpisodeSlot(ctx context.Context, seriesID, contentID string, folderID int) error {
 	if s == nil || s.dbPool == nil {
 		return nil
-	}
-	explicit, err := s.seriesShowsOtherNumbering(ctx, seriesID, folderID)
-	if err != nil || explicit {
-		return err
 	}
 	tx, err := s.dbPool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("relisting default-order episode %s: %w", contentID, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
+		return err
+	}
+	explicit, err := s.seriesShowsOtherNumbering(ctx, seriesID, folderID)
+	if err != nil || explicit {
+		return err
+	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE episodes
 		SET unlisted = false, updated_at = NOW()
