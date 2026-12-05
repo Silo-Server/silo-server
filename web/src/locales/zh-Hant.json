@@ -305,6 +305,12 @@
       "value": "此電子郵件地址已有人使用。"
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "只有你建立的手動合輯，才能在內容變動時持續允許觀看。請改為複製其中的作品。"
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "缺少此值。"
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "此個人檔案無法查看這部作品所在的媒體庫。"
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "此個人檔案沒有可設定例外的分級或年齡限制。"
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "只能允許電影和影集。允許影集即可涵蓋其所有季和集。"
     }
   ],
   "error.field.out_of_range": [
@@ -60850,7 +60874,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "在此時間範圍內略過未變更檔案的重複回報。已變更或已刪除的檔案仍會掃描。"
+      "value": "在此時間範圍內，若檔案的大小和修改時間都沒有變更，則略過該檔案的重複回報。已刪除的檔案，以及大小或修改時間有變更的檔案，仍會掃描。"
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

@@ -305,6 +305,12 @@
       "value": "Ta e-poštni naslov je že v uporabi."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Le ročno zbirko, ki ste jo ustvarili, je mogoče dovoliti skupaj z njenimi poznejšimi spremembami. Namesto tega kopirajte njene naslove."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Ta vrednost manjka."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Ta profil ne vidi knjižnice, v kateri je ta naslov."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Ta profil nima omejitve glede ocene vsebine ali starosti, za katero bi lahko naredili izjemo."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Dovoliti je mogoče samo filme in serije. Dovolite serijo, da zajamete njene sezone in epizode."
     }
   ],
   "error.field.out_of_range": [
@@ -81878,7 +81902,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Prezre ponovljena poročila o nespremenjeni datoteki v tem časovnem oknu. Spremenjene ali izbrisane datoteke se še vedno pregledajo."
+      "value": "V tem časovnem oknu prezre ponovljena poročila za datoteko, katere velikost in čas spremembe se nista spremenila. Izbrisane datoteke ter datoteke z novo velikostjo ali novim časom spremembe se še vedno pregledajo."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

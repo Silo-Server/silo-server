@@ -305,6 +305,12 @@
       "value": "Esse endereço de email já está a ser utilizado."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Só uma coleção manual criada por si pode ser permitida à medida que muda. Em alternativa, copie os títulos dessa coleção."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Este valor está em falta."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Este perfil não consegue ver a biblioteca onde este título se encontra."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Este perfil não tem nenhum limite de classificação etária ou de idade ao qual abrir uma exceção."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Só podem ser permitidos filmes e séries. Permita a série para abranger as respetivas temporadas e episódios."
     }
   ],
   "error.field.out_of_range": [
@@ -74805,7 +74829,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignora relatórios repetidos de um ficheiro inalterado dentro deste intervalo. Os ficheiros alterados ou eliminados continuam a ser analisados."
+      "value": "Ignora relatórios repetidos dentro deste intervalo para um ficheiro cujo tamanho e data de modificação não se alteraram. Os ficheiros eliminados e os ficheiros com um novo tamanho ou data de modificação continuam a ser analisados."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

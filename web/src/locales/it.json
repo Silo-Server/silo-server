@@ -305,6 +305,12 @@
       "value": "Questo indirizzo email è già in uso."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Solo una raccolta manuale creata da te può restare consentita mentre cambia. Copia invece i suoi titoli."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Questo valore è mancante."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Questo profilo non può vedere la libreria che contiene questo titolo."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Questo profilo non ha limiti di classificazione o di età a cui fare un’eccezione."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Si possono consentire solo film e serie. Consenti la serie per includerne stagioni ed episodi."
     }
   ],
   "error.field.out_of_range": [
@@ -74377,7 +74401,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignora le segnalazioni ripetute di un file invariato entro questo intervallo. I file modificati o eliminati vengono comunque analizzati."
+      "value": "Ignora le segnalazioni ripetute entro questo intervallo per un file di cui dimensioni e data di modifica non sono cambiate. I file eliminati e quelli con nuove dimensioni o una nuova data di modifica vengono comunque analizzati."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

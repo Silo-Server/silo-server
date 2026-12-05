@@ -305,6 +305,12 @@
       "value": "Den e-postadressen er allerede i bruk."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Bare en manuell samling du har opprettet, kan tillates etter hvert som den endres. Kopier titlene i den i stedet."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Denne verdien mangler."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Denne profilen kan ikke se biblioteket denne tittelen ligger i."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Denne profilen har ingen klassifiserings- eller aldersgrense å gjøre et unntak fra."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Bare filmer og serier kan tillates. Tillat serien for å dekke sesongene og episodene i den."
     }
   ],
   "error.field.out_of_range": [
@@ -67303,7 +67327,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignorerer gjentatte rapporter om en uendret fil innenfor dette tidsvinduet. Endrede eller slettede filer skannes fortsatt."
+      "value": "Ignorerer gjentatte rapporter innenfor dette tidsvinduet for en fil der størrelsen og endringstidspunktet ikke har endret seg. Slettede filer og filer med ny størrelse eller nytt endringstidspunkt skannes fortsatt."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

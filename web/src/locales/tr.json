@@ -305,6 +305,12 @@
       "value": "Bu e-posta adresi zaten kullanılıyor."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Yalnızca kendi oluşturduğunuz manuel bir koleksiyon, içeriği değiştikçe izinli kalabilir. Bunun yerine koleksiyondaki içerikleri kopyalayın."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Bu değer eksik."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Bu profil, bu içeriğin bulunduğu kitaplığı göremiyor."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Bu profilin, istisna yapılabilecek bir içerik derecelendirmesi veya yaş sınırı yok."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Yalnızca filmlere ve dizilere izin verilebilir. Sezonlarını ve bölümlerini kapsamak için diziye izin verin."
     }
   ],
   "error.field.out_of_range": [
@@ -66727,7 +66751,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Değişmemiş bir dosyanın bu süre içindeki tekrarlanan bildirimlerini yok sayar. Değişen veya silinen dosyalar yine de taranır."
+      "value": "Boyutu ve değiştirilme zamanı değişmemiş bir dosya için bu süre içindeki tekrarlanan bildirimleri yok sayar. Silinen dosyalar ile boyutu veya değiştirilme zamanı değişen dosyalar yine de taranır."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

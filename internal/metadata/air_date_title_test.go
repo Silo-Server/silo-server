@@ -29,3 +29,44 @@ func TestSelectAirDateEpisodeCandidateReadsTheTitleBeforeASonarrQuality(t *testi
 		}
 	}
 }
+
+// Another provider's numbering of a same-day episode, stored unlisted, loses
+// to the listed row when nothing else tells them apart, but a file whose title
+// names it still links to it.
+func TestSelectAirDateEpisodeCandidatePrefersTheListedRow(t *testing.T) {
+	series := &models.MediaItem{ContentID: "series-anime"}
+	listed := &models.Episode{ContentID: "tvdb-s2e10", SeasonNumber: 2, EpisodeNumber: 10, Title: "Finale"}
+	unlisted := &models.Episode{ContentID: "tmdb-s1e35", SeasonNumber: 1, EpisodeNumber: 35, Title: "Blue Hour", Unlisted: true}
+	for _, tc := range []struct {
+		title, want string
+	}{
+		{"", "tvdb-s2e10"},
+		{"Blue Hour", "tmdb-s1e35"},
+	} {
+		hint := episodeLinkHint{airDate: "2099-12-07", title: tc.title, ok: true}
+		got, ok := selectAirDateEpisodeCandidate([]*models.Episode{listed, unlisted}, series, hint)
+		if !ok || got.ContentID != tc.want {
+			t.Errorf("title %q linked to %+v (%v), want %s", tc.title, got, ok, tc.want)
+		}
+	}
+}
+
+// The series' preferred provider ID doesn't pick an unlisted row over a listed
+// one: with TMDB numbering the series, TVDB's unlisted row carries the TVDB
+// ID, and the listed TMDB row is still the one an untitled file links to.
+func TestSelectAirDateEpisodeCandidateKeepsTheListedRowOverAProviderID(t *testing.T) {
+	series := &models.MediaItem{ContentID: "series-anime", TvdbID: "81189"}
+	unlisted := &models.Episode{ContentID: "tvdb-s2e10", SeasonNumber: 2, EpisodeNumber: 10, Title: "Finale", TvdbID: "t2e10", Unlisted: true}
+	listed := &models.Episode{ContentID: "tmdb-s1e35", SeasonNumber: 1, EpisodeNumber: 35, Title: "Blue Hour", TmdbID: "m1e35"}
+	got, ok := selectAirDateEpisodeCandidate([]*models.Episode{unlisted, listed}, series, episodeLinkHint{airDate: "2099-12-07", ok: true})
+	if !ok || got.ContentID != "tmdb-s1e35" {
+		t.Errorf("linked to %+v (%v), want tmdb-s1e35", got, ok)
+	}
+	// With a TMDB ID too, the next provider doesn't narrow either, so a file
+	// the unlisted row's title names still links to it.
+	series.TmdbID = "1"
+	got, ok = selectAirDateEpisodeCandidate([]*models.Episode{unlisted, listed}, series, episodeLinkHint{airDate: "2099-12-07", title: "Finale", ok: true})
+	if !ok || got.ContentID != "tvdb-s2e10" {
+		t.Errorf("titled file linked to %+v (%v), want tvdb-s2e10", got, ok)
+	}
+}

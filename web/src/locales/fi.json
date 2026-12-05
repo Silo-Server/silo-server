@@ -305,6 +305,12 @@
       "value": "Tämä sähköpostiosoite on jo käytössä."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Vain itse luomasi manuaalinen kokoelma voidaan sallia niin, että lupa kattaa myös myöhemmin lisätyt nimikkeet. Kopioi sen sijaan kokoelman nimikkeet."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Tämä arvo puuttuu."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Tämä profiili ei näe kirjastoa, jossa tämä nimike on."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Tällä profiililla ei ole luokitus- tai ikärajaa, josta voisi tehdä poikkeuksen."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Vain elokuvia ja sarjoja voi sallia. Salli sarja, niin lupa kattaa sen kaudet ja jaksot."
     }
   ],
   "error.field.out_of_range": [
@@ -67327,7 +67351,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ohittaa muuttumattoman tiedoston toistuvat ilmoitukset tämän aikaikkunan sisällä. Muuttuneet tai poistetut tiedostot skannataan silti."
+      "value": "Ohittaa tämän aikaikkunan sisällä toistuvat ilmoitukset tiedostosta, jonka koko ja muokkausaika eivät ole muuttuneet. Poistetut tiedostot sekä tiedostot, joiden koko tai muokkausaika on muuttunut, skannataan silti."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

@@ -854,19 +854,26 @@ answers `403` otherwise.
 - `GET /api/v2/catalog/items/{id}/title-allowances` lists every other profile
   on the account with its `state` for the movie or series: `within_limits`,
   `allowed`, `allowed_by_collection`, `above_limit` (can be allowed), or
-  `no_library_access`.
+  `no_library_access`. An episode or season answers `422` with the field code
+  `not_a_title`.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}` add and
-  remove one allowance; both answer `204` and repeat safely. `PUT` answers `422`
-  for an episode or season (allow the series), for a profile with no limit
-  (`no_maturity_limits`), and for a title in a library the profile cannot see
-  (`no_library_access`). `GET /api/v2/profiles/{id}/allowed-titles` lists the
+  remove one allowance; both answer `204` and repeat safely. `PUT` refuses with
+  `422 validation_failed` and one field error whose `code` names the reason:
+  `not_a_title` at `path.item_id` for an episode or season (allow the series),
+  `no_maturity_limits` at `path.id` for a profile with no limit, and
+  `no_library_access` at `path.item_id` for a title in a library the profile
+  cannot see. `GET /api/v2/profiles/{id}/allowed-titles` lists the
   profile's own allowances as catalog cards, newest first, paged with `limit`
   and `cursor`. Cards for titles the acting profile cannot see are left out, so
   a page can hold fewer cards than its limit while `page.has_more` is true.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-collections/{collection_id}`
   allow a personal collection as it changes: titles added to it later are
   allowed too. Only a manual collection the acting primary profile created can
-  be allowed this way; any other answers `422` (`collection_not_live`).
+  be allowed this way: `PUT` answers `422 validation_failed` with the field code
+  `collection_not_live` at `path.collection_id` for any other, and
+  `no_maturity_limits` at `path.id` for a profile with no limit, as copying
+  below does. `DELETE` runs neither check, so it removes an allowance even
+  after the profile's limits are cleared.
   `GET /api/v2/profiles/{id}/allowed-collections` lists them, with `live: false`
   for a collection that no longer qualifies and so allows nothing.
 - `POST /api/v2/profiles/{id}/allowed-titles/copy-collection` with

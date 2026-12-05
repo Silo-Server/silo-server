@@ -50,8 +50,10 @@ func TestBatchAdminAccountSettingsIsAllOrNothing(t *testing.T) {
 		if !errors.As(err, &entryErr) || entryErr.Index != c.index || entryErr.Err.Field != c.field {
 			t.Fatalf("%s: err = %v, want entry %d field %s", name, err, c.index, c.field)
 		}
-		if stored(settingskeys.UiTheme) != nil {
-			t.Fatalf("%s: an entry before the refused one was written", name)
+		for _, entry := range c.entries {
+			if stored(entry.Identity.Key) != nil {
+				t.Fatalf("%s: %s was written by a refused batch", name, entry.Identity.Key)
+			}
 		}
 	}
 
@@ -232,7 +234,9 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 		}
 		return values
 	}
-	for key, value := range map[string]string{"region": "us", "token": "t-1", "login": "l-1"} {
+	// renamed_token is a value the schema no longer declares, which an
+	// administrator is never shown and so must not lose.
+	for key, value := range map[string]string{"region": "us", "token": "t-1", "login": "l-1", "renamed_token": "r-1"} {
 		if err := sqlite.SetSetting(ctx, "plugin.3."+key, value); err != nil {
 			t.Fatal(err)
 		}
@@ -243,8 +247,8 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 	if err := replaceAdminUserConfig(ctx, configs, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated", "login": "l-1"}) {
-		t.Fatalf("stored = %v, want region replaced and the rotated token kept", got)
+	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated", "login": "l-1", "renamed_token": "r-1"}) {
+		t.Fatalf("stored = %v, want region replaced and the rotated token and undeclared value kept", got)
 	}
 	if !slices.Equal(rotating.writes, []string{"plugin.3.region"}) {
 		t.Fatalf("the write wrote %v; it must not write a kept secret", rotating.writes)
@@ -255,7 +259,7 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 	if err := replaceAdminUserConfig(ctx, transactional, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}, ClearSecrets: []string{"login"}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated"}) {
+	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated", "renamed_token": "r-1"}) {
 		t.Fatalf("stored = %v, want login cleared", got)
 	}
 
@@ -275,7 +279,7 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 			t.Fatalf("%s: err = %v, want a 400 at %s", name, err, c.field)
 		}
 	}
-	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated"}) {
+	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated", "renamed_token": "r-1"}) {
 		t.Fatalf("stored = %v after refused writes", got)
 	}
 
@@ -293,5 +297,50 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 	err = replaceAdminUserConfig(ctx, failing, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "fr", "token": "t-2"}})
 	if !errors.As(err, &apiErr) || apiErr.Status != 500 || apiErr.Field != "" {
 		t.Fatalf("store failure: err = %v, want a 500", err)
+	}
+}
+
+// An administrator's plugin write decides what to keep from the handler's read
+// of the plugin's schema. When an upgrade lands before the store's write and
+// changes which keys are declared, required or secret, the write is refused as
+// a 409 and stores nothing: under the new schema it could delete a value the
+// administrator was never shown or did not ask to clear.
+func TestAdminPluginSettingsWriteRefusesSchemaChangedByUpgrade(t *testing.T) {
+	ctx := t.Context()
+	region := &pluginv1.ConfigSchema{Key: "region", JsonSchema: `{"type":"string"}`}
+	note := &pluginv1.ConfigSchema{Key: "note", JsonSchema: `{"type":"string"}`}
+	token := &pluginv1.ConfigSchema{Key: "token", JsonSchema: `{"type":"string","format":"password"}`}
+	requiredToken := &pluginv1.ConfigSchema{Key: "token", Required: true, JsonSchema: `{"type":"string","format":"password"}`}
+	for name, c := range map[string]struct {
+		before, after pluginSchemas
+		write         AdminPluginSettingsWrite
+	}{
+		"a stored key becomes a secret": {pluginSchemas{region}, pluginSchemas{region, token}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}},
+		"a setting is removed":          {pluginSchemas{region, note, token}, pluginSchemas{region, token}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}},
+		"a cleared secret is required":  {pluginSchemas{region, token}, pluginSchemas{region, requiredToken}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}, ClearSecrets: []string{"token"}}},
+		"a schema appears":              {nil, pluginSchemas{token}, AdminPluginSettingsWrite{Values: map[string]string{}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, sqlite := newValuesTestHandler(t)
+			want := map[string]string{"region": "us", "note": "n-1", "token": "t-1"}
+			for key, value := range want {
+				if err := sqlite.SetSetting(ctx, "plugin.3."+key, value); err != nil {
+					t.Fatal(err)
+				}
+			}
+			upgraded := plugins.NewUserConfigStore(testUserStoreProvider{store: sqlite}, c.after)
+			err := replaceAdminUserConfig(ctx, upgraded, seamUserID, 3, &pluginv1.PluginManifest{UserConfigSchema: c.before}, c.write)
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.Status != 409 {
+				t.Fatalf("err = %v, want a 409", err)
+			}
+			got, err := upgraded.Get(ctx, seamUserID, 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !maps.Equal(got, want) {
+				t.Fatalf("stored = %v, want %v unchanged", got, want)
+			}
+		})
 	}
 }

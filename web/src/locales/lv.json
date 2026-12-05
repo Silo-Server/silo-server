@@ -305,6 +305,12 @@
       "value": "Šī e-pasta adrese jau tiek izmantota."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Atļaut kopā ar visām turpmākajām izmaiņām var tikai jūsu izveidotu manuālo kolekciju. Tā vietā kopējiet tās vienumus."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Šīs vērtības trūkst."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Šis profils neredz bibliotēku, kurā atrodas šis vienums."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Šim profilam nav satura vērtējuma vai vecuma ierobežojuma, kuram varētu noteikt izņēmumu."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Atļaut var tikai filmas un seriālus. Atļaujiet seriālu, lai iekļautu tā sezonas un epizodes."
     }
   ],
   "error.field.out_of_range": [
@@ -75696,7 +75720,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Šajā intervālā ignorē atkārtotus ziņojumus par nemainītu failu. Mainīti vai dzēsti faili joprojām tiek skenēti."
+      "value": "Šajā laika intervālā ignorē atkārtotus ziņojumus par failu, kura lielums un modificēšanas laiks nav mainījušies. Dzēsti faili un faili ar jaunu lielumu vai modificēšanas laiku joprojām tiek skenēti."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

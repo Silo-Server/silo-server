@@ -305,6 +305,12 @@
       "value": "该电子邮件地址已被使用。"
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "只有你创建的手动合集才能在内容变化时保持允许。请改为复制其中的作品。"
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "缺少此值。"
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "此个人资料无法查看此作品所在的媒体库。"
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "此个人资料没有可设例外的分级或年龄限制。"
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "只能允许电影和剧集。允许剧集即可涵盖其所有季和集。"
     }
   ],
   "error.field.out_of_range": [
@@ -60700,7 +60724,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "在此时间窗口内忽略对未更改文件的重复报告。已更改或已删除的文件仍会被扫描。"
+      "value": "对于大小和修改时间均未更改的文件，在此时间窗口内忽略其重复报告。已删除的文件，以及大小或修改时间已更改的文件，仍会被扫描。"
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

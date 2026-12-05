@@ -93,19 +93,26 @@ type AdminProfileLibraryService interface {
 // profile (allowances, collections).
 var adminProfileCatalogAccess = adminTargetOptions{ContentAccessOnly: true}
 
-const adminProfileCatalogReadNote = " Answers as the profile would get it, under its own access: its libraries (including any it only hides from its own browsing), maturity limits, playback ceiling and metadata language, with its own watch state, favorites, watchlist and rating. The administrator's access and state never apply. Reading changes nothing: unlike the profile's own reads, it does not first move watchlisted titles the library has since gained onto the profile's watchlist, so in_watchlist and source=watchlist report the watchlist as stored. source=section is refused with 422: a section row is built from the acting profile's own page. 404 not_found when the account does not exist or the profile does not belong to it. A read: open to every acting administrator, no Owner rule applies."
+const adminProfileCatalogReadNote = " Answers as the profile would get it, under its own access: its libraries (including any it only hides from its own browsing), maturity limits, playback ceiling and metadata language, with its own watch state, favorites, watchlist and rating. The administrator's access and state never apply. Reading changes nothing for the profile: unlike the profile's own reads, it does not first move watchlisted titles the library has since gained onto the profile's watchlist, so in_watchlist reports the watchlist as stored. 404 not_found when the account does not exist or the profile does not belong to it. A read: open to every acting administrator, no Owner rule applies."
+
+// adminProfileCatalogSourceNote adds what the reads that take source say
+// about it.
+const adminProfileCatalogSourceNote = " source=watchlist lists the watchlist as stored. source=section is refused with 422: a section row is built from the acting profile's own page."
 
 func registerAdminProfileCatalog(reg *Registry) {
 	cursors := NewCursors(reg.deps.CursorSecret)
 
 	list := adminAccountOperation(http.MethodGet, adminProfileCatalogPath, opListAdminUserProfileCatalogItems, false)
 	list.Summary = "Page the catalog as one profile of an account sees it."
-	list.Description = "Takes every listCatalogItems query parameter (q, type, library_id, sort, cursor, groups, ...) and answers the listCatalogItems page." + adminProfileCatalogReadNote +
+	list.Description = "Takes every listCatalogItems query parameter (q, type, library_id, sort, cursor, groups, ...) and answers the listCatalogItems page." + adminProfileCatalogReadNote + adminProfileCatalogSourceNote +
 		" Cursors are bound to the account, the profile and its access policy: a cursor from another profile, from the acting administrator's own catalog, or minted before the profile's access changed is 400 invalid_cursor."
 	list.Errors = append(list.Errors, http.StatusNotImplemented)
 	Register(reg, list, func(ctx context.Context, in *AdminProfileCatalogBrowseInput) (*CatalogBrowseOutput, error) {
 		svc, p := reg.catalogBrowse()
 		if p != nil {
+			return nil, p
+		}
+		if p := adminCatalogPageProblem(cursors, in.Source); p != nil {
 			return nil, p
 		}
 		t, p := reg.adminProfileTarget(ctx, in.ID, in.ProfileID, adminProfileCatalogAccess)
@@ -119,7 +126,7 @@ func registerAdminProfileCatalog(reg *Registry) {
 
 	query := adminAccountOperation(http.MethodPost, adminProfileCatalogPath+"/query", opQueryAdminUserProfileCatalogItems, false)
 	query.Summary = "Page the catalog by a JSON rule-group query as one profile of an account sees it."
-	query.Description = "Takes the queryCatalogItems body and answers its page." + adminProfileCatalogReadNote +
+	query.Description = "Takes the queryCatalogItems body and answers its page." + adminProfileCatalogReadNote + adminProfileCatalogSourceNote +
 		" Cursors are bound as on listAdminUserProfileCatalogItems. Changes nothing, so a retry is safe."
 	query.DefaultStatus = http.StatusOK
 	// A read sent as POST for its body, as queryCatalogItems is: nothing to
@@ -132,11 +139,14 @@ func registerAdminProfileCatalog(reg *Registry) {
 		if p != nil {
 			return nil, p
 		}
-		t, p := reg.adminProfileTarget(ctx, in.ID, in.ProfileID, adminProfileCatalogAccess)
+		browse, p := (&CatalogQueryInput{ArtworkQuery: in.ArtworkQuery, Body: in.Body}).browseInput(opQueryAdminUserProfileCatalogItems)
 		if p != nil {
 			return nil, p
 		}
-		browse, p := (&CatalogQueryInput{ArtworkQuery: in.ArtworkQuery, Body: in.Body}).browseInput(opQueryAdminUserProfileCatalogItems)
+		if p := adminCatalogPageProblem(cursors, browse.Source); p != nil {
+			return withQueryBodyLocations(nil, p)
+		}
+		t, p := reg.adminProfileTarget(ctx, in.ID, in.ProfileID, adminProfileCatalogAccess)
 		if p != nil {
 			return nil, p
 		}
@@ -145,17 +155,17 @@ func registerAdminProfileCatalog(reg *Registry) {
 
 	filters := adminAccountOperation(http.MethodGet, adminProfileCatalogPath+"/filters", "getAdminUserProfileCatalogFilters", false)
 	filters.Summary = "The facet values one profile of an account has in a scope."
-	filters.Description = "Takes the getCatalogFilters query and answers its facet document, counting only titles the profile may see." + adminProfileCatalogReadNote
+	filters.Description = "Takes the getCatalogFilters query and answers its facet document, counting only titles the profile may see." + adminProfileCatalogReadNote + adminProfileCatalogSourceNote
 	Register(reg, filters, func(ctx context.Context, in *AdminProfileCatalogFiltersInput) (*CatalogFiltersOutput, error) {
 		svc, p := reg.catalogBrowse()
 		if p != nil {
 			return nil, p
 		}
-		t, p := reg.adminProfileTarget(ctx, in.ID, in.ProfileID, adminProfileCatalogAccess)
-		if p != nil {
+		if p := adminCatalogSourceProblem(in.Source); p != nil {
 			return nil, p
 		}
-		if p := adminCatalogSourceProblem(in.Source); p != nil {
+		t, p := reg.adminProfileTarget(ctx, in.ID, in.ProfileID, adminProfileCatalogAccess)
+		if p != nil {
 			return nil, p
 		}
 		viewer, p := reg.adminCatalogViewer(ctx, t, imagesize.Request{}, "", "")
@@ -167,7 +177,7 @@ func registerAdminProfileCatalog(reg *Registry) {
 
 	item := adminAccountOperation(http.MethodGet, adminProfileCatalogPath+"/items/{item_id}", "getAdminUserProfileCatalogItem", false)
 	item.Summary = "The detail page of one item as one profile of an account sees it."
-	item.Description = "Answers the getCatalogItem document for the profile; 404 not_found also when the item does not exist or the profile may not see it. The effective playback members resolve the profile's own preferences, not a device's. File paths and names, and the ratings a curator sees, follow the account's own metadata curation permission." + adminProfileCatalogReadNote
+	item.Description = "Answers the getCatalogItem document for the profile; 404 not_found also when the item does not exist or the profile may not see it. The effective playback members resolve the profile's own preferences, not a device's. File paths and names, and the ratings a curator sees, follow the account's own metadata curation permission; an administrator account's role does not count, so paths an administrator's own profile sees by role are left out." + adminProfileCatalogReadNote
 	Register(reg, item, func(ctx context.Context, in *AdminProfileCatalogItemInput) (*CatalogItemDetailOutput, error) {
 		svc, p := reg.catalogItems()
 		if p != nil {
@@ -190,7 +200,7 @@ func registerAdminProfileCatalog(reg *Registry) {
 func registerAdminProfileLibraries(reg *Registry) {
 	libraries := adminAccountOperation(http.MethodGet, adminProfilePath+"/libraries", "listAdminUserProfileLibraries", false)
 	libraries.Summary = "List the libraries one profile of an account sees."
-	libraries.Description = "The listUserLibraries rows of the libraries the profile browses, resolved by the server from the account's access group and overrides, the profile's own library limit, and the libraries the profile hid (ui.disabled_library_ids), so a client never combines those itself. Unlike listUserLibraries, hidden libraries are left out for an unrestricted profile too. include_hidden=true lists them as well, marked hidden_by_profile. 404 not_found when the account does not exist or the profile does not belong to it. A read: open to every acting administrator, no Owner rule applies."
+	libraries.Description = "The listUserLibraries rows of the libraries the profile browses, resolved by the server from the account's access group and overrides, the profile's own library limit, and the libraries the profile hid (ui.disabled_library_ids), so a client never combines those itself. Unlike listUserLibraries, hidden libraries are left out for an unrestricted profile too. include_hidden=true lists them as well, marked hidden_by_profile. 404 not_found when the account does not exist or the profile does not belong to it. 503 dependency_unavailable when the profile's settings cannot be read, since its hidden libraries come from them. A read: open to every acting administrator, no Owner rule applies."
 	Register(reg, libraries, func(ctx context.Context, in *AdminProfileLibrariesInput) (*AdminProfileLibraryListOutput, error) {
 		svc, ok := reg.deps.UserLibraries.(AdminProfileLibraryService)
 		if !ok {
@@ -202,6 +212,11 @@ func registerAdminProfileLibraries(reg *Registry) {
 		t, p := reg.adminProfileTarget(ctx, in.ID, in.ProfileID, adminTargetOptions{})
 		if p != nil {
 			return nil, p
+		}
+		if t.Scope.PreferencesDegraded {
+			// The hidden libraries come from the profile's settings; a
+			// failed read would list them all as browsed and none as hidden.
+			return nil, NewProblem(TypeDependencyUnavailable, "The profile's settings could not be read.").WithRetryAfter(1)
 		}
 		views, err := svc.ListProfileLibraries(ctx, t.Scope, in.IncludeHidden)
 		if err != nil {
@@ -218,11 +233,9 @@ func registerAdminProfileLibraries(reg *Registry) {
 }
 
 // adminBrowseCatalog pages the catalog as the target profile sees it, with
-// cursors bound to that profile (adminCatalogCursorSecurity).
+// cursors bound to that profile (adminCatalogCursorSecurity). The caller has
+// checked adminCatalogPageProblem.
 func (reg *Registry) adminBrowseCatalog(ctx context.Context, cursors *Cursors, svc CatalogBrowseService, t adminTarget, in *CatalogBrowseInput) (*CatalogBrowseOutput, error) {
-	if p := adminCatalogSourceProblem(in.Source); p != nil {
-		return nil, p
-	}
 	viewer, p := reg.adminCatalogViewer(ctx, t, in.Artwork(), "", "")
 	if p != nil {
 		return nil, p
@@ -262,6 +275,16 @@ func (reg *Registry) adminCatalogViewer(ctx context.Context, t adminTarget, art 
 // binding the same account and profile get on their own catalog.
 func adminCatalogCursorSecurity(t adminTarget) string {
 	return "admin:" + strconv.Itoa(t.UserID) + "/" + t.ProfileID + "/" + scopeDigest(t.Scope)
+}
+
+// adminCatalogPageProblem refuses a catalog page before the target is
+// resolved: 503 without a pagination signing secret (every page carries a
+// window cursor), then source=section.
+func adminCatalogPageProblem(cursors *Cursors, source string) *Problem {
+	if p := cursors.Unconfigured(); p != nil {
+		return p
+	}
+	return adminCatalogSourceProblem(source)
 }
 
 // adminCatalogSourceProblem refuses source=section: the catalog builds a

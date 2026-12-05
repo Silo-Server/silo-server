@@ -305,6 +305,12 @@
       "value": "See e-posti aadress on juba kasutusel."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Nii, et luba kehtiks ka kollektsiooni muutudes, saab lubada ainult teie loodud käsitsi koostatud kollektsiooni. Kopeerige selle asemel kollektsiooni pealkirjad."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "See väärtus puudub."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "See profiil ei näe meediakogu, milles see pealkiri asub."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Sellel profiilil pole sisu klassifikatsiooni ega vanusepiirangut, millest erandit teha."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Lubada saab ainult filme ja sarju. Hooaegade ja osade lubamiseks lubage sari."
     }
   ],
   "error.field.out_of_range": [
@@ -67899,7 +67923,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Eirab selle ajavahemiku jooksul muutmata faili korduvaid teateid. Muudetud või kustutatud failid skannitakse siiski."
+      "value": "Eirab selle ajavahemiku jooksul korduvaid teateid faili kohta, mille suurus ja muutmisaeg pole muutunud. Kustutatud failid ning uue suuruse või muutmisajaga failid skannitakse siiski."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

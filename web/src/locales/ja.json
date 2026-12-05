@@ -305,6 +305,12 @@
       "value": "このメールアドレスはすでに使用されています。"
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "内容の変化に合わせて許可できるのは、自分で作成した手動コレクションのみです。代わりに、コレクション内の作品をコピーしてください。"
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "この値がありません。"
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "このプロフィールは、この作品があるライブラリにアクセスできません。"
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "このプロフィールには、例外の対象となるレーティング制限や年齢制限がありません。"
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "許可できるのは映画とシリーズのみです。シーズンやエピソードを含めるには、シリーズを許可してください。"
     }
   ],
   "error.field.out_of_range": [
@@ -60288,7 +60312,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "この期間内に変更のないファイルが繰り返し報告された場合は無視します。変更または削除されたファイルは引き続きスキャンされます。"
+      "value": "サイズと更新日時が変わっていないファイルについて、この期間内に繰り返し届いた報告を無視します。削除されたファイルや、サイズまたは更新日時が変わったファイルは引き続きスキャンされます。"
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

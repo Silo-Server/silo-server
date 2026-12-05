@@ -305,6 +305,12 @@
       "value": "Alamat e-mel itu sudah digunakan."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Hanya koleksi manual yang anda cipta boleh dibenarkan semasa kandungannya berubah. Salin tajuk dalam koleksi itu sebagai gantinya."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Nilai ini tiada."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Profil ini tidak dapat melihat pustaka yang mengandungi tajuk ini."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Profil ini tiada had penarafan atau had umur untuk diberikan pengecualian."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Hanya filem dan siri boleh dibenarkan. Benarkan siri untuk merangkumi semua musim dan episodnya."
     }
   ],
   "error.field.out_of_range": [
@@ -60156,7 +60180,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Mengabaikan laporan berulang bagi fail yang tidak berubah dalam tetingkap ini. Fail yang berubah atau dipadam tetap diimbas."
+      "value": "Mengabaikan laporan berulang dalam tetingkap ini bagi fail yang saiz dan masa pengubahsuaiannya tidak berubah. Fail yang dipadam, dan fail dengan saiz atau masa pengubahsuaian baharu, tetap diimbas."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
