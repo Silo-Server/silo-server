@@ -172,15 +172,18 @@ function ReportProblemForm({
   const statusFresh = status.isSuccess && !status.isFetching;
   const canSubmit =
     category !== null && !needsDescription && !tooLong && !create.isPending && statusFresh;
-  // What goes with the report, then who can read it.
-  const note = [
-    t(playback ? "web.issues.report.playbackIncluded" : "web.issues.report.titleIncluded"),
-    t(
-      status.data?.shared_with_tracker
-        ? "web.issues.report.descriptionTracker"
-        : "web.issues.report.description",
-    ),
-  ].join(" ");
+  // What goes with the report, then who can read it. Who can read it waits for
+  // the same fresh read as sending: until then the dialog can't know.
+  const included = t(
+    playback ? "web.issues.report.playbackIncluded" : "web.issues.report.titleIncluded",
+  );
+  const audience = statusFresh
+    ? t(
+        status.data.shared_with_tracker
+          ? "web.issues.report.descriptionTracker"
+          : "web.issues.report.description",
+      )
+    : null;
 
   function submit() {
     if (!canSubmit || category === null) return;
@@ -317,7 +320,11 @@ function ReportProblemForm({
         ) : null}
       </div>
 
-      <DialogDescription className="text-xs">{note}</DialogDescription>
+      {/* The live region is there from the start, so the sentence about who can
+          read the report is announced when the read lands. */}
+      <DialogDescription className="text-xs">
+        {included} <span aria-live="polite">{audience}</span>
+      </DialogDescription>
 
       {create.isError ? (
         <p role="alert" className={cn("text-destructive text-sm")}>

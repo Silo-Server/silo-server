@@ -130,12 +130,18 @@ it("won't send until it has read where the report goes", async () => {
   expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
     true,
   );
+  // Without a read it says nothing about who can see the report.
+  screen.getByRole("dialog", { description: "Details about this title are included." });
   statusFails = false;
   fireEvent.click(retry);
   await screen.findByRole("dialog", {
     description:
       /^Details about this title are included\. .*also sent, with your name, to the issue tracker/,
   });
+  // The sentence arrives after the dialog opened, so it is announced.
+  expect(
+    screen.getByText(/also sent, with your name/).closest('[aria-live="polite"]'),
+  ).not.toBeNull();
   expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
     false,
   );
