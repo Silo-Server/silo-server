@@ -18,14 +18,14 @@ var introWordChapterPattern = regexp.MustCompile(`(?i)(^|\s)(intro|introduction)
 // these forms, read with typographic dashes as hyphens: Opening followed by
 // what the intro is (Opening Credits, Opening & Credits, Opening Theme)
 // anywhere in the title except right after a letter, digit or dash; after any
-// chapter number, Opening alone or followed by a number, a spaced dash, or a
-// colon, bracket, quote, tilde, slash or bar, ASCII or fullwidth, that starts
-// a song title (7. Opening, Opening: <song>, Opening — <song>,
-// Opening (<song>), Opening ~<song>~, Opening 「<song>」); or Opening after a
-// colon or spaced dash at the end of the title (<show>: Opening).
+// chapter number, Opening alone or followed by a number, a spaced dash or
+// straight quote, or a colon, bracket, quote, tilde, slash or bar, ASCII or
+// fullwidth, that starts a song title (7. Opening, Opening: <song>,
+// Opening — <song>, Opening (<song>), Opening ‘<song>’, Opening 「<song>」); or
+// Opening after a colon or spaced dash at the end of the title (<show>: Opening).
 var (
 	openingIntroPartPattern   = regexp.MustCompile(`(?i)(^|[^\pL\pN\p{Pd}])opening\s+((&|and)\s+)?(credits?|titles?|theme|sequence|song|video)\b`)
-	openingIntroTitlePattern  = regexp.MustCompile(`(?i)^opening(\s*\d+)?($|\s+-|\s*[:(\[{~"<|/\x{201c}\x{00ab}\x{300c}\x{300e}\x{3010}\x{3008}\x{300a}\x{301c}\x{ff1a}\x{ff08}\x{ff3b}\x{ff5e}\x{ff1c}\x{ff5c}\x{ff0f}])`)
+	openingIntroTitlePattern  = regexp.MustCompile(`(?i)^opening(\s*\d+)?($|\s+[-']|\s*[:(\[{~"<|/\x{2018}\x{201c}\x{201e}\x{00ab}\x{300c}\x{300e}\x{3010}\x{3008}\x{300a}\x{301c}\x{ff1a}\x{ff08}\x{ff3b}\x{ff5e}\x{ff1c}\x{ff5c}\x{ff0f}])`)
 	openingIntroSuffixPattern = regexp.MustCompile(`(?i)(:|\s-)\s*opening(\s*\d+)?$`)
 	chapterNumberPattern      = regexp.MustCompile(`^\d+[.):\-]?\s*`)
 	typographicDashes         = strings.NewReplacer("\u2010", "-", "\u2011", "-", "\u2012", "-", "\u2013", "-", "\u2014", "-", "\u2015", "-", "\u2212", "-")
