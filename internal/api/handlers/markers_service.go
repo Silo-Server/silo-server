@@ -290,9 +290,11 @@ func (h *MarkersHandler) markerWriteError(ctx context.Context, fileID int, err e
 	return apiError(http.StatusInternalServerError, "internal_error", message)
 }
 
-// markerResetFillTimeout bounds the detached provider fill after a reset. A
-// fill may wait for another pass over the file to release its lease first.
-const markerResetFillTimeout = 3 * time.Minute
+// markerResetFillTimeout bounds the detached provider fill after a reset.
+// The fill's provider pass, including any wait for another pass over the file
+// to release it, has its own shorter limit; this one also covers the settings
+// and provider reads before that pass.
+const markerResetFillTimeout = 2 * time.Minute
 
 // fillAfterReset asks the online marker providers, in the background, to fill
 // the kinds a reset returned to them on file alone. Providers answer from

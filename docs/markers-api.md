@@ -163,9 +163,11 @@ marker, so a reset that finds no manual kind changes nothing. A reset is not
 contributed to providers; a manual marker already shared with a provider stays
 there. After a reset that changed a kind, the server tells active playback and
 asks the online marker providers to fill that file again, in the background.
-Only the reset file is filled: providers whose last lookup for it succeeded
-are asked again, and providers backing off after failures keep their backoff.
-Local detection revisits the file on its schedule. The 200 response is the
+Only the reset file is filled, and the fill is best effort. Stored provider
+lookups for it that succeeded become due again, and providers backing off
+after failures keep their backoff; when the fill does not run or does not
+finish, provider sync picks up the due lookups later. Local detection
+revisits the file on its schedule. The 200 response is the
 file's markers right after the reset; refilled markers arrive later through
 the playback update and the next read. A reset needs the same
 `marker_edit` permission as a manual write, and each reset kind is recorded in
