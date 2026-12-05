@@ -109521,9 +109521,25 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
+            "exactlyOne": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "ライブラリの"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "ライブラリの"
+                }
+              ]
+            },
             "other": {
               "value": [
                 {
@@ -109532,9 +109548,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -111027,9 +111041,41 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "選択した行は全員の"
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": "から削除されます。Siloがこの行専用にコレクションを作成していた場合、他で使われていなければそのコレクションも削除されます。"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "選択した行は全員の"
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": "から削除されます。Siloがいずれかの行専用にコレクションを作成していた場合、他で使われていなければそのコレクションも削除されます。"
+            }
+          ]
+        },
         "other": {
           "value": [
             {
@@ -111046,9 +111092,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

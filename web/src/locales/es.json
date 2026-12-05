@@ -131091,22 +131091,36 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 0,
+          "value": "de"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 8,
+      "value": "w",
+      "children": [
+        {
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
-                  "value": "de la biblioteca"
+                  "value": "la biblioteca"
                 }
               ]
             },
-            "many": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
-                  "value": "de las bibliotecas"
+                  "value": "las bibliotecas"
                 }
               ]
             },
@@ -131114,13 +131128,11 @@
               "value": [
                 {
                   "type": 0,
-                  "value": "de las bibliotecas"
+                  "value": "las bibliotecas"
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -132753,10 +132765,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -132772,7 +132784,7 @@
             }
           ]
         },
-        "many": {
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
@@ -132804,9 +132816,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

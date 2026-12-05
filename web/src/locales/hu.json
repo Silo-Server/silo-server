@@ -120072,14 +120072,22 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
                   "value": "könyvtárból:"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "könyvtárakból:"
                 }
               ]
             },
@@ -120091,9 +120099,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -121683,10 +121689,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -121699,6 +121705,22 @@
             {
               "type": 0,
               "value": ". Ha a Silo külön ehhez a sorhoz hozott létre gyűjteményt, azt is eltávolítja, ha semmi más nem használja."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A sorok mindenki számára eltűnnek innen: "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": ". Ha a Silo külön valamelyikükhöz hozott létre gyűjteményt, azt is eltávolítja, ha semmi más nem használja."
             }
           ]
         },
@@ -121718,9 +121740,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

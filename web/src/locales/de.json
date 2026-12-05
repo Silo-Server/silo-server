@@ -119942,14 +119942,22 @@
           "value": "aus "
         },
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
                   "value": "der Mediathek"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "den Mediatheken"
                 }
               ]
             },
@@ -119961,9 +119969,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -121539,14 +121545,30 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
               "value": "Die Reihe wird für alle von "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " entfernt. Wenn Silo eine Sammlung nur für sie erstellt hat, wird auch diese Sammlung entfernt, sofern nichts anderes sie verwendet."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Die Reihen werden für alle von "
             },
             {
               "type": 1,
@@ -121574,9 +121596,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

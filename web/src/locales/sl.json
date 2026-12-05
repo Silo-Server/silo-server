@@ -142196,10 +142196,10 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -142207,15 +142207,7 @@
                 }
               ]
             },
-            "two": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "knjižnic"
-                }
-              ]
-            },
-            "few": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
@@ -142231,9 +142223,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -143915,17 +143905,14 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " vrstica izgine s strani "
+              "value": "Vrstica bo odstranjena s strani "
             },
             {
               "type": 1,
@@ -143933,18 +143920,15 @@
             },
             {
               "type": 0,
-              "value": " za vse. Če je strežnik Silo ustvaril zbirko samo za katero od njih, odstrani tudi to zbirko, kadar je nič drugega ne uporablja."
+              "value": " za vse. Če je strežnik Silo zanjo ustvaril posebno zbirko, odstrani tudi to zbirko, kadar je nič drugega ne uporablja."
             }
           ]
         },
-        "two": {
+        "exactlyTwo": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " vrstici izgineta s strani "
+              "value": "Vrstici bosta odstranjeni s strani "
             },
             {
               "type": 1,
@@ -143952,37 +143936,15 @@
             },
             {
               "type": 0,
-              "value": " za vse. Če je strežnik Silo ustvaril zbirko samo za katero od njih, odstrani tudi to zbirko, kadar je nič drugega ne uporablja."
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " vrstice izginejo s strani "
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": " za vse. Če je strežnik Silo ustvaril zbirko samo za katero od njih, odstrani tudi to zbirko, kadar je nič drugega ne uporablja."
+              "value": " za vse. Če je strežnik Silo samo za katero od njiju ustvaril zbirko, odstrani tudi to zbirko, kadar je nič drugega ne uporablja."
             }
           ]
         },
         "other": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " vrstic izgine s strani "
+              "value": "Vrstice bodo odstranjene s strani "
             },
             {
               "type": 1,
@@ -143990,13 +143952,11 @@
             },
             {
               "type": 0,
-              "value": " za vse. Če je strežnik Silo ustvaril zbirko samo za katero od njih, odstrani tudi to zbirko, kadar je nič drugega ne uporablja."
+              "value": " za vse. Če je strežnik Silo samo za katero od njih ustvaril zbirko, odstrani tudi to zbirko, kadar je nič drugega ne uporablja."
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

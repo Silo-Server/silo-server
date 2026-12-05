@@ -121232,14 +121232,22 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
                   "value": "meediakogust"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "meediakogudest"
                 }
               ]
             },
@@ -121251,9 +121259,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -122865,10 +122871,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -122880,7 +122886,23 @@
             },
             {
               "type": 0,
-              "value": " kõigi jaoks. Kui Silo lõi kollektsiooni ainult selle rea jaoks, eemaldab see ka selle kollektsiooni, kui miski muu seda ei kasuta."
+              "value": " kõigi kasutajate jaoks. Kui Silo lõi kollektsiooni ainult selle rea jaoks, eemaldab Silo ka selle kollektsiooni, kui miski muu seda ei kasuta."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Read eemaldatakse lehelt "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " kõigi kasutajate jaoks. Kui Silo lõi kollektsiooni ainult ühe neist jaoks, eemaldab Silo ka selle kollektsiooni, kui miski muu seda ei kasuta."
             }
           ]
         },
@@ -122896,13 +122918,11 @@
             },
             {
               "type": 0,
-              "value": " kõigi jaoks. Kui Silo lõi kollektsiooni ainult ühe neist jaoks, eemaldab see ka selle kollektsiooni, kui miski muu seda ei kasuta."
+              "value": " kõigi kasutajate jaoks. Kui Silo lõi kollektsiooni ainult ühe neist jaoks, eemaldab Silo ka selle kollektsiooni, kui miski muu seda ei kasuta."
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

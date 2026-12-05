@@ -131437,10 +131437,10 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -131448,7 +131448,7 @@
                 }
               ]
             },
-            "many": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
@@ -131464,9 +131464,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -133103,10 +133101,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -133118,11 +133116,11 @@
             },
             {
               "type": 0,
-              "value": " per a tothom. Si Silo va crear una col·lecció només per a alguna d’elles, també l’elimina quan res més no la fa servir."
+              "value": " per a tothom. Si Silo va crear una col·lecció només per a aquesta fila, també l’elimina quan res més no la fa servir."
             }
           ]
         },
-        "many": {
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
@@ -133134,7 +133132,7 @@
             },
             {
               "type": 0,
-              "value": " per a tothom. Si Silo va crear una col·lecció només per a alguna d’elles, també l’elimina quan res més no la fa servir."
+              "value": " per a tothom. Si Silo va crear una col·lecció només per a una d’elles, també l’elimina quan res més no la fa servir."
             }
           ]
         },
@@ -133150,13 +133148,11 @@
             },
             {
               "type": 0,
-              "value": " per a tothom. Si Silo va crear una col·lecció només per a alguna d’elles, també l’elimina quan res més no la fa servir."
+              "value": " per a tothom. Si Silo va crear una col·lecció només per a una d’elles, també l’elimina quan res més no la fa servir."
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

@@ -120809,23 +120809,13 @@
       "children": [
         {
           "type": 0,
-          "value": "từ"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 8,
-      "value": "w",
-      "children": [
+          "value": "từ "
+        },
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -120833,17 +120823,23 @@
                 }
               ]
             },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "các thư viện"
+                }
+              ]
+            },
             "other": {
               "value": [
                 {
                   "type": 0,
-                  "value": "thư viện"
+                  "value": "các thư viện"
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -122443,10 +122439,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -122458,7 +122454,23 @@
             },
             {
               "type": 0,
-              "value": " đối với mọi người. Nếu Silo đã tạo một bộ sưu tập chỉ dành cho một hàng trong số đó, Silo cũng sẽ xóa bộ sưu tập đó khi không còn gì khác sử dụng."
+              "value": " đối với mọi người. Nếu Silo đã tạo một bộ sưu tập chỉ dành cho hàng này, Silo cũng sẽ xóa bộ sưu tập đó khi không còn gì khác sử dụng."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hai hàng này sẽ biến mất khỏi "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " đối với mọi người. Nếu Silo đã tạo một bộ sưu tập chỉ dành cho một trong hai hàng, Silo cũng sẽ xóa bộ sưu tập đó khi không còn gì khác sử dụng."
             }
           ]
         },
@@ -122478,9 +122490,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

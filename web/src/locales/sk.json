@@ -142642,10 +142642,10 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -142653,19 +142653,11 @@
                 }
               ]
             },
-            "few": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
                   "value": "z knižníc"
-                }
-              ]
-            },
-            "many": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "z knižnice"
                 }
               ]
             },
@@ -142677,9 +142669,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -144455,10 +144445,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -144474,27 +144464,11 @@
             }
           ]
         },
-        "few": {
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
-              "value": "Rady zmiznú zo stránky "
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": " pre všetkých. Ak Silo vytvorilo kolekciu iba pre jeden z nich, odstráni aj ju, keď ju nič iné nepoužíva."
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Rady zmiznú zo stránky "
+              "value": "Oba rady zmiznú zo stránky "
             },
             {
               "type": 1,
@@ -144522,9 +144496,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

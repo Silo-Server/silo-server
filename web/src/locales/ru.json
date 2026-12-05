@@ -143414,10 +143414,10 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -143425,15 +143425,7 @@
                 }
               ]
             },
-            "few": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "из медиатек:"
-                }
-              ]
-            },
-            "many": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
@@ -143449,9 +143441,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -145149,10 +145139,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -145168,23 +145158,7 @@
             }
           ]
         },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Ряды исчезнут со страницы «"
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": "» для всех. Если Silo создавал коллекцию специально для одного из них, она тоже будет удалена, когда больше нигде не используется."
-            }
-          ]
-        },
-        "many": {
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
@@ -145216,9 +145190,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

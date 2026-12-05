@@ -121000,14 +121000,36 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 0,
+          "value": "από"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 8,
+      "value": "w",
+      "children": [
+        {
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
-                  "value": "από τη βιβλιοθήκη"
+                  "value": "τη βιβλιοθήκη"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "τις βιβλιοθήκες"
                 }
               ]
             },
@@ -121015,13 +121037,11 @@
               "value": [
                 {
                   "type": 0,
-                  "value": "από τις βιβλιοθήκες"
+                  "value": "τις βιβλιοθήκες"
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -122621,10 +122641,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -122637,6 +122657,22 @@
             {
               "type": 0,
               "value": " για όλους. Αν το Silo δημιούργησε μια συλλογή μόνο για αυτή, αφαιρεί και αυτή τη συλλογή όταν δεν τη χρησιμοποιεί τίποτε άλλο."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Οι γραμμές αφαιρούνται από τη σελίδα "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " για όλους. Αν το Silo δημιούργησε μια συλλογή μόνο για μία από αυτές, αφαιρεί και αυτή τη συλλογή όταν δεν τη χρησιμοποιεί τίποτε άλλο."
             }
           ]
         },
@@ -122656,9 +122692,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

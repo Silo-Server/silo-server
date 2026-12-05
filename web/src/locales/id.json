@@ -109839,9 +109839,25 @@
           "value": "dari "
         },
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
+            "exactlyOne": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "perpustakaan"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "perpustakaan"
+                }
+              ]
+            },
             "other": {
               "value": [
                 {
@@ -109850,9 +109866,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -111399,14 +111413,46 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Baris ini dihapus dari "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " untuk semua orang. Jika Silo membuat koleksi khusus untuk baris ini, koleksi itu juga dihapus bila tidak dipakai di tempat lain."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Baris yang dipilih dihapus dari "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " untuk semua orang. Jika Silo membuat koleksi khusus untuk salah satunya, koleksi itu juga dihapus bila tidak dipakai di tempat lain."
+            }
+          ]
+        },
         "other": {
           "value": [
             {
               "type": 0,
-              "value": "Baris yang dipilih hilang dari "
+              "value": "Baris yang dipilih dihapus dari "
             },
             {
               "type": 1,
@@ -111418,9 +111464,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

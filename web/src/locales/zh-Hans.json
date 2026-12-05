@@ -110623,9 +110623,25 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
+            "exactlyOne": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "媒体库中的"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "媒体库中的"
+                }
+              ]
+            },
             "other": {
               "value": [
                 {
@@ -110634,9 +110650,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -112159,9 +112173,41 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "所选的行将从所有人的"
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": "中移除。如果Silo专门为其创建了合集，且该合集未在其他地方使用，也会一并移除。"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "所选的行将从所有人的"
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": "中移除。如果Silo专门为其中某一行创建了合集，且该合集未在其他地方使用，也会一并移除。"
+            }
+          ]
+        },
         "other": {
           "value": [
             {
@@ -112178,9 +112224,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

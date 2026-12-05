@@ -120694,14 +120694,22 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
                   "value": "kirjastosta"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "kirjastoista"
                 }
               ]
             },
@@ -120713,9 +120721,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -122319,10 +122325,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -122335,6 +122341,22 @@
             {
               "type": 0,
               "value": " kaikilta. Jos Silo loi kokoelman vain tätä riviä varten, se poistaa myös kokoelman, kun mikään muu ei käytä sitä."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rivit poistuvat sivulta "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " kaikilta. Jos Silo loi kokoelman vain toista niistä varten, se poistaa myös kokoelman, kun mikään muu ei käytä sitä."
             }
           ]
         },
@@ -122354,9 +122376,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [
