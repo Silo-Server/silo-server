@@ -20,7 +20,12 @@ import { useT } from "@/i18n";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
 import { adminSignInErrorText } from "@/lib/externalSignInAdmin";
-import { newPasswordHint, newPasswordProblem, passwordErrorMessage } from "@/lib/newPassword";
+import {
+  newPasswordHint,
+  newPasswordProblem,
+  passwordErrorMessage,
+  refusedPasswordMember,
+} from "@/lib/newPassword";
 
 /**
  * Sets a Silo password on an account that has no password sign-in, such as
@@ -51,8 +56,14 @@ export function AdminUserSetPasswordDialog({
   const [password, setPassword] = useState("");
   const [temporary, setTemporary] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The password value the error refused. The field is invalid only while it
+  // still holds that value, so editing it, or an error about something other
+  // than the password, leaves it unmarked.
+  const [refusedPassword, setRefusedPassword] = useState<string | null>(null);
+  const passwordInvalid = refusedPassword !== null && refusedPassword === password;
   const passwordId = useId();
   const hintId = useId();
+  const errorId = useId();
   const temporaryId = useId();
   // The account's own password sign-in comes back on, but the server switch
   // still refuses every account that isn't break-glass.
@@ -63,9 +74,11 @@ export function AdminUserSetPasswordDialog({
     const problem = newPasswordProblem(password, password, passwordPolicy);
     if (problem) {
       setError(problem);
+      setRefusedPassword(password);
       return;
     }
     setError(null);
+    setRefusedPassword(null);
     update.mutate(
       {
         userId: user.id,
@@ -85,13 +98,15 @@ export function AdminUserSetPasswordDialog({
           );
           onClose();
         },
-        onError: (err) =>
+        onError: (err) => {
           setError(
             // A validation problem names the refused rule in its field detail.
             err instanceof V2ProblemError && err.problem.errors?.length
               ? passwordErrorMessage(err, t("web.admin.users.setPasswordDialog.failed"))
               : adminSignInErrorText(err, t("web.admin.users.setPasswordDialog.failed")),
-          ),
+          );
+          if (refusedPasswordMember(err, "password")) setRefusedPassword(password);
+        },
       },
     );
   }
@@ -116,7 +131,7 @@ export function AdminUserSetPasswordDialog({
             </DialogDescription>
           </DialogHeader>
           {error ? (
-            <p role="alert" className="text-destructive text-sm">
+            <p id={errorId} role="alert" className="text-destructive text-sm">
               {error}
             </p>
           ) : null}
@@ -129,8 +144,8 @@ export function AdminUserSetPasswordDialog({
               autoComplete="new-password"
               autoFocus
               value={password}
-              aria-describedby={hintId}
-              aria-invalid={error !== null}
+              aria-describedby={passwordInvalid ? `${hintId} ${errorId}` : hintId}
+              aria-invalid={passwordInvalid ? true : undefined}
               onChange={(event) => setPassword(event.target.value)}
             />
             <p id={hintId} className="text-muted-foreground text-xs">

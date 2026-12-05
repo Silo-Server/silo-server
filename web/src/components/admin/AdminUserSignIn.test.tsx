@@ -293,6 +293,45 @@ describe("AdminUserSignIn password and break-glass", () => {
     expect(state.updateAdminUser).toHaveBeenCalledTimes(1);
   });
 
+  it("marks the password invalid only for a password refusal, until it changes", async () => {
+    const user = userEvent.setup();
+    const detail = "Include at least one capital letter.";
+    state.updateAdminUser
+      .mockRejectedValueOnce(problem("conflict", 409, "The account changed."))
+      .mockRejectedValueOnce(
+        new V2ProblemError("op", {
+          type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
+          title: "Validation failed",
+          status: 422,
+          detail: "The request is not valid.",
+          errors: [{ location: "body.password", code: "invalid", detail }],
+        } as never),
+      );
+    mount();
+    await user.click(screen.getByRole("button", { name: "Set a password" }));
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByLabelText("New password");
+    const send = () => user.click(within(dialog).getByRole("button", { name: "Set password" }));
+
+    await user.type(input, "short");
+    await send();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(
+      expect.stringContaining("Use at least 8 characters."),
+    );
+    await user.type(input, "er");
+    expect(input).not.toHaveAttribute("aria-invalid");
+
+    await user.type(input, " still");
+    await send();
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    expect(input).not.toHaveAttribute("aria-invalid");
+
+    await send();
+    await waitFor(() => expect(input).toHaveAttribute("aria-invalid", "true"));
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(detail));
+  });
+
   it("lets the owner make an admin break-glass", async () => {
     const user = userEvent.setup();
     mount({ ...USER, role: "admin", password_login: true });
