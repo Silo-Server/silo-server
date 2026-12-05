@@ -44,6 +44,25 @@ func TestDetectChapterIntroColdOpens(t *testing.T) {
 		{Index: 0, Title: "Opening Credits", StartSeconds: 0, EndSeconds: 60},
 		{Index: 1, Title: "Act 1", StartSeconds: 60, EndSeconds: 1300},
 	}
+	// Issue #5891: numbered chapters.
+	numberedIntroPartOpening := []models.MediaChapter{
+		{Index: 0, Title: "1. Intro", StartSeconds: 0, EndSeconds: 60},
+		{Index: 1, Title: "2. Part A", StartSeconds: 60, EndSeconds: 400},
+		{Index: 2, Title: "3. Opening", StartSeconds: 400, EndSeconds: 490},
+		{Index: 3, Title: "4. Part B", StartSeconds: 490, EndSeconds: 1300},
+	}
+	introBeforeDashedSong := []models.MediaChapter{
+		{Index: 0, Title: "Intro", StartSeconds: 0, EndSeconds: 60},
+		{Index: 1, Title: "Part A", StartSeconds: 60, EndSeconds: 400},
+		{Index: 2, Title: "Opening \u2014 Blue Sky", StartSeconds: 400, EndSeconds: 490},
+		{Index: 3, Title: "Part B", StartSeconds: 490, EndSeconds: 1300},
+	}
+	introBeforeOpeningNight := []models.MediaChapter{
+		{Index: 0, Title: "Intro", StartSeconds: 0, EndSeconds: 60},
+		{Index: 1, Title: "Act 1", StartSeconds: 60, EndSeconds: 400},
+		{Index: 2, Title: "Opening-Night", StartSeconds: 400, EndSeconds: 700},
+		{Index: 3, Title: "Act 2", StartSeconds: 700, EndSeconds: 1300},
+	}
 
 	for _, tc := range []struct {
 		name                string
@@ -61,6 +80,9 @@ func TestDetectChapterIntroColdOpens(t *testing.T) {
 		{name: "Introduction before a later Opening in the file", chapters: introPartOP, wantOK: true, wantStart: 100, wantEnd: 190},
 		{name: "western Intro", chapters: westernIntro, wantOK: true, wantStart: 120, wantEnd: 160},
 		{name: "Opening Credits is not a cold open", chapters: openingCredits, releaseNamesOpening: true, wantOK: true, wantStart: 0, wantEnd: 60},
+		{name: "numbered Intro before a later numbered Opening", chapters: numberedIntroPartOpening, wantOK: true, wantStart: 400, wantEnd: 490},
+		{name: "Intro before a later Opening \u2014 <song>", chapters: introBeforeDashedSong, wantOK: true, wantStart: 400, wantEnd: 490},
+		{name: "Opening-Night scene does not name the opening", chapters: introBeforeOpeningNight, wantOK: true, wantStart: 0, wantEnd: 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			segment, ok := DetectChapterIntro(tc.chapters, tc.releaseNamesOpening)
