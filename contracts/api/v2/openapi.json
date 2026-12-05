@@ -29330,13 +29330,14 @@
             "type": "integer"
           },
           "state": {
-            "description": "off when the file's library does not generate previews; unusable when the file cannot yield them until it changes",
+            "description": "off when the file's library does not generate previews; unusable when the file cannot yield them until it changes; missing when the scanner has taken the file out of the library (deleted, moved, or holding no video)",
             "enum": [
               "off",
               "pending",
               "running",
               "ready",
-              "unusable"
+              "unusable",
+              "missing"
             ],
             "type": "string"
           },
@@ -29428,6 +29429,7 @@
             "type": "integer"
           },
           "unusable": {
+            "description": "Files that cannot yield previews; missing files are not counted in any state",
             "examples": [
               2
             ],
