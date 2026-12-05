@@ -38,7 +38,7 @@ var (
 // chapter marks the Intro chapters of the whole season group as cold opens.
 // Opening Credits and other two-word titles western releases give their intro
 // do not match, nor does a hyphen compound such as Opening-Night.
-var openingSongChapterPattern = regexp.MustCompile(`(?i)^opening\s*\d*(\s*:.*|\s+-.*|-\s.*)?$`)
+var openingSongChapterPattern = regexp.MustCompile(`(?i)^opening\s*\d*(\s*:.*|\s+-.*|-[\s\p{Z}].*)?$`)
 
 // DetectChapterIntro returns the intro a file's chapters mark.
 // releaseNamesOpening reports that another file of the file's season group

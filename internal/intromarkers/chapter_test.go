@@ -69,6 +69,12 @@ func TestDetectChapterIntroColdOpens(t *testing.T) {
 		{Index: 2, Title: "Opening- Blue Sky", StartSeconds: 400, EndSeconds: 490},
 		{Index: 3, Title: "Part B", StartSeconds: 490, EndSeconds: 1300},
 	}
+	introBeforeNoBreakHyphenSong := []models.MediaChapter{
+		{Index: 0, Title: "Intro", StartSeconds: 0, EndSeconds: 60},
+		{Index: 1, Title: "Part A", StartSeconds: 60, EndSeconds: 400},
+		{Index: 2, Title: "Opening-\u00a0Blue Sky", StartSeconds: 400, EndSeconds: 490},
+		{Index: 3, Title: "Part B", StartSeconds: 490, EndSeconds: 1300},
+	}
 	introBeforeOpeningNight := []models.MediaChapter{
 		{Index: 0, Title: "Intro", StartSeconds: 0, EndSeconds: 60},
 		{Index: 1, Title: "Act 1", StartSeconds: 60, EndSeconds: 400},
@@ -98,6 +104,7 @@ func TestDetectChapterIntroColdOpens(t *testing.T) {
 		// chapters as cold opens, so a long scene titled Opening (...) must not.
 		{name: "Opening (<scene>) does not name the opening", chapters: introBeforeOpeningScene, wantOK: true, wantStart: 0, wantEnd: 60},
 		{name: "Intro before a later Opening- <song>", chapters: introBeforeHyphenSong},
+		{name: "Intro before a later Opening- <song> with a no-break space", chapters: introBeforeNoBreakHyphenSong},
 		{name: "Opening-Night scene does not name the opening", chapters: introBeforeOpeningNight, wantOK: true, wantStart: 0, wantEnd: 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

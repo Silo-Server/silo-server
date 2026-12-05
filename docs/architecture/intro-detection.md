@@ -61,9 +61,9 @@ for a single item does not take the lock.
    Many anime releases title the cold open `Intro` and the opening song `OP`.
    So when any file of the season group (below), the file itself included,
    has an opening song chapter (`OP`, `OP2`, `OP: …`, `Opening`, `Opening 2`,
-   `Opening: …` or `Opening - …`, after any chapter number as in `3. Opening`,
-   but not `Opening Credits`, `Opening-Night` or `Opening (…)`), an `Intro` or
-   `Introduction` chapter there is read as a cold open and is not the intro.
+   `Opening: …` or `Opening - …`, the `Opening` forms also after a chapter
+   number as in `3. Opening`, but not `Opening Credits`, `Opening-Night` or
+   `Opening (…)`), an `Intro` or `Introduction` chapter there is read as a cold open and is not the intro.
    This list is narrower than the intro titles above because one such chapter
    changes the intro of every file in the season group. A release that
    never names an opening song keeps `Intro` as its intro. Two adjacent
