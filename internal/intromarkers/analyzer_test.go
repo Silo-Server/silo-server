@@ -710,4 +710,44 @@ func TestRunEpisodesRecopiesAStaleVersionCopyFromAKeptChapterIntro(t *testing.T)
 		repo.patches[0].Start != 61 || repo.patches[0].End != 121 {
 		t.Fatalf("patches %+v, want the kept 61-121 s chapter intro copied to file 2", repo.patches)
 	}
+
+	// A legacy chapter:silence:v1 end may run far past its chapter, so a kept
+	// one is not copied.
+	chaptered.IntroEnd, chaptered.IntroMarkersAlgorithm = floatPtr(148), strPtr(legacyChapterSilenceAlgorithm)
+	repo = &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{chaptered, copied}}
+	analyzer.repo = repo
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	for _, patch := range repo.patches {
+		if patch.FileID == 2 {
+			t.Fatalf("patch %+v, want no copy of the legacy 61-148 s intro", patch)
+		}
+	}
+}
+
+// A version is copied the intro of a version whose duration matches its own,
+// though a version of another duration holds a higher ranked chapter intro.
+func TestRunEpisodesCopiesFromAVersionOfMatchingDuration(t *testing.T) {
+	scanner := models.MarkerSourceScanner
+	chapters := []models.MediaChapter{chapter("Prologue", 0, 61), chapter("Intro", 61, 121), chapter("Part A", 121, 1400)}
+	placed := Candidate{FileID: 1, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash1", FileSize: 1, DurationSeconds: 1422, Chapters: chapters}
+	kept := Candidate{FileID: 2, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash2", FileSize: 2, DurationSeconds: 1450, Chapters: chapters}
+	kept.IntroStart, kept.IntroEnd, kept.IntroMarkersSource, kept.IntroMarkersAlgorithm = floatPtr(61), floatPtr(124), &scanner, strPtr(ChapterSilenceAlgorithm)
+	target := Candidate{FileID: 3, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash3", FileSize: 3, DurationSeconds: 1421}
+	repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{kept, placed, target}}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	for _, patch := range repo.patches {
+		if patch.FileID == 3 {
+			if patch.Algorithm != EpisodeVersionCopyAlgorithm || patch.Start != 61 || patch.End != 121 {
+				t.Fatalf("patch %+v, want file 1's 61-121 s intro copied", patch)
+			}
+			return
+		}
+	}
+	t.Fatalf("patches %+v, want an intro copied to file 3", repo.patches)
 }

@@ -863,7 +863,7 @@ const episodeVersionCopyDurationToleranceSeconds = 3.0
 func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Candidate, opts chapterProcessingOptions) ([]Candidate, RunSummary, map[int]struct{}) {
 	summary := RunSummary{}
 	remaining := make([]Candidate, 0, len(candidates))
-	directByEpisode := map[string]chapterSourceMarker{}
+	directByEpisode := map[string][]chapterSourceMarker{}
 	directFileIDs := map[int]struct{}{}
 	withdrawn := map[int]struct{}{}
 	detected, found, chapterSources := detectChapterIntros(candidates, opts.openingNamed)
@@ -879,9 +879,11 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 		segment, ok := detected[i], found[i]
 		if !a.chapterMayPlaceIntro(ctx, candidate, segment, ok, chapterSources[candidate.EpisodeID], opts, &summary, withdrawn) {
 			// A kept chapter intro is still a source for the episode's other
-			// versions, such as one whose stale copy was just withdrawn.
-			if kept, current := currentChapterIntro(candidate, segment, ok); current {
-				setBestChapterSource(directByEpisode, candidate, kept)
+			// versions, such as one whose stale copy was just withdrawn. A
+			// legacy chapter:silence:v1 end may run far past its chapter, so
+			// it is not copied.
+			if kept, current := currentChapterIntro(candidate, segment, ok); current && kept.Algorithm != legacyChapterSilenceAlgorithm {
+				addChapterSource(directByEpisode, candidate, kept)
 			}
 			continue
 		}
@@ -917,7 +919,7 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 			summary.ChapterMarkersWritten++
 		}
 		directFileIDs[candidate.FileID] = struct{}{}
-		setBestChapterSource(directByEpisode, candidate, segment)
+		addChapterSource(directByEpisode, candidate, segment)
 	}
 
 	if !opts.allowEpisodeCopy || len(directByEpisode) == 0 || len(remaining) == 0 {
@@ -970,7 +972,7 @@ func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate
 // copyChapterIntrosToVersions copies the chapter intros placed on an episode
 // to its other versions of a matching duration, and returns the files still
 // without an intro.
-func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []Candidate, directByEpisode map[string]chapterSourceMarker, directFileIDs map[int]struct{}, opts chapterProcessingOptions, summary *RunSummary) []Candidate {
+func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []Candidate, directByEpisode map[string][]chapterSourceMarker, directFileIDs map[int]struct{}, opts chapterProcessingOptions, summary *RunSummary) []Candidate {
 	unresolved := remaining[:0]
 	for _, candidate := range remaining {
 		if err := ctx.Err(); err != nil {
@@ -985,12 +987,8 @@ func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []
 		if _, ok := directFileIDs[candidate.FileID]; ok {
 			continue
 		}
-		source, ok := directByEpisode[candidate.EpisodeID]
-		if !ok {
-			unresolved = append(unresolved, candidate)
-			continue
-		}
-		if candidate.hasHigherPriority(kindIntro, models.MarkerSourceScanner) || !compatibleEpisodeVersionDuration(source.candidate, candidate) {
+		source, ok := bestChapterSource(directByEpisode[candidate.EpisodeID], candidate)
+		if !ok || candidate.hasHigherPriority(kindIntro, models.MarkerSourceScanner) {
 			unresolved = append(unresolved, candidate)
 			continue
 		}
@@ -1151,11 +1149,24 @@ func (a *Analyzer) recordSilenceAttempt(ctx context.Context, candidate Candidate
 	}
 }
 
-func setBestChapterSource(sources map[string]chapterSourceMarker, candidate Candidate, segment Segment) {
-	existing, ok := sources[candidate.EpisodeID]
-	if !ok || chapterSourceRank(segment) > chapterSourceRank(existing.segment) {
-		sources[candidate.EpisodeID] = chapterSourceMarker{candidate: candidate, segment: segment}
+func addChapterSource(sources map[string][]chapterSourceMarker, candidate Candidate, segment Segment) {
+	sources[candidate.EpisodeID] = append(sources[candidate.EpisodeID], chapterSourceMarker{candidate: candidate, segment: segment})
+}
+
+// bestChapterSource returns the highest ranked of sources whose duration
+// matches target's, the first of equal rank.
+func bestChapterSource(sources []chapterSourceMarker, target Candidate) (chapterSourceMarker, bool) {
+	var best chapterSourceMarker
+	found := false
+	for _, source := range sources {
+		if !compatibleEpisodeVersionDuration(source.candidate, target) {
+			continue
+		}
+		if !found || chapterSourceRank(source.segment) > chapterSourceRank(best.segment) {
+			best, found = source, true
+		}
 	}
+	return best, found
 }
 
 func chapterSourceRank(segment Segment) int {
