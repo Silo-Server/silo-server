@@ -711,11 +711,28 @@ func (reg *Registry) itemViewerOnDevice(ctx context.Context, deviceID string, ar
 	if p != nil {
 		return handlers.ItemViewer{}, p
 	}
-	opts := handlers.AccessFilterOptions{DeviceID: handlers.NewDeviceMetadata(deviceID, "", "").DeviceID}
+	opts, p := reg.itemAccessOptions(ctx, libraryID, fileID)
+	if p != nil {
+		return handlers.ItemViewer{}, p
+	}
+	opts.DeviceID = handlers.NewDeviceMetadata(deviceID, "", "").DeviceID
+	filter, err := reg.deps.CatalogAccess.ContextAccessFilter(ctx, opts)
+	if err != nil {
+		return handlers.ItemViewer{}, NewProblem(TypeInternalError, "An unexpected error occurred.")
+	}
+	filter.ImageSize = art.Size
+	filter.ImageWidths = art.Widths
+	return handlers.ItemViewer{Access: filter, ProfileID: profileID, IncludeCardAvailability: cardAvailabilityWanted(ctx)}, nil
+}
+
+// itemAccessOptions parses the presentation hints of an item read: the
+// library it is viewed in and the version the viewer selected.
+func (reg *Registry) itemAccessOptions(ctx context.Context, libraryID, fileID ID) (handlers.AccessFilterOptions, *Problem) {
+	var opts handlers.AccessFilterOptions
 	if libraryID != "" {
 		n, p := libraryID.positive("query.library_id")
 		if p != nil {
-			return handlers.ItemViewer{}, p
+			return handlers.AccessFilterOptions{}, p
 		}
 		opts.PresentationLibraryID = &n
 		opts.ScopeFilesToLibrary = reg.versionsScopedToLibrary(ctx)
@@ -724,17 +741,11 @@ func (reg *Registry) itemViewerOnDevice(ctx context.Context, deviceID string, ar
 	if fileID != "" {
 		n, p := fileID.positive("query.file_id")
 		if p != nil {
-			return handlers.ItemViewer{}, p
+			return handlers.AccessFilterOptions{}, p
 		}
 		opts.SelectedFileID = n
 	}
-	filter, err := reg.deps.CatalogAccess.ContextAccessFilter(ctx, opts)
-	if err != nil {
-		return handlers.ItemViewer{}, NewProblem(TypeInternalError, "An unexpected error occurred.")
-	}
-	filter.ImageSize = art.Size
-	filter.ImageWidths = art.Widths
-	return handlers.ItemViewer{Access: filter, ProfileID: profileID, IncludeCardAvailability: cardAvailabilityWanted(ctx)}, nil
+	return opts, nil
 }
 
 // readWithLibraryFallback runs read with the request's library_id and, when
@@ -988,6 +999,19 @@ func (reg *Registry) listCatalogItems(ctx context.Context, cursors *Cursors, in 
 	if p != nil {
 		return nil, p
 	}
+	security := strconv.Itoa(claimsFrom(ctx).UserID) + "/" + viewer.ProfileID + "/" + viewerScopeDigest(ctx)
+	return reg.browseCatalog(ctx, cursors, svc, viewer, security, in)
+}
+
+// browseCatalog pages the catalog as viewer sees it. security is the
+// viewer's cursor binding (CursorScope.Security), so a page cursor never
+// continues under another viewer or another access policy.
+func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc CatalogBrowseService, viewer handlers.ItemViewer, security string, in *CatalogBrowseInput) (*CatalogBrowseOutput, error) {
+	// Every page carries a window cursor, so without a signing secret no
+	// page can be answered: refuse before resolving anything.
+	if p := cursors.Unconfigured(); p != nil {
+		return nil, p
+	}
 	values, p := in.catalogValues()
 	if p != nil {
 		return nil, p
@@ -1018,10 +1042,9 @@ func (reg *Registry) listCatalogItems(ctx context.Context, cursors *Cursors, in 
 	}
 	values.Del("include_total")
 	values.Set("limit", strconv.Itoa(in.Limit))
-	claims := claimsFrom(ctx)
 	scope := CursorScope{
 		OperationID: operationID,
-		Security:    strconv.Itoa(claims.UserID) + "/" + viewer.ProfileID + "/" + viewerScopeDigest(ctx),
+		Security:    security,
 		Filter:      values.Encode() + "&group=" + in.Group + "&image_size=" + in.ImageSize + in.widthsCursorFilter(),
 		Sort:        req.Query.Sort.Field + "," + req.Query.Sort.Order,
 		Tiebreaker:  tiebreakerOffset,
@@ -1149,6 +1172,11 @@ func (reg *Registry) getCatalogFilters(ctx context.Context, in *CatalogFiltersIn
 	if p != nil {
 		return nil, p
 	}
+	return catalogFilters(ctx, svc, viewer, in)
+}
+
+// catalogFilters answers the facet document of a scope as viewer sees it.
+func catalogFilters(ctx context.Context, svc CatalogBrowseService, viewer handlers.ItemViewer, in *CatalogFiltersInput) (*CatalogFiltersOutput, error) {
 	req, p := in.catalogRequest()
 	if p != nil {
 		return nil, p
@@ -1196,6 +1224,16 @@ func (reg *Registry) searchCatalogFacet(ctx context.Context, in *CatalogFacetSea
 }
 
 func (reg *Registry) queryCatalogItems(ctx context.Context, cursors *Cursors, in *CatalogQueryInput) (*CatalogBrowseOutput, error) {
+	browse, p := in.browseInput(opQueryCatalogItems)
+	if p != nil {
+		return nil, p
+	}
+	return withQueryBodyLocations(reg.listCatalogItems(ctx, cursors, browse))
+}
+
+// browseInput is the listCatalogItems form of a query body; operationID
+// keys its cursors.
+func (in *CatalogQueryInput) browseInput(operationID string) (*CatalogBrowseInput, *Problem) {
 	body := in.Body
 	limit := body.Limit
 	if limit == 0 {
@@ -1209,14 +1247,19 @@ func (reg *Registry) queryCatalogItems(ctx context.Context, cursors *Cursors, in
 	if err != nil {
 		return nil, NewProblem(TypeValidationFailed, "Invalid structured filters.")
 	}
-	output, err := reg.listCatalogItems(ctx, cursors, &CatalogBrowseInput{
+	return &CatalogBrowseInput{
 		Source: body.Source, Scope: body.Scope, SectionID: body.SectionID,
 		LibraryID: body.LibraryID, CollectionID: body.CollectionID, PersonID: body.PersonID,
 		Q: body.Q, NamePrefix: body.NamePrefix, Match: body.Match, Type: body.Type,
 		Sort: sort, Group: body.Group, SkipTotal: body.SkipTotal, ArtworkQuery: in.ArtworkQuery,
 		LimitParam: LimitParam{Limit: limit}, Cursor: body.Cursor, Groups: string(groups),
-		QueryLimit: body.QueryLimit, Seek: body.Seek, operationID: opQueryCatalogItems,
-	})
+		QueryLimit: body.QueryLimit, Seek: body.Seek, operationID: operationID,
+	}, nil
+}
+
+// withQueryBodyLocations reports a browse problem on the body members a
+// query sent rather than on the query parameters the browse reads.
+func withQueryBodyLocations(output *CatalogBrowseOutput, err error) (*CatalogBrowseOutput, error) {
 	if p, ok := errors.AsType[*Problem](err); ok {
 		for i := range p.Errors {
 			if strings.HasPrefix(p.Errors[i].Location, "query.") && !isArtworkQueryLocation(p.Errors[i].Location) {
@@ -1236,9 +1279,14 @@ func (reg *Registry) getCatalogItem(ctx context.Context, in *CatalogItemDeviceIn
 	if p != nil {
 		return nil, p
 	}
+	return reg.catalogItemDetail(ctx, svc, viewer, in.ID)
+}
+
+// catalogItemDetail answers the detail page of item id as viewer sees it.
+func (reg *Registry) catalogItemDetail(ctx context.Context, svc CatalogItemService, viewer handlers.ItemViewer, id string) (*CatalogItemDetailOutput, error) {
 	detail, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) (*catalogpkg.ItemDetail, error) {
 		viewer = v
-		return svc.ItemDetail(ctx, v, in.ID)
+		return svc.ItemDetail(ctx, v, id)
 	})
 	if err != nil {
 		return nil, serviceProblem(err)
@@ -1249,7 +1297,7 @@ func (reg *Registry) getCatalogItem(ctx context.Context, in *CatalogItemDeviceIn
 		// its owner fields, so the theme lookup repeats neither.
 		themes, err := reg.deps.ThemeSongs.Discover(ctx, themeItemOf(detail), true, viewer.Access)
 		if err != nil {
-			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "catalog theme lookup failed", "component", "apiv2", "item_id", in.ID, "error", err)
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "catalog theme lookup failed", "component", "apiv2", "item_id", id, "error", err)
 			return &CatalogItemDetailOutput{Body: out}, nil
 		}
 		out.Themes = &ThemeSongSet{OwnerID: themes.OwnerID, Items: []ThemeSong{}}

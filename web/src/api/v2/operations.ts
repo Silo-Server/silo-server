@@ -357,8 +357,14 @@ export const v2Operations = {
     "listAdminUserProfileAllowedCollections",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles":
     "listAdminUserProfileAllowedTitles",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/catalog": "listAdminUserProfileCatalogItems",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/catalog/filters":
+    "getAdminUserProfileCatalogFilters",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/catalog/items/{item_id}":
+    "getAdminUserProfileCatalogItem",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/home/dismissals":
     "listAdminUserProfileHomeDismissals",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/libraries": "listAdminUserProfileLibraries",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections":
     "listAdminUserProfileSectionOverrides",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections/settings":
@@ -854,6 +860,8 @@ export const v2Operations = {
   "POST /api/v2/admin/users/{id}/profiles": "createAdminUserProfile",
   "POST /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/copy-collection":
     "allowAdminUserProfileCollectionTitles",
+  "POST /api/v2/admin/users/{id}/profiles/{profile_id}/catalog/query":
+    "queryAdminUserProfileCatalogItems",
   "POST /api/v2/admin/users/{id}/settings/values/effective": "resolveAdminUserEffectiveSettings",
   "POST /api/v2/admin/users/{id}/transfer-ownership": "transferAdminUserOwnership",
   "POST /api/v2/api-keys": "createPersonalAPIKey",

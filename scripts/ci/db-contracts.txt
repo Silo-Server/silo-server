@@ -10,6 +10,7 @@
 ./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
 ./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
+./internal/api/handlers TestListProfileLibrariesAppliesHiddenLibrariesDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
 ./internal/catalog TestBrowseLibraryAllowanceListsEachTitleOnceDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
