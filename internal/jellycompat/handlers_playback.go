@@ -4652,7 +4652,9 @@ func applyCompatSubtitleDelivery(source *PlaybackMediaSource, profile DeviceProf
 			source.SupportsDirectPlay = false
 		}
 		if !text || !external || alwaysBurn {
-			source.SupportsDirectStream = false
+			// A remux or HLS copy can't carry this track, but the original
+			// file can, so direct stream stays with direct play (#5871).
+			source.SupportsDirectStream = source.SupportsDirectStream && source.SupportsDirectPlay
 			source.progressiveRemuxFallback = false
 			source.SupportsTranscoding = source.CanBurnSubtitle && !track.External && !track.IndexOnly
 			// A burn-in is a full encode. TranscodeAudio also marks a video-copy
