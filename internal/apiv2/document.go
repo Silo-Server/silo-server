@@ -606,6 +606,7 @@ func registerAll(reg *Registry) {
 	registerAdminAccountSettings(reg)
 	registerAdminProfileSections(reg)
 	registerAdminProfiles(reg)
+	registerAdminProfileCatalog(reg)
 	registerAdminAccessGroups(reg)
 	registerPreferences(reg)
 	registerHome(reg)

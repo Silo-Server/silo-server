@@ -51,6 +51,11 @@ type CatalogRequest struct {
 	// episode catalog; Query.MediaScope then holds the scope every other read
 	// of the request uses.
 	SearchMediaScope string
+	// SkipWatchlistPromotion keeps a watchlist-source read from promoting the
+	// profile's watchlist title entries first (WatchlistPromoter), so it lists
+	// the stored library watchlist and writes nothing. An administrator's
+	// read of another account's profile sets it.
+	SkipWatchlistPromotion bool
 	// rowSource, when set, holds the members of a custom filter or genre row
 	// whose own sort is hidden; Query then carries only the listing's sort.
 	rowSource *CustomRowQuery
