@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -80,6 +81,12 @@ func (h *CatalogHandler) Browse(ctx context.Context, v ItemViewer, req catalog.C
 	}
 	if v.SkipWatchlistPromotion {
 		req.SkipWatchlistPromotion = true
+	}
+	if v.UserID != 0 {
+		// A read for another account keeps its search ranking among the
+		// caller's own sessions: that account's are capped, and a read on
+		// its behalf must not evict the ones its profiles are paging.
+		req.SearchSessionAccount = apimw.GetUserID(ctx)
 	}
 	if groupedByWork {
 		result, entries, err := h.resolveGroupedCatalogByWork(ctx, req, v.Access)

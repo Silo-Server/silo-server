@@ -420,14 +420,15 @@ func (r *CatalogResolver) resolveDirectSearchSource(ctx context.Context, req Cat
 	result, err := provider.Search(ctx, CatalogSearchRequest{
 		Definition:   definition,
 		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork,
-		Continuation: catalogSearchContinuation(req.After),
-		Seek:         req.Seek,
-		Query:        req.SearchQuery,
-		ItemTypes:    itemTypes,
-		Limit:        req.Limit,
-		Offset:       req.Offset,
-		Access:       searchAccess,
-		SkipTotal:    req.SkipTotal,
+		Continuation:   catalogSearchContinuation(req.After),
+		Seek:           req.Seek,
+		Query:          req.SearchQuery,
+		ItemTypes:      itemTypes,
+		Limit:          req.Limit,
+		Offset:         req.Offset,
+		Access:         searchAccess,
+		SkipTotal:      req.SkipTotal,
+		SessionAccount: req.SearchSessionAccount,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("searching catalog items: %w", err)

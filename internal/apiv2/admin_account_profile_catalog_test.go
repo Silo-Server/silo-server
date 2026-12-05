@@ -18,10 +18,16 @@ import (
 // adminCatalogResolver gives account 7's profiles access of their own, unlike
 // the acting administrator's (account 2, unrestricted), so a test can tell
 // whose filter reached the catalog. p-kid is limited to libraries 3 and 4 and
-// a TV-Y7 ceiling and hides library 4; p-owner is unrestricted and hides 2.
+// a TV-Y7 ceiling and hides library 4; p-owner is unrestricted and hides 2;
+// p-unread's settings cannot be read.
 type adminCatalogResolver struct{}
 
 func (adminCatalogResolver) Resolve(ctx context.Context, in access.ResolveInput) (access.Scope, error) {
+	if in.UserID == 7 && in.ProfileID == "p-unread" {
+		// p-unread's settings could not be read, so its hidden libraries are
+		// unknown (access.ViewerPreferences.Degraded).
+		return access.Scope{UserID: 7, ProfileID: in.ProfileID, ProfileVerified: true, PreferencesDegraded: true}, nil
+	}
 	scope, err := fakeResolver{}.Resolve(ctx, in)
 	if err != nil || in.UserID != 7 {
 		return scope, err
@@ -239,5 +245,11 @@ func TestAdminProfileLibrariesResolveTheBrowsingScope(t *testing.T) {
 	if rec.Code != http.StatusOK || !libraries.includeHidden || json.Unmarshal(rec.Body.Bytes(), &body) != nil ||
 		len(body.Items) != 2 || body.Items[0].Hidden || body.Items[1].ID != "4" || !body.Items[1].Hidden {
 		t.Fatalf("include_hidden = %d: %s", rec.Code, rec.Body.String())
+	}
+	// Without the profile's settings the hidden libraries are unknown; the
+	// list refuses rather than report them as browsed.
+	rec = do(t, h, http.MethodGet, adminProfileCatalogBase+"p-unread/libraries?include_hidden=true", "", actingRequestAdmin)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unreadable settings = %d: %s", rec.Code, rec.Body.String())
 	}
 }

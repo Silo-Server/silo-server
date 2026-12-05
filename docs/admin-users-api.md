@@ -472,21 +472,27 @@ Home routes use its browsing view.
 The catalog routes answer with the profile's libraries, rating limits, playback
 ceiling and metadata language, and its own watch state, favorites, watchlist and
 rating. `source=section` is refused with 422, because section rows come from the
-caller's own page. Reading another profile's catalog changes nothing: the
+caller's own page. Reading another profile's catalog changes nothing for the profile: the
 profile's own item reads and `source=watchlist` reads first move watchlisted titles
 the library has since gained onto its library watchlist, and the admin reads skip
 that step. `in_watchlist` and `source=watchlist` report the watchlist as stored, so
 a title the profile watchlisted before the library had it shows as not on the
-watchlist until the profile itself opens it or its watchlist. Catalog pages answer
-503 `dependency_unavailable` when the server has no pagination signing secret. The
+watchlist until the profile itself opens it or its watchlist. A search keeps its
+ranking session with the administrator's searches, so it never evicts the sessions
+the account's own profiles are paging. Catalog pages answer 503
+`dependency_unavailable` when the server has no pagination signing secret, and
+`profile_catalog` is then false even though the filters and item reads still work. The
 item read follows the profile's non-device playback preferences and
-shows file paths only when the account holds metadata curation.
+shows file paths only when the account holds metadata curation; an administrator
+account's role does not count.
 
 The library list is resolved by the server from the account's access group and
 overrides, the profile's library limit and the libraries it hides
 (`ui.disabled_library_ids`), so a client never intersects them itself. Hidden
 libraries are left out, for unrestricted profiles too; `include_hidden=true` lists
-them with `hidden_by_profile: true`.
+them with `hidden_by_profile: true`. When the profile's settings cannot be read,
+the list answers 503 `dependency_unavailable` rather than show its hidden libraries
+as browsed.
 
 #### Settings (`settings_effective`, `settings_batch`, `settings_filters`, `navigation_shortcuts`, `plugin_settings`)
 
