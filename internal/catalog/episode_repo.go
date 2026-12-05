@@ -920,7 +920,10 @@ func (r *EpisodeRepository) GetBySeriesAndProviderNumber(ctx context.Context, se
 
 // ListBySeriesAndAirDates retrieves provider episode rows for a series keyed by
 // air date. It intentionally does not use episodeAvailabilityPredicate because
-// callers use it to link files before episode_libraries rows exist.
+// callers use it to link files before episode_libraries rows exist. An
+// unlisted row is left out only when a listed row has the same air date, so
+// another numbering of that episode doesn't make a file's date ambiguous, but
+// a date only an unlisted row has still finds it.
 func (r *EpisodeRepository) ListBySeriesAndAirDates(ctx context.Context, seriesID string, airDates []string) (map[string][]*models.Episode, error) {
 	result := make(map[string][]*models.Episode, len(airDates))
 	if len(airDates) == 0 {
@@ -949,7 +952,11 @@ func (r *EpisodeRepository) ListBySeriesAndAirDates(ctx context.Context, seriesI
 	query := `SELECT ` + episodeColumns + `
 		FROM episodes
 		WHERE series_id = $1
-		  AND NOT unlisted
+		  AND (NOT unlisted OR NOT EXISTS (
+			SELECT 1 FROM episodes listed
+			WHERE listed.series_id = episodes.series_id
+			  AND listed.air_date = episodes.air_date
+			  AND NOT listed.unlisted))
 		  AND air_date IN (` + strings.Join(placeholders, ", ") + `)
 		ORDER BY air_date ASC, season_number ASC, episode_number ASC`
 

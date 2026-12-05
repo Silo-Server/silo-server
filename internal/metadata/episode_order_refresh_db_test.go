@@ -577,7 +577,7 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 
 	if err := f.service.reconcileDefaultOrderListing(ctx, fx.series, defaultOrderListing{
 		listed: []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}}, loadedSeasons: []int32{1},
-	}); err != nil {
+	}, true); err != nil {
 		t.Fatalf("reconcile without seasons: %v", err)
 	}
 	checkUnlisted(2, 1, false, "TVDB S2E1 when the provider said nothing about season 2")

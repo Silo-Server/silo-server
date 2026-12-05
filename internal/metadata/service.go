@@ -6946,7 +6946,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	}
 
 	if listing := episodeStructureOf(ctx).defaultListing; listing != nil && isCanonicalWrite {
-		if err := s.reconcileDefaultOrderListing(ctx, seriesID, *listing); err != nil {
+		if err := s.reconcileDefaultOrderListing(ctx, seriesID, *listing, false); err != nil {
 			slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
 				"series_id", seriesID, "error", err)
 		}

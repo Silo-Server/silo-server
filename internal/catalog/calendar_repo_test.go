@@ -265,6 +265,15 @@ func TestCalendarAndUpcomingSkipUnlistedEpisodesDB(t *testing.T) {
 	if got := byAirDate["2099-12-07"]; len(got) != 1 || got[0].ContentID != fx.epS1E2 {
 		t.Fatalf("ListBySeriesAndAirDates(2099-12-07) = %+v, want only listed S1E2", got)
 	}
+	// A date only an unlisted row has still finds it, so a file named by
+	// that date can link.
+	byAirDate, err = epRepo.ListBySeriesAndAirDates(ctx, fx.seriesID, []string{"2020-01-02"})
+	if err != nil {
+		t.Fatalf("ListBySeriesAndAirDates: %v", err)
+	}
+	if got := byAirDate["2020-01-02"]; len(got) != 1 || !got[0].Unlisted {
+		t.Fatalf("ListBySeriesAndAirDates(2020-01-02) = %+v, want the unlisted row", got)
+	}
 
 	if err := RefreshSeriesAirDates(ctx, pool, []string{fx.seriesID}); err != nil {
 		t.Fatalf("RefreshSeriesAirDates: %v", err)

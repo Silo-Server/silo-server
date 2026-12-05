@@ -483,6 +483,21 @@ func defaultOrderListingFor(structures *providerStructures, preferred string) (d
 	return listing, true
 }
 
+// firstRemoteEpisodeProvider is the first remote episode provider of chain,
+// or empty. Unlike firstEpisodeOrderProvider it counts any provider, a plugin
+// included: the merge by number puts the first one's episodes first.
+func firstRemoteEpisodeProvider(chain []Provider) string {
+	for _, p := range chain {
+		if _, local := p.(IdentityHintProvider); local {
+			continue
+		}
+		if _, ok := p.(EpisodeProvider); ok {
+			return p.Slug()
+		}
+	}
+	return ""
+}
+
 // seriesDefaultStructureProvider is the provider that numbers a series
 // without an explicit order: the first remote episode provider of the
 // combined chain of its enabled libraries, in library order (as
@@ -490,7 +505,7 @@ func defaultOrderListingFor(structures *providerStructures, preferred string) (d
 // libraries agree. A series in one library uses chain, that library's.
 func (s *MetadataService) seriesDefaultStructureProvider(ctx context.Context, contentID string, chain []Provider) (string, error) {
 	if s == nil || s.libraryRepo == nil || contentID == "" {
-		return firstEpisodeOrderProvider(chain), nil
+		return firstRemoteEpisodeProvider(chain), nil
 	}
 	folderIDs, err := s.libraryRepo.GetFolderIDsForItem(ctx, contentID)
 	if err != nil {
@@ -501,16 +516,16 @@ func (s *MetadataService) seriesDefaultStructureProvider(ctx context.Context, co
 		return "", err
 	}
 	if len(folderIDs) <= 1 {
-		return firstEpisodeOrderProvider(chain), nil
+		return firstRemoteEpisodeProvider(chain), nil
 	}
 	combined, err := s.resolveLibrariesChain(ctx, folderIDs, "episode")
 	if err != nil {
 		return "", fmt.Errorf("resolving the combined episode chain: %w", err)
 	}
-	if slug := firstEpisodeOrderProvider(combined); slug != "" {
+	if slug := firstRemoteEpisodeProvider(combined); slug != "" {
 		return slug, nil
 	}
-	return firstEpisodeOrderProvider(chain), nil
+	return firstRemoteEpisodeProvider(chain), nil
 }
 
 // listScopedDefaultOrder marks the episodes of the season a scoped refresh
@@ -541,17 +556,20 @@ func (s *MetadataService) listScopedDefaultOrder(ctx context.Context, seriesID s
 	if !ok {
 		return nil
 	}
-	return s.reconcileDefaultOrderListing(withEpisodeStructure(ctx, episodeStructure{order: order}), seriesID, listing)
+	return s.reconcileDefaultOrderListing(withEpisodeStructure(ctx, episodeStructure{order: order}), seriesID, listing, true)
 }
 
 // reconcileDefaultOrderListing marks a default-order series' episodes listed
 // or unlisted by listing (markDefaultListedEpisodes) and refreshes the
 // series' air dates when a mark changed. Unlisted rows stay stored, so their
 // text, IDs and files are kept; the calendar, upcoming lists and air dates
-// skip them. It locks the series row first, as renumberSeriesEpisodes does,
-// and does nothing once an episode order saved since the refresh read it
-// (checkEpisodeOrderCurrent) applies.
-func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seriesID string, listing defaultOrderListing) error {
+// skip them. Like other episode writers, it updates the episodes before
+// RefreshSeriesAirDates locks the series row. It does nothing once an episode
+// order saved since the refresh read it (checkEpisodeOrderCurrent) applies: a
+// full refresh holds the episode order writes lock across its writes and this
+// pass, and lockOrder takes that lock in the pass's own transaction for a
+// refresh that doesn't hold it.
+func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seriesID string, listing defaultOrderListing, lockOrder bool) error {
 	if s == nil || s.dbPool == nil {
 		return nil
 	}
@@ -560,8 +578,10 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 		return fmt.Errorf("default listing: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-		return fmt.Errorf("default listing: lock series %s: %w", seriesID, err)
+	if lockOrder {
+		if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
+			return err
+		}
 	}
 	if err := s.checkEpisodeOrderCurrent(ctx, tx, seriesID); err != nil {
 		if errors.Is(err, errEpisodeOrderSuperseded) {
