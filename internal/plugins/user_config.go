@@ -66,12 +66,14 @@ type UserConfigChange struct {
 	// for a writer that was never shown those values: one may be a
 	// credential under a key the plugin has since renamed.
 	KeepUndeclared bool
-	// Schema, when set, is the user_config_schema the caller decided Keep
-	// from. Replace refuses with ErrUserConfigSchemaChanged unless the
-	// installation's current schema declares the same keys with the same
-	// required and secret flags, so an upgrade in between cannot turn a key
-	// the caller meant to keep into one the write deletes.
-	Schema []*pluginv1.ConfigSchema
+	// CheckSchema makes Replace refuse with ErrUserConfigSchemaChanged
+	// unless the installation's current schema declares the same keys as
+	// Schema, the user_config_schema the caller decided Keep from, with the
+	// same required and secret flags. An upgrade in between then cannot turn
+	// a key the caller meant to keep into one the write deletes. An empty
+	// Schema is compared too: it keeps nothing a later schema declares.
+	CheckSchema bool
+	Schema      []*pluginv1.ConfigSchema
 }
 
 // Set replaces the account's values for the installation with values.
@@ -95,7 +97,7 @@ func (s *UserConfigStore) Replace(ctx context.Context, userID, installationID in
 	if err != nil {
 		return err
 	}
-	if change.Schema != nil && !sameUserConfigKeys(change.Schema, schemas) {
+	if change.CheckSchema && !sameUserConfigKeys(change.Schema, schemas) {
 		return ErrUserConfigSchemaChanged
 	}
 

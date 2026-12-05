@@ -318,6 +318,7 @@ func TestAdminPluginSettingsWriteRefusesSchemaChangedByUpgrade(t *testing.T) {
 		"a stored key becomes a secret": {pluginSchemas{region}, pluginSchemas{region, token}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}},
 		"a setting is removed":          {pluginSchemas{region, note, token}, pluginSchemas{region, token}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}},
 		"a cleared secret is required":  {pluginSchemas{region, token}, pluginSchemas{region, requiredToken}, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}, ClearSecrets: []string{"token"}}},
+		"a schema appears":              {nil, pluginSchemas{token}, AdminPluginSettingsWrite{Values: map[string]string{}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, sqlite := newValuesTestHandler(t)

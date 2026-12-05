@@ -120,7 +120,7 @@ func replaceAdminUserConfig(ctx context.Context, store userConfigReplacer, userI
 			keep = append(keep, key)
 		}
 	}
-	err := store.Replace(ctx, userID, installationID, plugins.UserConfigChange{Values: write.Values, Keep: keep, KeepUndeclared: true, Schema: manifest.GetUserConfigSchema()})
+	err := store.Replace(ctx, userID, installationID, plugins.UserConfigChange{Values: write.Values, Keep: keep, KeepUndeclared: true, CheckSchema: true, Schema: manifest.GetUserConfigSchema()})
 	return userConfigWriteError(ctx, installationID, err, true)
 }
 

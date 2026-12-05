@@ -507,7 +507,9 @@ the key replaces it. Naming an optional secret in `clear_secrets` removes its va
 naming a required secret, a
 non-secret setting, or a key also in `values` is 422 at `body.clear_secrets[i]`. A
 required setting left without a value is 422 at `body.values.<key>`. A failure to
-store is 500, not a validation error.
+store is 500, not a validation error. A plugin `PUT` that races a plugin upgrade
+changing which settings are declared, required or secret is 409 `conflict` and
+writes nothing; reload the settings and send the write again.
 
 #### Profile avatars, allowances and home cards (`profile_avatar_writes`, `title_allowances`, `home_dismissals`)
 
