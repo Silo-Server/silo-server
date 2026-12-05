@@ -221,9 +221,10 @@ func (h *ProfileHandler) createProfileWithSettingsSync(
 	err := transactioner.WithPreferenceSettingsTransaction(ctx, func(tx userstore.PreferenceSettingsWriter) error {
 		audited, recording := profileAuditWriter(ctx, tx)
 		if recording {
-			// The audit row's account keys come before the acting profile's
-			// row lock, in the order deleting the account takes them.
-			if err := auditmutation.LockActors(ctx, audited.AuditTx()); err != nil {
+			// The account and the audit row's accounts, in one id order, come
+			// before the acting profile's row lock, in the order deleting the
+			// account takes them.
+			if err := auditmutation.LockAccountWithActors(ctx, audited.AuditTx(), userID); err != nil {
 				return err
 			}
 		}
@@ -296,9 +297,10 @@ func (h *ProfileHandler) applyProfileUpdateSettingsSync(
 	}, writes, func(tx userstore.PreferenceSettingsWriter) error {
 		audited, recording := profileAuditWriter(ctx, tx)
 		if recording {
-			// The audit row's account keys come before the acting and edited
-			// profiles' row locks, in the order deleting the account takes them.
-			if err := auditmutation.LockActors(ctx, audited.AuditTx()); err != nil {
+			// The account and the audit row's accounts, in one id order, come
+			// before the acting and edited profiles' row locks, in the order
+			// deleting the account takes them.
+			if err := auditmutation.LockAccountWithActors(ctx, audited.AuditTx(), userID); err != nil {
 				return err
 			}
 		}

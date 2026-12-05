@@ -945,12 +945,14 @@
 ./internal/activitylog TestSelfServiceDomainRowsDB
 ./internal/api/handlers TestProfileAuditDB
 ./internal/api/handlers TestProfileWritesQueueBehindAccountLockDB
+./internal/api/handlers TestAdminProfileWritesQueueBehindOwnershipTransferDB
 ./internal/auth TestImpersonationAuditDB
 ./internal/auth TestOwnershipTransferAuditDB
 ./internal/auth TestPasswordChangeAuditDB
 ./internal/auth TestLoginSessionRevocationAuditDB
 ./internal/auth TestSessionRevocationQueuesBehindAccountLockDB
 ./internal/auth TestImpersonatedWritesQueueBehindOwnershipTransferDB
+./internal/userstore/pgstore TestAdminAllowanceWriteQueuesBehindOwnershipTransferDB
 ./internal/auth TestAPIKeyAuditDB
 ./internal/passwordreset TestPasswordResetAuditDB
 ./internal/userstore/pgstore TestPostgresDeleteProfileAuditedSeesConcurrentUpdate

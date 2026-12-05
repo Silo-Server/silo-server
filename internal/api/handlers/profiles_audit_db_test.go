@@ -240,3 +240,87 @@ func TestProfileWritesQueueBehindAccountLockDB(t *testing.T) {
 		})
 	}
 }
+
+// TestAdminProfileWritesQueueBehindOwnershipTransferDB runs profile writes on
+// an account as an administrator whose id is higher than the account's, the
+// way the admin profile routes do, while another transaction holds the
+// account the way an ownership transfer between the two locks it first. Each
+// write must wait for the account before locking the administrator's, or the
+// two deadlock when the transfer locks the administrator next.
+func TestAdminProfileWritesQueueBehindOwnershipTransferDB(t *testing.T) {
+	d := newProfileAuditDB(t)
+	parent := d.create("", ProfileCreateRequest{Name: "Parent"})
+	child := d.create(parent.ID, ProfileCreateRequest{Name: "Kid"})
+	var admin int
+	name := fmt.Sprintf("profile-audit-admin-%d", time.Now().UnixNano())
+	if err := d.pool.QueryRow(t.Context(), `INSERT INTO users(username, email, password_hash, role, enabled) VALUES ($1, $2, 'x', 'admin', true) RETURNING id`,
+		name, name+"@example.invalid").Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = d.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, admin) })
+	if admin < d.account {
+		t.Fatalf("admin id %d sorts before the account %d; the case needs it after", admin, d.account)
+	}
+	// The audit rows name the administrator, not the account they change.
+	asAdmin := func(method, pattern, path string) context.Context {
+		ctx, _ := audittest.Context(t, d.pool, audittest.Request{Method: method, Pattern: pattern, Path: path, UserID: &admin})
+		return ctx
+	}
+	profiles := fmt.Sprintf("/api/v2/admin/users/%d/profiles", d.account)
+	writes := map[string]func() error{
+		"create": func() error {
+			_, err := d.h.CreateProfile(asAdmin(http.MethodPost, "/api/v2/admin/users/{id}/profiles", profiles), ProfileCreateCommand{
+				UserID: d.account, ActiveProfileID: parent.ID, Request: ProfileCreateRequest{Name: "Sibling"},
+				VerifyProfile: func(*userstore.Profile) error { return nil }})
+			return err
+		},
+		// A child flag change advances the account's access policy revision.
+		"update": func() error {
+			_, err := d.h.UpdateProfile(asAdmin(http.MethodPatch, "/api/v2/admin/users/{id}/profiles/{profile_id}", profiles+"/"+child.ID), ProfileUpdateCommand{
+				UserID: d.account, ProfileID: child.ID, ActiveProfileID: parent.ID, Request: ProfileUpdateRequest{IsChild: new(true)},
+				VerifyProfile: func(*userstore.Profile) error { return nil }})
+			return err
+		},
+	}
+	for _, name := range []string{"create", "update"} {
+		t.Run(name, func(t *testing.T) {
+			transfer, err := d.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = transfer.Rollback(context.WithoutCancel(t.Context())) }()
+			var holder int
+			if err := transfer.QueryRow(t.Context(), `SELECT pg_backend_pid() FROM users WHERE id = $1 FOR UPDATE`, d.account).Scan(&holder); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- writes[name]() }()
+			deadline := time.NewTimer(5 * time.Second)
+			defer deadline.Stop()
+			tick := time.NewTicker(10 * time.Millisecond)
+			defer tick.Stop()
+			for waiting := false; !waiting; {
+				if err := d.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("profile %s finished while the account was locked: %v", name, err)
+				case <-deadline.C:
+					t.Fatalf("profile %s never waited for the account", name)
+				case <-tick.C:
+				}
+			}
+			// The transfer locks the administrator's account next.
+			if _, err := transfer.Exec(t.Context(), `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, admin); err != nil {
+				t.Fatalf("ownership transfer behind a profile %s: %v", name, err)
+			}
+			if err := transfer.Rollback(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatalf("profile %s behind an ownership transfer: %v", name, err)
+			}
+		})
+	}
+}

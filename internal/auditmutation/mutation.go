@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -216,6 +217,27 @@ func LockActors(ctx context.Context, tx pgx.Tx) error {
 	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = ANY($1) ORDER BY id FOR KEY SHARE`, ids); err != nil {
 		return fmt.Errorf("locking audit actors: %w", err)
+	}
+	return nil
+}
+
+// LockAccountWithActors locks accountID FOR NO KEY UPDATE and the other
+// ActorIDs accounts FOR KEY SHARE, one row at a time in ascending id order.
+// Use it instead of LockActors when the transaction locks or writes an
+// account that need not be an actor (an administrator changing another
+// account): LockActors would take a higher-id actor before that account and
+// deadlock with an ownership transfer, which locks both in id order.
+func LockAccountWithActors(ctx context.Context, tx pgx.Tx, accountID int) error {
+	ids := append([]int{accountID}, ActorIDs(ctx)...)
+	slices.Sort(ids)
+	for _, id := range slices.Compact(ids) {
+		query := `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`
+		if id == accountID {
+			query = `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`
+		}
+		if _, err := tx.Exec(ctx, query, id); err != nil {
+			return fmt.Errorf("locking account %d: %w", id, err)
+		}
 	}
 	return nil
 }
