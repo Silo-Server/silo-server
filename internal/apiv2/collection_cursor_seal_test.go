@@ -10,13 +10,14 @@ import (
 
 // A collection page's cursor can end on a member the viewer can't open, so
 // it must carry that member's id sealed, not readable, and still resume
-// after it. Cursors minted before the id was sealed keep working.
+// after it. A cursor ending on a title the page showed keeps the readable
+// form every server version accepts.
 func TestCollectionCursorSealsTheMemberID(t *testing.T) {
 	c := NewCursors([]byte("collection-cursor-seal-test-secret"))
 	scope := CursorScope{OperationID: "getCollectionItems", Security: "7:p-kid", Filter: "c1", Sort: "position", Tiebreaker: collectionItemTiebreaker}
 	hidden := userstore.CollectionItemPosition{Position: 4, MediaItemID: "title-the-viewer-cannot-open"}
 
-	cursor, err := collectionPageNext(c, scope, true, 3, &hidden, nil)
+	cursor, err := collectionPageNext(c, scope, true, 3, &hidden, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,11 +30,18 @@ func TestCollectionCursorSealsTheMemberID(t *testing.T) {
 		t.Fatalf("cursor body %s names the member", body)
 	}
 
-	legacy, err := c.Encode(scope, collectionContinuation{Revision: 3, Position: hidden})
+	shown, err := collectionPageNext(c, scope, true, 3, &hidden, nil, hidden.MediaItemID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, cur := range map[string]string{"sealed": cursor, "legacy": legacy} {
+	readable, err := c.Encode(scope, collectionContinuation{Revision: 3, Position: hidden})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shown != readable {
+		t.Errorf("a cursor ending on a shown title is %q, want the readable form %q", shown, readable)
+	}
+	for name, cur := range map[string]string{"sealed": cursor, "readable": readable} {
 		opts, p := collectionPageOptions(c, scope, cur, 10)
 		if p != nil {
 			t.Fatalf("%s cursor: %v", name, p)

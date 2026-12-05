@@ -37,9 +37,10 @@ type collectionContinuation struct {
 	Query    *catalogsvc.QueryCursor          `json:"q,omitempty"`
 	Revision int64                            `json:"r"`
 	Position userstore.CollectionItemPosition `json:"p"`
-	// Member is Position's member id, sealed: a page can end on a member
-	// the viewer can't open, and the cursor must not tell the viewer which
-	// title that is. Cursors minted before it carry the id in Position.
+	// Member is Position's member id, sealed, when the page ends on a member
+	// the viewer can't open: the cursor must not tell the viewer which title
+	// that is. A page ending on a title it showed keeps the id in Position,
+	// which every server version reads.
 	Member string `json:"m,omitempty"`
 }
 
@@ -79,7 +80,11 @@ func collectionPageOptions(c *Cursors, s CursorScope, cursor string, limit int) 
 	}
 	return o, nil
 }
-func collectionPageNext(c *Cursors, s CursorScope, more bool, revision int64, last *userstore.CollectionItemPosition, query *catalogsvc.QueryCursor) (string, error) {
+
+// collectionPageNext mints the cursor of a page that has more. shown is the
+// member id of the last item the page answers, or empty when it answers none;
+// a continuation after any other member seals that member's id.
+func collectionPageNext(c *Cursors, s CursorScope, more bool, revision int64, last *userstore.CollectionItemPosition, query *catalogsvc.QueryCursor, shown string) (string, error) {
 	if !more {
 		return "", nil
 	}
@@ -88,6 +93,9 @@ func collectionPageNext(c *Cursors, s CursorScope, more bool, revision int64, la
 	}
 	if last == nil {
 		return "", NewProblem(TypeInternalError, "The page has no continuation witness.")
+	}
+	if last.MediaItemID == shown {
+		return c.Encode(s, collectionContinuation{Revision: revision, Position: *last})
 	}
 	member, err := c.seal(last.MediaItemID)
 	if err != nil {
@@ -123,7 +131,11 @@ func (reg *Registry) personalCollectionPage(ctx context.Context, c *Cursors, in 
 		}
 		items = append(items, PersonalCollectionItem{CollectionID: ID(i.CollectionID), MediaItemID: ID(i.MediaItemID), Title: i.Title, Position: i.Position, AddedAt: *stamp})
 	}
-	next, e := collectionPageNext(c, scope, v.HasMore, v.Revision, v.Last, v.Query)
+	shown := ""
+	if len(v.Items) > 0 {
+		shown = v.Items[len(v.Items)-1].MediaItemID
+	}
+	next, e := collectionPageNext(c, scope, v.HasMore, v.Revision, v.Last, v.Query, shown)
 	if e != nil {
 		return nil, e
 	}
@@ -154,7 +166,11 @@ func (reg *Registry) libraryCollectionPage(ctx context.Context, c *Cursors, in *
 	for _, i := range v.Items {
 		items = append(items, catalogItemOfListing(i, sel))
 	}
-	next, e := collectionPageNext(c, scope, v.HasMore, v.Revision, v.Last, v.Query)
+	shown := ""
+	if len(v.Items) > 0 {
+		shown = v.Items[len(v.Items)-1].ContentID
+	}
+	next, e := collectionPageNext(c, scope, v.HasMore, v.Revision, v.Last, v.Query, shown)
 	if e != nil {
 		return nil, e
 	}
