@@ -29,6 +29,9 @@ type MatchWorker struct {
 	seriesClaimer           SeriesRootClaimer
 	enableTVSeriesRootQueue bool
 	realtimeHub             *notifications.Hub
+	// availability records release events for episodes the background
+	// series-root queue links (SetAvailabilityDetector).
+	availability atomic.Value // availabilityHook
 	// workers/batchSize are atomics so admin settings changes can resize the
 	// pool while the long-running match loop reads them each cycle.
 	workers   atomic.Int32
@@ -133,6 +136,51 @@ func (w *MatchWorker) SetMovieFileClaimer(claimer MovieFileClaimer) {
 	w.movieClaimer = claimer
 }
 
+// EpisodeAvailabilityRecorder records release events for episodes newly
+// linked under scope paths of a library, as notifications.AvailabilityDetector
+// does after an ingest.
+type EpisodeAvailabilityRecorder interface {
+	HandleIngestCompleted(ctx context.Context, libraryID int, fullLibrary bool, scopePaths []string, kinds notifications.AvailabilityKinds)
+}
+
+type availabilityHook struct{ recorder EpisodeAvailabilityRecorder }
+
+// SetAvailabilityDetector has the background series-root queue (the match
+// worker loop and the scheduled match task) record episode availability for
+// the roots it processed. A scan records it once its ingest ends, but the
+// background worker can link a root's episodes after that, and they would
+// otherwise wait for the next scan that covers them (#5420).
+// Recording is idempotent, so a root the scan covers too is not notified twice.
+func (w *MatchWorker) SetAvailabilityDetector(recorder EpisodeAvailabilityRecorder) {
+	if w == nil {
+		return
+	}
+	w.availability.Store(availabilityHook{recorder: recorder})
+}
+
+// recordSeriesRootAvailability records episode availability under each
+// processed series root, per library.
+func (w *MatchWorker) recordSeriesRootAvailability(ctx context.Context, jobs []models.SeriesRootMatchJob) {
+	hook, _ := w.availability.Load().(availabilityHook)
+	if hook.recorder == nil {
+		return
+	}
+	roots := map[int][]string{}
+	var libraries []int
+	for _, job := range jobs {
+		if job.MediaFolderID <= 0 || job.ObservedRootPath == "" {
+			continue
+		}
+		if _, ok := roots[job.MediaFolderID]; !ok {
+			libraries = append(libraries, job.MediaFolderID)
+		}
+		roots[job.MediaFolderID] = append(roots[job.MediaFolderID], job.ObservedRootPath)
+	}
+	for _, library := range libraries {
+		hook.recorder.HandleIngestCompleted(ctx, library, false, roots[library], notifications.AvailabilityKinds{Episodes: true})
+	}
+}
+
 // SetRealtimeHub publishes catalog item changes as metadata enrichment commits.
 func (w *MatchWorker) SetRealtimeHub(hub *notifications.Hub) {
 	if w == nil {
@@ -192,7 +240,10 @@ func (w *MatchWorker) processBackgroundSeriesQueue(ctx context.Context) {
 			return
 		}
 		slog.InfoContext(ctx, "metadata: processing unmatched series roots", "component", "metadata", "count", len(jobs))
-		if _, err := w.processSeriesRoots(ctx, jobs); err != nil {
+		_, err = w.processSeriesRoots(ctx, jobs)
+		// Roots processed before an error may have linked episodes too.
+		w.recordSeriesRootAvailability(ctx, jobs)
+		if err != nil {
 			slog.ErrorContext(ctx, "metadata: failed to process unmatched series roots", "component", "metadata", "error", err)
 			return
 		}
@@ -499,6 +550,9 @@ func (w *MatchWorker) ProcessBatch(ctx context.Context) (processed int, err erro
 			}
 			claimed += len(jobs)
 			batchProcessed, err := w.processSeriesRoots(ctx, jobs)
+			// The scheduled match task is the background series-root matcher
+			// in production, so it records what it linked too.
+			w.recordSeriesRootAvailability(ctx, jobs)
 			processed += batchProcessed
 			if err != nil {
 				return processed, err

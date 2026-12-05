@@ -2906,6 +2906,9 @@ func main() {
 		if libraryIngestExecutor != nil {
 			libraryIngestExecutor.SetAvailabilityDetector(notificationSystem.Detector)
 		}
+		if matchWorker != nil && notificationSystem.Detector != nil {
+			matchWorker.SetAvailabilityDetector(notificationSystem.Detector)
+		}
 		if needsWorkers {
 			notificationSystem.Start(appCtx)
 			defer notificationSystem.Wait()
