@@ -501,8 +501,10 @@ declares, are left out of `values`. `configured_secrets` lists, sorted, the secr
 settings that hold a non-empty value, so a tool can show "set" or "not set". A
 plugin `PUT` that leaves a secret out of `values` keeps whatever value is stored
 when the write runs; the kept value is never read and written back, so a secret the
-account rotates meanwhile keeps its new value. Sending the key replaces it. Naming
-an optional secret in `clear_secrets` removes its value; naming a required secret, a
+account rotates meanwhile keeps its new value. A stored value the current schema no
+longer declares is kept the same way, since the administrator never saw it. Sending
+the key replaces it. Naming an optional secret in `clear_secrets` removes its value;
+naming a required secret, a
 non-secret setting, or a key also in `values` is 422 at `body.clear_secrets[i]`. A
 required setting left without a value is 422 at `body.values.<key>`. A failure to
 store is 500, not a validation error.

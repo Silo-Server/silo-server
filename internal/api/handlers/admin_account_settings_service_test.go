@@ -50,8 +50,10 @@ func TestBatchAdminAccountSettingsIsAllOrNothing(t *testing.T) {
 		if !errors.As(err, &entryErr) || entryErr.Index != c.index || entryErr.Err.Field != c.field {
 			t.Fatalf("%s: err = %v, want entry %d field %s", name, err, c.index, c.field)
 		}
-		if stored(settingskeys.UiTheme) != nil {
-			t.Fatalf("%s: an entry before the refused one was written", name)
+		for _, entry := range c.entries {
+			if stored(entry.Identity.Key) != nil {
+				t.Fatalf("%s: %s was written by a refused batch", name, entry.Identity.Key)
+			}
 		}
 	}
 
@@ -232,7 +234,9 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 		}
 		return values
 	}
-	for key, value := range map[string]string{"region": "us", "token": "t-1", "login": "l-1"} {
+	// renamed_token is a value the schema no longer declares, which an
+	// administrator is never shown and so must not lose.
+	for key, value := range map[string]string{"region": "us", "token": "t-1", "login": "l-1", "renamed_token": "r-1"} {
 		if err := sqlite.SetSetting(ctx, "plugin.3."+key, value); err != nil {
 			t.Fatal(err)
 		}
@@ -243,8 +247,8 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 	if err := replaceAdminUserConfig(ctx, configs, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated", "login": "l-1"}) {
-		t.Fatalf("stored = %v, want region replaced and the rotated token kept", got)
+	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated", "login": "l-1", "renamed_token": "r-1"}) {
+		t.Fatalf("stored = %v, want region replaced and the rotated token and undeclared value kept", got)
 	}
 	if !slices.Equal(rotating.writes, []string{"plugin.3.region"}) {
 		t.Fatalf("the write wrote %v; it must not write a kept secret", rotating.writes)
@@ -255,7 +259,7 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 	if err := replaceAdminUserConfig(ctx, transactional, seamUserID, 3, manifest, AdminPluginSettingsWrite{Values: map[string]string{"region": "gb"}, ClearSecrets: []string{"login"}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated"}) {
+	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated", "renamed_token": "r-1"}) {
 		t.Fatalf("stored = %v, want login cleared", got)
 	}
 
@@ -275,7 +279,7 @@ func TestAdminPluginSettingsWriteKeepsAndClearsSecrets(t *testing.T) {
 			t.Fatalf("%s: err = %v, want a 400 at %s", name, err, c.field)
 		}
 	}
-	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated"}) {
+	if got := stored(); !maps.Equal(got, map[string]string{"region": "gb", "token": "t-rotated", "renamed_token": "r-1"}) {
 		t.Fatalf("stored = %v after refused writes", got)
 	}
 
