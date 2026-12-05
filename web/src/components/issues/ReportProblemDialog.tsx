@@ -168,8 +168,9 @@ function ReportProblemForm({
   const subjectName = subject ? issueTargetName(subject) : null;
   const tooLong = description.length > ISSUE_DESCRIPTION_MAX;
   // Only a fresh, successful read says where the report goes; a cached one
-  // left by a failed refresh may be out of date.
-  const statusFresh = status.isSuccess && !status.isFetching;
+  // left by a failed refresh, or by one waiting for the network, may be out
+  // of date.
+  const statusFresh = status.isSuccess && status.fetchStatus === "idle";
   const canSubmit =
     category !== null && !needsDescription && !tooLong && !create.isPending && statusFresh;
   // What goes with the report, then who can read it. Who can read it waits for

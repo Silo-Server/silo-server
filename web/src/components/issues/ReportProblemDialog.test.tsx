@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
+import { issueKeys } from "@/hooks/queries/keys";
 import { ReportProblemDialog } from "./ReportProblemDialog";
 
 beforeEach(() => {
@@ -145,4 +146,41 @@ it("won't send until it has read where the report goes", async () => {
   expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
     false,
   );
+});
+
+it("says nothing about who can see the report while its read waits for the network", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => trackerStatus()),
+  );
+  const client = new QueryClient();
+  // Read before the tracker was switched on, then the connection drops.
+  client.setQueryData(issueKeys.status(), {
+    ...(await trackerStatus().json()),
+    shared_with_tracker: false,
+  });
+  onlineManager.setOnline(false);
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ReportProblemDialog
+            open
+            onOpenChange={() => {}}
+            target={{ kind: "movie", contentId: "m1" }}
+            categories={["video", "audio"]}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Audio" }));
+    screen.getByRole("dialog", { description: "Details about this title are included." });
+    expect(
+      (screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    onlineManager.setOnline(true);
+    await screen.findByRole("dialog", { description: /to the issue tracker the admins use\.$/ });
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });
