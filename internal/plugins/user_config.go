@@ -70,7 +70,9 @@ type UserConfigChange struct {
 	// unless the installation's current schema declares the same keys as
 	// Schema, the user_config_schema the caller decided Keep from, with the
 	// same required and secret flags. An upgrade in between then cannot turn
-	// a key the caller meant to keep into one the write deletes. An empty
+	// a key the caller meant to keep into one the write deletes. The check
+	// runs before the write's transaction, so an upgrade after it is not
+	// detected. An empty
 	// Schema is compared too: it keeps nothing a later schema declares.
 	CheckSchema bool
 	Schema      []*pluginv1.ConfigSchema
