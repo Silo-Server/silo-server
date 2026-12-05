@@ -66987,7 +66987,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Negeert herhaalde meldingen van een ongewijzigd bestand binnen dit tijdvenster. Gewijzigde of verwijderde bestanden worden nog steeds gescand."
+      "value": "Negeert herhaalde meldingen binnen dit tijdvenster voor een bestand waarvan de grootte en wijzigingstijd niet zijn veranderd. Verwijderde bestanden en bestanden met een nieuwe grootte of wijzigingstijd worden nog steeds gescand."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

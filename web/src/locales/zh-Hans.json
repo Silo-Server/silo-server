@@ -60700,7 +60700,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "在此时间窗口内忽略对未更改文件的重复报告。已更改或已删除的文件仍会被扫描。"
+      "value": "对于大小和修改时间均未更改的文件，在此时间窗口内忽略其重复报告。已删除的文件，以及大小或修改时间已更改的文件，仍会被扫描。"
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

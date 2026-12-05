@@ -60156,7 +60156,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Mengabaikan laporan berulang bagi fail yang tidak berubah dalam tetingkap ini. Fail yang berubah atau dipadam tetap diimbas."
+      "value": "Mengabaikan laporan berulang dalam tetingkap ini bagi fail yang saiz dan masa pengubahsuaiannya tidak berubah. Fail yang dipadam, dan fail dengan saiz atau masa pengubahsuaian baharu, tetap diimbas."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

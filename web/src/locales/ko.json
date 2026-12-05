@@ -60692,7 +60692,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "이 시간 안에 변경되지 않은 파일이 반복 보고되면 무시해요. 변경되거나 삭제된 파일은 그대로 스캔해요."
+      "value": "크기와 수정 시간이 바뀌지 않은 파일이 이 시간 안에 반복 보고되면 무시해요. 삭제된 파일과 크기나 수정 시간이 바뀐 파일은 그대로 스캔해요."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
