@@ -1,0 +1,421 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+)
+
+// A section row can name collections in its config: a collection row's
+// library_collection_id or user_collection_id, and each entry of a row of
+// collections. A row naming one the profile cannot see renders empty, so a
+// save or a preview refuses it instead.
+
+// SectionCollectionRefError refuses a section row that names a collection the
+// profile cannot see: a personal collection that is neither the profile's own
+// nor shared on its login, or a server collection that does not exist or that
+// the row would not show (see sectionCollectionAccess.libraryVisible). Index
+// is the row in the save (-1 for a preview) and Member the reference's path
+// inside the row, such as "user_config.collections[1].user_collection_id".
+// WrongType is set when the member holds a value that is not a string, which
+// names no collection.
+type SectionCollectionRefError struct {
+	Index     int
+	Member    string
+	WrongType bool
+}
+
+func (e *SectionCollectionRefError) Error() string {
+	if e.WrongType {
+		return "a collection reference in the section config is not a string"
+	}
+	return "the section names a collection that does not exist or that the profile cannot see"
+}
+
+// sectionCollectionRef is one collection a section config names, at path
+// inside the config.
+type sectionCollectionRef struct {
+	path string
+	// key is the reference's kind and id, the same for the same collection
+	// wherever a config names it. A reference of the wrong type is keyed by
+	// its path instead.
+	key string
+	id  string
+	// personal is true for a personal collection, false for a server one.
+	personal bool
+	// inList is true for an entry of a row of collections' list, which
+	// shows a server collection by other rules than a collection row does.
+	inList bool
+	// wrongType is true when the member is present with a value that is not
+	// a string.
+	wrongType bool
+}
+
+const (
+	refLibraryCollectionID = "library_collection_id"
+	refUserCollectionID    = "user_collection_id"
+)
+
+// sectionCollectionRefsOf lists the collections config names, each member
+// read on its own as the row's renderer reads it, so a sibling of the wrong
+// type cannot hide a reference. A config that is not a JSON object names none
+// here; the recipe check reports it.
+func sectionCollectionRefsOf(config json.RawMessage) []sectionCollectionRef {
+	if !isJSONObject(config) {
+		return nil
+	}
+	refs := collectionRefsIn(nil, config, "", false)
+	var list struct {
+		Collections []json.RawMessage `json:"collections"`
+	}
+	// A collections member that is not a list holds no references; a row of
+	// collections whose list does not parse shows nothing.
+	_ = json.Unmarshal(config, &list)
+	for i, entry := range list.Collections {
+		if isJSONObject(entry) {
+			refs = collectionRefsIn(refs, entry, "collections["+strconv.Itoa(i)+"].", true)
+		}
+	}
+	return refs
+}
+
+// collectionRefsIn appends the references the JSON object holds, at prefix.
+// The ids are decoded as the row fetchers decode them
+// (sections.ParseCollectionConfig and sections.ParseCollectionPostersConfig
+// read into string fields and ignore the error): keys match
+// case-insensitively, a later null or value of the wrong type leaves an
+// earlier id in place, and a member of the wrong type does not stop its
+// sibling from being read. A member whose last value is neither a string nor
+// null is also a reference of the wrong type.
+func collectionRefsIn(refs []sectionCollectionRef, object json.RawMessage, prefix string, inList bool) []sectionCollectionRef {
+	var ids struct {
+		Library string `json:"library_collection_id"`
+		User    string `json:"user_collection_id"`
+	}
+	_ = json.Unmarshal(object, &ids)
+	var raw struct {
+		Library json.RawMessage `json:"library_collection_id"`
+		User    json.RawMessage `json:"user_collection_id"`
+	}
+	_ = json.Unmarshal(object, &raw)
+	for _, m := range [...]struct {
+		name, id string
+		raw      json.RawMessage
+	}{{refLibraryCollectionID, ids.Library, raw.Library}, {refUserCollectionID, ids.User, raw.User}} {
+		path := prefix + m.name
+		if m.raw != nil && json.Unmarshal(m.raw, new(string)) != nil {
+			refs = append(refs, sectionCollectionRef{path: path, key: "wrong_type\x00" + path, wrongType: true})
+		}
+		if id := strings.TrimSpace(m.id); id != "" {
+			refs = append(refs, sectionCollectionRef{path: path, key: m.name + "\x00" + id, id: id, personal: m.name == refUserCollectionID, inList: inList})
+		}
+	}
+	return refs
+}
+
+func isJSONObject(raw json.RawMessage) bool {
+	var members map[string]json.RawMessage
+	return len(raw) > 0 && json.Unmarshal(raw, &members) == nil && members != nil
+}
+
+// storedOverrideConfig is the config a stored override's row runs, read the
+// way the resolver reads it: a profile-built row's user_config, else its
+// legacy config.
+func storedOverrideConfig(o userstore.SectionOverride) string {
+	if o.SectionID == "" && o.UserConfig != "" {
+		return o.UserConfig
+	}
+	return o.Config
+}
+
+// writeOverrideConfig is the config a written override's row runs, with the
+// member it was sent in.
+func writeOverrideConfig(o SectionOverrideWrite) (json.RawMessage, string) {
+	if o.SectionID == "" && len(o.UserConfig) > 0 {
+		return o.UserConfig, "user_config"
+	}
+	return o.Config, "config"
+}
+
+// overrideRowKey is the row an override customizes on its page: the admin
+// section it overrides, or, for a row the profile built, its own id. Empty
+// for a new profile-built row, which has no id yet.
+func overrideRowKey(sectionID, id string) string {
+	if sectionID != "" {
+		return "section\x00" + sectionID
+	}
+	if id == "" {
+		return ""
+	}
+	return "row\x00" + id
+}
+
+// libraryFolderLister is the read the check makes of *catalog.FolderRepository.
+type libraryFolderLister interface {
+	List(context.Context) ([]*models.MediaFolder, error)
+}
+
+// sectionCollectionAccess answers whether one profile may see the collections
+// section rows name, reading each collection once.
+type sectionCollectionAccess struct {
+	h         *SectionHandler
+	userID    int
+	profileID string
+	// libraries is the profile's library access, including the libraries it
+	// hid from its own browsing: a hidden library is a browsing preference,
+	// not an access limit.
+	libraries catalog.AccessFilter
+	// page is the library page the rows are on, nil for Home.
+	page        *int
+	collections collectionPreferenceLibraryReader
+	folders     libraryFolderLister
+	store       userstore.UserStore
+	// enabled holds the enabled libraries once read.
+	enabled map[int]bool
+	seen    map[string]bool
+}
+
+func (h *SectionHandler) sectionCollectionAccess(userID int, profileID string, libraries catalog.AccessFilter, page *int) *sectionCollectionAccess {
+	a := &sectionCollectionAccess{h: h, userID: userID, profileID: profileID, libraries: libraries, page: page, seen: map[string]bool{}}
+	if h.CollectionRepo != nil {
+		a.collections = h.CollectionRepo
+	}
+	if h.FolderRepo != nil {
+		a.folders = h.FolderRepo
+	}
+	return a
+}
+
+// pageLibrary is the library of q's page, nil for Home. q has passed the
+// page check, so its library id parses.
+func pageLibrary(q SectionOverridesQuery) *int {
+	id, err := overrideLibraryID(q.Scope, q.LibraryID)
+	if err != nil || id == 0 {
+		return nil
+	}
+	return &id
+}
+
+// check refuses the first collection config names that the profile cannot
+// see, or that is not a string, as a *SectionCollectionRefError at index and
+// member, skipping the references grandfathered holds.
+func (a *sectionCollectionAccess) check(ctx context.Context, index int, member string, config json.RawMessage, grandfathered map[string]bool) error {
+	for _, ref := range sectionCollectionRefsOf(config) {
+		if grandfathered[ref.key] {
+			continue
+		}
+		if ref.wrongType {
+			return &SectionCollectionRefError{Index: index, Member: member + "." + ref.path, WrongType: true}
+		}
+		ok, err := a.visible(ctx, ref)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return &SectionCollectionRefError{Index: index, Member: member + "." + ref.path}
+		}
+	}
+	return nil
+}
+
+func (a *sectionCollectionAccess) visible(ctx context.Context, ref sectionCollectionRef) (bool, error) {
+	seenKey := ref.key
+	if ref.inList && !ref.personal {
+		seenKey += "\x00list"
+	}
+	if ok, done := a.seen[seenKey]; done {
+		return ok, nil
+	}
+	var ok bool
+	var err error
+	if ref.personal {
+		ok, err = a.personalVisible(ctx, ref.id)
+	} else {
+		ok, err = a.libraryVisible(ctx, ref.id, ref.inList)
+	}
+	if err != nil {
+		return false, err
+	}
+	a.seen[seenKey] = ok
+	return ok, nil
+}
+
+// personalVisible reports whether the personal collection id is the
+// profile's own or shared on its login, as the section fetcher requires.
+func (a *sectionCollectionAccess) personalVisible(ctx context.Context, id string) (bool, error) {
+	if a.store == nil {
+		if a.h.StoreProvider == nil {
+			return false, apiError(http.StatusInternalServerError, "internal_error", "User store not available")
+		}
+		store, err := a.h.StoreProvider.ForUser(ctx, a.userID)
+		if err != nil {
+			return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
+		}
+		a.store = store
+	}
+	collection, err := a.store.GetCollection(ctx, id)
+	if errors.Is(err, userstore.ErrCollectionNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to load collection")
+	}
+	return collection.VisibleTo(a.profileID), nil
+}
+
+// libraryVisible reports whether the row would show the server collection id
+// to the profile, by the rule the row's fetcher applies:
+//
+//   - A collection row (sections.Fetcher's fetchCollection) reads the
+//     collection by id, hidden ones included, and shows its titles in the
+//     libraries the profile may open. It needs an enabled library the
+//     profile may access that holds the collection; one with no library
+//     scope is open to an unrestricted profile only, as
+//     catalog.CanAccessLibraryCollection decides.
+//   - An entry of a row of collections (CollectionRowCards) shows only a
+//     collection the collection lists show (visibility "visible") that an
+//     enabled library the profile may access holds; one with no library
+//     scope never shows there.
+//
+// On a library page both show only what the page's library holds. The
+// profile's hidden libraries count as accessible, and the titles a profile
+// sees in a collection do not count: both change without the row changing.
+// Without a collection repository it answers true, the check it cannot make.
+func (a *sectionCollectionAccess) libraryVisible(ctx context.Context, id string, inList bool) (bool, error) {
+	if a.collections == nil {
+		return true, nil
+	}
+	collection, err := a.collections.GetByID(ctx, id)
+	if errors.Is(err, catalog.ErrLibraryCollectionNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to load collection")
+	}
+	if inList && collection.Visibility != catalog.LibraryCollectionVisibilityVisible {
+		return false, nil
+	}
+	libraries := slices.Clone(collection.LibraryIDs)
+	if collection.LibraryID > 0 && !slices.Contains(libraries, collection.LibraryID) {
+		libraries = append(libraries, collection.LibraryID)
+	}
+	if len(libraries) == 0 {
+		return !inList && a.libraries.AllowedLibraryIDs == nil, nil
+	}
+	if a.page != nil {
+		if !slices.Contains(libraries, *a.page) {
+			return false, nil
+		}
+		libraries = []int{*a.page}
+	}
+	for _, library := range libraries {
+		if !filterCanAccessLibrary(a.libraries, library) {
+			continue
+		}
+		enabled, err := a.libraryEnabled(ctx, library)
+		if err != nil {
+			return false, err
+		}
+		if enabled {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// libraryEnabled reports whether the library exists and is enabled. Without
+// a folder repository it answers true, the check it cannot make.
+func (a *sectionCollectionAccess) libraryEnabled(ctx context.Context, id int) (bool, error) {
+	if a.folders == nil {
+		return true, nil
+	}
+	if a.enabled == nil {
+		folders, err := a.folders.List(ctx)
+		if err != nil {
+			return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to load libraries")
+		}
+		a.enabled = make(map[int]bool, len(folders))
+		for _, folder := range folders {
+			if folder != nil && folder.Enabled {
+				a.enabled[folder.ID] = true
+			}
+		}
+	}
+	return a.enabled[id], nil
+}
+
+// checkWrittenCollections refuses a save whose rows name a collection the
+// profile cannot see. A row may keep naming what the same row named when the
+// page was last saved (the admin section it overrides, or the profile-built
+// row with the same id): a saved row whose collection was deleted or whose
+// library the profile lost renders empty, and refusing it would refuse every
+// later save of the page from a client that sends its rows back. What one row
+// held does not carry to another. An override of an admin section may also
+// name what that section's own config names: the administrator chose those
+// collections, and a client may send the row's config back unchanged.
+// adminConfig answers the config of an admin section on the save's page, nil
+// when the page has none with that id.
+//
+// A nil a checks nothing: the profile's own save passes nil.
+func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, existing []userstore.SectionOverride, writes []SectionOverrideWrite, adminConfig func(sectionID string) (json.RawMessage, error)) error {
+	if a == nil {
+		return nil
+	}
+	saved := map[string]map[string]bool{}
+	for _, o := range existing {
+		row := overrideRowKey(o.SectionID, o.ID)
+		if row == "" {
+			continue
+		}
+		for _, ref := range sectionCollectionRefsOf(json.RawMessage(storedOverrideConfig(o))) {
+			if saved[row] == nil {
+				saved[row] = map[string]bool{}
+			}
+			saved[row][ref.key] = true
+		}
+	}
+	for i, o := range writes {
+		accepted, err := withAdminSectionRefs(saved[overrideRowKey(o.SectionID, o.ID)], o.SectionID, adminConfig)
+		if err != nil {
+			return err
+		}
+		config, member := writeOverrideConfig(o)
+		if err := a.check(ctx, i, member, config, accepted); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// withAdminSectionRefs adds to a row's accepted references what the admin
+// section it overrides names in its own config, leaving accepted unchanged.
+func withAdminSectionRefs(accepted map[string]bool, sectionID string, adminConfig func(sectionID string) (json.RawMessage, error)) (map[string]bool, error) {
+	if sectionID == "" || adminConfig == nil {
+		return accepted, nil
+	}
+	base, err := adminConfig(sectionID)
+	if err != nil {
+		return nil, err
+	}
+	refs := sectionCollectionRefsOf(base)
+	if len(refs) == 0 {
+		return accepted, nil
+	}
+	out := maps.Clone(accepted)
+	if out == nil {
+		out = make(map[string]bool, len(refs))
+	}
+	for _, ref := range refs {
+		out[ref.key] = true
+	}
+	return out, nil
+}

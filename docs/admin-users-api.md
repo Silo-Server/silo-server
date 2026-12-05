@@ -21,8 +21,9 @@ and series monitors), `request_usage`, `profile_sections` (profile page layouts)
 The flags for managing one profile on another account (`profile_collections`,
 `profile_catalog`, `profile_libraries`, `settings_effective`, `settings_batch`,
 `settings_filters`, `navigation_shortcuts`, `plugin_settings`,
-`profile_avatar_writes`, `title_allowances` and `home_dismissals`) are described
-[below](#managing-one-profile-on-another-account).
+`profile_section_preview`, `profile_section_baseline`, `profile_section_visibility`,
+`profile_section_validation`, `profile_avatar_writes`, `title_allowances` and
+`home_dismissals`) are described [below](#managing-one-profile-on-another-account).
 Unsupported services return a capability or dependency Problem Details response.
 The existing paginated account list remains at `GET /api/v2/admin/users`.
 
@@ -427,6 +428,58 @@ same structured audit record as an administrator's setting write (`settings chan
 for another profile`, identity only), with `setting_key` `profile_sections`, `scope`
 set to the page scope, and `library_id` for a library page. Account capabilities advertise `profile_sections`.
 
+`PUT` and `DELETE` follow the Owner rules: only the server Owner may change the
+layout of a profile on the Owner's account or another admin account (403
+`permission_denied`).
+
+A row's config can name collections: `library_collection_id` or
+`user_collection_id` at the top of the config (a collection row), or in each entry
+of `collections` (a row of collections). `PUT` requires each reference a row did
+not already hold to name a collection the profile can see and the row would show:
+
+- a personal collection that is the profile's own or shared on its login;
+- a server collection held by an enabled library the profile may access (a library
+  it only hides counts); on a library page, held by that page's library. A
+  collection row may also name one held by no library when the profile's library
+  access is unrestricted;
+- in a row of collections, additionally a server collection the collection lists
+  show (not a hidden one), never one held by no library.
+
+A reference that fails is refused with 422 `validation_failed`, code `invalid`, at
+the reference (for example `body.overrides[0].user_config.user_collection_id`); a
+reference whose value is not a string is refused there with code `invalid_type`.
+Nothing is saved. A reference is accepted again on the row that already held it
+(the override of the same admin section, or the profile-built row with the same
+id), so a client can resend a saved layout whose collection was since deleted;
+another row may not newly name that collection. An override of an admin section may
+also resend what that admin section's own config names, when the admin section is
+on the page being saved.
+
+The profile's own `PUT /api/v2/profile/sections` does not check references: the web
+layout import sends server collection references it has no list to check, and a row
+never shows a collection the profile cannot see.
+
+Each row of `GET /sections/settings` carries `visible_to_profile`: whether the
+profile actually sees it, by the rule its own `getProfileSectionSettings` filters
+with. The read still lists every row so an editor can send a complete `listed_ids`.
+
+| Route below `/api/v2/admin/users/{id}/profiles/{profile_id}` | Response |
+| --- | --- |
+| `POST /sections/preview` | A section definition previewed as the profile would see the row (`previewAdminUserProfileSection`), with the body and answer of `previewAdminSection` |
+| `GET /sections/baseline` | The profile's pre-override baseline (`getAdminUserProfileSectionBaseline`), as `getProfileSectionBaseline`; 503 when layout baseline signing is not configured |
+
+The preview uses the profile's library access, hidden libraries, rating limits and
+metadata language, and its own watch state, progress and Next Up. It checks the
+definition as a new row the profile builds, with the account's own role, the way
+`PUT` does: 403 `permission_denied` for a recipe only admins may add (Editor's
+picks) on an account that is not an admin, and 422 `validation_failed` for a type no
+row may be added of (`next_up`). Collection references follow the rules above, with
+`library_id` as the page: one the profile cannot see answers 404 `not_found`, and
+one that is not a string answers 422 `invalid_type` at `body.config.<path>`. It
+saves nothing, including the watchlist promotion the profile's own watchlist row
+runs, and is safe to retry. The baseline's tokens are bound to the profile,
+so they compare with a layout export the profile made itself.
+
 ### Managing one profile on another account
 
 The routes in this section let an administrator, or an outside tool holding an
@@ -458,7 +511,7 @@ Common rules:
 Unless a route says otherwise, catalog, collection and allowance routes use the
 profile's content access: libraries the profile only hides from its own browsing
 still count, because hiding a library is a browsing preference, not an access
-limit. Home routes use its browsing view.
+limit. Home and section routes use its browsing view.
 
 #### Personal collections (`profile_collections`)
 

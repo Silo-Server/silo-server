@@ -614,6 +614,8 @@ GET /api/v2/admin/users/{id}/profiles/{profile_id}/libraries/{library_id}/collec
 DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/sections	non-media
 GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections	non-media
 PUT /api/v2/admin/users/{id}/profiles/{profile_id}/sections	non-media
+GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections/baseline	non-media
+POST /api/v2/admin/users/{id}/profiles/{profile_id}/sections/preview	non-media
 GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections/settings	non-media
 PUT /api/v2/admin/users/{id}/profiles/{profile_id}/settings/values/nav.shortcuts/item	non-media
 GET /api/v2/admin/users/{id}/settings/plugins	non-media
@@ -1803,6 +1805,8 @@ GET /api/v2/admin/users/{id}/profiles/{profile_id}/libraries/{library_id}/collec
 DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/sections	non-media
 GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections	non-media
 PUT /api/v2/admin/users/{id}/profiles/{profile_id}/sections	non-media
+GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections/baseline	non-media
+POST /api/v2/admin/users/{id}/profiles/{profile_id}/sections/preview	non-media
 GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections/settings	non-media
 PUT /api/v2/admin/users/{id}/profiles/{profile_id}/settings/values/nav.shortcuts/item	non-media
 GET /api/v2/admin/users/{id}/settings/plugins	non-media

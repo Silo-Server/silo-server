@@ -1,0 +1,114 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/sections"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+)
+
+// recordingPreviewFetcher records who a preview fetched for.
+type recordingPreviewFetcher struct {
+	calls     int
+	resolved  sections.ResolvedSection
+	userID    int
+	profileID string
+	filter    catalog.AccessFilter
+}
+
+func (f *recordingPreviewFetcher) FetchOne(_ context.Context, resolved sections.ResolvedSection, _ *int, _ []int, userID int, profileID string, filter catalog.AccessFilter) (sections.SectionWithItems, error) {
+	f.calls++
+	f.resolved, f.userID, f.profileID, f.filter = resolved, userID, profileID, filter
+	return sections.SectionWithItems{ResolvedSection: resolved}, nil
+}
+
+func createPersonalCollection(t *testing.T, store userstore.UserStore, creator string, shared bool) string {
+	t.Helper()
+	c, err := store.CreateCollection(context.Background(), userstore.CreateCollectionInput{CreatorProfileID: creator, Name: "Picks of " + creator, CollectionType: "manual", IsShared: shared})
+	if err != nil {
+		t.Fatalf("create collection: %v", err)
+	}
+	return c.ID
+}
+
+// The administrator previews a row as the addressed profile: the fetcher gets
+// the profile's account, id and library access, not the administrator's, and
+// the row may name the profile's own or a shared personal collection but not
+// another profile's unshared one or another account's. It catches a preview
+// that fetches for the caller, and one that lets a row show a collection the
+// profile could never open.
+func TestPreviewAccountProfileSectionFetchesAsTheProfile(t *testing.T) {
+	family := newAccountProfileStore(t, "family", "p-main", "p-kid")
+	other := newAccountProfileStore(t, "other", "p-other")
+	own := createPersonalCollection(t, family, "p-kid", false)
+	shared := createPersonalCollection(t, family, "p-main", true)
+	private := createPersonalCollection(t, family, "p-main", false)
+	elsewhere := createPersonalCollection(t, other, "p-other", true)
+
+	fetcher := &recordingPreviewFetcher{}
+	h := &SectionHandler{StoreProvider: accountStores{7: family, 8: other}, previewFetcher: fetcher}
+	// The administrator's own request scope is unrestricted; the profile's is not.
+	ctx := access.SetScope(adminContext(), access.Scope{UserID: 1, ProfileID: "p-admin"})
+	viewer := access.Scope{UserID: 7, ProfileID: "p-kid", LibrariesRestricted: true, AllowedLibraryIDs: []int{5}}
+	q := SectionOverridesQuery{UserID: 7, ProfileID: "p-kid"}
+	preview := func(collectionID string) error {
+		_, err := h.PreviewAccountProfileSection(ctx, q, viewer, AdminSectionPreviewRequest{
+			SectionType: string(sections.SectionCollection),
+			Config:      json.RawMessage(`{"user_collection_id":"` + collectionID + `"}`),
+		})
+		return err
+	}
+
+	for _, id := range []string{own, shared} {
+		if err := preview(id); err != nil {
+			t.Fatalf("preview of a collection the profile sees: %v", err)
+		}
+	}
+	if fetcher.userID != 7 || fetcher.profileID != "p-kid" || !slices.Equal(fetcher.filter.AllowedLibraryIDs, []int{5}) {
+		t.Errorf("fetched for user %d profile %q libraries %v, want 7, p-kid, [5]", fetcher.userID, fetcher.profileID, fetcher.filter.AllowedLibraryIDs)
+	}
+	if !fetcher.resolved.IsCustom {
+		t.Error("preview fetched as an admin row; a row of collections would drop the profile's personal collections")
+	}
+
+	calls := fetcher.calls
+	for name, id := range map[string]string{"another profile's unshared": private, "another account's": elsewhere, "a missing": "c-missing"} {
+		err := preview(id)
+		if refErr, ok := errors.AsType[*SectionCollectionRefError](err); !ok || refErr.Member != "config.user_collection_id" {
+			t.Errorf("preview naming %s collection = %v, want a SectionCollectionRefError at config.user_collection_id", name, err)
+		}
+	}
+	if fetcher.calls != calls {
+		t.Errorf("a refused preview reached the fetcher")
+	}
+}
+
+// The baseline of another account's profile follows that profile's scope,
+// not the request's. It catches a baseline that still reads the caller's
+// scope from ctx, which would list rows the profile cannot see.
+func TestAccountProfileBaselineUsesTheProfilesScope(t *testing.T) {
+	family := newAccountProfileStore(t, "family", "p-kid")
+	h := &SectionHandler{
+		StoreProvider: accountStores{7: family},
+		sectionLister: &stubSectionScopeLister{all: []*sections.PageSection{
+			{ID: "s-home", Scope: "home", SectionType: sections.SectionContinueWatching, Title: "Continue Watching", Enabled: true},
+			{ID: "s-kids", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "Kids", Config: json.RawMessage(`{"library_ids":[2]}`), Enabled: true},
+		}},
+	}
+	ctx := access.SetScope(adminContext(), access.Scope{UserID: 1, ProfileID: "p-admin"})
+	viewer := access.Scope{UserID: 7, ProfileID: "p-kid", LibrariesRestricted: true, AllowedLibraryIDs: []int{1}}
+
+	got, err := h.GetAccountProfileSectionBaseline(ctx, SectionOverridesQuery{UserID: 7, ProfileID: "p-kid", Scope: "home"}, nil, viewer)
+	if err != nil {
+		t.Fatalf("GetAccountProfileSectionBaseline: %v", err)
+	}
+	if !slices.Equal(got.SectionIDs, []string{"s-home"}) || len(got.VisibleSections) != 1 || got.VisibleSections[0].ID != "s-home" {
+		t.Errorf("baseline = %v / %+v, want only s-home", got.SectionIDs, got.VisibleSections)
+	}
+}

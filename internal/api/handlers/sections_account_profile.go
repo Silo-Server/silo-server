@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
@@ -80,8 +81,11 @@ func (h *SectionHandler) ResolveAccountProfileSectionSettings(ctx context.Contex
 // SaveAccountProfileOverrides is SaveProfileOverrides for a profile of any
 // account, audited. The recipe gate checks the owning account's role, not the
 // administrator's: the profile can send any saved row again on a later save, so
-// a section it could not save itself would fail that save.
-func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q SectionOverridesQuery, listed []string, writes []SectionOverrideWrite) error {
+// a section it could not save itself would fail that save. viewer is the
+// profile's own resolved scope; a row newly naming a collection the profile
+// cannot see under it is refused with a *SectionCollectionRefError. The
+// profile's own save leaves references unchecked (SaveProfileOverrides).
+func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q SectionOverridesQuery, viewer access.Scope, listed []string, writes []SectionOverrideWrite) error {
 	if err := h.requireAccountPage(ctx, q); err != nil {
 		return err
 	}
@@ -89,7 +93,7 @@ func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q Sect
 	if err != nil {
 		return err
 	}
-	if err := h.saveProfileOverrides(ctx, q, listed, writes, ownerIsAdmin, everyPageSection); err != nil {
+	if err := h.saveProfileOverrides(ctx, q, listed, writes, ownerIsAdmin, everyPageSection, h.accountProfileCollections(q, viewer, pageLibrary(q))); err != nil {
 		return err
 	}
 	auditProfileSections(ctx, settingsAuditActionSet, q)
@@ -105,6 +109,61 @@ func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q Sect
 // already sees every section, so the refusal reveals nothing.
 func everyPageSection(context.Context, int) (catalog.AccessFilter, error) {
 	return catalog.AccessFilter{}, nil
+}
+
+// accountProfileCollections is the collection access of q's profile under
+// viewer, its own resolved scope, for rows on the library page page (nil for
+// Home).
+func (h *SectionHandler) accountProfileCollections(q SectionOverridesQuery, viewer access.Scope, page *int) *sectionCollectionAccess {
+	libraries := allowedLibrariesFilterOf(AccessFilterForScope(viewer, q.UserID, q.ProfileID, ""), viewer.HiddenLibraryIDs)
+	return h.sectionCollectionAccess(q.UserID, q.ProfileID, libraries, page)
+}
+
+// PreviewAccountProfileSection is PreviewAdminSection as a profile of any
+// account would see the row: the profile's ids and viewer, its own resolved
+// scope, reach the fetcher, so the profile's library access, ratings limits,
+// watch state, progress and Next Up decide what the row shows. The row is
+// previewed as a new one the profile builds, so the save's new-row gate
+// applies with the owning account's role (refuseNewProfileRow: 403
+// custom_disabled for an admin-only recipe on an account that is not an
+// admin, 400 for a type no one may add), and its config may name the
+// profile's own personal collections and those shared on its login. A
+// collection the profile cannot see, or a reference that is not a string, is
+// refused with a *SectionCollectionRefError (Index -1); req.LibraryID is the
+// library page the row is checked and fetched for. A profile not on the
+// account answers 404 not_found.
+func (h *SectionHandler) PreviewAccountProfileSection(ctx context.Context, q SectionOverridesQuery, viewer access.Scope, req AdminSectionPreviewRequest) (AdminSectionPreviewResult, error) {
+	if err := h.requireAccountProfile(ctx, q.UserID, q.ProfileID); err != nil {
+		return AdminSectionPreviewResult{}, err
+	}
+	ownerIsAdmin, err := h.accountIsAdmin(ctx, q.UserID)
+	if err != nil {
+		return AdminSectionPreviewResult{}, err
+	}
+	if err := refuseNewProfileRow(req.SectionType, ownerIsAdmin); err != nil {
+		return AdminSectionPreviewResult{}, err
+	}
+	if err := validateSectionPreview(req, true); err != nil {
+		return AdminSectionPreviewResult{}, err
+	}
+	if err := h.accountProfileCollections(q, viewer, req.LibraryID).check(ctx, -1, "config", req.Config, nil); err != nil {
+		return AdminSectionPreviewResult{}, err
+	}
+	filter := AccessFilterForScope(viewer, q.UserID, q.ProfileID, "")
+	// A preview is a read: a watchlist row lists the profile's watchlist as
+	// stored instead of first promoting arrived titles onto it.
+	preview, err := h.fetchSectionPreview(sections.WithoutWatchlistPromotion(ctx), req, q.UserID, q.ProfileID, filter, true)
+	if err != nil {
+		return AdminSectionPreviewResult{}, err
+	}
+	return AdminSectionPreviewResult{Items: preview.Items, TotalCount: preview.TotalCount, PosterURLs: h.previewPosterURLs(ctx, preview.Items), Collections: preview.collections}, nil
+}
+
+// SectionVisibleUnder reports whether a page row reaches a viewer whose
+// access filter is filter: the rule getProfileSectionSettings and the Home
+// feed drop rows by.
+func SectionVisibleUnder(section sections.ResolvedSection, filter catalog.AccessFilter) bool {
+	return sectionAllowedByAccess(section, filter)
 }
 
 // ResetAccountProfileOverrides is ResetProfileOverrides for a profile of any

@@ -397,6 +397,8 @@ export const v2Operations = {
     "listAdminUserProfileLibraryCollections",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections":
     "listAdminUserProfileSectionOverrides",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections/baseline":
+    "getAdminUserProfileSectionBaseline",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/sections/settings":
     "getAdminUserProfileSectionSettings",
   "GET /api/v2/admin/users/{id}/settings/plugins": "listAdminUserPluginSettings",
@@ -906,6 +908,8 @@ export const v2Operations = {
     "previewAdminUserProfileCollection",
   "POST /api/v2/admin/users/{id}/profiles/{profile_id}/collections/{collection_id}/sync":
     "syncAdminUserProfileCollection",
+  "POST /api/v2/admin/users/{id}/profiles/{profile_id}/sections/preview":
+    "previewAdminUserProfileSection",
   "POST /api/v2/admin/users/{id}/settings/values/effective": "resolveAdminUserEffectiveSettings",
   "POST /api/v2/admin/users/{id}/transfer-ownership": "transferAdminUserOwnership",
   "POST /api/v2/api-keys": "createPersonalAPIKey",
