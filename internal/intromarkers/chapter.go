@@ -19,12 +19,13 @@ var introWordChapterPattern = regexp.MustCompile(`(?i)(^|\s)(intro|introduction)
 // what the intro is (Opening Credits, Opening & Credits, Opening Theme), at
 // the start of the title or after a space, bracket, comma, semicolon, colon,
 // slash or bar, never after a hyphen; after any chapter number, Opening alone
-// or followed by a number, a colon, a spaced dash or parentheses (7. Opening,
-// Opening — Blue Sky, Opening (Song)); or Opening after a colon or spaced dash
-// at the end of the title (<show>: Opening).
+// or followed by a number, a spaced dash, or punctuation other than a comma,
+// period, apostrophe or hyphen (7. Opening, Opening: <song>, Opening — <song>,
+// Opening (<song>), Opening ~<song>~, Opening 「<song>」); or Opening after a
+// colon or spaced dash at the end of the title (<show>: Opening).
 var (
 	openingIntroPartPattern   = regexp.MustCompile(`(?i)(^|[\s(\[,;:/|])opening\s+((&|and)\s+)?(credits?|titles?|theme|sequence|song|video)\b`)
-	openingIntroTitlePattern  = regexp.MustCompile(`(?i)^opening(\s*\d+)?((\s*[:(]|\s+-).*)?$`)
+	openingIntroTitlePattern  = regexp.MustCompile(`(?i)^opening(\s*\d+)?($|\s+-|\s*[^\pL\pN\s\x{00a0},.'\x{2019}\-])`)
 	openingIntroSuffixPattern = regexp.MustCompile(`(?i)(:|\s-)\s*opening(\s*\d+)?$`)
 	chapterNumberPattern      = regexp.MustCompile(`^\d+[.):\-]?\s*`)
 	typographicDashes         = strings.NewReplacer("\u2010", "-", "\u2011", "-", "\u2013", "-", "\u2014", "-")

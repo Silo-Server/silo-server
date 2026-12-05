@@ -97,6 +97,11 @@ func TestDetectChapterIntroOpeningInSceneTitles(t *testing.T) {
 		{Index: 2, Title: "Opening Credits", StartSeconds: 120, EndSeconds: 150},
 		{Index: 3, Title: "Act 1", StartSeconds: 150, EndSeconds: 1300},
 	}
+	coldOpenBesideSong := []models.MediaChapter{
+		{Index: 0, Title: "Intro", StartSeconds: 0, EndSeconds: 90},
+		{Index: 1, Title: "Opening ~Blue Sky~", StartSeconds: 90, EndSeconds: 180},
+		{Index: 2, Title: "Part A", StartSeconds: 180, EndSeconds: 1300},
+	}
 	withTitle := func(title string) []models.MediaChapter {
 		return []models.MediaChapter{
 			{Index: 0, Title: "Cold open", StartSeconds: 0, EndSeconds: 100},
@@ -129,6 +134,9 @@ func TestDetectChapterIntroOpeningInSceneTitles(t *testing.T) {
 		{name: "song in parentheses", chapters: withTitle("Opening (Blue Sky)"), wantOK: true, wantStart: 100, wantEnd: 160},
 		{name: "Opening after an en dash", chapters: withTitle("Ep 4 \u2013 Opening"), wantOK: true, wantStart: 100, wantEnd: 160},
 		{name: "Opening & Credits", chapters: withTitle("Opening & Credits"), wantOK: true, wantStart: 100, wantEnd: 160},
+		{name: "song in brackets", chapters: withTitle("Opening \u300cBlue Sky\u300d"), wantOK: true, wantStart: 100, wantEnd: 160},
+		{name: "Opening then a comma", chapters: withTitle("Opening, the town wakes up")},
+		{name: "cold open beside Opening ~song~", chapters: coldOpenBesideSong},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			segment, ok := DetectChapterIntro(tc.chapters, false)
