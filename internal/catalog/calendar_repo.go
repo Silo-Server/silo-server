@@ -219,7 +219,7 @@ func (r *CalendarRepository) buildEpisodeBranch() string {
        fe.air_date, fe.air_time, fe.air_timezone,
        fe.poster_path, fe.poster_thumbhash,
        (fe.episode_number = 1) AS is_premiere,
-       (fe.episode_number = sf.max_episode_number) AS is_finale,
+       COALESCE(fe.episode_number = sf.max_episode_number, FALSE) AS is_finale,
        ''::text AS home_release
 FROM filtered_episodes fe
 LEFT JOIN season_finales sf ON sf.series_id = fe.series_id AND sf.season_number = fe.season_number`

@@ -18,6 +18,7 @@ func TestDefaultOrderMarking(t *testing.T) {
 		{"seasons without episodes", providerStructure{seasonsAuthoritative: true}, true, false, false},
 		{"an episodes call failed", providerStructure{seasonsAuthoritative: true, failed: true}, false, false, false},
 		{"nothing answered", providerStructure{}, false, false, false},
+		{"not asked for episodes", providerStructure{seasonsAuthoritative: true}, false, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tvdb := tc.tvdb
@@ -25,6 +26,9 @@ func TestDefaultOrderMarking(t *testing.T) {
 			tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 35}}}
 			structures := newProviderStructures()
 			structures.episodeChain = []string{"tvdb", "tmdb"}
+			if tc.name == "not asked for episodes" {
+				structures.episodeChain = []string{"tmdb"}
+			}
 			for _, p := range []providerStructure{tvdb, tmdb} {
 				*structures.of(p.slug, false) = p
 			}

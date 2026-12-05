@@ -262,8 +262,9 @@ func TestCalendarAndUpcomingSkipUnlistedEpisodesDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListBySeriesAndAirDates: %v", err)
 	}
-	if got := byAirDate["2099-12-07"]; len(got) != 1 || got[0].ContentID != fx.epS1E2 {
-		t.Fatalf("ListBySeriesAndAirDates(2099-12-07) = %+v, want only listed S1E2", got)
+	// Every same-day row comes back; linking prefers the listed one.
+	if got := byAirDate["2099-12-07"]; len(got) != 3 {
+		t.Fatalf("ListBySeriesAndAirDates(2099-12-07) = %+v, want the listed S1E2 and both unlisted rows", got)
 	}
 	// A date only an unlisted row has still finds it, so a file named by
 	// that date can link.
@@ -302,4 +303,38 @@ func TestCalendarAndUpcomingSkipUnlistedEpisodesDB(t *testing.T) {
 	if s1 := avail[fx.seriesID][1]; s1.Total != 3 || s1.Have != 1 {
 		t.Errorf("Season 1 availability = %+v, want Total=3 (2 listed + 1 playable unlisted), Have=1", s1)
 	}
+}
+
+// A season whose only shown episode is unlisted but held in a library has no
+// listed rows to name its finale, so the episode is no finale rather than an
+// unreadable event that fails the whole calendar.
+func TestCalendarUnlistedEpisodeWithAFileAloneInItsSeasonDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := context.Background()
+	fx := seedUnlistedCalendarSeries(t, pool)
+	var s2e1 string
+	if err := pool.QueryRow(ctx, `SELECT content_id FROM episodes WHERE series_id = $1 AND season_number = 2 AND episode_number = 1`, fx.seriesID).
+		Scan(&s2e1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, s2e1, fx.libraryID); err != nil {
+		t.Fatal(err)
+	}
+	events, err := NewCalendarRepository(pool).ListEvents(ctx, CalendarFilter{
+		Start:             time.Date(2099, time.December, 1, 0, 0, 0, 0, time.UTC),
+		End:               time.Date(2099, time.December, 31, 0, 0, 0, 0, time.UTC),
+		AllowedLibraryIDs: []int{fx.libraryID},
+	})
+	if err != nil {
+		t.Fatalf("ListEvents: %v", err)
+	}
+	for _, event := range events {
+		if event.ContentID == s2e1 {
+			if event.IsFinale {
+				t.Errorf("S2E1 IsFinale = true, want false")
+			}
+			return
+		}
+	}
+	t.Errorf("events = %+v, want S2E1, which a library holds", events)
 }

@@ -7603,6 +7603,10 @@ func selectAirDateEpisodeCandidate(candidates []*models.Episode, seriesItem *mod
 	if titleMatched {
 		narrow(func(candidate *models.Episode) bool { return candidate.SeasonNumber > 0 })
 	}
+	// Last, a listed row beats an unlisted one: another provider's
+	// numbering of the same episode, which a series without an explicit
+	// order stores too (reconcileDefaultOrderListing).
+	narrow(func(candidate *models.Episode) bool { return !candidate.Unlisted })
 
 	if len(remaining) != 1 {
 		return nil, false

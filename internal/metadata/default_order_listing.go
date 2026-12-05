@@ -82,11 +82,11 @@ func firstRemoteEpisodeProvider(chain []Provider) string {
 //     and nothing is unlisted;
 //   - seasons known, nothing listed in this pass's language: no listing, so
 //     a localization pass unlists the rows it created (unlistCreatedEpisodes);
-//   - neither, or a call of the provider failed: nothing is marked (marks is
-//     false), since a failed episodes call says nothing about the episodes
-//     it would have listed.
+//   - neither, or the provider wasn't asked for episodes or a call of it
+//     failed: nothing is marked (marks is false), since then its silence
+//     says nothing about the episodes it would have listed.
 func defaultOrderMarking(structures *providerStructures, preferred string) (marks bool, listing *defaultOrderListing) {
-	if numberingProviderFailed(structures, preferred) {
+	if !numberingProviderAnswered(structures, preferred) {
 		return false, nil
 	}
 	seasonsKnown := false
@@ -107,15 +107,19 @@ func defaultOrderMarking(structures *providerStructures, preferred string) (mark
 	}
 }
 
-// numberingProviderFailed reports whether a seasons or episodes call of the
-// series' numbering provider failed in this refresh.
-func numberingProviderFailed(structures *providerStructures, preferred string) bool {
+// numberingProviderAnswered reports whether the refresh asked the series'
+// numbering provider for episodes (it is in the Episodes chain) and none of
+// its calls failed. Only then does an empty answer mean it has no episodes.
+func numberingProviderAnswered(structures *providerStructures, preferred string) bool {
+	if preferred == "" || !slices.Contains(structures.episodeChain, preferred) {
+		return false
+	}
 	for i := range structures.list {
 		if p := &structures.list[i]; !p.local && p.slug == preferred && p.failed {
-			return true
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // numbers returns the listed episodes' season and episode numbers and the
@@ -156,6 +160,15 @@ func (s *MetadataService) unlistCreatedEpisodes(ctx context.Context, seriesID st
 		return fmt.Errorf("default listing: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// A localization pass doesn't hold the episode order writes lock, so
+	// this takes it and leaves the rows alone once an order was saved
+	// since the pass read it.
+	if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
+		return err
+	}
+	if current, err := episodeOrderRevision(ctx, tx, seriesID); err != nil || current != episodeStructureOf(ctx).order.Revision {
+		return err
+	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE episodes e SET unlisted = true, updated_at = NOW()
 		WHERE e.series_id = $1
@@ -272,10 +285,10 @@ func (s *MetadataService) listScoped(ctx context.Context, seriesID string, scope
 // persists under, so the rows it creates are marked as a full refresh's
 // localization writes mark theirs (unlistCreatedEpisodes).
 func (scoped scopedDefaultOrder) localizationStructure(structures *providerStructures) episodeStructure {
-	if structures == nil || numberingProviderFailed(structures, scoped.preferred) {
+	if structures == nil || !numberingProviderAnswered(structures, scoped.preferred) {
 		return episodeStructure{}
 	}
-	structure := episodeStructure{defaultOrder: true}
+	structure := episodeStructure{defaultOrder: true, order: scoped.order}
 	if listing, ok := defaultOrderListingFor(structures, scoped.preferred); ok {
 		structure.defaultListing = &listing
 	}
@@ -389,14 +402,8 @@ func (s *MetadataService) relistDefaultOrderEpisodeSlot(ctx context.Context, ser
 	if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
 		return err
 	}
-	var revision int64
-	if err := tx.QueryRow(ctx, `
-		SELECT COALESCE((SELECT revision FROM series_episode_orders WHERE series_id = $1), 0)`, seriesID).
-		Scan(&revision); err != nil {
-		return fmt.Errorf("relisting default-order episode %s: read the episode order: %w", contentID, err)
-	}
-	if revision != order.Revision {
-		return nil
+	if revision, err := episodeOrderRevision(ctx, tx, seriesID); err != nil || revision != order.Revision {
+		return err
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE episodes
@@ -415,4 +422,16 @@ func (s *MetadataService) relistDefaultOrderEpisodeSlot(ctx context.Context, ser
 		return fmt.Errorf("relisting default-order episode %s: %w", contentID, err)
 	}
 	return tx.Commit(ctx)
+}
+
+// episodeOrderRevision reads the series' episode order revision inside tx,
+// 0 when it has no order row.
+func episodeOrderRevision(ctx context.Context, tx pgx.Tx, seriesID string) (int64, error) {
+	var revision int64
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE((SELECT revision FROM series_episode_orders WHERE series_id = $1), 0)`, seriesID).
+		Scan(&revision); err != nil {
+		return 0, fmt.Errorf("reading the episode order of %s: %w", seriesID, err)
+	}
+	return revision, nil
 }
