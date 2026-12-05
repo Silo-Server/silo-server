@@ -2445,7 +2445,12 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				if err != nil {
 					return nil, err
 				}
-				if listing, ok := defaultOrderListingFor(structures, preferred); ok {
+				// Episodes are fetched for the seasons the Seasons chain
+				// and the files name, so the provider's own seasons call
+				// must have answered: else its other seasons may never
+				// have been fetched, and hiding another numbering's rows
+				// would hide those episodes entirely.
+				if listing, ok := defaultOrderListingFor(structures, preferred); ok && listing.shownSeasons != nil {
 					structure.defaultListing = &listing
 				}
 			}

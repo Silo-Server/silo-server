@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -191,6 +192,16 @@ func (s *MetadataService) scopedDefaultOrderFor(ctx context.Context, seriesID st
 	if err != nil {
 		return scopedDefaultOrder{}, err
 	}
+	// Without the provider in the Seasons chain, a full refresh may never
+	// have fetched its other seasons, so hiding another numbering's rows
+	// could hide episodes it has under seasons not stored.
+	seasonChain, err := s.resolveChainCached(ctx, folderID, "season")
+	if err != nil {
+		return scopedDefaultOrder{}, err
+	}
+	if !slices.ContainsFunc(seasonChain, func(p Provider) bool { return p != nil && p.Slug() == preferred }) {
+		return scopedDefaultOrder{}, nil
+	}
 	return scopedDefaultOrder{order: order, preferred: preferred, ok: true}, nil
 }
 
@@ -300,12 +311,26 @@ func markDefaultListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID string, 
 // numbers when the series has no explicit order, so the file link pass
 // attaches the file to it. A series with an explicit order parks rows its
 // order lacks, whatever their numbering columns hold, so they stay parked.
-// The episode order writes lock, taken before the check, keeps an order save
-// from landing between the check and the update. No caller holds that lock:
-// a full refresh releases it before its link pass runs.
+// The check runs before the transaction, so it never waits for a second
+// pool connection while holding one. Under the episode order writes lock the
+// transaction then confirms the order's revision is the one checked, so an
+// order saved in between leaves the row parked. No caller holds that lock: a
+// full refresh releases it before its link pass runs.
 func (s *MetadataService) relistDefaultOrderEpisodeSlot(ctx context.Context, seriesID, contentID string, folderID int) error {
 	if s == nil || s.dbPool == nil {
 		return nil
+	}
+	order, err := s.seriesEpisodeOrder(ctx, seriesID)
+	if err != nil {
+		return err
+	}
+	chain, err := s.resolveChainCached(ctx, folderID, "episode")
+	if err != nil {
+		return err
+	}
+	explicit, err := s.seriesShowsOtherNumberingFor(ctx, seriesID, order, firstEpisodeOrderProvider(chain))
+	if err != nil || explicit {
+		return err
 	}
 	tx, err := s.dbPool.Begin(ctx)
 	if err != nil {
@@ -315,9 +340,14 @@ func (s *MetadataService) relistDefaultOrderEpisodeSlot(ctx context.Context, ser
 	if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
 		return err
 	}
-	explicit, err := s.seriesShowsOtherNumbering(ctx, seriesID, folderID)
-	if err != nil || explicit {
-		return err
+	var revision int64
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE((SELECT revision FROM series_episode_orders WHERE series_id = $1), 0)`, seriesID).
+		Scan(&revision); err != nil {
+		return fmt.Errorf("relisting default-order episode %s: read the episode order: %w", contentID, err)
+	}
+	if revision != order.Revision {
+		return nil
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE episodes
