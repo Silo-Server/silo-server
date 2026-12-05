@@ -1508,9 +1508,9 @@ type markerMutationState struct {
 	credits            segmentState
 	recap              segmentState
 	preview            segmentState
-	// refetch makes the file's provider fetches due when the state is
-	// written, so provider sync revisits the file instead of skipping it as
-	// settled.
+	// refetch makes the file's settled provider fetches due when the state
+	// is written, so provider sync revisits the file instead of skipping it
+	// as settled.
 	refetch bool
 	// redetect advances markers_invalidated_at when the state is written, so
 	// local detection revisits the file. A recap reset does not need it: local
@@ -1610,7 +1610,7 @@ func markerAuditAction(after segmentState) string {
 // state automatic sources fill: no bounds and no provenance. Local detection
 // and providers may then write those kinds again; the reset also advances
 // markers_invalidated_at when it reset a kind local detection places or reads
-// (any but a recap), and makes the file's provider fetches due, so neither
+// (any but a recap), and makes the file's settled provider fetches due, so neither
 // skips the file as settled. Kinds from any other
 // source keep their markers. It reports the kinds it reset, in intro,
 // credits, recap, preview order, and records each in marker_edit_audit as a
@@ -1926,16 +1926,14 @@ func writeMarkerMutationState(
 		return false, ErrFileNotFound
 	}
 	if state.refetch {
-		// Provider sync would otherwise skip the file until its last fetch
-		// goes stale, so make every provider due for it again. Dropping a
-		// provider's lease keeps a fetch already in flight, whose write the
-		// manual markers refused, from restoring its deadline when it
-		// completes. The whole-file @population lease stays, so passes over
-		// the file still run one at a time.
-		if _, err := tx.Exec(ctx, `UPDATE marker_fetch_state
-			SET retry_at = LEAST(retry_at, NOW()), lease_token = NULL, lease_until = NULL
+		// Provider sync would otherwise skip the file until its last
+		// successful fetch goes stale, so make those fetches due again. A
+		// provider backing off after failures keeps its backoff, and a fetch
+		// in flight keeps its lease so its completion still records its
+		// result or failure.
+		if _, err := tx.Exec(ctx, `UPDATE marker_fetch_state SET retry_at = NOW()
 			WHERE media_file_id = $1 AND provider <> '@population'
-			AND (retry_at > NOW() OR lease_token IS NOT NULL)`, fileID); err != nil {
+			AND outcome IN ('hit', 'miss') AND retry_at > NOW()`, fileID); err != nil {
 			return false, fmt.Errorf("marking marker fetches due: %w", err)
 		}
 	}

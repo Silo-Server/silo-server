@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -146,21 +147,22 @@ func TestMarkerServiceRejectsUnsupportedLibrariesBeforeEffects(t *testing.T) {
 	}
 }
 
-type markerResetRefresher struct{ items []string }
+type markerResetFiller struct{ files chan int }
 
-func (r *markerResetRefresher) RefreshItemMarkers(_ context.Context, itemID string) (string, error) {
-	r.items = append(r.items, itemID)
-	return "queued", nil
+func (f *markerResetFiller) Fill(_ context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
+	f.files <- file.ID
+	return file, false, nil
 }
 
 // A reset hands the file's manual kinds back to automatic sources, tells
-// active playback, and asks those sources to fill the kinds again; a reset
-// that finds nothing manual tells no one and asks for no refresh.
-func TestMarkerServiceResetRefreshesTheItem(t *testing.T) {
+// active playback, and asks the marker providers to fill that file again,
+// and only that file; a reset that finds nothing manual tells no one and
+// fills nothing.
+func TestMarkerServiceResetFillsOnlyTheResetFile(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		reset       []string
-		wantRefresh bool
+		name     string
+		reset    []string
+		wantFill bool
 	}{
 		{"manual kinds", []string{"intro"}, true},
 		{"nothing manual", []string{}, false},
@@ -168,8 +170,8 @@ func TestMarkerServiceResetRefreshesTheItem(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h, w, n := markerServiceFixture()
 			w.resetResult = tc.reset
-			refresher := &markerResetRefresher{}
-			h.Refresher = refresher
+			filler := &markerResetFiller{files: make(chan int, 4)}
+			h.Filler = filler
 			view, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, []string{"intro", "credits"})
 			if err != nil {
 				t.Fatalf("ResetMarkers: %v", err)
@@ -180,14 +182,22 @@ func TestMarkerServiceResetRefreshesTheItem(t *testing.T) {
 			if len(w.resets) != 1 || len(w.resets[0]) != 2 {
 				t.Fatalf("resets=%v, want one reset of intro and credits", w.resets)
 			}
-			if wantNotified := map[bool]int{true: 1, false: 0}[tc.wantRefresh]; n.calls != wantNotified {
+			if wantNotified := map[bool]int{true: 1, false: 0}[tc.wantFill]; n.calls != wantNotified {
 				t.Fatalf("notifications=%d, want %d", n.calls, wantNotified)
 			}
-			if tc.wantRefresh && (len(refresher.items) != 1 || refresher.items[0] != "item") {
-				t.Fatalf("refreshes=%v, want one of item", refresher.items)
+			if !tc.wantFill {
+				if len(filler.files) != 0 {
+					t.Fatalf("filled %d files, want none", len(filler.files))
+				}
+				return
 			}
-			if !tc.wantRefresh && len(refresher.items) != 0 {
-				t.Fatalf("refreshes=%v, want none", refresher.items)
+			select {
+			case got := <-filler.files:
+				if got != 5 {
+					t.Fatalf("filled file %d, want 5", got)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("reset did not fill the file")
 			}
 		})
 	}

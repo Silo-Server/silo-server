@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
@@ -236,9 +237,9 @@ func (h *MarkersHandler) ensureMarkerEditable(ctx context.Context, file *models.
 // ResetMarkers hands the file's manual marker kinds in segments (every kind
 // when empty) back to automatic sources: a manual marker or a manual deletion
 // of a selected kind is removed, and other kinds keep their markers. When a
-// kind was reset it tells active playback and queues a refresh of the file's
-// item from its sources, which fill the kinds as for a file nobody edited.
-// The reset is not contributed to providers.
+// kind was reset it tells active playback and asks the online marker
+// providers to fill that file again; local detection revisits it on its
+// schedule. The reset is not contributed to providers.
 func (h *MarkersHandler) ResetMarkers(ctx context.Context, access catalog.AccessFilter, fileID int, segments []string) (FileMarkersView, error) {
 	file, err := h.resolveMarkerTarget(ctx, access, MarkerTarget{FileID: fileID})
 	if err != nil {
@@ -258,7 +259,7 @@ func (h *MarkersHandler) ResetMarkers(ctx context.Context, access catalog.Access
 	if err != nil {
 		return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "reload after reset", "Markers reset but failed to reload")
 	}
-	h.refreshAfterReset(ctx, refreshed, reset)
+	h.fillAfterReset(refreshed, reset)
 	return h.fileMarkersView(ctx, refreshed), nil
 }
 
@@ -289,19 +290,28 @@ func (h *MarkersHandler) markerWriteError(ctx context.Context, fileID int, err e
 	return apiError(http.StatusInternalServerError, "internal_error", message)
 }
 
-// refreshAfterReset queues a refresh of file's item so automatic sources
-// fill the kinds a reset returned to them. The reset stands when no refresh
-// can run, for example with marker detection off; scheduled detection and
-// later refreshes fill the kinds then.
-func (h *MarkersHandler) refreshAfterReset(ctx context.Context, file *models.MediaFile, kinds []string) {
-	itemID := playbackProgressTarget(file)
-	if h.Refresher == nil || itemID == "" {
+// markerResetFillTimeout bounds the detached provider fill after a reset. A
+// fill may wait for another pass over the file to release its lease first.
+const markerResetFillTimeout = 3 * time.Minute
+
+// fillAfterReset asks the online marker providers, in the background, to fill
+// the kinds a reset returned to them on file alone. Providers answer from
+// their cached result unless the reset made them due, and the fill tells
+// active playback of what it writes. Nothing runs when online markers are
+// off; local detection revisits the file through markers_invalidated_at.
+func (h *MarkersHandler) fillAfterReset(file *models.MediaFile, kinds []string) {
+	if h.Filler == nil || file == nil {
 		return
 	}
-	status, err := h.Refresher.RefreshItemMarkers(ctx, itemID)
-	if err != nil {
-		h.logger.InfoContext(ctx, "markers: no refresh after reset", "file_id", file.ID, "item_id", itemID, "kinds", kinds, "error", err)
-		return
+	base := h.BaseContext
+	if base == nil {
+		base = context.Background()
 	}
-	h.logger.InfoContext(ctx, "markers: refresh after reset", "file_id", file.ID, "item_id", itemID, "kinds", kinds, "status", status)
+	go func() {
+		ctx, cancel := context.WithTimeout(base, markerResetFillTimeout)
+		defer cancel()
+		if _, _, err := h.Filler.Fill(ctx, file); err != nil {
+			h.logger.InfoContext(ctx, "markers: provider fill after reset failed", "file_id", file.ID, "kinds", kinds, "error", err)
+		}
+	}()
 }

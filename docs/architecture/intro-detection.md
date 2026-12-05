@@ -323,14 +323,16 @@ tombstone is no marker to clients, as a manual clear is.
 Manual provenance, a manual marker or a manual clear, ends only with another
 manual write or a reset (`FileRepository.ResetManualMarkers`), which blanks the
 kind's bounds and provenance so every automatic writer may fill it again. A
-reset makes the file's `marker_fetch_state` rows due, and a reset of an intro,
+reset makes the file's settled (`hit` or `miss`) `marker_fetch_state` rows
+due, leaving error backoff and in-flight leases alone, and a reset of an intro,
 credits or preview (credits detection ends a candidate at the preview) also
 advances the file's `markers_invalidated_at`, so detection and provider sync
 revisit the file even when its earlier analysis or fetch had settled. A
 recap-only reset leaves `markers_invalidated_at` alone, since local detection
 never reads a recap and advancing it re-runs the analysis of the file's whole
-season group. The markers API asks for a best-effort refresh of
-the item after a reset that changed a kind.
+season group. After a reset that changed a kind, the markers API fills only
+that file from the online providers in the background; it never starts the
+item-wide `refresh-markers` run.
 
 ## Versions and caches
 

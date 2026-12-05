@@ -131,13 +131,6 @@ func NewAdminIntroHandler(
 	}
 }
 
-// RefreshItemMarkers queues a refresh of an episode's or a movie's markers
-// from the sources marker settings enable, as the /api/v2 refresh-markers
-// operation does.
-func (h *AdminIntroHandler) RefreshItemMarkers(ctx context.Context, itemID string) (string, error) {
-	return h.refreshEpisodeMarkersV2(ctx, itemID)
-}
-
 // RefreshEpisodeMarkers serves the frozen /api/v1 routes and the /api/v2
 // refresh-markers ("refresh-v2") and redetect-intro ("redetect") operations.
 // Every action but refresh-v2 predates credits and analyzes episode intros

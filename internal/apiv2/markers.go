@@ -171,7 +171,7 @@ func registerMarkers(reg *Registry) {
 	})
 	reset := write(http.MethodPost, "/markers/files/{file_id}/reset", "resetFileMarkers")
 	reset.Summary = "Hand manually edited or deleted marker kinds back to automatic sources."
-	reset.Description = "Removes the manual marker or manual deletion of each selected kind, leaving other sources' markers in place, then asks for a refresh of the file's item from the sources marker settings enable, as settings and running marker work permit. A kind with no manual marker is unchanged. The response is the file's markers right after the reset; refreshed markers arrive later."
+	reset.Description = "Removes the manual marker or manual deletion of each selected kind, leaving other sources' markers in place, then asks the online marker providers to fill that file again; local detection revisits it on its schedule. A kind with no manual marker is unchanged. The response is the file's markers right after the reset; refreshed markers arrive later."
 	Register(reg, reset, func(ctx context.Context, in *ResetMarkersInput) (*FileMarkersOutput, error) {
 		id, p := in.FileID.positive("path.file_id")
 		if p != nil {

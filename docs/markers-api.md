@@ -162,13 +162,12 @@ like a kind nobody edited. A selected kind from another source keeps its
 marker, so a reset that finds no manual kind changes nothing. A reset is not
 contributed to providers; a manual marker already shared with a provider stays
 there. After a reset that changed a kind, the server tells active playback and
-asks for a refresh of the file's item from the sources marker settings enable,
-as `refresh-markers` does. That refresh is best effort: it does not run when
-marker detection is off, and it is skipped while another marker run on the
-item is in progress, in which case scheduled detection and provider sync fill
-the kinds later. The 200 response is
-the file's markers right after the reset; refreshed markers arrive later
-through the playback update and the next read. A reset needs the same
+asks the online marker providers to fill that file again, in the background.
+Only the reset file is filled: providers whose last lookup for it succeeded
+are asked again, and providers backing off after failures keep their backoff.
+Local detection revisits the file on its schedule. The 200 response is the
+file's markers right after the reset; refilled markers arrive later through
+the playback update and the next read. A reset needs the same
 `marker_edit` permission as a manual write, and each reset kind is recorded in
 the marker edit history with action `reset`. A reset of an intro, credits or
 preview also makes local detection analyze the file again; a recap reset does

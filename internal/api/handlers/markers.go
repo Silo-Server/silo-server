@@ -32,10 +32,11 @@ type ManualMarkerWriter interface {
 	ResetManualMarkers(ctx context.Context, fileID int, segments []string) ([]string, error)
 }
 
-// MarkerRefresher queues a refresh of an item's markers from the sources
-// marker settings enable (satisfied by *AdminIntroHandler).
-type MarkerRefresher interface {
-	RefreshItemMarkers(ctx context.Context, itemID string) (string, error)
+// MarkerFiller fills one file's markers from the online marker providers,
+// using each provider's cached answer unless that provider is due (satisfied
+// by *markers.PopulationService).
+type MarkerFiller interface {
+	Fill(ctx context.Context, file *models.MediaFile) (*models.MediaFile, bool, error)
 }
 
 // MarkerContributor submits a file's eligible markers to enabled providers.
@@ -69,9 +70,9 @@ type MarkersHandler struct {
 	MarkerPopulation MarkerPopulationService
 	MarkerImageURLs  artworkurl.Resolver
 	ThumbnailQueuer  catalog.ChapterThumbnailQueuer
-	// Refresher, when set, refills the kinds a reset hands back to
-	// automatic sources.
-	Refresher MarkerRefresher
+	// Filler, when set, refills a file's kinds a reset hands back to
+	// automatic sources from the online marker providers.
+	Filler MarkerFiller
 	// Authorizer enforces per-item access on file lookups so a viewer can only
 	// edit markers for content they can actually watch. When nil (tests) the
 	// handler falls back to an unchecked lookup.
