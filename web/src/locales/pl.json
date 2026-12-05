@@ -142892,10 +142892,10 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -142903,15 +142903,7 @@
                 }
               ]
             },
-            "few": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "bibliotek"
-                }
-              ]
-            },
-            "many": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
@@ -142927,9 +142919,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -144611,10 +144601,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -144630,23 +144620,7 @@
             }
           ]
         },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Rzędy znikną ze strony "
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": " dla wszystkich. Jeśli kolekcja powstała w Silo tylko dla jednego z nich, Silo usunie ją również, gdy nic innego z niej nie korzysta."
-            }
-          ]
-        },
-        "many": {
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
@@ -144678,9 +144652,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

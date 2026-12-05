@@ -160653,18 +160653,10 @@
           "value": "من "
         },
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "zero": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "مكتبات"
-                }
-              ]
-            },
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -160672,27 +160664,11 @@
                 }
               ]
             },
-            "two": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
                   "value": "مكتبتي"
-                }
-              ]
-            },
-            "few": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "مكتبات"
-                }
-              ]
-            },
-            "many": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "مكتبات"
                 }
               ]
             },
@@ -160704,9 +160680,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -162433,26 +162407,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "zero": {
-          "value": [
-            {
-              "type": 0,
-              "value": "ستختفي الصفوف من "
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": " لدى الجميع. إذا أنشأ Silo مجموعة خاصة بأحدها فقط، فسيزيلها أيضًا عندما لا يستخدمها شيء آخر."
-            }
-          ]
-        },
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -162468,7 +162426,7 @@
             }
           ]
         },
-        "two": {
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
@@ -162481,38 +162439,6 @@
             {
               "type": 0,
               "value": " لدى الجميع. إذا أنشأ Silo مجموعة خاصة بأحدهما فقط، فسيزيلها أيضًا عندما لا يستخدمها شيء آخر."
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "ستختفي الصفوف من "
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": " لدى الجميع. إذا أنشأ Silo مجموعة خاصة بأحدها فقط، فسيزيلها أيضًا عندما لا يستخدمها شيء آخر."
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 0,
-              "value": "ستختفي الصفوف من "
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": " لدى الجميع. إذا أنشأ Silo مجموعة خاصة بأحدها فقط، فسيزيلها أيضًا عندما لا يستخدمها شيء آخر."
             }
           ]
         },
@@ -162532,9 +162458,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

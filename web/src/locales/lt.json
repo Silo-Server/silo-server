@@ -143744,10 +143744,10 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -143755,15 +143755,7 @@
                 }
               ]
             },
-            "few": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "bibliotekų"
-                }
-              ]
-            },
-            "many": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
@@ -143779,9 +143771,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -145483,14 +145473,14 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
-              "value": "Eilutės bus pašalintos iš puslapio „"
+              "value": "Eilutė bus pašalinta iš puslapio „"
             },
             {
               "type": 1,
@@ -145498,27 +145488,11 @@
             },
             {
               "type": 0,
-              "value": "“ visiems. Jei „Silo“ sukūrė kolekciją tik kuriai nors iš jų, ta kolekcija taip pat bus pašalinta, jei jos nenaudoja niekas kitas."
+              "value": "“ visiems. Jei „Silo“ sukūrė kolekciją tik šiai eilutei, ta kolekcija taip pat bus pašalinta, jei jos nenaudoja niekas kitas."
             }
           ]
         },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Eilutės bus pašalintos iš puslapio „"
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": "“ visiems. Jei „Silo“ sukūrė kolekciją tik kuriai nors iš jų, ta kolekcija taip pat bus pašalinta, jei jos nenaudoja niekas kitas."
-            }
-          ]
-        },
-        "many": {
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
@@ -145550,9 +145524,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

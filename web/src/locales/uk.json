@@ -142092,10 +142092,10 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -142103,15 +142103,7 @@
                 }
               ]
             },
-            "few": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "з бібліотек"
-                }
-              ]
-            },
-            "many": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
@@ -142123,13 +142115,11 @@
               "value": [
                 {
                   "type": 0,
-                  "value": "з бібліотеки"
+                  "value": "з бібліотек"
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -142159,7 +142149,7 @@
               "children": [
                 {
                   "type": 0,
-                  "value": "що відповідає"
+                  "value": "що відповідають"
                 }
               ]
             },
@@ -143839,10 +143829,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -143858,23 +143848,7 @@
             }
           ]
         },
-        "few": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Ряди зникнуть зі сторінки «"
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": "» для всіх. Якщо колекцію створено в Silo лише для одного з них, її теж буде вилучено, якщо вона більше ніде не використовується."
-            }
-          ]
-        },
-        "many": {
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
@@ -143906,9 +143880,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

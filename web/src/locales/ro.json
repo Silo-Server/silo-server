@@ -131535,10 +131535,10 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -131546,7 +131546,7 @@
                 }
               ]
             },
-            "few": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
@@ -131562,9 +131562,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -133205,10 +133203,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -133220,11 +133218,11 @@
             },
             {
               "type": 0,
-              "value": " pentru toți. Dacă Silo a creat o colecție doar pentru el, o elimină și pe aceasta atunci când nu mai este folosită în altă parte."
+              "value": " pentru toată lumea. Dacă Silo a creat o colecție doar pentru el, o elimină și pe aceasta atunci când nu mai este folosită în altă parte."
             }
           ]
         },
-        "few": {
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
@@ -133236,7 +133234,7 @@
             },
             {
               "type": 0,
-              "value": " pentru toți. Dacă Silo a creat o colecție doar pentru unul dintre ele, o elimină și pe aceasta atunci când nu mai este folosită în altă parte."
+              "value": " pentru toată lumea. Dacă Silo a creat o colecție doar pentru unul dintre ele, o elimină și pe aceasta atunci când nu mai este folosită în altă parte."
             }
           ]
         },
@@ -133252,13 +133250,11 @@
             },
             {
               "type": 0,
-              "value": " pentru toți. Dacă Silo a creat o colecție doar pentru unul dintre ele, o elimină și pe aceasta atunci când nu mai este folosită în altă parte."
+              "value": " pentru toată lumea. Dacă Silo a creat o colecție doar pentru unul dintre ele, o elimină și pe aceasta atunci când nu mai este folosită în altă parte."
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

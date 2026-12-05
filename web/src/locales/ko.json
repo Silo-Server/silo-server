@@ -110307,9 +110307,25 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
+            "exactlyOne": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "라이브러리에서"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "라이브러리에서"
+                }
+              ]
+            },
             "other": {
               "value": [
                 {
@@ -110318,9 +110334,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -111967,9 +111981,41 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "모든 사용자의 "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": "에서 이 행이 사라져요. Silo가 이 행만을 위해 컬렉션을 만들었다면, 다른 곳에서 사용하지 않을 때 그 컬렉션도 제거해요."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "모든 사용자의 "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": "에서 행이 사라져요. Silo가 그중 한 행만을 위해 컬렉션을 만들었다면, 다른 곳에서 사용하지 않을 때 그 컬렉션도 제거해요."
+            }
+          ]
+        },
         "other": {
           "value": [
             {
@@ -111986,9 +112032,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

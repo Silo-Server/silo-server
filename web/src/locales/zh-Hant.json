@@ -110967,9 +110967,25 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
+            "exactlyOne": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "媒體庫"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "媒體庫"
+                }
+              ]
+            },
             "other": {
               "value": [
                 {
@@ -110978,9 +110994,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -112561,9 +112575,41 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "這一列會從所有人的 "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " 中移除。如果 Silo 專為這一列建立了合輯，且沒有其他地方使用該合輯，也會一併移除。"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "這兩列會從所有人的 "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " 中移除。如果 Silo 專為其中某一列建立了合輯，且沒有其他地方使用該合輯，也會一併移除。"
+            }
+          ]
+        },
         "other": {
           "value": [
             {
@@ -112580,9 +112626,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

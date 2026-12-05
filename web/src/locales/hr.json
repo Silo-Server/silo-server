@@ -131445,10 +131445,10 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -131456,7 +131456,7 @@
                 }
               ]
             },
-            "few": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
@@ -131472,9 +131472,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -133107,17 +133105,14 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " redak nestaje sa stranice "
+              "value": "Redak nestaje sa stranice "
             },
             {
               "type": 1,
@@ -133125,18 +133120,15 @@
             },
             {
               "type": 0,
-              "value": " za sve. Ako je Silo izradio kolekciju samo za neki od njih, uklonit će i tu kolekciju kad je ništa drugo ne koristi."
+              "value": " za sve. Ako je Silo izradio kolekciju samo za njega, uklonit će i tu kolekciju kad je ništa drugo ne koristi."
             }
           ]
         },
-        "few": {
+        "exactlyTwo": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " retka nestaju sa stranice "
+              "value": "Oba retka nestaju sa stranice "
             },
             {
               "type": 1,
@@ -133144,18 +133136,15 @@
             },
             {
               "type": 0,
-              "value": " za sve. Ako je Silo izradio kolekciju samo za neki od njih, uklonit će i tu kolekciju kad je ništa drugo ne koristi."
+              "value": " za sve. Ako je Silo izradio kolekciju samo za jedan od njih, uklonit će i tu kolekciju kad je ništa drugo ne koristi."
             }
           ]
         },
         "other": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " redaka nestaje sa stranice "
+              "value": "Retci nestaju sa stranice "
             },
             {
               "type": 1,
@@ -133163,13 +133152,11 @@
             },
             {
               "type": 0,
-              "value": " za sve. Ako je Silo izradio kolekciju samo za neki od njih, uklonit će i tu kolekciju kad je ništa drugo ne koristi."
+              "value": " za sve. Ako je Silo izradio kolekciju samo za jedan od njih, uklonit će i tu kolekciju kad je ništa drugo ne koristi."
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

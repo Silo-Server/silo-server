@@ -133019,22 +133019,22 @@
           "value": "no "
         },
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "zero": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "bibliotēkām"
-                }
-              ]
-            },
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
                   "value": "bibliotēkas"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "bibliotēkām"
                 }
               ]
             },
@@ -133046,9 +133046,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -134733,17 +134731,14 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "zero": {
+        "exactlyOne": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " rindas tiks noņemtas no lapas „"
+              "value": "Rinda tiks noņemta no lapas „"
             },
             {
               "type": 1,
@@ -134751,18 +134746,15 @@
             },
             {
               "type": 0,
-              "value": "” visiem. Ja Silo izveidoja kolekciju tikai kādai no tām, tiks noņemta arī šī kolekcija, ja to neizmanto nekas cits."
+              "value": "” visiem. Ja Silo izveidoja kolekciju tikai šai rindai, tiks noņemta arī šī kolekcija, ja to neizmanto nekas cits."
             }
           ]
         },
-        "one": {
+        "exactlyTwo": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " rinda tiks noņemta no lapas „"
+              "value": "Rindas tiks noņemtas no lapas „"
             },
             {
               "type": 1,
@@ -134777,11 +134769,8 @@
         "other": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " rindas tiks noņemtas no lapas „"
+              "value": "Rindas tiks noņemtas no lapas „"
             },
             {
               "type": 1,
@@ -134793,9 +134782,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

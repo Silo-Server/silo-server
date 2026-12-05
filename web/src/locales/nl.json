@@ -119777,14 +119777,22 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
                   "value": "bibliotheek"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "bibliotheken"
                 }
               ]
             },
@@ -119796,9 +119804,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -121373,10 +121379,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -121389,6 +121395,22 @@
             {
               "type": 0,
               "value": ". Als Silo alleen voor deze rij een collectie heeft gemaakt, verwijdert Silo die collectie ook wanneer niets anders die gebruikt."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "De rijen verdwijnen voor iedereen van "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": ". Als Silo alleen voor een van beide rijen een collectie heeft gemaakt, verwijdert Silo die collectie ook wanneer niets anders die gebruikt."
             }
           ]
         },
@@ -121408,9 +121430,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

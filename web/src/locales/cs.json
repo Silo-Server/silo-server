@@ -142390,10 +142390,10 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
-            "one": {
+            "exactlyOne": {
               "value": [
                 {
                   "type": 0,
@@ -142401,19 +142401,11 @@
                 }
               ]
             },
-            "few": {
+            "exactlyTwo": {
               "value": [
                 {
                   "type": 0,
                   "value": "knihoven"
-                }
-              ]
-            },
-            "many": {
-              "value": [
-                {
-                  "type": 0,
-                  "value": "knihovny"
                 }
               ]
             },
@@ -142425,9 +142417,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -142457,7 +142447,21 @@
               "children": [
                 {
                   "type": 0,
-                  "value": "které splňují"
+                  "value": "které"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "splňují"
                 }
               ]
             },
@@ -142480,7 +142484,35 @@
               "children": [
                 {
                   "type": 0,
-                  "value": "z těchto pravidel:"
+                  "value": "z"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "těchto"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "pravidel:"
                 }
               ]
             }
@@ -144109,10 +144141,10 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
-        "one": {
+        "exactlyOne": {
           "value": [
             {
               "type": 0,
@@ -144124,11 +144156,11 @@
             },
             {
               "type": 0,
-              "value": " pro všechny. Pokud Silo vytvořilo kolekci jen pro tento řádek, odebere i tuto kolekci, pokud ji nic jiného nepoužívá."
+              "value": " pro všechny. Pokud Silo vytvořilo kolekci jen pro tento řádek, odebere i tuto kolekci, když ji nic jiného nepoužívá."
             }
           ]
         },
-        "few": {
+        "exactlyTwo": {
           "value": [
             {
               "type": 0,
@@ -144140,23 +144172,7 @@
             },
             {
               "type": 0,
-              "value": " pro všechny. Pokud Silo vytvořilo kolekci jen pro některý z nich, odebere i tuto kolekci, pokud ji nic jiného nepoužívá."
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Řádky zmizí ze stránky "
-            },
-            {
-              "type": 1,
-              "value": "page"
-            },
-            {
-              "type": 0,
-              "value": " pro všechny. Pokud Silo vytvořilo kolekci jen pro některý z nich, odebere i tuto kolekci, pokud ji nic jiného nepoužívá."
+              "value": " pro všechny. Pokud Silo vytvořilo kolekci jen pro některý z nich, odebere i tuto kolekci, když ji nic jiného nepoužívá."
             }
           ]
         },
@@ -144172,13 +144188,11 @@
             },
             {
               "type": 0,
-              "value": " pro všechny. Pokud Silo vytvořilo kolekci jen pro některý z nich, odebere i tuto kolekci, pokud ji nic jiného nepoužívá."
+              "value": " pro všechny. Pokud Silo vytvořilo kolekci jen pro některý z nich, odebere i tuto kolekci, když ji nic jiného nepoužívá."
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [

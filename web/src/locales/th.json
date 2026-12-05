@@ -111103,9 +111103,25 @@
       "value": "w",
       "children": [
         {
-          "type": 6,
-          "value": "count",
+          "type": 5,
+          "value": "amount",
           "options": {
+            "exactlyOne": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "จากคลัง"
+                }
+              ]
+            },
+            "exactlyTwo": {
+              "value": [
+                {
+                  "type": 0,
+                  "value": "จากคลัง"
+                }
+              ]
+            },
             "other": {
               "value": [
                 {
@@ -111114,9 +111130,7 @@
                 }
               ]
             }
-          },
-          "offset": 0,
-          "pluralType": "cardinal"
+          }
         }
       ]
     },
@@ -112679,14 +112693,46 @@
   ],
   "web.home.rows.deleteMany.description": [
     {
-      "type": 6,
-      "value": "count",
+      "type": 5,
+      "value": "amount",
       "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แถวนี้จะหายไปจากหน้า "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " สำหรับทุกคน หาก Silo สร้างคอลเลกชันไว้สำหรับแถวนี้โดยเฉพาะ Silo จะลบคอลเลกชันนั้นด้วยเมื่อไม่มีสิ่งอื่นใช้งาน"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แถวทั้งสองจะหายไปจากหน้า "
+            },
+            {
+              "type": 1,
+              "value": "page"
+            },
+            {
+              "type": 0,
+              "value": " สำหรับทุกคน หาก Silo สร้างคอลเลกชันไว้สำหรับแถวใดแถวหนึ่งโดยเฉพาะ Silo จะลบคอลเลกชันนั้นด้วยเมื่อไม่มีสิ่งอื่นใช้งาน"
+            }
+          ]
+        },
         "other": {
           "value": [
             {
               "type": 0,
-              "value": "แถวจะหายไปจาก "
+              "value": "แถวเหล่านี้จะหายไปจากหน้า "
             },
             {
               "type": 1,
@@ -112698,9 +112744,7 @@
             }
           ]
         }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      }
     }
   ],
   "web.home.rows.deleteMany.title": [
