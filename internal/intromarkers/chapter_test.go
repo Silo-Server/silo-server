@@ -136,6 +136,11 @@ func TestDetectChapterIntroOpeningInSceneTitles(t *testing.T) {
 		{name: "Opening & Credits", chapters: withTitle("Opening & Credits"), wantOK: true, wantStart: 100, wantEnd: 160},
 		{name: "song in brackets", chapters: withTitle("Opening \u300cBlue Sky\u300d"), wantOK: true, wantStart: 100, wantEnd: 160},
 		{name: "Opening then a comma", chapters: withTitle("Opening, the town wakes up")},
+		{name: "Opening then an exclamation", chapters: withTitle("Opening! The bazaar fills up")},
+		{name: "Opening Credits after an unspaced number", chapters: withTitle("1.Opening Credits"), wantOK: true, wantStart: 100, wantEnd: 160},
+		{name: "opening night after a narrow no-break space", chapters: withTitle("Opening\u202fNight")},
+		{name: "Opening Credits in quotes", chapters: withTitle("Disc 1: \u201cOpening Credits\u201d"), wantOK: true, wantStart: 100, wantEnd: 160},
+		{name: "Opening Credits after a fullwidth slash", chapters: withTitle("\u30a2\u30d0\u30f3\uff0fOpening Credits"), wantOK: true, wantStart: 100, wantEnd: 160},
 		{name: "cold open beside Opening ~song~", chapters: coldOpenBesideSong},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
