@@ -54185,6 +54185,184 @@
       "value": ")"
     }
   ],
+  "web.admin.libraries.unsupportedFiles.column.files": [
+    {
+      "type": 0,
+      "value": "Filer"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.firstFound": [
+    {
+      "type": 0,
+      "value": "Først funnet"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.folder": [
+    {
+      "type": 0,
+      "value": "Mappe"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.library": [
+    {
+      "type": 0,
+      "value": "Bibliotek"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.type": [
+    {
+      "type": 0,
+      "value": "Type"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Mapper med videofiler som skanninger finner, men hopper over på grunn av filtypen."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.detail.lastFound": [
+    {
+      "type": 0,
+      "value": "Sist funnet"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.detail.why": [
+    {
+      "type": 0,
+      "value": "Årsak"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Fant ingen filer som er hoppet over."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterLabel": [
+    {
+      "type": 0,
+      "value": "Filtrer filer som ikke er katalogisert"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrer etter mappe, fil, bibliotek eller årsak …"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn listen."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.loading": [
+    {
+      "type": 0,
+      "value": "Laster inn …"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.moreFiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "og "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " til"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "og "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " til"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Diskavbildning"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray- eller AVCHD-mappe"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD VOB"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.disc_image": [
+    {
+      "type": 0,
+      "value": "Diskavbildninger katalogiseres ikke. Bruk Remux for å pakke disktittelen om til én fil"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.disc_stream": [
+    {
+      "type": 0,
+      "value": "Diskmapper for Blu-ray og AVCHD (BDMV/STREAM) katalogiseres ikke. Bruk Remux for å pakke disktittelen om til én fil"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD VOB-filer katalogiseres ikke. Bruk Remux for å pakke DVD-tittelen om til én fil"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia-filer katalogiseres ikke"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.refreshFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke oppdatere listen. Den viser det som ble lastet inn tidligere."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Filer som ikke er katalogisert"
+    }
+  ],
   "web.admin.libraries.warning.checkMount": [
     {
       "type": 0,

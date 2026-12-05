@@ -54077,6 +54077,184 @@
       "value": ")"
     }
   ],
+  "web.admin.libraries.unsupportedFiles.column.files": [
+    {
+      "type": 0,
+      "value": "Filer"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.firstFound": [
+    {
+      "type": 0,
+      "value": "Först hittad"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.folder": [
+    {
+      "type": 0,
+      "value": "Mapp"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.library": [
+    {
+      "type": 0,
+      "value": "Bibliotek"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.type": [
+    {
+      "type": 0,
+      "value": "Typ"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "Mappar med videofiler som skanningar hittar men hoppar över på grund av filtypen."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.detail.lastFound": [
+    {
+      "type": 0,
+      "value": "Senast hittad"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.detail.why": [
+    {
+      "type": 0,
+      "value": "Orsak"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "Inga överhoppade filer hittades."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterLabel": [
+    {
+      "type": 0,
+      "value": "Filtrera filer som inte katalogiserats"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "Filtrera efter mapp, fil, bibliotek eller orsak…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in listan."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.loading": [
+    {
+      "type": 0,
+      "value": "Läser in…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.moreFiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "och "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " till"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "och "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " till"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "Skivavbild"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray- eller AVCHD-mapp"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD VOB"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.disc_image": [
+    {
+      "type": 0,
+      "value": "Skivavbilder katalogiseras inte. Gör en Remux av skivans titel till en enda fil"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.disc_stream": [
+    {
+      "type": 0,
+      "value": "Skivmappar för Blu-ray och AVCHD (BDMV/STREAM) katalogiseras inte. Gör en Remux av skivans titel till en enda fil"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD VOB-filer katalogiseras inte. Gör en Remux av DVD-titeln till en enda fil"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia-filer katalogiseras inte"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.refreshFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att uppdatera listan. Den visar det som lästes in tidigare."
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "Filer som inte katalogiserats"
+    }
+  ],
   "web.admin.libraries.warning.checkMount": [
     {
       "type": 0,

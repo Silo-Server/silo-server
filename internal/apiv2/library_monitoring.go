@@ -75,6 +75,7 @@ type LibraryCapabilities struct {
 	IgnoreUnmatched    bool `json:"ignore_unmatched" doc:"This build supports marking unmatched items as intentionally unmatched with ignoreUnmatchedItem, and listing them with listUnmatchedItems' ignored filter" example:"true"`
 	BoxSets            bool `json:"box_sets" doc:"This build supports the per-library box set settings (box_sets_enabled, box_set_min_movies, box_sets_in_search) and the box set reads" example:"true"`
 	EpisodeOrdering    bool `json:"episode_ordering" doc:"This build supports the library episode_order_provider setting and the series episode order and custom season operations (getAdminEpisodeOrder, getAdminCustomSeasons)" example:"true"`
+	UnsupportedFiles   bool `json:"unsupported_files" doc:"This build lists the files library scans found but do not catalog because of their type (listUnsupportedFiles)" example:"true"`
 }
 
 func (c LibraryCapabilities) capabilityState() string { return StateAvailable }
@@ -100,7 +101,7 @@ func registerLibraryMonitoring(reg *Registry) {
 			"Discover library features supported by this build."),
 		Class: ClassActingAdmin,
 	}, func(context.Context, *CapabilityInput) (*LibraryCapabilitiesOutput, error) {
-		return &LibraryCapabilitiesOutput{Body: LibraryCapabilities{RealtimeMonitoring: true, Trickplay: true, TrickplaySupported: reg.deps.ArtworkStore != nil, IgnoreUnmatched: true, BoxSets: true, EpisodeOrdering: reg.deps.AdminEpisodeOrders != nil}}, nil
+		return &LibraryCapabilitiesOutput{Body: LibraryCapabilities{RealtimeMonitoring: true, Trickplay: true, TrickplaySupported: reg.deps.ArtworkStore != nil, IgnoreUnmatched: true, BoxSets: true, EpisodeOrdering: reg.deps.AdminEpisodeOrders != nil, UnsupportedFiles: true}}, nil
 	})
 }
 

@@ -53757,6 +53757,184 @@
       "value": ")"
     }
   ],
+  "web.admin.libraries.unsupportedFiles.column.files": [
+    {
+      "type": 0,
+      "value": "फ़ाइलें"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.firstFound": [
+    {
+      "type": 0,
+      "value": "पहली बार मिलीं"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.folder": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.library": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.type": [
+    {
+      "type": 0,
+      "value": "प्रकार"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "ऐसे फ़ोल्डर जिनमें ऐसी वीडियो फ़ाइलें हैं जिन्हें स्कैन ढूँढ लेते हैं, लेकिन उनके प्रकार की वजह से छोड़ देते हैं।"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.detail.lastFound": [
+    {
+      "type": 0,
+      "value": "आखिरी बार मिलीं"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.detail.why": [
+    {
+      "type": 0,
+      "value": "वजह"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "छोड़ी गई कोई फ़ाइल नहीं मिली।"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterLabel": [
+    {
+      "type": 0,
+      "value": "कैटलॉग में न जोड़ी गई फ़ाइलें फ़िल्टर करें"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर, फ़ाइल, लाइब्रेरी या वजह से फ़िल्टर करें…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "सूची लोड नहीं की जा सकी।"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.loading": [
+    {
+      "type": 0,
+      "value": "लोड हो रहा है…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.moreFiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "और "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़ाइल"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "और "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़ाइलें"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "डिस्क इमेज"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray या AVCHD फ़ोल्डर"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD VOB"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.disc_image": [
+    {
+      "type": 0,
+      "value": "डिस्क इमेज कैटलॉग में नहीं जोड़ी जातीं; डिस्क के टाइटल को Remux करके एक फ़ाइल बनाएँ"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.disc_stream": [
+    {
+      "type": 0,
+      "value": "Blu-ray और AVCHD डिस्क फ़ोल्डर (BDMV/STREAM) कैटलॉग में नहीं जोड़े जाते; डिस्क के टाइटल को Remux करके एक फ़ाइल बनाएँ"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD VOB फ़ाइलें कैटलॉग में नहीं जोड़ी जातीं; DVD के टाइटल को Remux करके एक फ़ाइल बनाएँ"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia फ़ाइलें कैटलॉग में नहीं जोड़ी जातीं"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.refreshFailed": [
+    {
+      "type": 0,
+      "value": "सूची रीफ़्रेश नहीं की जा सकी। इसमें पहले लोड हुई जानकारी दिखाई जा रही है।"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "कैटलॉग में न जोड़ी गई फ़ाइलें"
+    }
+  ],
   "web.admin.libraries.warning.checkMount": [
     {
       "type": 0,

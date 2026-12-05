@@ -5,6 +5,7 @@ import type { AdminJob, Library, ScanRun } from "@/api/types";
 
 const mocks = vi.hoisted(() => ({
   libraries: [] as Library[],
+  libraryCapabilities: { trickplay: false } as { trickplay: boolean; unsupported_files?: boolean },
   activeScans: [] as ScanRun[],
   refreshJobs: [] as AdminJob[] | undefined,
   refreshJobsPending: false,
@@ -91,7 +92,7 @@ vi.mock("@/hooks/queries/admin/trickplay", () => ({
 vi.mock("@/hooks/queries/admin/libraries", () => ({
   UNMATCHED_PAGE_SIZE: 10,
   useAdminLibraries: () => ({ data: mocks.libraries, isLoading: false, isFetching: false }),
-  useLibraryCapabilities: () => ({ data: { trickplay: false } }),
+  useLibraryCapabilities: () => ({ data: mocks.libraryCapabilities }),
   useLibraryRealtimeMonitoring: () => ({ data: { libraries: [] } }),
   useLibraryRefreshJobs: () => ({
     data: mocks.refreshJobs,
@@ -198,6 +199,10 @@ vi.mock("@/hooks/queries/admin/libraries", () => ({
   flattenStaleMediaIDs: () => [],
 }));
 
+vi.mock("@/components/admin/libraries/UnsupportedFilesSection", () => ({
+  UnsupportedFilesSection: () => <button>Files Not Cataloged</button>,
+}));
+
 vi.mock("@/components/admin/libraries/LibraryEditorDialog", () => ({
   LibraryEditorDialog: ({
     open,
@@ -232,6 +237,7 @@ function renderPage(initialEntry = "/admin/libraries") {
 
 describe("AdminLibraries layout", () => {
   beforeEach(() => {
+    mocks.libraryCapabilities = { trickplay: false };
     mocks.libraries = [
       makeLibrary({ id: 1, name: "Movies", type: "movies" }),
       makeLibrary({ id: 2, name: "TV Shows", type: "series", paths: ["/media/tv"] }),
@@ -333,6 +339,21 @@ describe("AdminLibraries layout", () => {
     fireEvent.mouseDown(staleTab);
     fireEvent.click(staleTab);
     expect(mocks.staleCalls.some((call) => call.enabled === true)).toBe(true);
+  });
+
+  it.each([
+    { server: "an older server", capability: {}, visible: false },
+    { server: "a supporting server", capability: { unsupported_files: true }, visible: true },
+  ])("gates Files Not Cataloged on $server", ({ capability, visible }) => {
+    mocks.libraryCapabilities = { trickplay: false, ...capability };
+    renderPage("/admin/libraries?tab=health");
+
+    const section = screen.queryByRole("button", { name: "Files Not Cataloged" });
+    if (visible) {
+      expect(section).toBeInTheDocument();
+    } else {
+      expect(section).not.toBeInTheDocument();
+    }
   });
 
   it("preserves the legacy ?tab=autoscan redirect", () => {

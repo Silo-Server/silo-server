@@ -1802,6 +1802,12 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, localPasswordOffFixtureCases()...)
 	cases = append(cases, adminSessionEgressFixtureCases()...)
 	cases = append(cases, adminMetadataItemsFixtureCases()...)
+	cases = append(cases,
+		fixtureCase{name: "list_unsupported_files_ok", operationID: opListUnsupportedFiles,
+			scenario: "The first page of folders holding files that scans skip because of their type.",
+			method:   http.MethodGet, path: "/api/v2/libraries/unsupported-files?limit=2", headers: bearer(adminToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/UnsupportedFileCollection"},
+	)
 	return cases
 }
 
