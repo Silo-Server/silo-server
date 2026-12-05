@@ -82027,7 +82027,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "V tomto intervalu ignoruje opakovaná hlášení o nezměněném souboru. Změněné nebo smazané soubory se prohledají i tak."
+      "value": "V tomto intervalu ignoruje opakovaná hlášení o souboru, jehož velikost a čas úpravy zůstaly stejné. Smazané soubory a soubory s novou velikostí nebo časem úpravy se prohledají i tak."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

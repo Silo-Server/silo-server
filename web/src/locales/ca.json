@@ -74617,7 +74617,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Omet els avisos repetits d’un fitxer sense canvis dins d’aquest interval. Els fitxers modificats o eliminats s’analitzen igualment."
+      "value": "Omet els avisos repetits dins d’aquest interval per a un fitxer amb la mida i la data de modificació sense canvis. Els fitxers eliminats i els que tenen una mida o una data de modificació noves es continuen analitzant."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

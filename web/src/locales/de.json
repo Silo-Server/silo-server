@@ -67083,7 +67083,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignoriert wiederholte Meldungen einer unveränderten Datei innerhalb dieses Zeitfensters. Geänderte oder gelöschte Dateien werden weiterhin gescannt."
+      "value": "Ignoriert wiederholte Meldungen innerhalb dieses Zeitfensters für eine Datei, deren Größe und Änderungszeit sich nicht geändert haben. Gelöschte Dateien und Dateien mit neuer Größe oder Änderungszeit werden weiterhin gescannt."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

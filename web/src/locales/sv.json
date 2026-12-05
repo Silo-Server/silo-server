@@ -67191,7 +67191,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignorerar upprepade rapporter om en oförändrad fil inom det här tidsfönstret. Ändrade eller raderade filer skannas ändå."
+      "value": "Ignorerar upprepade rapporter inom det här tidsfönstret för en fil vars storlek och ändringstid inte har ändrats. Raderade filer och filer med ny storlek eller ändringstid skannas ändå."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

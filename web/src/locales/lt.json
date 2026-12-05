@@ -82746,7 +82746,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Per šį laikotarpį nepaisoma pakartotinių pranešimų apie nepakitusį failą. Pakeisti ar ištrinti failai vis tiek nuskaitomi."
+      "value": "Per šį laikotarpį nepaisoma pakartotinių pranešimų apie failą, kurio dydis ir keitimo laikas nepasikeitė. Ištrinti failai ir failai, kurių dydis ar keitimo laikas pasikeitė, vis tiek nuskaitomi."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

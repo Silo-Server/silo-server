@@ -67247,7 +67247,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignorerer gentagne rapporter om en uændret fil inden for dette tidsrum. Ændrede eller slettede filer scannes stadig."
+      "value": "Ignorerer gentagne rapporter inden for dette tidsrum om en fil, hvis størrelse og ændringstidspunkt ikke er ændret. Slettede filer og filer med en ny størrelse eller et nyt ændringstidspunkt scannes stadig."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

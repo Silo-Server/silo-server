@@ -67327,7 +67327,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ohittaa muuttumattoman tiedoston toistuvat ilmoitukset tämän aikaikkunan sisällä. Muuttuneet tai poistetut tiedostot skannataan silti."
+      "value": "Ohittaa tämän aikaikkunan sisällä toistuvat ilmoitukset tiedostosta, jonka koko ja muokkausaika eivät ole muuttuneet. Poistetut tiedostot sekä tiedostot, joiden koko tai muokkausaika on muuttunut, skannataan silti."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

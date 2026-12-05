@@ -272646,7 +272646,7 @@
             }
           }
         ],
-        "description": "Signed direct-play token required despite public outer middleware. Committed routing must select this proxy and direct-play recipe; legacy empty routing retains only bounded original method authority. Delegates to ServeDirectPlay with file-derived strong ETag, standard conditional/range handling, rolling write deadlines and viewer tracking. Partial routing returns 409; wrong egress or recipe family returns 503. Read interruption may truncate a committed response; no durable transfer or reconstruction guarantee.",
+        "description": "Signed direct-play token required despite public outer middleware. Committed routing must select this proxy and direct-play recipe; legacy empty routing retains only bounded original method authority. Delegates to ServeDirectPlay with an ETag computed from size, modification time and sampled file bytes (it does not prove byte equality), standard conditional/range handling, rolling write deadlines and viewer tracking. Partial routing returns 409; wrong egress or recipe family returns 503. Read interruption may truncate a committed response; no durable transfer or reconstruction guarantee.",
         "listener": "proxy",
         "method": "GET",
         "path": "/stream/direct/{token}",
@@ -273232,7 +273232,7 @@
             }
           }
         ],
-        "description": "Signed direct-play token required despite public outer middleware. Committed routing must select this proxy and direct-play recipe; legacy empty routing retains only bounded original method authority. Delegates to ServeDirectPlay with file-derived strong ETag, standard conditional/range handling, rolling write deadlines and viewer tracking. Partial routing returns 409; wrong egress or recipe family returns 503. Read interruption may truncate a committed response; no durable transfer or reconstruction guarantee. HEAD suppresses response bytes but retains existing viewer tracking.",
+        "description": "Signed direct-play token required despite public outer middleware. Committed routing must select this proxy and direct-play recipe; legacy empty routing retains only bounded original method authority. Delegates to ServeDirectPlay with an ETag computed from size, modification time and sampled file bytes (it does not prove byte equality), standard conditional/range handling, rolling write deadlines and viewer tracking. Partial routing returns 409; wrong egress or recipe family returns 503. Read interruption may truncate a committed response; no durable transfer or reconstruction guarantee. HEAD suppresses response bytes but retains existing viewer tracking.",
         "listener": "proxy",
         "method": "HEAD",
         "path": "/stream/direct/{token}",

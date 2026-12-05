@@ -74593,7 +74593,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignora relatos repetidos de um arquivo inalterado dentro desta janela. Arquivos alterados ou excluídos ainda são verificados."
+      "value": "Ignora relatos repetidos dentro desta janela para um arquivo cujo tamanho e data de modificação não mudaram. Arquivos excluídos e arquivos com novo tamanho ou nova data de modificação ainda são verificados."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

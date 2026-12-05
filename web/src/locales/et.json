@@ -67899,7 +67899,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Eirab selle ajavahemiku jooksul muutmata faili korduvaid teateid. Muudetud või kustutatud failid skannitakse siiski."
+      "value": "Eirab selle ajavahemiku jooksul korduvaid teateid faili kohta, mille suurus ja muutmisaeg pole muutunud. Kustutatud failid ning uue suuruse või muutmisajaga failid skannitakse siiski."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

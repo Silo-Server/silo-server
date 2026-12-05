@@ -74625,7 +74625,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Zanemaruje ponovljene prijave nepromijenjene datoteke unutar ovog razdoblja. Promijenjene ili izbrisane datoteke i dalje se skeniraju."
+      "value": "Unutar ovog razdoblja zanemaruje ponovljene prijave za datoteku čija se veličina i vrijeme izmjene nisu promijenili. Izbrisane datoteke i datoteke s novom veličinom ili vremenom izmjene i dalje se skeniraju."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
