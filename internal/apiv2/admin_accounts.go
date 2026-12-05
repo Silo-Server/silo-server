@@ -76,8 +76,8 @@ type AdminAccountCapabilitiesOutputBody struct {
 	NavigationShortcuts  bool `json:"navigation_shortcuts" doc:"Whether updateAdminUserProfileNavigationShortcut adds or removes one navigation shortcut of a profile"`
 	PluginSettings       bool `json:"plugin_settings" doc:"Whether listAdminUserPluginSettings, getAdminUserPluginSettings and updateAdminUserPluginSettings read and replace an account's plugin settings; secret values are withheld"`
 	ProfileAvatarWrites  bool `json:"profile_avatar_writes" doc:"Whether uploadAdminUserProfileAvatar and deleteAdminUserProfileAvatar upload and remove a profile's avatar"`
-	TitleAllowances      bool `json:"title_allowances" doc:"Whether the /admin/users/{id}/profiles/{profile_id}/allowed-titles and allowed-collections operations and listAdminUserTitleAllowanceProfiles read and change the titles and collections a profile is allowed above its limits; they answer capability_unsupported when the account's store cannot keep allowances"`
-	HomeDismissals       bool `json:"home_dismissals" doc:"Whether dismissAdminUserProfileHomeItem and undismissAdminUserProfileHomeItem dismiss and restore a profile's Continue Watching and Next Up cards"`
+	TitleAllowances      bool `json:"title_allowances" doc:"Whether the /admin/users/{id}/profiles/{profile_id}/allowed-titles and allowed-collections operations and listAdminUserTitleAllowanceProfiles read and change the titles and collections a profile is allowed above its limits. False on a server whose user store cannot keep allowances, where those operations answer 503"`
+	HomeDismissals       bool `json:"home_dismissals" doc:"Whether listAdminUserProfileHomeDismissals, dismissAdminUserProfileHomeItem and undismissAdminUserProfileHomeItem list, dismiss and restore a profile's Continue Watching and Next Up cards"`
 }
 
 type AdminAccountPolicyInput struct {
