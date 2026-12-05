@@ -305,6 +305,12 @@
       "value": "이미 사용 중인 이메일 주소예요."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "직접 만든 수동 컬렉션만 작품이 바뀌어도 계속 허용할 수 있어요. 대신 이 컬렉션의 작품을 복사하세요."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "값이 누락됐어요."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "이 프로필은 이 작품이 있는 라이브러리를 볼 수 없어요."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "이 프로필에는 예외를 적용할 관람 등급이나 연령 제한이 없어요."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "영화와 시리즈만 허용할 수 있어요. 시즌과 에피소드까지 포함하려면 시리즈를 허용하세요."
     }
   ],
   "error.field.out_of_range": [

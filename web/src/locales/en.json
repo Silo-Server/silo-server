@@ -305,6 +305,12 @@
       "value": "That email address is already in use."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Only a manual collection you created can be allowed as it changes. Copy its titles instead."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "This value is missing."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "This profile can’t see the library this title is in."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "This profile has no rating or age limit to make an exception to."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Only movies and series can be allowed. Allow the series to cover its seasons and episodes."
     }
   ],
   "error.field.out_of_range": [

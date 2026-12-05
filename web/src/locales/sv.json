@@ -305,6 +305,12 @@
       "value": "E-postadressen används redan."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Bara en manuell samling som du har skapat kan förbli tillåten när den ändras. Kopiera samlingens titlar i stället."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Värdet saknas."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Den här profilen kan inte se biblioteket som titeln finns i."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Den här profilen har ingen klassnings- eller åldersgräns att göra ett undantag från."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Bara filmer och serier kan tillåtas. Tillåt serien så att den omfattar dess säsonger och avsnitt."
     }
   ],
   "error.field.out_of_range": [

@@ -305,6 +305,12 @@
       "value": "Aquesta adreça electrònica ja està en ús."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Només es pot permetre a mesura que canvia una col·lecció manual que hagis creat tu. Copia’n els títols en lloc d’això."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Falta aquest valor."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Aquest perfil no pot veure la biblioteca on és aquest títol."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Aquest perfil no té cap límit de qualificació ni d’edat al qual fer una excepció."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Només es poden permetre pel·lícules i sèries. Permet la sèrie per incloure’n les temporades i els episodis."
     }
   ],
   "error.field.out_of_range": [
