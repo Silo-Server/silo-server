@@ -565,6 +565,7 @@ func TestRunEpisodesComparesSeasonAgainAfterWithdrawingAColdOpen(t *testing.T) {
 		eligibleCandidates: season,
 		fingerprints:       coldOpenFingerprints(season, cfg),
 		seasonState:        settledIntroState(season),
+		seasonStateHash:    cfg.AnalysisConfigHash(),
 	}
 	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
 
@@ -596,6 +597,7 @@ func TestRunEpisodesComparesSeasonAfterARunThatWithdrewStopped(t *testing.T) {
 		eligibleCandidates: season,
 		fingerprints:       coldOpenFingerprints(season, cfg),
 		seasonState:        settledIntroState(season),
+		seasonStateHash:    cfg.AnalysisConfigHash(),
 	}
 	analyzer := &Analyzer{repo: repo, extractor: &preflightFailingExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
 	summary, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {})
