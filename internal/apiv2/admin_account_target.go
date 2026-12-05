@@ -165,9 +165,17 @@ func (reg *Registry) adminProfileCapabilities(out *AdminAccountCapabilitiesOutpu
 	_, settingsFilter := d.AdminAccountSettings.(adminAccountSettingsFilterer)
 	_, plugins := d.PluginSettings.(adminPluginSettings)
 	cursors := len(d.CursorSecret) > 0
+	_, collections := d.PersonalCollections.(AdminPersonalCollectionService)
+	_, lifecycle := d.PersonalCollections.(personalCollectionLifecycle)
+	_, imports := d.CollectionImports.(personalCollectionImportLifecycle)
+	_, serverCollections := d.LibraryCollections.(interface {
+		ListServerCollections(context.Context, catalogsvc.AccessFilter) (handlers.ServerCollectionsView, error)
+	})
+	_, libraryCollections := d.LibraryCollections.(AdminLibraryCollectionPager)
 	_, dismissals := d.HomeDismissals.(AdminHomeDismissalLister)
 	avatars, _ := d.Profiles.(interface{ AvatarUploadEnabled() bool })
 
+	out.ProfileCollections = target && cursors && collections && lifecycle && imports && serverCollections && libraryCollections
 	out.ProfileCatalog = target && cursors && d.CatalogBrowse != nil && d.CatalogItems != nil && d.CatalogAccess != nil
 	out.ProfileLibraries = target && libraries
 	out.SettingsEffective = target && settingsMore

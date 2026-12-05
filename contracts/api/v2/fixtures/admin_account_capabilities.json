@@ -1,5 +1,5 @@
 {
-  "revision": "df60b3127ee2f42a41e7df353be023e46bf6b2736b8fb895f344fe7bd0bf5e72",
+  "revision": "739f92ad04c0b37bf375cb54f3535a92dd23ff61a1af10fd85082f185dd00964",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -20,6 +20,7 @@
   "profile_avatars": true,
   "profile_sections": true,
   "profile_management": true,
+  "profile_collections": false,
   "profile_catalog": true,
   "profile_libraries": false,
   "settings_effective": false,

@@ -213,6 +213,8 @@ func registerAdminProfileLibraries(reg *Registry) {
 		}
 		return &AdminProfileLibraryListOutput{Body: NewCollection(items)}, nil
 	})
+
+	registerAdminProfileLibraryCollections(reg)
 }
 
 // adminBrowseCatalog pages the catalog as the target profile sees it, with
