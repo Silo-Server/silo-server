@@ -434,9 +434,11 @@ layout of a profile on the Owner's account or another admin account (403
 
 A row's config can name collections: `library_collection_id` or
 `user_collection_id` at the top of the config (a collection row), or in each entry
-of `collections` (a row of collections). When both are set, only the one the row
-reads counts: a collection row reads `user_collection_id`, an entry of a row of
-collections `library_collection_id`. A collection row reads
+of `collections` (a row of collections). Only what the row reads counts: a
+collection row reads the ids at the top of its config, a row of collections its
+`collections` list, and other rows neither. When both ids are set, a collection
+row reads `user_collection_id` and an entry of a row of collections
+`library_collection_id`. A collection row reads
 `library_collection_id` as sent, untrimmed. `PUT` requires each reference a row did
 not already hold to name a collection the profile can see and the row would show
 (`profile_section_validation`):
@@ -453,7 +455,8 @@ not already hold to name a collection the profile can see and the row would show
 
 A reference that fails is refused with 422 `validation_failed`, code `invalid`, at
 the reference (for example `body.overrides[0].user_config.user_collection_id`); a
-reference whose value is not a string is refused there with code `invalid_type`.
+reference whose value is not a string is refused there with code `invalid_type`,
+on any row.
 A profile-built collection row or row of collections reads its ids as strings in
 its own config check first, so there a value that is not a string is refused with
 code `invalid` at `body.overrides`. Nothing is saved. A reference is accepted again on the row that already held it
@@ -481,7 +484,7 @@ The preview uses the profile's library access, hidden libraries, rating limits a
 metadata language, and its own watch state, progress and Next Up; the cards come
 back in the profile's language, never the administrator's. A `library_id` the
 profile cannot open, or a disabled library, answers 404 `not_found`, as the
-baseline does. It checks the
+baseline does, and `library_ids` keeps only the libraries the profile may open. It checks the
 definition as a new row the profile builds, with the account's own role, the way
 `PUT` does: 403 `permission_denied` for a recipe only admins may add (Editor's
 picks) on an account that is not an admin, and 422 `validation_failed` for a type no

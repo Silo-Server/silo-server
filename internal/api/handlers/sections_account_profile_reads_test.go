@@ -21,11 +21,13 @@ type recordingPreviewFetcher struct {
 	userID    int
 	profileID string
 	filter    catalog.AccessFilter
+	// libraryIDs is the library_ids scope the last fetch got.
+	libraryIDs []int
 }
 
-func (f *recordingPreviewFetcher) FetchOne(_ context.Context, resolved sections.ResolvedSection, _ *int, _ []int, userID int, profileID string, filter catalog.AccessFilter) (sections.SectionWithItems, error) {
+func (f *recordingPreviewFetcher) FetchOne(_ context.Context, resolved sections.ResolvedSection, _ *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) (sections.SectionWithItems, error) {
 	f.calls++
-	f.resolved, f.userID, f.profileID, f.filter = resolved, userID, profileID, filter
+	f.resolved, f.userID, f.profileID, f.filter, f.libraryIDs = resolved, userID, profileID, filter, libraryIDs
 	return sections.SectionWithItems{ResolvedSection: resolved}, nil
 }
 
@@ -85,6 +87,18 @@ func TestPreviewAccountProfileSectionFetchesAsTheProfile(t *testing.T) {
 			t.Errorf("preview naming %s collection = %v, want a SectionCollectionRefError at config.user_collection_id", name, err)
 		}
 	}
+	// library_ids keeps only libraries the profile may open, empty but
+	// non-nil when it may open none of them.
+	for _, tc := range []struct{ sent, want []int }{{[]int{3, 5}, []int{5}}, {[]int{3}, []int{}}} {
+		if _, err := h.PreviewAccountProfileSection(ctx, q, viewer, AdminSectionPreviewRequest{SectionType: string(sections.SectionRecentlyAdded), LibraryIDs: tc.sent}); err != nil {
+			t.Fatal(err)
+		}
+		if fetcher.libraryIDs == nil || !slices.Equal(fetcher.libraryIDs, tc.want) {
+			t.Errorf("library_ids %v fetched as %#v, want %v", tc.sent, fetcher.libraryIDs, tc.want)
+		}
+	}
+	calls = fetcher.calls
+
 	// A library page the profile cannot open answers 404, as its baseline does.
 	_, err := h.PreviewAccountProfileSection(ctx, q, viewer, AdminSectionPreviewRequest{SectionType: string(sections.SectionRecentlyAdded), LibraryID: new(6)})
 	if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.Status != http.StatusNotFound {

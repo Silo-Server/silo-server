@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -70,12 +71,17 @@ const (
 
 // sectionCollectionRefsOf lists the collections config names, each member
 // read on its own as the row's renderer reads it, so a sibling of the wrong
-// type cannot hide a reference. adminRow is set for the config of an admin
+// type cannot hide a reference. rowType is the row's section type: a
+// collection row reads only the ids at the top of its config, a row of
+// collections only its collections list, and any other row neither, so only
+// those ids are references; an empty rowType (a row whose type is unknown)
+// reads both. A member of the wrong type is listed wherever it is, since it
+// names no collection on any row. adminRow is set for the config of an admin
 // page row (an override of an admin section), whose row of collections never
 // shows a personal collection (sections.CollectionCardScope.AdminRow). A
 // config that is not a JSON object names none here; the recipe check reports
 // it.
-func sectionCollectionRefsOf(config json.RawMessage, adminRow bool) []sectionCollectionRef {
+func sectionCollectionRefsOf(config json.RawMessage, rowType string, adminRow bool) []sectionCollectionRef {
 	if !isJSONObject(config) {
 		return nil
 	}
@@ -91,7 +97,18 @@ func sectionCollectionRefsOf(config json.RawMessage, adminRow bool) []sectionCol
 			refs = collectionRefsIn(refs, entry, "collections["+strconv.Itoa(i)+"].", true, adminRow)
 		}
 	}
-	return refs
+	if rowType == "" {
+		return refs
+	}
+	readsTop := rowType == string(sections.SectionCollection)
+	readsList := sections.HoldsCollections(sections.SectionType(rowType))
+	return slices.DeleteFunc(refs, func(ref sectionCollectionRef) bool {
+		reads := readsTop
+		if ref.inList {
+			reads = readsList
+		}
+		return !ref.wrongType && !reads
+	})
 }
 
 // collectionRefsIn appends the references the JSON object holds, at prefix.
@@ -232,10 +249,10 @@ func pageLibrary(q SectionOverridesQuery) *int {
 
 // check refuses the first collection config names that the profile cannot
 // see, or that is not a string, as a *SectionCollectionRefError at index and
-// member, skipping the references grandfathered holds. adminRow is set for an
-// override of an admin section; see sectionCollectionRefsOf.
-func (a *sectionCollectionAccess) check(ctx context.Context, index int, member string, config json.RawMessage, adminRow bool, grandfathered map[string]bool) error {
-	for _, ref := range sectionCollectionRefsOf(config, adminRow) {
+// member, skipping the references grandfathered holds. rowType and adminRow
+// describe the row; see sectionCollectionRefsOf.
+func (a *sectionCollectionAccess) check(ctx context.Context, index int, member string, config json.RawMessage, rowType string, adminRow bool, grandfathered map[string]bool) error {
+	for _, ref := range sectionCollectionRefsOf(config, rowType, adminRow) {
 		if grandfathered[ref.key] {
 			continue
 		}
@@ -390,13 +407,20 @@ func (a *sectionCollectionAccess) libraryEnabled(ctx context.Context, id int) (b
 // held does not carry to another. An override of an admin section may also
 // name what that section's own config names: the administrator chose those
 // collections, and a client may send the row's config back unchanged.
-// adminConfig answers the config of an admin section on the save's page, nil
-// when the page has none with that id.
+// adminSection answers the admin section with that id on the save's page, nil
+// when the page has none: an override runs its admin section's type, and a
+// profile-built row its own recipe.
 //
 // A nil a checks nothing: the profile's own save passes nil.
-func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, existing []userstore.SectionOverride, writes []SectionOverrideWrite, adminConfig func(sectionID string) (json.RawMessage, error)) error {
+func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, existing []userstore.SectionOverride, writes []SectionOverrideWrite, adminSection func(sectionID string) (*sections.PageSection, error)) error {
 	if a == nil {
 		return nil
+	}
+	baseOf := func(sectionID string) (*sections.PageSection, error) {
+		if sectionID == "" || adminSection == nil {
+			return nil, nil
+		}
+		return adminSection(sectionID)
 	}
 	saved := map[string]map[string]bool{}
 	for _, o := range existing {
@@ -404,7 +428,15 @@ func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, e
 		if row == "" {
 			continue
 		}
-		for _, ref := range sectionCollectionRefsOf(json.RawMessage(storedOverrideConfig(o)), o.SectionID != "") {
+		base, err := baseOf(o.SectionID)
+		if err != nil {
+			return err
+		}
+		rowType := userAddedRecipe(o)
+		if o.SectionID != "" {
+			rowType = sectionTypeOf(base)
+		}
+		for _, ref := range sectionCollectionRefsOf(json.RawMessage(storedOverrideConfig(o)), rowType, o.SectionID != "") {
 			if saved[row] == nil {
 				saved[row] = map[string]bool{}
 			}
@@ -412,31 +444,46 @@ func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, e
 		}
 	}
 	for i, o := range writes {
-		accepted, err := withAdminSectionRefs(saved[overrideRowKey(o.SectionID, o.ID)], o.SectionID, adminConfig)
+		base, err := baseOf(o.SectionID)
 		if err != nil {
 			return err
 		}
+		rowType := o.UserSectionType
+		if rowType == "" {
+			rowType = o.SectionType
+		}
+		if o.SectionID != "" {
+			rowType = sectionTypeOf(base)
+		}
+		accepted := withAdminSectionRefs(saved[overrideRowKey(o.SectionID, o.ID)], base)
 		config, member := writeOverrideConfig(o)
-		if err := a.check(ctx, i, member, config, o.SectionID != "", accepted); err != nil {
+		if err := a.check(ctx, i, member, config, rowType, o.SectionID != "", accepted); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// sectionTypeOf is the type of the admin section an override runs, empty
+// when its page holds none (the override never renders, and every member is
+// read).
+func sectionTypeOf(base *sections.PageSection) string {
+	if base == nil {
+		return ""
+	}
+	return string(base.SectionType)
+}
+
 // withAdminSectionRefs adds to a row's accepted references what the admin
-// section it overrides names in its own config, leaving accepted unchanged.
-func withAdminSectionRefs(accepted map[string]bool, sectionID string, adminConfig func(sectionID string) (json.RawMessage, error)) (map[string]bool, error) {
-	if sectionID == "" || adminConfig == nil {
-		return accepted, nil
+// section it overrides (nil for none) names in its own config, leaving
+// accepted unchanged.
+func withAdminSectionRefs(accepted map[string]bool, base *sections.PageSection) map[string]bool {
+	if base == nil {
+		return accepted
 	}
-	base, err := adminConfig(sectionID)
-	if err != nil {
-		return nil, err
-	}
-	refs := sectionCollectionRefsOf(base, true)
+	refs := sectionCollectionRefsOf(base.Config, string(base.SectionType), true)
 	if len(refs) == 0 {
-		return accepted, nil
+		return accepted
 	}
 	out := maps.Clone(accepted)
 	if out == nil {
@@ -445,5 +492,5 @@ func withAdminSectionRefs(accepted map[string]bool, sectionID string, adminConfi
 	for _, ref := range refs {
 		out[ref.key] = true
 	}
-	return out, nil
+	return out
 }

@@ -22,14 +22,14 @@ import (
 func TestCheckWrittenCollectionsAcceptsTheAdminSectionsOwnReferences(t *testing.T) {
 	store := newAccountProfileStore(t, "refs", "p1")
 	h := &SectionHandler{StoreProvider: accountStores{1: store}}
-	adminConfig := func(sectionID string) (json.RawMessage, error) {
+	adminSection := func(sectionID string) (*sections.PageSection, error) {
 		if sectionID == "s-admin" {
-			return json.RawMessage(`{"user_collection_id":"c-admin"}`), nil
+			return &sections.PageSection{ID: sectionID, SectionType: sections.SectionCollection, Config: json.RawMessage(`{"user_collection_id":"c-admin"}`)}, nil
 		}
 		return nil, nil
 	}
 	check := func(writes ...SectionOverrideWrite) error {
-		return h.sectionCollectionAccess(1, "p1", catalog.AccessFilter{}, nil).checkWrittenCollections(t.Context(), nil, writes, adminConfig)
+		return h.sectionCollectionAccess(1, "p1", catalog.AccessFilter{}, nil).checkWrittenCollections(t.Context(), nil, writes, adminSection)
 	}
 
 	if err := check(SectionOverrideWrite{ID: "o1", SectionID: "s-admin", Hidden: true, Config: json.RawMessage(`{"user_collection_id":"c-admin"}`)}); err != nil {
@@ -61,12 +61,12 @@ func TestSectionCollectionRefsReadEachMemberAsTheRowDoes(t *testing.T) {
 	own := createPersonalCollection(t, store, "p1", false)
 	private := createPersonalCollection(t, store, "p2", false)
 	h := &SectionHandler{StoreProvider: accountStores{1: store}}
-	checkRow := func(config string, adminRow bool) error {
+	checkRow := func(config, rowType string, adminRow bool) error {
 		a := h.sectionCollectionAccess(1, "p1", catalog.AccessFilter{}, nil)
 		a.collections = stubLibraryCollections{"c-any": {ID: "c-any", Visibility: catalog.LibraryCollectionVisibilityVisible, LibraryIDs: []int{1}}}
-		return a.check(t.Context(), 0, "config", json.RawMessage(config), adminRow, nil)
+		return a.check(t.Context(), 0, "config", json.RawMessage(config), rowType, adminRow, nil)
 	}
-	check := func(config string) error { return checkRow(config, false) }
+	check := func(config string) error { return checkRow(config, "", false) }
 
 	requireRefError(t, check(`{"user_collection_id":"`+private+`","library_collection_id":123}`), "config.library_collection_id", true)
 	requireRefError(t, check(`{"library_collection_id":{},"user_collection_id":"`+own+`"}`), "config.library_collection_id", true)
@@ -74,7 +74,22 @@ func TestSectionCollectionRefsReadEachMemberAsTheRowDoes(t *testing.T) {
 	requireRefError(t, check(`{"user_collection_id":"`+private+`","user_collection_id":null}`), "config.user_collection_id", false)
 	requireRefError(t, check(`{"collections":[{"user_collection_id":"`+own+`"},{"library_collection_id":5}]}`), "config.collections[1].library_collection_id", true)
 	// An admin row of collections never shows a personal collection.
-	requireRefError(t, checkRow(`{"collections":[{"user_collection_id":"`+own+`"}]}`, true), "config.collections[0].user_collection_id", false)
+	requireRefError(t, checkRow(`{"collections":[{"user_collection_id":"`+own+`"}]}`, "", true), "config.collections[0].user_collection_id", false)
+	// A row reads only the members its type renders: a collection row not
+	// its collections list, a row of collections not its top-level ids, and
+	// any other row neither.
+	strayList := `{"user_collection_id":"` + own + `","collections":[{"user_collection_id":"` + private + `"}]}`
+	strayTop := `{"user_collection_id":"` + private + `","collections":[{"user_collection_id":"` + own + `"}]}`
+	for _, tc := range []struct{ config, rowType string }{
+		{strayList, string(sections.SectionCollection)},
+		{strayTop, string(sections.SectionCollectionPosters)},
+		{strayTop, string(sections.SectionRecentlyAdded)},
+	} {
+		if err := checkRow(tc.config, tc.rowType, false); err != nil {
+			t.Errorf("check(%s) as %s = %v, want accepted", tc.config, tc.rowType, err)
+		}
+	}
+	requireRefError(t, checkRow(strayList, string(sections.SectionCollectionPosters), false), "config.collections[0].user_collection_id", false)
 	// Of two ids, only the one the renderer reads counts: a collection row
 	// reads the personal one, a list entry the server one.
 	for _, config := range []string{
@@ -185,7 +200,7 @@ func TestLibraryCollectionRefsFollowWhatTheRowShows(t *testing.T) {
 	check := func(libraries catalog.AccessFilter, page *int, config string) error {
 		a := h.sectionCollectionAccess(1, "p1", libraries, page)
 		a.collections, a.folders = collections, folders
-		return a.check(t.Context(), 0, "config", json.RawMessage(config), false, nil)
+		return a.check(t.Context(), 0, "config", json.RawMessage(config), "", false, nil)
 	}
 	scalar := func(id string) string { return `{"library_collection_id":"` + id + `"}` }
 	list := func(id string) string { return `{"collections":[{"library_collection_id":"` + id + `"}]}` }

@@ -909,14 +909,11 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 			return kept.refusal
 		}
 	}
-	adminConfig := func(sectionID string) (json.RawMessage, error) {
-		base, ok, err := loadBaseSection(sectionID)
-		if err != nil || !ok {
-			return nil, err
-		}
-		return base.Config, nil
+	adminSection := func(sectionID string) (*sections.PageSection, error) {
+		base, _, err := loadBaseSection(sectionID)
+		return base, err
 	}
-	if err := collections.checkWrittenCollections(ctx, existing, writes, adminConfig); err != nil {
+	if err := collections.checkWrittenCollections(ctx, existing, writes, adminSection); err != nil {
 		return err
 	}
 	refreshConfigsByKey := make(map[string]json.RawMessage, len(refreshCandidates))

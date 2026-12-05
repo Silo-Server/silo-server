@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -158,10 +159,16 @@ func (h *SectionHandler) PreviewAccountProfileSection(ctx context.Context, q Sec
 	if err := validateSectionPreview(req, true); err != nil {
 		return AdminSectionPreviewResult{}, err
 	}
-	if err := h.accountProfileCollections(q, viewer, req.LibraryID).check(ctx, -1, "config", req.Config, false, nil); err != nil {
+	if err := h.accountProfileCollections(q, viewer, req.LibraryID).check(ctx, -1, "config", req.Config, req.SectionType, false, nil); err != nil {
 		return AdminSectionPreviewResult{}, err
 	}
 	filter := AccessFilterForScope(viewer, q.UserID, q.ProfileID, "")
+	// The fetcher scopes a collection rail to library_ids in place of the
+	// viewer's libraries, so the list keeps only libraries the profile may
+	// open; an empty result stays non-nil and denies every library.
+	if req.LibraryIDs != nil {
+		req.LibraryIDs = slices.DeleteFunc(slices.Clone(req.LibraryIDs), func(id int) bool { return !filterCanAccessLibrary(filter, id) })
+	}
 	// A preview is a read: a watchlist row lists the profile's watchlist as
 	// stored instead of first promoting arrived titles onto it.
 	preview, err := h.fetchSectionPreview(sections.WithoutWatchlistPromotion(ctx), req, q.UserID, q.ProfileID, filter, true)
