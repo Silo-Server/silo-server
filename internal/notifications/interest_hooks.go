@@ -790,12 +790,12 @@ func (p *interestTrackingProvider) StoresAccountsIn(pool *pgxpool.Pool) bool {
 	return ok && provider.StoresAccountsIn(pool)
 }
 
-func (s *interestTrackingStore) ListAdminSettingValuesPage(ctx context.Context, after userstore.SettingIdentity, limit int) ([]userstore.SettingValue, bool, error) {
+func (s *interestTrackingStore) ListAdminSettingValuesPage(ctx context.Context, filter userstore.AdminSettingValueFilter, after userstore.SettingIdentity, limit int) ([]userstore.SettingValue, bool, error) {
 	pager, ok := s.UserStore.(userstore.AdminSettingValuePager)
 	if !ok {
 		return nil, false, fmt.Errorf("administrator setting pagination is unsupported")
 	}
-	return pager.ListAdminSettingValuesPage(ctx, after, limit)
+	return pager.ListAdminSettingValuesPage(ctx, filter, after, limit)
 }
 
 // ApplyJellycompatProgress preserves the atomic leaf edit through the production
