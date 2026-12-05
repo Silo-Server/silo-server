@@ -377,7 +377,13 @@ func (s *SQLiteUserStore) AddCollectionItem(_ context.Context, collectionID, med
 var _ userstore.CollectionItemsAppender = (*SQLiteUserStore)(nil)
 
 func (s *SQLiteUserStore) AppendCollectionItems(ctx context.Context, collectionID string, mediaItemIDs []string) ([]string, error) {
-	return AppendCollectionItems(ctx, s.db, collectionID, mediaItemIDs)
+	var added []string
+	err := s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
+		var err error
+		added, err = AppendCollectionItems(ctx, exec, collectionID, mediaItemIDs)
+		return err
+	})
+	return added, err
 }
 
 func (s *SQLiteUserStore) RemoveCollectionItem(_ context.Context, collectionID, mediaItemID string) error {
