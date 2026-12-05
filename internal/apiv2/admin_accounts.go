@@ -284,7 +284,7 @@ func registerAdminAccounts(reg *Registry) {
 		out.Body.RequestUsage = reg.deps.AdminRequestUsage != nil
 		out.Body.PolicyDefaults = true
 		out.Body.ProfileAvatars = reg.deps.AdminAccounts != nil
-		out.Body.ProfileSections = reg.deps.AdminAccounts != nil && reg.deps.AdminProfileSections != nil
+		out.Body.ProfileSections = reg.deps.AdminAccounts != nil && reg.deps.ViewerAccess != nil && reg.deps.AdminProfileSections != nil
 		out.Body.ProfileManagement = reg.deps.AdminAccounts != nil && reg.deps.Profiles != nil
 		reg.adminProfileCapabilities(&out.Body)
 		if resets := reg.deps.PasswordResets; resets != nil {

@@ -2,10 +2,12 @@ package handlers
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -130,11 +132,21 @@ func (h *SectionHandler) accountProfileCollections(q SectionOverridesQuery, view
 // profile's own personal collections and those shared on its login. A
 // collection the profile cannot see, or a reference that is not a string, is
 // refused with a *SectionCollectionRefError (Index -1); req.LibraryID is the
-// library page the row is checked and fetched for. A profile not on the
-// account answers 404 not_found.
+// library page the row is checked and fetched for, and answers 404 not_found
+// when the profile cannot open it, as the baseline does. A profile not on the
+// account answers 404 not_found. The cards come back in the profile's
+// metadata language, as its own Home shows them.
 func (h *SectionHandler) PreviewAccountProfileSection(ctx context.Context, q SectionOverridesQuery, viewer access.Scope, req AdminSectionPreviewRequest) (AdminSectionPreviewResult, error) {
 	if err := h.requireAccountProfile(ctx, q.UserID, q.ProfileID); err != nil {
 		return AdminSectionPreviewResult{}, err
+	}
+	if req.LibraryID != nil {
+		if !scopeCanAccessLibrary(viewer, *req.LibraryID) {
+			return AdminSectionPreviewResult{}, apiError(http.StatusNotFound, "not_found", "Library not found")
+		}
+		if err := requireEnabledLibrary(ctx, h.FolderRepo, *req.LibraryID); err != nil {
+			return AdminSectionPreviewResult{}, err
+		}
 	}
 	ownerIsAdmin, err := h.accountIsAdmin(ctx, q.UserID)
 	if err != nil {
@@ -146,7 +158,7 @@ func (h *SectionHandler) PreviewAccountProfileSection(ctx context.Context, q Sec
 	if err := validateSectionPreview(req, true); err != nil {
 		return AdminSectionPreviewResult{}, err
 	}
-	if err := h.accountProfileCollections(q, viewer, req.LibraryID).check(ctx, -1, "config", req.Config, nil); err != nil {
+	if err := h.accountProfileCollections(q, viewer, req.LibraryID).check(ctx, -1, "config", req.Config, false, nil); err != nil {
 		return AdminSectionPreviewResult{}, err
 	}
 	filter := AccessFilterForScope(viewer, q.UserID, q.ProfileID, "")
@@ -156,7 +168,33 @@ func (h *SectionHandler) PreviewAccountProfileSection(ctx context.Context, q Sec
 	if err != nil {
 		return AdminSectionPreviewResult{}, err
 	}
-	return AdminSectionPreviewResult{Items: preview.Items, TotalCount: preview.TotalCount, PosterURLs: h.previewPosterURLs(ctx, preview.Items), Collections: preview.collections}, nil
+	items := h.localizePreviewItems(ctx, preview.Items, sectionLocalizationAccess(filter, req.LibraryID))
+	return AdminSectionPreviewResult{Items: items, TotalCount: preview.TotalCount, PosterURLs: h.previewPosterURLs(ctx, items), Collections: preview.collections}, nil
+}
+
+// localizePreviewItems is localizeSectionItems for a preview fetched as
+// another profile. filter carries that profile's metadata language
+// (AccessFilterForScope), and the request's own scope, the administrator's,
+// is never consulted: a profile with no language preference sees what its
+// own Home shows, not the administrator's language. A failure keeps the base
+// text.
+func (h *SectionHandler) localizePreviewItems(ctx context.Context, items []*models.MediaItem, filter catalog.AccessFilter) []*models.MediaItem {
+	if h.DetailSvc == nil || len(items) == 0 {
+		return items
+	}
+	localized, _, err := h.DetailSvc.LocalizeSectionItems(ctx, items, filter)
+	if err != nil {
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "localizing section preview items", "component", "api", "error", err)
+		return items
+	}
+	out := make([]*models.MediaItem, len(items))
+	for i, item := range items {
+		out[i] = item
+		if i < len(localized) && localized[i] != nil {
+			out[i] = localized[i]
+		}
+	}
+	return out
 }
 
 // SectionVisibleUnder reports whether a page row reaches a viewer whose

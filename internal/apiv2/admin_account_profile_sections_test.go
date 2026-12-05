@@ -167,7 +167,7 @@ func adminProfileSectionsKidHandler(t *testing.T) (http.Handler, *fakeAdminAccou
 // profile's own scope and answer for it. It catches a read that hands the
 // service the administrator's scope or profile, a baseline token bound to
 // another profile, a visibility flag that ignores the profile's libraries,
-// and a refused collection that answers anything but 404.
+// and a refused collection that answers anything but 422 at the reference.
 func TestAdminProfileSectionReadsAnswerForTheProfile(t *testing.T) {
 	h, _, svc := adminProfileSectionsKidHandler(t)
 	path := adminProfileSectionsBase + "p-kid/sections"
@@ -187,7 +187,8 @@ func TestAdminProfileSectionReadsAnswerForTheProfile(t *testing.T) {
 		if !bytes.Contains(svc.lastPreview.Config, []byte("c-kid")) {
 			t.Errorf("preview config = %s, want the personal collection passed on", svc.lastPreview.Config)
 		}
-		requireProblem(t, do(t, h, http.MethodPost, path+"/preview", `{"section_type":"collection","config":{"user_collection_id":"c-other"}}`, bearer(adminToken)), TypeNotFound)
+		refused := requireProblem(t, do(t, h, http.MethodPost, path+"/preview", `{"section_type":"collection","config":{"user_collection_id":"c-other"}}`, bearer(adminToken)), TypeValidationFailed)
+		requireProblemAt(t, refused, "body.config.user_collection_id", codeInvalid)
 	})
 
 	t.Run("baseline", func(t *testing.T) {

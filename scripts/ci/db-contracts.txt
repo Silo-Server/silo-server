@@ -1983,6 +1983,7 @@
 ./internal/api/handlers TestPluginUninstallRefusedMovesNoAccountDB
 
 # Admin-on-user reads: paged server collections, and a section preview that
-# skips watchlist promotion.
+# skips watchlist promotion and shows the profile's metadata language.
 ./internal/api/handlers TestPageLibraryServerCollectionsDB
 ./internal/sections TestWatchlistRowSkipsPromotionWhenTheFetchMustNotWritePostgres
+./internal/api/handlers TestPreviewAccountProfileSectionLocalizesForTheProfileDB

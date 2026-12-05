@@ -434,10 +434,16 @@ layout of a profile on the Owner's account or another admin account (403
 
 A row's config can name collections: `library_collection_id` or
 `user_collection_id` at the top of the config (a collection row), or in each entry
-of `collections` (a row of collections). `PUT` requires each reference a row did
-not already hold to name a collection the profile can see and the row would show:
+of `collections` (a row of collections). When both are set, only the one the row
+reads counts: a collection row reads `user_collection_id`, an entry of a row of
+collections `library_collection_id`. A collection row reads
+`library_collection_id` as sent, untrimmed. `PUT` requires each reference a row did
+not already hold to name a collection the profile can see and the row would show
+(`profile_section_validation`):
 
-- a personal collection that is the profile's own or shared on its login;
+- a personal collection that is the profile's own or shared on its login, except
+  in a row of collections that overrides an admin section, which shows server
+  collections only;
 - a server collection held by an enabled library the profile may access (a library
   it only hides counts); on a library page, held by that page's library. A
   collection row may also name one held by no library when the profile's library
@@ -448,7 +454,9 @@ not already hold to name a collection the profile can see and the row would show
 A reference that fails is refused with 422 `validation_failed`, code `invalid`, at
 the reference (for example `body.overrides[0].user_config.user_collection_id`); a
 reference whose value is not a string is refused there with code `invalid_type`.
-Nothing is saved. A reference is accepted again on the row that already held it
+A profile-built collection row or row of collections reads its ids as strings in
+its own config check first, so there a value that is not a string is refused with
+code `invalid` at `body.overrides`. Nothing is saved. A reference is accepted again on the row that already held it
 (the override of the same admin section, or the profile-built row with the same
 id), so a client can resend a saved layout whose collection was since deleted;
 another row may not newly name that collection. An override of an admin section may
@@ -459,23 +467,29 @@ The profile's own `PUT /api/v2/profile/sections` does not check references: the 
 layout import sends server collection references it has no list to check, and a row
 never shows a collection the profile cannot see.
 
-Each row of `GET /sections/settings` carries `visible_to_profile`: whether the
+Each row of `GET /sections/settings` carries `visible_to_profile`
+(`profile_section_visibility`): whether the
 profile actually sees it, by the rule its own `getProfileSectionSettings` filters
 with. The read still lists every row so an editor can send a complete `listed_ids`.
 
 | Route below `/api/v2/admin/users/{id}/profiles/{profile_id}` | Response |
 | --- | --- |
-| `POST /sections/preview` | A section definition previewed as the profile would see the row (`previewAdminUserProfileSection`), with the body and answer of `previewAdminSection` |
-| `GET /sections/baseline` | The profile's pre-override baseline (`getAdminUserProfileSectionBaseline`), as `getProfileSectionBaseline`; 503 when layout baseline signing is not configured |
+| `POST /sections/preview` | A section definition previewed as the profile would see the row (`previewAdminUserProfileSection`, `profile_section_preview`), with the body and answer of `previewAdminSection` |
+| `GET /sections/baseline` | The profile's pre-override baseline (`getAdminUserProfileSectionBaseline`, `profile_section_baseline`), as `getProfileSectionBaseline`; 503 when layout baseline signing is not configured |
 
 The preview uses the profile's library access, hidden libraries, rating limits and
-metadata language, and its own watch state, progress and Next Up. It checks the
+metadata language, and its own watch state, progress and Next Up; the cards come
+back in the profile's language, never the administrator's. A `library_id` the
+profile cannot open, or a disabled library, answers 404 `not_found`, as the
+baseline does. It checks the
 definition as a new row the profile builds, with the account's own role, the way
 `PUT` does: 403 `permission_denied` for a recipe only admins may add (Editor's
 picks) on an account that is not an admin, and 422 `validation_failed` for a type no
 row may be added of (`next_up`). Collection references follow the rules above, with
-`library_id` as the page: one the profile cannot see answers 404 `not_found`, and
-one that is not a string answers 422 `invalid_type` at `body.config.<path>`. It
+`library_id` as the page and the row as one the profile builds: a reference that
+fails answers 422 `validation_failed` at `body.config.<path>`, code `invalid`, or
+`invalid_type` for one that is not a string (code `invalid` at `body` where the
+recipe's own config check refuses it first). It
 saves nothing, including the watchlist promotion the profile's own watchlist row
 runs, and is safe to retry. The baseline's tokens are bound to the profile,
 so they compare with a layout export the profile made itself.

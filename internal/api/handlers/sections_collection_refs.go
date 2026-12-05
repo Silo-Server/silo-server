@@ -55,6 +55,9 @@ type sectionCollectionRef struct {
 	// inList is true for an entry of a row of collections' list, which
 	// shows a server collection by other rules than a collection row does.
 	inList bool
+	// adminRow is true for a personal collection in the list of an admin
+	// page row of collections, which never shows one.
+	adminRow bool
 	// wrongType is true when the member is present with a value that is not
 	// a string.
 	wrongType bool
@@ -67,13 +70,16 @@ const (
 
 // sectionCollectionRefsOf lists the collections config names, each member
 // read on its own as the row's renderer reads it, so a sibling of the wrong
-// type cannot hide a reference. A config that is not a JSON object names none
-// here; the recipe check reports it.
-func sectionCollectionRefsOf(config json.RawMessage) []sectionCollectionRef {
+// type cannot hide a reference. adminRow is set for the config of an admin
+// page row (an override of an admin section), whose row of collections never
+// shows a personal collection (sections.CollectionCardScope.AdminRow). A
+// config that is not a JSON object names none here; the recipe check reports
+// it.
+func sectionCollectionRefsOf(config json.RawMessage, adminRow bool) []sectionCollectionRef {
 	if !isJSONObject(config) {
 		return nil
 	}
-	refs := collectionRefsIn(nil, config, "", false)
+	refs := collectionRefsIn(nil, config, "", false, adminRow)
 	var list struct {
 		Collections []json.RawMessage `json:"collections"`
 	}
@@ -82,7 +88,7 @@ func sectionCollectionRefsOf(config json.RawMessage) []sectionCollectionRef {
 	_ = json.Unmarshal(config, &list)
 	for i, entry := range list.Collections {
 		if isJSONObject(entry) {
-			refs = collectionRefsIn(refs, entry, "collections["+strconv.Itoa(i)+"].", true)
+			refs = collectionRefsIn(refs, entry, "collections["+strconv.Itoa(i)+"].", true, adminRow)
 		}
 	}
 	return refs
@@ -96,7 +102,13 @@ func sectionCollectionRefsOf(config json.RawMessage) []sectionCollectionRef {
 // earlier id in place, and a member of the wrong type does not stop its
 // sibling from being read. A member whose last value is neither a string nor
 // null is also a reference of the wrong type.
-func collectionRefsIn(refs []sectionCollectionRef, object json.RawMessage, prefix string, inList bool) []sectionCollectionRef {
+//
+// Of two ids the object holds, only the one its renderer reads is a
+// reference: a collection row (sections.Fetcher's fetchCollection) reads a
+// non-blank user_collection_id and else library_collection_id, as stored, not
+// trimmed; an entry of a row of collections (CollectionRowCards) reads a
+// non-blank library_collection_id and else user_collection_id, both trimmed.
+func collectionRefsIn(refs []sectionCollectionRef, object json.RawMessage, prefix string, inList, adminRow bool) []sectionCollectionRef {
 	var ids struct {
 		Library string `json:"library_collection_id"`
 		User    string `json:"user_collection_id"`
@@ -108,16 +120,29 @@ func collectionRefsIn(refs []sectionCollectionRef, object json.RawMessage, prefi
 	}
 	_ = json.Unmarshal(object, &raw)
 	for _, m := range [...]struct {
-		name, id string
-		raw      json.RawMessage
-	}{{refLibraryCollectionID, ids.Library, raw.Library}, {refUserCollectionID, ids.User, raw.User}} {
-		path := prefix + m.name
+		name string
+		raw  json.RawMessage
+	}{{refLibraryCollectionID, raw.Library}, {refUserCollectionID, raw.User}} {
 		if m.raw != nil && json.Unmarshal(m.raw, new(string)) != nil {
+			path := prefix + m.name
 			refs = append(refs, sectionCollectionRef{path: path, key: "wrong_type\x00" + path, wrongType: true})
 		}
-		if id := strings.TrimSpace(m.id); id != "" {
-			refs = append(refs, sectionCollectionRef{path: path, key: m.name + "\x00" + id, id: id, personal: m.name == refUserCollectionID, inList: inList})
+	}
+	library, user := strings.TrimSpace(ids.Library), strings.TrimSpace(ids.User)
+	switch {
+	case inList && library != "":
+		// A list entry's server collection shows by the list rules, so it
+		// is keyed apart from the same collection in a collection row.
+		refs = append(refs, sectionCollectionRef{path: prefix + refLibraryCollectionID, key: refLibraryCollectionID + "\x00list\x00" + library, id: library, inList: true})
+	case user != "":
+		ref := sectionCollectionRef{path: prefix + refUserCollectionID, key: refUserCollectionID + "\x00" + user, id: user, personal: true, inList: inList}
+		if inList && adminRow {
+			ref.key += "\x00admin"
+			ref.adminRow = true
 		}
+		refs = append(refs, ref)
+	case !inList && library != "":
+		refs = append(refs, sectionCollectionRef{path: prefix + refLibraryCollectionID, key: refLibraryCollectionID + "\x00" + ids.Library, id: ids.Library})
 	}
 	return refs
 }
@@ -207,9 +232,10 @@ func pageLibrary(q SectionOverridesQuery) *int {
 
 // check refuses the first collection config names that the profile cannot
 // see, or that is not a string, as a *SectionCollectionRefError at index and
-// member, skipping the references grandfathered holds.
-func (a *sectionCollectionAccess) check(ctx context.Context, index int, member string, config json.RawMessage, grandfathered map[string]bool) error {
-	for _, ref := range sectionCollectionRefsOf(config) {
+// member, skipping the references grandfathered holds. adminRow is set for an
+// override of an admin section; see sectionCollectionRefsOf.
+func (a *sectionCollectionAccess) check(ctx context.Context, index int, member string, config json.RawMessage, adminRow bool, grandfathered map[string]bool) error {
+	for _, ref := range sectionCollectionRefsOf(config, adminRow) {
 		if grandfathered[ref.key] {
 			continue
 		}
@@ -227,12 +253,14 @@ func (a *sectionCollectionAccess) check(ctx context.Context, index int, member s
 	return nil
 }
 
+// visible reports whether the row would show the collection ref names to the
+// profile. ref.key already tells the visibility rules apart, so each key is
+// read once.
 func (a *sectionCollectionAccess) visible(ctx context.Context, ref sectionCollectionRef) (bool, error) {
-	seenKey := ref.key
-	if ref.inList && !ref.personal {
-		seenKey += "\x00list"
+	if ref.adminRow {
+		return false, nil
 	}
-	if ok, done := a.seen[seenKey]; done {
+	if ok, done := a.seen[ref.key]; done {
 		return ok, nil
 	}
 	var ok bool
@@ -245,7 +273,7 @@ func (a *sectionCollectionAccess) visible(ctx context.Context, ref sectionCollec
 	if err != nil {
 		return false, err
 	}
-	a.seen[seenKey] = ok
+	a.seen[ref.key] = ok
 	return ok, nil
 }
 
@@ -376,7 +404,7 @@ func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, e
 		if row == "" {
 			continue
 		}
-		for _, ref := range sectionCollectionRefsOf(json.RawMessage(storedOverrideConfig(o))) {
+		for _, ref := range sectionCollectionRefsOf(json.RawMessage(storedOverrideConfig(o)), o.SectionID != "") {
 			if saved[row] == nil {
 				saved[row] = map[string]bool{}
 			}
@@ -389,7 +417,7 @@ func (a *sectionCollectionAccess) checkWrittenCollections(ctx context.Context, e
 			return err
 		}
 		config, member := writeOverrideConfig(o)
-		if err := a.check(ctx, i, member, config, accepted); err != nil {
+		if err := a.check(ctx, i, member, config, o.SectionID != "", accepted); err != nil {
 			return err
 		}
 	}
@@ -406,7 +434,7 @@ func withAdminSectionRefs(accepted map[string]bool, sectionID string, adminConfi
 	if err != nil {
 		return nil, err
 	}
-	refs := sectionCollectionRefsOf(base)
+	refs := sectionCollectionRefsOf(base, true)
 	if len(refs) == 0 {
 		return accepted, nil
 	}

@@ -96,7 +96,7 @@ func registerAdminProfileSections(reg *Registry) {
 
 	replace := adminProfileSectionsOperation(http.MethodPut, "", "replaceAdminUserProfileSectionOverrides",
 		"Replace a profile's section overrides.",
-		"Replaces one profile's override set for one page, or only the listed and named rows when listed_ids is present, with the body and validation of replaceProfileSectionOverrides. The recipe gate checks the account's own role, so an administrator cannot save a section the profile could not save itself. A row that names a collection the profile cannot see or the row would not show (a personal collection that is neither the profile's own nor shared on its login; a server collection that does not exist or is held by no enabled library the profile may access, or on a library page not by that library, except that a collection row may name one held by no library when the profile's library access is unrestricted; or, in a row of collections, a hidden server collection) is refused with 422 validation_failed at that row's reference, unless the same row already named it; a collection reference that is not a string is refused there with invalid_type. Nothing is saved. The write is audited and follows the Owner rules: 403 permission_denied when an administrator other than the server Owner changes a profile of the Owner's account or of another admin account. 404 not_found when the profile does not belong to the account.")
+		"Replaces one profile's override set for one page, or only the listed and named rows when listed_ids is present, with the body and validation of replaceProfileSectionOverrides. The recipe gate checks the account's own role, so an administrator cannot save a section the profile could not save itself. A row that names a collection the profile cannot see or the row would not show (a personal collection that is neither the profile's own nor shared on its login, or any personal collection in a row of collections that overrides an admin section; a server collection that does not exist or is held by no enabled library the profile may access, or on a library page not by that library, except that a collection row may name one held by no library when the profile's library access is unrestricted; or, in a row of collections, a hidden server collection) is refused with 422 validation_failed at that row's reference, unless the same row already named it. When a config sets both ids, only the one the row reads counts: user_collection_id in a collection row, library_collection_id in an entry of a row of collections. A collection reference that is not a string is refused there with invalid_type, or with invalid at the override set when the row's own recipe check reads it first. Nothing is saved. The write is audited and follows the Owner rules: 403 permission_denied when an administrator other than the server Owner changes a profile of the Owner's account or of another admin account. 404 not_found when the profile does not belong to the account.")
 	replace.DefaultStatus = http.StatusNoContent
 	Register(reg, replace, func(ctx context.Context, in *AdminProfileSectionsReplaceInput) (*struct{}, error) {
 		page, p := reg.adminProfileSectionsPage(ctx, in.ID, in.ProfileID, in.SectionOverridesScopeInput, adminProfileSectionsScope, true)
@@ -165,7 +165,7 @@ func registerAdminProfileSections(reg *Registry) {
 
 	preview := adminProfileSectionsOperation(http.MethodPost, "/preview", "previewAdminUserProfileSection",
 		"Preview a section as a profile would see it.",
-		"Previews a section definition without saving it, with previewAdminSection's body and response, as the profile would see the row: the profile's library access, hidden libraries, ratings limits and metadata language filter it, and the profile's own watch state, progress and Next Up fill it, not the administrator's. The definition is checked as a new row the profile builds, by the gate replaceAdminUserProfileSectionOverrides applies with the account's own role: 403 permission_denied for a recipe only admins may add (Editor's picks) when the account is not an admin, and 422 validation_failed for a type no row may be added of (next_up). It may name a personal collection (user_collection_id, alone or in a row of collections) that is the profile's own or shared on its login, as a row the profile builds may; library_id is the library page the row is checked and fetched for. A collection reference that is not a string is 422 validation_failed with invalid_type at that config member. 404 not_found when the profile does not belong to the account, or when the definition names a collection the profile cannot see or the row would not show, by the rules of replaceAdminUserProfileSectionOverrides. A read: nothing is saved or audited, and a retry is safe.")
+		"Previews a section definition without saving it, with previewAdminSection's body and response, as the profile would see the row: the profile's library access, hidden libraries, ratings limits and metadata language filter it, and the profile's own watch state, progress and Next Up fill it, not the administrator's. The definition is checked as a new row the profile builds, by the gate replaceAdminUserProfileSectionOverrides applies with the account's own role: 403 permission_denied for a recipe only admins may add (Editor's picks) when the account is not an admin, and 422 validation_failed for a type no row may be added of (next_up). It may name a personal collection (user_collection_id, alone or in a row of collections) that is the profile's own or shared on its login, as a row the profile builds may; library_id is the library page the row is checked and fetched for, and answers 404 not_found when the profile cannot open it. A collection the profile cannot see or the row would not show, by the rules of replaceAdminUserProfileSectionOverrides, is 422 validation_failed at that config member, with invalid_type for a reference that is not a string (invalid at body when the recipe's own config check reads it first). 404 not_found when the profile does not belong to the account. A read: nothing is saved or audited, and a retry is safe.")
 	// A read: the Owner rules do not apply, a demo server serves it, and
 	// repeating it changes nothing.
 	preview.DemoRestricted = false
@@ -289,18 +289,15 @@ func (reg *Registry) previewAdminUserProfileSection(ctx context.Context, in *Adm
 	return &AdminSectionPreviewOutput{Body: reg.adminSectionPreviewResultOf(ctx, value)}, nil
 }
 
-// adminProfileSectionPreviewProblem maps a refused profile preview: a
-// collection the profile cannot see is 404 not_found, a collection reference
-// that is not a string a validation failure at that config member, and the
-// new-row gate answers as replaceAdminUserProfileSectionOverrides does (403
-// for an admin-only recipe on an account that is not an admin, 422 for a
-// type no one may add).
+// adminProfileSectionPreviewProblem maps a refused profile preview as
+// replaceAdminUserProfileSectionOverrides reports it: a collection the
+// profile cannot see, or a collection reference that is not a string, is a
+// validation failure at that config member, and the new-row gate answers 403
+// for an admin-only recipe on an account that is not an admin and 422 for a
+// type no one may add.
 func adminProfileSectionPreviewProblem(err error) *Problem {
 	if refErr, ok := errors.AsType[*handlers.SectionCollectionRefError](err); ok {
-		if refErr.WrongType {
-			return sectionCollectionRefProblem(locationBody+".", refErr)
-		}
-		return NewProblem(TypeNotFound, "The section names a collection that does not exist or that the profile cannot see.")
+		return sectionCollectionRefProblem(locationBody+".", refErr)
 	}
 	if apiErr, ok := errors.AsType[*handlers.APIError](err); ok && apiErr.Code == customSectionsDisabledCode {
 		return adminOnlySectionProblem()

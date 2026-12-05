@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
 	"testing"
 
@@ -83,6 +84,11 @@ func TestPreviewAccountProfileSectionFetchesAsTheProfile(t *testing.T) {
 		if refErr, ok := errors.AsType[*SectionCollectionRefError](err); !ok || refErr.Member != "config.user_collection_id" {
 			t.Errorf("preview naming %s collection = %v, want a SectionCollectionRefError at config.user_collection_id", name, err)
 		}
+	}
+	// A library page the profile cannot open answers 404, as its baseline does.
+	_, err := h.PreviewAccountProfileSection(ctx, q, viewer, AdminSectionPreviewRequest{SectionType: string(sections.SectionRecentlyAdded), LibraryID: new(6)})
+	if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.Status != http.StatusNotFound {
+		t.Errorf("preview of a library page the profile cannot open = %v, want 404", err)
 	}
 	if fetcher.calls != calls {
 		t.Errorf("a refused preview reached the fetcher")

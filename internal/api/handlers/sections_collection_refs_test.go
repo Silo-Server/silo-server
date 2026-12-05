@@ -61,16 +61,27 @@ func TestSectionCollectionRefsReadEachMemberAsTheRowDoes(t *testing.T) {
 	own := createPersonalCollection(t, store, "p1", false)
 	private := createPersonalCollection(t, store, "p2", false)
 	h := &SectionHandler{StoreProvider: accountStores{1: store}}
-	check := func(config string) error {
-		return h.sectionCollectionAccess(1, "p1", catalog.AccessFilter{}, nil).check(t.Context(), 0, "config", json.RawMessage(config), nil)
+	checkRow := func(config string, adminRow bool) error {
+		a := h.sectionCollectionAccess(1, "p1", catalog.AccessFilter{}, nil)
+		a.collections = stubLibraryCollections{"c-any": {ID: "c-any", Visibility: catalog.LibraryCollectionVisibilityVisible, LibraryIDs: []int{1}}}
+		return a.check(t.Context(), 0, "config", json.RawMessage(config), adminRow, nil)
 	}
+	check := func(config string) error { return checkRow(config, false) }
 
 	requireRefError(t, check(`{"user_collection_id":"`+private+`","library_collection_id":123}`), "config.library_collection_id", true)
 	requireRefError(t, check(`{"library_collection_id":{},"user_collection_id":"`+own+`"}`), "config.library_collection_id", true)
 	requireRefError(t, check(`{"User_Collection_ID":"`+private+`"}`), "config.user_collection_id", false)
 	requireRefError(t, check(`{"user_collection_id":"`+private+`","user_collection_id":null}`), "config.user_collection_id", false)
 	requireRefError(t, check(`{"collections":[{"user_collection_id":"`+own+`"},{"library_collection_id":5}]}`), "config.collections[1].library_collection_id", true)
-	for _, config := range []string{`{"user_collection_id":null}`, `{"user_collection_id":"` + own + `"}`, `[1]`, `"x"`, `{"collections":"x"}`} {
+	// An admin row of collections never shows a personal collection.
+	requireRefError(t, checkRow(`{"collections":[{"user_collection_id":"`+own+`"}]}`, true), "config.collections[0].user_collection_id", false)
+	// Of two ids, only the one the renderer reads counts: a collection row
+	// reads the personal one, a list entry the server one.
+	for _, config := range []string{
+		`{"user_collection_id":null}`, `{"user_collection_id":"` + own + `"}`, `[1]`, `"x"`, `{"collections":"x"}`,
+		`{"user_collection_id":"` + own + `","library_collection_id":"c-missing"}`,
+		`{"collections":[{"library_collection_id":"c-any","user_collection_id":"` + private + `"}]}`,
+	} {
 		if err := check(config); err != nil {
 			t.Errorf("check(%s) = %v, want accepted", config, err)
 		}
@@ -174,7 +185,7 @@ func TestLibraryCollectionRefsFollowWhatTheRowShows(t *testing.T) {
 	check := func(libraries catalog.AccessFilter, page *int, config string) error {
 		a := h.sectionCollectionAccess(1, "p1", libraries, page)
 		a.collections, a.folders = collections, folders
-		return a.check(t.Context(), 0, "config", json.RawMessage(config), nil)
+		return a.check(t.Context(), 0, "config", json.RawMessage(config), false, nil)
 	}
 	scalar := func(id string) string { return `{"library_collection_id":"` + id + `"}` }
 	list := func(id string) string { return `{"collections":[{"library_collection_id":"` + id + `"}]}` }
@@ -196,6 +207,8 @@ func TestLibraryCollectionRefsFollowWhatTheRowShows(t *testing.T) {
 		{"collection row, library not allowed", onlyThree, nil, scalar("c-on"), false},
 		{"collection row, library allowed", onlyThree, nil, scalar("c-three"), true},
 		{"collection row, missing", unrestricted, nil, scalar("c-missing"), false},
+		// The row reads the id as stored, so a padded id names no collection.
+		{"collection row, padded id", unrestricted, nil, scalar(" c-on"), false},
 		{"collection row, this library page", unrestricted, new(1), scalar("c-on"), true},
 		{"collection row, another library page", unrestricted, new(1), scalar("c-three"), false},
 		{"row of collections, enabled library", unrestricted, nil, list("c-on"), true},
