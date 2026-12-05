@@ -82,8 +82,13 @@ func firstRemoteEpisodeProvider(chain []Provider) string {
 //     and nothing is unlisted;
 //   - seasons known, nothing listed in this pass's language: no listing, so
 //     a localization pass unlists the rows it created (unlistCreatedEpisodes);
-//   - neither: nothing is marked (marks is false).
+//   - neither, or a call of the provider failed: nothing is marked (marks is
+//     false), since a failed episodes call says nothing about the episodes
+//     it would have listed.
 func defaultOrderMarking(structures *providerStructures, preferred string) (marks bool, listing *defaultOrderListing) {
+	if numberingProviderFailed(structures, preferred) {
+		return false, nil
+	}
 	seasonsKnown := false
 	for i := range structures.list {
 		if p := &structures.list[i]; !p.local && p.slug == preferred && p.seasonsAuthoritative {
@@ -100,6 +105,17 @@ func defaultOrderMarking(structures *providerStructures, preferred string) (mark
 	default:
 		return seasonsKnown, nil
 	}
+}
+
+// numberingProviderFailed reports whether a seasons or episodes call of the
+// series' numbering provider failed in this refresh.
+func numberingProviderFailed(structures *providerStructures, preferred string) bool {
+	for i := range structures.list {
+		if p := &structures.list[i]; !p.local && p.slug == preferred && p.failed {
+			return true
+		}
+	}
+	return false
 }
 
 // numbers returns the listed episodes' season and episode numbers and the
@@ -256,11 +272,12 @@ func (s *MetadataService) listScoped(ctx context.Context, seriesID string, scope
 // persists under, so the rows it creates are marked as a full refresh's
 // localization writes mark theirs (unlistCreatedEpisodes).
 func (scoped scopedDefaultOrder) localizationStructure(structures *providerStructures) episodeStructure {
+	if structures == nil || numberingProviderFailed(structures, scoped.preferred) {
+		return episodeStructure{}
+	}
 	structure := episodeStructure{defaultOrder: true}
-	if structures != nil {
-		if listing, ok := defaultOrderListingFor(structures, scoped.preferred); ok {
-			structure.defaultListing = &listing
-		}
+	if listing, ok := defaultOrderListingFor(structures, scoped.preferred); ok {
+		structure.defaultListing = &listing
 	}
 	return structure
 }
