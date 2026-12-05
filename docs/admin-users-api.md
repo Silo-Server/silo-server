@@ -546,8 +546,10 @@ required setting left without a value is 422 at `body.values.<key>`. A failure t
 store is 500, not a validation error. A plugin `PUT` is 409 `conflict` and writes
 nothing when a plugin upgrade changed which settings are declared, required or secret
 between the server's first read of the schema and its check just before storing;
-reload the settings and send the write again. An upgrade that lands after that check
-is not detected.
+reload the settings and build the write again from the reloaded values: a full
+replace that resent the original body would clear a stored value the upgrade now
+declares and the reload shows. Other schema changes, such as a new default, and an
+upgrade that lands after that check are not detected.
 
 #### Profile avatars, allowances and home cards (`profile_avatar_writes`, `title_allowances`, `home_dismissals`)
 
