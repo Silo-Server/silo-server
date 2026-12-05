@@ -20,8 +20,10 @@ strong-form, opaque `ETag`: a SHA-256 over the file's size, its modification
 time to the microsecond, and its first and last 64 KiB (the whole file when it
 is under 128 KiB). The tag holds no device, inode, or change time, so it
 survives inode churn on a FUSE mount, `chmod`, a hardlink removal, and a switch
-between API servers. Status-specific header rules stay as they are: for
-example, `http.ServeContent` strips the tag from a `416`.
+between API servers. The exception is a rolling upgrade from a build that sends
+the older `dsr1` tag: old and new servers send different tags for the same
+file, so a resume that crosses them gets `200 OK`. Status-specific header rules
+stay as they are: for example, `http.ServeContent` strips the tag from a `416`.
 
 The server samples the file only on a cache miss. A process-wide cache of 4,096
 entries, least recently used evicted, maps the path, the platform's filesystem
