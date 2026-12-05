@@ -548,7 +548,7 @@
         "Content-Type": "application/json"
       },
       "response_media_type": "application/json",
-      "schema": "#/components/schemas/ProfileSectionSettingCollection",
+      "schema": "#/components/schemas/AdminProfileSectionSettingCollection",
       "body_file": "admin_account_profile_section_settings.json"
     },
     {

@@ -1,5 +1,5 @@
 {
-  "revision": "739f92ad04c0b37bf375cb54f3535a92dd23ff61a1af10fd85082f185dd00964",
+  "revision": "9bbced9baa09b5ad44e2d02f5cb46f8c4418591acddb996fedc5a18865ecac44",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -28,6 +28,10 @@
   "settings_filters": false,
   "navigation_shortcuts": true,
   "plugin_settings": false,
+  "profile_section_preview": true,
+  "profile_section_baseline": true,
+  "profile_section_visibility": true,
+  "profile_section_validation": true,
   "profile_avatar_writes": true,
   "title_allowances": false,
   "home_dismissals": false

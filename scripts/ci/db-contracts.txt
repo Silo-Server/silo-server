@@ -1981,5 +1981,7 @@
 ./internal/auth TestProviderRecheckGroupAccessSweepAndReleaseDB
 ./internal/api/handlers TestPluginUninstallRefusedMovesNoAccountDB
 
-# Admin-on-user reads: paged server collections.
+# Admin-on-user reads: paged server collections, and a section preview that
+# skips watchlist promotion.
 ./internal/api/handlers TestPageLibraryServerCollectionsDB
+./internal/sections TestWatchlistRowSkipsPromotionWhenTheFetchMustNotWritePostgres
