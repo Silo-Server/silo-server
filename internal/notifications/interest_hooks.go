@@ -84,6 +84,58 @@ func (s *interestTrackingStore) CollectionsHolding(ctx context.Context, mediaIte
 	return reader.CollectionsHolding(ctx, mediaItemID)
 }
 
+var _ userstore.CollectionAdminStore = (*interestTrackingStore)(nil)
+
+// errCollectionAdminUnsupported answers the administrator's collection
+// operations on a backing store without them. Callers check
+// StoresAccountsIn first, so only a misconfigured provider reaches it.
+var errCollectionAdminUnsupported = errors.New("collection administration is not supported")
+
+func (s *interestTrackingStore) collectionAdmin() (userstore.CollectionAdminStore, error) {
+	admin, ok := s.UserStore.(userstore.CollectionAdminStore)
+	if !ok {
+		return nil, errCollectionAdminUnsupported
+	}
+	return admin, nil
+}
+
+// UpsertCollectionByRef preserves the administrator's collection write of
+// the wrapped store. Collection membership is not tracked interest.
+func (s *interestTrackingStore) UpsertCollectionByRef(ctx context.Context, input userstore.CollectionByRefInput) (userstore.CollectionByRefResult, error) {
+	admin, err := s.collectionAdmin()
+	if err != nil {
+		return userstore.CollectionByRefResult{}, err
+	}
+	return admin.UpsertCollectionByRef(ctx, input)
+}
+
+// CollectionIDsByExternalRef preserves the wrapped store's lookup.
+func (s *interestTrackingStore) CollectionIDsByExternalRef(ctx context.Context, profileID, ref string) ([]string, error) {
+	admin, err := s.collectionAdmin()
+	if err != nil {
+		return nil, err
+	}
+	return admin.CollectionIDsByExternalRef(ctx, profileID, ref)
+}
+
+// ListOwnedCollectionsPage preserves the wrapped store's listing.
+func (s *interestTrackingStore) ListOwnedCollectionsPage(ctx context.Context, profileID string, after *userstore.OwnedCollectionsPageKey, limit int) ([]userstore.OwnedCollection, bool, error) {
+	admin, err := s.collectionAdmin()
+	if err != nil {
+		return nil, false, err
+	}
+	return admin.ListOwnedCollectionsPage(ctx, profileID, after, limit)
+}
+
+// GetOwnedCollection preserves the wrapped store's read.
+func (s *interestTrackingStore) GetOwnedCollection(ctx context.Context, id string) (*userstore.OwnedCollection, error) {
+	admin, err := s.collectionAdmin()
+	if err != nil {
+		return nil, err
+	}
+	return admin.GetOwnedCollection(ctx, id)
+}
+
 func (p *interestTrackingProvider) ForUser(ctx context.Context, userID int) (userstore.UserStore, error) {
 	store, err := p.inner.ForUser(ctx, userID)
 	if err != nil || store == nil {

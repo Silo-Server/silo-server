@@ -16,7 +16,8 @@ configuration, transactional default-profile creation, and access-group support.
 It also reports the account projections below that depend on optional services:
 `account_devices`, `watch_summary`, `account_downloads` (the downloads list, summary
 and series monitors), `request_usage`, `profile_sections` (profile page layouts) and
-`profile_management` (profile reads and writes, below). A read whose flag is false answers 503.
+`profile_management` (profile reads and writes, below) and `personal_collection_management`
+(personal collection reads and writes, below). A read whose flag is false answers 503.
 `profile_avatars` reports that the profile collection below carries avatars.
 Unsupported services return a capability or dependency Problem Details response.
 The existing paginated account list remains at `GET /api/v2/admin/users`.
@@ -421,6 +422,85 @@ A write or reset for a profile other than the caller's acting profile logs the
 same structured audit record as an administrator's setting write (`settings changed
 for another profile`, identity only), with `setting_key` `profile_sections`, `scope`
 set to the page scope, and `library_id` for a library page. Account capabilities advertise `profile_sections`.
+
+### Personal collections
+
+An administrator can read any account's personal collections and write
+collections onto its profiles without impersonating it. Reading a collection on
+one account and writing what was read onto another replicates it. A written
+collection is an ordinary personal collection of its profile: the household sees
+and edits it like one it made, and it does not follow its source.
+
+| Route below `/api/v2/admin/users/{id}/collections` | Response |
+| --- | --- |
+| `GET /` | The account's native personal collections, oldest first, of one profile with `?profile_id=` (`listAdminUserCollections`); `limit` and `cursor` page it |
+| `GET /{collection_id}` | One collection with `item_ids`, its stored titles in order (`getAdminUserCollection`) |
+| `PUT /by-ref/{external_ref}` | Creates or replaces the profile's collection named `external_ref` (`putAdminUserCollection`); 200 with `id`, `created`, `items_added` and `items_skipped` |
+| `DELETE /by-ref/{external_ref}?profile_id=` | Deletes that profile's collection named `external_ref`, with its artwork (`deleteAdminUserCollection`); 204, also when none is left. `profile_id` is required |
+
+Each collection carries its owner profile (`profile_id`, `profile_name`), its
+definition (`collection_type`, `query_definition`, `sort_config`,
+`display_query_definition`), `is_shared`, `include_in_server_collections`,
+`item_count`, its poster, and `external_ref`, null for a collection the household
+made. `poster_source` says what the poster is: `none` (clients show the generated
+collage), `stored` (an image the server keeps for this collection, uploaded or
+fetched when it was made) or `url` (an image URL or bundled poster it points at).
+`poster_url` and `poster_thumbhash` show a `stored` or `url` poster and are empty
+for `none`; a stored poster's `poster_url` is short-lived. `item_count` and
+`item_ids` count and list the stored titles whether or not the owner can still
+see them; a smart collection stores none, so its `item_count` is null. `PUT`
+takes at most 10,000 `item_ids`, so a manual collection with more cannot be
+written as one collection. A collection other profiles see through `is_shared`,
+read-only for them, is listed once, under its owner.
+
+`PUT` takes the `createCollection` fields with the same validation, plus
+`profile_id` and, for a manual collection, `item_ids` (at most 10,000). It
+writes the collection and its titles in one transaction. A repeat with the same
+`external_ref` on the same profile replaces the definition and titles and keeps
+the collection's id (`created` false); `updated_at` still moves.
+Both writes are declared `non_retryable` all the same: a delayed retry of a `PUT`
+would undo a newer write under the same reference, and one of a `DELETE` would
+delete a collection written again since.
+`external_ref` is the caller's opaque name: 1 to 255 characters from
+`A-Z a-z 0-9 . _ : ~ -`, not starting with `.` (a browser would rewrite `.` and
+`..` out of the path), unique per profile, and never settable through the
+household's own collection routes, which do not show it. Titles the profile
+cannot see, or that are not in the catalog, are skipped, not failed, and listed in
+`items_skipped` with reason `not_visible`. A smart collection takes no `item_ids`
+and is evaluated with the viewing profile's access, as always. An imported
+collection (`mdblist`, `tmdb`, `synced`) is written as `manual` with its
+`item_ids`; the written collection never syncs.
+
+The poster comes from one of two body members, never both (422 at
+`body.poster_from`):
+
+- `poster_source_url`: an image URL the server fetches and stores, as on
+  `createCollection`.
+- `poster_from`: `{"user_id", "collection_id"}`, any account's personal
+  collection, to take its poster. A `stored` poster is copied into the written
+  collection's own storage byte for byte, so it is the same image and outlives its
+  source (a legacy poster stored without a content revision is decoded and stored
+  anew instead); a `url` poster is reused; `none`, or a stored image that is gone, leaves
+  the generated collage. A repeat with the same `poster_from` keeps the stored
+  copy as it is. A collection that does not exist is 422 at
+  `body.poster_from`. Replicating a collection sends its own account and id here.
+
+An image from `poster_source_url`, or a legacy stored poster, is read and checked
+before anything is written, so one the server cannot use writes nothing. A
+revisioned stored poster is only checked to exist before the write; its bytes are
+copied after the commit. Storing any image in the collection's artwork comes after the
+definition and titles commit; if that last step fails, the request answers an
+error with the collection already written, so read it back by profile and
+`external_ref` before repeating. With neither member the collection shows its
+generated collage, and a replace clears an earlier poster.
+
+An unknown account or collection answers 404, as does a `profile_id` filter for a
+profile the account does not have. A `PUT` whose `profile_id` is not one of the
+account's profiles is 422 `validation_failed` at `body.profile_id`, and writes
+nothing; the write checks the profile again in its own transaction, so a profile
+deleted meanwhile leaves no collection behind. These routes need the PostgreSQL user store; elsewhere
+`personal_collection_management` is false and they answer 503. Writes are
+audited like other admin mutations. Scoped API keys do not reach them.
 
 ### Account downloads
 

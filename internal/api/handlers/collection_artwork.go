@@ -25,6 +25,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/netguard"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // Shared artwork helpers used by both the admin library_collections handler
@@ -104,7 +105,7 @@ func personalCollectionPosterURL(ctx context.Context, resolver artworkurl.Resolv
 	if path == "" {
 		return ""
 	}
-	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || strings.HasPrefix(path, "/") {
+	if shareablePosterURL(path) {
 		return catalog.ImageURLOrEmpty(path)
 	}
 	if resolver == nil || !usercollections.OwnsPosterKey(collectionID, path) {
@@ -443,15 +444,9 @@ func removeReplacedCollectionImageVersion(
 	if isCollectionImageKeyIn(dir, currentPath) && artworkkey.Revision(currentPath) == oldRevision {
 		return nil
 	}
-	items, _, err := store.List(ctx, dir, "", 0)
+	keys, err := collectionImageRevisionKeys(ctx, store, dir, oldRevision)
 	if err != nil {
-		return fmt.Errorf("listing objects: %w", err)
-	}
-	keys := make([]string, 0, len(items))
-	for _, item := range items {
-		if isCollectionImageKeyIn(dir, item.Key) && artworkkey.Revision(item.Key) == oldRevision {
-			keys = append(keys, item.Key)
-		}
+		return err
 	}
 	if len(keys) == 0 {
 		return nil
@@ -460,6 +455,35 @@ func removeReplacedCollectionImageVersion(
 		return fmt.Errorf("deleting replaced collection variants: %w", err)
 	}
 	return nil
+}
+
+// collectionImageRevisionKeys lists the objects directly in dir (with its
+// trailing slash) that belong to one image revision: the original and the
+// sizes made from it.
+func collectionImageRevisionKeys(ctx context.Context, store blobstore.Store, dir, revision string) ([]string, error) {
+	items, _, err := store.List(ctx, dir, "", 0)
+	if err != nil {
+		return nil, fmt.Errorf("listing objects: %w", err)
+	}
+	keys := make([]string, 0, len(items))
+	for _, item := range items {
+		if isCollectionImageKeyIn(dir, item.Key) && artworkkey.Revision(item.Key) == revision {
+			keys = append(keys, item.Key)
+		}
+	}
+	return keys, nil
+}
+
+// currentPersonalPoster reads the poster path a personal collection holds
+// now, for cleanUpReplacedCollectionImage.
+func currentPersonalPoster(store userstore.UserStore, collectionID string) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		current, err := store.GetCollection(ctx, collectionID)
+		if err != nil {
+			return "", err
+		}
+		return current.PosterURL, nil
+	}
 }
 
 // cleanUpReplacedCollectionImage runs after a replacement image or a clear is

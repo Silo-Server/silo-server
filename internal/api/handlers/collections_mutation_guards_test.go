@@ -18,6 +18,10 @@ type collectionGuardReader struct {
 	err    error
 }
 
+func (r *collectionGuardReader) EnsureAccessibleIDs(context.Context, []string, catalog.AccessFilter) (map[string]bool, error) {
+	return nil, errors.New("the household guard reads items")
+}
+
 func (r *collectionGuardReader) GetByIDsWithAccess(_ context.Context, _ []string, filter catalog.AccessFilter) ([]*models.MediaItem, error) {
 	r.filter = filter
 	return r.items, r.err

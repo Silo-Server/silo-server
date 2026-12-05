@@ -118,6 +118,187 @@ func TestPostgresReplaceCollectionItemsWaitsOutADelete(t *testing.T) {
 	}
 }
 
+// TestPostgresUpsertCollectionByRefReplacesByExternalRef pins the admin
+// write: a repeat with the same external reference on the same profile
+// replaces that collection's definition and items and keeps its id, and the
+// same reference on another profile is a separate collection.
+func TestPostgresUpsertCollectionByRefReplacesByExternalRef(t *testing.T) {
+	f := newReplaceItemsFixture(t)
+	ctx := t.Context()
+	const other = "copy-other"
+	if err := f.store.CreateProfile(ctx, userstore.Profile{ID: other, Name: "Other"}); err != nil {
+		t.Fatal(err)
+	}
+	items := func(ids ...string) []userstore.CollectionItemReplacement {
+		out := make([]userstore.CollectionItemReplacement, len(ids))
+		for i, id := range ids {
+			out[i] = userstore.CollectionItemReplacement{MediaItemID: id, Position: i}
+		}
+		return out
+	}
+	first, err := f.store.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{
+		ProfileID: "replace-profile", ExternalRef: "kronos:1", Name: "Rainy", Description: "Wet",
+		CollectionType: "manual", Items: items("c", "a", "b"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Created || first.ID == "" {
+		t.Fatalf("first write = %+v, want created", first)
+	}
+	f.collectionID = first.ID
+	f.expect(t, "c", "a", "b")
+	if owned, err := f.store.GetOwnedCollection(ctx, first.ID); err != nil || !slices.Equal(owned.ItemIDs, []string{"c", "a", "b"}) {
+		t.Fatalf("owned read = %+v, %v", owned, err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE user_personal_collections SET poster_url = 'https://img.example/p.jpg' WHERE user_id = $1 AND id = $2`, f.userID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := f.store.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{
+		ProfileID: "replace-profile", ExternalRef: "kronos:1", Name: "Rainy days",
+		CollectionType: "smart", QueryDefinition: `{"rules":[{"field":"genre","op":"eq","value":"Drama"}]}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Created || again.ID != first.ID || again.PreviousPosterURL != "https://img.example/p.jpg" {
+		t.Fatalf("repeat write = %+v, want the same id %s not created, clearing its poster", again, first.ID)
+	}
+	got, err := f.store.GetOwnedCollection(ctx, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.ItemIDs) != 0 || got.Name != "Rainy days" || got.Description != "" || got.CollectionType != "smart" || got.QueryDefinition == "{}" || got.PosterURL != "" || got.ExternalRef != "kronos:1" {
+		t.Fatalf("replaced collection = %+v", got)
+	}
+	f.expect(t)
+
+	elsewhere, err := f.store.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{
+		ProfileID: other, ExternalRef: "kronos:1", Name: "Rainy", CollectionType: "manual",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !elsewhere.Created || elsewhere.ID == first.ID {
+		t.Fatalf("write on another profile = %+v, want a new collection", elsewhere)
+	}
+	if _, err := f.store.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{ProfileID: "no-such-profile", ExternalRef: "kronos:1", Name: "X"}); !errors.Is(err, userstore.ErrCollectionProfileNotFound) {
+		t.Fatalf("write for a missing profile = %v", err)
+	}
+	if only, err := f.store.CollectionIDsByExternalRef(ctx, other, "kronos:1"); err != nil || !slices.Equal(only, []string{elsewhere.ID}) {
+		t.Fatalf("ids by reference on %s = %v, %v", other, only, err)
+	}
+	ids, err := f.store.CollectionIDsByExternalRef(ctx, "", "kronos:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(ids)
+	want := []string{first.ID, elsewhere.ID}
+	slices.Sort(want)
+	if !slices.Equal(ids, want) {
+		t.Fatalf("ids by reference = %v, want %v", ids, want)
+	}
+}
+
+// TestPostgresUpsertCollectionByRefWaitsOutAProfileDelete pins the account
+// lock an admin collection write takes: a profile delete captures the
+// profile's collections before it deletes the profile, and a first write for
+// a new reference, which has no collection row for the delete to lock, must
+// not commit in between and leave a collection without its profile.
+func TestPostgresUpsertCollectionByRefWaitsOutAProfileDelete(t *testing.T) {
+	f := newReplaceItemsFixture(t)
+	ctx := t.Context()
+	const doomed = "doomed-profile"
+	if err := f.store.CreateProfile(ctx, userstore.Profile{ID: doomed, Name: "Doomed"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A profile delete as DeleteProfileAudited runs it, stopped after it has
+	// captured the profile's collections and before it deletes the profile.
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // a no-op after the commit
+	if err := LockAccountForImport(ctx, tx, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_personal_collections WHERE user_id = $1 AND profile_id = $2`, f.userID, doomed); err != nil {
+		t.Fatal(err)
+	}
+
+	writerPool, app := newDeleteSessionPool(t)
+	writer := newStore(writerPool, f.userID)
+	done := make(chan error, 1)
+	go func() {
+		_, err := writer.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{ProfileID: doomed, ExternalRef: "panel:1", Name: "Copy"})
+		done <- err
+	}()
+	waitForBlockedDelete(t, writerPool, app, func() {
+		select {
+		case err := <-done:
+			t.Fatalf("the write finished while the profile delete was open: %v", err)
+		default:
+		}
+	})
+	if _, err := tx.Exec(ctx, `DELETE FROM user_profiles WHERE user_id = $1 AND id = $2`, f.userID, doomed); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, userstore.ErrCollectionProfileNotFound) {
+		t.Fatalf("write after the profile delete = %v, want ErrCollectionProfileNotFound", err)
+	}
+	if ids, err := f.store.CollectionIDsByExternalRef(ctx, doomed, "panel:1"); err != nil || len(ids) != 0 {
+		t.Fatalf("collections left on the deleted profile: %v (%v)", ids, err)
+	}
+}
+
+// An account delete that locked the account row before a first write by
+// reference started must finish, and the write must then find no profile,
+// rather than the two deadlocking over the profile and the account rows.
+func TestPostgresUpsertCollectionByRefWaitsOutAnAccountDelete(t *testing.T) {
+	f := newReplaceItemsFixture(t)
+	ctx := t.Context()
+
+	// An account delete as MutateAdminAccount runs it: the account row for
+	// update first, the cascade into the profiles later.
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // a no-op after the commit
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, f.userID); err != nil {
+		t.Fatal(err)
+	}
+
+	writerPool, app := newDeleteSessionPool(t)
+	writer := newStore(writerPool, f.userID)
+	done := make(chan error, 1)
+	go func() {
+		_, err := writer.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{ProfileID: "replace-profile", ExternalRef: "panel:1", Name: "Copy"})
+		done <- err
+	}()
+	waitForBlockedDelete(t, writerPool, app, func() {
+		select {
+		case err := <-done:
+			t.Fatalf("the write finished while the account delete was open: %v", err)
+		default:
+		}
+	})
+	if _, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, f.userID); err != nil {
+		t.Fatalf("account delete: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, userstore.ErrCollectionProfileNotFound) {
+		t.Fatalf("write after the account delete = %v, want ErrCollectionProfileNotFound", err)
+	}
+}
+
 type replaceItemsFixture struct {
 	pool         *pgxpool.Pool
 	store        *PostgresUserStore

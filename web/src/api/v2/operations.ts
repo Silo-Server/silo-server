@@ -46,6 +46,7 @@ export const v2Operations = {
   "DELETE /api/v2/admin/sections/{id}": "deleteAdminSection",
   "DELETE /api/v2/admin/subtitles/{id}": "deleteAdminStoredSubtitle",
   "DELETE /api/v2/admin/users/{id}": "deleteAdminUser",
+  "DELETE /api/v2/admin/users/{id}/collections/by-ref/{external_ref}": "deleteAdminUserCollection",
   "DELETE /api/v2/admin/users/{id}/identities/{identity_id}": "deleteAdminUserIdentity",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}": "deleteAdminUserProfile",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/sections":
@@ -336,6 +337,8 @@ export const v2Operations = {
   "GET /api/v2/admin/users/{id}": "getAdminUser",
   "GET /api/v2/admin/users/{id}/access-group-management": "getAdminUserAccessGroupManagement",
   "GET /api/v2/admin/users/{id}/api-keys": "listAdminUserAPIKeys",
+  "GET /api/v2/admin/users/{id}/collections": "listAdminUserCollections",
+  "GET /api/v2/admin/users/{id}/collections/{collection_id}": "getAdminUserCollection",
   "GET /api/v2/admin/users/{id}/devices": "listAdminUserDevices",
   "GET /api/v2/admin/users/{id}/download-subscriptions": "listAdminUserDownloadSubscriptions",
   "GET /api/v2/admin/users/{id}/downloads": "listAdminUserDownloads",
@@ -1023,6 +1026,7 @@ export const v2Operations = {
   "PUT /api/v2/admin/tasks/{key}/triggers": "updateAdminTaskSchedule",
   "PUT /api/v2/admin/users/{id}": "updateAdminUser",
   "PUT /api/v2/admin/users/{id}/access-group-management": "updateAdminUserAccessGroupManagement",
+  "PUT /api/v2/admin/users/{id}/collections/by-ref/{external_ref}": "putAdminUserCollection",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/sections":
     "replaceAdminUserProfileSectionOverrides",
   "PUT /api/v2/admin/users/{id}/settings/values/{key}": "setAdminUserSettingValue",

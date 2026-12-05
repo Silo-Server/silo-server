@@ -550,6 +550,10 @@ PUT /api/v2/admin/users/{id}	non-media
 GET /api/v2/admin/users/{id}/access-group-management	non-media
 PUT /api/v2/admin/users/{id}/access-group-management	non-media
 GET /api/v2/admin/users/{id}/api-keys	non-media
+GET /api/v2/admin/users/{id}/collections	non-media
+DELETE /api/v2/admin/users/{id}/collections/by-ref/{external_ref}	non-media
+PUT /api/v2/admin/users/{id}/collections/by-ref/{external_ref}	non-media
+GET /api/v2/admin/users/{id}/collections/{collection_id}	non-media
 GET /api/v2/admin/users/{id}/devices	non-media
 GET /api/v2/admin/users/{id}/download-subscriptions	non-media
 GET /api/v2/admin/users/{id}/downloads	non-media
@@ -1686,6 +1690,10 @@ PUT /api/v2/admin/users/{id}	non-media
 GET /api/v2/admin/users/{id}/access-group-management	non-media
 PUT /api/v2/admin/users/{id}/access-group-management	non-media
 GET /api/v2/admin/users/{id}/api-keys	non-media
+GET /api/v2/admin/users/{id}/collections	non-media
+DELETE /api/v2/admin/users/{id}/collections/by-ref/{external_ref}	non-media
+PUT /api/v2/admin/users/{id}/collections/by-ref/{external_ref}	non-media
+GET /api/v2/admin/users/{id}/collections/{collection_id}	non-media
 GET /api/v2/admin/users/{id}/devices	non-media
 GET /api/v2/admin/users/{id}/download-subscriptions	non-media
 GET /api/v2/admin/users/{id}/downloads	non-media

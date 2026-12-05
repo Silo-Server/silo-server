@@ -10,6 +10,9 @@ import (
 
 type collectionMutationItemReader interface {
 	GetByIDsWithAccess(context.Context, []string, catalog.AccessFilter) ([]*models.MediaItem, error)
+	// EnsureAccessibleIDs applies GetByIDsWithAccess's predicates and
+	// answers only the accessible IDs.
+	EnsureAccessibleIDs(context.Context, []string, catalog.AccessFilter) (map[string]bool, error)
 }
 
 // A guessed catalog identifier must not create membership for an item outside
