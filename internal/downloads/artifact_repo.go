@@ -148,8 +148,8 @@ func (r *ArtifactRepository) GetByKey(ctx context.Context, mediaFileID int, form
 }
 
 // ClaimNext atomically claims one runnable job: a queued, unpaused row whose
-// backoff has elapsed, or a running row whose lease has expired (lease
-// stealing). A job no in-flight download needs is skipped once it is older
+// backoff has elapsed, or a running row with an expired lease and attempts
+// remaining. A job no in-flight download needs is skipped once it is older
 // than abandonedPreparationGrace; the preparation run retires it. A queued
 // row can carry an unowned lease_expires_at after a pause or a retirement
 // took it from a worker that may still be running; it waits that out. FOR UPDATE
@@ -182,7 +182,8 @@ func (r *ArtifactRepository) ClaimNext(ctx context.Context, owner string, lease 
 		     SELECT id FROM download_artifacts a
 		     WHERE ((status IN ('queued', 'tone_map_queued', 'audio_v2_queued', 'tracks_v1_queued') AND paused_at IS NULL
 		             AND (next_retry_at IS NULL OR next_retry_at <= now()) AND (lease_expires_at IS NULL OR lease_expires_at <= now()))
-		            OR (status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running') AND lease_expires_at < now()))
+		            OR (status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running')
+		                AND lease_expires_at < now() AND attempts < max_attempts))
 		       AND NOT (a.last_used_at < now() - make_interval(secs => $3) AND `+abandonedPreparationPredicate+`)
 		       AND NOT (a.id = ANY($4::text[]))
 		     ORDER BY created_at, id

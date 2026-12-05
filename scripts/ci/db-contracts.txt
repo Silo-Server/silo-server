@@ -810,6 +810,7 @@
 ./internal/downloads TestSeriesPageFollowsTheVersionTemplatePostgres
 ./internal/downloads TestArtifactRecoveryDeletesWrongSizedRemoteBeforeRequeue
 ./internal/downloads TestArtifactEnsureQueuedRoundTripsToneMapRecipe
+./internal/downloads TestClaimNextSkipsExhaustedExpiredLeaseDB
 ./internal/downloads TestSubscriptionQualityPostgres
 ./internal/downloads TestMonitorPatchRechecksQualityOnlyWhenItChangesPostgres
 ./internal/downloads TestConcurrentPreparedMonitorSyncsShareFreeSlotsDB
