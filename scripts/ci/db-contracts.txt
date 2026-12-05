@@ -862,7 +862,7 @@
 ./internal/userstore/pgstore TestPostgresReplaceCollectionItemsWaitsOutADelete
 ./internal/userstore/pgstore TestPostgresItemUserFlagsMatchesPerTableReads
 
-# Intro analysis state timestamps and config-hash isolation.
+# Intro analysis state timestamps, config-hash isolation, and unsettling.
 ./internal/intromarkers TestSeasonStateIsKeyedByAnalysisHashPostgres
 
 # The nightly episode pass loads whole seasons a page at a time.
