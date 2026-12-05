@@ -67339,7 +67339,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignores repeat reports of an unchanged file within this window. Changed or deleted files are still scanned."
+      "value": "Ignores repeat reports within this window for a file whose size and modification time have not changed. Deleted files, and files with a new size or modification time, are still scanned."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

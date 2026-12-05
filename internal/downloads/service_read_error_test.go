@@ -101,6 +101,40 @@ func TestLocalDownloadCanceledWritePersistsFailureDB(t *testing.T) {
 	}
 }
 
+// An entity tag that cannot be computed fails the serve before the download
+// headers are set, so a browser never saves the error page under the media
+// file's name.
+func TestServeLocalFileEntityTagErrorServesNothing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fixture.mp4")
+	if err := os.WriteFile(path, []byte("synthetic media"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	injected := errors.New("sample read failed")
+	ctx := WithServeEntityTag(context.Background(), func(*os.File, os.FileInfo) (string, error) {
+		return "", injected
+	})
+	svc := &Service{}
+	w := httptest.NewRecorder()
+
+	err := svc.serveLocalFile(ctx, w, httptest.NewRequest("GET", "/file", nil), path, "movie.mkv", 2)
+
+	if !errors.Is(err, injected) {
+		t.Fatalf("error = %v, want one wrapping %v", err, injected)
+	}
+	if errors.Is(err, ErrResponseCommitted) {
+		t.Fatalf("error = %v, want it not marked as a committed response", err)
+	}
+	if got := w.Header().Get("Content-Disposition"); got != "" {
+		t.Errorf("Content-Disposition = %q, want none", got)
+	}
+	if got := w.Header().Get("ETag"); got != "" {
+		t.Errorf("ETag = %q, want none", got)
+	}
+	if w.Body.Len() != 0 {
+		t.Errorf("body length = %d, want 0", w.Body.Len())
+	}
+}
+
 // Only a response that delivered the whole file completes an account-level
 // row: a HEAD probe or a partial range leaves it transferring (#4219).
 func TestEphemeralDownloadCompletesOnlyOnWholeFileDB(t *testing.T) {

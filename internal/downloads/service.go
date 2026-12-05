@@ -1778,12 +1778,17 @@ func (s *Service) serveLocalFile(ctx context.Context, w http.ResponseWriter, r *
 		return fmt.Errorf("stat file: %w", err)
 	}
 
+	etag, err := serveEntityTag(ctx, f, stat)
+	if err != nil {
+		return fmt.Errorf("entity tag: %w", err)
+	}
+
 	if name == "" {
 		name = path
 	}
 	w.Header().Set("Content-Disposition", attachmentDisposition(name))
 	w.Header().Set("Content-Type", playback.MimeFromExtension(path))
-	if etag := serveEntityTag(ctx, f, stat); etag != "" {
+	if etag != "" {
 		w.Header().Set("ETag", etag)
 	}
 

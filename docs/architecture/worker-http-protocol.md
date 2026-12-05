@@ -394,8 +394,10 @@ claims must select the committed proxy and recipe family; partial routing return
 method authority only within their token lifetime. Download, remux and transcode
 tokens are not interchangeable with direct-file authority.
 
-Both methods use the existing ServeDirectPlay path and viewer tracking. File
-identity supplies the strong ETag used by conditional resume; local file media
+Both methods use the existing ServeDirectPlay path and viewer tracking. The
+ETag used by conditional resume is a hash of the file's size,
+modification time and sampled bytes, described in
+[direct-stream-resume.md](direct-stream-resume.md); local file media
 comes from the owning extension map. Single/multipart ranges, 304, 412 and 416
 retain standard conditional behavior. HEAD suppresses bytes. Rolling write
 deadlines and stream accounting remain unchanged; a later read failure can

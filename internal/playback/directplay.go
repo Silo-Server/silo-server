@@ -114,7 +114,11 @@ func ServeDirectPlay(w http.ResponseWriter, r *http.Request, filePath string) er
 	}
 
 	w.Header().Del("ETag")
-	etag := DirectPlayEntityTag(f, stat)
+	etag, err := DirectPlayEntityTag(f, stat)
+	if err != nil {
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return fmt.Errorf("direct play entity tag: %w", err)
+	}
 	if etag != "" {
 		w.Header().Set("ETag", etag)
 	}
