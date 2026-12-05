@@ -101,6 +101,7 @@ type introRepository interface {
 	WithdrawMarker(ctx context.Context, withdrawal MarkerWithdrawal) (bool, error)
 	LoadSeasonState(ctx context.Context, state SeasonState, analysisHash string) (*SeasonState, error)
 	UpsertSeasonState(ctx context.Context, state SeasonState, analysisHash string) error
+	UnsettleSeasonState(ctx context.Context, state SeasonState, analysisHash string) error
 	LoadFingerprint(ctx context.Context, candidate Candidate, cfg Config) (*Fingerprint, error)
 	UpsertFingerprint(ctx context.Context, fp Fingerprint) error
 	LoadArtifacts(ctx context.Context, fileIDs []int, key mediaartifact.Key) (map[int]mediaartifact.Artifact, error)
@@ -1731,8 +1732,20 @@ func staleChapterIntro(candidate Candidate, segment Segment, ok bool, sources []
 // holds, as after a change to the chapter title rules or a remux, and reports
 // whether it did. A chapter result outranks every Chromaprint result, so left
 // in place it would keep its stale range for good.
+//
+// It first drops the stored intro analysis of the file's season group. The
+// run that withdraws compares the group again (unsettledFileIDs), but when it
+// stops before that comparison, as on a failed Chromaprint preflight, the
+// next run no longer sees the withdrawn intro and would otherwise skip the
+// season while its stored analysis stands, leaving the file without an intro.
 func (a *Analyzer) withdrawChapterIntro(ctx context.Context, candidate Candidate, summary *RunSummary) bool {
 	algorithm := *candidate.marker(kindIntro).Algorithm
+	group := SeasonState{SeasonID: candidate.SeasonID, MediaFolderID: candidate.MediaFolderID, AnalysisGroupKey: candidate.AnalysisGroupKey()}
+	if err := a.repo.UnsettleSeasonState(ctx, group, a.config.AnalysisConfigHash()); err != nil {
+		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
+		a.logger.WarnContext(ctx, "intro season analysis reset failed; chapter intro kept", "file_id", candidate.FileID, "algorithm", algorithm, "error", err)
+		return false
+	}
 	withdrawn, err := a.repo.WithdrawMarker(ctx, MarkerWithdrawal{
 		Kind:         kindIntro,
 		ExpectedFile: candidate.expectedFile(),
