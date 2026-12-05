@@ -11,20 +11,19 @@ import (
 )
 
 // TestPageShownMembersBoundsSkippedMembers: a request skips a bounded number
-// of members the viewer can't open, then continues at a position without
-// naming one of them; pages still reach every shown member, and only the
-// shown members' catalog items come back. When every member it read shares
-// one position, that continuation would not move forward, so it keeps reading.
+// of members the viewer can't open, then answers an empty page that continues
+// after the last member it read, even when they all share one position (the
+// web client adds titles at position 0); pages still reach every shown
+// member, and only the shown members' catalog items come back.
 func TestPageShownMembersBoundsSkippedMembers(t *testing.T) {
 	hidden := 2*maxSkippedWindows*skippedMembersWindow + 7
 	for _, tc := range []struct {
 		name         string
 		hiddenAt     func(i int) int
 		wantRequests int
-		bounded      bool
 	}{
-		{"distinct positions", func(i int) int { return 1 + i }, 4, true},
-		{"one shared position", func(int) int { return 1 }, 2, false},
+		{"distinct positions", func(i int) int { return 1 + i }, 4},
+		{"one shared position", func(int) int { return 1 }, 4},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			members := []userstore.CollectionItem{{MediaItemID: "shown-a", Position: 0}}
@@ -63,7 +62,7 @@ func TestPageShownMembersBoundsSkippedMembers(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if tc.bounded && reads > 1+maxSkippedWindows {
+				if reads > 1+maxSkippedWindows {
 					t.Fatalf("request %d read %d windows, want at most %d", requests, reads, 1+maxSkippedWindows)
 				}
 				for i, m := range page.Items {
@@ -81,8 +80,8 @@ func TestPageShownMembersBoundsSkippedMembers(t *testing.T) {
 					}
 					break
 				}
-				if last == nil || (last.MediaItemID != "" && !slices.Contains(got, last.MediaItemID)) {
-					t.Fatalf("request %d continues from %+v, which is neither a position alone nor a shown member", requests, last)
+				if last == nil || (len(page.Items) > 0 && last.MediaItemID != page.Items[len(page.Items)-1].MediaItemID) {
+					t.Fatalf("request %d answering %v continues from %+v, want its last shown member", requests, page.Items, last)
 				}
 				opts.After, opts.Revision = last, page.Revision
 			}

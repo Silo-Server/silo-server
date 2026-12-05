@@ -144,19 +144,16 @@ const (
 // until one holds a member the viewer is shown or the collection ends, and
 // answers at most opts.Limit of that window's shown members with their
 // catalog items. visible looks up the catalog items of a window's titles that
-// the viewer may see. The page continues from the last member it shows, so a
-// window that ends on titles outside the viewer's access never puts their ids
-// in the cursor, and a window of only such titles moves on instead of
+// the viewer may see. The page continues from the last member it shows, and a
+// window of only titles outside the viewer's access moves on instead of
 // answering an empty page.
 //
 // Windows after the first read skippedMembersWindow members, at most
 // maxSkippedWindows of them. A request that reaches that bound answers an
-// empty page that continues at the position of the last member it read, with
-// no member id; it keeps reading only while every member it read shares one
-// position, where that continuation would not move forward.
+// empty page that continues after the last member it read. That member is
+// one the viewer can't open, so the API seals its id in the cursor.
 func pageShownMembers(ctx context.Context, opts userstore.CollectionItemsPageOptions, read func(userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error), visible func(ids []string) ([]*models.MediaItem, error)) (userstore.CollectionItemsPage, []*models.MediaItem, *userstore.CollectionItemPosition, error) {
 	limit := opts.Limit
-	first := -1
 	for skipped := 0; ; skipped++ {
 		page, err := read(opts)
 		if err != nil {
@@ -190,15 +187,13 @@ func pageShownMembers(ctx context.Context, opts userstore.CollectionItemsPageOpt
 		if err := ctx.Err(); err != nil {
 			return page, nil, nil, err
 		}
-		if first < 0 {
-			first = page.Items[0].Position
-		}
-		last := page.Items[len(page.Items)-1]
-		if skipped >= maxSkippedWindows && last.Position > first {
+		read := page.Items[len(page.Items)-1]
+		last := &userstore.CollectionItemPosition{Position: read.Position, MediaItemID: read.MediaItemID}
+		if skipped >= maxSkippedWindows {
 			page.Items = nil
-			return page, nil, &userstore.CollectionItemPosition{Position: last.Position}, nil
+			return page, nil, last, nil
 		}
-		opts.After = &userstore.CollectionItemPosition{Position: last.Position, MediaItemID: last.MediaItemID}
+		opts.After = last
 		opts.Revision = page.Revision
 		opts.Limit = max(limit, skippedMembersWindow)
 	}

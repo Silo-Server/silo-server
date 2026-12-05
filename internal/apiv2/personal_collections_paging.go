@@ -37,6 +37,10 @@ type collectionContinuation struct {
 	Query    *catalogsvc.QueryCursor          `json:"q,omitempty"`
 	Revision int64                            `json:"r"`
 	Position userstore.CollectionItemPosition `json:"p"`
+	// Member is Position's member id, sealed: a page can end on a member
+	// the viewer can't open, and the cursor must not tell the viewer which
+	// title that is. Cursors minted before it carry the id in Position.
+	Member string `json:"m,omitempty"`
 }
 
 func registerCollectionPaging(reg *Registry) {
@@ -58,7 +62,14 @@ func collectionPageOptions(c *Cursors, s CursorScope, cursor string, limit int) 
 		if p := c.Decode(s, cursor, &pos); p != nil {
 			return o, p
 		}
-		if pos.Revision <= 0 {
+		if pos.Member != "" {
+			id, ok := c.open(pos.Member)
+			if !ok {
+				return o, NewProblem(TypeInvalidCursor, "The cursor is malformed, tampered with, or belongs to a different query.")
+			}
+			pos.Position.MediaItemID = id
+		}
+		if pos.Revision <= 0 || (pos.Position.MediaItemID == "" && pos.Query == nil) {
 			return o, NewProblem(TypeInvalidCursor, "The continuation has no collection witness.")
 		}
 		o.Revision = pos.Revision
@@ -78,7 +89,11 @@ func collectionPageNext(c *Cursors, s CursorScope, more bool, revision int64, la
 	if last == nil {
 		return "", NewProblem(TypeInternalError, "The page has no continuation witness.")
 	}
-	return c.Encode(s, collectionContinuation{Revision: revision, Position: *last})
+	member, err := c.seal(last.MediaItemID)
+	if err != nil {
+		return "", err
+	}
+	return c.Encode(s, collectionContinuation{Revision: revision, Position: userstore.CollectionItemPosition{Position: last.Position}, Member: member})
 }
 func (reg *Registry) personalCollectionPage(ctx context.Context, c *Cursors, in *PersonalCollectionItemsInput) (*PersonalCollectionItemsOutput, error) {
 	s, ok := reg.deps.PersonalCollections.(interface {
