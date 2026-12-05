@@ -48912,6 +48912,169 @@
       "value": ")"
     }
   ],
+  "web.admin.libraries.unsupportedFiles.column.files": [
+    {
+      "type": 0,
+      "value": "ไฟล์"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.firstFound": [
+    {
+      "type": 0,
+      "value": "พบครั้งแรก"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.folder": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.library": [
+    {
+      "type": 0,
+      "value": "คลัง"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.column.type": [
+    {
+      "type": 0,
+      "value": "ประเภท"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.description": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์ที่มีไฟล์วิดีโอซึ่งการสแกนพบแต่ข้ามไปเนื่องจากประเภทไฟล์"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.detail.lastFound": [
+    {
+      "type": 0,
+      "value": "พบล่าสุด"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.detail.why": [
+    {
+      "type": 0,
+      "value": "เหตุผล"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.empty": [
+    {
+      "type": 0,
+      "value": "ไม่พบไฟล์ที่ข้าม"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterLabel": [
+    {
+      "type": 0,
+      "value": "กรองไฟล์ที่ไม่ได้จัดเข้าแค็ตตาล็อก"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.filterPlaceholder": [
+    {
+      "type": 0,
+      "value": "กรองตามโฟลเดอร์ ไฟล์ คลัง หรือเหตุผล…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดรายการไม่ได้"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลด…"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.moreFiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "และอีก "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ไฟล์"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_image": [
+    {
+      "type": 0,
+      "value": "อิมเมจดิสก์"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.disc_stream": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์ Blu-ray หรือ AVCHD"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.dvd_vob": [
+    {
+      "type": 0,
+      "value": "DVD VOB"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reason.realmedia": [
+    {
+      "type": 0,
+      "value": "RealMedia"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.disc_image": [
+    {
+      "type": 0,
+      "value": "ไม่ได้จัดอิมเมจดิสก์เข้าแค็ตตาล็อก โปรด Remux ไทเทิลในดิสก์เป็นไฟล์เดียว"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.disc_stream": [
+    {
+      "type": 0,
+      "value": "ไม่ได้จัดโฟลเดอร์ดิสก์ Blu-ray และ AVCHD (BDMV/STREAM) เข้าแค็ตตาล็อก โปรด Remux ไทเทิลในดิสก์เป็นไฟล์เดียว"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.dvd_vob": [
+    {
+      "type": 0,
+      "value": "ไม่ได้จัดไฟล์ DVD VOB เข้าแค็ตตาล็อก โปรด Remux ไทเทิลใน DVD เป็นไฟล์เดียว"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.reasonMessage.realmedia": [
+    {
+      "type": 0,
+      "value": "ไม่ได้จัดไฟล์ RealMedia เข้าแค็ตตาล็อก"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.refreshFailed": [
+    {
+      "type": 0,
+      "value": "รีเฟรชรายการไม่ได้ รายการที่แสดงอยู่คือข้อมูลที่โหลดไว้ก่อนหน้า"
+    }
+  ],
+  "web.admin.libraries.unsupportedFiles.title": [
+    {
+      "type": 0,
+      "value": "ไฟล์ที่ไม่ได้จัดเข้าแค็ตตาล็อก"
+    }
+  ],
   "web.admin.libraries.warning.checkMount": [
     {
       "type": 0,
