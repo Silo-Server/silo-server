@@ -139,6 +139,7 @@
 ./internal/catalog TestPlayableTargetResolverResumesDeepInsideLongSeries
 ./internal/catalog TestPlayableTargetResolverStaleCompletedProgressPlan
 ./internal/catalog TestPlayableTargetResolverAnchoredCompletedRangePlan
+./internal/catalog TestPlayableTargetResolverSparseSeriesAndCompletedCursorPlan
 ./internal/catalog TestCatalogOverlaySummariesPreserveLegacyWinners
 ./internal/catalog TestPlayableTargetsPostgresMatchesGeneral
 
