@@ -590,35 +590,65 @@ func (s *MetadataService) seriesDefaultStructureProvider(ctx context.Context, co
 	return firstRemoteEpisodeProvider(chain), nil
 }
 
-// listScopedDefaultOrder marks the episodes of the season a scoped refresh
-// wrote, for a series without an explicit order, by what the provider that
-// numbers the series returned for that season (structures, from
-// fetchTargetEpisodeResults). A full refresh marks the whole series.
-func (s *MetadataService) listScopedDefaultOrder(ctx context.Context, seriesID string, folderID int, structures *providerStructures) error {
-	if s == nil || s.dbPool == nil || structures == nil {
-		return nil
+// scopedDefaultOrder is what a season or episode refresh needs to mark the
+// listing of a series without an explicit order: the series' order (for
+// checkEpisodeOrderCurrent) and its numbering provider. ok is false for a
+// series with an explicit order.
+type scopedDefaultOrder struct {
+	order     episodeOrderSettings
+	preferred string
+	ok        bool
+}
+
+func (s *MetadataService) scopedDefaultOrderFor(ctx context.Context, seriesID string, folderID int) (scopedDefaultOrder, error) {
+	if s == nil || s.dbPool == nil {
+		return scopedDefaultOrder{}, nil
 	}
 	order, err := s.seriesEpisodeOrder(ctx, seriesID)
 	if err != nil {
-		return err
+		return scopedDefaultOrder{}, err
 	}
 	chain, err := s.resolveChainCached(ctx, folderID, "episode")
 	if err != nil {
-		return err
+		return scopedDefaultOrder{}, err
 	}
 	explicit, err := s.seriesShowsOtherNumberingFor(ctx, seriesID, order, firstEpisodeOrderProvider(chain))
 	if err != nil || explicit {
-		return err
+		return scopedDefaultOrder{}, err
 	}
 	preferred, err := s.seriesDefaultStructureProvider(ctx, seriesID, chain)
 	if err != nil {
-		return err
+		return scopedDefaultOrder{}, err
 	}
-	listing, ok := defaultOrderListingFor(structures, preferred)
+	return scopedDefaultOrder{order: order, preferred: preferred, ok: true}, nil
+}
+
+// listScoped marks the episodes of the season a canonical scoped refresh
+// wrote by what the series' numbering provider returned for that season
+// (structures, from fetchTargetEpisodeResults). A full refresh marks the
+// whole series.
+func (s *MetadataService) listScoped(ctx context.Context, seriesID string, scoped scopedDefaultOrder, structures *providerStructures) error {
+	if !scoped.ok || structures == nil {
+		return nil
+	}
+	listing, ok := defaultOrderListingFor(structures, scoped.preferred)
 	if !ok {
 		return nil
 	}
-	return s.reconcileDefaultOrderListing(withEpisodeStructure(ctx, episodeStructure{order: order}), seriesID, listing, true)
+	return s.reconcileDefaultOrderListing(withEpisodeStructure(ctx, episodeStructure{order: scoped.order}), seriesID, listing, true)
+}
+
+// localizationStructure is the episodeStructure a scoped localization write
+// persists under, so the rows it creates are marked as a full refresh's
+// localization writes mark theirs (unlistCreatedEpisodes).
+func (scoped scopedDefaultOrder) localizationStructure(structures *providerStructures) episodeStructure {
+	structure := episodeStructure{defaultOrder: true}
+	if structures != nil {
+		if listing, ok := defaultOrderListingFor(structures, scoped.preferred); ok {
+			structure.defaultListing = &listing
+		}
+	}
+	return structure
 }
 
 // reconcileDefaultOrderListing marks a default-order series' episodes listed

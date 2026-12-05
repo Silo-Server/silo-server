@@ -4957,6 +4957,13 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	if err != nil {
 		return err
 	}
+	// A series without an explicit order lists only its numbering
+	// provider's episodes; a failed lookup only skips that marking.
+	scoped, err := s.scopedDefaultOrderFor(ctx, seriesID, folderID)
+	if err != nil {
+		slog.WarnContext(ctx, "metadata: resolving the default-order listing failed", "component", "metadata",
+			"series_id", seriesID, "error", err)
+	}
 	// A Reset to Provider empties its target row once, after the providers
 	// answered, and in the series' own language when the refresh fetches it.
 	seriesLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
@@ -5014,13 +5021,16 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if s.localArtworkUsable() {
 			persistCtx = withLocalArtworkSearched(persistCtx, seasonSearched|episodeSearched)
 		}
+		if scoped.ok && !canonical {
+			persistCtx = withEpisodeStructure(persistCtx, scoped.localizationStructure(episodeStructures))
+		}
 		written, _ := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
 		if !written {
 			continue
 		}
 		updated = true
 		if canonical {
-			if err := s.listScopedDefaultOrder(ctx, seriesID, folderID, episodeStructures); err != nil {
+			if err := s.listScoped(ctx, seriesID, scoped, episodeStructures); err != nil {
 				slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
 					"series_id", seriesID, "season", seasonNumber, "error", err)
 			}
@@ -5188,7 +5198,7 @@ func (s *MetadataService) fetchTargetSeasonResults(ctx context.Context, provider
 // fetchTargetEpisodeResults also reports localArtworkEpisode when the local
 // provider answered, as processInternal records it, and each provider's
 // episodes of the season, for listing a default-order series
-// (listScopedDefaultOrder).
+// (listScoped).
 func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, providerIDs map[string]string, folderID int, language string, seasonNumber int, episodeNumber int, childCtx seriesChildLocalContext, skipLocal, reset bool) ([]EpisodeResult, *providerStructures, localArtworkLevel, error) {
 	episodeChain, err := s.resolveChainCached(ctx, folderID, "episode")
 	if err != nil {

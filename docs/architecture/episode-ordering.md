@@ -25,16 +25,16 @@ chain of its enabled libraries (`seriesDefaultStructureProvider`). After a
 canonical write, `reconcileDefaultOrderListing` marks the rows that provider
 doesn't list `unlisted`, in each season it returned episodes for and, when its
 seasons call answered, in each season it doesn't have; a season refresh marks
-its own season (`listScopedDefaultOrder`); a localization write leaves the
-other rows alone and unlists only the ones it created that the provider
+its own season (`listScoped`); a localization write, full or scoped, leaves
+the other rows alone and unlists only the ones it created that the provider
 doesn't list (`unlistCreatedEpisodes`). A row with an `episode_libraries` link
 is always listed. Unlisted rows keep their text and IDs. The calendar,
 upcoming lists and series air dates skip an unlisted row unless a library
-holds its file (`episodeShownSQL`); a season's finale and premiere follow its
-listed rows. Nothing is marked when that provider failed, has no episodes, or
-isn't the series' provider because the refreshing library's chain lacks it.
-When a scan finds a file named for an unlisted row's numbers, it lists the row
-again so the file links to it (`relistDefaultOrderEpisodeSlot`).
+holds its file (`episodeShownSQL`); a season's finale follows its listed rows.
+Nothing is marked when that provider failed, has no episodes, or isn't the
+series' provider because the refreshing library's chain lacks it. When a scan
+finds a file named for an unlisted row's numbers, it lists the row again so
+the file links to it (`relistDefaultOrderEpisodeSlot`).
 
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and

@@ -150,7 +150,7 @@ func (r *CalendarRepository) buildListEventsQuery(f CalendarFilter) (string, []a
        SELECT DISTINCT e.series_id, e.season_number
        FROM episodes e
        JOIN filtered_seasons fs ON fs.series_id = e.series_id AND fs.season_number = e.season_number
-       WHERE e.episode_number = 1 AND e.air_date IS NOT NULL AND NOT e.unlisted
+       WHERE e.episode_number = 1 AND e.air_date IS NOT NULL AND `+episodeShownSQL("e")+`
      )
 SELECT content_id, type, title, episode_title, series_id,
        season_number, episode_number, air_date, air_time, air_timezone,
