@@ -330,6 +330,38 @@ describe("AdminUserSignIn password and break-glass", () => {
     await send();
     await waitFor(() => expect(input).toHaveAttribute("aria-invalid", "true"));
     expect(input).toHaveAccessibleDescription(expect.stringContaining(detail));
+    // Undoing the edit does not bring the refusal back.
+    await user.type(input, "x");
+    await user.type(input, "{Backspace}");
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("leaves a password edited while saving unmarked when the server refuses the sent one", async () => {
+    const user = userEvent.setup();
+    let refuse: (err: unknown) => void = () => {};
+    state.updateAdminUser.mockImplementationOnce(
+      () => new Promise((_, reject) => (refuse = reject)),
+    );
+    mount();
+    await user.click(screen.getByRole("button", { name: "Set a password" }));
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByLabelText("New password");
+    await user.type(input, "long enough");
+    await user.click(within(dialog).getByRole("button", { name: "Set password" }));
+    await waitFor(() => expect(state.updateAdminUser).toHaveBeenCalled());
+    await user.type(input, "!");
+    refuse(
+      new V2ProblemError("op", {
+        type: "https://siloserver.org/docs/api/v2/problems/validation_failed",
+        title: "Validation failed",
+        status: 422,
+        detail: "The request is not valid.",
+        errors: [{ location: "body.password", code: "invalid", detail: "Too weak." }],
+      } as never),
+    );
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Too weak.");
+    expect(input).not.toHaveAttribute("aria-invalid");
   });
 
   it("lets the owner make an admin break-glass", async () => {

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 
 import type { AdminUser } from "@/api/types";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -56,11 +56,12 @@ export function AdminUserSetPasswordDialog({
   const [password, setPassword] = useState("");
   const [temporary, setTemporary] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // The password value the error refused. The field is invalid only while it
-  // still holds that value, so editing it, or an error about something other
-  // than the password, leaves it unmarked.
-  const [refusedPassword, setRefusedPassword] = useState<string | null>(null);
-  const passwordInvalid = refusedPassword !== null && refusedPassword === password;
+  // Set by a refusal of the password itself, not by other errors, until the
+  // password changes.
+  const [passwordInvalid, setPasswordInvalid] = useState(false);
+  // The field stays editable while saving, so a refusal marks it only if it
+  // still holds the password that was sent.
+  const typedPassword = useRef("");
   const passwordId = useId();
   const hintId = useId();
   const errorId = useId();
@@ -74,11 +75,11 @@ export function AdminUserSetPasswordDialog({
     const problem = newPasswordProblem(password, password, passwordPolicy);
     if (problem) {
       setError(problem);
-      setRefusedPassword(password);
+      setPasswordInvalid(true);
       return;
     }
     setError(null);
-    setRefusedPassword(null);
+    setPasswordInvalid(false);
     update.mutate(
       {
         userId: user.id,
@@ -105,7 +106,9 @@ export function AdminUserSetPasswordDialog({
               ? passwordErrorMessage(err, t("web.admin.users.setPasswordDialog.failed"))
               : adminSignInErrorText(err, t("web.admin.users.setPasswordDialog.failed")),
           );
-          if (refusedPasswordMember(err, "password")) setRefusedPassword(password);
+          if (refusedPasswordMember(err, "password") && typedPassword.current === password) {
+            setPasswordInvalid(true);
+          }
         },
       },
     );
@@ -146,7 +149,11 @@ export function AdminUserSetPasswordDialog({
               value={password}
               aria-describedby={passwordInvalid ? `${hintId} ${errorId}` : hintId}
               aria-invalid={passwordInvalid ? true : undefined}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                typedPassword.current = event.target.value;
+                setPasswordInvalid(false);
+              }}
             />
             <p id={hintId} className="text-muted-foreground text-xs">
               {newPasswordHint(passwordPolicy)}
