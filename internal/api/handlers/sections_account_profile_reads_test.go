@@ -87,6 +87,9 @@ func TestPreviewAccountProfileSectionFetchesAsTheProfile(t *testing.T) {
 			t.Errorf("preview naming %s collection = %v, want a SectionCollectionRefError at config.user_collection_id", name, err)
 		}
 	}
+	if fetcher.calls != calls {
+		t.Errorf("a preview naming a collection the profile can't see reached the fetcher")
+	}
 	// library_ids keeps only libraries the profile may open, empty but
 	// non-nil when it may open none of them.
 	for _, tc := range []struct{ sent, want []int }{{[]int{3, 5}, []int{5}}, {[]int{3}, []int{}}} {
