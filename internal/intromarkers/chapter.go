@@ -7,12 +7,22 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-var introChapterPattern = regexp.MustCompile(`(?i)(^|\s)(intro|introduction|opening)(\s|:|$)`)
 var generatedChapterPattern = regexp.MustCompile(`(?i)^chapter\s*\d+$`)
 
-// introWordChapterPattern matches the titles introChapterPattern takes by the
-// word intro or introduction, which many releases also give a cold open.
+// introWordChapterPattern matches the intro-like titles that hold the word
+// intro or introduction, which many releases also give a cold open.
 var introWordChapterPattern = regexp.MustCompile(`(?i)(^|\s)(intro|introduction)(\s|:|$)`)
+
+// Scene titles use the word opening in other senses (opening night, an opening
+// statement), so a title names the intro by it only in these forms: Opening
+// followed by what the intro is (Opening Credits, Opening Theme) anywhere in
+// the title, an opening song title (openingSongChapterPattern) after any
+// chapter number, or Opening after a colon or dash at the end of the title.
+var (
+	openingIntroPartPattern   = regexp.MustCompile(`(?i)\bopening\s+(credits?|titles?|theme|sequence|song|video)\b`)
+	openingIntroSuffixPattern = regexp.MustCompile(`(?i)[:\-]\s*opening(\s*\d+)?$`)
+	chapterNumberPattern      = regexp.MustCompile(`^\d+[.):\-]?\s*`)
+)
 
 // openingSongChapterPattern matches an Opening chapter as anime releases name
 // the opening song: Opening, Opening 2, Opening: <song>. Opening Credits and
@@ -64,10 +74,13 @@ func isIntroChapterTitle(title string) bool {
 	if title == "" || generatedChapterPattern.MatchString(title) {
 		return false
 	}
-	if introChapterPattern.MatchString(title) {
-		return true
-	}
-	return isExplicitOPChapterTitle(title)
+	return introWordChapterPattern.MatchString(title) || namesOpeningIntro(title) || isExplicitOPChapterTitle(title)
+}
+
+func namesOpeningIntro(title string) bool {
+	return openingIntroPartPattern.MatchString(title) ||
+		openingIntroSuffixPattern.MatchString(title) ||
+		openingSongChapterPattern.MatchString(chapterNumberPattern.ReplaceAllString(title, ""))
 }
 
 // chaptersNameOpening reports whether chapters include an opening song
