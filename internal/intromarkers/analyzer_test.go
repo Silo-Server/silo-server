@@ -208,6 +208,17 @@ func (f *fakeIntroRepository) UpsertSeasonState(_ context.Context, state SeasonS
 	return nil
 }
 
+func (f *fakeIntroRepository) UnsettleSeasonState(_ context.Context, state SeasonState, analysisHash string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.seasonState != nil && (f.seasonStateHash == "" || f.seasonStateHash == analysisHash) &&
+		f.seasonState.SeasonID == state.SeasonID && f.seasonState.MediaFolderID == state.MediaFolderID &&
+		f.seasonState.AnalysisGroupKey == state.AnalysisGroupKey {
+		f.seasonState = nil
+	}
+	return nil
+}
+
 func (f *fakeIntroRepository) LoadFingerprint(_ context.Context, candidate Candidate, _ Config) (*Fingerprint, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -552,13 +563,9 @@ func TestRunEpisodesComparesSeasonAgainAfterWithdrawingAColdOpen(t *testing.T) {
 	repo := &fakeIntroRepository{
 		enabledLibraries:   1,
 		eligibleCandidates: season,
-		fingerprints: map[int]*Fingerprint{
-			1:  cachedFingerprint(season[0], cfg, sharedIntroPoints(1000)),
-			8:  cachedFingerprint(season[1], cfg, sharedIntroPoints(5000)),
-			10: cachedFingerprint(season[2], cfg, randomPoints(400, 4382, 0)),
-		},
-		seasonState: &SeasonState{SeasonID: "season1", MediaFolderID: 7, AnalysisGroupKey: season[0].AnalysisGroupKey(),
-			InputSignature: InputSignature(season), Status: seasonStatusComplete},
+		fingerprints:       coldOpenFingerprints(season, cfg),
+		seasonState:        settledIntroState(season),
+		seasonStateHash:    cfg.AnalysisConfigHash(),
 	}
 	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
 
@@ -577,6 +584,63 @@ func TestRunEpisodesComparesSeasonAgainAfterWithdrawingAColdOpen(t *testing.T) {
 			t.Fatalf("patch %+v, want no intro placed on the cold open", patch)
 		}
 	}
+}
+
+// A run that withdraws a stale chapter intro but stops before comparing the
+// season, here on a failed Chromaprint preflight, leaves the season to the
+// next run, which no longer sees the withdrawn intro.
+func TestRunEpisodesComparesSeasonAfterARunThatWithdrewStopped(t *testing.T) {
+	cfg := DefaultConfig("ffmpeg")
+	season := coldOpenSeason()
+	repo := &fakeIntroRepository{
+		enabledLibraries:   1,
+		eligibleCandidates: season,
+		fingerprints:       coldOpenFingerprints(season, cfg),
+		seasonState:        settledIntroState(season),
+		seasonStateHash:    cfg.AnalysisConfigHash(),
+	}
+	analyzer := &Analyzer{repo: repo, extractor: &preflightFailingExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	summary, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {})
+	if err != nil {
+		t.Fatalf("first RunEpisodes: %v", err)
+	}
+	if summary.ChapterMarkersWithdrawn != 1 || summary.ChromaprintSupported {
+		t.Fatalf("summary %+v, want the cold open withdrawn and Chromaprint unsupported", summary)
+	}
+
+	withdrawn := season[2]
+	withdrawn.IntroStart, withdrawn.IntroEnd, withdrawn.IntroMarkersSource, withdrawn.IntroMarkersAlgorithm = nil, nil, nil, nil
+	repo.eligibleCandidates = []Candidate{season[0], season[1], withdrawn}
+	analyzer.extractor = &fakeFingerprintExtractor{}
+	summary, err = analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {})
+	if err != nil {
+		t.Fatalf("second RunEpisodes: %v", err)
+	}
+	if summary.GroupsSkipped != 0 || summary.SeasonGroupsConsidered != 1 {
+		t.Fatalf("summary %+v, want the season compared on the run after the withdrawal", summary)
+	}
+}
+
+type preflightFailingExtractor struct{ fakeFingerprintExtractor }
+
+func (*preflightFailingExtractor) Preflight(context.Context) error {
+	return errors.New("chromaprint muxer unavailable")
+}
+
+func coldOpenFingerprints(season []Candidate, cfg Config) map[int]*Fingerprint {
+	return map[int]*Fingerprint{
+		1:  cachedFingerprint(season[0], cfg, sharedIntroPoints(1000)),
+		8:  cachedFingerprint(season[1], cfg, sharedIntroPoints(5000)),
+		10: cachedFingerprint(season[2], cfg, randomPoints(400, 4382, 0)),
+	}
+}
+
+// settledIntroState is a complete intro analysis of season's one group that
+// still stands for its files.
+func settledIntroState(season []Candidate) *SeasonState {
+	group := groupCandidates(season, kindIntro, 2)[0]
+	return &SeasonState{SeasonID: group.SeasonID, MediaFolderID: group.MediaFolderID, AnalysisGroupKey: group.AnalysisGroupKey,
+		InputSignature: groupInputSignature(group), Status: seasonStatusComplete}
 }
 
 // An episode whose intro a person set is held out of its season's comparison,
