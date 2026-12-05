@@ -482,7 +482,9 @@ with. The read still lists every row so an editor can send a complete `listed_id
 
 The preview uses the profile's library access, hidden libraries, rating limits and
 metadata language, and its own watch state, progress and Next Up; the cards come
-back in the profile's language, never the administrator's. A `library_id` the
+back in the profile's language, never the administrator's. On Home, a profile that
+hides watched titles (`home.hide_watched_items`) gets them left out of the
+preview, as its own Home leaves them out. A `library_id` the
 profile cannot open, or a disabled library, answers 404 `not_found`, as the
 baseline does, and `library_ids` keeps only the libraries the profile may open. It checks the
 definition as a new row the profile builds, with the account's own role, the way

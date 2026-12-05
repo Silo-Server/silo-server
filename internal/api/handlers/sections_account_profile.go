@@ -136,7 +136,8 @@ func (h *SectionHandler) accountProfileCollections(q SectionOverridesQuery, view
 // library page the row is checked and fetched for, and answers 404 not_found
 // when the profile cannot open it, as the baseline does. A profile not on the
 // account answers 404 not_found. The cards come back in the profile's
-// metadata language, as its own Home shows them.
+// metadata language and, on Home, without the titles it has played when it
+// hides watched items, as its own Home shows them.
 func (h *SectionHandler) PreviewAccountProfileSection(ctx context.Context, q SectionOverridesQuery, viewer access.Scope, req AdminSectionPreviewRequest) (AdminSectionPreviewResult, error) {
 	if err := h.requireAccountProfile(ctx, q.UserID, q.ProfileID); err != nil {
 		return AdminSectionPreviewResult{}, err
@@ -171,12 +172,27 @@ func (h *SectionHandler) PreviewAccountProfileSection(ctx context.Context, q Sec
 	}
 	// A preview is a read: a watchlist row lists the profile's watchlist as
 	// stored instead of first promoting arrived titles onto it.
-	preview, err := h.fetchSectionPreview(sections.WithoutWatchlistPromotion(ctx), req, q.UserID, q.ProfileID, filter, true)
+	hideWatched := req.LibraryID == nil && h.accountProfileHidesWatched(ctx, q, viewer)
+	preview, err := h.fetchSectionPreview(sections.WithoutWatchlistPromotion(ctx), req, q.UserID, q.ProfileID, filter, true, hideWatched)
 	if err != nil {
 		return AdminSectionPreviewResult{}, err
 	}
 	items := h.localizePreviewItems(ctx, preview.Items, sectionLocalizationAccess(filter, req.LibraryID))
 	return AdminSectionPreviewResult{Items: items, TotalCount: preview.TotalCount, PosterURLs: h.previewPosterURLs(ctx, items), Collections: preview.collections}, nil
+}
+
+// accountProfileHidesWatched is homeHidesWatchedItems for q's profile under
+// viewer, its own resolved scope, rather than the request's. It fails open,
+// as Home does.
+func (h *SectionHandler) accountProfileHidesWatched(ctx context.Context, q SectionOverridesQuery, viewer access.Scope) bool {
+	if h.StoreProvider == nil {
+		return false
+	}
+	store, err := h.StoreProvider.ForUser(ctx, q.UserID)
+	if err != nil {
+		return false
+	}
+	return sections.HideWatchedItemsFromHome(access.SetScope(ctx, viewer), store, q.ProfileID)
 }
 
 // localizePreviewItems is localizeSectionItems for a preview fetched as

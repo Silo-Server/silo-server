@@ -1865,11 +1865,15 @@ func sectionBackdropPath(sectionType sections.SectionType, path string) string {
 }
 
 func (h *SectionHandler) listSectionItemUserStates(ctx context.Context, items []*models.MediaItem) map[string]*itemUserStateResponse {
+	return h.listSectionItemUserStatesFor(ctx, apimw.GetUserID(ctx), apimw.GetProfileID(ctx), items)
+}
+
+// listSectionItemUserStatesFor is listSectionItemUserStates for the profile
+// profileID of account userID rather than the request's.
+func (h *SectionHandler) listSectionItemUserStatesFor(ctx context.Context, userID int, profileID string, items []*models.MediaItem) map[string]*itemUserStateResponse {
 	if h.StoreProvider == nil {
 		return map[string]*itemUserStateResponse{}
 	}
-	userID := apimw.GetUserID(ctx)
-	profileID := apimw.GetProfileID(ctx)
 	if userID == 0 || profileID == "" {
 		return map[string]*itemUserStateResponse{}
 	}

@@ -132,3 +132,45 @@ func TestAccountProfileBaselineUsesTheProfilesScope(t *testing.T) {
 		t.Errorf("baseline = %v / %+v, want only s-home", got.SectionIDs, got.VisibleSections)
 	}
 }
+
+// A Home preview of another account's profile leaves out the titles that
+// profile has played when it hides watched items on Home, as its own Home
+// does; a library page, and a profile that keeps them, show every title. It
+// catches a preview that lists rows the profile's Home would cut, and one
+// that reads the administrator's preference or watch state.
+func TestPreviewAccountProfileSectionHidesWatchedOnHome(t *testing.T) {
+	family := newAccountProfileStore(t, "family", "p-kid")
+	if err := family.MarkWatched(t.Context(), "p-kid", "m-seen", 100); err != nil {
+		t.Fatal(err)
+	}
+	h := &SectionHandler{
+		StoreProvider:  accountStores{7: family},
+		previewFetcher: itemPreviewFetcher{{ContentID: "m-seen", Type: "movie"}, {ContentID: "m-new", Type: "movie"}},
+	}
+	q := SectionOverridesQuery{UserID: 7, ProfileID: "p-kid"}
+	// The administrator's own scope keeps watched titles.
+	ctx := access.SetScope(adminContext(), access.Scope{UserID: 1, ProfileID: "p-admin", NextUpMode: "separate"})
+	shown := func(hides bool, library *int) []string {
+		t.Helper()
+		viewer := access.Scope{UserID: 7, ProfileID: "p-kid", NextUpMode: "separate", HideWatchedItemsOnHome: hides}
+		got, err := h.PreviewAccountProfileSection(ctx, q, viewer, AdminSectionPreviewRequest{SectionType: string(sections.SectionRecentlyAdded), LibraryID: library})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := make([]string, 0, len(got.Items))
+		for _, item := range got.Items {
+			ids = append(ids, item.ContentID)
+		}
+		return ids
+	}
+
+	if got := shown(true, nil); !slices.Equal(got, []string{"m-new"}) {
+		t.Errorf("Home preview for a profile hiding watched titles = %v, want [m-new]", got)
+	}
+	if got := shown(true, new(5)); !slices.Equal(got, []string{"m-seen", "m-new"}) {
+		t.Errorf("library page preview = %v, want both titles", got)
+	}
+	if got := shown(false, nil); !slices.Equal(got, []string{"m-seen", "m-new"}) {
+		t.Errorf("Home preview for a profile keeping watched titles = %v, want both titles", got)
+	}
+}
