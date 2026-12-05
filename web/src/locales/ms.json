@@ -120585,7 +120585,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Tetapkan masa intro, imbasan semula, kredit dan pratonton. Gunakan m:ss atau h:mm:ss; biarkan kedua-dua medan kosong untuk mengalih keluar penanda. Penanda yang dialih keluar kekal tiada melalui pengesanan dan imbasan semula sehingga anda menetapkannya lagi atau menggunakan penanda automatik."
+      "value": "Tetapkan masa intro, imbas kembali, kredit dan pratonton. Gunakan m:ss atau h:mm:ss; biarkan kedua-dua medan kosong untuk mengalih keluar penanda. Penanda yang dialih keluar kekal tiada melalui pengesanan dan imbasan semula sehingga anda menetapkannya lagi atau menggunakan penanda automatik."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
