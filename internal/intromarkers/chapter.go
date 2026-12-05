@@ -31,6 +31,15 @@ var (
 	typographicDashes         = strings.NewReplacer("\u2010", "-", "\u2011", "-", "\u2012", "-", "\u2013", "-", "\u2014", "-", "\u2015", "-", "\u2212", "-")
 )
 
+// openingSongChapterPattern matches an Opening chapter as anime releases name
+// the opening song, read after any chapter number and with typographic dashes
+// as hyphens: Opening, Opening 2, Opening: <song>, Opening - <song>. It is
+// narrower than the Opening titles namesOpeningIntro accepts, because one such
+// chapter marks the Intro chapters of the whole season group as cold opens.
+// Opening Credits and other two-word titles western releases give their intro
+// do not match, nor does a hyphen compound such as Opening-Night.
+var openingSongChapterPattern = regexp.MustCompile(`(?i)^opening\s*\d*(\s*:.*|\s+-.*|-\s.*)?$`)
+
 // DetectChapterIntro returns the intro a file's chapters mark.
 // releaseNamesOpening reports that another file of the file's season group
 // has an opening song chapter (see chaptersNameOpening). A release that names
@@ -83,21 +92,16 @@ func namesOpeningIntro(title string) bool {
 	title = typographicDashes.Replace(title)
 	return openingIntroPartPattern.MatchString(title) ||
 		openingIntroSuffixPattern.MatchString(title) ||
-		isOpeningTitle(title)
+		openingIntroTitlePattern.MatchString(stripChapterNumber(title))
 }
 
-// isOpeningTitle reports whether a title is Opening as anime releases name the
-// opening song: after any chapter number, Opening alone or followed by a
-// number or a song title (3. Opening, Opening 2, Opening: <song>,
-// Opening (<song>)), as openingIntroTitlePattern defines it.
-func isOpeningTitle(title string) bool {
-	title = chapterNumberPattern.ReplaceAllString(typographicDashes.Replace(title), "")
-	return openingIntroTitlePattern.MatchString(title)
+func stripChapterNumber(title string) string {
+	return chapterNumberPattern.ReplaceAllString(title, "")
 }
 
 // chaptersNameOpening reports whether chapters include an opening song
-// chapter: an explicit OP title or an Opening title as isOpeningTitle
-// defines it.
+// chapter: an explicit OP title or an Opening title as
+// openingSongChapterPattern defines it.
 func chaptersNameOpening(chapters []models.MediaChapter) bool {
 	for _, chapter := range chapters {
 		if isOpeningSongChapterTitle(strings.TrimSpace(chapter.Title)) {
@@ -108,7 +112,8 @@ func chaptersNameOpening(chapters []models.MediaChapter) bool {
 }
 
 func isOpeningSongChapterTitle(title string) bool {
-	return isExplicitOPChapterTitle(title) || isOpeningTitle(title)
+	return isExplicitOPChapterTitle(title) ||
+		openingSongChapterPattern.MatchString(stripChapterNumber(typographicDashes.Replace(title)))
 }
 
 // isColdOpenChapterTitle reports whether an intro-like title is one a release

@@ -57,6 +57,18 @@ func TestDetectChapterIntroColdOpens(t *testing.T) {
 		{Index: 2, Title: "Opening \u2014 Blue Sky", StartSeconds: 400, EndSeconds: 490},
 		{Index: 3, Title: "Part B", StartSeconds: 490, EndSeconds: 1300},
 	}
+	introBeforeOpeningScene := []models.MediaChapter{
+		{Index: 0, Title: "Intro", StartSeconds: 0, EndSeconds: 60},
+		{Index: 1, Title: "Act 1", StartSeconds: 60, EndSeconds: 400},
+		{Index: 2, Title: "Opening (Ceremony)", StartSeconds: 400, EndSeconds: 700},
+		{Index: 3, Title: "Act 2", StartSeconds: 700, EndSeconds: 1300},
+	}
+	introBeforeHyphenSong := []models.MediaChapter{
+		{Index: 0, Title: "Intro", StartSeconds: 0, EndSeconds: 60},
+		{Index: 1, Title: "Part A", StartSeconds: 60, EndSeconds: 400},
+		{Index: 2, Title: "Opening- Blue Sky", StartSeconds: 400, EndSeconds: 490},
+		{Index: 3, Title: "Part B", StartSeconds: 490, EndSeconds: 1300},
+	}
 	introBeforeOpeningNight := []models.MediaChapter{
 		{Index: 0, Title: "Intro", StartSeconds: 0, EndSeconds: 60},
 		{Index: 1, Title: "Act 1", StartSeconds: 60, EndSeconds: 400},
@@ -82,6 +94,10 @@ func TestDetectChapterIntroColdOpens(t *testing.T) {
 		{name: "Opening Credits is not a cold open", chapters: openingCredits, releaseNamesOpening: true, wantOK: true, wantStart: 0, wantEnd: 60},
 		{name: "numbered Intro before a later numbered Opening", chapters: numberedIntroPartOpening, wantOK: true, wantStart: 400, wantEnd: 490},
 		{name: "Intro before a later Opening \u2014 <song>", chapters: introBeforeDashedSong, wantOK: true, wantStart: 400, wantEnd: 490},
+		// One opening song chapter marks a whole season group's Intro
+		// chapters as cold opens, so a long scene titled Opening (...) must not.
+		{name: "Opening (<scene>) does not name the opening", chapters: introBeforeOpeningScene, wantOK: true, wantStart: 0, wantEnd: 60},
+		{name: "Intro before a later Opening- <song>", chapters: introBeforeHyphenSong},
 		{name: "Opening-Night scene does not name the opening", chapters: introBeforeOpeningNight, wantOK: true, wantStart: 0, wantEnd: 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
