@@ -48794,6 +48794,12 @@
       "value": "Dikosongkan"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Ditetapkan semula"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -104240,6 +104246,18 @@
       "value": "Tidak dapat menetapkan semula baris anda"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Penanda manual dialih keluar. Pengesanan dan pembekal penanda boleh meletakkannya semula."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Gagal menetapkan semula penanda"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -120567,7 +120585,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Tetapkan masa intro, imbas kembali, kredit dan pratonton. Gunakan m:ss atau h:mm:ss; biarkan kedua-dua medan kosong untuk mengalih keluar penanda. Penanda yang dialih keluar kekal tiada melalui pengesanan dan imbasan semula sehingga anda menetapkannya lagi."
+      "value": "Tetapkan masa intro, imbasan semula, kredit dan pratonton. Gunakan m:ss atau h:mm:ss; biarkan kedua-dua medan kosong untuk mengalih keluar penanda. Penanda yang dialih keluar kekal tiada melalui pengesanan dan imbasan semula sehingga anda menetapkannya lagi atau menggunakan penanda automatik."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -120628,6 +120646,24 @@
       "value": "mula"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda automatik"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Tindakan ini mengalih keluar penanda yang anda tetapkan atau alih keluar pada versi ini, supaya pengesanan dan pembekal penanda boleh meletakkannya semula."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Gunakan penanda automatik?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -120668,6 +120704,16 @@
     {
       "type": 0,
       "value": "tiada"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " ditetapkan semula kepada automatik"
     }
   ],
   "web.markers.history.set": [

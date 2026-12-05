@@ -60939,6 +60939,12 @@
       "value": "Effacé"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Réinitialisé"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -124378,6 +124384,18 @@
       "value": "Impossible de réinitialiser vos rangées"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Marqueurs manuels supprimés. La détection et les fournisseurs de marqueurs peuvent à nouveau les placer."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de réinitialiser les marqueurs"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -143044,7 +143062,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Définissez les temps de l’intro, du récapitulatif, du générique et de l’aperçu. Utilisez m:ss ou h:mm:ss ; laissez les deux champs vides pour supprimer un marqueur. Les marqueurs supprimés restent absents lors de la détection et des nouvelles analyses jusqu’à ce que vous les définissiez à nouveau."
+      "value": "Définissez les temps de l’intro, du récapitulatif, du générique et de l’aperçu. Utilisez m:ss ou h:mm:ss ; laissez les deux champs vides pour supprimer un marqueur. Les marqueurs supprimés restent absents lors de la détection et des nouvelles analyses jusqu’à ce que vous les définissiez à nouveau ou que vous utilisiez les marqueurs automatiques."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -143105,6 +143123,24 @@
       "value": "début"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Utiliser les marqueurs automatiques"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Cette action supprime les marqueurs que vous avez définis ou supprimés sur cette version, afin que la détection et les fournisseurs de marqueurs puissent à nouveau les placer."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Utiliser les marqueurs automatiques ?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -143145,6 +143181,16 @@
     {
       "type": 0,
       "value": "aucun"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Retour à l’automatique : "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

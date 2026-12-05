@@ -61199,6 +61199,12 @@
       "value": "Uklonjeno"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Vraćeno"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -125024,6 +125030,18 @@
       "value": "Vraćanje vaših redaka nije uspjelo"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Ručne oznake su uklonjene. Detekcija i pružatelji oznaka mogu ih ponovno postaviti."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Vraćanje oznaka nije uspjelo"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -143770,7 +143788,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Postavite vremena za uvod, sažetak, odjavnu špicu i najavu. Koristite m:ss ili h:mm:ss; ostavite oba polja prazna da biste uklonili oznaku. Uklonjene oznake ostaju odsutne i nakon detekcije i ponovnih skeniranja dok ih ponovno ne postavite."
+      "value": "Postavite vremena za uvod, sažetak, odjavnu špicu i pretpregled. Koristite m:ss ili h:mm:ss; ostavite oba polja prazna da biste uklonili oznaku. Uklonjene oznake ostaju odsutne i nakon detekcije i ponovnih skeniranja dok ih ponovno ne postavite ili ne odaberete „Koristi automatske oznake“."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -143831,6 +143849,24 @@
       "value": "početak"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Koristi automatske oznake"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Time se uklanjaju oznake koje ste postavili ili uklonili na ovoj verziji kako bi ih detekcija i pružatelji oznaka mogli ponovno postaviti."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Koristiti automatske oznake?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -143871,6 +143907,16 @@
     {
       "type": 0,
       "value": "nema"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Vraćeno na automatsko: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

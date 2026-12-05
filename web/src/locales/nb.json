@@ -54955,6 +54955,12 @@
       "value": "Fjernet"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Tilbakestilt"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -114557,6 +114563,18 @@
       "value": "Kunne ikke tilbakestille radene dine"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Manuelle markører er fjernet. Gjenkjenning og markørleverandører kan plassere dem igjen."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke tilbakestille markører"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -132090,7 +132108,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Angi tider for intro, sammendrag, rulletekster og forhåndsvisning. Bruk m:ss eller h:mm:ss. La begge feltene stå tomme for å fjerne en markør. Fjernede markører forblir borte gjennom gjenkjenning og nye skanninger til du angir dem igjen."
+      "value": "Angi tider for intro, sammendrag, rulletekster og forhåndsvisning. Bruk m:ss eller h:mm:ss. La begge feltene stå tomme for å fjerne en markør. Fjernede markører forblir borte gjennom gjenkjenning og nye skanninger til du angir dem igjen eller bruker automatiske markører."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -132151,6 +132169,24 @@
       "value": "start"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Bruk automatiske markører"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Dette fjerner markørene du har angitt eller fjernet på denne versjonen, slik at gjenkjenning og markørleverandører kan plassere dem igjen."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Vil du bruke automatiske markører?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -132191,6 +132227,20 @@
     {
       "type": 0,
       "value": "ingen"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Tilbakestilte "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " til automatisk"
     }
   ],
   "web.markers.history.set": [

@@ -49262,6 +49262,12 @@
       "value": "제거됨"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "초기화됨"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -104768,6 +104774,18 @@
       "value": "행을 초기화할 수 없어요"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "수동 마커를 제거했어요. 감지 기능과 마커 제공자가 마커를 다시 배치할 수 있어요."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "마커를 초기화하지 못했어요"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -121321,7 +121339,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "인트로, 요약, 크레딧, 미리보기 시간을 설정하세요. m:ss 또는 h:mm:ss 형식을 사용하고, 마커를 제거하려면 두 칸을 모두 비워 두세요. 제거한 마커는 다시 설정할 때까지 감지와 재스캔 후에도 계속 비어 있어요."
+      "value": "인트로, 요약, 크레딧, 미리보기 시간을 설정하세요. m:ss 또는 h:mm:ss 형식을 사용하고, 마커를 제거하려면 두 칸을 모두 비워 두세요. 제거한 마커는 다시 설정하거나 자동 마커 사용을 선택할 때까지 감지와 재스캔 후에도 계속 비어 있어요."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -121382,6 +121400,24 @@
       "value": "시작"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "자동 마커 사용"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "이 버전에서 직접 설정하거나 제거한 마커를 지워서 감지 기능과 마커 제공자가 마커를 다시 배치할 수 있게 해요."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "자동 마커를 사용할까요?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -121422,6 +121458,16 @@
     {
       "type": 0,
       "value": "없음"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " 자동으로 초기화함"
     }
   ],
   "web.markers.history.set": [
