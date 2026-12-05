@@ -49,11 +49,11 @@ for a single item does not take the lock.
    `Opening & Credits`, `Opening Titles`, `Opening Theme`, `Opening Sequence`,
    `Opening Song`, `Opening Video`) anywhere in the title except right after a
    letter, digit or dash; after any chapter number, `Opening` alone or followed
-   by a number, a spaced dash or straight quote, or a colon, bracket, quote,
-   tilde, slash or bar that starts a song title (`7. Opening`,
-   `Opening: <song>`, `Opening — <song>`, `Opening (<song>)`,
-   `Opening ‘<song>’`, `Opening 「<song>」`); or `Opening` after a colon or spaced dash at the end
-   (`<show>: Opening`). Scene titles use the word in other senses
+   by a number, a dash with a space on either side, a spaced straight quote, or
+   a colon, bracket, quote, tilde, slash or bar that starts a song title
+   (`7. Opening`, `Opening: <song>`, `Opening — <song>`, `Opening- <song>`,
+   `Opening (<song>)`, `Opening ‘<song>’`, `Opening 「<song>」`); or `Opening`
+   after a colon or spaced dash at the end (`<show>: Opening`). Scene titles use the word in other senses
    (`… opening night`, `… opening statement`, `Pre-Opening …`,
    `Grand Re-Opening`, `Opening! …`), and such a chapter is not the intro. A
    title holding the word `opening` in any sense is not end credits either.
@@ -61,9 +61,10 @@ for a single item does not take the lock.
    Many anime releases title the cold open `Intro` and the opening song `OP`.
    So when any file of the season group (below), the file itself included,
    has an opening song chapter (`OP`, `OP2`, `OP: …`, `Opening`, `Opening 2`,
-   `Opening: …` or `Opening - …`, the `Opening` forms also after a chapter
-   number as in `3. Opening`, but not `Opening Credits`, `Opening-Night` or
-   `Opening (…)`), an `Intro` or `Introduction` chapter there is read as a cold open and is not the intro.
+   `Opening: …`, `Opening - …` or `Opening- …`, the `Opening` forms also after
+   a chapter number as in `3. Opening`, but not `Opening Credits`,
+   `Opening-Night` or `Opening (…)`), an `Intro` or `Introduction` chapter
+   there is read as a cold open and is not the intro.
    This list is narrower than the intro titles above because one such chapter
    changes the intro of every file in the season group. A release that
    never names an opening song keeps `Intro` as its intro. Two adjacent

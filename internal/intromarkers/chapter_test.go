@@ -103,8 +103,8 @@ func TestDetectChapterIntroColdOpens(t *testing.T) {
 		// One opening song chapter marks a whole season group's Intro
 		// chapters as cold opens, so a long scene titled Opening (...) must not.
 		{name: "Opening (<scene>) does not name the opening", chapters: introBeforeOpeningScene, wantOK: true, wantStart: 0, wantEnd: 60},
-		{name: "Intro before a later Opening- <song>", chapters: introBeforeHyphenSong},
-		{name: "Intro before a later Opening- <song> with a no-break space", chapters: introBeforeNoBreakHyphenSong},
+		{name: "Intro before a later Opening- <song>", chapters: introBeforeHyphenSong, wantOK: true, wantStart: 400, wantEnd: 490},
+		{name: "Intro before a later Opening- <song> with a no-break space", chapters: introBeforeNoBreakHyphenSong, wantOK: true, wantStart: 400, wantEnd: 490},
 		{name: "Opening-Night scene does not name the opening", chapters: introBeforeOpeningNight, wantOK: true, wantStart: 0, wantEnd: 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
