@@ -445,10 +445,10 @@ Common rules:
   the server Owner may change the Owner's account or another admin account (403
   `permission_denied`).
 - Writes are audited like other admin mutations and keep the demo write guard.
-- ETags and cursors are bound to the account, the profile and the profile's access
-  policy, under the administrator routes. A validator or cursor from the profile's
-  own routes, from another profile, or minted before the profile's access changed is
-  refused (412, or 400 `invalid_cursor`).
+- Cursors, and the ETags of routes that return one, are bound to the account, the
+  profile and the profile's access policy, under the administrator routes. A cursor
+  or validator from the profile's own routes, from another profile, or minted before
+  the profile's access changed is refused (400 `invalid_cursor`, or 412).
 - A scoped `admin:users` key does not reach these routes; they need an unscoped
   admin key or an admin session, as profile management does.
 - Each family has a flag on `GET /api/v2/admin/users/capabilities`, true only when
@@ -537,8 +537,10 @@ declares, are left out of `values`. `configured_secrets` lists, sorted, the secr
 settings that hold a non-empty value, so a tool can show "set" or "not set". A
 plugin `PUT` that leaves a secret out of `values` keeps whatever value is stored
 when the write runs; the kept value is never read and written back, so a secret the
-account rotates meanwhile keeps its new value. Sending the key replaces it. Naming
-an optional secret in `clear_secrets` removes its value; naming a required secret, a
+account rotates meanwhile keeps its new value. A stored value the current schema no
+longer declares is kept the same way, since the administrator never saw it. Sending
+the key replaces it. Naming an optional secret in `clear_secrets` removes its value;
+naming a required secret, a
 non-secret setting, or a key also in `values` is 422 at `body.clear_secrets[i]`. A
 required setting left without a value is 422 at `body.values.<key>`. A failure to
 store is 500, not a validation error.
@@ -559,12 +561,14 @@ The household-manager check and its PIN do not apply. Whether a title can be all
 depends on the account: a title outside the account's libraries is 404, and one the
 account reaches but the profile does not is 422 `no_library_access`. A live
 collection allowance needs a manual collection the account's primary profile
-created. Allowances answer 501 when the account's store cannot keep them. A
+created. Allowances need the PostgreSQL user store: on a server without it,
+`title_allowances` is false and the allowance routes answer 503. A
 dismissed show the profile cannot see is 404, judged by its browsing view.
 
 The dismissal list is complete and not paged, newest first. It holds Continue
-Watching cards not played since they were dismissed, Next Up cards, and shows the
-profile dropped (`dropped_series: true`), which leave both rows until the profile
+Watching cards not played since they were dismissed, Next Up card dismissals
+(each hides its card only while that episode is still the show's next one), and
+shows the profile dropped (`dropped_series: true`), which leave both rows until the profile
 watches an episode again; ended dismissals are left out. Each row carries
 `surface`, `item_id`, `series_id`, `dismissed_at`, `dropped_series` and, for
 Continue Watching, `progress_updated_at`. Restore a row with

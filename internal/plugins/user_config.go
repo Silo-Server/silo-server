@@ -56,6 +56,10 @@ type UserConfigChange struct {
 	// write leaves those rows alone rather than writing back a value read
 	// earlier, so a change made to one meanwhile is not overwritten.
 	Keep []string
+	// KeepUndeclared keeps every stored key the schema no longer declares,
+	// for a writer that was never shown those values: one may be a
+	// credential under a key the plugin has since renamed.
+	KeepUndeclared bool
 }
 
 // Set replaces the account's values for the installation with values.
@@ -110,6 +114,9 @@ func (s *UserConfigStore) Replace(ctx context.Context, userID, installationID in
 		}
 		for key := range stored {
 			if _, sent := change.Values[key]; sent || keep[key] {
+				continue
+			}
+			if _, declared := allowed[key]; change.KeepUndeclared && !declared {
 				continue
 			}
 			if err := rows.DeleteSetting(ctx, namespacedUserConfigKey(installationID, key)); err != nil {

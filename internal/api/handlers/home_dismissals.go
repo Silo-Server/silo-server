@@ -243,12 +243,13 @@ type droppedSeriesLister interface {
 	ListDropped(ctx context.Context, userID int, profileID string, seriesIDs []string) ([]catalog.DroppedSeries, error)
 }
 
-// ListHomeDismissals lists what currently hides cards from profileID's home
-// on account userID, newest first, by the rules the home rows apply: a
-// Continue Watching dismissal while the item's progress still carries the
-// stamp it was dismissed at (playing the item again ends it), every Next Up
-// dismissal (they do not expire), and every series drop that is still active
-// (watching any episode after the drop ends it). The account and profile
+// ListHomeDismissals lists what hides cards from profileID's home on account
+// userID, newest first, by the rules the home rows apply: a Continue Watching
+// dismissal while the item's progress still carries the stamp it was
+// dismissed at (playing the item again ends it), every stored Next Up card
+// dismissal (each hides its card only while that episode is the show's next
+// one, which this list does not work out), and every series drop that is
+// still active (watching any episode after the drop ends it). The account and profile
 // are taken as given, never from the request. The list is complete: the
 // stores keep a profile's dismissals in a few rows each and offer no paging.
 func (h *HomeDismissalHandler) ListHomeDismissals(ctx context.Context, userID int, profileID string) ([]HomeDismissalView, error) {
