@@ -33,12 +33,13 @@ is always listed. Unlisted rows keep their text and IDs. The calendar,
 upcoming lists and series air dates skip an unlisted row unless a library
 holds its file (`episodeShownSQL`); a season's finale follows its listed rows.
 Nothing is marked when that provider failed, has no episodes, or isn't the
-series' provider because the refreshing library's chain lacks it, or when its
-own seasons are unknown: a full refresh needs its seasons call to have
-answered, and a season refresh needs it in the Seasons chain, since episodes
-are fetched only for the seasons the Seasons chain and the files name. When a
-scan finds a file named for an unlisted row's numbers, it lists the row again
-so the file links to it (`relistDefaultOrderEpisodeSlot`).
+series' provider because the refreshing library's chain lacks it, and nothing
+is unlisted while its own seasons are unknown (`defaultOrderMarking`): a full
+refresh needs its seasons call to have answered, and a season refresh needs it
+in the Seasons chain, since episodes are fetched only for the seasons the
+Seasons chain and the files name. A full refresh then still lists the rows at
+its numbers. When a scan finds a file named for an unlisted row's numbers, it
+lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
 
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and

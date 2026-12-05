@@ -616,46 +616,70 @@ func checkSeasonRefreshListing(t *testing.T, pool *pgxpool.Pool, f *identifyLock
 
 // A library whose Seasons chain lacks the series' numbering provider fetches
 // that provider's episodes only for the seasons other providers list, so the
-// refresh can't tell which of another numbering's rows it covers: it marks
+// refresh can't tell which of another numbering's rows it covers: it unlists
 // nothing, and TMDB's S1E2 stays listed rather than vanish with TVDB's season
-// 2 never fetched.
+// 2 never fetched. The rows TVDB lists are still listed again.
 func TestDefaultOrderListingNeedsTheProvidersSeasonsDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
 	ctx := t.Context()
 	fx := seedDefaultOrderAnimeSeries(t, pool, f)
 	tvdb := &languageTextProvider{slug: "tvdb", types: []string{"series"},
-		items: map[string]*MetadataResult{"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}}},
+		items: map[string]*MetadataResult{
+			"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}},
+			"fr": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}},
+		},
 		episodes: map[string][]EpisodeResult{"en": {
 			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}},
 			{SeasonNumber: 2, EpisodeNumber: 1, Title: "TBA", AirDate: "2099-12-07", ProviderIDs: map[string]string{"tvdb": "t21" + fx.tvdbID}},
 		}},
 	}
 	tmdb := &languageTextProvider{slug: "tmdb", types: []string{"series"},
-		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
+		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}, "fr": {{SeasonNumber: 1, Title: "Saison 1"}}},
 		episodes: map[string][]EpisodeResult{"en": {
 			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: map[string]string{"tmdb": "m1" + fx.tvdbID}},
 			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Episode 2", AirDate: "2099-12-07", ProviderIDs: map[string]string{"tmdb": "m2" + fx.tvdbID}},
 		}},
 	}
+	// An earlier refresh had hidden TVDB's S1E1.
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET unlisted = true WHERE content_id = $1`, fx.epS1E1); err != nil {
+		t.Fatal(err)
+	}
 	req, err := f.service.prepareProcessRequest(ctx, ProcessRequest{ContentID: fx.series, Language: "en", Mode: ModeScheduledRefresh})
 	if err != nil {
 		t.Fatal(err)
 	}
-	chains := map[string][]Provider{"season": {tmdb}}
-	if _, err := f.service.processInternal(ctx, req, func(kind string) ([]Provider, error) {
-		if chain, ok := chains[kind]; ok {
-			return chain, nil
+	chains := func(kind string) ([]Provider, error) {
+		if kind == "season" {
+			return []Provider{tmdb}, nil
 		}
 		return []Provider{tvdb, tmdb}, nil
-	}); err != nil {
+	}
+	if _, err := f.service.processInternal(ctx, req, chains); err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
-	var unlisted bool
-	if err := pool.QueryRow(ctx, `SELECT unlisted FROM episodes WHERE content_id = $1`, fx.epS1E2Ghost).Scan(&unlisted); err != nil {
-		t.Fatal(err)
+	// A French pass, where only TMDB answers, creates a slot it alone has.
+	tmdb.episodes["fr"] = []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 9, Title: "Episode 9 FR", AirDate: "2099-12-28",
+		ProviderIDs: map[string]string{"tmdb": "m9" + fx.tvdbID}}}
+	req.Language = "fr"
+	if _, err := f.service.processInternal(ctx, req, chains); err != nil {
+		t.Fatalf("fr refresh: %v", err)
 	}
-	if unlisted {
-		t.Error("TMDB S1E2 unlisted, want it listed while TVDB's seasons are unknown")
+	for _, row := range []struct {
+		episode int
+		label   string
+	}{
+		{2, "TMDB S1E2, which TVDB may cover in a season not fetched"},
+		{1, "TVDB S1E1, which TVDB lists"},
+		{9, "TMDB S1E9 from the French pass"},
+	} {
+		var unlisted bool
+		if err := pool.QueryRow(ctx, `SELECT unlisted FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = $2`,
+			fx.series, row.episode).Scan(&unlisted); err != nil {
+			t.Fatalf("read %s: %v", row.label, err)
+		}
+		if unlisted {
+			t.Errorf("%s is unlisted, want it listed while TVDB's seasons are unknown", row.label)
+		}
 	}
 }

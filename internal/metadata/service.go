@@ -2440,19 +2440,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			// explicit order, the calendar and air dates follow the
 			// provider that numbers the series.
 			if !explicitOrder {
-				structure.defaultOrder = true
 				preferred, err := s.seriesDefaultStructureProvider(ctx, req.ContentID, episodeChain)
 				if err != nil {
 					return nil, err
 				}
-				// Episodes are fetched for the seasons the Seasons chain
-				// and the files name, so the provider's own seasons call
-				// must have answered: else its other seasons may never
-				// have been fetched, and hiding another numbering's rows
-				// would hide those episodes entirely.
-				if listing, ok := defaultOrderListingFor(structures, preferred); ok && listing.shownSeasons != nil {
-					structure.defaultListing = &listing
-				}
+				structure.defaultOrder, structure.defaultListing = defaultOrderMarking(structures, preferred)
 			}
 		}
 		ctx = withEpisodeStructure(ctx, structure)

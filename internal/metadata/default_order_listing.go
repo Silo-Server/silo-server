@@ -70,6 +70,38 @@ func firstRemoteEpisodeProvider(chain []Provider) string {
 	return ""
 }
 
+// defaultOrderMarking decides what a full refresh of a series without an
+// explicit order marks, from what its numbering provider (preferred)
+// answered. Episodes are fetched for the seasons the Seasons chain and the
+// files name, so only when the provider's own seasons call answered are its
+// seasons known; otherwise its other seasons may never have been fetched, and
+// hiding another numbering's rows could hide those episodes entirely. Then:
+//
+//   - seasons known and episodes listed: the full listing;
+//   - episodes listed, seasons unknown: the rows at its numbers are listed
+//     and nothing is unlisted;
+//   - seasons known, nothing listed in this pass's language: no listing, so
+//     a localization pass unlists the rows it created (unlistCreatedEpisodes);
+//   - neither: nothing is marked (marks is false).
+func defaultOrderMarking(structures *providerStructures, preferred string) (marks bool, listing *defaultOrderListing) {
+	seasonsKnown := false
+	for i := range structures.list {
+		if p := &structures.list[i]; !p.local && p.slug == preferred && p.seasonsAuthoritative {
+			seasonsKnown = true
+		}
+	}
+	found, ok := defaultOrderListingFor(structures, preferred)
+	switch {
+	case ok && !seasonsKnown:
+		found.loadedSeasons, found.shownSeasons = nil, nil
+		return true, &found
+	case ok:
+		return true, &found
+	default:
+		return seasonsKnown, nil
+	}
+}
+
 // numbers returns the listed episodes' season and episode numbers and the
 // loaded seasons as query arguments.
 func (listing defaultOrderListing) numbers() (seasons, numbers, loaded []int32) {
