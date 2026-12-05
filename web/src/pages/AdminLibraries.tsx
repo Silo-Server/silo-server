@@ -519,7 +519,9 @@ function LibrariesPage() {
             matcherCount={matcherTotal}
             matcherError={matcherQueuesQuery.isError && matcherQueuesQuery.data === undefined}
           />
-          <UnsupportedFilesSection libraries={libraries} />
+          {libraryCapabilities?.unsupported_files === true && (
+            <UnsupportedFilesSection libraries={libraries} />
+          )}
         </TabsContent>
       </Tabs>
     </div>
