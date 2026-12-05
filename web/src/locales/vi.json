@@ -67539,7 +67539,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Bỏ qua các báo cáo lặp lại về một tệp không thay đổi trong khoảng thời gian này. Tệp đã thay đổi hoặc đã xóa vẫn được quét."
+      "value": "Bỏ qua các báo cáo lặp lại trong khoảng thời gian này đối với tệp có kích thước và thời gian sửa đổi không thay đổi. Tệp đã xóa và tệp có kích thước hoặc thời gian sửa đổi mới vẫn được quét."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

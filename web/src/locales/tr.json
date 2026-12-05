@@ -66727,7 +66727,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Değişmemiş bir dosyanın bu süre içindeki tekrarlanan bildirimlerini yok sayar. Değişen veya silinen dosyalar yine de taranır."
+      "value": "Boyutu ve değiştirilme zamanı değişmemiş bir dosya için bu süre içindeki tekrarlanan bildirimleri yok sayar. Silinen dosyalar ile boyutu veya değiştirilme zamanı değişen dosyalar yine de taranır."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

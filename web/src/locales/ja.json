@@ -60288,7 +60288,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "この期間内に変更のないファイルが繰り返し報告された場合は無視します。変更または削除されたファイルは引き続きスキャンされます。"
+      "value": "サイズと更新日時が変わっていないファイルについて、この期間内に繰り返し届いた報告を無視します。削除されたファイルや、サイズまたは更新日時が変わったファイルは引き続きスキャンされます。"
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

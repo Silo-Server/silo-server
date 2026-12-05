@@ -82095,7 +82095,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "V tomto časovom okne ignoruje opakované hlásenia o nezmenenom súbore. Zmenené alebo odstránené súbory sa aj tak skenujú."
+      "value": "V rámci tohto časového okna ignoruje opakované hlásenia o súbore, ktorého veľkosť a čas úpravy sa nezmenili. Odstránené súbory a súbory s novou veľkosťou alebo časom úpravy sa aj tak skenujú."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
