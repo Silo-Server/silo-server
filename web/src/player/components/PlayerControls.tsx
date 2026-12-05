@@ -35,6 +35,7 @@ import type { SubtitleSync } from "../hooks/useSubtitleSync";
 import { useCoarsePointer } from "../hooks/useCoarsePointer";
 import { PlayerMenuSurface } from "./PlayerMenuSurface";
 import { portraitDock } from "../utils/portraitDock";
+import { fitTransport } from "../utils/transportFit";
 import { AmbientLetterbox, type AmbientSource } from "./AmbientLetterbox";
 import {
   MoreMenu,
@@ -149,13 +150,19 @@ interface PlayerControlsProps {
  */
 const FULL_LAYOUT_MIN_REM = 64;
 
-/** .hud-transport-btn's width. */
-const TRANSPORT_BUTTON_REM = 3;
 /** The docked transport's sizings, largest first; play is .hud-play-btn(--large). */
 const DOCK_TRANSPORT_SIZINGS = [
   { large: true, playRem: 4.5, gapRem: 1.25, gapClass: "gap-5" },
   { large: false, playRem: 3.75, gapRem: 0.75, gapClass: "gap-3" },
   { large: false, playRem: 3.75, gapRem: 0.375, gapClass: "gap-1.5" },
+] as const;
+/**
+ * The floating transport's sizings, largest first. Its wider sm: gap applies
+ * only on screens at least 40rem wide, where the row always fits.
+ */
+const FLOATING_TRANSPORT_SIZINGS = [
+  { playRem: 3.75, gapRem: 0.75, gapClass: "gap-3 sm:gap-5" },
+  { playRem: 3.75, gapRem: 0.375, gapClass: "gap-1.5" },
 ] as const;
 
 export function PlayerControls({
@@ -277,16 +284,22 @@ export function PlayerControls({
   // both prev/next slots so the cluster remains symmetric around the play
   // button. Movies (no episode nav at all) skip the slots entirely.
   const showEpisodeSlots = hasPrevEpisode || hasNextEpisode;
-  // The upright-phone dock's transport row cannot wrap or shrink, so it takes
-  // the largest sizing that fits across the player (less the dock's 1rem
-  // sides): the large play button with wide gaps, then standard sizes, then
-  // tight gaps.
-  const dockSlots = showEpisodeSlots ? 5 : 3;
-  const dockSizing =
-    DOCK_TRANSPORT_SIZINGS.find(
-      ({ playRem, gapRem }) =>
-        ((dockSlots - 1) * (TRANSPORT_BUTTON_REM + gapRem) + playRem + 2) * size.rem <= size.width,
-    ) ?? DOCK_TRANSPORT_SIZINGS[DOCK_TRANSPORT_SIZINGS.length - 1]!;
+  // The transport rows over the picture and in the upright-phone dock cannot
+  // wrap, so each takes the largest sizing that fits across the player, less
+  // its sides (the floating row's 0.75rem, the dock's 1rem): the large play
+  // button with wide gaps (dock only), then standard sizes, then tight gaps.
+  // With large text on a phone even tight gaps overflow, so the row zooms
+  // down to the width there is.
+  const transportSlots = showEpisodeSlots ? 5 : 3;
+  const dockFit = fitTransport(DOCK_TRANSPORT_SIZINGS, transportSlots, 2, size.width, size.rem);
+  const floatingFit = fitTransport(
+    FLOATING_TRANSPORT_SIZINGS,
+    transportSlots,
+    1.5,
+    size.width,
+    size.rem,
+  );
+  const zoomStyle = (zoom: number) => (zoom < 1 ? { zoom } : undefined);
   const pipAvailable = Boolean(onTogglePiP) && document.pictureInPictureEnabled;
 
   const activeChapterIndex = findActiveChapterIndex(chapters ?? [], currentTime);
@@ -478,7 +491,8 @@ export function PlayerControls({
           {/* Transport reads left to right in every language, like the timeline. */}
           <div
             dir="ltr"
-            className={`flex items-center gap-3 sm:gap-5 ${visible ? "pointer-events-auto" : ""}`}
+            className={`flex items-center ${floatingFit.sizing.gapClass} ${visible ? "pointer-events-auto" : ""}`}
+            style={zoomStyle(floatingFit.zoom)}
             onClick={(event) => event.stopPropagation()}
           >
             {transport(false)}
@@ -546,8 +560,12 @@ export function PlayerControls({
         </div>
 
         {dockTop !== null ? (
-          <div dir="ltr" className={`mt-2 flex items-center justify-center ${dockSizing.gapClass}`}>
-            {transport(dockSizing.large)}
+          <div
+            dir="ltr"
+            className={`mt-2 flex items-center justify-center ${dockFit.sizing.gapClass}`}
+            style={zoomStyle(dockFit.zoom)}
+          >
+            {transport(dockFit.sizing.large)}
           </div>
         ) : null}
 
