@@ -419,17 +419,23 @@ func (reg *Registry) dismissHomeItem(ctx context.Context, in *HomeDismissalUpser
 	if p != nil {
 		return nil, p
 	}
-	cmd := handlers.HomeDismissalCommand{UserID: userID, ProfileID: profileID, Surface: in.Surface, ItemID: in.ItemID, SeriesID: in.Body.SeriesID}
-	if in.Body.ProgressUpdatedAt != nil {
-		// The store compares the stamp byte-for-byte with the progress
-		// row's RFC 3339 second-precision string, so the instant is
-		// rendered the way the store renders it, not as a wire instant.
-		cmd.ProgressUpdatedAt = in.Body.ProgressUpdatedAt.Time.UTC().Format(time.RFC3339)
-	}
-	if err := svc.DismissHomeItem(ctx, cmd); err != nil {
+	if err := svc.DismissHomeItem(ctx, homeDismissalCommand(userID, profileID, in.HomeDismissalInput, in.Body)); err != nil {
 		return nil, libraryProblem(err)
 	}
 	return nil, nil
+}
+
+// homeDismissalCommand is the dismissal of in for profileID on account
+// userID.
+func homeDismissalCommand(userID int, profileID string, in HomeDismissalInput, body HomeDismissal) handlers.HomeDismissalCommand {
+	cmd := handlers.HomeDismissalCommand{UserID: userID, ProfileID: profileID, Surface: in.Surface, ItemID: in.ItemID, SeriesID: body.SeriesID}
+	if body.ProgressUpdatedAt != nil {
+		// The store compares the stamp byte-for-byte with the progress
+		// row's RFC 3339 second-precision string, so the instant is
+		// rendered the way the store renders it, not as a wire instant.
+		cmd.ProgressUpdatedAt = body.ProgressUpdatedAt.Time.UTC().Format(time.RFC3339)
+	}
+	return cmd
 }
 
 func (reg *Registry) undismissHomeItem(ctx context.Context, in *HomeDismissalInput) (*struct{}, error) {

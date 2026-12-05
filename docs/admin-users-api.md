@@ -18,6 +18,10 @@ It also reports the account projections below that depend on optional services:
 and series monitors), `request_usage`, `profile_sections` (profile page layouts) and
 `profile_management` (profile reads and writes, below). A read whose flag is false answers 503.
 `profile_avatars` reports that the profile collection below carries avatars.
+The flags for managing one profile on another account (`settings_effective`,
+`settings_batch`, `settings_filters`, `navigation_shortcuts`, `plugin_settings`,
+`profile_avatar_writes`, `title_allowances` and `home_dismissals`) are described
+[below](#managing-one-profile-on-another-account).
 Unsupported services return a capability or dependency Problem Details response.
 The existing paginated account list remains at `GET /api/v2/admin/users`.
 
@@ -421,6 +425,119 @@ A write or reset for a profile other than the caller's acting profile logs the
 same structured audit record as an administrator's setting write (`settings changed
 for another profile`, identity only), with `setting_key` `profile_sections`, `scope`
 set to the page scope, and `library_id` for a library page. Account capabilities advertise `profile_sections`.
+
+### Managing one profile on another account
+
+The routes in this section let an administrator, or an outside tool holding an
+unscoped admin API key, manage one household profile of another account without
+impersonating it. They answer what the profile's own routes answer, using that
+profile's access, limits and per-profile state, never the administrator's. The
+request's identity is not swapped: audit records and rate limits name the
+administrator. The routes take the same bodies and return the same shapes as the
+profile's own routes, so a client reuses its types.
+
+Common rules:
+
+- An unknown account, or a profile that is not one of the account's, answers 404;
+  a malformed account id answers 422.
+- Reads are open to every acting administrator. Writes follow the Owner rules: only
+  the server Owner may change the Owner's account or another admin account (403
+  `permission_denied`).
+- Writes are audited like other admin mutations and keep the demo write guard.
+- Cursors, and the ETags of routes that return one, are bound to the account, the
+  profile and the profile's access policy, under the administrator routes. A cursor
+  or validator from the profile's own routes, from another profile, or minted before
+  the profile's access changed is refused (400 `invalid_cursor`, or 412).
+- A scoped `admin:users` key does not reach these routes; they need an unscoped
+  admin key or an admin session, as profile management does.
+- Each family has a flag on `GET /api/v2/admin/users/capabilities`, true only when
+  its services are configured.
+
+Unless a route says otherwise, allowance routes use the profile's content access:
+libraries the profile only hides from its own browsing still count, because
+hiding a library is a browsing preference, not an access limit. Home routes use
+its browsing view.
+
+#### Settings (`settings_effective`, `settings_batch`, `settings_filters`, `navigation_shortcuts`, `plugin_settings`)
+
+| Route below `/api/v2/admin/users/{id}` | Response |
+| --- | --- |
+| `GET /settings/values?scope=&profile_id=&keys=` | The stored values, narrowed by the optional filters; a cursor is valid only with the filter it was issued under |
+| `GET`, `POST /settings/values/effective` | `listEffectiveSettings`, `resolveEffectiveSettings` for the account or one profile |
+| `PUT /settings/values/batch` | Stores and clears up to 200 values in one all-or-nothing request (`updateAdminUserSettingValues`) |
+| `PUT /profiles/{profile_id}/settings/values/nav.shortcuts/item` | `updateNavigationShortcut` for the profile |
+| `GET /settings/plugins` | `listPluginSettings`; the same for every account |
+| `GET`, `PUT /settings/plugins/{installation_id}` | `getPluginSettings`, `updatePluginSettings` for the account |
+
+The effective reads resolve every scope from the default to the series, with server
+policy constraints (`constrained`, `constrained_by`, `permitted_values`), under the
+profile's own access policy. `profile_id`, `device_id` and `client_family`, and on
+`GET` also `keys`, `library_ids` and `series_ids`, are query parameters. Without
+`profile_id` only the account scope and the defaults take part, under the account's
+own policy (its access group and overrides). Without `device_id` the per-device
+layer takes no part; the profile's own route refuses that case.
+
+A setting value's identity is its key, its scope, and exactly the members that
+scope uses: `profile_id` for every scope but `account`, plus `client_family`
+(`profile_client`), `device_id` (`profile_device`), `library_id`
+(`profile_library`) or `series_id` (`profile_series`). `PUT` and
+`DELETE /settings/values/{key}` take them as query parameters, batch entries as
+members. A member the scope does not use is refused rather than ignored, and so is
+one the scope needs but the request lacks: 422 `validation_failed` with one error
+per member, at `query.<member>` or `body.entries[i].<member>`. An unknown key is
+422 at `path.key`. A profile that is not on the account is 404 on the single routes.
+
+Each batch entry names a key, a scope and the identity members that scope needs,
+plus either `value` or `"delete": true`. Every entry is validated before anything is
+written, then all are written in one transaction. A refused entry answers 422 at
+`body.entries[i]`, whatever the single write would answer, and nothing is written.
+Clearing a value that is not stored changes nothing, so repeating a batch is safe.
+Two entries may not change the same stored value, including the two halves of a
+mirrored pair. A store that cannot write atomically answers 501.
+
+An administrator never sees a plugin's secret values: settings whose schema says
+`writeOnly` or `format: password`, and stored values the current schema no longer
+declares, are left out of `values`. `configured_secrets` lists, sorted, the secret
+settings that hold a non-empty value, so a tool can show "set" or "not set". A
+plugin `PUT` that leaves a secret out of `values` keeps whatever value is stored
+when the write runs; the kept value is never read and written back, so a secret the
+account rotates meanwhile keeps its new value. A stored value the current schema no
+longer declares is kept the same way, since the administrator never saw it. Sending
+the key replaces it. Naming an optional secret in `clear_secrets` removes its value;
+naming a required secret, a
+non-secret setting, or a key also in `values` is 422 at `body.clear_secrets[i]`. A
+required setting left without a value is 422 at `body.values.<key>`. A failure to
+store is 500, not a validation error.
+
+#### Profile avatars, allowances and home cards (`profile_avatar_writes`, `title_allowances`, `home_dismissals`)
+
+| Route below `/api/v2/admin/users/{id}` | As |
+| --- | --- |
+| `PUT`, `DELETE /profiles/{profile_id}/avatar` | `uploadProfileAvatar`, `deleteProfileAvatar` |
+| `GET /profiles/{profile_id}/allowed-titles`, `PUT`/`DELETE .../allowed-titles/{item_id}` | `listAllowedTitles`, `allowTitle`, `disallowTitle` |
+| `POST /profiles/{profile_id}/allowed-titles/copy-collection` | `allowCollectionTitles` |
+| `GET /profiles/{profile_id}/allowed-collections`, `PUT`/`DELETE .../allowed-collections/{collection_id}` | `listAllowedCollections`, `allowCollection`, `disallowCollection` |
+| `GET /catalog/items/{item_id}/title-allowances` | `listTitleAllowanceProfiles`, listing every profile, the primary included |
+| `PUT`, `DELETE /profiles/{profile_id}/home/dismissals/{surface}/{item_id}` | `dismissHomeItem`, `undismissHomeItem` |
+| `GET /profiles/{profile_id}/home/dismissals` | What currently hides the profile's home cards (`listAdminUserProfileHomeDismissals`) |
+
+The household-manager check and its PIN do not apply. Whether a title can be allowed
+depends on the account: a title outside the account's libraries is 404, and one the
+account reaches but the profile does not is 422 `no_library_access`. A live
+collection allowance needs a manual collection the account's primary profile
+created. Allowances need the PostgreSQL user store: on a server without it,
+`title_allowances` is false and the allowance routes answer 503. A
+dismissed show the profile cannot see is 404, judged by its browsing view.
+
+The dismissal list is complete and not paged, newest first. It holds Continue
+Watching cards not played since they were dismissed, Next Up card dismissals
+(each hides its card only while that episode is still the show's next one), and
+shows the profile dropped (`dropped_series: true`), which leave both rows until the profile
+watches an episode again; ended dismissals are left out. Each row carries
+`surface`, `item_id`, `series_id`, `dismissed_at`, `dropped_series` and, for
+Continue Watching, `progress_updated_at`. Restore a row with
+`DELETE .../home/dismissals/{surface}/{item_id}` using its `surface` and `item_id`;
+for a dropped show either surface works.
 
 ### Account downloads
 
