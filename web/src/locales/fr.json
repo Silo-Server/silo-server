@@ -74277,7 +74277,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignore les signalements répétés d’un fichier inchangé dans cet intervalle. Les fichiers modifiés ou supprimés sont toujours analysés."
+      "value": "Ignore les signalements répétés dans cet intervalle pour un fichier dont la taille et la date de modification n’ont pas changé. Les fichiers supprimés, ainsi que ceux dont la taille ou la date de modification a changé, sont toujours analysés."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

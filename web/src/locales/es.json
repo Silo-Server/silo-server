@@ -74509,7 +74509,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignora los avisos repetidos de un archivo sin cambios dentro de esta ventana. Los archivos modificados o eliminados se siguen analizando."
+      "value": "Ignora los avisos repetidos dentro de esta ventana para un archivo cuyo tamaño y fecha de modificación no han cambiado. Los archivos eliminados y los que tienen un tamaño o una fecha de modificación nuevos se siguen analizando."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

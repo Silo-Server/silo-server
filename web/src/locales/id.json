@@ -60168,7 +60168,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Mengabaikan laporan berulang untuk file yang tidak berubah dalam rentang waktu ini. File yang berubah atau dihapus tetap dipindai."
+      "value": "Mengabaikan laporan berulang dalam rentang waktu ini untuk file yang ukuran dan waktu modifikasinya tidak berubah. File yang dihapus, serta file dengan ukuran atau waktu modifikasi baru, tetap dipindai."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

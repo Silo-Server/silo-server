@@ -67091,7 +67091,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ezen az időablakon belül figyelmen kívül hagyja a változatlan fájlról érkező ismételt jelentéseket. A módosított vagy törölt fájlok átvizsgálása továbbra is megtörténik."
+      "value": "Ezen az időablakon belül figyelmen kívül hagyja az ismételt jelentéseket olyan fájl esetén, amelynek mérete és módosítási ideje nem változott. A törölt fájlokat, valamint az új méretű vagy új módosítási idejű fájlokat továbbra is átvizsgálja."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

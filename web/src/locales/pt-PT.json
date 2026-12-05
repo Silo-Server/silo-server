@@ -74805,7 +74805,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ignora relatórios repetidos de um ficheiro inalterado dentro deste intervalo. Os ficheiros alterados ou eliminados continuam a ser analisados."
+      "value": "Ignora relatórios repetidos dentro deste intervalo para um ficheiro cujo tamanho e data de modificação não se alteraram. Os ficheiros eliminados e os ficheiros com um novo tamanho ou data de modificação continuam a ser analisados."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [

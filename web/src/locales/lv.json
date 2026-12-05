@@ -75696,7 +75696,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Šajā intervālā ignorē atkārtotus ziņojumus par nemainītu failu. Mainīti vai dzēsti faili joprojām tiek skenēti."
+      "value": "Šajā laika intervālā ignorē atkārtotus ziņojumus par failu, kura lielums un modificēšanas laiks nav mainījušies. Dzēsti faili un faili ar jaunu lielumu vai modificēšanas laiku joprojām tiek skenēti."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
