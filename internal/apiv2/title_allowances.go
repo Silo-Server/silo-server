@@ -133,9 +133,13 @@ type AllowedCollectionInput struct {
 // AllowCollectionTitlesInput is the allowCollectionTitles request.
 type AllowCollectionTitlesInput struct {
 	ProfileID ID `path:"id" doc:"Profile identifier" example:"1"`
-	Body      struct {
-		CollectionID ID `json:"collection_id" doc:"A personal collection the acting profile can see" example:"0b9b5c1e-5d0e-4c55-8f5c-2a1d2f3e4b5c"`
-	}
+	Body      AllowCollectionTitlesInputBody
+}
+
+// AllowCollectionTitlesInputBody names the collection to copy; its type name
+// is the schema name the contract has always published for this body.
+type AllowCollectionTitlesInputBody struct {
+	CollectionID ID `json:"collection_id" doc:"A personal collection the acting profile can see" example:"0b9b5c1e-5d0e-4c55-8f5c-2a1d2f3e4b5c"`
 }
 
 // AllowCollectionTitlesResult reports how many title allowances were added.
@@ -294,6 +298,11 @@ func (reg *Registry) listTitleAllowanceProfiles(ctx context.Context, in *TitleAl
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
+	return titleAllowanceProfilesOutput(states), nil
+}
+
+// titleAllowanceProfilesOutput maps the profiles' standings for a title.
+func titleAllowanceProfilesOutput(states []handlers.ProfileAllowanceState) *TitleAllowanceProfileCollectionOutput {
 	out := make([]TitleAllowanceProfile, 0, len(states))
 	for _, s := range states {
 		out = append(out, TitleAllowanceProfile{
@@ -304,7 +313,7 @@ func (reg *Registry) listTitleAllowanceProfiles(ctx context.Context, in *TitleAl
 			State:            s.State,
 		})
 	}
-	return &TitleAllowanceProfileCollectionOutput{Body: TitleAllowanceProfileCollection{Collection: NewCollection(out)}}, nil
+	return &TitleAllowanceProfileCollectionOutput{Body: TitleAllowanceProfileCollection{Collection: NewCollection(out)}}
 }
 
 func (reg *Registry) listAllowedCollections(ctx context.Context, in *AllowedCollectionsInput) (*AllowedCollectionCollectionOutput, error) {
@@ -319,6 +328,11 @@ func (reg *Registry) listAllowedCollections(ctx context.Context, in *AllowedColl
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
+	return allowedCollectionsOutput(rows)
+}
+
+// allowedCollectionsOutput maps a profile's collection allowances.
+func allowedCollectionsOutput(rows []userstore.CollectionAllowance) (*AllowedCollectionCollectionOutput, error) {
 	out := make([]AllowedCollection, 0, len(rows))
 	for _, row := range rows {
 		allowedAt, p := storeInstant(row.CreatedAt)
