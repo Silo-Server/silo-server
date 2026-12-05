@@ -131,13 +131,12 @@ func (h *CollectionHandler) PersonalCollectionItemsPage(ctx context.Context, use
 	return out, nil
 }
 
-// skippedMembersWindow is how many members pageShownMembers reads at a time
-// once a window held nothing the viewer is shown: the most one membership
-// read may return (userstore.CollectionItemsPageOptions.Validate).
-// maxSkippedWindows bounds how many such windows one request reads.
+// maxMembersWindow is the most members one membership read may return
+// (userstore.CollectionItemsPageOptions.Validate). maxSkippedMembers bounds
+// how many members outside the viewer's access one request reads past.
 const (
-	skippedMembersWindow = 500
-	maxSkippedWindows    = 10
+	maxMembersWindow  = 500
+	maxSkippedMembers = 5000
 )
 
 // pageShownMembers reads windows of a manual collection's members from opts
@@ -148,13 +147,16 @@ const (
 // window of only titles outside the viewer's access moves on instead of
 // answering an empty page.
 //
-// Windows after the first read skippedMembersWindow members, at most
-// maxSkippedWindows of them. A request that reaches that bound answers an
-// empty page that continues after the last member it read. That member is
+// Each window after one of only such titles reads twice as many members, up
+// to maxMembersWindow, so a short run of them costs a short lookahead rather
+// than a full window of catalog lookups the page then discards. A request
+// that has read past maxSkippedMembers of them answers an empty page that
+// continues after the last member it read. That member is
 // one the viewer can't open, so the API seals its id in the cursor.
 func pageShownMembers(ctx context.Context, opts userstore.CollectionItemsPageOptions, read func(userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error), visible func(ids []string) ([]*models.MediaItem, error)) (userstore.CollectionItemsPage, []*models.MediaItem, *userstore.CollectionItemPosition, error) {
 	limit := opts.Limit
-	for skipped := 0; ; skipped++ {
+	skipped := 0
+	for {
 		page, err := read(opts)
 		if err != nil {
 			return page, nil, nil, err
@@ -189,13 +191,14 @@ func pageShownMembers(ctx context.Context, opts userstore.CollectionItemsPageOpt
 		}
 		read := page.Items[len(page.Items)-1]
 		last := &userstore.CollectionItemPosition{Position: read.Position, MediaItemID: read.MediaItemID}
-		if skipped >= maxSkippedWindows {
+		skipped += len(page.Items)
+		if skipped >= maxSkippedMembers {
 			page.Items = nil
 			return page, nil, last, nil
 		}
 		opts.After = last
 		opts.Revision = page.Revision
-		opts.Limit = max(limit, skippedMembersWindow)
+		opts.Limit = min(maxMembersWindow, 2*len(page.Items))
 	}
 }
 
