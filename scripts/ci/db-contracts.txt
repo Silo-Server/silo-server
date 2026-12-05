@@ -1366,6 +1366,7 @@
 ./internal/api/handlers TestItemCollectionsPreviewDB
 ./internal/api/handlers TestItemCollectionsPreviewLibraryDB
 ./internal/api/handlers TestLibraryCollectionEpisodeCardsNameTheirSeriesDB
+./internal/api/handlers TestCollectionPagesContinueFromShownMembersDB
 ./internal/sections TestRowOfCollectionsReferencesItsCollectionsPostgres
 
 # A scan that adds or removes titles refreshes the stored counts of the smart

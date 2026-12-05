@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -102,40 +103,83 @@ func (h *CollectionHandler) PersonalCollectionItemsPage(ctx context.Context, use
 		return out, collectionPageError(userstore.ErrCollectionChanged)
 	}
 	opts.Revision = witness
-	page, err := pager.ListCollectionItemsPage(ctx, id, opts)
-	if err != nil {
-		return out, collectionPageError(err)
-	}
 	if h.Executor == nil || h.Executor.Pool == nil {
 		return out, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
 	}
-	ids := make([]string, 0, len(page.Items))
-	for _, i := range page.Items {
-		ids = append(ids, i.MediaItemID)
-	}
-	visible, err := catalog.NewItemRepository(h.Executor.Pool).GetListedByIDsWithAccess(ctx, ids, access)
+	catalogItems := catalog.NewItemRepository(h.Executor.Pool)
+	page, visible, err := pageShownMembers(opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
+		return pager.ListCollectionItemsPage(ctx, id, o)
+	}, func(ids []string) ([]*models.MediaItem, error) {
+		return catalogItems.GetListedByIDsWithAccess(ctx, ids, access)
+	})
 	if err != nil {
 		return out, collectionPageError(err)
 	}
-	allowed := make(map[string]string, len(visible))
+	titles := make(map[string]string, len(visible))
 	for _, i := range visible {
-		allowed[i.ContentID] = i.Title
+		titles[i.ContentID] = i.Title
 	}
 	for _, i := range page.Items {
-		if title, ok := allowed[i.MediaItemID]; ok {
-			out.Items = append(out.Items, PersonalCollectionItemView{CollectionID: i.CollectionID, MediaItemID: i.MediaItemID, Title: title, Position: i.Position, AddedAt: i.AddedAt})
-		}
+		out.Items = append(out.Items, PersonalCollectionItemView{CollectionID: i.CollectionID, MediaItemID: i.MediaItemID, Title: titles[i.MediaItemID], Position: i.Position, AddedAt: i.AddedAt})
 	}
 	if _, err = pager.ListCollectionItemsPage(ctx, id, userstore.CollectionItemsPageOptions{Limit: 1, Revision: page.Revision}); err != nil {
 		return out, collectionPageError(err)
 	}
 	out.Revision = page.Revision
 	out.HasMore = page.HasMore
-	if len(page.Items) > 0 {
-		last := page.Items[len(page.Items)-1]
-		out.Last = &userstore.CollectionItemPosition{Position: last.Position, MediaItemID: last.MediaItemID}
-	}
+	out.Last = lastShownMember(page)
 	return out, nil
+}
+
+// pageShownMembers reads windows of a manual collection's members from opts
+// until one holds a member the viewer is shown or the collection ends, and
+// answers that window with only the shown members and their catalog items.
+// visible looks up the catalog items of a window's titles that the viewer may
+// see. The continuation is built from the last member the page shows, so a
+// window that ends on titles outside the viewer's access never puts their ids
+// in the cursor, and a window of only such titles moves on instead of
+// answering an empty page.
+func pageShownMembers(opts userstore.CollectionItemsPageOptions, read func(userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error), visible func(ids []string) ([]*models.MediaItem, error)) (userstore.CollectionItemsPage, []*models.MediaItem, error) {
+	for {
+		page, err := read(opts)
+		if err != nil {
+			return page, nil, err
+		}
+		ids := make([]string, 0, len(page.Items))
+		for _, i := range page.Items {
+			ids = append(ids, i.MediaItemID)
+		}
+		items, err := visible(ids)
+		if err != nil {
+			return page, nil, err
+		}
+		shown := make(map[string]bool, len(items))
+		for _, i := range items {
+			shown[i.ContentID] = true
+		}
+		kept := make([]userstore.CollectionItem, 0, len(page.Items))
+		for _, i := range page.Items {
+			if shown[i.MediaItemID] {
+				kept = append(kept, i)
+			}
+		}
+		if len(kept) > 0 || !page.HasMore || len(page.Items) == 0 {
+			page.Items = kept
+			return page, items, nil
+		}
+		last := page.Items[len(page.Items)-1]
+		opts.After = &userstore.CollectionItemPosition{Position: last.Position, MediaItemID: last.MediaItemID}
+		opts.Revision = page.Revision
+	}
+}
+
+// lastShownMember is the continuation of a page from pageShownMembers.
+func lastShownMember(page userstore.CollectionItemsPage) *userstore.CollectionItemPosition {
+	if len(page.Items) == 0 {
+		return nil
+	}
+	last := page.Items[len(page.Items)-1]
+	return &userstore.CollectionItemPosition{Position: last.Position, MediaItemID: last.MediaItemID}
 }
 func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Context, libraryID int, id string, access catalog.AccessFilter, opts userstore.CollectionItemsPageOptions, afterQuery *catalog.QueryCursor) (LibraryCollectionPageView, error) {
 	out := LibraryCollectionPageView{Items: []CollectionItemView{}}
@@ -187,15 +231,11 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 		return out, collectionPageError(userstore.ErrCollectionChanged)
 	}
 	opts.Revision = witness
-	page, err := h.repo.ListItemsPage(ctx, id, opts)
-	if err != nil {
-		return out, collectionPageError(err)
-	}
-	ids := make([]string, 0, len(page.Items))
-	for _, i := range page.Items {
-		ids = append(ids, i.MediaItemID)
-	}
-	items, err := h.itemRepo.GetListedByIDsWithAccess(ctx, ids, access)
+	page, items, err := pageShownMembers(opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
+		return h.repo.ListItemsPage(ctx, id, o)
+	}, func(ids []string) ([]*models.MediaItem, error) {
+		return h.itemRepo.GetListedByIDsWithAccess(ctx, ids, access)
+	})
 	if err != nil {
 		return out, collectionPageError(err)
 	}
@@ -203,8 +243,8 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 	for _, card := range h.itemListResponsesOf(ctx, items) {
 		byID[card.ContentID] = card
 	}
-	for _, id := range ids {
-		if v, ok := byID[id]; ok {
+	for _, i := range page.Items {
+		if v, ok := byID[i.MediaItemID]; ok {
 			out.Items = append(out.Items, v)
 		}
 	}
@@ -214,9 +254,6 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 	}
 	out.Revision = page.Revision
 	out.HasMore = page.HasMore
-	if len(page.Items) > 0 {
-		last := page.Items[len(page.Items)-1]
-		out.Last = &userstore.CollectionItemPosition{Position: last.Position, MediaItemID: last.MediaItemID}
-	}
+	out.Last = lastShownMember(page)
 	return out, nil
 }
