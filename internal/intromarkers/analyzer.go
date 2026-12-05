@@ -865,6 +865,9 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 	remaining := make([]Candidate, 0, len(candidates))
 	directByEpisode := map[string][]chapterSourceMarker{}
 	directFileIDs := map[int]struct{}{}
+	// ownPending holds the files whose own chapters produce an intro that this
+	// run did not store. They wait for their own chapter, not a sibling's copy.
+	ownPending := map[int]struct{}{}
 	withdrawn := map[int]struct{}{}
 	detected, found, chapterSources := detectChapterIntros(candidates, opts.openingNamed)
 
@@ -895,6 +898,7 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 		segment, refined := a.refineChapterSegment(ctx, candidate, segment, opts.deadline, &summary)
 		if !refined {
 			// The run's time budget ran out while waiting for an ffmpeg slot.
+			ownPending[candidate.FileID] = struct{}{}
 			remaining = append(remaining, candidate)
 			continue
 		}
@@ -912,6 +916,7 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 		if patchErr != nil {
 			summary.Errors = append(summary.Errors, patchErr.Error())
 			a.logger.WarnContext(ctx, "intro marker chapter patch failed", "file_id", candidate.FileID, "error", patchErr)
+			ownPending[candidate.FileID] = struct{}{}
 			remaining = append(remaining, candidate)
 			continue
 		}
@@ -925,7 +930,7 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 	if !opts.allowEpisodeCopy || len(directByEpisode) == 0 || len(remaining) == 0 {
 		return remaining, summary, withdrawn
 	}
-	unresolved := a.copyChapterIntrosToVersions(ctx, remaining, directByEpisode, directFileIDs, opts, &summary)
+	unresolved := a.copyChapterIntrosToVersions(ctx, remaining, directByEpisode, directFileIDs, ownPending, opts, &summary)
 	return unresolved, summary, withdrawn
 }
 
@@ -971,8 +976,9 @@ func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate
 
 // copyChapterIntrosToVersions copies the chapter intros placed on an episode
 // to its other versions of a matching duration, and returns the files still
-// without an intro.
-func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []Candidate, directByEpisode map[string][]chapterSourceMarker, directFileIDs map[int]struct{}, opts chapterProcessingOptions, summary *RunSummary) []Candidate {
+// without an intro. A file in ownPending gets no copy: its own chapters
+// produce an intro, which a later run places.
+func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []Candidate, directByEpisode map[string][]chapterSourceMarker, directFileIDs, ownPending map[int]struct{}, opts chapterProcessingOptions, summary *RunSummary) []Candidate {
 	unresolved := remaining[:0]
 	for _, candidate := range remaining {
 		if err := ctx.Err(); err != nil {
@@ -985,6 +991,10 @@ func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []
 			continue
 		}
 		if _, ok := directFileIDs[candidate.FileID]; ok {
+			continue
+		}
+		if _, ok := ownPending[candidate.FileID]; ok {
+			unresolved = append(unresolved, candidate)
 			continue
 		}
 		source, ok := bestChapterSource(directByEpisode[candidate.EpisodeID], candidate)

@@ -2,6 +2,7 @@ package intromarkers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -728,6 +729,34 @@ func TestRunEpisodesRecopiesAStaleVersionCopyFromAKeptChapterIntro(t *testing.T)
 
 // A version is copied the intro of a version whose duration matches its own,
 // though a version of another duration holds a higher ranked chapter intro.
+// A file whose own chapters produce an intro that this run failed to store
+// keeps waiting for its own chapter; a sibling's intro is not copied onto it.
+func TestRunEpisodesDoesNotCopyOntoAFileWhoseOwnChapterIntroFailed(t *testing.T) {
+	scanner := models.MarkerSourceScanner
+	keptChapters := []models.MediaChapter{chapter("Prologue", 0, 61), chapter("Intro", 61, 121), chapter("Part A", 121, 1400)}
+	ownChapters := []models.MediaChapter{chapter("Prologue", 0, 200), chapter("Intro", 200, 260), chapter("Part A", 260, 1400)}
+	kept := Candidate{FileID: 1, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash1", FileSize: 1, DurationSeconds: 1422, Chapters: keptChapters}
+	kept.IntroStart, kept.IntroEnd, kept.IntroMarkersSource, kept.IntroMarkersAlgorithm = floatPtr(61), floatPtr(121), &scanner, strPtr(ChapterAlgorithm)
+	failed := Candidate{FileID: 2, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash2", FileSize: 2, DurationSeconds: 1421, Chapters: ownChapters}
+	repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{kept, failed}}
+	repo.patchErr = func(patch MarkerPatch) error {
+		if patch.FileID == 2 && patch.Algorithm != EpisodeVersionCopyAlgorithm {
+			return errors.New("write failed")
+		}
+		return nil
+	}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	for _, patch := range repo.patches {
+		if patch.FileID == 2 && patch.Algorithm == EpisodeVersionCopyAlgorithm {
+			t.Fatalf("patch %+v, want no copy onto file 2, whose own chapter intro failed to store", patch)
+		}
+	}
+}
+
 func TestRunEpisodesCopiesFromAVersionOfMatchingDuration(t *testing.T) {
 	scanner := models.MarkerSourceScanner
 	chapters := []models.MediaChapter{chapter("Prologue", 0, 61), chapter("Intro", 61, 121), chapter("Part A", 121, 1400)}
