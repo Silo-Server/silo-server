@@ -7,31 +7,31 @@ source of truth; the main pieces are `internal/metadata/series_structure.go`,
 
 ## Who numbers a series
 
-A series without an explicit order is never renumbered and carries no
-`provider_numbering`, but still lets only one remote provider (plus local NFO
-providers) create seasons and episode slots (`mergeDefaultSeriesStructure`):
-the library's preferred provider or the first remote provider of its combined
-enabled libraries' Episodes chain (`seriesDefaultStructureProvider`). Other
-remote providers merge by number into slots that already exist and create
-none, and a transient failure on the candidate remote provider keeps the
-stored seasons and episodes alone rather than falling through to a secondary
-provider. When the Seasons chain lacks that provider, the Seasons chain's
-providers supply the seasons its episodes are in. Scoped season and episode
-refreshes apply the same rule: when their seasons came from the preferred
-provider, it numbers their episodes even if it lists none in that season.
-After confirmed episode writes on a canonical full refresh,
-`reconcileDefaultOrderListing` marks stale metadata-only rows from another
-provider's numbering `unlisted` and prunes emptied non-customized seasons when
-`GetSeasons` answered authoritatively. A row with an `episode_libraries` link
-is always listed, including one a scan linked while the pass ran, which the
-next pass relists. A series with an explicit order never runs this pass.
-
-A series has an explicit order (`seriesShowsOtherNumberingFor`)
+A series without an explicit order merges every provider's seasons and
+episodes by number, in chain order (`mergeSeriesByNumber`), and is never
+renumbered. A series has an explicit order (`seriesShowsOtherNumberingFor`)
 when an admin chose one, when its library follows a provider other than the
 first remote provider of its Episodes chain, or while a listed episode still
 records numbers an earlier order gave it (file or provider numbers, or another
 provider's numbering); a series returned to the default order keeps it for the
 one refresh that clears those numbers.
+
+Providers can number one series differently in their default orders: an
+anime season TVDB splits in two can stay one long season on TMDB, so TVDB's
+S2E10 is TMDB's S1E35, and merging by number stores both. Such a series still
+lists only the numbering of the provider that numbers it: the first remote
+provider of its Episodes chain, taken from the combined chain of its enabled
+libraries (`seriesDefaultStructureProvider`). After a canonical write,
+`reconcileDefaultOrderListing` marks the rows that provider doesn't list
+`unlisted`, in each season it returned episodes for and, when its seasons call
+answered, in each season it doesn't have; a season refresh marks its own
+season (`listScopedDefaultOrder`). A row with an `episode_libraries` link is
+always listed. Unlisted rows keep their text, IDs and files, and the calendar,
+upcoming lists and series air dates skip them. Nothing is marked when that
+provider failed, has no episodes, or isn't the series' provider because the
+refreshing library's chain lacks it. When a scan finds a file named for an
+unlisted row's numbers, it lists the row again so the file links to it
+(`relistDefaultOrderEpisodeSlot`).
 
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and
@@ -65,12 +65,10 @@ episodes and keeps them apart until the structure is chosen
    episode keeps the structure provider's numbers and IDs. An NFO episode with
    no match adds an episode only while file names read as the shown numbers;
    otherwise it is dropped and fallback synthesis covers its file. NFO seasons
-   fill only seasons the structure has. On an explicit order without a
-   structure, NFO episodes are not written: they are numbered like the files
-   and the stored rows like the order, so merging them by number would put one
-   episode's text and IDs on another's row. On a default-order series without a
-   remote structure provider (404 or local-only library), local NFO seasons and
-   episodes still merge by number.
+   fill only seasons the structure has. Without a structure, NFO episodes are
+   not written: they are numbered like the files and the stored rows like the
+   order, so merging them by number would put one episode's text and IDs on
+   another's row.
 
 The structure provider can serve one of its **episode orders**: TVDB season
 types (aired, DVD, absolute, alternate) or TMDB episode groups, listed by the

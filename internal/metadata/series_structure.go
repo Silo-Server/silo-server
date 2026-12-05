@@ -21,9 +21,8 @@ type providerStructure struct {
 	// failed marks a provider whose seasons or episodes call failed for a
 	// reason other than not knowing the series.
 	failed bool
-	// seasonsAuthoritative is true when GetSeasons succeeded without error for
-	// this provider in this refresh, so seasons absent from its list are known
-	// not to exist in its numbering.
+	// seasonsAuthoritative says its seasons call answered, so a season it
+	// doesn't list isn't in its numbering.
 	seasonsAuthoritative bool
 	seasons              []SeasonResult
 	episodes             []EpisodeResult
@@ -192,17 +191,6 @@ func filesReadAsShown(episodes []EpisodeResult) bool {
 
 type episodeStructureKey struct{}
 
-// defaultOrderListing carries the remote structure provider chosen for a
-// default-order full series refresh so persist can mark stale rows from
-// another provider's numbering unlisted without renumbering or stamping
-// provider_numbering.
-type defaultOrderListing struct {
-	slug                 string
-	preferred            string
-	seasonsAuthoritative bool
-	loadedSeasons        []int32
-}
-
 // episodeStructure marks a full series refresh. Its order is the episode
 // order the refresh fetched (orderRead), which persisting checks is still the
 // series' before it writes seasons and episodes, and the renumber again under
@@ -210,16 +198,16 @@ type defaultOrderListing struct {
 // provider numbered the episodes, so persisting them renumbers the stored
 // rows to match (renumberSeriesEpisodes). fileNumbers says the episodes carry
 // their file numbers too (assignFileNumbers), so persisting writes them.
-// defaultListing is set on a default-order refresh when a remote structure
-// provider answered, so persisting reconciles episodes.unlisted without
-// renumbering. Partial episode refetches never carry it.
+// Partial episode refetches never carry it.
 type episodeStructure struct {
-	provider             string
-	fileNumbers          bool
-	order                episodeOrderSettings
-	orderRead            bool
-	existingEpisodesOnly bool
-	defaultListing       defaultOrderListing
+	provider    string
+	fileNumbers bool
+	order       episodeOrderSettings
+	orderRead   bool
+	// defaultListing is set on a series without an explicit order: what
+	// its numbering provider lists, which persisting marks
+	// (reconcileDefaultOrderListing).
+	defaultListing *defaultOrderListing
 }
 
 func withEpisodeStructure(ctx context.Context, structure episodeStructure) context.Context {
@@ -255,21 +243,6 @@ func (s *providerStructures) structureFailed(preferred string) bool {
 // searchStructureProvider is structureProvider's search. It also reports
 // whether the search stopped at a candidate that failed.
 func searchStructureProvider(providers []providerStructure, episodeChain []string, preferred string) (*providerStructure, bool) {
-	return searchRemoteStructureProvider(providers, episodeChain, preferred, func(p *providerStructure) bool {
-		return len(p.episodes) > 0
-	})
-}
-
-// searchSeasonStructureProvider picks the first non-failed remote provider of
-// seasonChain (preferring preferred) that returned any seasons, stopping at a
-// failed candidate.
-func searchSeasonStructureProvider(providers []providerStructure, seasonChain []string, preferred string) (*providerStructure, bool) {
-	return searchRemoteStructureProvider(providers, seasonChain, preferred, func(p *providerStructure) bool {
-		return len(p.seasons) > 0
-	})
-}
-
-func searchRemoteStructureProvider(providers []providerStructure, chain []string, preferred string, hasData func(*providerStructure) bool) (*providerStructure, bool) {
 	remote := func(slug string) *providerStructure {
 		for i := range providers {
 			if !providers[i].local && providers[i].slug == slug {
@@ -278,13 +251,13 @@ func searchRemoteStructureProvider(providers []providerStructure, chain []string
 		}
 		return nil
 	}
-	candidates := make([]*providerStructure, 0, len(chain))
-	if preferred != "" && slices.Contains(chain, preferred) {
+	candidates := make([]*providerStructure, 0, len(episodeChain))
+	if slices.Contains(episodeChain, preferred) {
 		if p := remote(preferred); p != nil {
 			candidates = append(candidates, p)
 		}
 	}
-	for _, slug := range chain {
+	for _, slug := range episodeChain {
 		if p := remote(slug); p != nil && slug != preferred {
 			candidates = append(candidates, p)
 		}
@@ -293,7 +266,7 @@ func searchRemoteStructureProvider(providers []providerStructure, chain []string
 		if candidate.failed {
 			return nil, true
 		}
-		if hasData(candidate) {
+		if len(candidate.episodes) > 0 {
 			return candidate, false
 		}
 	}
@@ -575,8 +548,6 @@ func airDatesWithinADay(a, b string) bool {
 type providerStructures struct {
 	list  []providerStructure
 	index map[string]int
-	// seasonChain is the slugs of the Seasons chain, in order.
-	seasonChain []string
 	// episodeChain is the slugs of the Episodes chain, in order: the
 	// providers that may number the series (structureProvider).
 	episodeChain []string
@@ -628,54 +599,6 @@ func firstEpisodeOrderProvider(chain []Provider) string {
 		}
 	}
 	return ""
-}
-
-// firstRemoteEpisodeProvider returns the slug of the first non-local
-// EpisodeProvider in chain, or empty.
-func firstRemoteEpisodeProvider(chain []Provider) string {
-	for _, p := range chain {
-		if p == nil {
-			continue
-		}
-		if _, local := p.(IdentityHintProvider); local {
-			continue
-		}
-		if _, ok := p.(EpisodeProvider); ok {
-			return p.Slug()
-		}
-	}
-	return ""
-}
-
-// seriesDefaultStructureProvider resolves a stable preferred remote structure
-// provider for a series without an explicit episode_order_provider: when the
-// series belongs to multiple enabled libraries, it uses the combined enabled
-// library chain (in library ID order, matching resolveLibrariesChain) so
-// alternating per-library and scheduled refreshes choose the same structure
-// provider.
-func (s *MetadataService) seriesDefaultStructureProvider(ctx context.Context, contentID string, fallbackChain []Provider) (string, error) {
-	if s == nil || s.libraryRepo == nil || contentID == "" {
-		return firstRemoteEpisodeProvider(fallbackChain), nil
-	}
-	folderIDs, err := s.libraryRepo.GetFolderIDsForItem(ctx, contentID)
-	if err != nil {
-		return "", fmt.Errorf("loading libraries for default structure provider: %w", err)
-	}
-	folderIDs, err = s.enabledChainScopeFolders(ctx, folderIDs)
-	if err != nil {
-		return "", err
-	}
-	if len(folderIDs) <= 1 {
-		return firstRemoteEpisodeProvider(fallbackChain), nil
-	}
-	combined, err := s.resolveLibrariesChain(ctx, folderIDs, "episode")
-	if err != nil {
-		return "", fmt.Errorf("resolving combined episode chain for default structure provider: %w", err)
-	}
-	if slug := firstRemoteEpisodeProvider(combined); slug != "" {
-		return slug, nil
-	}
-	return firstRemoteEpisodeProvider(fallbackChain), nil
 }
 
 // seriesEpisodeOrderProvider returns the provider whose episode order a

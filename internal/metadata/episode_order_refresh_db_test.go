@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -406,6 +407,23 @@ func TestCreatedEpisodeTakesItsFileInOneRefreshDB(t *testing.T) {
 	}
 }
 
+// cacheSeriesChains makes providers every chain of the series' library and
+// of library 0, as a scoped refresh resolves both.
+func cacheSeriesChains(t *testing.T, pool *pgxpool.Pool, f *identifyLockFixture, seriesID string, providers ...Provider) {
+	t.Helper()
+	var folder int
+	if err := pool.QueryRow(t.Context(), `SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1`, seriesID).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	expiresAt := time.Now().Add(time.Hour)
+	f.service.chainCache = map[string]chainCacheEntry{}
+	for _, key := range []string{"0", strconv.Itoa(folder)} {
+		for _, kind := range []string{"series", "season", "episode"} {
+			f.service.chainCache[key+":"+kind] = chainCacheEntry{providers: providers, expiresAt: expiresAt}
+		}
+	}
+}
+
 type defaultOrderAnimeFixture struct {
 	series, tvdbID                            string
 	epS1E1, epS1E2Ghost, epS1E3Linked, epS2E1 string
@@ -463,12 +481,13 @@ func seedDefaultOrderAnimeSeries(t *testing.T, pool *pgxpool.Pool, f *identifyLo
 	return fx
 }
 
-// A default-order series whose secondary remote provider (TMDB) splits seasons
-// differently from its primary provider (TVDB) keeps only TVDB's slots, marks
-// pre-existing fileless TMDB ghost rows unlisted, preserves rows with linked
-// files, refuses to recreate ghosts on localization refreshes, keeps other
-// seasons listed when GetSeasons is non-authoritative, and relists a
-// default-order parked slot if a matching file is later imported.
+// A default-order series whose providers number it differently (TMDB keeps
+// one long season, TVDB splits it) stores every provider's episodes, as
+// before, but lists only the numbering of the provider that numbers it
+// (TVDB): a fileless row only TMDB numbers is unlisted, so the calendar skips
+// it, while a row with a file stays listed. A scoped season refresh marks
+// its season the same way, a season the provider says nothing about keeps
+// its marks, and a scan relists a parked slot a file is named for.
 func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
@@ -519,48 +538,52 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 		t.Fatalf("fr localization refresh: %v", err)
 	}
 
-	checkUnlisted := func(id string, want bool, label string) {
+	checkUnlisted := func(season, episode int, want bool, label string) {
 		t.Helper()
 		var unlisted bool
-		if err := pool.QueryRow(ctx, `SELECT unlisted FROM episodes WHERE content_id = $1`, id).Scan(&unlisted); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT unlisted FROM episodes WHERE series_id = $1 AND season_number = $2 AND episode_number = $3`,
+			fx.series, season, episode).Scan(&unlisted); err != nil {
 			t.Fatalf("read %s unlisted: %v", label, err)
 		}
 		if unlisted != want {
 			t.Errorf("%s unlisted = %v, want %v", label, unlisted, want)
 		}
 	}
-	checkUnlisted(fx.epS1E1, false, "TVDB S1E1")
-	checkUnlisted(fx.epS2E1, false, "TVDB S2E1")
-	checkUnlisted(fx.epS1E2Ghost, true, "fileless TMDB ghost S1E2")
-	checkUnlisted(fx.epS1E3Linked, false, "linked-file S1E3")
+	checkUnlisted(1, 1, false, "TVDB S1E1")
+	checkUnlisted(2, 1, false, "TVDB S2E1")
+	checkUnlisted(1, 2, true, "fileless TMDB S1E2")
+	checkUnlisted(1, 4, true, "fileless TMDB S1E4, stored by the merge")
+	checkUnlisted(1, 3, false, "TMDB S1E3 with a file")
+	var stamped int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE series_id = $1 AND provider_numbering IS NOT NULL`, fx.series).
+		Scan(&stamped); err != nil {
+		t.Fatal(err)
+	}
+	if stamped != 0 {
+		t.Errorf("%d rows record a provider numbering, want none", stamped)
+	}
 
-	var leakedE4, staleS3, stamped int
-	for _, count := range []struct {
-		query string
-		into  *int
-	}{
-		{`SELECT count(*) FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = 4`, &leakedE4},
-		{`SELECT count(*) FROM seasons WHERE series_id = $1 AND season_number = 3`, &staleS3},
-		{`SELECT count(*) FROM episodes WHERE series_id = $1 AND provider_numbering IS NOT NULL`, &stamped},
-	} {
-		if err := pool.QueryRow(ctx, count.query, fx.series).Scan(count.into); err != nil {
-			t.Fatalf("count: %v", err)
-		}
+	// TMDB announces another episode; a refresh of season 1 alone stores it
+	// and leaves it off the calendar.
+	tmdb.episodes["en"] = append(tmdb.episodes["en"], EpisodeResult{SeasonNumber: 1, EpisodeNumber: 5, Title: "Episode 5", AirDate: "2099-12-21",
+		ProviderIDs: map[string]string{"tmdb": "m5" + fx.tvdbID}})
+	cacheSeriesChains(t, pool, f, fx.series, tvdb, tmdb)
+	s1ID, _ := contentid.ForSeason(fx.series, 1)
+	if err := f.service.RefreshScheduledTarget(ctx, RefreshTargetSeason, s1ID); err != nil {
+		t.Fatalf("season 1 refresh: %v", err)
 	}
-	if leakedE4 != 0 || staleS3 != 0 || stamped != 0 {
-		t.Errorf("leakedE4=%d staleS3=%d stamped=%d, want 0/0/0", leakedE4, staleS3, stamped)
-	}
+	checkUnlisted(1, 5, true, "TMDB S1E5 from a season refresh")
+	checkUnlisted(1, 1, false, "TVDB S1E1 after a season refresh")
 
 	if err := f.service.reconcileDefaultOrderListing(ctx, fx.series, defaultOrderListing{
-		slug: "tvdb", preferred: "tvdb", seasonsAuthoritative: false, loadedSeasons: []int32{1},
-	}, nil, []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}}); err != nil {
-		t.Fatalf("non-authoritative reconcile: %v", err)
+		listed: []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}}, loadedSeasons: []int32{1},
+	}); err != nil {
+		t.Fatalf("reconcile without seasons: %v", err)
 	}
-	checkUnlisted(fx.epS2E1, false, "TVDB S2E1 after non-authoritative season 1 reconcile")
+	checkUnlisted(2, 1, false, "TVDB S2E1 when the provider said nothing about season 2")
 
-	f.service.chainCache = map[string]chainCacheEntry{"0:episode": {providers: []Provider{tvdb, tmdb}, expiresAt: time.Now().Add(time.Hour)}}
 	if err := f.service.relistDefaultOrderEpisodeSlot(ctx, fx.series, fx.epS1E2Ghost, 0); err != nil {
 		t.Fatalf("relistDefaultOrderEpisodeSlot: %v", err)
 	}
-	checkUnlisted(fx.epS1E2Ghost, false, "relisted S1E2")
+	checkUnlisted(1, 2, false, "relisted S1E2")
 }

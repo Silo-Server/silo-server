@@ -572,7 +572,6 @@ func (s *MetadataService) fillTargetChildText(
 	folderID int,
 	language string,
 	seasonNumber, episodeNumber int,
-	preferredStructure, seasonStructure string,
 	childCtx seriesChildLocalContext,
 	seasons []SeasonResult,
 	episodes []EpisodeResult,
@@ -604,7 +603,7 @@ func (s *MetadataService) fillTargetChildText(
 	fetchCtx, cancel := fallbackFetchContext(ctx)
 	defer cancel()
 	if seasonGap {
-		found, _, _, _, err := s.fetchTargetSeasonResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, preferredStructure, childCtx, true, reset != nil)
+		found, _, _, err := s.fetchTargetSeasonResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, childCtx, true, reset != nil)
 		switch {
 		case err == nil:
 			fetched.seasons = make(map[int]SeasonResult)
@@ -614,7 +613,7 @@ func (s *MetadataService) fillTargetChildText(
 		}
 	}
 	if len(episodeSeasons) > 0 {
-		found, _, err := s.fetchTargetEpisodeResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, episodeNumber, preferredStructure, seasonStructure, childCtx, true, reset != nil)
+		found, _, _, err := s.fetchTargetEpisodeResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, episodeNumber, childCtx, true, reset != nil)
 		switch {
 		case err == nil:
 			fetched.episodes = make(map[episodeResultKey]EpisodeResult)
