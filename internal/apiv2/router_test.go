@@ -159,9 +159,11 @@ func TestCommittedArtifactMatchesRouter(t *testing.T) {
 			t.Errorf("document carries %q", forbidden)
 		}
 	}
-	// The home routes (/api/v2/home/...) are a real path segment, not a
-	// Unix home directory; strip that prefix before the leak check.
+	// The home routes (/api/v2/home/... and a profile's
+	// .../{profile_id}/home/...) are a real path segment, not a Unix home
+	// directory; strip them before the leak check.
 	scrubbed := bytes.ReplaceAll(generated, []byte(Prefix+"/home/"), nil)
+	scrubbed = bytes.ReplaceAll(scrubbed, []byte("}/home/"), nil)
 	for _, needle := range []string{"/Users/", "/home/", "localhost"} {
 		if bytes.Contains(scrubbed, []byte(needle)) {
 			t.Errorf("document contains %s", needle)

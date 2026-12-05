@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/access"
 )
 
 // tiebreakerItemID is the CursorScope tiebreaker of a keyset that ends on
@@ -54,6 +56,12 @@ func viewerScopeDigest(ctx context.Context) string {
 	if !ok {
 		return labelNone
 	}
+	return scopeDigest(scope)
+}
+
+// scopeDigest is viewerScopeDigest for a scope the caller resolved itself,
+// such as the profile an administrator acts on.
+func scopeDigest(scope access.Scope) string {
 	ids := func(in []int) string {
 		if in == nil {
 			return "-"

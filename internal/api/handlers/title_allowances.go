@@ -98,6 +98,15 @@ type AllowanceActor struct {
 	ActiveProfileID string
 	VerifyProfile   func(*userstore.Profile) error
 	Viewer          PersonalListViewer
+	// AccountAdmin marks a server administrator managing this account's
+	// allowances through the admin API (the caller already passed the acting
+	// admin check and, on a write, the Owner rules). It replaces the
+	// household-manager check and its PIN proof, and leaves ActiveProfileID
+	// empty: the administrator is not a member of this household. The
+	// actor then sees the titles in the account's libraries, whatever their
+	// rating, rather than the administrator's own (see actorAccess); Viewer
+	// only renders the listed cards.
+	AccountAdmin bool
 }
 
 // Title allowance states for one profile and one title.
@@ -132,6 +141,10 @@ func (h *TitleAllowanceHandler) manage(ctx context.Context, actor AllowanceActor
 	store, err := h.personal.storeProvider.ForUser(ctx, actor.UserID)
 	if err != nil || store == nil {
 		return nil, manager, apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
+	}
+	if actor.AccountAdmin {
+		// No acting profile, so no PIN revision binds the write.
+		return store, manager, nil
 	}
 	allowed, acting, err := householdManagerAs(ctx, store, actor.ActiveProfileID, actor.VerifyProfile)
 	if err != nil {
@@ -263,6 +276,29 @@ func (h *TitleAllowanceHandler) checkAllowanceFor(ctx context.Context, actor All
 	return nil
 }
 
+// actorAccess is what the actor may see when a title or a collection's titles
+// are checked: the acting profile's view for the household manager, and for
+// an administrator the account's libraries, whatever the titles' ratings
+// (its account-level content scope), as an unrestricted primary profile
+// would see them. The administrator's own library access never applies.
+func (h *TitleAllowanceHandler) actorAccess(ctx context.Context, actor AllowanceActor) (catalog.AccessFilter, error) {
+	if !actor.AccountAdmin {
+		return actor.Viewer.Access, nil
+	}
+	scope, err := h.contentScope(ctx, actor.UserID, "")
+	if err != nil {
+		return catalog.AccessFilter{}, err
+	}
+	filter := libraryOnly(scope)
+	filter.UserID = actor.UserID
+	// The server's access.unrated_content decision: a collection copy
+	// intersects this with its owner's limits and keeps the actor's side
+	// (catalog.IntersectAccess), so leaving it false would drop every unrated
+	// title from a maturity-limited owner's collection.
+	filter.AllowUnratedContent = scope.AllowUnratedContent
+	return filter, nil
+}
+
 // checkAllowableTitle requires a movie or series the actor may see.
 func (h *TitleAllowanceHandler) checkAllowableTitle(ctx context.Context, actor AllowanceActor, itemID string) error {
 	if !auth.ValidTextKey(itemID) {
@@ -278,7 +314,11 @@ func (h *TitleAllowanceHandler) checkAllowableTitle(ctx context.Context, actor A
 	if !userstore.AllowableTitleType(item.Type) {
 		return notATitle()
 	}
-	if err := h.personal.itemRepo.EnsureAccessible(ctx, itemID, actor.Viewer.Access); err != nil {
+	seen, err := h.actorAccess(ctx, actor)
+	if err != nil {
+		return err
+	}
+	if err := h.personal.itemRepo.EnsureAccessible(ctx, itemID, seen); err != nil {
 		if errors.Is(err, catalog.ErrItemNotFound) {
 			return apiError(http.StatusNotFound, "not_found", "Item not found")
 		}
@@ -309,7 +349,8 @@ func (h *TitleAllowanceHandler) isEpisodeOrSeason(ctx context.Context, id string
 
 // contentScope resolves what a profile may access, ignoring the libraries it
 // hides from its own browsing and its PIN: the household manager is asking on
-// its behalf.
+// its behalf. An empty profileID resolves the account's own access, with no
+// profile's limits.
 func (h *TitleAllowanceHandler) contentScope(ctx context.Context, userID int, profileID string) (access.Scope, error) {
 	if h.scopes == nil {
 		return access.Scope{}, apiError(http.StatusServiceUnavailable, "unavailable", "Profile access cannot be resolved")
@@ -328,8 +369,9 @@ func libraryOnly(scope access.Scope) catalog.AccessFilter {
 }
 
 // TitleAllowanceStates reports, for a movie or series the actor may see, the
-// standing of every other profile on the account: whether it already sees the
-// title, is allowed it, or could be.
+// standing of every other profile on the account (every profile, for an
+// administrator): whether it already sees the title, is allowed it, or could
+// be.
 func (h *TitleAllowanceHandler) TitleAllowanceStates(ctx context.Context, actor AllowanceActor, itemID string) ([]ProfileAllowanceState, error) {
 	store, _, err := h.manage(ctx, actor)
 	if err != nil {
@@ -450,10 +492,31 @@ func checkLiveCollection(ctx context.Context, store userstore.UserStore, actor A
 	if err != nil {
 		return err
 	}
-	if collection.CollectionType != userstore.CollectionTypeManual || collection.CreatorProfileID != actor.ActiveProfileID {
+	byManager, err := createdByManager(ctx, store, actor, collection)
+	if err != nil {
+		return err
+	}
+	if collection.CollectionType != userstore.CollectionTypeManual || !byManager {
 		return apiError(http.StatusUnprocessableEntity, "collection_not_live", "Only a manual collection the primary profile created can be allowed as it changes; copy its titles instead")
 	}
 	return nil
+}
+
+// createdByManager reports whether the household manager created collection:
+// the acting primary profile, or for an administrator, whichever profile is
+// the account's primary, the rule listAllowedCollections reports as live.
+func createdByManager(ctx context.Context, store userstore.UserStore, actor AllowanceActor, collection *userstore.Collection) (bool, error) {
+	if !actor.AccountAdmin {
+		return collection.CreatorProfileID == actor.ActiveProfileID, nil
+	}
+	if !auth.ValidTextKey(collection.CreatorProfileID) {
+		return false, nil
+	}
+	creator, err := store.GetProfile(ctx, collection.CreatorProfileID)
+	if err != nil {
+		return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to load the collection's creator")
+	}
+	return creator != nil && creator.IsPrimary, nil
 }
 
 // AllowCollectionTitles allows a profile every movie and series a personal
@@ -482,9 +545,18 @@ func (h *TitleAllowanceHandler) AllowCollectionTitles(ctx context.Context, actor
 	if err != nil {
 		return 0, err
 	}
+	viewer, err := h.actorAccess(ctx, actor)
+	if err != nil {
+		return 0, err
+	}
+	if actor.AccountAdmin {
+		// With no acting profile, a smart collection's query runs for its
+		// owner.
+		viewer.ProfileID = collection.CreatorProfileID
+	}
 	// The actor sees another profile's collection limited to what its owner
 	// can access, as every read of it is (catalog.PersonalCollectionFilter).
-	seen, err := catalog.PersonalCollectionFilter(ctx, h.owners, actor.Viewer.Access, actor.UserID, actor.ActiveProfileID, collection.CreatorProfileID)
+	seen, err := catalog.PersonalCollectionFilter(ctx, h.owners, viewer, actor.UserID, actor.ActiveProfileID, collection.CreatorProfileID)
 	if err != nil {
 		return 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve the collection owner's access")
 	}

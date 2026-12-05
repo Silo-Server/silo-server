@@ -18,6 +18,9 @@ It also reports the account projections below that depend on optional services:
 and series monitors), `request_usage`, `profile_sections` (profile page layouts) and
 `profile_management` (profile reads and writes, below). A read whose flag is false answers 503.
 `profile_avatars` reports that the profile collection below carries avatars.
+The flags for managing one profile on another account (`profile_avatar_writes`,
+`title_allowances` and `home_dismissals`) are described
+[below](#managing-one-profile-on-another-account).
 Unsupported services return a capability or dependency Problem Details response.
 The existing paginated account list remains at `GET /api/v2/admin/users`.
 
@@ -421,6 +424,66 @@ A write or reset for a profile other than the caller's acting profile logs the
 same structured audit record as an administrator's setting write (`settings changed
 for another profile`, identity only), with `setting_key` `profile_sections`, `scope`
 set to the page scope, and `library_id` for a library page. Account capabilities advertise `profile_sections`.
+
+### Managing one profile on another account
+
+The routes in this section let an administrator, or an outside tool holding an
+unscoped admin API key, manage one household profile of another account without
+impersonating it. They answer what the profile's own routes answer, using that
+profile's access, limits and per-profile state, never the administrator's. The
+request's identity is not swapped: audit records and rate limits name the
+administrator. The routes take the same bodies and return the same shapes as the
+profile's own routes, so a client reuses its types.
+
+Common rules:
+
+- An unknown account, or a profile that is not one of the account's, answers 404;
+  a malformed account id answers 422.
+- Reads are open to every acting administrator. Writes follow the Owner rules: only
+  the server Owner may change the Owner's account or another admin account (403
+  `permission_denied`).
+- Writes are audited like other admin mutations and keep the demo write guard.
+- ETags and cursors are bound to the account, the profile and the profile's access
+  policy, under the administrator routes. A validator or cursor from the profile's
+  own routes, from another profile, or minted before the profile's access changed is
+  refused (412, or 400 `invalid_cursor`).
+- A scoped `admin:users` key does not reach these routes; they need an unscoped
+  admin key or an admin session, as profile management does.
+- Each family has a flag on `GET /api/v2/admin/users/capabilities`, true only when
+  its services are configured.
+
+Unless a route says otherwise, allowance routes use the profile's content access:
+libraries the profile only hides from its own browsing still count, because
+hiding a library is a browsing preference, not an access limit. Home routes use
+its browsing view.
+
+#### Profile avatars, allowances and home cards (`profile_avatar_writes`, `title_allowances`, `home_dismissals`)
+
+| Route below `/api/v2/admin/users/{id}` | As |
+| --- | --- |
+| `PUT`, `DELETE /profiles/{profile_id}/avatar` | `uploadProfileAvatar`, `deleteProfileAvatar` |
+| `GET /profiles/{profile_id}/allowed-titles`, `PUT`/`DELETE .../allowed-titles/{item_id}` | `listAllowedTitles`, `allowTitle`, `disallowTitle` |
+| `POST /profiles/{profile_id}/allowed-titles/copy-collection` | `allowCollectionTitles` |
+| `GET /profiles/{profile_id}/allowed-collections`, `PUT`/`DELETE .../allowed-collections/{collection_id}` | `listAllowedCollections`, `allowCollection`, `disallowCollection` |
+| `GET /catalog/items/{item_id}/title-allowances` | `listTitleAllowanceProfiles`, listing every profile, the primary included |
+| `PUT`, `DELETE /profiles/{profile_id}/home/dismissals/{surface}/{item_id}` | `dismissHomeItem`, `undismissHomeItem` |
+| `GET /profiles/{profile_id}/home/dismissals` | What currently hides the profile's home cards (`listAdminUserProfileHomeDismissals`) |
+
+The household-manager check and its PIN do not apply. Whether a title can be allowed
+depends on the account: a title outside the account's libraries is 404, and one the
+account reaches but the profile does not is 422 `no_library_access`. A live
+collection allowance needs a manual collection the account's primary profile
+created. Allowances answer 501 when the account's store cannot keep them. A
+dismissed show the profile cannot see is 404, judged by its browsing view.
+
+The dismissal list is complete and not paged, newest first. It holds Continue
+Watching cards not played since they were dismissed, Next Up cards, and shows the
+profile dropped (`dropped_series: true`), which leave both rows until the profile
+watches an episode again; ended dismissals are left out. Each row carries
+`surface`, `item_id`, `series_id`, `dismissed_at`, `dropped_series` and, for
+Continue Watching, `progress_updated_at`. Restore a row with
+`DELETE .../home/dismissals/{surface}/{item_id}` using its `surface` and `item_id`;
+for a dropped show either surface works.
 
 ### Account downloads
 
