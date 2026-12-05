@@ -3,13 +3,10 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
 	"testing"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -149,7 +146,7 @@ func (l libraryCollectionsByID) GetByID(_ context.Context, id string) (*models.L
 	if c, ok := l[id]; ok {
 		return c, nil
 	}
-	return nil, fmt.Errorf("scanning library collection: %w", pgx.ErrNoRows)
+	return nil, catalog.ErrLibraryCollectionNotFound
 }
 
 // The list keeps only the preferences the profile could save again: its

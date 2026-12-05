@@ -6,8 +6,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -107,7 +105,7 @@ func (h *CollectionHandler) sortPreferenceTargetOpenable(ctx context.Context, pr
 			return false, nil
 		}
 		collection, err := h.LibraryCollections.GetByID(ctx, collectionID)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, catalog.ErrLibraryCollectionNotFound) {
 			return false, nil
 		}
 		if err != nil {
