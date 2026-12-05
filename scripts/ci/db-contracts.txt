@@ -1912,11 +1912,17 @@
 ./internal/issues TestWithdrawnSourceFilesAgainUnderNewRefDB
 ./internal/issues TestFilingMarkNamesTheKeySentDB
 
-# Episode orders: a series without its own order merges providers by number, and
-# a refresh applies only the order it read, writes nothing of another order on
-# rows it did not move, and reports a renumber that failed. A reordered series
-# whose provider does not answer keeps its episodes.
+# Episode orders: a series without its own order merges providers by number
+# and lists only the numbering of the provider that numbers it, and the
+# calendar, upcoming lists and air dates skip unlisted rows. A refresh applies
+# only the order it read, writes nothing of another order on rows it did not
+# move, and reports a renumber that failed. A reordered series whose provider
+# does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
+./internal/metadata TestDefaultOrderListingNeedsTheProvidersSeasonsDB
+./internal/catalog TestCalendarAndUpcomingSkipUnlistedEpisodesDB
+./internal/catalog TestCalendarUnlistedEpisodeWithAFileAloneInItsSeasonDB
 ./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
 ./internal/metadata TestParkedPlaceholderKeepsItsFileNumbersDB
 ./internal/metadata TestCreatedEpisodeTakesItsFileInOneRefreshDB

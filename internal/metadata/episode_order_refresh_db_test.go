@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -402,5 +404,282 @@ func TestCreatedEpisodeTakesItsFileInOneRefreshDB(t *testing.T) {
 	}
 	if on != "b"+tvdbID {
 		t.Errorf("S01E05.mkv is on the episode with tvdb %q, want the created B", on)
+	}
+}
+
+// cacheSeriesChains makes providers every chain of the series' library and
+// of library 0, as a scoped refresh resolves both.
+func cacheSeriesChains(t *testing.T, pool *pgxpool.Pool, f *identifyLockFixture, seriesID string, providers ...Provider) {
+	t.Helper()
+	var folder int
+	if err := pool.QueryRow(t.Context(), `SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1`, seriesID).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	expiresAt := time.Now().Add(time.Hour)
+	f.service.chainCache = map[string]chainCacheEntry{}
+	for _, key := range []string{"0", strconv.Itoa(folder)} {
+		for _, kind := range []string{"series", "season", "episode"} {
+			f.service.chainCache[key+":"+kind] = chainCacheEntry{providers: providers, expiresAt: expiresAt}
+		}
+	}
+}
+
+type defaultOrderAnimeFixture struct {
+	series, tvdbID                            string
+	epS1E1, epS1E2Ghost, epS1E3Linked, epS2E1 string
+}
+
+func seedDefaultOrderAnimeSeries(t *testing.T, pool *pgxpool.Pool, f *identifyLockFixture) defaultOrderAnimeFixture {
+	t.Helper()
+	ctx := t.Context()
+	series, tvdbID, nonce := insertRenumberTestSeries(t, pool, 720_000_000, "Blue Box")
+	if err := f.providerIDs.ReplaceByContentID(ctx, series, map[string]string{"tvdb": tvdbID, "tmdb": "m" + tvdbID}); err != nil {
+		t.Fatal(err)
+	}
+	folder := insertTestFolder(t, pool, "series")
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, folder); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []int{1, 2, 3} {
+		sid, _ := contentid.ForSeason(series, s)
+		if err := f.seasons.Upsert(ctx, &models.Season{
+			ContentID: sid, SeriesID: series, SeasonNumber: s,
+			Title: fmt.Sprintf("Season %d", s), DefaultMetadataLanguage: "en", MetadataSource: "provider",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s1ID, _ := contentid.ForSeason(series, 1)
+	s2ID, _ := contentid.ForSeason(series, 2)
+	fx := defaultOrderAnimeFixture{series: series, tvdbID: tvdbID}
+	fx.epS1E1, _ = contentid.ForEpisode(series, 1, 1)
+	fx.epS1E2Ghost, _ = contentid.ForEpisode(series, 1, 2)
+	fx.epS1E3Linked, _ = contentid.ForEpisode(series, 1, 3)
+	fx.epS2E1, _ = contentid.ForEpisode(series, 2, 1)
+	for _, e := range []models.Episode{
+		{ContentID: fx.epS1E1, SeasonID: s1ID, SeasonNumber: 1, EpisodeNumber: 1, TvdbID: "t1" + tvdbID, Title: "Ep 1"},
+		{ContentID: fx.epS1E2Ghost, SeasonID: s1ID, SeasonNumber: 1, EpisodeNumber: 2, TmdbID: "m2" + tvdbID, Title: "Episode 2"},
+		{ContentID: fx.epS1E3Linked, SeasonID: s1ID, SeasonNumber: 1, EpisodeNumber: 3, TmdbID: "m3" + tvdbID, Title: "Episode 3"},
+		{ContentID: fx.epS2E1, SeasonID: s2ID, SeasonNumber: 2, EpisodeNumber: 1, TvdbID: "t21" + tvdbID, Title: "TBA"},
+	} {
+		e.SeriesID, e.DefaultMetadataLanguage, e.MetadataSource = series, "en", "provider"
+		if err := f.episodes.Upsert(ctx, &e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var linkedFileID int
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+		VALUES ($1, $2, 1, $3, $4, 1, 3) RETURNING id`,
+		folder, fmt.Sprintf("/tv/BlueBox-%d/Season 01/Blue Box - S01E03.mkv", nonce), series, fx.epS1E3Linked).Scan(&linkedFileID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE id = $1`, linkedFileID) })
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, fx.epS1E3Linked, folder); err != nil {
+		t.Fatal(err)
+	}
+	return fx
+}
+
+// A default-order series whose providers number it differently (TMDB keeps
+// one long season, TVDB splits it) stores every provider's episodes, as
+// before, but lists only the numbering of the provider that numbers it
+// (TVDB): a fileless row only TMDB numbers is unlisted, so the calendar skips
+// it, while a row with a file stays listed. A scoped season refresh marks
+// its season the same way, a season the provider says nothing about keeps
+// its marks, and a scan relists a parked slot a file is named for.
+func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	fx := seedDefaultOrderAnimeSeries(t, pool, f)
+
+	tvdb := &languageTextProvider{
+		slug:  "tvdb",
+		types: []string{"series"},
+		items: map[string]*MetadataResult{
+			"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}},
+			"fr": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}},
+		},
+		seasons: map[string][]SeasonResult{
+			"en": {{SeasonNumber: 1, Title: "Season 1"}, {SeasonNumber: 2, Title: "Season 2"}},
+			"fr": {{SeasonNumber: 1, Title: "Saison 1"}, {SeasonNumber: 2, Title: "Saison 2"}},
+		},
+		episodes: map[string][]EpisodeResult{
+			"en": {
+				{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", AirDate: "2024-10-03", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}},
+				{SeasonNumber: 2, EpisodeNumber: 1, Title: "TBA", AirDate: "2099-12-07", ProviderIDs: map[string]string{"tvdb": "t21" + fx.tvdbID}},
+			},
+			"fr": nil,
+		},
+	}
+	tmdb := &languageTextProvider{
+		slug:    "tmdb",
+		types:   []string{"series"},
+		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}, "fr": {{SeasonNumber: 1, Title: "Saison 1"}}},
+		episodes: map[string][]EpisodeResult{
+			"en": {
+				{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", Overview: "TMDB overview", ProviderIDs: map[string]string{"tmdb": "m1" + fx.tvdbID}},
+				{SeasonNumber: 1, EpisodeNumber: 2, Title: "Episode 2", AirDate: "2099-12-07", ProviderIDs: map[string]string{"tmdb": "m2" + fx.tvdbID}},
+				{SeasonNumber: 1, EpisodeNumber: 3, Title: "Episode 3", ProviderIDs: map[string]string{"tmdb": "m3" + fx.tvdbID}},
+				{SeasonNumber: 1, EpisodeNumber: 4, Title: "Episode 4", AirDate: "2099-12-14", ProviderIDs: map[string]string{"tmdb": "m4" + fx.tvdbID}},
+			},
+			"fr": {
+				{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1 FR", ProviderIDs: map[string]string{"tmdb": "m1" + fx.tvdbID}},
+				{SeasonNumber: 1, EpisodeNumber: 4, Title: "Episode 4 FR", AirDate: "2099-12-14", ProviderIDs: map[string]string{"tmdb": "m4" + fx.tvdbID}},
+				// A slot only the French list has.
+				{SeasonNumber: 1, EpisodeNumber: 6, Title: "Episode 6 FR", AirDate: "2099-12-28", ProviderIDs: map[string]string{"tmdb": "m6" + fx.tvdbID}},
+			},
+		},
+	}
+
+	refreshSeriesWith(t, f, fx.series, tvdb, tmdb)
+	if _, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
+		ContentID: fx.series, Language: "fr", Mode: ModeScheduledRefresh,
+	}, []Provider{tvdb, tmdb}); err != nil {
+		t.Fatalf("fr localization refresh: %v", err)
+	}
+
+	checkUnlisted := func(season, episode int, want bool, label string) {
+		t.Helper()
+		var unlisted bool
+		if err := pool.QueryRow(ctx, `SELECT unlisted FROM episodes WHERE series_id = $1 AND season_number = $2 AND episode_number = $3`,
+			fx.series, season, episode).Scan(&unlisted); err != nil {
+			t.Fatalf("read %s unlisted: %v", label, err)
+		}
+		if unlisted != want {
+			t.Errorf("%s unlisted = %v, want %v", label, unlisted, want)
+		}
+	}
+	checkUnlisted(1, 1, false, "TVDB S1E1")
+	checkUnlisted(2, 1, false, "TVDB S2E1")
+	checkUnlisted(1, 2, true, "fileless TMDB S1E2")
+	checkUnlisted(1, 4, true, "fileless TMDB S1E4, stored by the merge")
+	checkUnlisted(1, 3, false, "TMDB S1E3 with a file")
+	checkUnlisted(1, 6, true, "TMDB S1E6 a French pass created")
+	var stamped int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE series_id = $1 AND provider_numbering IS NOT NULL`, fx.series).
+		Scan(&stamped); err != nil {
+		t.Fatal(err)
+	}
+	if stamped != 0 {
+		t.Errorf("%d rows record a provider numbering, want none", stamped)
+	}
+
+	checkSeasonRefreshListing(t, pool, f, fx, tvdb, tmdb, checkUnlisted)
+
+	if err := f.service.reconcileDefaultOrderListing(ctx, fx.series, defaultOrderListing{
+		listed: []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}}, loadedSeasons: []int32{1},
+	}, true); err != nil {
+		t.Fatalf("reconcile without seasons: %v", err)
+	}
+	checkUnlisted(2, 1, false, "TVDB S2E1 when the provider said nothing about season 2")
+
+	if err := f.service.relistDefaultOrderEpisodeSlot(ctx, fx.series, fx.epS1E2Ghost, 0); err != nil {
+		t.Fatalf("relistDefaultOrderEpisodeSlot: %v", err)
+	}
+	checkUnlisted(1, 2, false, "relisted S1E2")
+}
+
+// checkSeasonRefreshListing runs season refreshes of fx's season 1: one in
+// English that stores a new TMDB slot unlisted, then one in English and
+// French whose French list has a slot the English one lacks.
+func checkSeasonRefreshListing(t *testing.T, pool *pgxpool.Pool, f *identifyLockFixture, fx defaultOrderAnimeFixture,
+	tvdb, tmdb *languageTextProvider, checkUnlisted func(season, episode int, want bool, label string)) {
+	t.Helper()
+	ctx := t.Context()
+	// TMDB announces another episode; a refresh of season 1 alone stores it
+	// and leaves it off the calendar.
+	tmdb.episodes["en"] = append(tmdb.episodes["en"], EpisodeResult{SeasonNumber: 1, EpisodeNumber: 5, Title: "Episode 5", AirDate: "2099-12-21",
+		ProviderIDs: map[string]string{"tmdb": "m5" + fx.tvdbID}})
+	cacheSeriesChains(t, pool, f, fx.series, tvdb, tmdb)
+	s1ID, _ := contentid.ForSeason(fx.series, 1)
+	if err := f.service.RefreshScheduledTarget(ctx, RefreshTargetSeason, s1ID); err != nil {
+		t.Fatalf("season 1 refresh: %v", err)
+	}
+	checkUnlisted(1, 5, true, "TMDB S1E5 from a season refresh")
+	checkUnlisted(1, 1, false, "TVDB S1E1 after a season refresh")
+
+	// With a French library too, a season refresh also writes French, whose
+	// list has a slot the English one lacks.
+	if _, err := pool.Exec(ctx, `UPDATE media_folders SET metadata_language = 'fr'
+		WHERE id IN (SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1)`, fx.series); err != nil {
+		t.Fatal(err)
+	}
+	tmdb.episodes["fr"] = append(tmdb.episodes["fr"], EpisodeResult{SeasonNumber: 1, EpisodeNumber: 7, Title: "Episode 7 FR", AirDate: "2099-12-30",
+		ProviderIDs: map[string]string{"tmdb": "m7" + fx.tvdbID}})
+	if err := f.service.RefreshScheduledTarget(ctx, RefreshTargetSeason, s1ID); err != nil {
+		t.Fatalf("season 1 refresh in two languages: %v", err)
+	}
+	checkUnlisted(1, 7, true, "TMDB S1E7 a French season refresh created")
+}
+
+// A library whose Seasons chain lacks the series' numbering provider fetches
+// that provider's episodes only for the seasons other providers list, so the
+// refresh can't tell which of another numbering's rows it covers: it unlists
+// nothing, and TMDB's S1E2 stays listed rather than vanish with TVDB's season
+// 2 never fetched. The rows TVDB lists are still listed again.
+func TestDefaultOrderListingNeedsTheProvidersSeasonsDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	fx := seedDefaultOrderAnimeSeries(t, pool, f)
+	tvdb := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+		items: map[string]*MetadataResult{
+			"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}},
+			"fr": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}},
+		},
+		episodes: map[string][]EpisodeResult{"en": {
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}},
+			{SeasonNumber: 2, EpisodeNumber: 1, Title: "TBA", AirDate: "2099-12-07", ProviderIDs: map[string]string{"tvdb": "t21" + fx.tvdbID}},
+		}},
+	}
+	tmdb := &languageTextProvider{slug: "tmdb", types: []string{"series"},
+		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}, "fr": {{SeasonNumber: 1, Title: "Saison 1"}}},
+		episodes: map[string][]EpisodeResult{"en": {
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: map[string]string{"tmdb": "m1" + fx.tvdbID}},
+			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Episode 2", AirDate: "2099-12-07", ProviderIDs: map[string]string{"tmdb": "m2" + fx.tvdbID}},
+		}},
+	}
+	// An earlier refresh had hidden TVDB's S1E1.
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET unlisted = true WHERE content_id = $1`, fx.epS1E1); err != nil {
+		t.Fatal(err)
+	}
+	req, err := f.service.prepareProcessRequest(ctx, ProcessRequest{ContentID: fx.series, Language: "en", Mode: ModeScheduledRefresh})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chains := func(kind string) ([]Provider, error) {
+		if kind == "season" {
+			return []Provider{tmdb}, nil
+		}
+		return []Provider{tvdb, tmdb}, nil
+	}
+	if _, err := f.service.processInternal(ctx, req, chains); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	// A French pass, where only TMDB answers, creates a slot it alone has.
+	tmdb.episodes["fr"] = []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 9, Title: "Episode 9 FR", AirDate: "2099-12-28",
+		ProviderIDs: map[string]string{"tmdb": "m9" + fx.tvdbID}}}
+	req.Language = "fr"
+	if _, err := f.service.processInternal(ctx, req, chains); err != nil {
+		t.Fatalf("fr refresh: %v", err)
+	}
+	for _, row := range []struct {
+		episode int
+		label   string
+	}{
+		{2, "TMDB S1E2, which TVDB may cover in a season not fetched"},
+		{1, "TVDB S1E1, which TVDB lists"},
+		{9, "TMDB S1E9 from the French pass"},
+	} {
+		var unlisted bool
+		if err := pool.QueryRow(ctx, `SELECT unlisted FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = $2`,
+			fx.series, row.episode).Scan(&unlisted); err != nil {
+			t.Fatalf("read %s: %v", row.label, err)
+		}
+		if unlisted {
+			t.Errorf("%s is unlisted, want it listed while TVDB's seasons are unknown", row.label)
+		}
 	}
 }
