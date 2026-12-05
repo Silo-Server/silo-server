@@ -78,6 +78,9 @@ func (h *CatalogHandler) Browse(ctx context.Context, v ItemViewer, req catalog.C
 		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 	}
+	if v.SkipWatchlistPromotion {
+		req.SkipWatchlistPromotion = true
+	}
 	if groupedByWork {
 		result, entries, err := h.resolveGroupedCatalogByWork(ctx, req, v.Access)
 		if err != nil {
@@ -271,7 +274,7 @@ func (h *CatalogHandler) AudiobookGroups(ctx context.Context, v ItemViewer, quer
 func (h *CatalogResourceHandler) ItemDetail(ctx context.Context, v ItemViewer, id string) (*catalog.ItemDetail, error) {
 	// Neither view carries playback previews, and only curators see folder
 	// paths, so the detail leaves out what the response would drop.
-	curates := h.items.CanViewFilePaths(ctx)
+	curates := h.items.canViewFilePaths(ctx, v)
 	detail, err := h.items.detailSvc.GetItemDetailWithOptions(ctx, id, v.Access, catalog.ItemDetailOptions{SkipPlaybackPreviews: true, SkipFolderPaths: !curates})
 	if err != nil {
 		if isNotFound(err) {
