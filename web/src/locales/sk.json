@@ -305,6 +305,12 @@
       "value": "Táto e-mailová adresa sa už používa."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Povoliť aj so zmenami, ktoré v nej nastanú, možno iba ručnú kolekciu, ktorú ste vytvorili. Namiesto toho skopírujte jej tituly."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Táto hodnota chýba."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Tento profil nevidí knižnicu, v ktorej je tento titul."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Tento profil nemá žiadne obmedzenie podľa klasifikácie ani veku, z ktorého by sa dala urobiť výnimka."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Povoliť možno iba filmy a seriály. Ak chcete zahrnúť jeho série a epizódy, povoľte seriál."
     }
   ],
   "error.field.out_of_range": [

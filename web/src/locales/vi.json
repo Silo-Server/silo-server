@@ -305,6 +305,12 @@
       "value": "Địa chỉ email đó đã được sử dụng."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Chỉ bộ sưu tập thủ công do bạn tạo mới có thể tiếp tục được cho phép khi bộ sưu tập thay đổi. Thay vào đó, sao chép các tựa trong bộ sưu tập này."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Thiếu giá trị này."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Hồ sơ này không xem được thư viện chứa tựa này."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Hồ sơ này không có giới hạn xếp hạng hoặc độ tuổi nào để tạo ngoại lệ."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Chỉ có thể cho phép phim và phim bộ. Cho phép phim bộ để áp dụng cho các mùa và tập của phim bộ đó."
     }
   ],
   "error.field.out_of_range": [

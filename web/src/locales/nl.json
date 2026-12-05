@@ -305,6 +305,12 @@
       "value": "Dat e-mailadres is al in gebruik."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Alleen een handmatige collectie die je zelf hebt gemaakt, blijft toegestaan als ze verandert. Kopieer in plaats daarvan de titels ervan."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Deze waarde ontbreekt."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Dit profiel kan de bibliotheek waarin deze titel staat niet zien."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Dit profiel heeft geen limiet voor leeftijdsclassificatie of leeftijd waarop je een uitzondering kunt maken."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Alleen films en series kunnen worden toegestaan. Sta de serie toe; dat geldt dan ook voor de seizoenen en afleveringen ervan."
     }
   ],
   "error.field.out_of_range": [

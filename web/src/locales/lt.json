@@ -305,6 +305,12 @@
       "value": "Šis el. pašto adresas jau naudojamas."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Leidžiama, kad leidimas galiotų ir jai keičiantis, tik jūsų sukurtai rankinei kolekcijai. Vietoj to nukopijuokite jos elementus."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Trūksta šios reikšmės."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Šis profilis nemato bibliotekos, kurioje yra šis elementas."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Šiam profiliui nenustatyta jokia amžiaus cenzo ar amžiaus riba, kuriai būtų galima daryti išimtį."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Leisti galima tik filmus ir serialus. Leiskite serialą, kad leidimas apimtų jo sezonus ir epizodus."
     }
   ],
   "error.field.out_of_range": [
