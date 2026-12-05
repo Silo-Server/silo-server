@@ -3,16 +3,24 @@ package apiv2
 import "testing"
 
 // An admin-on-user capability flag is true only when every service its
-// operations call is wired: with no avatar store an upload is 503, so
-// profile_avatar_writes turns off rather than promise a 503.
+// operations call is wired: with no cursor secret the catalog pages could not
+// mint a cursor, and with no avatar store an upload is 503, so those flags
+// turn off rather than promise a 503.
 func TestAdminProfileCapabilitiesFollowTheirDependencies(t *testing.T) {
 	flags := func(deps Dependencies) AdminAccountCapabilitiesOutputBody {
 		var out AdminAccountCapabilitiesOutputBody
 		(&Registry{deps: deps}).adminProfileCapabilities(&out)
 		return out
 	}
-	if got := flags(fixtureDeps()); !got.ProfileAvatarWrites {
-		t.Fatal("fixture deps: profile_avatar_writes false, want true")
+	deps := fixtureDeps()
+	if got := flags(deps); !got.ProfileCatalog || !got.ProfileAvatarWrites {
+		t.Fatalf("fixture deps: profile_catalog %v, profile_avatar_writes %v; want both true", got.ProfileCatalog, got.ProfileAvatarWrites)
+	}
+
+	noSecret := fixtureDeps()
+	noSecret.CursorSecret = nil
+	if got := flags(noSecret); got.ProfileCatalog {
+		t.Error("no cursor secret: profile_catalog true, want false")
 	}
 
 	noAvatars := fixtureDeps()

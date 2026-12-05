@@ -160,12 +160,16 @@ func (reg *Registry) adminProfileCapabilities(out *AdminAccountCapabilitiesOutpu
 	d := reg.deps
 	account := d.AdminAccounts != nil
 	target := account && d.ViewerAccess != nil
+	_, libraries := d.UserLibraries.(AdminProfileLibraryService)
 	_, settingsMore := d.AdminAccountSettings.(adminAccountSettingsMore)
 	_, settingsFilter := d.AdminAccountSettings.(adminAccountSettingsFilterer)
 	_, plugins := d.PluginSettings.(adminPluginSettings)
+	cursors := len(d.CursorSecret) > 0
 	_, dismissals := d.HomeDismissals.(AdminHomeDismissalLister)
 	avatars, _ := d.Profiles.(interface{ AvatarUploadEnabled() bool })
 
+	out.ProfileCatalog = target && cursors && d.CatalogBrowse != nil && d.CatalogItems != nil && d.CatalogAccess != nil
+	out.ProfileLibraries = target && libraries
 	out.SettingsEffective = target && settingsMore
 	out.SettingsBatch = account && settingsMore
 	out.SettingsFilters = account && settingsFilter

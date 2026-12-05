@@ -223,11 +223,8 @@ func (s *TitleAllowances) changeAllowancesCount(ctx context.Context, m userstore
 	defer func() { _ = tx.Rollback(ctx) }()
 	// Account rows before the profile row, as account deletion and audited
 	// profile writes take them; the reverse order could deadlock with them.
-	if err := auditmutation.LockActors(ctx, tx); err != nil {
+	if err := auditmutation.LockAccountWithActors(ctx, tx, m.UserID, auditmutation.AccountNoKeyUpdate); err != nil {
 		return 0, err
-	}
-	if _, err := tx.Exec(ctx, "SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE", m.UserID); err != nil {
-		return 0, fmt.Errorf("locking the account: %w", err)
 	}
 	if err := checkAllowanceManager(ctx, tx, m); err != nil {
 		return 0, err

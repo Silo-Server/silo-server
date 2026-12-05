@@ -305,6 +305,12 @@
       "value": "Ez az e-mail-cím már használatban van."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "A változásaival együtt csak olyan kézi gyűjtemény engedélyezhető, amelyet Ön hozott létre. Helyette másolja át a benne lévő címeket."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Ez az érték hiányzik."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Ez a profil nem látja azt a könyvtárat, amelyben ez a cím található."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Ennél a profilnál nincs korhatár-besorolási vagy életkori korlátozás, amely alól kivételt lehetne tenni."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Csak filmek és sorozatok engedélyezhetők. Az évadokra és epizódokra kiterjedő engedélyhez a sorozatot engedélyezze."
     }
   ],
   "error.field.out_of_range": [

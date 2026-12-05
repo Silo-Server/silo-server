@@ -305,6 +305,12 @@
       "value": "Cette adresse e-mail est déjà utilisée."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Seule une collection manuelle que vous avez créée peut rester autorisée à mesure qu’elle évolue. Copiez plutôt ses titres."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Cette valeur est manquante."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Ce profil n’a pas accès à la bibliothèque qui contient ce titre."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Ce profil n’a aucune limite de classification ni d’âge à laquelle faire exception."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Seuls les films et les séries peuvent être autorisés. Autorisez la série pour couvrir ses saisons et ses épisodes."
     }
   ],
   "error.field.out_of_range": [

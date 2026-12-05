@@ -305,6 +305,12 @@
       "value": "Această adresă de e-mail este deja folosită."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Doar o colecție manuală pe care ați creat-o poate fi permisă pe măsură ce se modifică. Copiați în schimb titlurile din ea."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Această valoare lipsește."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Acest profil nu poate vedea biblioteca în care se află acest titlu."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Acest profil nu are nicio limită de clasificare sau de vârstă pentru care să se facă o excepție."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Pot fi permise doar filmele și serialele. Permiteți serialul pentru a include sezoanele și episoadele acestuia."
     }
   ],
   "error.field.out_of_range": [
