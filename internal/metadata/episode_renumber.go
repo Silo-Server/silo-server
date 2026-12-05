@@ -511,6 +511,11 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	if err != nil {
 		return err
 	}
+	if marked > 0 {
+		if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
+			return fmt.Errorf("renumber: refresh series air dates: %w", err)
+		}
+	}
 	fileNumbers := episodeStructureOf(ctx).fileNumbers
 	if fileNumbers {
 		if err := writeEpisodeFileNumbers(ctx, tx, seriesID, structureKey, targets); err != nil {

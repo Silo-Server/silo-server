@@ -2,10 +2,12 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -143,5 +145,94 @@ func TestRefreshScheduledTargetEpisodePersistsOnlySelectedEpisode(t *testing.T) 
 	}
 	if unchanged.Title != "Old Episode 4" || unchanged.Overview != "" {
 		t.Fatalf("S05E04 changed during episode refresh: (%q, %q)", unchanged.Title, unchanged.Overview)
+	}
+}
+
+func TestRefreshSeriesChildTarget_SecondaryProviderDoesNotCreateExtraSlots(t *testing.T) {
+	tvdb := &targetRefreshProvider{
+		slug:    "tvdb",
+		seasons: []SeasonResult{{SeasonNumber: 1, Title: "TVDB Season 1"}},
+		episodesBySeason: map[int][]EpisodeResult{
+			1: {{SeasonNumber: 1, EpisodeNumber: 1, Title: "TVDB Ep 1"}},
+		},
+	}
+	tmdb := &targetRefreshProvider{
+		slug: "tmdb",
+		seasons: []SeasonResult{
+			{SeasonNumber: 1, Overview: "TMDB S1 overview"},
+			{SeasonNumber: 2, Title: "TMDB Season 2"},
+		},
+		episodesBySeason: map[int][]EpisodeResult{
+			1: {
+				{SeasonNumber: 1, EpisodeNumber: 1, Title: "TMDB Ep 1", Overview: "TMDB E1 overview"},
+				{SeasonNumber: 1, EpisodeNumber: 35, Title: "Episode 35"},
+			},
+			2: {
+				{SeasonNumber: 2, EpisodeNumber: 1, Title: "TMDB S2E1"},
+			},
+		},
+	}
+
+	h := newTestHarness()
+	h.service.seasonRepo = newFakeSeasonRepo()
+	h.service.episodeRepo = newFakeEpisodeRepo()
+	expiresAt := time.Now().Add(time.Hour)
+	providers := []Provider{tvdb, tmdb}
+	h.service.chainCache = map[string]chainCacheEntry{
+		"0:series":  {providers: providers, expiresAt: expiresAt},
+		"0:season":  {providers: providers, expiresAt: expiresAt},
+		"0:episode": {providers: providers, expiresAt: expiresAt},
+	}
+
+	seriesID := "series-blue-box-scoped"
+	season1ID := "season-blue-box-s01"
+	season2ID := "season-blue-box-s02"
+	ep35ID := "episode-blue-box-s01e35"
+	h.itemRepo.items[seriesID] = &models.MediaItem{
+		ContentID:               seriesID,
+		Type:                    "series",
+		Title:                   "Blue Box",
+		TvdbID:                  "442254",
+		TmdbID:                  "239526",
+		Status:                  "matched",
+		DefaultMetadataLanguage: "en",
+	}
+	_ = h.service.seasonRepo.Upsert(context.Background(), &models.Season{ContentID: season1ID, SeriesID: seriesID, SeasonNumber: 1, MetadataSource: "provider"})
+	_ = h.service.seasonRepo.Upsert(context.Background(), &models.Season{ContentID: season2ID, SeriesID: seriesID, SeasonNumber: 2, MetadataSource: "provider"})
+
+	// 1. Season 1 refresh must fill S1E1 from TMDB and never create TMDB's S1E35.
+	if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetSeason, season1ID); err != nil {
+		t.Fatalf("RefreshScheduledTarget season 1: %v", err)
+	}
+	s1e1, err := h.service.episodeRepo.GetBySeriesAndNumber(context.Background(), seriesID, 1, 1)
+	if err != nil {
+		t.Fatalf("GetBySeriesAndNumber S01E01: %v", err)
+	}
+	if s1e1.Title != "TVDB Ep 1" || s1e1.Overview != "TMDB E1 overview" {
+		t.Fatalf("S01E01 = (%q, %q), want TVDB title + TMDB overview fill", s1e1.Title, s1e1.Overview)
+	}
+	if _, err := h.service.episodeRepo.GetBySeriesAndNumber(context.Background(), seriesID, 1, 35); !errors.Is(err, catalog.ErrEpisodeNotFound) {
+		t.Fatalf("GetBySeriesAndNumber S01E35 err = %v, want ErrEpisodeNotFound", err)
+	}
+
+	// 2. Single-episode refresh for a pre-existing S1E35 must not pull TMDB's S1E35.
+	_ = h.service.episodeRepo.Upsert(context.Background(), &models.Episode{
+		ContentID: ep35ID, SeriesID: seriesID, SeasonID: season1ID,
+		SeasonNumber: 1, EpisodeNumber: 35, Title: "Existing S1E35", MetadataSource: "provider",
+	})
+	if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetEpisode, ep35ID); !errors.Is(err, ErrMetadataNotFound) {
+		t.Fatalf("RefreshScheduledTarget S01E35 err = %v, want ErrMetadataNotFound", err)
+	}
+	kept, err := h.service.episodeRepo.GetBySeriesAndNumber(context.Background(), seriesID, 1, 35)
+	if err != nil || kept.Title != "Existing S1E35" {
+		t.Fatalf("S01E35 after rejected refresh = %+v (err=%v), want Existing S1E35 untouched", kept, err)
+	}
+
+	// 3. Season 2 refresh when TVDB only lists Season 1 must not fall through to TMDB's Season 2.
+	if err := h.service.RefreshScheduledTarget(context.Background(), RefreshTargetSeason, season2ID); !errors.Is(err, ErrMetadataNotFound) {
+		t.Fatalf("RefreshScheduledTarget season 2 err = %v, want ErrMetadataNotFound", err)
+	}
+	if _, err := h.service.episodeRepo.GetBySeriesAndNumber(context.Background(), seriesID, 2, 1); !errors.Is(err, catalog.ErrEpisodeNotFound) {
+		t.Fatalf("GetBySeriesAndNumber S02E01 err = %v, want ErrEpisodeNotFound", err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -445,6 +446,128 @@ func markListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID, structureSlug 
 	return tag.RowsAffected(), nil
 }
 
+// reconcileDefaultOrderListing marks episodes the default-order structure
+// provider no longer lists as unlisted, prunes emptied non-customized seasons
+// when GetSeasons succeeded authoritatively, and refreshes denormalized series
+// air dates when listing state changed. It never moves or merges rows, never
+// touches file links, leaves provider_numbering / file numbers NULL, and keeps
+// rows that already hold a library file listed.
+//
+// It runs after confirmed episode writes under the outer episodeOrderWritesLock
+// advisory lock, and updates episodes before calling RefreshSeriesAirDates so
+// lock ordering (episodes -> media_items) matches UpdateMetadata.
+func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seriesID string, listing defaultOrderListing, seasons []SeasonResult, targets []EpisodeResult) error {
+	if s == nil || s.dbPool == nil || listing.slug == "" {
+		return nil
+	}
+	if listing.preferred != "" && listing.slug != listing.preferred {
+		return nil
+	}
+	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	if err != nil {
+		return fmt.Errorf("default listing: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := s.checkEpisodeOrderCurrent(ctx, tx, seriesID); err != nil {
+		if errors.Is(err, errEpisodeOrderSuperseded) {
+			return nil
+		}
+		return err
+	}
+	var shownSeasons []int32
+	if listing.seasonsAuthoritative {
+		shownSeasons = targetSeasonNumbers(seasons, targets)
+	}
+	marked, err := markDefaultListedEpisodes(ctx, tx, seriesID, listing.loadedSeasons, shownSeasons, targets)
+	if err != nil {
+		return err
+	}
+	var pruned int64
+	if listing.seasonsAuthoritative {
+		pruned, err = pruneVacatedSeasons(ctx, tx, seriesID, shownSeasons)
+		if err != nil {
+			return err
+		}
+	}
+	if marked == 0 && pruned == 0 {
+		return nil
+	}
+	if marked > 0 {
+		if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
+			return fmt.Errorf("default listing: refresh series air dates: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("default listing: commit: %w", err)
+	}
+	return nil
+}
+
+// markDefaultListedEpisodes updates episodes.unlisted for a default-order
+// series inside tx. targets lists every episode persisted in this pass
+// (including local NFO extras, so they stay listed). loadedSeasons lists only
+// the season numbers the remote structure provider itself returned episodes
+// for; a local NFO in a season the remote provider 404'd does not mark that
+// season loaded. shownSeasons is nil when GetSeasons did not answer
+// authoritatively, disabling whole-season unlisting. Rows with an
+// episode_libraries link are never marked unlisted on default-order refreshes.
+func markDefaultListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID string, loadedSeasons, shownSeasons []int32, targets []EpisodeResult) (int64, error) {
+	n := len(targets)
+	seasons, numbers := make([]int32, 0, n), make([]int32, 0, n)
+	for _, target := range targets {
+		if catalog.FitsPostgresInteger(target.SeasonNumber) && catalog.FitsPostgresInteger(target.EpisodeNumber) {
+			seasons = append(seasons, int32(target.SeasonNumber))  //nolint:gosec // FitsPostgresInteger checked the range
+			numbers = append(numbers, int32(target.EpisodeNumber)) //nolint:gosec // FitsPostgresInteger checked the range
+		}
+	}
+	if loadedSeasons == nil {
+		loadedSeasons = []int32{}
+	}
+	tag, err := tx.Exec(ctx, `
+		WITH listed AS (SELECT s, n FROM unnest($2::int[], $3::int[]) AS v(s, n)),
+		marks AS (
+			SELECT e.content_id,
+			       t.s IS NOT NULL AS at_target,
+			       (e.season_number = ANY($4::int[])
+			        OR ($5::int[] IS NOT NULL AND NOT (e.season_number = ANY($5::int[])))) AS loaded
+			FROM episodes e
+			LEFT JOIN (SELECT DISTINCT s, n FROM listed) t ON t.s = e.season_number AND t.n = e.episode_number
+			WHERE e.series_id = $1)
+		UPDATE episodes e SET unlisted = NOT m.at_target
+		FROM marks m
+		WHERE e.content_id = m.content_id
+		  AND (m.at_target
+		       OR (m.loaded
+		           AND NOT EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id)))
+		  AND e.unlisted = m.at_target`,
+		seriesID, seasons, numbers, loadedSeasons, shownSeasons)
+	if err != nil {
+		return 0, fmt.Errorf("marking default-order listed episodes of %s: %w", seriesID, err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+// relistDefaultOrderEpisodeSlot clears unlisted on a default-order parked row
+// when a newly scanned file claims its slot and no listed episode claims those
+// file numbers. Explicit-order parked rows (which carry file_season_number or
+// provider_numbering) are left untouched.
+func (s *MetadataService) relistDefaultOrderEpisodeSlot(ctx context.Context, seriesID, contentID string) (bool, error) {
+	if s == nil || s.dbPool == nil {
+		return false, nil
+	}
+	tag, err := s.dbPool.Exec(ctx, `
+		UPDATE episodes
+		SET unlisted = false, updated_at = NOW()
+		WHERE content_id = $1 AND series_id = $2
+		  AND unlisted
+		  AND file_season_number IS NULL
+		  AND provider_numbering IS NULL`, contentID, seriesID)
+	if err != nil {
+		return false, fmt.Errorf("relisting default-order episode %s: %w", contentID, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 // episodesOfCurrentNumbering drops the episodes the series' order does not
 // list (episodes.unlisted, markListedEpisodes), which would otherwise shift
 // every later bare episode number.
@@ -681,19 +804,132 @@ func (s *MetadataService) seriesShowsOtherNumberingFor(ctx context.Context, seri
 	return renumbered, nil
 }
 
-// mergeSeriesByNumber merges every provider's seasons and episodes by number,
-// in chain order: the merge of a series without an explicit order, whose
-// providers all number it in their default order.
-func mergeSeriesByNumber(structures *providerStructures, language string) ([]SeasonResult, []EpisodeResult) {
-	seasonResults := make(map[int]*SeasonResult)
-	for _, p := range structures.list {
-		accumulateSeasonResults(seasonResults, p.seasons, language)
+// mergeDefaultSeriesStructure builds a default-order series' seasons and
+// episodes using a single remote structure provider (plus local NFO providers)
+// to create slots, while secondary remote providers only fill empty fields on
+// already-created slots. A transient failure on the candidate structure
+// provider stops selection without falling through to a secondary remote
+// provider so conflicting numbering is never injected during an outage.
+func mergeDefaultSeriesStructure(structures *providerStructures, preferred, language string) ([]SeasonResult, []EpisodeResult, defaultOrderListing, bool) {
+	episodes, epStructure, epFailed := mergeDefaultEpisodeStructure(structures, preferred, "", language)
+	if epFailed {
+		return nil, nil, defaultOrderListing{}, true
 	}
-	episodeResults := make(map[episodeResultKey]*EpisodeResult)
-	for _, slug := range structures.episodeChain {
-		if i, ok := structures.index[slug]; ok {
-			accumulateEpisodeResults(episodeResults, structures.list[i].episodes, language)
+
+	var seasons []SeasonResult
+	if epStructure != nil {
+		seasons = mergeDefaultSeasonsWithStructure(structures, epStructure, language)
+	} else {
+		var seasonFailed bool
+		seasons, _, seasonFailed = mergeDefaultSeasonStructure(structures, preferred, language)
+		if seasonFailed {
+			return nil, nil, defaultOrderListing{}, true
 		}
 	}
-	return flattenSeasonResults(seasonResults), flattenEpisodeResults(episodeResults)
+
+	var listing defaultOrderListing
+	if epStructure != nil {
+		listing = defaultOrderListing{
+			slug:                 epStructure.slug,
+			preferred:            preferred,
+			seasonsAuthoritative: epStructure.seasonsAuthoritative,
+			loadedSeasons:        uniqueEpisodeSeasonNumbers(epStructure.episodes),
+		}
+	}
+	return seasons, episodes, listing, false
+}
+
+// mergeDefaultSeasonStructure picks one remote season structure provider from
+// seasonChain (preferring preferred, stopping on failure), accumulates its
+// seasons plus local NFO seasons, and lets other remote providers fill only
+// already-created season slots.
+func mergeDefaultSeasonStructure(structures *providerStructures, preferred, language string) ([]SeasonResult, string, bool) {
+	seasonStructure, failed := searchSeasonStructureProvider(structures.list, structures.seasonChain, preferred)
+	if failed {
+		return nil, "", true
+	}
+	slug := ""
+	if seasonStructure != nil {
+		slug = seasonStructure.slug
+	}
+	return mergeDefaultSeasonsWithStructure(structures, seasonStructure, language), slug, false
+}
+
+func mergeDefaultSeasonsWithStructure(structures *providerStructures, seasonStructure *providerStructure, language string) []SeasonResult {
+	seasonResults := make(map[int]*SeasonResult)
+	for i := range structures.list {
+		p := &structures.list[i]
+		if p.local || p == seasonStructure {
+			accumulateSeasonResults(seasonResults, p.seasons, language)
+		}
+	}
+	if seasonStructure != nil {
+		for i := range structures.list {
+			p := &structures.list[i]
+			if !p.local && p != seasonStructure {
+				fillExistingSeasonResults(seasonResults, p.seasons, language)
+			}
+		}
+	}
+	return flattenSeasonResults(seasonResults)
+}
+
+// mergeDefaultEpisodeStructure picks one remote episode structure provider
+// (or locks to lockedSlug when the season call already chose one in
+// episodeChain), accumulates its episodes plus local NFO episodes in chain
+// order, and lets other remote providers fill only already-created slots.
+func mergeDefaultEpisodeStructure(structures *providerStructures, preferred, lockedSlug, language string) ([]EpisodeResult, *providerStructure, bool) {
+	epStructure, locked, failed := selectDefaultEpisodeStructure(structures, preferred, lockedSlug)
+	if failed {
+		return nil, nil, true
+	}
+
+	episodeResults := make(map[episodeResultKey]*EpisodeResult)
+	seen := make(map[string]bool, len(structures.episodeChain))
+	for _, slug := range structures.episodeChain {
+		if seen[slug] {
+			continue
+		}
+		seen[slug] = true
+		i, ok := structures.index[slug]
+		if !ok {
+			continue
+		}
+		p := &structures.list[i]
+		if p.local || (epStructure != nil && p == epStructure) {
+			accumulateEpisodeResults(episodeResults, p.episodes, language)
+		}
+	}
+	if epStructure != nil || locked {
+		clear(seen)
+		for _, slug := range structures.episodeChain {
+			if seen[slug] {
+				continue
+			}
+			seen[slug] = true
+			i, ok := structures.index[slug]
+			if !ok {
+				continue
+			}
+			p := &structures.list[i]
+			if !p.local && p != epStructure {
+				fillExistingEpisodeResults(episodeResults, p.episodes, language)
+			}
+		}
+	}
+	return flattenEpisodeResults(episodeResults), epStructure, false
+}
+
+func selectDefaultEpisodeStructure(structures *providerStructures, preferred, lockedSlug string) (*providerStructure, bool, bool) {
+	if lockedSlug == "" || !slices.Contains(structures.episodeChain, lockedSlug) {
+		epStructure, failed := searchStructureProvider(structures.list, structures.episodeChain, preferred)
+		return epStructure, false, failed
+	}
+	for i := range structures.list {
+		p := &structures.list[i]
+		if !p.local && p.slug == lockedSlug {
+			return p, true, p.failed
+		}
+	}
+	return nil, true, false
 }

@@ -404,3 +404,153 @@ func TestCreatedEpisodeTakesItsFileInOneRefreshDB(t *testing.T) {
 		t.Errorf("S01E05.mkv is on the episode with tvdb %q, want the created B", on)
 	}
 }
+
+type defaultOrderAnimeFixture struct {
+	series, tvdbID                            string
+	epS1E1, epS1E2Ghost, epS1E3Linked, epS2E1 string
+}
+
+func seedDefaultOrderAnimeSeries(t *testing.T, pool *pgxpool.Pool, f *identifyLockFixture) defaultOrderAnimeFixture {
+	t.Helper()
+	ctx := t.Context()
+	series, tvdbID, nonce := insertRenumberTestSeries(t, pool, 720_000_000, "Blue Box")
+	if err := f.providerIDs.ReplaceByContentID(ctx, series, map[string]string{"tvdb": tvdbID, "tmdb": "m" + tvdbID}); err != nil {
+		t.Fatal(err)
+	}
+	folder := insertTestFolder(t, pool, "series")
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, folder); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []int{1, 2, 3} {
+		sid, _ := contentid.ForSeason(series, s)
+		if err := f.seasons.Upsert(ctx, &models.Season{
+			ContentID: sid, SeriesID: series, SeasonNumber: s,
+			Title: fmt.Sprintf("Season %d", s), DefaultMetadataLanguage: "en", MetadataSource: "provider",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s1ID, _ := contentid.ForSeason(series, 1)
+	s2ID, _ := contentid.ForSeason(series, 2)
+	fx := defaultOrderAnimeFixture{series: series, tvdbID: tvdbID}
+	fx.epS1E1, _ = contentid.ForEpisode(series, 1, 1)
+	fx.epS1E2Ghost, _ = contentid.ForEpisode(series, 1, 2)
+	fx.epS1E3Linked, _ = contentid.ForEpisode(series, 1, 3)
+	fx.epS2E1, _ = contentid.ForEpisode(series, 2, 1)
+	for _, e := range []models.Episode{
+		{ContentID: fx.epS1E1, SeasonID: s1ID, SeasonNumber: 1, EpisodeNumber: 1, TvdbID: "t1" + tvdbID, Title: "Ep 1"},
+		{ContentID: fx.epS1E2Ghost, SeasonID: s1ID, SeasonNumber: 1, EpisodeNumber: 2, TmdbID: "m2" + tvdbID, Title: "Episode 2"},
+		{ContentID: fx.epS1E3Linked, SeasonID: s1ID, SeasonNumber: 1, EpisodeNumber: 3, TmdbID: "m3" + tvdbID, Title: "Episode 3"},
+		{ContentID: fx.epS2E1, SeasonID: s2ID, SeasonNumber: 2, EpisodeNumber: 1, TvdbID: "t21" + tvdbID, Title: "TBA"},
+	} {
+		e.SeriesID, e.DefaultMetadataLanguage, e.MetadataSource = series, "en", "provider"
+		if err := f.episodes.Upsert(ctx, &e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var linkedFileID int
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+		VALUES ($1, $2, 1, $3, $4, 1, 3) RETURNING id`,
+		folder, fmt.Sprintf("/tv/BlueBox-%d/Season 01/Blue Box - S01E03.mkv", nonce), series, fx.epS1E3Linked).Scan(&linkedFileID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE id = $1`, linkedFileID) })
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, fx.epS1E3Linked, folder); err != nil {
+		t.Fatal(err)
+	}
+	return fx
+}
+
+// A default-order series whose secondary remote provider (TMDB) splits seasons
+// differently from its primary provider (TVDB) keeps only TVDB's slots, marks
+// pre-existing fileless TMDB ghost rows unlisted, preserves rows with linked
+// files, refuses to recreate ghosts on localization refreshes, keeps other
+// seasons listed when GetSeasons is non-authoritative, and relists a
+// default-order parked slot if a matching file is later imported.
+func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	fx := seedDefaultOrderAnimeSeries(t, pool, f)
+
+	tvdb := &languageTextProvider{
+		slug:  "tvdb",
+		types: []string{"series"},
+		items: map[string]*MetadataResult{
+			"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}},
+			"fr": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}},
+		},
+		seasons: map[string][]SeasonResult{
+			"en": {{SeasonNumber: 1, Title: "Season 1"}, {SeasonNumber: 2, Title: "Season 2"}},
+			"fr": {{SeasonNumber: 1, Title: "Saison 1"}, {SeasonNumber: 2, Title: "Saison 2"}},
+		},
+		episodes: map[string][]EpisodeResult{
+			"en": {
+				{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", AirDate: "2024-10-03", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}},
+				{SeasonNumber: 2, EpisodeNumber: 1, Title: "TBA", AirDate: "2099-12-07", ProviderIDs: map[string]string{"tvdb": "t21" + fx.tvdbID}},
+			},
+			"fr": nil,
+		},
+	}
+	tmdb := &languageTextProvider{
+		slug:    "tmdb",
+		types:   []string{"series"},
+		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}, "fr": {{SeasonNumber: 1, Title: "Saison 1"}}},
+		episodes: map[string][]EpisodeResult{
+			"en": {
+				{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", Overview: "TMDB overview", ProviderIDs: map[string]string{"tmdb": "m1" + fx.tvdbID}},
+				{SeasonNumber: 1, EpisodeNumber: 2, Title: "Episode 2", AirDate: "2099-12-07", ProviderIDs: map[string]string{"tmdb": "m2" + fx.tvdbID}},
+				{SeasonNumber: 1, EpisodeNumber: 3, Title: "Episode 3", ProviderIDs: map[string]string{"tmdb": "m3" + fx.tvdbID}},
+				{SeasonNumber: 1, EpisodeNumber: 4, Title: "Episode 4", AirDate: "2099-12-14", ProviderIDs: map[string]string{"tmdb": "m4" + fx.tvdbID}},
+			},
+			"fr": {
+				{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1 FR", ProviderIDs: map[string]string{"tmdb": "m1" + fx.tvdbID}},
+				{SeasonNumber: 1, EpisodeNumber: 4, Title: "Episode 4 FR", AirDate: "2099-12-14", ProviderIDs: map[string]string{"tmdb": "m4" + fx.tvdbID}},
+			},
+		},
+	}
+
+	refreshSeriesWith(t, f, fx.series, tvdb, tmdb)
+	if _, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
+		ContentID: fx.series, Language: "fr", Mode: ModeScheduledRefresh,
+	}, []Provider{tvdb, tmdb}); err != nil {
+		t.Fatalf("fr localization refresh: %v", err)
+	}
+
+	checkUnlisted := func(id string, want bool, label string) {
+		t.Helper()
+		var unlisted bool
+		if err := pool.QueryRow(ctx, `SELECT unlisted FROM episodes WHERE content_id = $1`, id).Scan(&unlisted); err != nil {
+			t.Fatalf("read %s unlisted: %v", label, err)
+		}
+		if unlisted != want {
+			t.Errorf("%s unlisted = %v, want %v", label, unlisted, want)
+		}
+	}
+	checkUnlisted(fx.epS1E1, false, "TVDB S1E1")
+	checkUnlisted(fx.epS2E1, false, "TVDB S2E1")
+	checkUnlisted(fx.epS1E2Ghost, true, "fileless TMDB ghost S1E2")
+	checkUnlisted(fx.epS1E3Linked, false, "linked-file S1E3")
+
+	var leakedE4, staleS3, stamped int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = 4`, fx.series).Scan(&leakedE4)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM seasons WHERE series_id = $1 AND season_number = 3`, fx.series).Scan(&staleS3)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE series_id = $1 AND provider_numbering IS NOT NULL`, fx.series).Scan(&stamped)
+	if leakedE4 != 0 || staleS3 != 0 || stamped != 0 {
+		t.Errorf("leakedE4=%d staleS3=%d stamped=%d, want 0/0/0", leakedE4, staleS3, stamped)
+	}
+
+	if err := f.service.reconcileDefaultOrderListing(ctx, fx.series, defaultOrderListing{
+		slug: "tvdb", preferred: "tvdb", seasonsAuthoritative: false, loadedSeasons: []int32{1},
+	}, nil, []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}}); err != nil {
+		t.Fatalf("non-authoritative reconcile: %v", err)
+	}
+	checkUnlisted(fx.epS2E1, false, "TVDB S2E1 after non-authoritative season 1 reconcile")
+
+	relisted, err := f.service.relistDefaultOrderEpisodeSlot(ctx, fx.series, fx.epS1E2Ghost)
+	if err != nil || !relisted {
+		t.Fatalf("relistDefaultOrderEpisodeSlot = (%v, %v), want (true, nil)", relisted, err)
+	}
+	checkUnlisted(fx.epS1E2Ghost, false, "relisted S1E2")
+}

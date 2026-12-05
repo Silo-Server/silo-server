@@ -41,7 +41,7 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 	metadata_s3_path, metadata_etag, metadata_source,
 	created_at, updated_at, locked_fields,
 	sort_title, original_title, tagline,
-	provider_season_number, provider_episode_number`
+	provider_season_number, provider_episode_number, unlisted`
 
 // refreshSeriesAirDatesSQL maintains the denormalized media_items columns
 // last_air_date_at (newest regular episode aired on or before today) and
@@ -91,15 +91,15 @@ const refreshSeriesAirDatesSQL = `
 		SELECT s.series_id,
 			COALESCE(
 				MAX(e.air_date) FILTER (
-					WHERE e.air_date <= CURRENT_DATE AND e.season_number <> 0
+					WHERE e.air_date <= CURRENT_DATE AND e.season_number <> 0 AND NOT e.unlisted
 				),
-				MAX(e.air_date) FILTER (WHERE e.air_date <= CURRENT_DATE)
+				MAX(e.air_date) FILTER (WHERE e.air_date <= CURRENT_DATE AND NOT e.unlisted)
 			) AS last_aired,
 			MAX(e.air_date) FILTER (
 				WHERE e.air_date <= CURRENT_DATE
 				  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id)
 			) AS last_available,
-			MIN(e.air_date) FILTER (WHERE e.air_date > CURRENT_DATE) AS next_airing
+			MIN(e.air_date) FILTER (WHERE e.air_date > CURRENT_DATE AND NOT e.unlisted) AS next_airing
 		FROM unnest($1::text[]) AS s(series_id)
 		LEFT JOIN episodes e
 			ON e.series_id = s.series_id
@@ -254,6 +254,7 @@ func scanEpisode(row pgx.Row) (*models.Episode, error) {
 		&ep.Tagline,
 		&ep.ProviderSeasonNumber,
 		&ep.ProviderEpisodeNumber,
+		&ep.Unlisted,
 	)
 	if seasonID != nil {
 		ep.SeasonID = *seasonID
@@ -343,6 +344,7 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 			&ep.Tagline,
 			&ep.ProviderSeasonNumber,
 			&ep.ProviderEpisodeNumber,
+			&ep.Unlisted,
 		)
 		if seasonID != nil {
 			ep.SeasonID = *seasonID
@@ -947,6 +949,7 @@ func (r *EpisodeRepository) ListBySeriesAndAirDates(ctx context.Context, seriesI
 	query := `SELECT ` + episodeColumns + `
 		FROM episodes
 		WHERE series_id = $1
+		  AND NOT unlisted
 		  AND air_date IN (` + strings.Join(placeholders, ", ") + `)
 		ORDER BY air_date ASC, season_number ASC, episode_number ASC`
 
@@ -1555,7 +1558,7 @@ func (r *EpisodeRepository) ListUpcoming(ctx context.Context, since time.Time, s
 		args = append(args, libraryID)
 		index++
 	}
-	where := "air_date >= $1 AND EXISTS (SELECT 1 FROM media_items mi WHERE " + strings.Join(conditions, " AND ") + ")"
+	where := "NOT unlisted AND air_date >= $1 AND EXISTS (SELECT 1 FROM media_items mi WHERE " + strings.Join(conditions, " AND ") + ")"
 	if seriesID != "" {
 		where += fmt.Sprintf(" AND series_id = $%d", index)
 		args = append(args, seriesID)

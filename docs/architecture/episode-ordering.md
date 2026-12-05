@@ -7,9 +7,22 @@ source of truth; the main pieces are `internal/metadata/series_structure.go`,
 
 ## Who numbers a series
 
-A series without an explicit order merges every provider's seasons and
-episodes by number, in chain order (`mergeSeriesByNumber`), and is never
-renumbered. A series has an explicit order (`seriesShowsOtherNumberingFor`)
+A series without an explicit order is never renumbered and carries no
+`provider_numbering`, but still lets only one remote provider (plus local NFO
+providers) create seasons and episode slots (`mergeDefaultSeriesStructure`):
+the library's preferred provider or the first remote provider of its combined
+enabled libraries' Episodes chain (`seriesDefaultStructureProvider`). Other
+remote providers only fill empty fields on slots that already exist, and a
+transient failure on the candidate remote provider keeps the stored seasons and
+episodes alone rather than falling through to a secondary provider. Scoped
+season and episode refreshes apply the same single-structure-provider rule.
+After confirmed episode writes on a canonical full refresh,
+`reconcileDefaultOrderListing` marks stale metadata-only rows from another
+provider's numbering `unlisted` (leaving rows with an `episode_libraries` link
+listed) and prunes emptied non-customized seasons when `GetSeasons` answered
+authoritatively.
+
+A series has an explicit order (`seriesShowsOtherNumberingFor`)
 when an admin chose one, when its library follows a provider other than the
 first remote provider of its Episodes chain, or while a listed episode still
 records numbers an earlier order gave it (file or provider numbers, or another
@@ -48,10 +61,12 @@ episodes and keeps them apart until the structure is chosen
    episode keeps the structure provider's numbers and IDs. An NFO episode with
    no match adds an episode only while file names read as the shown numbers;
    otherwise it is dropped and fallback synthesis covers its file. NFO seasons
-   fill only seasons the structure has. Without a structure, NFO episodes are
-   not written: they are numbered like the files and the stored rows like the
-   order, so merging them by number would put one episode's text and IDs on
-   another's row.
+   fill only seasons the structure has. On an explicit order without a
+   structure, NFO episodes are not written: they are numbered like the files
+   and the stored rows like the order, so merging them by number would put one
+   episode's text and IDs on another's row. On a default-order series without a
+   remote structure provider (404 or local-only library), local NFO seasons and
+   episodes still merge by number.
 
 The structure provider can serve one of its **episode orders**: TVDB season
 types (aired, DVD, absolute, alternate) or TMDB episode groups, listed by the
