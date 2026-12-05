@@ -16,9 +16,9 @@ Original-file responses follow the HTTP byte-range contract:
 - `HEAD` returns the same representation headers as `GET` without a body.
 
 On every platform, each response that carries a representation has a
-strong-form, opaque `ETag`: a SHA-256 over the file's size, its modification
-time to the microsecond, and its first and last 64 KiB (the whole file when it
-is under 128 KiB). The tag holds no device, inode, or change time, so it
+strong-form, opaque `ETag` when the sampled bytes can be read: a SHA-256 over
+the file's size, its modification time to the microsecond, and its first and
+last 64 KiB (the whole file when it is under 128 KiB). The tag holds no device, inode, or change time, so it
 survives inode churn on a FUSE mount, `chmod`, a hardlink removal, and a switch
 between API servers. The exception is an upgrade from a build that sends the
 older `dsr1` tag: every tag changes once, so a resume that carries a `dsr1` tag
@@ -33,7 +33,12 @@ first request for a file in a process, after a change of the local stat or the
 path, after an eviction or a restart, and on every request where the platform
 gives no usable local revision. The local stat decides only when to read again;
 the bytes, size, and modification time decide whether the tag changes. A failed
-read of the sampled bytes answers `500`, and nothing is cached.
+read of the sampled bytes logs a warning without the media path, caches nothing,
+and serves the file without an `ETag`, so each later request samples again.
+With no tag, `http.ServeContent` answers an `If-Range` that carries an entity
+tag with the full `200 OK`, fails an `If-Match` entity tag with `412`, and never
+matches an `If-None-Match` entity tag. Date-form `If-Range` and the `*` wildcard
+keep their standard handling.
 
 Two origins comparing fresh samples send the same tag only when both see the
 same size, modification time to the microsecond, and sampled bytes. API servers

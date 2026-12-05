@@ -57,7 +57,7 @@ const (
 // or eviction.
 //
 // A failed read, including a short one, returns an error and no tag, and
-// nothing is cached; the caller fails the request.
+// nothing is cached; the caller logs the error and serves without a tag.
 func DirectPlayEntityTag(file *os.File, info os.FileInfo) (string, error) {
 	header := directPlayTagHeader(info)
 	revision, ok := directPlayFilesystemRevision(file, info)

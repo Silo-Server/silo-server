@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -1780,7 +1781,14 @@ func (s *Service) serveLocalFile(ctx context.Context, w http.ResponseWriter, r *
 
 	etag, err := serveEntityTag(ctx, f, stat)
 	if err != nil {
-		return fmt.Errorf("entity tag: %w", err)
+		// A file whose tag cannot be computed is still served: only the
+		// validator is lost. The structured log never carries the media path.
+		cause := err
+		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+			cause = pathErr.Err
+		}
+		slog.WarnContext(ctx, "download entity tag failed", "component", "downloads", "error", cause)
+		etag = ""
 	}
 
 	if name == "" {

@@ -32,7 +32,7 @@ func notifyServeAuthorized(ctx context.Context, target FileTarget) {
 
 // WithServeEntityTag makes local file serving send tag(file, info) as the
 // response ETag, computed from the descriptor it serves. Without it no ETag
-// is sent. An error from tag fails the serve before any header is set.
+// is sent. An error from tag is logged and the file is served without an ETag.
 func WithServeEntityTag(ctx context.Context, tag func(*os.File, os.FileInfo) (string, error)) context.Context {
 	if ctx == nil || tag == nil {
 		return ctx

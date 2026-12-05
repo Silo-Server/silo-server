@@ -101,37 +101,51 @@ func TestLocalDownloadCanceledWritePersistsFailureDB(t *testing.T) {
 	}
 }
 
-// An entity tag that cannot be computed fails the serve before the download
-// headers are set, so a browser never saves the error page under the media
-// file's name.
-func TestServeLocalFileEntityTagErrorServesNothing(t *testing.T) {
+// An entity tag that cannot be computed costs the response its ETag, not the
+// download: the file is served whole under the usual attachment headers. A
+// request that resumes with If-Range gets the full 200, since no tag can match.
+func TestServeLocalFileEntityTagErrorServesWithoutETag(t *testing.T) {
+	const content = "synthetic media"
 	path := filepath.Join(t.TempDir(), "fixture.mp4")
-	if err := os.WriteFile(path, []byte("synthetic media"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
-	injected := errors.New("sample read failed")
 	ctx := WithServeEntityTag(context.Background(), func(*os.File, os.FileInfo) (string, error) {
-		return "", injected
+		return "", errors.New("sample read failed")
 	})
 	svc := &Service{}
-	w := httptest.NewRecorder()
 
-	err := svc.serveLocalFile(ctx, w, httptest.NewRequest("GET", "/file", nil), path, "movie.mkv", 2)
+	for _, tc := range []struct {
+		name    string
+		headers map[string]string
+	}{
+		{name: "plain get"},
+		{name: "range with if-range", headers: map[string]string{"Range": "bytes=0-3", "If-Range": `"dsr2-0123"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/file", nil)
+			for name, value := range tc.headers {
+				req.Header.Set(name, value)
+			}
+			w := httptest.NewRecorder()
 
-	if !errors.Is(err, injected) {
-		t.Fatalf("error = %v, want one wrapping %v", err, injected)
-	}
-	if errors.Is(err, ErrResponseCommitted) {
-		t.Fatalf("error = %v, want it not marked as a committed response", err)
-	}
-	if got := w.Header().Get("Content-Disposition"); got != "" {
-		t.Errorf("Content-Disposition = %q, want none", got)
-	}
-	if got := w.Header().Get("ETag"); got != "" {
-		t.Errorf("ETag = %q, want none", got)
-	}
-	if w.Body.Len() != 0 {
-		t.Errorf("body length = %d, want 0", w.Body.Len())
+			if err := svc.serveLocalFile(ctx, w, req, path, "movie.mkv", 2); err != nil {
+				t.Fatalf("serveLocalFile error = %v, want nil", err)
+			}
+
+			if w.Code != http.StatusOK {
+				t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
+			}
+			if got := w.Body.String(); got != content {
+				t.Errorf("body = %q, want %q", got, content)
+			}
+			if got := w.Header().Get("ETag"); got != "" {
+				t.Errorf("ETag = %q, want none", got)
+			}
+			if got, want := w.Header().Get("Content-Disposition"), attachmentDisposition("movie.mkv"); got != want {
+				t.Errorf("Content-Disposition = %q, want %q", got, want)
+			}
+		})
 	}
 }
 

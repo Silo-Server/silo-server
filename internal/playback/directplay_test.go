@@ -576,28 +576,49 @@ func (w *truncateOnHeader) Header() http.Header {
 	return w.ResponseRecorder.Header()
 }
 
-// TestServeDirectPlaySampleReadFailureHTTP truncates the fixture after
-// ServeDirectPlay has stat'd it and before the tag samples it, so the sample
-// read comes up short. The request must fail with the generic 500 and no
-// ETag, and the returned error must name the tag step. The truncation hangs on
-// the first Header call, which is the first use of the writer after f.Stat; a
-// reordering of that code must move the interception to the new stat-to-read
-// boundary.
-func TestServeDirectPlaySampleReadFailureHTTP(t *testing.T) {
-	path := writeDirectPlayFixture(t, "movie.mp4", "synthetic media")
-	w := &truncateOnHeader{
-		ResponseRecorder: httptest.NewRecorder(),
-		truncate: func() {
-			if err := os.Truncate(path, 0); err != nil {
-				t.Fatal(err)
+// TestServeDirectPlaySampleReadFailureServesWithoutETag truncates the fixture
+// to zero bytes after ServeDirectPlay has stat'd it and before the tag samples
+// it, so the sample read comes up short. A failed tag costs the response its
+// ETag, not the request: the serve returns no error and answers 200 with what
+// the file holds now, which is nothing, and no ETag. A resume that sends
+// Range with If-Range finds no tag to match, so it also gets the full 200
+// rather than a 206 or 416. The truncation hangs on the first Header call,
+// which is the first use of the writer after f.Stat; a reordering of that code
+// must move the interception to the new stat-to-read boundary.
+func TestServeDirectPlaySampleReadFailureServesWithoutETag(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		headers map[string]string
+	}{
+		{name: "plain get"},
+		{name: "range with if-range", headers: map[string]string{"Range": "bytes=0-3", "If-Range": `"dsr2-0123"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeDirectPlayFixture(t, "movie.mp4", "synthetic media")
+			w := &truncateOnHeader{
+				ResponseRecorder: httptest.NewRecorder(),
+				truncate: func() {
+					if err := os.Truncate(path, 0); err != nil {
+						t.Fatal(err)
+					}
+				},
 			}
-		},
-	}
-	err := ServeDirectPlay(w, httptest.NewRequest(http.MethodGet, "/stream", nil), path)
-	if err == nil || !strings.Contains(err.Error(), "direct play entity tag:") {
-		t.Fatalf("ServeDirectPlay error = %v, want sample failure", err)
-	}
-	if w.Code != http.StatusInternalServerError || w.Body.String() != "internal server error\n" || w.Result().Header.Get("ETag") != "" {
-		t.Fatalf("status = %d, body = %q, ETag = %q, want 500, generic error and no ETag", w.Code, w.Body.String(), w.Result().Header.Get("ETag"))
+			req := httptest.NewRequest(http.MethodGet, "/stream", nil)
+			for name, value := range tc.headers {
+				req.Header.Set(name, value)
+			}
+
+			if err := ServeDirectPlay(w, req, path); err != nil {
+				t.Fatalf("ServeDirectPlay error = %v, want nil", err)
+			}
+
+			header := w.Result().Header
+			if w.Code != http.StatusOK || w.Body.Len() != 0 || header.Get("ETag") != "" {
+				t.Fatalf("status = %d, body = %q, ETag = %q, want 200, an empty body and no ETag", w.Code, w.Body.String(), header.Get("ETag"))
+			}
+			if got := header.Get("Content-Type"); got != "video/mp4" {
+				t.Errorf("Content-Type = %q, want video/mp4", got)
+			}
+		})
 	}
 }
