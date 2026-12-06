@@ -101,6 +101,27 @@ describe("AddressListField", () => {
     expect(screen.getByText("0 staged")).toBeInTheDocument();
   });
 
+  it("puts each entry of a pasted list in its own row", async () => {
+    serverSettings.current = { [KEY]: "a.example.net:1" };
+    render(<Harness />);
+
+    await userEvent.click(addButton());
+    await userEvent.click(inputs()[1]!);
+    await userEvent.paste("b.example.net:2, c.example.net:3");
+
+    expect(inputs().map((input) => (input as HTMLInputElement).value)).toEqual([
+      "a.example.net:1",
+      "b.example.net:2",
+      "c.example.net:3",
+    ]);
+    expect(inputs()[2]).toHaveFocus();
+    await userEvent.click(removeButtons()[1]!);
+    expect(inputs().map((input) => (input as HTMLInputElement).value)).toEqual([
+      "a.example.net:1",
+      "c.example.net:3",
+    ]);
+  });
+
   it("moves focus to the new row, a neighbouring row, then Add", async () => {
     render(<Harness />);
 

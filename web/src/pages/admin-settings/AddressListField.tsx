@@ -96,6 +96,14 @@ export function AddressListField({
     if (staged !== draft.staged) onChange(staged);
   }
 
+  /** A comma ends an entry: the text after it moves to new rows below, one entry per row. */
+  function change(id: number, text: string) {
+    const [first = "", ...rest] = text.split(",");
+    const added = rest.map((piece) => newRow(piece.trimStart()));
+    if (added.length > 0) focusTarget.current = added[added.length - 1]!.id;
+    edit(draft.rows.flatMap((r) => (r.id === id ? [{ id, text: first }, ...added] : [r])));
+  }
+
   function add() {
     const row = newRow("");
     focusTarget.current = row.id;
@@ -156,13 +164,7 @@ export function AddressListField({
                 placeholder={placeholder}
                 value={row.text}
                 disabled={disabled}
-                onChange={(event) =>
-                  edit(
-                    draft.rows.map((r) =>
-                      r.id === row.id ? { id: r.id, text: event.target.value } : r,
-                    ),
-                  )
-                }
+                onChange={(event) => change(row.id, event.target.value)}
               />
               <Button
                 type="button"
