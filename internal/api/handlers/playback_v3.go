@@ -715,18 +715,30 @@ func (h *PlaybackHandler) lookupRemoteCapabilitiesV3(ctx context.Context, target
 
 	// Coalesce concurrent capability fetches for the same node and invalidation
 	// generation so bursts of starts never stampede /hw-capabilities.
+	//
+	// The shared fetch belongs to no single caller. Each waiter still stops at
+	// its own deadline below, but a planning caller's short deadline or a
+	// disconnected client must not fail the transport-time callers that joined
+	// it, nor land in the failure cache as the node's answer.
+	// fetchRemoteCapabilitiesOnceV3 bounds each attempt with the node's own
+	// probe budget.
+	fetchCtx := context.WithoutCancel(ctx)
 	flightKey := fmt.Sprintf("%d|%s|%d", target, nodeURL, h.nodeCapabilityInvalidationsV3(nodeURL))
-	ch := h.v3NodeCapFlight.DoChan(flightKey, func() (any, error) {
-		return h.fetchRemoteCapabilitiesOnceV3(ctx, key)
+	ch := h.v3NodeCapFlight.DoChan(flightKey, func() (result any, err error) {
+		// DoChan re-panics on a goroutine of its own, where no recoverer
+		// runs; turn a panic into this fetch's error instead.
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				err = fmt.Errorf("node capability fetch panicked: %v", recovered)
+			}
+		}()
+		return h.fetchRemoteCapabilitiesOnceV3(fetchCtx, key)
 	})
 	select {
 	case <-ctx.Done():
 		return v3NodeCapabilityCache{}, ctx.Err()
 	case res := <-ch:
 		if res.Err != nil {
-			if res.Shared && ctx.Err() == nil && errors.Is(res.Err, context.Canceled) {
-				return h.fetchRemoteCapabilitiesOnceV3(ctx, key)
-			}
 			return v3NodeCapabilityCache{}, res.Err
 		}
 		val, ok := res.Val.(v3NodeCapabilityCache)
@@ -2270,7 +2282,8 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	requestDigests := newPlaybackStartRequestDigestsV3(body, deviceID)
 	// Wave 1: overlap attempt idempotency lookup, direct-path state lookup,
 	// authorized file load, and planner settings reads instead of paying four
-	// serial Postgres RTTs.
+	// serial Postgres RTTs. A replay answers from the stored attempt as soon as
+	// that lookup returns, without waiting on the other three.
 	var (
 		existing      *playback.AttemptRecordV3
 		lookupErr     error
@@ -2280,12 +2293,15 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		settingsErr   error
 		wave1         sync.WaitGroup
 	)
+	// The direct-state context comes back over a channel: assigning a context
+	// from inside the goroutine would nest it (fatcontext).
 	directCtxCh := make(chan context.Context, 1)
-	wave1.Add(4)
+	attemptLooked := make(chan struct{})
 	go func() {
-		defer wave1.Done()
+		defer close(attemptLooked)
 		existing, lookupErr = h.PlanStoreV3.GetAttemptByPlaybackAttemptID(r.Context(), req.PlaybackAttemptID)
 	}()
+	wave1.Add(3)
 	go func(baseCtx context.Context) {
 		defer wave1.Done()
 		directCtxCh <- h.withDirectRequestV3(baseCtx, userID, req.MediaTransport)
@@ -2298,12 +2314,12 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		defer wave1.Done()
 		settings, settingsErr = h.plannerSettingsV3Result(r.Context())
 	}()
-	wave1.Wait()
-	directCtx := <-directCtxCh
-
+	<-attemptLooked
 	if lookupErr == nil {
 		return h.replayExistingStartAttemptV3(r.Context(), userID, profileID, req, requestDigests, existing)
 	}
+	wave1.Wait()
+	directCtx := <-directCtxCh
 	if !errors.Is(lookupErr, playback.ErrSessionNotFound) {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
 	}
@@ -2774,12 +2790,10 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	}
 	h.recordSessionRecipeV3(r.Context(), result.Plan.PlanID, &transport, false)
 	if started, err := h.sessionMgr.GetSession(session.ID); err == nil {
-		// Lifecycle announcement is ordered in Postgres via ON CONFLICT DO
-		// NOTHING and FOR SHARE against playback_v3_attempts (a stop that
-		// overtakes start cleanly suppresses the late start), so run it off
-		// the HTTP 201 critical path.
-		lifecycleCtx := context.WithoutCancel(r.Context())
-		go h.SessionStarted(lifecycleCtx, started, LifecycleFrontendNative)
+		// Before the 201: a pause or admin command the client confirms right
+		// after the response updates this row, and finds nothing if the row
+		// does not exist yet.
+		h.SessionStarted(r.Context(), started, LifecycleFrontendNative)
 	}
 	// Start-side effects belong after both the attempt and transport commits:
 	// retries that lose the idempotency race must not emit duplicate provider
@@ -5571,19 +5585,14 @@ func (h *PlaybackHandler) downloadedSubtitleInventoryV3(ctx context.Context, fil
 
 type downloadedSubtitlesCacheKeyV3 struct{}
 
-type cachedDownloadedSubtitlesV3 struct {
-	rows []subtitles.DownloadedSubtitle
-	err  error
-}
-
 type downloadedSubtitlesCacheV3 struct {
 	mu      sync.Mutex
-	entries map[int]cachedDownloadedSubtitlesV3
+	entries map[int][]subtitles.DownloadedSubtitle
 }
 
 func withDownloadedSubtitlesCacheV3(ctx context.Context) context.Context {
 	return context.WithValue(ctx, downloadedSubtitlesCacheKeyV3{}, &downloadedSubtitlesCacheV3{
-		entries: make(map[int]cachedDownloadedSubtitlesV3, 2),
+		entries: make(map[int][]subtitles.DownloadedSubtitle, 2),
 	})
 }
 
@@ -5593,16 +5602,21 @@ func (h *PlaybackHandler) listDownloadedSubtitlesRawV3(ctx context.Context, file
 	}
 	if cache, ok := ctx.Value(downloadedSubtitlesCacheKeyV3{}).(*downloadedSubtitlesCacheV3); ok && cache != nil {
 		cache.mu.Lock()
-		entry, found := cache.entries[fileID]
+		rows, found := cache.entries[fileID]
 		cache.mu.Unlock()
 		if found {
-			return entry.rows, entry.err
+			return rows, nil
 		}
 		rows, err := h.SubtitleRepo.ListDownloadedSubtitles(ctx, fileID)
+		if err != nil {
+			// A failed read is not cached: a later lookup in the same start
+			// that needs the inventory retries, as it did before the cache.
+			return nil, err
+		}
 		cache.mu.Lock()
-		cache.entries[fileID] = cachedDownloadedSubtitlesV3{rows: rows, err: err}
+		cache.entries[fileID] = rows
 		cache.mu.Unlock()
-		return rows, err
+		return rows, nil
 	}
 	return h.SubtitleRepo.ListDownloadedSubtitles(ctx, fileID)
 }
