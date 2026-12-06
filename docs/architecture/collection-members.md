@@ -32,9 +32,11 @@ works; the client contract is in
   `episodes` and `seasons`, each with its own TMDB ID (`id`), its show's TMDB
   ID and TMDB's numbers. Each sync of an empty list spends API reads from
   the key's daily quota: one per page of items, plus one to resolve an
-  owner-and-slug URL. Without a server key the sync ends in a warning naming
-  the key and keeps the members it had, since an empty feed says nothing
-  about the list; an import still creates the collection.
+  owner-and-slug URL. Without a server key the sync ends in a warning and
+  keeps the members it had, since an empty feed says nothing about the list;
+  an import still creates the collection. The stored sync message names the
+  key, but the v2 admin API reports no sync message, so admins see only the
+  warning status.
 - A list that also holds movies or shows has a non-empty feed, so it syncs
   from the feed and its episodes and seasons are left out.
 - A personal collection reads through the profile's watch-provider
