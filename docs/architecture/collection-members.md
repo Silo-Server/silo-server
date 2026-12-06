@@ -34,7 +34,7 @@ works; the client contract is in
   members stay until an upgraded server syncs it. Deletes cascading from an
   episode, season or collection run nested in another trigger and go through.
   Every statement in this release that deletes members directly calls
-  `allowMemberDeletes` first; one that doesn't fails on episode and season
+  `AllowCollectionMemberDeletes` first; one that doesn't fails on episode and season
   members. `TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB` runs the
   old replace against them. A later release can drop the trigger once
   upgrades from the release before episode members are no longer supported.

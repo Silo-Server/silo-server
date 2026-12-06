@@ -12,13 +12,13 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// allowMemberDeletes lets tx delete episode and season members of a library
-// collection. The schema refuses a direct delete of one otherwise, so that a
-// server of the release before them, which would delete them while syncing a
-// list, fails instead (see docs/architecture/collection-members.md). Every
-// statement that deletes rows of library_collection_items directly, rather
-// than through a cascade, calls it first in the same transaction.
-func allowMemberDeletes(ctx context.Context, tx pgx.Tx) error {
+// AllowCollectionMemberDeletes lets tx delete episode and season members of a
+// library collection. The schema refuses a direct delete of one otherwise, so
+// that a server of the release before them, which would delete them while
+// syncing a list, fails instead (see docs/architecture/collection-members.md).
+// Every statement that deletes rows of library_collection_items directly,
+// rather than through a cascade, calls it first in the same transaction.
+func AllowCollectionMemberDeletes(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `SELECT set_config('silo.collection_member_writes', 'on', true)`); err != nil {
 		return fmt.Errorf("allowing collection member deletes: %w", err)
 	}

@@ -1007,7 +1007,7 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 	`, collectionID); err != nil {
 		return fmt.Errorf("locking collection items: %w", err)
 	}
-	if err := allowMemberDeletes(ctx, tx); err != nil {
+	if err := AllowCollectionMemberDeletes(ctx, tx); err != nil {
 		return err
 	}
 

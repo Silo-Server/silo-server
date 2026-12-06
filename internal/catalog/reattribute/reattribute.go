@@ -24,6 +24,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // HistoryMode selects how user_watch_history rows without decisive per-file
@@ -430,6 +432,11 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 	if table == historyCutoffTable {
 		var err error
 		if merged, err = MergeHistoryCutoffPairs(ctx, tx, fromIDs, toIDs); err != nil {
+			return 0, err
+		}
+	}
+	if table == "library_collection_items" {
+		if err := catalog.AllowCollectionMemberDeletes(ctx, tx); err != nil {
 			return 0, err
 		}
 	}
