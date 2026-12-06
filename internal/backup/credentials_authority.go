@@ -436,7 +436,8 @@ func inviteePolicies(ctx context.Context, tx pgx.Tx, tables []secretTable, live 
 
 // requestPolicy reads, in tx's database, the request policy of user, whose
 // requests switch is allowed: the server's request settings, its access
-// group's limits, and its own (requests.LayeredPolicy). A table an older
+// group's limits, and its own, with no quota for an admin
+// (requests.LayeredPolicy). A table an older
 // backup does not have counts as unset.
 func requestPolicy(ctx context.Context, tx pgx.Tx, user *models.User, allowed bool) (requests.EffectivePolicy, error) {
 	settings := requests.Settings{GlobalMaxRequests: 5, GlobalWindowDays: 7}
@@ -465,7 +466,7 @@ func requestPolicy(ctx context.Context, tx pgx.Tx, user *models.User, allowed bo
 			group = &g
 		}
 	}
-	return requests.LayeredPolicy(settings, allowed, group, own), nil
+	return requests.LayeredPolicy(settings, allowed, group, own, user.Role == models.RoleAdmin), nil
 }
 
 // optionalRow scans one row of sql into dest in a savepoint: no row, or a
