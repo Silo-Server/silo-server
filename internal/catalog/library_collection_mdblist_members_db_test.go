@@ -12,9 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // fakeMDBListReader answers every list with entries, as the MDBList API with
@@ -293,6 +296,76 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 	if got := members[3].Title; got != "Specials" {
 		t.Errorf("specials member title = %q, want Specials", got)
+	}
+}
+
+// A watched filter judges an episode member by the episode and a season
+// member by its episodes, with or without a library's Series category.
+func TestLibraryCollectionWatchedFilterJudgesEpisodeAndSeasonMembersDB(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("collection-member-watched-%d", time.Now().UnixNano())
+	series, season, episode := prefix+"-series", prefix+"-s1", prefix+"-s1e1"
+	var tv, userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, prefix).Scan(&tv); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	profile := uuid.NewString()
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE slug = $1`, prefix)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, series)
+		_, _ = pool.Exec(cleanup, `DELETE FROM users WHERE id = $1`, userID)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, tv)
+	})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'p')`, []any{profile, userID}},
+		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'Show', 'matched', '{}'::text[])`, []any{series}},
+		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, []any{series, tv}},
+		{`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, 'Season 1')`, []any{season, series}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 1, 'One')`, []any{episode, series, season}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, []any{episode, tv}},
+		{`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed, watched_at) VALUES ($1 || '-h', $2, $3, $1, true, NOW() - INTERVAL '1 day')`, []any{episode, userID, profile}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	repo := NewLibraryCollectionRepository(pool)
+	c, err := repo.Create(ctx, CreateLibraryCollectionInput{LibraryID: tv, LibraryIDs: []int{tv},
+		Slug: prefix, Title: "Watched", CollectionType: "mdblist", Visibility: "visible"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ReplaceItems(ctx, c.ID, []LibraryCollectionItemInput{
+		{MediaItemID: episode, Kind: CollectionMemberEpisode},
+		{MediaItemID: season, Kind: CollectionMemberSeason},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	viewer := AccessFilter{UserID: userID, ProfileID: profile, AllowedLibraryIDs: []int{tv}}
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(pgstore.NewPostgresProvider(pool))
+	for _, scope := range []string{"", "series"} {
+		for watched, want := range map[bool][]string{true: {episode, season}, false: nil} {
+			req := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: c.ID, CursorPaging: true, UseSourceOrder: true, Limit: 10}
+			req.Query.MediaScope = scope
+			req.Query.Match = "all"
+			req.Query.Groups = []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "watched", Op: "is", Value: watched}}}}
+			page, err := resolver.Resolve(ctx, req, viewer)
+			if err != nil {
+				t.Fatalf("scope %q watched %v: %v", scope, watched, err)
+			}
+			if got := contentIDsFromMediaItems(page.Items); !slices.Equal(got, want) {
+				t.Errorf("scope %q watched %v = %v, want %v", scope, watched, got, want)
+			}
+		}
 	}
 }
 

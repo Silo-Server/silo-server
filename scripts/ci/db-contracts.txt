@@ -27,6 +27,7 @@
 ./internal/catalog TestSyncMDBListWithoutKeyKeepsEpisodeMembersDB
 ./internal/catalog TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB
 ./internal/catalog TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB
+./internal/catalog TestLibraryCollectionWatchedFilterJudgesEpisodeAndSeasonMembersDB
 ./internal/jellycompat TestBoxSetChildrenListsEpisodeAndSeasonMembersDB
 ./internal/sections TestLibraryCollectionRailShowsEpisodeAndSeasonMembersDB
 ./internal/catalog TestLibraryCollectionNamesDB

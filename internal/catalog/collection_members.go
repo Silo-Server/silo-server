@@ -206,6 +206,9 @@ func useLibraryCollectionMembersRelation(executor *QueryExecutor, collectionID s
 	relation.WriteString(") mi")
 	executor.BaseRelationSQL = relation.String()
 	executor.BaseRelationArgs = args
+	// The relation applied the scope; left on the executor it would judge
+	// every row as a title of that type, watch state included.
+	executor.Scope = ""
 
 	def.LibraryIDs = nil
 	def.MediaScope = ""
