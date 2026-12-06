@@ -140,10 +140,7 @@ func resolveCopySeekAnchor(
 	segmentDuration int,
 ) (float64, int, error) {
 
-	analyzeDuration, probeSize := "500000", "500000"
-	if isMPEGTSInputPath(inputPath) {
-		analyzeDuration, probeSize = "3000000", "5000000"
-	}
+	analyzeDuration, probeSize := inputProbeBudget(inputPath, false)
 	cmd := fspath.CommandContext(ctx, ffmpegPath,
 		"-v", "error",
 		"-fflags", "+genpts+fastseek",

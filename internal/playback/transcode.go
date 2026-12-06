@@ -1219,14 +1219,8 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	// Limit input probing to speed up startup, especially on network storage.
 	// -fflags +genpts generates PTS for files with missing timestamps;
 	// +fastseek enables faster input seeking (matches Jellyfin).
-	// Non-MPEG-TS containers (MKV/MP4) carry track headers at the container
-	// level, so a tighter probe window avoids scanning megabytes of silent
-	// subtitle tracks before emitting frame 0; MPEG-TS and keyframe-planned
-	// copy keep the wider 3s/5MB probe for PAT/PMT discovery.
-	analyzeDuration, probeSize := "500000", "500000"
-	if opts.copyGroupPrefix != "" || isMPEGTSInputPath(opts.InputPath) {
-		analyzeDuration, probeSize = "3000000", "5000000"
-	}
+	// Keyframe-planned copy keeps the wide probe whatever the container.
+	analyzeDuration, probeSize := inputProbeBudget(opts.InputPath, opts.copyGroupPrefix != "")
 	args = append(args,
 		"-fflags", "+genpts+fastseek",
 		"-analyzeduration", analyzeDuration,
@@ -1672,16 +1666,36 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 // delay its first segments by about 5%.
 const restartX264Params = "mbtree=1:rc-lookahead=10"
 
-// fastStartX264Params removes x264's frame-threading, lookahead, B-frame
-// reorder, and slow analysis stalls on fresh live starts so segment 0 flushes
-// immediately.
-const fastStartX264Params = "sync-lookahead=0:rc-lookahead=0:sliced-threads=1:bframes=0:weightp=0:partitions=none:aq-mode=0:subme=1:me=dia"
+// fastStartX264Params removes x264's lookahead and frame-threading delay on
+// fresh live starts so segment 0 flushes sooner. A fresh generation encodes
+// the whole title until a seek restarts it, so only latency settings belong
+// here: B-frames, adaptive quantization, and partition analysis cost bitrate
+// and quality for the entire session while adding no measurable startup time.
+const fastStartX264Params = "sync-lookahead=0:rc-lookahead=0:sliced-threads=1"
 
-// isMPEGTSInputPath reports whether path names an MPEG transport stream whose
-// stream headers may sit deeper in the file than MKV/MP4 container headers.
-func isMPEGTSInputPath(path string) bool {
+// inputProbeBudget returns the -analyzeduration and -probesize for an FFmpeg
+// input. Matroska and MP4 describe their tracks in the container header, so a
+// tight probe avoids scanning megabytes of sparse subtitle packets before
+// frame 0. MPEG transport and program streams describe a track only through
+// its packets, so they keep the wide 3 s / 5 MB probe; so does wide, for
+// callers that need it regardless of the container.
+func inputProbeBudget(path string, wide bool) (analyzeDuration, probeSize string) {
+	if wide || needsWideInputProbe(path) {
+		return "3000000", "5000000"
+	}
+	return "500000", "500000"
+}
+
+// needsWideInputProbe reports whether an input may carry stream parameters
+// only in its packets: an MPEG transport or program stream by its extension,
+// or an input whose container the path cannot tell, such as the relay URL a
+// transcode node reads a source through when it lacks the media mount.
+func needsWideInputProbe(path string) bool {
+	if strings.Contains(path, "://") {
+		return true
+	}
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".ts", ".m2ts", ".mts", ".m2t", ".trp":
+	case ".ts", ".m2ts", ".mts", ".m2t", ".trp", ".mpg", ".mpeg", ".vob", ".m2p", ".evo":
 		return true
 	default:
 		return false
@@ -1994,9 +2008,6 @@ func appendSDRVideoFilterArgs(args []string, opts TranscodeOpts) []string {
 		return append(args, "-vf", nvencScaleFilter(opts.TargetResolution))
 	case opts.TargetResolution != "":
 		if scale := resolutionToScale(opts.TargetResolution); scale != "" {
-			if !opts.preparedFileEncode {
-				args = append(args, "-sws_flags", "fast_bilinear")
-			}
 			return append(args, "-vf", scale)
 		}
 	}
@@ -3201,8 +3212,10 @@ func sameManifestFile(current, inherited os.FileInfo) bool {
 // segment into place or rewrites the playlist, so a finished file can go
 // unnoticed for up to one interval. Every transcoded startup and seek waits on
 // output at least once. A check opens or stats one file, or reads the playlist
-// and stats its startup segments, so a short interval costs little.
-const outputPollInterval = 3 * time.Millisecond
+// and stats its startup segments, so a short interval costs little. It drives
+// every segment wait for the life of a session, not only startup, so it stays
+// at 10 ms.
+const outputPollInterval = 10 * time.Millisecond
 
 // WaitForManifest polls until the manifest is ready for playback or the timeout
 // expires. It keeps the initial request open long enough for FFmpeg to write
