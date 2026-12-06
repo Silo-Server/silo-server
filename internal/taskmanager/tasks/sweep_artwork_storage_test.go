@@ -65,21 +65,22 @@ func TestSweepArtworkStorageLeavesTheCheckpointAloneWhenSkipped(t *testing.T) {
 	}
 }
 
-// A sweep cycle covers every prefix the GC tracks artwork under along with the
-// core ones, in sorted order, so a plugin's or a core fallback's prefix is
-// walked without being named in code. A prefix that stopped being tracked
-// while the cursor was on it hands over to the next one in order.
+// A sweep cycle walks the core prefixes first, then every other prefix the GC
+// tracks artwork under, so a plugin's or a core fallback's prefix is walked
+// without being named in code, and an older node's restart at local/ never
+// skips tmdb/ or tvdb/. A prefix that stopped being tracked while the cursor
+// was on it hands over to the next tracked one.
 func TestSweepArtworkStorageCyclesThroughTrackedPrefixes(t *testing.T) {
 	tracked := []string{"mediux/", "nfo/", "tmdb/"}
 	for _, tc := range []struct {
 		finished, next string
 	}{
-		{finished: "local/", next: "mediux/"},
+		{finished: "local/", next: "tmdb/"},
+		{finished: "tvdb/", next: "mediux/"},
 		{finished: "mediux/", next: "nfo/"},
-		{finished: "nfo/", next: "tmdb/"},
-		{finished: "tvdb/", next: "local/"},
-		{finished: "jellyfin/", next: "local/"},
-		{finished: "mdblist/", next: "mediux/"},
+		{finished: "nfo/", next: "local/"},
+		{finished: "jellyfin/", next: "mediux/"},
+		{finished: "zzz/", next: "local/"},
 	} {
 		runner := &fakeSweepRunner{tracked: tracked, stats: metadata.ArtworkStorageSweepStats{PrefixDone: true}}
 		saved := sweepCheckpointAfter(t, artworkSweepCheckpoint{Prefix: tc.finished, Token: tc.finished + "page-2"}, runner)

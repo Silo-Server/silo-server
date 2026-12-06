@@ -70,15 +70,15 @@ The same hazard already existed when artwork and subtitles shared the public
 bucket.
 
 Nothing walks a store root unbounded. Each artwork sweep cycle walks `local/`,
-`tmdb/`, `tvdb/`, and every other top-level prefix that holds a row in
-`artwork_revision_gc_candidates`, in sorted order. Every image the cache stores
-registers there before its objects are written, so each metadata plugin's prefix
-(the scheme of the image URLs it returns) and the core fallbacks (`nfo/`,
-`imdb/`, `remote/`, `unknown/`) are swept without being named in code. That
-query reads the whole table, so the sweep runs it only when it finishes a prefix
-and picks the next. The unserved namespaces above are never swept, even when a
-plugin's slug put a row there: a restore keeps copies of overwritten artwork
-under `backups/` in the artwork key shape. Nor are `collection-images/` and
+`tmdb/`, and `tvdb/`, then every other top-level prefix that holds a row in
+`artwork_revision_gc_candidates`, sorted. Every image the cache stores registers
+there before its objects are written, so each metadata plugin's prefix (the
+scheme of the image URLs it returns) and the core fallbacks (`nfo/`, `imdb/`,
+`remote/`, `unknown/`) are swept without being named in code. That query reads
+the whole table, so the sweep runs it only when it finishes a prefix and picks
+the next. The unserved namespaces above are never swept, even when a plugin's
+slug put a row there: a restore keeps copies of overwritten artwork under
+`backups/` in the artwork key shape. Nor are `collection-images/` and
 `user-collection-images/`, which hold collage rows next to uploads that have no
 source to fetch again. Only lowercase prefixes are swept, and not one tracked
 under a second spelling: a local backend on a case-insensitive filesystem lists
