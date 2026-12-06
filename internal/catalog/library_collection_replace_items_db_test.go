@@ -324,3 +324,52 @@ func (f *libraryReplaceItemsFixture) expect(t *testing.T, kept []string, names .
 		t.Fatalf("members = %v, want %v", got, want)
 	}
 }
+
+// TestPreviousReleaseCollectionWritesStillWorkDB runs the collection-item
+// writes of the release before episode and season members, verbatim, against
+// the current schema. During a rolling upgrade servers of that release share
+// the migrated database, and their ON CONFLICT (collection_id, media_item_id)
+// needs a unique index on exactly those columns.
+func TestPreviousReleaseCollectionWritesStillWorkDB(t *testing.T) {
+	f := newLibraryReplaceItemsFixture(t)
+	ctx := context.Background()
+	f.replace(t, "a", "b")
+	writes := []struct {
+		name string
+		sql  string
+		args []any
+	}{
+		{"replace items", `
+			INSERT INTO library_collection_items (collection_id, media_item_id, position, source_rank)
+			SELECT $1, desired.media_item_id, desired.position, desired.source_rank
+			FROM unnest($2::text[], $3::int[], $4::int[]) AS desired(media_item_id, position, source_rank)
+			ON CONFLICT (collection_id, media_item_id) DO NOTHING`,
+			[]any{f.collectionID, []string{f.id("a"), f.id("c")}, []int32{0, 1}, []int32{10, 20}}},
+		{"upsert item", `
+			INSERT INTO library_collection_items (collection_id, media_item_id, position, source_rank)
+			VALUES ($1, $2, $3, 0)
+			ON CONFLICT (collection_id, media_item_id)
+			  DO UPDATE SET position = EXCLUDED.position`,
+			[]any{f.collectionID, f.id("b"), 5}},
+		{"merge collection items", `
+			INSERT INTO library_collection_items (collection_id, media_item_id, position, source_rank, created_at, updated_at)
+			SELECT collection_id, $2, MIN(position), MIN(source_rank), MIN(created_at), NOW()
+			FROM library_collection_items
+			WHERE media_item_id = $1
+			GROUP BY collection_id
+			ON CONFLICT (collection_id, media_item_id) DO UPDATE
+			SET position = LEAST(library_collection_items.position, EXCLUDED.position),
+			    source_rank = LEAST(library_collection_items.source_rank, EXCLUDED.source_rank),
+			    updated_at = NOW()`,
+			[]any{f.id("c"), f.id("a")}},
+	}
+	for _, w := range writes {
+		if _, err := f.pool.Exec(ctx, w.sql, w.args...); err != nil {
+			t.Fatalf("%s: %v", w.name, err)
+		}
+	}
+	var position int
+	if err := f.pool.QueryRow(ctx, `SELECT position FROM library_collection_items WHERE collection_id = $1 AND media_item_id = $2`, f.collectionID, f.id("b")).Scan(&position); err != nil || position != 5 {
+		t.Fatalf("upserted item position = %d, %v; want 5", position, err)
+	}
+}

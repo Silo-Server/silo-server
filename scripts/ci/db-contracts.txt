@@ -23,6 +23,7 @@
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestLibraryCollectionReplaceItemsRacesMemberDeleteDB
 ./internal/catalog TestLibraryCollectionReplaceItemsStoresEpisodesAndSeasonsDB
+./internal/catalog TestPreviousReleaseCollectionWritesStillWorkDB
 ./internal/catalog TestSyncMDBListCollectionStoresEpisodesAndSeasonsDB
 ./internal/catalog TestSyncMDBListWithoutKeyKeepsEpisodeMembersDB
 ./internal/catalog TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB

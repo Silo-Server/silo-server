@@ -23,6 +23,13 @@ ALTER TABLE public.library_collection_items
 
 ALTER TABLE public.library_collection_items
     ADD CONSTRAINT library_collection_items_pkey PRIMARY KEY (collection_id, member_id);
+-- Servers of the previous release write titles with
+-- ON CONFLICT (collection_id, media_item_id), which needs a unique index on
+-- exactly those columns. Keeping one lets them share this schema during a
+-- rolling upgrade. Episode and season members leave media_item_id NULL, and
+-- NULLs are distinct, so they never collide here.
+CREATE UNIQUE INDEX library_collection_items_media_item_key
+    ON public.library_collection_items (collection_id, media_item_id);
 
 DROP INDEX public.idx_library_collection_items_order;
 CREATE INDEX idx_library_collection_items_order
@@ -42,6 +49,7 @@ CREATE INDEX idx_library_collection_items_non_title
 
 -- +goose Down
 DELETE FROM public.library_collection_items WHERE media_item_id IS NULL;
+DROP INDEX public.library_collection_items_media_item_key;
 DROP INDEX public.idx_library_collection_items_non_title;
 DROP INDEX public.idx_library_collection_items_season_id;
 DROP INDEX public.idx_library_collection_items_episode_id;

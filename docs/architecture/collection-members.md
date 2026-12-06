@@ -19,6 +19,13 @@ works; the client contract is in
   moves or removes the member. The provider-ID merge conflicts on
   `(collection_id, member_id)`; `reattribute` moves title and episode members
   per column (`media_item_id`, `episode_id`).
+- A unique index on `(collection_id, media_item_id)` stays beside the primary
+  key for servers of the previous release during a rolling upgrade: their
+  title writes use `ON CONFLICT (collection_id, media_item_id)`, which needs
+  it. Episode and season rows leave `media_item_id` NULL and never collide
+  there. Those servers still cannot read a collection that holds episodes or
+  seasons, but only an upgraded server's sync creates one.
+  `TestPreviousReleaseCollectionWritesStillWorkDB` runs their writes verbatim.
 - In Go a member's kind is `""` (title), `CollectionMemberEpisode`, or
   `CollectionMemberSeason`.
 - The migration's Down removes every episode and season member, since the
