@@ -548,7 +548,7 @@ func (h *PlaybackHandler) localToneMapCapabilitiesV3(ctx context.Context) (tonem
 	if h.v3ToneMapProbe != nil {
 		probe = h.v3ToneMapProbe
 	}
-	capabilities, err := probe(ctx, ffmpegPath, resolved, hwDevice)
+	capabilities, err := probe(ctx, ffmpegPath, resolved, playback.ToneMapProbeDevice(hwDevice, resolved))
 	return append(tonemap.Capabilities(nil), capabilities...), err
 }
 

@@ -196,7 +196,7 @@ func TestUnsettledCapabilitySnapshotBacksOff(t *testing.T) {
 	var waits []time.Duration
 	for range 6 {
 		before := time.Now()
-		if !s.storeCapabilitySnapshotLocked(key, unsettled) {
+		if !s.storeCapabilitySnapshotLocked(key, unsettled, "") {
 			t.Fatal("snapshot for the current key was not stored")
 		}
 		waits = append(waits, s.cachedCapability.Load().refreshAt.Sub(before).Round(time.Minute))
@@ -206,7 +206,7 @@ func TestUnsettledCapabilitySnapshotBacksOff(t *testing.T) {
 		t.Fatalf("scheduled waits = %v, want %v", waits, want)
 	}
 	unsettled.CapabilityHash = "changed"
-	s.storeCapabilitySnapshotLocked(key, unsettled)
+	s.storeCapabilitySnapshotLocked(key, unsettled, "")
 	if got := s.cachedCapability.Load().unsettledStreak; got != 0 {
 		t.Fatalf("streak after a changed answer = %d, want 0", got)
 	}

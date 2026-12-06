@@ -670,7 +670,10 @@ func (s *Server) cachedCapabilitySnapshot(key transcodeCapabilityKey) (playback.
 // re-probe that finished after it. Nothing is published unless key is still
 // current: a build that read configuration changing underneath it describes
 // neither the old key nor the new one, and the caller must not serve it either.
-func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info playback.HWAccelInfo) bool {
+// toneMapDevice is the device the build probed tone mapping on, which keys the
+// probe's cache; the build hands it over so the retry lookup reads the entry
+// that probe wrote.
+func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info playback.HWAccelInfo, toneMapDevice string) bool {
 	if key != s.currentCapabilityKey() {
 		// Health keeps the previous hash: the next build describes the new
 		// key, and advertising this one would move the hash twice.
@@ -680,7 +683,7 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 	s.storeCapabilityHash(info.CapabilityHash)
 	now := time.Now()
 	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info, refreshAt: now.Add(capabilitySnapshotInterval)}
-	switch retryAt, probeRetries := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, key.hwDevice); {
+	switch retryAt, probeRetries := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, toneMapDevice); {
 	case !configuredHardwareVerified(key.hwAccel, info):
 		snap.expiresAt = now.Add(unsettledCapabilitySnapshotTTL)
 		// A failure that repeats with the same answer is less likely to be a
@@ -1695,13 +1698,13 @@ func (s *Server) buildCapabilitySnapshot(ctx context.Context) (playback.HWAccelI
 	s.capabilityBuildMu.Lock()
 	defer s.capabilityBuildMu.Unlock()
 	key := s.currentCapabilityKey()
-	info, err := s.buildCapabilitySnapshotLocked(ctx)
+	info, toneMapDevice, err := s.buildCapabilitySnapshotLocked(ctx)
 	if err != nil {
 		return playback.HWAccelInfo{}, err
 	}
 	// A built report is as authoritative as a scheduled snapshot, so health
 	// starts advertising its hash immediately rather than at the next tick.
-	if !s.storeCapabilitySnapshotLocked(key, info) {
+	if !s.storeCapabilitySnapshotLocked(key, info, toneMapDevice) {
 		return playback.HWAccelInfo{}, errCapabilitySnapshotSuperseded
 	}
 	return info, nil
@@ -1710,8 +1713,10 @@ func (s *Server) buildCapabilitySnapshot(ctx context.Context) (playback.HWAccelI
 // buildCapabilitySnapshotLocked is buildCapabilitySnapshot's body. Callers must
 // hold capabilityBuildMu; the re-probe takes it itself so its cache
 // invalidation and its rebuild are one step no other builder can interleave
-// with.
-func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HWAccelInfo, error) {
+// with. It also returns the device it probed tone mapping on, for
+// storeCapabilitySnapshotLocked: with no hw_device that is the detected render
+// node, which can change before the store, so it is chosen once, here.
+func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HWAccelInfo, string, error) {
 	ffmpegPath := ""
 	configuredHWAccel := playback.HWAccelNone
 	hwDevice := ""
@@ -1731,17 +1736,18 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 	// regression for hardware that is fine.
 	info, err := playback.DetectHWAccelWithFFmpegContextResult(resolveCtx, configuredHWAccel, ffmpegPath, hwDevice)
 	if err != nil {
-		return playback.HWAccelInfo{}, err
+		return playback.HWAccelInfo{}, "", err
 	}
 	info.ProbeRequestTimeoutMillis = playback.CapabilityRequestTimeout(configuredHWAccel, hwDevice).Milliseconds()
-	capabilities, err := tonemap.Probe(resolveCtx, playback.ResolveFFmpegPath(ffmpegPath), info.Resolved, hwDevice)
+	toneMapDevice := playback.ToneMapProbeDevice(hwDevice, info.Resolved)
+	capabilities, err := tonemap.Probe(resolveCtx, playback.ResolveFFmpegPath(ffmpegPath), info.Resolved, toneMapDevice)
 	if err != nil {
-		return playback.HWAccelInfo{}, err
+		return playback.HWAccelInfo{}, "", err
 	}
 	info.ToneMapCapabilities = capabilities
 	registry, err := playback.ProbeTransformationRegistryWithToneMapV3Result(resolveCtx, ffmpegPath, info.ToneMapCapabilities)
 	if err != nil {
-		return playback.HWAccelInfo{}, err
+		return playback.HWAccelInfo{}, "", err
 	}
 	info.Transformations = registry.Advertised()
 	// Progressive remux tokens bind execution to the stable stream_nodes row.
@@ -1761,7 +1767,7 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 		playback.TransportFeatureHLSSubtitleRenditionV1, playback.TransportFeatureHLSRemuxSubtitleRenditionV1,
 		playback.TransportFeatureHLSOnDemandSubtitleRenditionsV1, playback.TransportFeatureAudiobookHLSV1)
 	info.CapabilityHash = playback.ComputeCapabilityHash(info)
-	return info, nil
+	return info, toneMapDevice, nil
 }
 
 // handleHWCapabilities reports the node's smoke-tested capabilities: the
