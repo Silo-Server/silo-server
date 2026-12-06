@@ -557,6 +557,10 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		args = appendCopiedAACToMP4Args(args, copyAudioCodec)
 	}
 
+	fragDuration := "500000"
+	if audioOnly { // no GOP to wait for; 2 s keeps a long book in fewer fragments
+		fragDuration = "2000000"
+	}
 	args = append(args,
 		"-avoid_negative_ts", "make_zero",
 		"-f", outputFormat,
@@ -566,10 +570,9 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		// Using -frag_duration (500ms) instead of frag_keyframe flushes moov and
 		// the first playable fragment (which starts on the initial keyframe) in
 		// ~100ms rather than buffering an entire 4-10s source GOP. Consumers read
-		// from byte 0, so a fragment may start between keyframes. Audio-only
-		// output has no GOP to wait for and keeps 2-second fragments.
+		// from byte 0, so a fragment may start between keyframes.
 		"-movflags", "delay_moov+default_base_moof",
-		"-frag_duration", map[bool]string{false: "500000", true: "2000000"}[audioOnly],
+		"-frag_duration", fragDuration,
 	)
 	args = append(args, "pipe:1")
 
