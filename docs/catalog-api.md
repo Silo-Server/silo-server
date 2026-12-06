@@ -405,10 +405,12 @@ MDBList's public feed refuses the first and lists nothing for the second.
   reads one entry of the list's public feed. A link that is not an MDBList list page is
   `malformed_request`; a feed that can't be read is `dependency_unavailable`.
   `mdblist_link_check` in `getAdminCollectionCapabilities` reports the operation.
-- **After a sync.** An admin collection's `last_sync_reason`, and a sync run's `reason`, are
-  `mdblist_api_key_required` when the sync read nothing for want of that key. The run is a
-  `warning` for an empty feed, which keeps the members a key synced before, and `failed` for a
-  refused one. Clients show the reason in their own words; `last_sync_message` stays generic.
+- **After a sync.** An admin collection's `last_sync_reason` is `mdblist_api_key_required`
+  when its last sync read nothing for want of that key. For an empty feed the sync answers a
+  `warning` run whose `reason` carries the same code, and keeps the members a key synced
+  before. For a refused feed the sync answers an error and records a `failed` run, so the code
+  shows only in `last_sync_reason`. Clients show the reason in their own words;
+  `last_sync_message` stays generic.
 
 ## Private MDBList lists
 

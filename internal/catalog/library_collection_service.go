@@ -875,11 +875,14 @@ func (s *LibraryCollectionService) matchTMDBEntriesInLibraries(ctx context.Conte
 // errMDBListEmptyFeedNeedsKey is the sync's answer when MDBList's public feed
 // lists nothing and the server has no key to ask the API. The empty feed says
 // nothing about the list, so the sync ends in this warning and keeps the
-// members a key synced before.
+// members a key synced before. Stored runs carry this text and
+// SyncMessageReason matches it exactly: rewording it drops the reason from
+// every run already stored.
 var errMDBListEmptyFeedNeedsKey = errors.New("MDBList's public feed lists nothing for this list. A list of episodes or seasons syncs only with an MDBList API key; add one in Settings › Providers")
 
 // mdblistPrivateListKeyHint ends the message of a private list's sync on a
-// server without an MDBList key.
+// server without an MDBList key. SyncMessageReason matches stored messages by
+// this suffix: rewording it drops the reason from every run already stored.
 const mdblistPrivateListKeyHint = ". To sync a private list, add an MDBList API key from the account that owns it in Settings › Providers"
 
 // SyncReasonMDBListAPIKeyRequired is the reason of a sync that read nothing

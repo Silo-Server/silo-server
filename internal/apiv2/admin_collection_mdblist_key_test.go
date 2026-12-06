@@ -12,8 +12,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// keylessMessage is what a keyless sync of a private list stores.
-const keylessMessage = "mdblist: This List is Private. To sync a private list, add an MDBList API key from the account that owns it in Settings › Providers"
+// What a keyless sync stores for a private list (a failed run) and for a
+// list whose public feed is empty (a warning run).
+const (
+	keylessPrivateMessage = "mdblist: This List is Private. To sync a private list, add an MDBList API key from the account that owns it in Settings › Providers"
+	keylessEmptyMessage   = "MDBList's public feed lists nothing for this list. A list of episodes or seasons syncs only with an MDBList API key; add one in Settings › Providers"
+)
 
 type keylessAdminCollections struct {
 	*fakeAdminCollections
@@ -29,7 +33,7 @@ func (f *keylessAdminCollections) CheckAdminMDBListLink(_ context.Context, link 
 }
 
 func (f *keylessAdminCollections) SyncAdminCollection(context.Context, string) (*models.LibraryCollectionSyncRun, error) {
-	return &models.LibraryCollectionSyncRun{ID: "run", CollectionID: "c1", Status: "warning", Message: keylessMessage, CreatedAt: fixedTime()}, nil
+	return &models.LibraryCollectionSyncRun{ID: "run", CollectionID: "c1", Status: "warning", Message: keylessEmptyMessage, CreatedAt: fixedTime()}, nil
 }
 
 // An admin pasting an MDBList link learns whether the list syncs only with
@@ -38,7 +42,7 @@ func (f *keylessAdminCollections) SyncAdminCollection(context.Context, string) (
 func TestAdminCollectionsNameTheMissingMDBListKey(t *testing.T) {
 	f := &keylessAdminCollections{fakeAdminCollections: newFakeAdminCollections()}
 	f.view.LastSyncStatus = "failed"
-	f.view.LastSyncMessage = keylessMessage
+	f.view.LastSyncMessage = keylessPrivateMessage
 	deps, _ := libraryDeps(t)
 	deps.AdminCollections = f
 	h := newTestHandler(t, deps)
