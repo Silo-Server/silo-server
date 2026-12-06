@@ -322,6 +322,12 @@ func probeCacheEntryCurrent(entry probeCacheEntry, now time.Time) bool {
 // genuine answer for that build, and executors that cannot apply an RPU never
 // run it; counting it would re-probe those devices every negative-cache
 // interval for good.
+// CapabilitiesComplete reports whether a Probe result for hardwareBackend is
+// one Probe would keep rather than retry after the negative-cache interval.
+func CapabilitiesComplete(capabilities Capabilities, hardwareBackend string) bool {
+	return probeCapabilitiesComplete(capabilities, hardwareBackend)
+}
+
 func probeCapabilitiesComplete(capabilities Capabilities, hardwareBackend string) bool {
 	if !capabilityCoversAllSourceKinds(capabilities, ModeSoftware, BackendSoftware) {
 		return false

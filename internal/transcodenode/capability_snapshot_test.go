@@ -12,6 +12,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // newCapabilityTestServer builds a node whose configured ffmpeg is a script
@@ -102,5 +103,51 @@ func TestHWCapabilitiesWithholdsProgressiveRemuxWithoutNodeIdentity(t *testing.T
 	}
 	if slices.Contains(info.TransportFeatures, playback.TransportFeatureProgressiveRemuxExecutionV1) {
 		t.Fatalf("transport features = %v, want progressive remux withheld without a resolved node row", info.TransportFeatures)
+	}
+}
+
+// A snapshot that a transient failure produced expires and is rebuilt soon; one
+// with nothing that could recover is served until the next scheduled refresh,
+// so a node without a GPU does not re-probe every minute.
+func TestConfiguredHardwareVerifiedSettlesOnlyRecoverableFailures(t *testing.T) {
+	software := tonemap.Capability{
+		Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware,
+		Filter: tonemap.SoftwareFilterBT2390, SourceKinds: append(tonemap.StandardSourceKinds(), tonemap.SourcePQFullRange),
+	}
+	qsvToneMap := tonemap.Capability{
+		Mode: tonemap.ModeHardware, Backend: tonemap.BackendQSV,
+		Filter: tonemap.HardwareFilterOpenCL, SourceKinds: tonemap.StandardSourceKinds(),
+	}
+	softwareOnly := tonemap.Capabilities{software}
+	cases := []struct {
+		name       string
+		configured string
+		info       playback.HWAccelInfo
+		want       bool
+	}{
+		{"no backend configured", playback.HWAccelNone,
+			playback.HWAccelInfo{Resolved: playback.HWAccelNone, ToneMapCapabilities: softwareOnly}, true},
+		{"auto with no device to try", playback.HWAccelAuto,
+			playback.HWAccelInfo{Resolved: playback.HWAccelNone, ToneMapCapabilities: softwareOnly}, true},
+		{"qsv configured but absent", "qsv",
+			playback.HWAccelInfo{Resolved: playback.HWAccelNone, ToneMapCapabilities: softwareOnly,
+				DetectedBackends: []playback.DetectedBackend{{Backend: "qsv"}}}, true},
+		{"qsv device failed its probe", "qsv",
+			playback.HWAccelInfo{Resolved: playback.HWAccelNone, ToneMapCapabilities: softwareOnly,
+				DetectedBackends: []playback.DetectedBackend{{Backend: "qsv", Devices: []string{"/dev/dri/renderD128"}}}}, false},
+		{"auto device failed its probe", playback.HWAccelAuto,
+			playback.HWAccelInfo{Resolved: playback.HWAccelNone, ToneMapCapabilities: softwareOnly,
+				DetectedBackends: []playback.DetectedBackend{{Backend: "vaapi", Devices: []string{"/dev/dri/renderD128"}}}}, false},
+		{"qsv verified with hardware tone mapping", "qsv",
+			playback.HWAccelInfo{Resolved: "qsv", ToneMapCapabilities: tonemap.Capabilities{software, qsvToneMap},
+				DetectedBackends: []playback.DetectedBackend{{Backend: "qsv", Verified: true, Devices: []string{"/dev/dri/renderD128"}}}}, true},
+		{"qsv verified but hardware tone mapping failed", "qsv",
+			playback.HWAccelInfo{Resolved: "qsv", ToneMapCapabilities: softwareOnly,
+				DetectedBackends: []playback.DetectedBackend{{Backend: "qsv", Verified: true, Devices: []string{"/dev/dri/renderD128"}}}}, false},
+	}
+	for _, tc := range cases {
+		if got := configuredHardwareVerified(tc.configured, tc.info); got != tc.want {
+			t.Errorf("%s: configuredHardwareVerified = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

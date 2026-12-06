@@ -535,18 +535,20 @@ func (s *Server) currentCapabilityKey() proxyCapabilityKey {
 	return key
 }
 
-// storeCapabilitySnapshotLocked publishes info's hash and caches info as the
-// report for key, the configuration and identity read before the build. The
-// caller holds capabilityBuildMu, so a scheduled refresh cannot overwrite a
-// re-probe that finished after it. The report is cached only while key is still
+// storeCapabilitySnapshotLocked caches info as the report for key, the
+// configuration and identity read before the build, and publishes its hash.
+// The caller holds capabilityBuildMu, so a scheduled refresh cannot overwrite a
+// re-probe that finished after it. Nothing is published unless key is still
 // current: a build that read configuration changing underneath it describes
 // neither the old key nor the new one.
 func (s *Server) storeCapabilitySnapshotLocked(key proxyCapabilityKey, info playback.HWAccelInfo) {
-	s.storeCapabilityHash(info.CapabilityHash)
 	if key != s.currentCapabilityKey() {
+		// Health keeps the previous hash: the next build describes the new
+		// key, and advertising this one would move the hash twice.
 		s.cachedCapability.Store(nil)
 		return
 	}
+	s.storeCapabilityHash(info.CapabilityHash)
 	s.cachedCapability.Store(&cachedProxyCapabilitySnapshot{key: key, info: info})
 }
 
