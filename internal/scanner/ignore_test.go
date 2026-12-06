@@ -189,6 +189,8 @@ func TestAudiobookScanHonorsIgnoreFiles(t *testing.T) {
 
 	root := t.TempDir()
 	writeTestFile(t, filepath.Join(root, "Book One", "Chapter 01.mp3"), "test")
+	// A hidden file, such as the "._" file macOS writes beside each copy.
+	writeTestFile(t, filepath.Join(root, "Book One", "._Chapter 01.mp3"), "test")
 	writeTestFile(t, filepath.Join(root, "Book Two", "Chapter 01.mp3"), "test")
 	writeTestFile(t, filepath.Join(root, "Book Two", ".ignore"), "")
 	writeTestFile(t, filepath.Join(root, "sample", "Sample.mp3"), "test")
