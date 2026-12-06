@@ -89,11 +89,12 @@ real-time monitor shares. A skipped directory is never read, so one the scan
 cannot open is not a walk failure.
 
 Hidden (dot-prefixed) files are skipped too (`scanner.SkippedFileName`): they
-are never media, subtitle sidecars, or a reason for the real-time monitor to
-scan. This covers the AppleDouble `._` file macOS writes beside every file it
-copies to a network share, which keeps the original's extension. The check
-lives in `SupportsVideoFile`, `SupportsAudioFile`, and `SupportsEbookFile`, so
-every walker, single-file scan, and monitor event applies it.
+are never media, subtitle sidecars, theme songs, or a reason for the
+real-time monitor to scan. This covers the AppleDouble `._` file macOS writes
+beside every file it copies to a network share, which keeps the original's
+extension. The check lives in `SupportsVideoFile`, `SupportsAudioFile`,
+`SupportsEbookFile`, and `themesongs.OwnerDirectory`, so every walker,
+single-file scan, and monitor event applies it.
 
 A configured library root is walked whatever its name, unless it lies inside
 another configured root of the same library (see Scan behavior). A subtree scan whose
