@@ -1260,6 +1260,8 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 		videoBitstreamFilter := ""
 		if strings.EqualFold(opts.SourceVideoCodec, transcodeCodecHEVC) || strings.EqualFold(opts.SourceVideoCodec, "h265") {
 			videoBitstreamFilter = "hevc_mp4toannexb"
+		} else if plannedMPEGTSCopiesH264(opts) {
+			videoBitstreamFilter = plannedH264MPEGTSBitstreamFilter
 		}
 		if opts.VideoBitstreamFilter == DV7ToHDR10BitstreamFilter || opts.VideoBitstreamFilter == DV7ToDV81BitstreamFilter {
 			if videoBitstreamFilter != "" {
@@ -1512,7 +1514,9 @@ func videoUsesFMP4(opts TranscodeOpts) bool {
 // and encoded HEVC use fMP4, so both need make_non_negative. It shifts every
 // stream by the same minimal offset only when a timestamp is negative,
 // retaining positive source timestamps on seeks. MPEG-TS has no tfdt and
-// keeps the source timestamps untouched.
+// keeps the source timestamps, though a copy from the file's start still
+// comes out a B-frame delay later than a seek restart does; a
+// keyframe-planned session lines its runs up (copyGroupAssembler.timeline).
 func appendTimestampNormalizationArgs(args []string, opts TranscodeOpts) []string {
 	const negativeTSDisabled = "disabled"
 	negativeTS := negativeTSDisabled
@@ -3805,6 +3809,23 @@ func parseManifestTimeline(manifest []byte) (manifestTimeline, error) {
 	return timeline, nil
 }
 
+// plannedH264MPEGTSBitstreamFilter repeats H.264 parameter sets at every
+// keyframe of a keyframe-planned MPEG-TS copy. The mpegts muxer's own
+// h264_mp4toannexb adds them only before IDR frames, but Matroska marks
+// open-GOP recovery points as keyframes too, and a planned segment can start
+// at one. dump_extra must see Annex B, so the conversion is explicit. It puts
+// the parameter sets first in the packet, and the muxer adds an access unit
+// delimiter only when the packet has none, so a source's own delimiters are
+// removed first: the muxer then puts one at the front, where H.264 requires
+// it.
+const plannedH264MPEGTSBitstreamFilter = "h264_mp4toannexb,h264_metadata=aud=remove,dump_extra=freq=keyframe"
+
+// plannedMPEGTSCopiesH264 reports a keyframe-planned run that copies H.264
+// into MPEG-TS groups (copy_mpegts.go).
+func plannedMPEGTSCopiesH264(opts TranscodeOpts) bool {
+	return opts.copyGroupPrefix != "" && !videoUsesFMP4(opts) && normalizeCodecV3(opts.SourceVideoCodec) == transcodeCodecH264
+}
+
 // fmp4SegmentExt is the extension of an fMP4 session's media segments.
 const fmp4SegmentExt = ".m4s"
 
@@ -3812,7 +3833,7 @@ func hlsSegmentExtension(opts TranscodeOpts) string {
 	if videoUsesFMP4(opts) {
 		return fmp4SegmentExt
 	}
-	return ".ts"
+	return mpegtsSegmentExt
 }
 
 func segmentFilename(segNum int, opts TranscodeOpts) string {
@@ -4649,8 +4670,8 @@ func (s *TranscodeSession) RestartSegment(ctx context.Context, segNum int) (Segm
 // that FFmpeg since, and the new one already has the segment or is about to
 // write it, the request waits for it instead of replacing that run: two
 // requests for nearby segments far ahead must not restart one after the
-// other, each discarding the other's run. A zero seenGeneration always
-// restarts.
+// other, each discarding the other's run. A zero seenGeneration restarts
+// unless a planned session already has the segment assembled on disk.
 //
 // An encoded session restarts at the lowest segment of the run of requests
 // waiting just below segNum (see lowestWaitingSegment), so the new FFmpeg
@@ -4680,6 +4701,11 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 		return SegmentRecoveryTarget{}, ok, err
 	}
 	if !seenGeneration.IsZero() && s.plannedRunCoversSince(segNum, seenGeneration) {
+		return target, true, nil
+	}
+	if s.copyGroups != nil && s.copyGroups.segmentOnDisk(segNum) {
+		// Assembled while this request waited to restart: the FFmpeg that
+		// wrote it is the one a restart would replace.
 		return target, true, nil
 	}
 	// The restart reset the request frontier to the requests waiting on its

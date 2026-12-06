@@ -1,0 +1,132 @@
+package playback
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// tsPacket builds one 188-byte packet: an adaptation field (after its length
+// byte) when af isn't nil, then payload, padded with stuffing.
+func tsPacket(pid uint16, pusi bool, af, payload []byte) []byte {
+	p := []byte{mpegtsSyncByte, byte(pid >> 8 & 0x1F), byte(pid), 0x10}
+	if pusi {
+		p[1] |= 0x40
+	}
+	if af != nil {
+		p[3] |= 0x20
+		stuffing := mpegtsPacketSize - 5 - len(af) - len(payload)
+		p = append(p, byte(len(af)+stuffing))
+		p = append(p, af...)
+		p = append(p, bytes.Repeat([]byte{0xFF}, stuffing)...)
+	}
+	p = append(p, payload...)
+	return append(p, bytes.Repeat([]byte{0xFF}, mpegtsPacketSize-len(p))...)
+}
+
+func tsSection(tableID byte, body []byte) []byte {
+	n := len(body) + 4 // CRC, which nothing here checks
+	s := append([]byte{0, tableID, 0xB0 | byte(n>>8), byte(n)}, body...)
+	return append(s, 0, 0, 0, 0)
+}
+
+func tsTimestamp(prefix byte, v int64) []byte {
+	b := make([]byte, 5)
+	b[0] = prefix << 4
+	putMPEGTSTimestamp(b, v)
+	return b
+}
+
+func tsPCR(base int64) []byte {
+	a := []byte{0x50, 0, 0, 0, 0, 0x7E, 0x2A} // random access, PCR; extension 42
+	a[1], a[2], a[3], a[4] = byte(base>>25), byte(base>>17), byte(base>>9), byte(base>>1)
+	a[5] |= byte(base&1) << 7
+	return a
+}
+
+// tsGroup is a small group the way FFmpeg writes one: PAT, PMT (H.264 on
+// 0x100, AAC on 0x101), the keyframe's PES with the PCR, its continuation, and
+// an audio PES with only a PTS.
+func tsGroup(videoPTS, videoDTS, pcr, audioPTS int64) []byte {
+	pat := tsPacket(0, true, nil, tsSection(0x00, []byte{0, 1, 0xC1, 0, 0, 0, 1, 0xF0, 0x00}))
+	pmt := tsPacket(0x1000, true, nil, tsSection(0x02, []byte{0, 1, 0xC1, 0, 0, 0xE1, 0x00, 0xF0, 0,
+		mpegtsStreamTypeH264, 0xE1, 0x00, 0xF0, 0, 0x0F, 0xE1, 0x01, 0xF0, 0}))
+	videoPES := append([]byte{0, 0, 1, 0xE0, 0, 0, 0x80, 0xC0, 10}, tsTimestamp(3, videoPTS)...)
+	videoPES = append(videoPES, tsTimestamp(1, videoDTS)...)
+	videoPES = append(videoPES, 0, 0, 0, 1, 0x09, 0xF0)
+	// A continuation whose payload happens to start like a PES.
+	more := tsPacket(0x100, false, nil, []byte{0, 0, 1, 0xE0, 0, 0, 0x80, 0xC0, 10, 0x31, 0, 1, 0, 1})
+	audioPES := append([]byte{0, 0, 1, 0xC0, 0, 0, 0x80, 0x80, 5}, tsTimestamp(2, audioPTS)...)
+	var g []byte
+	for _, p := range [][]byte{pat, pmt, tsPacket(0x100, true, tsPCR(pcr), videoPES), more, tsPacket(0x101, true, nil, audioPES)} {
+		g = append(g, p...)
+	}
+	return g
+}
+
+// A group's start is its first video PES's PTS less the muxer's 10 s, and a
+// shift moves every PTS, DTS and PCR together, through the 33-bit wrap and
+// back, and nothing else.
+func TestMPEGTSGroupsStartAndShift(t *testing.T) {
+	const offset = HLSMPEGTSTimestampOffset90k
+	group := tsGroup(offset+7470, offset, offset-450_000, offset+7020)
+	reader := mpegtsGroups.newReader("")
+	at, err := reader.start(group)
+	if err != nil || at != 0.083 {
+		t.Fatalf("start = %v, %v; want 0.083s", at, err)
+	}
+
+	// A source's clock runs past 2^32 ticks, about 13 hours, well before it
+	// wraps.
+	late := tsGroup(offset+1<<32+7470, offset+1<<32, offset+1<<32-450_000, offset+1<<32+7020)
+	if at, err := reader.start(late); err != nil || at != float64(1<<32+7470)/90_000 {
+		t.Fatalf("start past 2^32 ticks = %v, %v", at, err)
+	}
+
+	// Past the wrap: the shift brings every clock back down to near zero.
+	shift := float64(mpegtsClockWrap-offset+900) / 90_000
+	shifted, err := reader.join([][]byte{group, group}, shift)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := tsGroup(7470+900, 900, mpegtsClockWrap-450_000+900, 7020+900)
+	if !bytes.Equal(shifted, append(append([]byte(nil), want...), want...)) {
+		t.Fatal("shifted groups don't match the groups written at the shifted times")
+	}
+	back, err := reader.join([][]byte{shifted[:len(group)]}, -shift)
+	if err != nil || !bytes.Equal(back, group) {
+		t.Fatalf("shifting back = %v; want the original group", err)
+	}
+
+	for name, bad := range map[string][]byte{
+		"partial packet": group[:len(group)-1],
+		"lost sync":      append([]byte{0}, group[1:]...),
+	} {
+		if _, err := reader.join([][]byte{bad}, 0); !errors.Is(err, errMPEGTS) {
+			t.Fatalf("%s: join err = %v, want errMPEGTS", name, err)
+		}
+	}
+	noVideo := append(append([]byte(nil), group[:2*mpegtsPacketSize]...), group[4*mpegtsPacketSize:]...)
+	noVideo[mpegtsPacketSize+17] = 0x06 // the PMT's video stream becomes private data
+	if _, err := reader.start(noVideo); !errors.Is(err, errMPEGTS) {
+		t.Fatalf("start without H.264 or HEVC = %v, want errMPEGTS", err)
+	}
+}
+
+// The VOD playlist a planned MPEG-TS copy serves: version 3, no
+// initialization map, .ts segments, every segment listed and an end tag.
+func TestPlannedMPEGTSPlaylist(t *testing.T) {
+	plan := &copySegmentPlan{durations: []float64{2.6, 4.4, 0.4, 1.6, 1.0}, mpegts: true}
+	opts := plannedOpts()
+	opts.CopyVideoMPEGTS = true
+	got := plan.manifest(opts, "segment/", "token=abc")
+	want, err := os.ReadFile(filepath.Join("testdata", "keyframe_plan", "mpegts_vod.m3u8"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("playlist:\n%s\nwant:\n%s", got, want)
+	}
+}
