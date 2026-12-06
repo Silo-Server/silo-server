@@ -38,6 +38,9 @@
 # Deleting a media file seeks its queued chapter images instead of walking the queue.
 ./internal/blobgc TestDeletedFileQueueLookupSeeksChapterFileIndexDB
 
+# Claiming the next due prefix reads the queue in claim order instead of sorting it.
+./internal/blobgc TestClaimSeeksDuePrefixIndexDB
+
 # Chapter width replacement has one extraction and upload across API replicas.
 ./internal/chapterthumbs TestWidthBackfillSerializesReplicasPostgres
 ./internal/chapterthumbs TestWidthChangeDuringFirstChapterExtractionDB

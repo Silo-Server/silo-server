@@ -85,6 +85,17 @@ func (c *Collector) Collect(ctx context.Context, limit int) (CollectStats, error
 	return stats, nil
 }
 
+// claimDuePrefixSQL claims the next due prefix. blob_gc_queue_due_prefix_idx
+// matches its order, so a claim reads in that order and stops at the first row
+// it can lock, with no sort however many prefixes are due at the same
+// not_before (#5551).
+const claimDuePrefixSQL = `
+		SELECT prefix, attempts FROM public.blob_gc_queue
+		WHERE not_before <= now()
+		ORDER BY not_before, prefix
+		LIMIT 1
+		FOR UPDATE SKIP LOCKED`
+
 // collectOne handles the next due prefix, and reports true when none is due.
 func (c *Collector) collectOne(ctx context.Context, stats *CollectStats) (bool, error) {
 	tx, err := c.pool.Begin(ctx)
@@ -95,12 +106,7 @@ func (c *Collector) collectOne(ctx context.Context, stats *CollectStats) (bool, 
 
 	var prefix string
 	var attempts int
-	err = tx.QueryRow(ctx, `
-		SELECT prefix, attempts FROM public.blob_gc_queue
-		WHERE not_before <= now()
-		ORDER BY not_before, prefix
-		LIMIT 1
-		FOR UPDATE SKIP LOCKED`).Scan(&prefix, &attempts)
+	err = tx.QueryRow(ctx, claimDuePrefixSQL).Scan(&prefix, &attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil
 	}
