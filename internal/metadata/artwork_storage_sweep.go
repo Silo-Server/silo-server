@@ -415,7 +415,13 @@ func (s *ArtworkStorageSweeper) deleteUnlessRecached(ctx context.Context, keys, 
 	if err != nil {
 		return nil, 0, fmt.Errorf("begin: %w", err)
 	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	defer func() {
+		// Bounded like the GC's tombstone commit, so a broken connection
+		// cannot hold the revisions after the sweep has given up.
+		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = tx.Rollback(rollbackCtx)
+	}()
 
 	rows, err := tx.Query(ctx, `
 		INSERT INTO artwork_revision_gc_candidates (original_path, object_keys, not_before)
@@ -429,10 +435,12 @@ func (s *ArtworkStorageSweeper) deleteUnlessRecached(ctx context.Context, keys, 
 	if err != nil {
 		return nil, 0, fmt.Errorf("hold untracked revisions: %w", err)
 	}
-	// The placeholders were inserted at now(), so this never returns them.
+	// The placeholders were inserted at now(), so this never returns them. A
+	// revision still inside the GC's grace period stays too.
 	rows, err = tx.Query(ctx, `
 		SELECT original_path FROM artwork_revision_gc_candidates
 		WHERE original_path = ANY($1) AND updated_at < now() - make_interval(secs => $2)
+			AND not_before <= now()
 		FOR UPDATE SKIP LOCKED`, originals, artworkSweepMinAge.Seconds())
 	if err != nil {
 		return nil, 0, fmt.Errorf("lock revisions: %w", err)
