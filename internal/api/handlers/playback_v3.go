@@ -2299,25 +2299,24 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		fileErr       error
 		settings      playback.PlannerSettingsV3
 		settingsErr   error
+		direct        *directRequestV3
 		wave1         sync.WaitGroup
 	)
-	// The direct-state context comes back over a channel: assigning a context
-	// from inside the goroutine would nest it (fatcontext).
-	directCtxCh := make(chan context.Context, 1)
 	attemptLooked := make(chan struct{})
 	go func() {
 		defer close(attemptLooked)
 		existing, lookupErr = h.PlanStoreV3.GetAttemptByPlaybackAttemptID(r.Context(), req.PlaybackAttemptID)
 	}()
-	wave1.Add(3)
-	go func(baseCtx context.Context) {
-		defer wave1.Done()
-		directCtxCh <- h.withDirectRequestV3(baseCtx, userID, req.MediaTransport)
-	}(r.Context())
-	// An early return below cancels the file and settings reads so they stop
-	// holding database connections.
+	// An early return below cancels the other three reads so they stop holding
+	// database connections. Their results are recorded only on the path that
+	// uses them.
 	speculativeCtx, cancelSpeculative := context.WithCancel(r.Context())
 	defer cancelSpeculative()
+	wave1.Add(3)
+	go func() {
+		defer wave1.Done()
+		direct = h.readDirectRequestV3(speculativeCtx, userID, req.MediaTransport)
+	}()
 	go func() {
 		defer wave1.Done()
 		requestedFile, fileErr = h.loadAuthorizedFile(r.WithContext(speculativeCtx), req.FileID)
@@ -2336,7 +2335,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
 	}
 	wave1.Wait()
-	directCtx := <-directCtxCh
+	directCtx := attachDirectRequestV3(r.Context(), direct)
 	timings.mark("idempotency")
 	r = r.WithContext(withServerBitrateCapV3(directCtx, requestBitrateCapV3(directCtx)))
 	if fileErr != nil {
@@ -8072,7 +8071,8 @@ func (h *PlaybackHandler) viewerTranscodeDisabledV3(ctx context.Context) <-chan 
 	}
 	go func() {
 		limits, err := reader.LimitsForUser(ctx, userID)
-		if err != nil {
+		// A start that returned early cancels this read; that is not a failure.
+		if err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "load viewer playback limits for planning", "component", "playback", "user_id", userID, "error", err)
 		}
 		result <- err == nil && limits.TranscodingDisabled
