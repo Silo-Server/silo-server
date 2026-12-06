@@ -26,6 +26,18 @@ works; the client contract is in
   there. Those servers still cannot read a collection that holds episodes or
   seasons, but only an upgraded server's sync creates one.
   `TestPreviousReleaseCollectionWritesStillWorkDB` runs their writes verbatim.
+- Those servers also replace a collection's members by deleting every row
+  whose `media_item_id` their list leaves out, which would empty an episode
+  collection they sync. The trigger `library_collection_items_guard_member_delete`
+  refuses a direct delete of an episode or season member unless the
+  transaction set `silo.collection_member_writes`, so their sync fails and the
+  members stay until an upgraded server syncs it. Deletes cascading from an
+  episode, season or collection run nested in another trigger and go through.
+  Every statement in this release that deletes members directly calls
+  `allowMemberDeletes` first; one that doesn't fails on episode and season
+  members. `TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB` runs the
+  old replace against them. A later release can drop the trigger once
+  upgrades from the release before episode members are no longer supported.
   With two unique indexes on a title, an `ON CONFLICT` that names one still
   fails on the other when a concurrent transaction inserts the same title, so
   the current release's skip-if-present inserts use `ON CONFLICT DO NOTHING`

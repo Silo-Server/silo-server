@@ -30,6 +30,31 @@ ALTER TABLE public.library_collection_items
 -- NULLs are distinct, so they never collide here.
 CREATE UNIQUE INDEX library_collection_items_media_item_key
     ON public.library_collection_items (collection_id, media_item_id);
+-- The same servers replace a collection's members by deleting every row whose
+-- media_item_id their list leaves out, which an episode or season member never
+-- matches, so syncing the list would empty the collection. This trigger
+-- refuses a direct delete of an episode or season member unless the
+-- transaction sets silo.collection_member_writes, as this release's writers
+-- do; the older server's sync then fails and keeps the members. Deletes that
+-- cascade from an episode, season or collection run nested inside another
+-- trigger and go through.
+-- +goose StatementBegin
+CREATE FUNCTION public.library_collection_items_guard_member_delete() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+BEGIN
+    IF pg_trigger_depth() = 1
+       AND current_setting('silo.collection_member_writes', true) IS DISTINCT FROM 'on' THEN
+        RAISE EXCEPTION 'library collection % holds episode or season members, which only a newer Silo release can remove', OLD.collection_id
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    RETURN OLD;
+END;
+$$;
+-- +goose StatementEnd
+CREATE TRIGGER library_collection_items_guard_member_delete
+    BEFORE DELETE ON public.library_collection_items
+    FOR EACH ROW WHEN (OLD.media_item_id IS NULL)
+    EXECUTE FUNCTION public.library_collection_items_guard_member_delete();
 
 DROP INDEX public.idx_library_collection_items_order;
 CREATE INDEX idx_library_collection_items_order
@@ -48,6 +73,8 @@ CREATE INDEX idx_library_collection_items_non_title
     ON public.library_collection_items (collection_id) WHERE media_item_id IS NULL;
 
 -- +goose Down
+DROP TRIGGER library_collection_items_guard_member_delete ON public.library_collection_items;
+DROP FUNCTION public.library_collection_items_guard_member_delete();
 DELETE FROM public.library_collection_items WHERE media_item_id IS NULL;
 DROP INDEX public.library_collection_items_media_item_key;
 DROP INDEX public.idx_library_collection_items_non_title;

@@ -317,6 +317,9 @@ func (r *LibraryCollectionRepository) RemoveManualItem(ctx context.Context, coll
 		if _, err := lockManualLibraryCollection(ctx, tx, collectionID); err != nil {
 			return err
 		}
+		if err := allowMemberDeletes(ctx, tx); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `DELETE FROM library_collection_items WHERE collection_id=$1 AND member_id=$2`, collectionID, mediaItemID)
 		return err
 	})

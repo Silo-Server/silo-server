@@ -373,3 +373,78 @@ func TestPreviousReleaseCollectionWritesStillWorkDB(t *testing.T) {
 		t.Fatalf("upserted item position = %d, %v; want 5", position, err)
 	}
 }
+
+// TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB runs the previous
+// release's member replace, verbatim, on a collection holding an episode and
+// a season. Its delete keeps only members whose media_item_id it lists, which
+// an episode or season member never matches, so a server of that release
+// syncing the list during a rolling upgrade would empty the collection. The
+// schema refuses that delete: the old sync fails and the members stay. This
+// release's own replace and a delete of the episode still remove members.
+func TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB(t *testing.T) {
+	f := newLibraryReplaceItemsFixture(t)
+	ctx := context.Background()
+	series, season, episodeSeason, episode := f.id("series"), f.id("s2"), f.id("s1"), f.id("s1e2")
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, genres) VALUES ($1, 'series', 'Series', '{}'::text[])`, []any{series}},
+		{`INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $3, 1), ($2, $3, 2)`, []any{episodeSeason, season, series}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 2, 'Two')`, []any{episode, series, episodeSeason}},
+	} {
+		if _, err := f.pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
+	})
+	members := []LibraryCollectionItemInput{
+		{MediaItemID: f.id("a"), SourceRank: 10},
+		{MediaItemID: episode, Kind: CollectionMemberEpisode, SourceRank: 20},
+		{MediaItemID: season, Kind: CollectionMemberSeason, SourceRank: 30},
+	}
+	if err := f.repo.ReplaceItems(ctx, f.collectionID, members); err != nil {
+		t.Fatalf("replace items: %v", err)
+	}
+	count := func() int {
+		t.Helper()
+		var n int
+		if err := f.pool.QueryRow(ctx, `SELECT COUNT(*) FROM library_collection_items WHERE collection_id = $1`, f.collectionID).Scan(&n); err != nil {
+			t.Fatalf("count members: %v", err)
+		}
+		return n
+	}
+
+	// The previous release's replace with the empty list its sync reads from
+	// an episode list's public feed.
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	_, err = tx.Exec(ctx, `
+		DELETE FROM library_collection_items t
+		WHERE t.collection_id = $1
+		  AND NOT EXISTS (
+		    SELECT 1 FROM unnest($2::text[]) AS desired(media_item_id)
+		    WHERE desired.media_item_id = t.media_item_id
+		  )`, f.collectionID, []string{})
+	_ = tx.Rollback(ctx)
+	if err == nil {
+		t.Fatal("the previous release's replace deleted episode and season members")
+	}
+	if got := count(); got != 3 {
+		t.Fatalf("members after the refused replace = %d, want 3", got)
+	}
+
+	if err := f.repo.ReplaceItems(ctx, f.collectionID, members[:2]); err != nil {
+		t.Fatalf("replace without the season: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM episodes WHERE content_id = $1`, episode); err != nil {
+		t.Fatalf("delete episode: %v", err)
+	}
+	if got := count(); got != 1 {
+		t.Fatalf("members after removing the season and deleting the episode = %d, want 1", got)
+	}
+}
