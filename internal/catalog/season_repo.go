@@ -49,6 +49,47 @@ func NewSeasonRepository(pool *pgxpool.Pool) *SeasonRepository {
 	return &SeasonRepository{pool: pool}
 }
 
+// SeasonNumber names a season by its series and its season number.
+type SeasonNumber struct {
+	SeriesID string
+	Season   int
+}
+
+// ListIDsByNumbers maps each ref that names a season to that season's
+// content ID, in one query, and leaves the others out.
+func (r *SeasonRepository) ListIDsByNumbers(ctx context.Context, refs []SeasonNumber) (map[SeasonNumber]string, error) {
+	result := make(map[SeasonNumber]string, len(refs))
+	if len(refs) == 0 {
+		return result, nil
+	}
+	seriesIDs := make([]string, len(refs))
+	seasons := make([]int, len(refs))
+	for i, ref := range refs {
+		seriesIDs[i], seasons[i] = ref.SeriesID, ref.Season
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT s.series_id, s.season_number, s.content_id
+		FROM unnest($1::text[], $2::bigint[]) AS req(series_id, season)
+		JOIN seasons s ON s.series_id = req.series_id AND s.season_number = req.season`,
+		seriesIDs, seasons)
+	if err != nil {
+		return nil, fmt.Errorf("listing seasons by number: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ref SeasonNumber
+		var contentID string
+		if err := rows.Scan(&ref.SeriesID, &ref.Season, &contentID); err != nil {
+			return nil, fmt.Errorf("scanning season by number: %w", err)
+		}
+		result[ref] = contentID
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating seasons by number: %w", err)
+	}
+	return result, nil
+}
+
 // seasonColumns is the list of columns returned by all SELECT queries on seasons.
 const seasonColumns = `content_id, series_id, season_number, title, default_metadata_language, overview,
 	air_date, poster_path, poster_source_path, poster_thumbhash,

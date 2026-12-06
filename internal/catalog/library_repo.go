@@ -180,7 +180,9 @@ func (r *LibraryItemRepository) GetItemsInFolder(ctx context.Context, contentIDs
 }
 
 // GetItemsInFolders returns membership for the provided content IDs across
-// any of the supplied folders. Used by the user-collection sync service to
+// any of the supplied folders. A title is in a folder through its library
+// link, an episode through its file, and a season through any of its
+// episodes' files. Used by the user-collection sync service to
 // constrain imports to a chosen subset of libraries in one query rather than
 // looping GetItemsInFolder per library.
 func (r *LibraryItemRepository) GetItemsInFolders(ctx context.Context, contentIDs []string, folderIDs []int) (map[string]bool, error) {
@@ -203,6 +205,13 @@ func (r *LibraryItemRepository) GetItemsInFolders(ctx context.Context, contentID
 			FROM episode_libraries el
 			WHERE el.media_folder_id = ANY($1)
 			  AND el.episode_id = req.content_id
+		)
+		OR EXISTS (
+			SELECT 1
+			FROM episodes e
+			JOIN episode_libraries el ON el.episode_id = e.content_id
+			WHERE e.season_id = req.content_id
+			  AND el.media_folder_id = ANY($1)
 		)`,
 		folderIDs, contentIDs,
 	)

@@ -22,9 +22,10 @@ type MDBListEntry struct {
 	MediaType   string `json:"mediatype"`
 	Title       string `json:"title"`
 	ReleaseYear int    `json:"release_year"`
-	// Episode is set on an episode entry, which only the MDBList API
-	// returns: the public feed leaves episodes out.
+	// Episode is set on an episode entry and Season on a season entry,
+	// which only the MDBList API returns: the public feed leaves them out.
 	Episode *MDBListEpisode `json:"-"`
+	Season  *MDBListSeason  `json:"-"`
 }
 
 // MDBListEpisode names an episode the way MDBList does: by its show's TMDB
@@ -35,11 +36,21 @@ type MDBListEpisode struct {
 	Episode    int
 }
 
-// ItemType maps the entry's media type onto Silo's "movie", "series" and
-// "episode" item types.
+// MDBListSeason names a season the way MDBList does: by its show's TMDB ID
+// and its TMDB season number.
+type MDBListSeason struct {
+	ShowTMDBID int
+	Season     int
+}
+
+// ItemType maps the entry's media type onto Silo's "movie", "series",
+// "season" and "episode" item types.
 func (e MDBListEntry) ItemType() string {
-	if e.Episode != nil {
+	switch {
+	case e.Episode != nil:
 		return "episode"
+	case e.Season != nil:
+		return "season"
 	}
 	switch strings.ToLower(e.MediaType) {
 	case "show", "tv", "series":

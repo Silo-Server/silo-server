@@ -110,8 +110,10 @@ type LibraryCollectionService struct {
 	collections  *LibraryCollectionRepository
 	items        *ItemRepository
 	libraryItems *LibraryItemRepository
-	// episodes matches the episodes of an MDBList episode list.
+	// episodes and seasons match the episodes and seasons of an MDBList
+	// list.
 	episodes   *EpisodeRepository
+	seasons    *SeasonRepository
 	httpClient *http.Client
 
 	// TMDBCollections is nil when TMDB is not configured.
@@ -162,6 +164,7 @@ func NewLibraryCollectionService(
 	}
 	if items != nil {
 		svc.episodes = NewEpisodeRepository(items.pool)
+		svc.seasons = NewSeasonRepository(items.pool)
 	}
 	return svc
 }
@@ -341,7 +344,7 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 	if err != nil {
 		return nil, err
 	}
-	episodeIDs, err := s.matchMDBListEpisodes(ctx, entries)
+	parts, err := s.matchMDBListEpisodesAndSeasons(ctx, entries)
 	if err != nil {
 		return nil, err
 	}
@@ -354,6 +357,9 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 	type resolvedEntry struct {
 		entryIndex int
 		candidates []string
+		// kind is the member kind of every candidate: an entry names
+		// titles, or one episode or season.
+		kind       string
 		sourceRank int
 	}
 	resolved := make([]resolvedEntry, 0, len(entries))
@@ -371,8 +377,9 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 			lookup = seriesLookup
 		}
 		candidates := pickCandidatesByPriority(lookup, entry, itemType)
-		if id := episodeIDs[index]; id != "" {
-			candidates = []string{id}
+		var kind string
+		if part, ok := parts[index]; ok {
+			candidates, kind = []string{part.id}, part.kind
 		}
 		if len(candidates) == 0 {
 			continue
@@ -381,7 +388,7 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 		if sourceRank <= 0 {
 			sourceRank = index + 1
 		}
-		resolved = append(resolved, resolvedEntry{entryIndex: index, candidates: candidates, sourceRank: sourceRank})
+		resolved = append(resolved, resolvedEntry{entryIndex: index, candidates: candidates, kind: kind, sourceRank: sourceRank})
 		for _, candidate := range candidates {
 			if _, exists := candidateSet[candidate]; !exists {
 				candidateSet[candidate] = struct{}{}
@@ -423,6 +430,7 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 		}
 		matchedItems = append(matchedItems, LibraryCollectionItemInput{
 			MediaItemID: chosen,
+			Kind:        r.kind,
 			Position:    len(matchedItems),
 			SourceRank:  r.sourceRank,
 		})
@@ -895,49 +903,77 @@ func (s *LibraryCollectionService) readMDBListWithServerKey(ctx context.Context,
 	}
 }
 
-// matchMDBListEpisodes maps the index of each episode entry that names an
-// episode in the catalog to that episode's content ID. MDBList names an
-// episode by its show's TMDB ID and TMDB's numbers, which are the provider
-// numbers of a series matched with TMDB.
-func (s *LibraryCollectionService) matchMDBListEpisodes(ctx context.Context, entries []collectionutil.MDBListEntry) (map[int]string, error) {
+// mdblistMember is the catalog episode or season an MDBList entry names.
+type mdblistMember struct {
+	id   string
+	kind string
+}
+
+// matchMDBListEpisodesAndSeasons maps the index of each episode or season
+// entry that names one in the catalog to it. MDBList names them by their
+// show's TMDB ID and TMDB's numbers, which are the provider numbers of a
+// series matched with TMDB; a season's number is its own.
+func (s *LibraryCollectionService) matchMDBListEpisodesAndSeasons(ctx context.Context, entries []collectionutil.MDBListEntry) (map[int]mdblistMember, error) {
 	var shows ExternalIDBatch
 	for _, entry := range entries {
-		if entry.Episode != nil {
+		switch {
+		case entry.Episode != nil:
 			shows.TMDBIDs = append(shows.TMDBIDs, strconv.Itoa(entry.Episode.ShowTMDBID))
+		case entry.Season != nil:
+			shows.TMDBIDs = append(shows.TMDBIDs, strconv.Itoa(entry.Season.ShowTMDBID))
 		}
 	}
-	if len(shows.TMDBIDs) == 0 || s.episodes == nil {
+	if len(shows.TMDBIDs) == 0 || s.episodes == nil || s.seasons == nil {
 		return nil, nil
 	}
 	seriesLookup, err := s.items.GetByExternalIDs(ctx, shows, "series")
 	if err != nil {
 		return nil, err
 	}
-	refs := make(map[int]EpisodeProviderNumber, len(shows.TMDBIDs))
-	list := make([]EpisodeProviderNumber, 0, len(shows.TMDBIDs))
+	episodeRefs := make(map[int]EpisodeProviderNumber)
+	seasonRefs := make(map[int]SeasonNumber)
+	var episodeList []EpisodeProviderNumber
+	var seasonList []SeasonNumber
 	for index, entry := range entries {
-		if entry.Episode == nil {
-			continue
+		switch {
+		case entry.Episode != nil:
+			seriesID := seriesLookup.ByTMDB[strconv.Itoa(entry.Episode.ShowTMDBID)]
+			if seriesID == "" {
+				continue
+			}
+			ref := EpisodeProviderNumber{SeriesID: seriesID, Season: entry.Episode.Season, Episode: entry.Episode.Episode}
+			episodeRefs[index] = ref
+			episodeList = append(episodeList, ref)
+		case entry.Season != nil:
+			seriesID := seriesLookup.ByTMDB[strconv.Itoa(entry.Season.ShowTMDBID)]
+			if seriesID == "" {
+				continue
+			}
+			ref := SeasonNumber{SeriesID: seriesID, Season: entry.Season.Season}
+			seasonRefs[index] = ref
+			seasonList = append(seasonList, ref)
 		}
-		seriesID := seriesLookup.ByTMDB[strconv.Itoa(entry.Episode.ShowTMDBID)]
-		if seriesID == "" {
-			continue
-		}
-		ref := EpisodeProviderNumber{SeriesID: seriesID, Season: entry.Episode.Season, Episode: entry.Episode.Episode}
-		refs[index] = ref
-		list = append(list, ref)
 	}
-	found, err := s.episodes.ListByProviderNumbers(ctx, list)
+	episodes, err := s.episodes.ListByProviderNumbers(ctx, episodeList)
 	if err != nil {
 		return nil, err
 	}
-	episodeIDs := make(map[int]string, len(found))
-	for index, ref := range refs {
-		if id := found[ref]; id != "" {
-			episodeIDs[index] = id
+	seasons, err := s.seasons.ListIDsByNumbers(ctx, seasonList)
+	if err != nil {
+		return nil, err
+	}
+	members := make(map[int]mdblistMember, len(episodes)+len(seasons))
+	for index, ref := range episodeRefs {
+		if id := episodes[ref]; id != "" {
+			members[index] = mdblistMember{id: id, kind: CollectionMemberEpisode}
 		}
 	}
-	return episodeIDs, nil
+	for index, ref := range seasonRefs {
+		if id := seasons[ref]; id != "" {
+			members[index] = mdblistMember{id: id, kind: CollectionMemberSeason}
+		}
+	}
+	return members, nil
 }
 
 // pickCandidatesByPriority returns all matching content_ids in priority order
