@@ -89,6 +89,9 @@ func NewRouter(deps Dependencies) chi.Router {
 	// recorders then kept as a 200 (#5236); this one writes it for every request.
 	// Its log redacts the HLS play session ID, as the request logger does.
 	r.Use(apimw.RecovererRedactingPath(redactHLSPlaySessionID))
+	// Inside the recoverer, so a panicking handler's held compressed
+	// response is dropped before the recoverer answers with its 500.
+	r.Use(httpstream.AbandonOnPanic)
 
 	artworkHandler := deps.ArtworkHandler
 	if artworkHandler == nil {
