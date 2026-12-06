@@ -234,6 +234,7 @@ func (h *LibraryCollectionHandler) AdminCollectionItemsOrder(ctx context.Context
 func (h *LibraryCollectionHandler) AdminCollectionFeatures(context.Context) userstore.CollectionFeatures {
 	return userstore.CollectionFeatures{Groups: h.GroupRepo != nil, Imports: h.service != nil, Artwork: h.ArtworkStore != nil, ItemReorder: h.repo != nil}
 }
+
 var errCollectionImportsUnconfigured = errors.New("collection imports are not configured")
 
 // CheckAdminMDBListLink reports whether a server collection following link
