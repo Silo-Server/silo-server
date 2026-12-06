@@ -1,0 +1,117 @@
+package jellycompat
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
+)
+
+// TestBoxSetChildrenListsEpisodeAndSeasonMembersDB: a stored collection's
+// episode and season members are BoxSet children in curated order, as an
+// Episode with its series and numbers and as a Season a client can open,
+// and an episode of a series the viewer can't see is neither listed nor
+// counted. Play all plays an episode member as it is and a season member as
+// its episodes, each once.
+func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
+	pool, suffix := jellyfin12CompatPool(t)
+	ctx := context.Background()
+	prefix := fmt.Sprintf("jf-boxset-members-%d", suffix)
+	series, hiddenSeries := prefix+"-series", prefix+"-hidden"
+	season, episode, hiddenEpisode := prefix+"-s1", prefix+"-s1e2", prefix+"-hidden-s1e1"
+
+	var tv, hidden int
+	for name, id := range map[string]*int{prefix: &tv, prefix + "-hidden": &hidden} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, TRUE) RETURNING id`, name).Scan(id); err != nil {
+			t.Fatalf("seed folder: %v", err)
+		}
+	}
+	collections := catalog.NewLibraryCollectionRepository(pool)
+	collection, err := collections.Create(ctx, catalog.CreateLibraryCollectionInput{
+		LibraryID: tv, LibraryIDs: []int{tv, hidden}, Slug: prefix, Title: "Holiday",
+		CollectionType: "mdblist", Visibility: "visible",
+	})
+	if err != nil {
+		t.Fatalf("create collection: %v", err)
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE id = $1`, collection.ID)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{series, hiddenSeries})
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{tv, hidden})
+	})
+	jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'The Series', 'matched', '{}'::text[]), ($2, 'series', 'Hidden Series', 'matched', '{}'::text[])`, series, hiddenSeries)
+	jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($3, $4)`, series, tv, hiddenSeries, hidden)
+	jellyfin12Exec(t, pool, `INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, 'Season 1')`, season, series)
+	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, $3, 1, 2, 'Two', '', 0, '', '', '', '')`, episode, series, season)
+	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, 1, 1, 'Hidden One', '', 0, '', '', '', '')`, hiddenEpisode, hiddenSeries)
+	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, $3, 1, 3, 'Three', '', 0, '', '', '', '')`, prefix+"-s1e3", series, season)
+	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $2)`, episode, tv, hiddenEpisode, hidden, prefix+"-s1e3")
+	if err := collections.ReplaceItems(ctx, collection.ID, []catalog.LibraryCollectionItemInput{
+		{MediaItemID: hiddenEpisode, Kind: catalog.CollectionMemberEpisode},
+		{MediaItemID: episode, Kind: catalog.CollectionMemberEpisode},
+		{MediaItemID: season, Kind: catalog.CollectionMemberSeason},
+	}); err != nil {
+		t.Fatalf("fill collection: %v", err)
+	}
+
+	viewer := func(context.Context, int, string) catalog.AccessFilter {
+		return catalog.AccessFilter{AllowedLibraryIDs: []int{tv}}
+	}
+	browse := catalog.NewBrowseRepository(pool)
+	codec := NewResourceIDCodec()
+	h := &ItemsHandler{
+		content: &visibleLibrariesContent{
+			directContentService: &directContentService{browseRepo: browse, accessFilter: viewer},
+			libraries:            []upstreamUserLibrary{{ID: tv, Name: "TV", Type: "series"}},
+		},
+		userData:     &mockUserDataService{},
+		codec:        codec,
+		mapper:       newMapper(codec, &config.Config{}),
+		images:       NewImageCache(time.Hour, time.Now),
+		collections:  collections,
+		browseRepo:   browse,
+		episodeRepo:  catalog.NewEpisodeRepository(pool),
+		accessFilter: viewer,
+	}
+	parentID := codec.EncodeStringID(EncodedIDCollection, collection.ID)
+
+	result := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID))
+	type child struct {
+		id, kind, name, seriesID string
+		index, parentIndex       int
+	}
+	got := make([]child, 0, len(result.Items))
+	for _, item := range result.Items {
+		c := child{id: item.ID, kind: item.Type, name: item.Name, seriesID: item.SeriesID}
+		if item.IndexNumber != nil {
+			c.index = *item.IndexNumber
+		}
+		if item.ParentIndexNumber != nil {
+			c.parentIndex = *item.ParentIndexNumber
+		}
+		got = append(got, c)
+	}
+	seriesID := codec.EncodeStringID(EncodedIDItem, series)
+	want := []child{
+		{id: codec.EncodeStringID(EncodedIDItem, episode), kind: "Episode", name: "Two", seriesID: seriesID, index: 2, parentIndex: 1},
+		{id: codec.EncodeStringID(EncodedIDSeason, season), kind: "Season", name: "Season 1", seriesID: seriesID, index: 1},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) || result.TotalRecordCount != 2 {
+		t.Fatalf("children = %+v (total %d), want %+v (total 2)", got, result.TotalRecordCount, want)
+	}
+
+	leaves := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)+"&Recursive=true&Filters=IsNotFolder")
+	names := make([]string, 0, len(leaves.Items))
+	for _, item := range leaves.Items {
+		names = append(names, item.Type+" "+item.Name)
+	}
+	if want := []string{"Episode Two", "Episode Three"}; !slices.Equal(names, want) || leaves.TotalRecordCount != 2 {
+		t.Errorf("play all = %v (total %d), want %v (total 2)", names, leaves.TotalRecordCount, want)
+	}
+}

@@ -544,6 +544,29 @@ func (m *mapper) seasonFromUpstream(season upstreamSeason, seriesID string, isFa
 	return dto
 }
 
+// seasonListItem maps a season list item, such as a collection's season
+// member, to the Season DTO the series' season list gives, with its series'
+// name.
+func (m *mapper) seasonListItem(item upstreamListItem, isFavorite bool) baseItemDTO {
+	season := upstreamSeason{
+		ContentID:       item.ContentID,
+		Title:           item.Title,
+		PosterURL:       item.PosterURL,
+		PosterPath:      item.PosterPath,
+		PosterThumbhash: item.PosterThumbhash,
+		UpdatedAt:       item.UpdatedAt,
+	}
+	if item.SeasonNumber != nil {
+		season.SeasonNumber = *item.SeasonNumber
+	}
+	if item.EpisodeCount != nil {
+		season.EpisodeCount = *item.EpisodeCount
+	}
+	dto := m.seasonFromUpstream(season, item.SeriesID, isFavorite)
+	dto.SeriesName = item.SeriesTitle
+	return dto
+}
+
 func (m *mapper) episodeFromUpstream(ep upstreamEpisode, isFavorite bool, progress *upstreamProgress) baseItemDTO {
 	dto := baseItemDTO{
 		ID:           m.codec.EncodeStringID(EncodedIDItem, ep.ContentID),

@@ -90,17 +90,7 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 	for _, condition := range itemAccessConditions(access, &args, &argIdx) {
 		members.WriteString("\n\t\t\t\t  AND " + condition)
 	}
-	for _, rel := range collectionMemberRelations {
-		members.WriteString(`
-				UNION ALL
-				SELECT mi.poster_path, lci.position, lci.source_rank, lci.member_id
-				FROM library_collection_items lci
-				JOIN ` + rel.from + ` ON mi.content_id = lci.` + rel.memberColumn + `
-				WHERE lci.collection_id = c.id`)
-		for _, condition := range rel.accessConditions(access, &args, &argIdx) {
-			members.WriteString("\n\t\t\t\t  AND " + condition)
-		}
-	}
+	members.WriteString(CollectionEpisodeAndSeasonMembersSQL("mi.poster_path, lci.position, lci.source_rank, lci.member_id", "lci.collection_id = c.id", access, &args, &argIdx))
 	return `
 		SELECT c.id, src.poster_path
 		FROM unnest($1::text[]) WITH ORDINALITY AS c(id, ord)

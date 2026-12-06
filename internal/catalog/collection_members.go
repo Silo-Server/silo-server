@@ -99,6 +99,24 @@ func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *
 	return conditions
 }
 
+// CollectionEpisodeAndSeasonMembersSQL returns UNION ALL branches that
+// select selectList (over lci, library_collection_items, and mi, the member
+// in an item's shape) for each stored episode and season member matching
+// collectionMatch, a condition on lci, that the viewer sees. Appended to a
+// select of a collection's title members in the same columns, it lists every
+// member the collection's page shows.
+func CollectionEpisodeAndSeasonMembersSQL(selectList, collectionMatch string, access AccessFilter, args *[]any, argIdx *int) string {
+	var sql strings.Builder
+	for _, rel := range collectionMemberRelations {
+		sql.WriteString("\nUNION ALL\nSELECT " + selectList + "\nFROM library_collection_items lci\nJOIN " +
+			rel.from + " ON mi.content_id = lci." + rel.memberColumn + "\nWHERE " + collectionMatch)
+		for _, condition := range rel.accessConditions(access, args, argIdx) {
+			sql.WriteString("\n  AND " + condition)
+		}
+	}
+	return sql.String()
+}
+
 // GetListedMembersByIDsWithAccess is GetListedByIDsWithAccess for a stored
 // collection's members, which can be titles, episodes, or seasons. An
 // episode or season comes back in an item's shape with its own type, and

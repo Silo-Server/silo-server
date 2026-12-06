@@ -708,7 +708,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 					return
 				}
 			}
-			ordered, episodeTargets, hydrateErr := h.hydrateCollectionMembers(r.Context(), session, slicePage(sorted, query.startIndex, query.limit), true)
+			ordered, episodeTargets, hydrateErr := h.hydrateCollectionMembers(r.Context(), session, slicePage(sorted, query.startIndex, query.limit))
 			if hydrateErr != nil {
 				writeCompatUpstreamError(w, hydrateErr)
 				return
@@ -727,7 +727,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 
 	// Position order without a database pool: hydrate the surviving members,
 	// rebuild curated order, then page locally before building DTOs.
-	ordered, episodeTargets, err := h.hydrateCollectionMembers(r.Context(), session, contentIDs, catalog.IsLiveQueryType(collection.CollectionType))
+	ordered, episodeTargets, err := h.hydrateCollectionMembers(r.Context(), session, contentIDs)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -761,20 +761,20 @@ func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
-	// Stored members only reference media_items, so no episode lookup.
-	ordered, _, err := h.hydrateCollectionMembers(r.Context(), session, pageIDs, false)
+	ordered, episodeTargets, err := h.hydrateCollectionMembers(r.Context(), session, pageIDs)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	h.writeListItemsPage(w, r, session, query, routeID, ordered, nil, total)
+	h.writeListItemsPage(w, r, session, query, routeID, ordered, episodeTargets, total)
 }
 
 // storedCollectionContentIDPage returns the [offset, offset+limit) window of a
 // stored collection's members in curated order, plus the member total. Both
 // count only members the viewer can see, with the same access rules as
 // loadCompatItemsByContentIDs, so a hidden member neither shortens a page nor
-// shifts later pages. limit <= 0 means no cap.
+// shifts later pages. Episode and season members count as the native
+// collection page shows them. limit <= 0 means no cap.
 func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, session *Session, pool *pgxpool.Pool, collectionID string, offset, limit int) ([]string, int, error) {
 	access := h.resolveAccessFilter(ctx, session)
 	conditions := []string{"lci.collection_id = $1"}
@@ -787,7 +787,10 @@ func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, sessio
 	// is gone from its library pages, so it is no child here either.
 	conditions = append(conditions, catalog.InSomeLibraryWhere("mi.content_id"))
 	catalog.ApplySectionAccessFilter("mi", access, &conditions, &args, &argIdx)
-	from := "library_collection_items lci JOIN media_items mi ON mi.content_id = lci.media_item_id WHERE " + strings.Join(conditions, " AND ")
+	const memberColumns = "lci.member_id, lci.position, lci.source_rank"
+	from := "(SELECT " + memberColumns + " FROM library_collection_items lci JOIN media_items mi ON mi.content_id = lci.media_item_id WHERE " +
+		strings.Join(conditions, " AND ") +
+		catalog.CollectionEpisodeAndSeasonMembersSQL(memberColumns, "lci.collection_id = $1", access, &args, &argIdx) + ") lci"
 
 	offset = max(offset, 0)
 	var limitArg any // NULL is LIMIT ALL
@@ -802,7 +805,7 @@ func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, sessio
 		ids   []string
 	)
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
-		"SELECT (SELECT COUNT(*) FROM %[1]s), ARRAY(SELECT lci.media_item_id FROM %[1]s ORDER BY lci.position, lci.source_rank, lci.media_item_id LIMIT $%[2]d OFFSET $%[3]d)",
+		"SELECT (SELECT COUNT(*) FROM %[1]s), ARRAY(SELECT lci.member_id FROM %[1]s ORDER BY lci.position, lci.source_rank, lci.member_id LIMIT $%[2]d OFFSET $%[3]d)",
 		from, argIdx, argIdx+1), args...).Scan(&total, &ids); err != nil {
 		return nil, 0, fmt.Errorf("paging collection members: %w", err)
 	}
@@ -829,7 +832,7 @@ func (h *ItemsHandler) writeSmartCollectionPage(w http.ResponseWriter, r *http.R
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
-	ordered, episodeTargets, err := h.hydrateCollectionMembers(r.Context(), session, pageIDs, true)
+	ordered, episodeTargets, err := h.hydrateCollectionMembers(r.Context(), session, pageIDs)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -936,7 +939,7 @@ func (h *ItemsHandler) writeResolvedCollectionPage(w http.ResponseWriter, r *htt
 		writeJSON(w, http.StatusOK, result)
 		return true
 	}
-	ordered, episodeTargets, err := h.hydrateCollectionMembers(ctx, session, pageIDs, catalog.IsLiveQueryType(collection.CollectionType))
+	ordered, episodeTargets, err := h.hydrateCollectionMembers(ctx, session, pageIDs)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return true
@@ -1058,6 +1061,7 @@ const (
 	compatMovieType   = "movie"
 	compatSeriesType  = "series"
 	compatEpisodeType = "episode"
+	compatSeasonType  = "season"
 )
 
 // collectionMemberIDs returns a collection's member content IDs in collection
@@ -1130,7 +1134,7 @@ func (h *ItemsHandler) handleBoxSetLeaves(w http.ResponseWriter, r *http.Request
 		rand.Shuffle(len(leaves), func(i, j int) { leaves[i], leaves[j] = leaves[j], leaves[i] })
 	}
 
-	listItems, episodeTargets, err := h.hydrateCollectionMembers(ctx, session, slicePage(leaves, query.startIndex, query.limit), true)
+	listItems, episodeTargets, err := h.hydrateCollectionMembers(ctx, session, slicePage(leaves, query.startIndex, query.limit))
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -1139,11 +1143,10 @@ func (h *ItemsHandler) handleBoxSetLeaves(w http.ResponseWriter, r *http.Request
 	h.writeListItemsPage(w, r, session, query, routeID, listItems, episodeTargets, len(leaves))
 }
 
-// expandCollectionLeaves turns movie and series members into playable leaf
-// IDs in the order contentIDs lists the members: movies as they are, series as
-// their visible episodes. Members missing from media_items are hidden from
-// this session; only episode-scoped smart collections hold episodes, and those
-// skip expansion.
+// expandCollectionLeaves turns members into playable leaf IDs in the order
+// contentIDs lists the members: movies and episodes as they are, series and
+// seasons as their visible episodes, each leaf once. Members found nowhere
+// are hidden from this session.
 func (h *ItemsHandler) expandCollectionLeaves(ctx context.Context, session *Session, query itemsQuery, contentIDs []string) ([]string, error) {
 	members, err := h.loadCompatItemsByContentIDs(ctx, session, contentIDs, nil)
 	if err != nil {
@@ -1153,20 +1156,50 @@ func (h *ItemsHandler) expandCollectionLeaves(ctx context.Context, session *Sess
 	for _, member := range members {
 		memberTypes[member.ContentID] = strings.ToLower(member.Type)
 	}
-	var seriesEpisodes map[string][]string
+	var seriesEpisodes, seasonEpisodes map[string][]string
+	var episodeMembers map[string]bool
 	if query.allowsItemType(compatEpisodeType) {
 		if seriesEpisodes, err = h.collectionSeriesEpisodeIDs(ctx, session, members); err != nil {
 			return nil, err
 		}
+		// Members missing from media_items are episodes or seasons of a
+		// synced list, or hidden from this session.
+		var missing []string
+		for _, contentID := range contentIDs {
+			if _, ok := memberTypes[contentID]; !ok {
+				missing = append(missing, contentID)
+			}
+		}
+		if len(missing) > 0 {
+			if episodeMembers, err = h.visibleEpisodeIDs(ctx, session, missing); err != nil {
+				return nil, err
+			}
+			if seasonEpisodes, err = h.collectionSeasonEpisodeIDs(ctx, session, missing); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	leaves := make([]string, 0, len(contentIDs))
+	seen := make(map[string]bool, len(contentIDs))
+	add := func(ids ...string) {
+		for _, id := range ids {
+			if !seen[id] {
+				seen[id] = true
+				leaves = append(leaves, id)
+			}
+		}
+	}
 	for _, contentID := range contentIDs {
 		switch itemType := memberTypes[contentID]; {
 		case itemType == compatSeriesType:
-			leaves = append(leaves, seriesEpisodes[contentID]...)
+			add(seriesEpisodes[contentID]...)
 		case isPlayableItemType(itemType) && query.allowsItemType(itemType):
-			leaves = append(leaves, contentID)
+			add(contentID)
+		case episodeMembers[contentID]:
+			add(contentID)
+		default:
+			add(seasonEpisodes[contentID]...)
 		}
 	}
 	return leaves, nil
@@ -1222,9 +1255,7 @@ func (h *ItemsHandler) visibleEpisodeIDs(ctx context.Context, session *Session, 
 }
 
 // collectionSeriesEpisodeIDs lists the visible episode IDs of each series
-// member, regular seasons first and specials last. Series members were already
-// access-filtered; each episode is checked too, since a series can span
-// libraries with different access.
+// member, in the order visibleSeriesEpisodes gives.
 func (h *ItemsHandler) collectionSeriesEpisodeIDs(ctx context.Context, session *Session, members []upstreamListItem) (map[string][]string, error) {
 	var seriesIDs []string
 	for _, member := range members {
@@ -1232,6 +1263,26 @@ func (h *ItemsHandler) collectionSeriesEpisodeIDs(ctx context.Context, session *
 			seriesIDs = append(seriesIDs, member.ContentID)
 		}
 	}
+	episodesBySeries, err := h.visibleSeriesEpisodes(ctx, session, seriesIDs)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string][]string, len(episodesBySeries))
+	for seriesID, episodes := range episodesBySeries {
+		ids := make([]string, 0, len(episodes))
+		for _, episode := range episodes {
+			ids = append(ids, episode.ContentID)
+		}
+		result[seriesID] = ids
+	}
+	return result, nil
+}
+
+// visibleSeriesEpisodes lists the visible episodes of each series, regular
+// seasons first and specials last. The series were already access-filtered;
+// each episode is checked too, since a series can span libraries with
+// different access.
+func (h *ItemsHandler) visibleSeriesEpisodes(ctx context.Context, session *Session, seriesIDs []string) (map[string][]*models.Episode, error) {
 	if len(seriesIDs) == 0 || h.episodeRepo == nil {
 		return nil, nil
 	}
@@ -1251,7 +1302,7 @@ func (h *ItemsHandler) collectionSeriesEpisodeIDs(ctx context.Context, session *
 		return nil, err
 	}
 
-	result := make(map[string][]string, len(episodesBySeries))
+	result := make(map[string][]*models.Episode, len(episodesBySeries))
 	for seriesID, episodes := range episodesBySeries {
 		kept := make([]*models.Episode, 0, len(episodes))
 		for _, episode := range episodes {
@@ -1271,33 +1322,54 @@ func (h *ItemsHandler) collectionSeriesEpisodeIDs(ctx context.Context, session *
 			}
 			return cmp.Compare(a.EpisodeNumber, b.EpisodeNumber)
 		})
-		ids := make([]string, 0, len(kept))
-		for _, episode := range kept {
-			ids = append(ids, episode.ContentID)
+		result[seriesID] = kept
+	}
+	return result, nil
+}
+
+// collectionSeasonEpisodeIDs lists, for each of contentIDs that is a season
+// the viewer can see, its visible episodes in order.
+func (h *ItemsHandler) collectionSeasonEpisodeIDs(ctx context.Context, session *Session, contentIDs []string) (map[string][]string, error) {
+	seasons, err := h.fetchCompatSeasonListItems(ctx, session, contentIDs)
+	if err != nil || len(seasons) == 0 {
+		return nil, err
+	}
+	var seriesIDs []string
+	for _, season := range seasons {
+		seriesIDs = append(seriesIDs, season.SeriesID)
+	}
+	slices.Sort(seriesIDs)
+	episodesBySeries, err := h.visibleSeriesEpisodes(ctx, session, slices.Compact(seriesIDs))
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string][]string, len(seasons))
+	for seasonID, season := range seasons {
+		for _, episode := range episodesBySeries[season.SeriesID] {
+			if episode.SeasonID == seasonID {
+				result[seasonID] = append(result[seasonID], episode.ContentID)
+			}
 		}
-		result[seriesID] = ids
 	}
 	return result, nil
 }
 
 // hydrateCollectionMembers resolves collection members to list items in the
 // given order, dropping any the session cannot see. Movies and series come
-// from media_items. When episodesPossible, members missing there resolve as
-// episodes, which reach a collection through episode-scoped smart queries or
-// series expansion for Play all; the returned episode targets carry their
-// season and series context. Stored collections pass false, since their
-// members only reference media_items.
-func (h *ItemsHandler) hydrateCollectionMembers(ctx context.Context, session *Session, contentIDs []string, episodesPossible bool) ([]upstreamListItem, map[string]compatEpisodeTarget, error) {
+// from media_items; members missing there resolve as episodes, then as
+// seasons. Episodes reach a collection through
+// episode-scoped smart queries, series expansion for Play all, or a synced
+// list of episodes; seasons only through a synced list. The returned
+// episode targets carry their season and series context.
+func (h *ItemsHandler) hydrateCollectionMembers(ctx context.Context, session *Session, contentIDs []string) ([]upstreamListItem, map[string]compatEpisodeTarget, error) {
 	itemsByID, err := h.fetchCompatItemsByContentIDs(ctx, session, contentIDs, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 	var missing []string
-	if episodesPossible {
-		for _, contentID := range contentIDs {
-			if _, ok := itemsByID[contentID]; !ok {
-				missing = append(missing, contentID)
-			}
+	for _, contentID := range contentIDs {
+		if _, ok := itemsByID[contentID]; !ok {
+			missing = append(missing, contentID)
 		}
 	}
 	var episodeTargets map[string]compatEpisodeTarget
@@ -1307,12 +1379,26 @@ func (h *ItemsHandler) hydrateCollectionMembers(ctx context.Context, session *Se
 			return nil, nil, err
 		}
 	}
+	var seasons map[string]upstreamListItem
+	if len(missing) > len(episodeTargets) {
+		rest := make([]string, 0, len(missing)-len(episodeTargets))
+		for _, contentID := range missing {
+			if _, ok := episodeTargets[contentID]; !ok {
+				rest = append(rest, contentID)
+			}
+		}
+		if seasons, err = h.fetchCompatSeasonListItems(ctx, session, rest); err != nil {
+			return nil, nil, err
+		}
+	}
 	ordered := make([]upstreamListItem, 0, len(contentIDs))
 	for _, contentID := range contentIDs {
 		if item, ok := itemsByID[contentID]; ok {
 			ordered = append(ordered, item)
 		} else if target, ok := episodeTargets[contentID]; ok {
 			ordered = append(ordered, target.Item)
+		} else if season, ok := seasons[contentID]; ok {
+			ordered = append(ordered, season)
 		}
 	}
 	return ordered, episodeTargets, nil
@@ -1346,7 +1432,9 @@ func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request
 	items := make([]baseItemDTO, 0, len(listItems))
 	for _, item := range listItems {
 		var dto baseItemDTO
-		if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
+		if item.Type == compatSeasonType {
+			dto = h.mapper.seasonListItem(item, favorites[item.ContentID])
+		} else if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
 			h.rememberDetailImages(*detail)
 			dto = h.mapper.itemFromDetailWithFields(*detail, favorites[item.ContentID], progress[item.ContentID], query.requestedFields)
 		} else {

@@ -508,6 +508,60 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 	return result, nil
 }
 
+// fetchCompatSeasonListItems loads the seasons among contentIDs that the
+// session can see, as season list items keyed by content ID: a season of a
+// series the viewer can see, with an episode on disk, as the native
+// collection page lists them. Without a database pool it finds none.
+func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *Session, contentIDs []string) (map[string]upstreamListItem, error) {
+	normalized := normalizeContentIDs(contentIDs)
+	pool := h.compatPool()
+	if len(normalized) == 0 || pool == nil {
+		return map[string]upstreamListItem{}, nil
+	}
+	access := h.resolveAccessFilter(ctx, session)
+	conditions := []string{"se.content_id = ANY($1)", "si.type = 'series'", `EXISTS (
+		SELECT 1 FROM episodes e JOIN episode_libraries el ON el.episode_id = e.content_id
+		WHERE e.season_id = se.content_id)`}
+	args := []any{normalized}
+	argIdx := 2
+	if !applyCompatLibraryAccess(&access, nil, "si.content_id", &conditions, &args, &argIdx) {
+		return map[string]upstreamListItem{}, nil
+	}
+	conditions = append(conditions, catalog.InSomeLibraryWhere("si.content_id"))
+	catalog.ApplySectionAccessFilter("si", access, &conditions, &args, &argIdx)
+	rows, err := pool.Query(ctx, `
+		SELECT
+			se.content_id,
+			COALESCE(NULLIF(BTRIM(se.title), ''), 'Season ' || se.season_number::text),
+			se.season_number,
+			COALESCE(NULLIF(se.poster_path, ''), si.poster_path, ''),
+			CASE WHEN COALESCE(se.poster_path, '') <> '' THEN COALESCE(se.poster_thumbhash, '') ELSE COALESCE(si.poster_thumbhash, '') END,
+			se.updated_at,
+			(SELECT COUNT(*) FROM episodes e WHERE e.season_id = se.content_id
+			   AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id))::int,
+			si.content_id,
+			si.title
+		FROM seasons se
+		JOIN media_items si ON si.content_id = se.series_id
+		WHERE `+strings.Join(conditions, " AND "), args...)
+	if err != nil {
+		return nil, fmt.Errorf("loading collection seasons: %w", err)
+	}
+	defer rows.Close()
+	result := make(map[string]upstreamListItem, len(normalized))
+	for rows.Next() {
+		item := upstreamListItem{Type: compatSeasonType}
+		var seasonNumber, episodeCount int
+		if err := rows.Scan(&item.ContentID, &item.Title, &seasonNumber, &item.PosterPath, &item.PosterThumbhash,
+			&item.UpdatedAt, &episodeCount, &item.SeriesID, &item.SeriesTitle); err != nil {
+			return nil, fmt.Errorf("scanning collection season: %w", err)
+		}
+		item.SeasonNumber, item.EpisodeCount = &seasonNumber, &episodeCount
+		result[item.ContentID] = item
+	}
+	return result, rows.Err()
+}
+
 func (h *ItemsHandler) compatPool() *pgxpool.Pool {
 	if h.browseRepo == nil {
 		return nil

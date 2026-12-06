@@ -25,6 +25,7 @@
 ./internal/catalog TestLibraryCollectionReplaceItemsStoresEpisodesAndSeasonsDB
 ./internal/catalog TestSyncMDBListCollectionStoresEpisodesAndSeasonsDB
 ./internal/catalog TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB
+./internal/jellycompat TestBoxSetChildrenListsEpisodeAndSeasonMembersDB
 ./internal/catalog TestLibraryCollectionNamesDB
 ./internal/catalog TestLibraryCollectionNameRacesDB
 ./internal/catalog TestCatalogManualCollectionCursorDB
