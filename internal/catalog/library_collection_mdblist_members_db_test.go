@@ -280,3 +280,61 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 		t.Errorf("specials member title = %q, want Specials", got)
 	}
 }
+
+// Without a server MDBList key an episode list's feed answers empty, which
+// says nothing about the list, so the sync fails and names the key instead
+// of emptying a collection the key filled before.
+func TestSyncMDBListWithoutKeyKeepsEpisodeMembersDB(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("mdblist-nokey-%d", time.Now().UnixNano())
+	series, episode := prefix+"-series", prefix+"-s1e1"
+	var tv int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, prefix).Scan(&tv); err != nil {
+		t.Fatalf("seed library: %v", err)
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE slug = $1`, prefix)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, series)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, tv)
+	})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'Show', 'matched', '{}'::text[])`, []any{series}},
+		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'One')`, []any{episode, series}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	collections := NewLibraryCollectionRepository(pool)
+	config, _ := json.Marshal(map[string]string{"mode": "mdblist_json", "url": "https://mdblist.com/lists/alice/holiday-episodes"})
+	collection, err := collections.Create(ctx, CreateLibraryCollectionInput{
+		LibraryID: tv, LibraryIDs: []int{tv}, Slug: prefix, Title: "Holiday", CollectionType: "mdblist",
+		SourceURL: "https://mdblist.com/lists/alice/holiday-episodes", SourceConfig: config,
+	})
+	if err != nil {
+		t.Fatalf("create collection: %v", err)
+	}
+	if err := collections.ReplaceItems(ctx, collection.ID, []LibraryCollectionItemInput{{MediaItemID: episode, Kind: CollectionMemberEpisode}}); err != nil {
+		t.Fatalf("fill collection: %v", err)
+	}
+
+	emptyFeed := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`[]`)), Header: http.Header{}}, nil
+	})}
+	svc := NewLibraryCollectionService(collections, NewItemRepository(pool), NewLibraryItemRepository(pool), emptyFeed)
+	if _, err := svc.SyncCollection(ctx, collection.ID); err == nil || !strings.Contains(err.Error(), "MDBList API key") {
+		t.Fatalf("sync error = %v, want a failure naming the MDBList API key", err)
+	}
+	items, err := collections.ListItems(ctx, collection.ID)
+	if err != nil {
+		t.Fatalf("list items: %v", err)
+	}
+	if len(items) != 1 || items[0].MediaItemID != episode {
+		t.Fatalf("members = %+v, want the episode kept", items)
+	}
+}

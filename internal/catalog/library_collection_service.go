@@ -863,19 +863,21 @@ func (s *LibraryCollectionService) matchTMDBEntriesInLibraries(ctx context.Conte
 	return contentIDs, nil
 }
 
-// readMDBListWithServerKey reads a list the public feed refused through the
-// MDBList API with the server's key, so an admin's private list can sync.
+// readMDBListWithServerKey reads a list the public feed refused or answered
+// empty through the MDBList API with the server's key, so an admin's private
+// list, or a list of episodes or seasons, can sync.
 // Its errors are the messages the sync stores, which say what to change.
 func (s *LibraryCollectionService) readMDBListWithServerKey(ctx context.Context, ref collectionutil.MDBListRef, maxEntries int, feedErr *collectionutil.MDBListFeedError) ([]collectionutil.MDBListEntry, error) {
 	noKey := func() error {
+		if feedErr == nil {
+			// The feed answered empty, as it does for a list of episodes
+			// or seasons, which only the API returns. Failing keeps the
+			// members a key synced before.
+			return errors.New("MDBList's public feed lists nothing for this list. A list of episodes or seasons syncs only with an MDBList API key; add one in Settings › Providers")
+		}
 		return fmt.Errorf("%w. To sync a private list, add an MDBList API key from the account that owns it in Settings › Providers", feedErr)
 	}
 	if s.MDBList == nil || !s.MDBList.Configured() {
-		if feedErr == nil {
-			// The feed answered empty. Only the API returns a list's
-			// episodes, so without a key the list stays empty.
-			return nil, nil
-		}
 		return nil, noKey()
 	}
 	entries, err := s.MDBList.ListItems(ctx, ref, maxEntries)
@@ -884,9 +886,6 @@ func (s *LibraryCollectionService) readMDBListWithServerKey(ctx context.Context,
 	}
 	// The key can be cleared between the check above and the read.
 	if errors.Is(err, mdblist.ErrNotConfigured) {
-		if feedErr == nil {
-			return nil, nil
-		}
 		return nil, noKey()
 	}
 	var readErr *collectionutil.MDBListReadError
