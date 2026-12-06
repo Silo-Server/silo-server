@@ -692,3 +692,109 @@ func TestSyntheticSeasonReportDB(t *testing.T) {
 		t.Fatal("synthetic season with no episodes left listed as openable")
 	}
 }
+
+func TestAdminGetFilesAndFoldersDB(t *testing.T) {
+	f := newFixture(t, 2)
+	ctx := t.Context()
+	v := f.viewer(t, "files")
+
+	// 1. All-versions report on a multi-version movie returns every present file.
+	allRep, err := f.svc.Create(ctx, v, f.report(CategoryVersion))
+	if err != nil {
+		t.Fatal(err)
+	}
+	allDetail, err := f.svc.AdminGet(ctx, allRep.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(allDetail.Files) != 2 {
+		t.Fatalf("all-versions files = %d, want 2", len(allDetail.Files))
+	}
+	for i, file := range allDetail.Files {
+		if !file.Present || file.FilePath == "" || file.LibraryName == "" {
+			t.Fatalf("file[%d] = %+v, want present with path and library name", i, file)
+		}
+	}
+
+	// 2. Specific-version report returns that file, and falls back to its snapshotted path after deletion.
+	specific := f.report(CategoryVideo)
+	fid := f.fileIDs[0]
+	specific.MediaFileID = &fid
+	specRep, err := f.svc.Create(ctx, v, specific)
+	if err != nil {
+		t.Fatal(err)
+	}
+	specDetail, err := f.svc.AdminGet(ctx, specRep.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(specDetail.Files) != 1 || specDetail.Files[0].FileID != fid || !specDetail.Files[0].Present {
+		t.Fatalf("specific files before delete = %+v", specDetail.Files)
+	}
+	origPath := specDetail.Files[0].FilePath
+	if _, err := f.pool.Exec(ctx, `DELETE FROM media_files WHERE id = $1`, fid); err != nil {
+		t.Fatal(err)
+	}
+	afterDelete, err := f.svc.AdminGet(ctx, specRep.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterDelete.Files) != 1 || afterDelete.Files[0].FilePath != origPath || afterDelete.Files[0].Present {
+		t.Fatalf("specific files after delete = %+v, want snapshotted path %q with Present=false", afterDelete.Files, origPath)
+	}
+
+	// 3. Series and season reports resolve folder paths on disk.
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+	seriesID := "issue-series-folders-" + suffix
+	var folderID int
+	if err := f.pool.QueryRow(ctx, `INSERT INTO media_folders (type, name) VALUES ('series', $1) RETURNING id`, "tv-"+suffix).Scan(&folderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Severance')`, seriesID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 1, 1), ($3, $2, 1, 2)`,
+		seriesID+"-e1", seriesID, seriesID+"-e2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, content_id, episode_id, observed_root_path)
+		VALUES ($1, '/tv/Severance/Season 01/S01E01.mkv', $2, $3, '/tv/Severance'),
+		       ($1, '/tv/Severance/Season 01/S01E02.mkv', $2, $4, '/tv/Severance')`,
+		folderID, seriesID, seriesID+"-e1", seriesID+"-e2"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = f.pool.Exec(bg, `DELETE FROM media_issues WHERE target_content_id = $1 OR series_content_id = $1`, seriesID)
+		_, _ = f.pool.Exec(bg, `DELETE FROM media_files WHERE content_id = $1`, seriesID)
+		_, _ = f.pool.Exec(bg, `DELETE FROM episodes WHERE series_id = $1`, seriesID)
+		_, _ = f.pool.Exec(bg, `DELETE FROM media_items WHERE content_id = $1`, seriesID)
+		_, _ = f.pool.Exec(bg, `DELETE FROM media_folders WHERE id = $1`, folderID)
+	})
+	seriesIn := f.report(CategoryMetadata)
+	seriesIn.Target = Target{Kind: KindSeries, ContentID: seriesID}
+	seriesRep, err := f.svc.Create(ctx, v, seriesIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seriesDetail, err := f.svc.AdminGet(ctx, seriesRep.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seriesDetail.FolderPaths) != 1 || seriesDetail.FolderPaths[0] != "/tv/Severance" {
+		t.Fatalf("series FolderPaths = %v, want [/tv/Severance]", seriesDetail.FolderPaths)
+	}
+	seasonIn := f.report(CategorySubtitles)
+	seasonIn.Target = Target{Kind: KindSeason, ContentID: seriesID + "-S01"}
+	seasonRep, err := f.svc.Create(ctx, v, seasonIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seasonDetail, err := f.svc.AdminGet(ctx, seasonRep.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seasonDetail.FolderPaths) != 1 || seasonDetail.FolderPaths[0] != "/tv/Severance/Season 01" {
+		t.Fatalf("season FolderPaths = %v, want [/tv/Severance/Season 01]", seasonDetail.FolderPaths)
+	}
+}

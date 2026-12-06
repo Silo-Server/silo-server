@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -195,7 +196,7 @@ func servedFilesQuery(target Target) (string, []any) {
 	}
 }
 
-const versionColumns = `mf.id, COALESCE(mf.edition_key, ''), COALESCE(mf.edition_raw, ''), COALESCE(mf.resolution, ''),
+const versionColumns = `mf.id, COALESCE(mf.file_path, ''), COALESCE(mf.edition_key, ''), COALESCE(mf.edition_raw, ''), COALESCE(mf.resolution, ''),
 	COALESCE(mf.hdr, false), COALESCE(mf.codec_video, ''), COALESCE(mf.codec_audio, ''), COALESCE(mf.container, ''),
 	COALESCE(mf.file_size, 0), COALESCE(mf.presentation_part_index, 0), COALESCE(mf.presentation_part_total, 0),
 	mf.video_tracks->0, mf.media_folder_id, COALESCE((SELECT lf.name FROM media_folders lf WHERE lf.id = mf.media_folder_id), ''),
@@ -230,7 +231,7 @@ func (s *Store) versions(ctx context.Context, access catalog.AccessFilter, targe
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*VersionSnapshot, error) {
 		var v VersionSnapshot
 		var primary []byte
-		err := row.Scan(&v.FileID, &v.EditionKey, &v.EditionRaw, &v.Resolution, &v.HDR, &v.VideoCodec, &v.AudioCodec,
+		err := row.Scan(&v.FileID, &v.FilePath, &v.EditionKey, &v.EditionRaw, &v.Resolution, &v.HDR, &v.VideoCodec, &v.AudioCodec,
 			&v.Container, &v.FileSize, &v.PartIndex, &v.PartTotal, &primary, &v.LibraryID, &v.LibraryName, &v.LibraryRoot)
 		if err == nil {
 			v.applyPrimaryTrack(primary)
@@ -281,6 +282,153 @@ func (s *Store) withLibrary(ctx context.Context, v *VersionSnapshot) (*VersionSn
 		out.LibraryRoot = root
 	}
 	return &out, nil
+}
+
+const (
+	maxAdminIssueFiles   = 50
+	maxAdminIssueFolders = 20
+)
+
+// issueFiles resolves the on-disk media files or folder paths behind an issue,
+// for administrators (unfiltered by viewer access).
+func (s *Store) issueFiles(ctx context.Context, it Issue) ([]IssueFile, []string, error) {
+	if it.MediaFileID != nil {
+		files, err := s.singleIssueFile(ctx, *it.MediaFileID, it.Version)
+		return files, nil, err
+	}
+
+	switch it.Kind {
+	case KindMovie, KindEpisode:
+		files, err := s.targetIssueFiles(ctx, Target{Kind: it.Kind, ContentID: it.ContentID})
+		return files, nil, err
+	case KindSeries, KindSeason:
+		folders, err := s.targetIssueFolders(ctx, Target{Kind: it.Kind, ContentID: it.ContentID})
+		return nil, folders, err
+	}
+	return nil, nil, nil
+}
+
+func (s *Store) singleIssueFile(ctx context.Context, fileID int, snapshot *VersionSnapshot) ([]IssueFile, error) {
+	var f IssueFile
+	var primary []byte
+	err := s.pool.QueryRow(ctx, `SELECT `+versionColumns+`, mf.missing_since IS NULL
+		FROM media_files mf
+		WHERE mf.id = $1`, fileID).
+		Scan(&f.FileID, &f.FilePath, &f.EditionKey, &f.EditionRaw, &f.Resolution, &f.HDR, &f.VideoCodec, &f.AudioCodec,
+			&f.Container, &f.FileSize, &f.PartIndex, &f.PartTotal, &primary, &f.LibraryID, &f.LibraryName, &f.LibraryRoot, &f.Present)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if snapshot != nil && strings.TrimSpace(snapshot.FilePath) != "" {
+			return []IssueFile{{VersionSnapshot: *snapshot, Present: false}}, nil
+		}
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("issues: read issue file: %w", err)
+	}
+	f.applyPrimaryTrack(primary)
+	if strings.TrimSpace(f.FilePath) == "" {
+		return nil, nil
+	}
+	return []IssueFile{f}, nil
+}
+
+func (s *Store) targetIssueFiles(ctx context.Context, target Target) ([]IssueFile, error) {
+	served, args := servedFilesQuery(target)
+	rows, err := s.pool.Query(ctx, `SELECT `+versionColumns+`
+		FROM media_files mf
+		WHERE mf.id IN (`+served+`)
+		ORDER BY mf.id LIMIT `+strconv.Itoa(maxAdminIssueFiles), args...)
+	if err != nil {
+		return nil, fmt.Errorf("issues: read issue files: %w", err)
+	}
+	files, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (IssueFile, error) {
+		var f IssueFile
+		var primary []byte
+		f.Present = true
+		err := row.Scan(&f.FileID, &f.FilePath, &f.EditionKey, &f.EditionRaw, &f.Resolution, &f.HDR, &f.VideoCodec, &f.AudioCodec,
+			&f.Container, &f.FileSize, &f.PartIndex, &f.PartTotal, &primary, &f.LibraryID, &f.LibraryName, &f.LibraryRoot)
+		if err == nil {
+			f.applyPrimaryTrack(primary)
+		}
+		return f, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("issues: scan issue files: %w", err)
+	}
+	out := files[:0]
+	for _, f := range files {
+		if strings.TrimSpace(f.FilePath) != "" {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) targetIssueFolders(ctx context.Context, target Target) ([]string, error) {
+	served, args := servedFilesQuery(target)
+	query := `SELECT '', COALESCE(mf.file_path, '') FROM media_files mf WHERE mf.id IN (` + served + `)`
+	if target.Kind == KindSeries {
+		query = `SELECT DISTINCT COALESCE(NULLIF(BTRIM(mf.observed_root_path), ''), NULLIF(BTRIM(mf.canonical_root_path), ''), ''), COALESCE(mf.file_path, '')
+			FROM media_files mf WHERE mf.id IN (` + served + `)`
+	}
+	rows, err := s.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("issues: read issue folders: %w", err)
+	}
+	defer rows.Close()
+	seen := map[string]struct{}{}
+	var folders []string
+	for rows.Next() {
+		var rootPath, filePath string
+		if err := rows.Scan(&rootPath, &filePath); err != nil {
+			return nil, fmt.Errorf("issues: scan issue folder: %w", err)
+		}
+		dir := strings.TrimSpace(rootPath)
+		if dir == "" {
+			dir = parentDir(filePath)
+		}
+		if dir == "" {
+			continue
+		}
+		if _, ok := seen[dir]; ok {
+			continue
+		}
+		seen[dir] = struct{}{}
+		folders = append(folders, dir)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("issues: iterate issue folders: %w", err)
+	}
+	slices.Sort(folders)
+	if len(folders) > maxAdminIssueFolders {
+		folders = folders[:maxAdminIssueFolders]
+	}
+	return folders, nil
+}
+
+// parentDir returns the parent directory of a POSIX or Windows path.
+func parentDir(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	sep := "/"
+	if !strings.Contains(p, "/") && strings.Contains(p, `\`) {
+		sep = `\`
+	}
+	p = strings.TrimRight(p, sep)
+	idx := strings.LastIndex(p, sep)
+	if idx < 0 {
+		return ""
+	}
+	if idx == 0 {
+		return sep
+	}
+	dir := p[:idx]
+	if sep == `\` && len(dir) == 2 && dir[1] == ':' {
+		return dir + sep
+	}
+	return dir
 }
 
 // targetVersion returns fileID's version when it serves the target and the

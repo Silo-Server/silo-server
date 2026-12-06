@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/issues"
 )
 
@@ -27,20 +28,22 @@ type AdminIssueTracker struct {
 
 // AdminIssue is one problem in the admin queue.
 type AdminIssue struct {
-	ETag             string            `json:"etag" doc:"Validator for PATCH and DELETE"`
-	ID               ID                `json:"id"`
-	Status           string            `json:"status" enum:"open,resolved,dismissed"`
-	Category         string            `json:"category"`
-	Target           IssueTarget       `json:"target"`
-	Version          *IssueVersion     `json:"version" doc:"The version the issue is about; null for all versions"`
-	Numbering        string            `json:"numbering,omitempty" doc:"The provider whose season order the target's numbers follow"`
-	ResolutionNote   string            `json:"resolution_note,omitempty"`
-	ResolvedByUserID ID                `json:"resolved_by_user_id,omitempty"`
-	ResolvedAt       NullableInstant   `json:"resolved_at"`
-	ReportCount      int               `json:"report_count"`
-	Tracker          AdminIssueTracker `json:"tracker"`
-	CreatedAt        Instant           `json:"created_at"`
-	UpdatedAt        Instant           `json:"updated_at"`
+	ETag              string            `json:"etag" doc:"Validator for PATCH and DELETE"`
+	ID                ID                `json:"id"`
+	Status            string            `json:"status" enum:"open,resolved,dismissed"`
+	Category          string            `json:"category"`
+	Target            IssueTarget       `json:"target"`
+	Version           *IssueVersion     `json:"version" doc:"The version the issue is about; null for all versions"`
+	Numbering         string            `json:"numbering,omitempty" doc:"The provider whose season order the target's numbers follow"`
+	ResolutionNote    string            `json:"resolution_note,omitempty"`
+	ResolvedByUserID  ID                `json:"resolved_by_user_id,omitempty"`
+	ResolvedAt        NullableInstant   `json:"resolved_at"`
+	ReportCount       int               `json:"report_count"`
+	PosterURL         string            `json:"poster_url,omitempty" format:"uri-reference" doc:"Card-size poster as a signed path on this server when the title is in the library and has a poster; absent otherwise"`
+	LatestDescription string            `json:"latest_description,omitempty" doc:"Newest non-empty reporter description, for previewing in the queue"`
+	Tracker           AdminIssueTracker `json:"tracker"`
+	CreatedAt         Instant           `json:"created_at"`
+	UpdatedAt         Instant           `json:"updated_at"`
 }
 
 // AdminIssueReport is one person's report on a problem.
@@ -98,11 +101,31 @@ type AdminIssueActivity struct {
 	CreatedAt  Instant `json:"created_at"`
 }
 
-// AdminIssueDetail is a problem with its reports and timeline.
+// AdminIssueFile is one media file behind an issue, for administrators.
+type AdminIssueFile struct {
+	FileID      ID     `json:"file_id"`
+	FilePath    string `json:"file_path" doc:"The file's path as the scanning server stores it"`
+	LibraryName string `json:"library_name,omitempty"`
+	Label       string `json:"label,omitempty" doc:"English version label, such as \"Director's Cut · 2160p HDR · HEVC\""`
+	Edition     string `json:"edition,omitempty"`
+	Resolution  string `json:"resolution,omitempty"`
+	HDR         bool   `json:"hdr"`
+	VideoCodec  string `json:"video_codec,omitempty"`
+	AudioCodec  string `json:"audio_codec,omitempty"`
+	Container   string `json:"container,omitempty"`
+	FileSize    int64  `json:"file_size,omitempty" doc:"Bytes"`
+	Present     bool   `json:"present" doc:"True when the file is still present in the library"`
+}
+
+// AdminIssueDetail is a problem with its files, reports and timeline.
 type AdminIssueDetail struct {
 	AdminIssue
-	Reports  []AdminIssueReport   `json:"reports"`
-	Activity []AdminIssueActivity `json:"activity"`
+	ProviderIDs        map[string]string    `json:"provider_ids,omitempty" doc:"External metadata ids snapshotted when reported (such as tmdb, imdb, tvdb)"`
+	EpisodeProviderIDs map[string]string    `json:"episode_provider_ids,omitempty" doc:"External metadata ids of the season or episode, when reported"`
+	Files              []AdminIssueFile     `json:"files,omitempty" doc:"Media files behind this issue: the reported version's file, or every current file of a movie or episode reported for all versions"`
+	FolderPaths        []string             `json:"folder_paths,omitempty" doc:"Distinct folder paths on disk for a series or season issue"`
+	Reports            []AdminIssueReport   `json:"reports"`
+	Activity           []AdminIssueActivity `json:"activity"`
 }
 
 type AdminIssueOutput struct {
@@ -202,11 +225,12 @@ func adminIssueSettingsTag(revision int64) EntityTag {
 	return RenderETag("issue-settings", "server", revision)
 }
 
-func adminIssueOf(it issues.Issue) AdminIssue {
+func adminIssueOf(ctx context.Context, posters *artworkurl.ItemPosters, it issues.Issue) AdminIssue {
 	out := AdminIssue{
 		ETag: adminIssueTag(it.ID, it.Revision).String(), ID: ID(it.ID), Status: it.Status, Category: it.Category,
 		Target: issueTargetOf(it), Version: issueVersionOf(it.Version), Numbering: it.Numbering,
 		ResolutionNote: it.ResolutionNote, ResolvedAt: nullableInstantOf(it.ResolvedAt), ReportCount: it.ReportCount,
+		PosterURL: posters.URL(ctx, it.AccessContentID(), it.PosterPath), LatestDescription: it.LatestDescription,
 		Tracker: AdminIssueTracker{ConnectionID: ID(it.Tracker.ConnectionID), State: it.Tracker.State, ExternalID: it.Tracker.ExternalID,
 			ExternalURL: it.Tracker.ExternalURL, LastError: it.Tracker.LastError, SyncedAt: nullableInstantOf(it.Tracker.SyncedAt)},
 		CreatedAt: NewInstant(it.CreatedAt), UpdatedAt: NewInstant(it.UpdatedAt),
@@ -239,6 +263,23 @@ func adminIssueReportOf(r issues.Report) AdminIssueReport {
 		out.ClientObservations = &IssueClientObservations{SubtitleDelayMS: o.SubtitleDelayMS, DroppedFrames: o.DroppedFrames, DecodeEngine: o.DecodeEngine}
 	}
 	return out
+}
+
+func adminIssueFileOf(f issues.IssueFile) AdminIssueFile {
+	return AdminIssueFile{
+		FileID:      ID(strconv.Itoa(f.FileID)),
+		FilePath:    f.FilePath,
+		LibraryName: f.LibraryName,
+		Label:       f.Label(),
+		Edition:     f.EditionRaw,
+		Resolution:  f.Resolution,
+		HDR:         f.HDR,
+		VideoCodec:  f.VideoCodec,
+		AudioCodec:  f.AudioCodec,
+		Container:   f.Container,
+		FileSize:    f.FileSize,
+		Present:     f.Present,
+	}
 }
 
 func adminIssueActor(ctx context.Context) issues.Admin {
@@ -296,7 +337,7 @@ func registerAdminIssueQueue(reg *Registry) {
 			}
 			items := make([]AdminIssue, 0, len(rows))
 			for _, row := range rows {
-				items = append(items, adminIssueOf(row))
+				items = append(items, adminIssueOf(ctx, reg.deps.ItemPosters, row))
 			}
 			next := ""
 			if more {
@@ -337,7 +378,17 @@ func registerAdminIssueDetail(reg *Registry) {
 			if err != nil {
 				return nil, issueProblem(err)
 			}
-			out := AdminIssueDetail{AdminIssue: adminIssueOf(detail.Issue), Reports: []AdminIssueReport{}, Activity: []AdminIssueActivity{}}
+			out := AdminIssueDetail{
+				AdminIssue:         adminIssueOf(ctx, reg.deps.ItemPosters, detail.Issue),
+				ProviderIDs:        detail.Issue.ProviderIDs,
+				EpisodeProviderIDs: detail.Issue.EpisodeProviderIDs,
+				FolderPaths:        detail.FolderPaths,
+				Reports:            []AdminIssueReport{},
+				Activity:           []AdminIssueActivity{},
+			}
+			for _, f := range detail.Files {
+				out.Files = append(out.Files, adminIssueFileOf(f))
+			}
 			for _, r := range detail.Reports {
 				out.Reports = append(out.Reports, adminIssueReportOf(r))
 			}
@@ -366,7 +417,7 @@ func registerAdminIssueWrites(reg *Registry) {
 		if err != nil {
 			return nil, issueProblem(err)
 		}
-		body := adminIssueOf(it)
+		body := adminIssueOf(ctx, reg.deps.ItemPosters, it)
 		return &AdminIssueOutput{ETag: body.ETag, Body: body}, nil
 	})
 
