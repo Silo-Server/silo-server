@@ -150,18 +150,55 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 			userID, ep.id, now.Add(time.Duration(i)*time.Minute))
 	}
 
+	// Later, the deleted episode's show is also in a second library that still
+	// has the file: the home row keeps the card, but the first library's own
+	// row counts only its own files.
+	var other int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, prefix+"other").Scan(&other); err != nil {
+		t.Fatalf("seed second library: %v", err)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = pool.Exec(bg, `DELETE FROM media_files WHERE media_folder_id = $1`, other)
+		_, _ = pool.Exec(bg, `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, other)
+		_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id = $1`, other)
+	})
+	keepInOther := func() {
+		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, now())`, deleted+"-series", other)
+		exec(`INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path) VALUES ($1, $2, $3, $4)`, deleted+"-series", deleted, other, "/other/"+deleted+".mkv")
+	}
+
 	fetcher := NewFetcher(pool)
 	fetcher.StoreProvider = pgstore.NewPostgresProvider(pool)
-	got, err := fetcher.FetchOne(ctx, ResolvedSection{
-		ID:          "continue-watching",
-		SectionType: SectionContinueWatching,
-		Title:       "Continue Watching",
-		ItemLimit:   10,
-	}, nil, nil, userID, "p1", catalog.AccessFilter{})
-	if err != nil {
-		t.Fatalf("FetchOne: %v", err)
-	}
-	if ids, want := contentIDs(got.Items), []string{present}; !slices.Equal(ids, want) {
-		t.Fatalf("row = %v, want %v", ids, want)
+	for _, tc := range []struct {
+		name       string
+		setup      func()
+		libraryID  *int
+		libraryIDs []int
+		filter     catalog.AccessFilter
+		want       []string
+	}{
+		{"home", nil, nil, nil, catalog.AccessFilter{}, []string{present}},
+		{"home, file kept in second library", keepInOther, nil, nil, catalog.AccessFilter{}, []string{deleted, present}},
+		{"first library", nil, &library, nil, catalog.AccessFilter{}, []string{present}},
+		{"row set to the first library", nil, nil, []int{library}, catalog.AccessFilter{}, []string{present}},
+		// A row set to both libraries still counts only the ones the viewer may open.
+		{"both libraries, viewer allowed the first", nil, nil, []int{library, other}, catalog.AccessFilter{AllowedLibraryIDs: []int{library}}, []string{present}},
+	} {
+		if tc.setup != nil {
+			tc.setup()
+		}
+		got, err := fetcher.FetchOne(ctx, ResolvedSection{
+			ID:          "continue-watching",
+			SectionType: SectionContinueWatching,
+			Title:       "Continue Watching",
+			ItemLimit:   10,
+		}, tc.libraryID, tc.libraryIDs, userID, "p1", tc.filter)
+		if err != nil {
+			t.Fatalf("%s: FetchOne: %v", tc.name, err)
+		}
+		if ids := contentIDs(got.Items); !slices.Equal(ids, tc.want) {
+			t.Fatalf("%s row = %v, want %v", tc.name, ids, tc.want)
+		}
 	}
 }

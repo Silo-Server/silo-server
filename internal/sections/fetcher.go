@@ -3214,12 +3214,16 @@ func episodeTargetConditions(contentIDs []string, libraryID *int, libraryIDs []i
 	catalog.ApplySectionAccessFilter("si", filter, &conditions, &args, &argIdx)
 	// An episode with no version within the viewer's playback-quality ceiling
 	// cannot start, so it makes no card; with requirePresentFile neither does
-	// one whose files are all missing.
-	playableSQL := catalog.EpisodePlayableUnderCeilingSQL
+	// one whose files are all missing from the section's libraries.
+	playableSQL, fileFilter := catalog.EpisodePlayableUnderCeilingSQL, filter
 	if requirePresentFile {
 		playableSQL = catalog.EpisodePlayableSQL
+		// The section's libraries, but only those the viewer may open: a row
+		// configured with a library the viewer can't see must not count its file.
+		fileFilter = collectionRailQueryAccess(filter, libraryID, libraryIDs)
+		fileFilter.AllowedLibraryIDs = narrowLibraryScope(fileFilter.AllowedLibraryIDs, filter.AllowedLibraryIDs)
 	}
-	if playable := playableSQL("e.content_id", filter, func(value any) int {
+	if playable := playableSQL("e.content_id", fileFilter, func(value any) int {
 		args = append(args, value)
 		return len(args)
 	}); playable != "" {
