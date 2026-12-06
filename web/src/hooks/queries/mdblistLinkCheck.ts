@@ -25,9 +25,13 @@ export function useMDBListLinkNeedsKey(link: string, enabled: boolean): boolean 
   }, [checkable]);
   const query = useQuery({
     queryKey: collectionKeys.mdblistLinkCheck(settled),
-    queryFn: () => v2("GET /api/v2/admin/collections/mdblist/link", { query: { url: settled } }),
+    queryFn: ({ signal }) =>
+      v2("GET /api/v2/admin/collections/mdblist/link", { query: { url: settled }, signal }),
     enabled: settled !== "" && settled === checkable,
     staleTime: 5 * 60_000,
+    // Forget the answer once the editor closes: the admin may be off saving
+    // or clearing the server's key, which changes it.
+    gcTime: 0,
     retry: false,
   });
   return settled !== "" && settled === checkable && query.data?.needs_api_key === true;

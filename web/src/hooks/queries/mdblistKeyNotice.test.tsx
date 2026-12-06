@@ -54,6 +54,24 @@ describe("MDBList API key notice", () => {
     expect(v2Recorder.callsOf("GET /api/v2/admin/collections/mdblist/link")).toHaveLength(1);
   });
 
+  it("checks the link again once the editor reopens, so a key saved meanwhile counts", async () => {
+    v2Recorder.answer("GET /api/v2/admin/collections/mdblist/link", { needs_api_key: true });
+    const first = renderHook(() => useMDBListLinkNeedsKey(LINK, true), {
+      wrapper: wrapper(client),
+    });
+    await waitFor(() => expect(first.result.current).toBe(true));
+    first.unmount();
+
+    v2Recorder.answer("GET /api/v2/admin/collections/mdblist/link", { needs_api_key: false });
+    const second = renderHook(() => useMDBListLinkNeedsKey(LINK, true), {
+      wrapper: wrapper(client),
+    });
+    await waitFor(() =>
+      expect(v2Recorder.callsOf("GET /api/v2/admin/collections/mdblist/link")).toHaveLength(2),
+    );
+    await waitFor(() => expect(second.result.current).toBe(false));
+  });
+
   it("names the key on a saved list whose sync read nothing", async () => {
     const saved = {
       ...keyless,
