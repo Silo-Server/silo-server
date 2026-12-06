@@ -189,3 +189,82 @@ func TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB(t *testing.T) {
 		t.Errorf("collage sources = %v, want %v", got, want)
 	}
 }
+
+// The catalog pages a collection's episode and season members with its
+// titles, in curated order and under a sort alike, as the web collection
+// page and Jellyfin's resolved order read them, and lists them for shuffle,
+// leaving out an episode of a series the viewer can't open.
+func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("collection-member-pages-%d", time.Now().UnixNano())
+	movie, series, hiddenSeries := prefix+"-movie", prefix+"-series", prefix+"-hidden"
+	season, episode, hiddenEpisode := prefix+"-s1", prefix+"-s1e2", prefix+"-hidden-s1e1"
+	var movies, tv, hidden int
+	for name, id := range map[string]*int{prefix + "-movies": &movies, prefix: &tv, prefix + "-hidden": &hidden} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE slug = $1`, prefix)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{movie, series, hiddenSeries})
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{movies, tv, hidden})
+	})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', 'Alpha Movie', 'matched', '{}'::text[]), ($2, 'series', 'Show', 'matched', '{}'::text[]), ($3, 'series', 'Hidden', 'matched', '{}'::text[])`, []any{movie, series, hiddenSeries}},
+		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $6)`, []any{movie, movies, series, tv, hiddenSeries, hidden}},
+		{`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, 'Season 1')`, []any{season, series}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 2, 'Two')`, []any{episode, series, season}},
+		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'Hidden One')`, []any{hiddenEpisode, hiddenSeries}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4)`, []any{episode, tv, hiddenEpisode, hidden}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	repo := NewLibraryCollectionRepository(pool)
+	c, err := repo.Create(ctx, CreateLibraryCollectionInput{LibraryID: tv, LibraryIDs: []int{movies, tv, hidden},
+		Slug: prefix, Title: "Holiday", CollectionType: "mdblist", Visibility: "visible"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ReplaceItems(ctx, c.ID, []LibraryCollectionItemInput{
+		{MediaItemID: episode, Kind: CollectionMemberEpisode},
+		{MediaItemID: hiddenEpisode, Kind: CollectionMemberEpisode},
+		{MediaItemID: movie},
+		{MediaItemID: season, Kind: CollectionMemberSeason},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	viewer := AccessFilter{AllowedLibraryIDs: []int{movies, tv}}
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
+	req := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: c.ID, CursorPaging: true, UseSourceOrder: true, Limit: 1}
+	walkCollectionPages(t, resolver, req, viewer, []string{episode, movie, season})
+	sorted := req
+	sorted.UseSourceOrder = false
+	sorted.Query.Sort = QuerySort{Field: "title", Order: "asc"}
+	walkCollectionPages(t, resolver, sorted, viewer, []string{movie, season, episode})
+
+	ids, total, err := resolver.LibraryCollectionPage(ctx, c, viewer, QuerySort{Field: "title", Order: "asc"}, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{movie, season, episode}; !slices.Equal(ids, want) || total != 3 {
+		t.Errorf("collection page = %v (total %d), want %v (total 3)", ids, total, want)
+	}
+
+	// Shuffle reads the members it plays from here.
+	_, members, err := resolver.CollectionMembers(ctx, CatalogSourceLibraryCollection, c.ID, viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := contentIDsFromMediaItems(members), []string{episode, movie, season}; !slices.Equal(got, want) {
+		t.Errorf("collection members = %v, want %v", got, want)
+	}
+}

@@ -2359,6 +2359,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			sectionHandler.StoreProvider = deps.UserStoreProvider
 		}
 		sectionHandler.EpisodeRepo = episodeRepo
+		sectionHandler.SeasonRepo = catalog.NewSeasonRepository(deps.DB)
 		sectionHandler.DetailSvc = detailSvc
 		if ebookProgressStore != nil {
 			sectionHandler.EbookProgress = ebookProgressStore

@@ -2424,10 +2424,27 @@ func (r *CatalogResolver) loadCollectionSource(ctx context.Context, req CatalogR
 			return "", nil, err
 		}
 		contentIDs := make([]string, 0, len(collectionItems))
+		holdsEpisodes := false
 		for _, item := range collectionItems {
 			contentIDs = append(contentIDs, item.MediaItemID)
+			holdsEpisodes = holdsEpisodes || item.Kind != ""
 		}
-		items, err := r.fetchAccessibleItemsByID(ctx, contentIDs, catalogBaseCollectionRequest(req), access)
+		base := catalogBaseCollectionRequest(req)
+		if holdsEpisodes {
+			// Episodes and seasons are no media items, which
+			// fetchAccessibleItemsByID reads.
+			libraryIDs, none := access.LibraryScope(base.Query.LibraryIDs)
+			if none {
+				return collection.Title, []*models.MediaItem{}, nil
+			}
+			scoped := access
+			if libraryIDs != nil {
+				scoped.AllowedLibraryIDs = libraryIDs
+			}
+			items, _, err := PreviewLibraryCollectionMembers(ctx, r.itemRepo.pool, collection.ID, QuerySort{}, scoped, len(contentIDs))
+			return collection.Title, items, err
+		}
+		items, err := r.fetchAccessibleItemsByID(ctx, contentIDs, base, access)
 		return collection.Title, items, err
 	case CatalogSourceUserCollection:
 		store, err := r.catalogStoreForAccess(ctx, access)

@@ -41,6 +41,9 @@ type QueryExecutor struct {
 	// BaseRelationSQL, when set, replaces the default "media_items mi" source.
 	// The relation must already be aliased as "mi".
 	BaseRelationSQL string
+	// BaseRelationArgs bind BaseRelationSQL's parameters, numbered from $1;
+	// the executor binds them before every other argument.
+	BaseRelationArgs []any
 	// SnapshotAt, when set, restricts results to items created at or before
 	// this timestamp.  This prevents offset-based pagination drift when new
 	// items are inserted between page fetches (e.g. during a scan).
@@ -344,7 +347,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	}
 
 	baseRelation := e.BaseRelationSQL
-	baseArgs := []any(nil)
+	baseArgs := e.BaseRelationArgs
 	libraryScopeHandledInBaseRelation := false
 	if isEpisodeCatalogScope(effectiveScope) {
 		var handled bool

@@ -2184,8 +2184,7 @@ func (h *LibraryCollectionHandler) itemListResponsesOf(ctx context.Context, item
 			setEpisodeCardIdentity(&resp, meta)
 		}
 		if season, ok := seasons[item.ContentID]; ok {
-			number := season.SeasonNumber
-			resp.SeriesID, resp.SeriesTitle, resp.SeasonNumber = season.SeriesID, season.SeriesTitle, &number
+			setSeasonCardIdentity(&resp, season)
 		}
 		out = append(out, resp)
 	}

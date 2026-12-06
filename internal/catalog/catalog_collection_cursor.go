@@ -329,9 +329,19 @@ func (r *CatalogResolver) resolveLibraryMembershipQueryCursor(ctx context.Contex
 	if req.Query.Sort.Field == "" {
 		applyCollectionPositionOrder(executor, libraryMembershipOrderJoin, "member_id")
 	} else {
-		executor.SourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.member_id=mi.content_id)"
+		executor.SourceWhere = libraryMembershipSourceWhere
 	}
-	return resolveCollectionExecutorCursor(ctx, executor, req, req.Query, access)
+	def := req.Query
+	if !isEpisodeCatalogScope(def.MediaScope) {
+		holds, err := libraryCollectionHoldsEpisodes(ctx, r.itemRepo.pool, req.CollectionID)
+		if err != nil {
+			return nil, err
+		}
+		if holds {
+			def, access = useLibraryCollectionMembersRelation(executor, req.CollectionID, def, access)
+		}
+	}
+	return resolveCollectionExecutorCursor(ctx, executor, req, def, access)
 }
 
 func resolveCollectionExecutorCursor(ctx context.Context, executor *QueryExecutor, req CatalogRequest, def QueryDefinition, access AccessFilter) (*CatalogResult, error) {
@@ -452,8 +462,11 @@ func (r *CatalogResolver) resolvePersonalMembershipQueryCursor(ctx context.Conte
 // matching membership EXISTS: the collection ID for a library collection, and
 // the account ID and collection ID for a personal one.
 const (
-	libraryMembershipOrderJoin  = "JOIN library_collection_items cursor_membership ON cursor_membership.collection_id=$1 AND cursor_membership.member_id=mi.content_id"
-	personalMembershipOrderJoin = "JOIN user_personal_collection_items cursor_membership ON cursor_membership.user_id=$1 AND cursor_membership.collection_id=$2 AND cursor_membership.sub_item_id='' AND cursor_membership.media_item_id=mi.content_id"
+	// libraryMembershipSourceWhere is a stored library collection's
+	// membership test for a sort that isn't its curated order.
+	libraryMembershipSourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.member_id=mi.content_id)"
+	libraryMembershipOrderJoin   = "JOIN library_collection_items cursor_membership ON cursor_membership.collection_id=$1 AND cursor_membership.member_id=mi.content_id"
+	personalMembershipOrderJoin  = "JOIN user_personal_collection_items cursor_membership ON cursor_membership.user_id=$1 AND cursor_membership.collection_id=$2 AND cursor_membership.sub_item_id='' AND cursor_membership.media_item_id=mi.content_id"
 )
 
 // applyCollectionPositionOrder pages a membership source in curated order. It
