@@ -218,10 +218,12 @@ export function useDirectConnectionPeerList(search: string) {
     onSuccess: ({ job, page }) => {
       // Another visit is shown now: the page's cursor belongs to a first page no longer shown.
       if (currentVisit.current !== job.visit) return;
-      // A replica without the engine has no devices: it answers any continuation with an empty
-      // page and a total of 0. That page ends nothing; drop it, so the cursor and the rows stay
-      // and Load more can ask again. An empty page that still counts devices is a real end.
-      if (page.items.length === 0 && page.total === 0) return;
+      // A replica that does not run the engine has no devices: it answers any continuation with
+      // an empty page and engine_running false. That page ends nothing; drop it, so the cursor and
+      // the rows stay and Load more can ask again. An empty page from a replica that runs the
+      // engine is a real end: no device past the cursor has a direct path to that engine now. A
+      // page without the field counts as not running, the safe drop.
+      if (page.items.length === 0 && !page.engine_running) return;
       setStored((prev) =>
         job.replace || prev.visit !== job.visit
           ? { visit: job.visit, pages: [page], boundary: job.boundary }

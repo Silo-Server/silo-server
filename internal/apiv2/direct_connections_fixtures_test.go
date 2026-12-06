@@ -51,6 +51,6 @@ func (fakeDirectConnections) Status(context.Context, bool) (directconn.Status, e
 	return directconn.Status{CheckedAt: fixedTime(), Features: []directconn.Feature{{Feature: "direct", Kind: "local", State: "off", Reason: "disabled"}}, Knobs: []directconn.Knob{}}, nil
 }
 
-func (fakeDirectConnections) Peers(context.Context) []directconn.Peer {
-	return []directconn.Peer{{UserID: 7, DeviceID: "living-room-tv", Endpoint: netip.MustParseAddrPort("127.0.0.1:41641"), LocalPort: 8094, Since: fixedTime()}}
+func (fakeDirectConnections) Peers(context.Context) ([]directconn.Peer, bool) {
+	return []directconn.Peer{{UserID: 7, DeviceID: "living-room-tv", Endpoint: netip.MustParseAddrPort("127.0.0.1:41641"), LocalPort: 8094, Since: fixedTime()}}, true
 }

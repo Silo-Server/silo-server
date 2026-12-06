@@ -242,7 +242,8 @@ the next pass, and ticket expiry stays the backstop. The
 `GET /api/v2/admin/direct-connections/peers` (`listAdminDirectConnectionPeers`)
 lists the devices that have a direct path to the API host now. It requires the
 acting administrator; no other caller sees an endpoint. The response is
-`{items, page, total}`, ordered by `user_id` and then `device_id`. The query takes:
+`{items, page, total, engine_running}`, ordered by `user_id` and then
+`device_id`. The query takes:
 
 | Parameter | Meaning |
 |---|---|
@@ -254,6 +255,11 @@ acting administrator; no other caller sees an endpoint. The response is
 follow, and `has_more` says the same. `total` is the number of devices that match
 `q` (all of them without `q`), counted when the page is read; it is not a snapshot
 of the page, so a device that connects between two page reads can shift the rows.
+`engine_running` is `true` when the replica that answered runs the engine with
+its coordination service attached, and `false` when it does not. Every page
+carries it: the first page, a continuation and a search. The flag and the list
+come from one engine: if that engine stops while the list is read, the page is
+empty and the flag is `false`.
 A client that read the whole list before now gets the first 50 rows unless it
 pages. Each item has:
 
@@ -269,9 +275,17 @@ pages. Each item has:
 | `connected_at` | When the device's path last became direct. |
 
 The list shows the answering replica's view: it holds the devices that have a
-direct path to the engine on that replica. It is empty while that engine is off,
-and a replica that does not run the engine always returns an empty list, which
-means only that. The item has no rate field. A missing service answers `503
+direct path to the engine on that replica. A replica that does not run the engine
+(the engine is off, another replica holds it, or it has no coordination service)
+answers every read, first page and continuation and search alike, with no
+items, a `total` of 0, no cursor and
+`engine_running: false`. That says nothing about the devices on the other
+replicas, so a client that has rows keeps them and keeps its cursor, and reads
+again. An empty page with `engine_running: true` is the engine's own answer: no
+device past the cursor, or matching the search, has a direct path to that engine
+now, and the list ends there. Right after an engine starts on a replica, devices
+appear as they reconnect, so a page read in that window can be empty before they
+do. The item has no rate field. A missing service answers `503
 dependency_unavailable`.
 
 A page without `q` reads the names of the accounts on that page only, and always

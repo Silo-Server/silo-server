@@ -36,9 +36,10 @@ type DirectConnectionPeer struct {
 // DirectConnectionPeerCollection is one page of the peer list, with the count of
 // all devices that match the search.
 type DirectConnectionPeerCollection struct {
-	Items []DirectConnectionPeer `json:"items"`
-	Page  PageInfo               `json:"page"`
-	Total int                    `json:"total" minimum:"0" doc:"Separate live count; not a snapshot of the page."`
+	Items         []DirectConnectionPeer `json:"items"`
+	Page          PageInfo               `json:"page"`
+	Total         int                    `json:"total" minimum:"0" doc:"Separate live count; not a snapshot of the page."`
+	EngineRunning bool                   `json:"engine_running" doc:"Whether the replica that answered runs the direct connection engine, with its coordination service attached, now. When false the page is empty and says nothing about the devices on other replicas. When true, an empty page means no device past the cursor or matching the search has a direct path to that engine now"`
 }
 
 type DirectConnectionPeerCollectionOutput struct {
@@ -103,7 +104,7 @@ func (reg *Registry) listAdminDirectConnectionPeers(ctx context.Context, cursors
 			return nil, p
 		}
 	}
-	list := reg.deps.DirectConnections.Peers(ctx)
+	list, engineRunning := reg.deps.DirectConnections.Peers(ctx)
 	var names map[int]handlers.AdminAccountPeerNames
 	if query != "" {
 		// A search matches names, so it needs every account's names; without them
@@ -161,5 +162,5 @@ func (reg *Registry) listAdminDirectConnectionPeers(ctx context.Context, cursors
 		item.Username, item.DeviceName = account.Username, account.DeviceNames[peer.DeviceID]
 		items = append(items, item)
 	}
-	return &DirectConnectionPeerCollectionOutput{Body: DirectConnectionPeerCollection{Items: items, Page: PageInfo{NextCursor: next, HasMore: next != ""}, Total: total}}, nil
+	return &DirectConnectionPeerCollectionOutput{Body: DirectConnectionPeerCollection{Items: items, Page: PageInfo{NextCursor: next, HasMore: next != ""}, Total: total, EngineRunning: engineRunning}}, nil
 }

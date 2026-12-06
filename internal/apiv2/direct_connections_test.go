@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -20,13 +21,13 @@ import (
 // manyPeers lists three direct devices on two accounts.
 type manyPeers struct{ fakeDirectConnections }
 
-func (manyPeers) Peers(context.Context) []directconn.Peer {
+func (manyPeers) Peers(context.Context) ([]directconn.Peer, bool) {
 	endpoint := netip.MustParseAddrPort("203.0.113.9:41641")
 	return []directconn.Peer{
 		{UserID: 7, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
 		{UserID: 7, DeviceID: "device-settings-only", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
 		{UserID: 8, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
-	}
+	}, true
 }
 
 func TestAdminDirectConnectionsCapabilities(t *testing.T) {
@@ -81,7 +82,7 @@ func (failingDirectConnections) Status(context.Context, bool) (directconn.Status
 	return directconn.Status{}, errors.New("settings read: connection refused")
 }
 
-func (failingDirectConnections) Peers(context.Context) []directconn.Peer { return nil }
+func (failingDirectConnections) Peers(context.Context) ([]directconn.Peer, bool) { return nil, false }
 
 // A failed settings read is a temporary dependency failure, not an internal error.
 func TestAdminDirectConnectionsStatusSettingsFailure(t *testing.T) {
@@ -122,6 +123,55 @@ func TestAdminDirectConnectionPeers(t *testing.T) {
 	}
 	deps.DirectConnections = nil
 	requireProblem(t, do(t, newTestHandler(t, deps), http.MethodGet, path, "", actingRequestAdmin), TypeDependencyUnavailable)
+}
+
+// noEnginePeers is a replica that does not run the engine: it holds no devices.
+type noEnginePeers struct{ fakeDirectConnections }
+
+func (noEnginePeers) Peers(context.Context) ([]directconn.Peer, bool) { return nil, false }
+
+// TestPeersSayWhetherTheReplicaRunsTheEngine: every page carries engine_running,
+// true from a replica that runs the engine and false, with no rows, from one that
+// does not, for the first page, a search and a page read with a cursor. The key is
+// present in both states, so a client can tell false from a server that omits it.
+func TestPeersSayWhetherTheReplicaRunsTheEngine(t *testing.T) {
+	// A cursor from a replica that runs the engine, read on both replicas below: the
+	// replicas share the cursor secret.
+	cursor := getPeers(t, fivePeerHandler(t, &peerNameReads{}), "limit=2").Page.NextCursor
+	for _, tc := range []struct {
+		name    string
+		service DirectConnectionsService
+		running bool
+	}{
+		{"a replica that runs the engine", fivePeers{}, true},
+		{"a replica without the engine", noEnginePeers{}, false},
+	} {
+		deps := pilotDeps(nil, nil)
+		deps.CursorSecret = []byte("synthetic-direct-peers-cursor-key")
+		deps.DirectConnections = tc.service
+		deps.AdminAccountDevices = &peerNameReads{}
+		h := newTestHandler(t, deps)
+		for _, query := range []string{"", "q=zz", "limit=2&cursor=" + url.QueryEscape(cursor)} {
+			rec := do(t, h, http.MethodGet, Prefix+"/admin/direct-connections/peers?"+query, "", actingRequestAdmin)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s, peers?%s = %d: %s", tc.name, query, rec.Code, rec.Body.String())
+			}
+			var raw map[string]json.RawMessage
+			if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+				t.Fatal(err)
+			}
+			if got := string(raw["engine_running"]); got != strconv.FormatBool(tc.running) {
+				t.Fatalf("%s, peers?%s: engine_running = %q, want %t in %s", tc.name, query, got, tc.running, rec.Body.String())
+			}
+			var page DirectConnectionPeerCollection
+			if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+				t.Fatal(err)
+			}
+			if !tc.running && (len(page.Items) != 0 || page.Total != 0 || page.Page.HasMore) {
+				t.Fatalf("%s, peers?%s: %+v, want an empty page with a total of 0", tc.name, query, page)
+			}
+		}
+	}
 }
 
 // TestAdminDirectConnectionPeerNames: the read lists each account's devices once,
@@ -218,14 +268,14 @@ func TestAdminDirectConnectionsStatusObservedAt(t *testing.T) {
 // threeAccountPeers lists four direct devices on three accounts.
 type threeAccountPeers struct{ fakeDirectConnections }
 
-func (threeAccountPeers) Peers(context.Context) []directconn.Peer {
+func (threeAccountPeers) Peers(context.Context) ([]directconn.Peer, bool) {
 	endpoint := netip.MustParseAddrPort("203.0.113.9:41641")
 	return []directconn.Peer{
 		{UserID: 7, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
 		{UserID: 7, DeviceID: "device-phone", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
 		{UserID: 8, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
 		{UserID: 9, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
-	}
+	}, true
 }
 
 // peerNameReads is an account device service that records each name read and
@@ -360,7 +410,7 @@ func TestAdminDirectConnectionsStatusEndpointCandidates(t *testing.T) {
 // fivePeers lists five direct devices on three accounts, in list order.
 type fivePeers struct{ fakeDirectConnections }
 
-func (fivePeers) Peers(context.Context) []directconn.Peer {
+func (fivePeers) Peers(context.Context) ([]directconn.Peer, bool) {
 	endpoint := netip.MustParseAddrPort("127.0.0.1:41641")
 	return []directconn.Peer{
 		{UserID: 7, DeviceID: "device-phone", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
@@ -368,7 +418,7 @@ func (fivePeers) Peers(context.Context) []directconn.Peer {
 		{UserID: 8, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
 		{UserID: 9, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
 		{UserID: 9, DeviceID: "device-zz", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
-	}
+	}, true
 }
 
 // incompletePeerNameReads returns the names it read together with the incomplete

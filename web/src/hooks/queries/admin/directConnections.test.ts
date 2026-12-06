@@ -297,6 +297,17 @@ describe("the peers list", () => {
       items: rows.map(peerRow),
       page: next === undefined ? { has_more: false } : { has_more: true, next_cursor: next },
       total,
+      engine_running: true,
+    });
+  }
+
+  /** What a replica that does not run the engine answers to any peers read. */
+  function noEnginePage() {
+    return Response.json({
+      items: [],
+      page: { has_more: false },
+      total: 0,
+      engine_running: false,
     });
   }
 
@@ -435,7 +446,7 @@ describe("the peers list", () => {
     let empty = true;
     stubPeers((url) => {
       if (url.searchParams.get("cursor") === "c1")
-        return empty ? peerPage([], 0) : peerPage([3, 4], 4);
+        return empty ? noEnginePage() : peerPage([3, 4], 4);
       return peerPage([1, 2], 4, "c1");
     });
     const view = renderList();
@@ -485,8 +496,8 @@ describe("the peers list", () => {
       "dev-004",
     ]);
 
-    first = () => peerPage([], 0);
-    last = () => peerPage([], 0);
+    first = () => noEnginePage();
+    last = () => noEnginePage();
     await pollLive();
     expect(view.result.current.total, "total of the poll the replica answered").toBe(0);
     act(() => view.result.current.loadMore());
@@ -512,7 +523,7 @@ describe("the peers list", () => {
 
   it("keeps Load more when a search continuation returns no rows and counts none", async () => {
     stubPeers((url) => {
-      if (url.searchParams.get("cursor") === "s1") return peerPage([], 0);
+      if (url.searchParams.get("cursor") === "s1") return noEnginePage();
       if (url.searchParams.get("q") === "al") return peerPage([1, 2], 4, "s1");
       return peerPage([1, 2], 60, "c1");
     });
@@ -526,6 +537,79 @@ describe("the peers list", () => {
 
     expect(view.result.current.hasMore, "Load more after an empty search continuation").toBe(true);
     expect(ids(view), "search rows after an empty continuation").toEqual(["dev-001", "dev-002"]);
+  });
+
+  it("ends a search's list when its continuation comes back empty from a replica that runs the engine", async () => {
+    stubPeers((url) => {
+      if (url.searchParams.get("cursor") === "s1") return peerPage([], 0);
+      if (url.searchParams.get("q") === "al") return peerPage([1, 2], 6, "s1");
+      return peerPage([1, 2], 60, "c1");
+    });
+    const view = renderList();
+    await settle();
+    view.rerender({ q: "al" });
+    await settle();
+
+    act(() => view.result.current.loadMore());
+    await settle();
+
+    expect(view.result.current.hasMore, "Load more after the matches are gone").toBe(false);
+    expect(ids(view), "search rows after the matches are gone").toEqual(["dev-001", "dev-002"]);
+    expect(cursorReads(), "continuation reads in all").toBe(1);
+  });
+
+  it("ends the live list at the next poll when a continuation comes back empty from a replica that runs the engine", async () => {
+    // Until the poll lands, the first page still counts 4 devices and has a cursor, so the count
+    // rule offers a reload; the poll that counts the devices gone ends the list.
+    let first = () => peerPage([1, 2], 4, "c1");
+    stubPeers((url) => (url.searchParams.get("cursor") === "c1" ? peerPage([], 0) : first()));
+    const view = renderList();
+    await settle();
+
+    act(() => view.result.current.loadMore());
+    await settle();
+    expect(view.result.current.hasMore, "Load more before the poll").toBe(true);
+
+    first = () => peerPage([1, 2], 2);
+    await pollLive();
+
+    expect(view.result.current.hasMore, "Load more after the devices are gone").toBe(false);
+    expect(cursorReads(), "continuation reads in all").toBe(1);
+  });
+
+  it("reads a search's next page again when its continuation came from a replica without the engine", async () => {
+    let engine = false;
+    stubPeers((url) => {
+      if (url.searchParams.get("cursor") === "s1") {
+        return engine ? peerPage([3, 4], 4) : noEnginePage();
+      }
+      if (url.searchParams.get("q") === "al") return peerPage([1, 2], 4, "s1");
+      return peerPage([1, 2], 60, "c1");
+    });
+    const view = renderList();
+    await settle();
+    view.rerender({ q: "al" });
+    await settle();
+
+    act(() => view.result.current.loadMore());
+    await settle();
+    expect(view.result.current.hasMore, "Load more after a replica without the engine").toBe(true);
+    expect(ids(view), "search rows after a replica without the engine").toEqual([
+      "dev-001",
+      "dev-002",
+    ]);
+
+    engine = true;
+    act(() => view.result.current.loadMore());
+    await settle();
+
+    expect(cursorReads(), "continuation reads in all").toBe(2);
+    expect(ids(view), "search rows after the next Load more").toEqual([
+      "dev-001",
+      "dev-002",
+      "dev-003",
+      "dev-004",
+    ]);
   });
 
   it("ends the list when a continuation returns no rows but still counts devices", async () => {

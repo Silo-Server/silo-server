@@ -41,8 +41,8 @@ type lifecycleEngine struct {
 	id           int
 	closeStarted chan struct{}
 	closeRelease <-chan struct{}
-	// stateMu guards reg, paths, peersErr, static, stun, live and endpoints, which
-	// tests change while the engine runs.
+	// stateMu guards reg, paths, peersErr, static, stun, live, endpoints and onPath,
+	// which tests change while the engine runs.
 	stateMu  sync.Mutex
 	reg      protocol.Registration
 	paths    map[protocol.NodeKey]engine.PathStatus
@@ -57,6 +57,8 @@ type lifecycleEngine struct {
 	// as an engine that has no list to give.
 	endpoints    []engine.Endpoint
 	haveEndpoint bool
+	// onPath runs once, at the start of the next Path call and outside stateMu.
+	onPath func()
 }
 
 var errNoEndpoints = errors.New("no endpoint list")
@@ -137,6 +139,13 @@ func (e *lifecycleEngine) Registration() (protocol.Registration, error) {
 }
 
 func (e *lifecycleEngine) Path(k protocol.NodeKey) engine.PathStatus {
+	e.stateMu.Lock()
+	hook := e.onPath
+	e.onPath = nil
+	e.stateMu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	e.stateMu.Lock()
 	defer e.stateMu.Unlock()
 	if status, ok := e.paths[k]; ok {

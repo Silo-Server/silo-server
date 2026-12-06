@@ -10,8 +10,11 @@ import (
 // DirectConnectionsService reports the API host and optionally refreshes it.
 type DirectConnectionsService interface {
 	Status(context.Context, bool) (directconn.Status, error)
-	// Peers lists the devices with a direct path to the API host now.
-	Peers(context.Context) []directconn.Peer
+	// Peers lists the devices with a direct path to the API host now, and reports
+	// whether this process runs the engine with its coordination service attached.
+	// The list and the report come from one engine; an empty list with true means
+	// no device has a direct path to that engine now.
+	Peers(context.Context) ([]directconn.Peer, bool)
 }
 
 // DirectConnectionsStatus is the administrator-only readiness report.

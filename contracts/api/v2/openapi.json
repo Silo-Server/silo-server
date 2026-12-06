@@ -38936,6 +38936,10 @@
       "DirectConnectionPeerCollection": {
         "additionalProperties": false,
         "properties": {
+          "engine_running": {
+            "description": "Whether the replica that answered runs the direct connection engine, with its coordination service attached, now. When false the page is empty and says nothing about the devices on other replicas. When true, an empty page means no device past the cursor or matching the search has a direct path to that engine now",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/DirectConnectionPeer"
@@ -38955,7 +38959,8 @@
         "required": [
           "items",
           "page",
-          "total"
+          "total",
+          "engine_running"
         ],
         "type": "object"
       },

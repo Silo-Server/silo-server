@@ -30133,6 +30133,8 @@ export interface components {
       username: string;
     };
     DirectConnectionPeerCollection: {
+      /** @description Whether the replica that answered runs the direct connection engine, with its coordination service attached, now. When false the page is empty and says nothing about the devices on other replicas. When true, an empty page means no device past the cursor or matching the search has a direct path to that engine now */
+      engine_running: boolean;
       items: components["schemas"]["DirectConnectionPeer"][];
       page: components["schemas"]["PageInfo"];
       /**
