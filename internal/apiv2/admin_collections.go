@@ -132,6 +132,7 @@ type AdminCollectionCapabilityOutputBody struct {
 	ItemReorder         bool                       `json:"item_reorder"`
 	TemplateSummaries   bool                       `json:"template_summaries" doc:"listAdminCollectionTemplateBundles returns each bundle's templates" example:"true"`
 	MDBListSearch       bool                       `json:"mdblist_search" doc:"searchMDBListLists and listTopMDBListLists return lists; false when the server has no MDBList API key" example:"true"`
+	MDBListLinkCheck    bool                       `json:"mdblist_link_check" doc:"checkAdminMDBListLink reports whether an MDBList link syncs only with an MDBList API key the server lacks" example:"true"`
 	MDBListAccountLists bool                       `json:"mdblist_account_lists" doc:"listAdminMDBListLists returns the lists of the account that owns the server's MDBList API key, and server collections sync that account's private lists; false when the server has no MDBList API key" example:"true"`
 	ScheduleTimeZone    CollectionScheduleTimeZone `json:"schedule_time_zone"`
 	SectionReferences   bool                       `json:"section_references" doc:"listAdminCollectionSections lists the rows that show a collection, and listAdminCollections items carry home_row_count and row_count" example:"true"`
@@ -178,6 +179,7 @@ func registerAdminCollections(reg *Registry) {
 		out := &AdminCollectionCapabilityOutput{}
 		out.Body.MDBListSearch = reg.mdblistSearch()
 		out.Body.MDBListAccountLists = reg.serverMDBListAccountLists() != nil
+		out.Body.MDBListLinkCheck = reg.adminMDBListLinkChecker() != nil
 		out.Body.ScheduleTimeZone = reg.scheduleTimeZone()
 		out.Body.SectionReferences = reg.adminCollectionSections() != nil
 		if !ok {
@@ -193,6 +195,9 @@ func registerAdminCollections(reg *Registry) {
 		out.Body.TemplateSummaries = true
 		return out, nil
 	})
+	check := adminCollectionOperation(http.MethodGet, "/admin/collections/mdblist/link", "checkAdminMDBListLink", "Report whether a server collection following an MDBList link syncs only with an MDBList API key the server lacks. Reads the list's public feed once when the server has no key.", false)
+	check.Errors = append(check.Errors, http.StatusServiceUnavailable)
+	Register(reg, check, reg.checkAdminMDBListLink)
 	Register(reg, adminCollectionOperation(http.MethodGet, "/admin/collections/mdblist/lists", "listAdminMDBListLists", "List the lists of the MDBList account that owns the server's MDBList API key, private ones included, to sync as server collections.", false), reg.listAdminMDBListLists)
 	registerAdminCollectionGroups(reg)
 	registerAdminCollectionExtras(reg)
@@ -458,6 +463,47 @@ func (reg *Registry) serverMDBListAccountLists() interface {
 		return nil
 	}
 	return svc
+}
+
+// adminMDBListLinkChecker returns the service that checks an MDBList link
+// for a server collection, or nil when none is wired.
+func (reg *Registry) adminMDBListLinkChecker() interface {
+	CheckAdminMDBListLink(context.Context, string) (bool, error)
+} {
+	svc, ok := reg.deps.AdminCollections.(interface {
+		CheckAdminMDBListLink(context.Context, string) (bool, error)
+	})
+	if !ok {
+		return nil
+	}
+	return svc
+}
+
+type AdminMDBListLinkInput struct {
+	URL string `query:"url" required:"true" maxLength:"2048" format:"uri" doc:"The MDBList list link an administrator pasted" example:"https://mdblist.com/lists/alice/holiday-episodes"`
+}
+
+type AdminMDBListLinkOutput struct {
+	Body struct {
+		NeedsAPIKey bool `json:"needs_api_key" doc:"A server collection following the link syncs only with an MDBList API key the server lacks: MDBList's public feed refuses the list (a private list) or lists nothing (a list of episodes or seasons). False whenever the server has a key" example:"true"`
+	}
+}
+
+func (reg *Registry) checkAdminMDBListLink(ctx context.Context, in *AdminMDBListLinkInput) (*AdminMDBListLinkOutput, error) {
+	svc := reg.adminMDBListLinkChecker()
+	if svc == nil {
+		return nil, unavailable("admin collections")
+	}
+	needs, err := svc.CheckAdminMDBListLink(ctx, in.URL)
+	if errors.Is(err, catalogsvc.ErrMDBListLinkInvalid) {
+		return nil, NewProblem(TypeMalformedRequest, "url is not an MDBList list link.")
+	}
+	if err != nil {
+		return nil, NewProblem(TypeDependencyUnavailable, "Reading the MDBList list failed.").WithRetryAfter(30)
+	}
+	out := &AdminMDBListLinkOutput{}
+	out.Body.NeedsAPIKey = needs
+	return out, nil
 }
 
 func (reg *Registry) listAdminMDBListLists(ctx context.Context, _ *struct{}) (*MDBListAccountListCollectionOutput, error) {

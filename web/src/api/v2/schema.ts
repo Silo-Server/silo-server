@@ -1472,6 +1472,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/collections/mdblist/link": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Report whether a server collection following an MDBList link syncs only with an MDBList API key the server lacks. Reads the list's public feed once when the server has no key. */
+    get: operations["checkAdminMDBListLink"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/collections/mdblist/lists": {
     parameters: {
       query?: never;
@@ -18245,6 +18262,11 @@ export interface components {
        */
       last_sync_at?: string;
       last_sync_message: string;
+      /**
+       * @description Why the last sync read nothing, for clients to say in their own words; absent when it gives none. mdblist_api_key_required: the list syncs only with an MDBList API key the server lacks (a private list, or a list of episodes or seasons)
+       * @enum {string}
+       */
+      last_sync_reason?: "mdblist_api_key_required";
       last_sync_status: string;
       /**
        * @description Opaque identifier
@@ -18323,6 +18345,11 @@ export interface components {
        * @example true
        */
       mdblist_account_lists: boolean;
+      /**
+       * @description checkAdminMDBListLink reports whether an MDBList link syncs only with an MDBList API key the server lacks
+       * @example true
+       */
+      mdblist_link_check: boolean;
       /**
        * @description searchMDBListLists and listTopMDBListLists return lists; false when the server has no MDBList API key
        * @example true
@@ -18541,6 +18568,11 @@ export interface components {
       /** Format: int64 */
       items_unmatched: number;
       message: string;
+      /**
+       * @description Why the sync read nothing, as last_sync_reason on the collection; absent when it gives none
+       * @enum {string}
+       */
+      reason?: "mdblist_api_key_required";
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
@@ -23102,6 +23134,13 @@ export interface components {
       title: string;
       /** Format: uri */
       url: string;
+    };
+    AdminMDBListLinkOutputBody: {
+      /**
+       * @description A server collection following the link syncs only with an MDBList API key the server lacks: MDBList's public feed refuses the list (a private list) or lists nothing (a list of episodes or seasons). False whenever the server has a key
+       * @example true
+       */
+      needs_api_key: boolean;
     };
     AdminMergeInputBody: {
       into: string;
@@ -57765,6 +57804,115 @@ export interface operations {
       };
       /** @description Unsupported Media Type */
       415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  checkAdminMDBListLink: {
+    parameters: {
+      query: {
+        /** @description The MDBList list link an administrator pasted */
+        url: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminMDBListLinkOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
         headers: {
           [name: string]: unknown;
         };

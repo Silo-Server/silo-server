@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -42,6 +43,7 @@ type AdminCollection struct {
 	ManagementKey     string          `json:"management_key"`
 	LastSyncStatus    string          `json:"last_sync_status"`
 	LastSyncMessage   string          `json:"last_sync_message"`
+	LastSyncReason    string          `json:"last_sync_reason,omitempty" enum:"mdblist_api_key_required" doc:"Why the last sync read nothing, for clients to say in their own words; absent when it gives none. mdblist_api_key_required: the list syncs only with an MDBList API key the server lacks (a private list, or a list of episodes or seasons)"`
 	LastSyncAt        *Instant        `json:"last_sync_at,omitempty" nullable:"false"`
 	SyncSchedule      string          `json:"sync_schedule,omitempty"`
 	NextSyncAt        *Instant        `json:"next_sync_at,omitempty" nullable:"false"`
@@ -400,6 +402,7 @@ type AdminCollectionSyncRun struct {
 	CollectionID   ID       `json:"collection_id"`
 	Status         string   `json:"status"`
 	Message        string   `json:"message"`
+	Reason         string   `json:"reason,omitempty" enum:"mdblist_api_key_required" doc:"Why the sync read nothing, as last_sync_reason on the collection; absent when it gives none"`
 	ItemsAdded     int      `json:"items_added"`
 	ItemsRemoved   int      `json:"items_removed"`
 	ItemsMatched   int      `json:"items_matched"`
@@ -427,7 +430,7 @@ func adminCollectionSyncRunOf(v *models.LibraryCollectionSyncRun) *AdminCollecti
 	if v.Status == adminCollectionSyncFailed || v.Status == adminCollectionSyncError {
 		message = "Collection sync failed."
 	}
-	return &AdminCollectionSyncRun{ID: ID(v.ID), CollectionID: ID(v.CollectionID), Status: v.Status, Message: message, ItemsAdded: v.ItemsAdded, ItemsRemoved: v.ItemsRemoved, ItemsMatched: v.ItemsMatched, ItemsUnmatched: v.ItemsUnmatched, StartedAt: adminSyncInstant(v.StartedAt), CompletedAt: adminSyncInstant(v.CompletedAt), CreatedAt: NewInstant(v.CreatedAt)}
+	return &AdminCollectionSyncRun{ID: ID(v.ID), CollectionID: ID(v.CollectionID), Status: v.Status, Message: message, Reason: catalogsvc.SyncMessageReason(v.Message), ItemsAdded: v.ItemsAdded, ItemsRemoved: v.ItemsRemoved, ItemsMatched: v.ItemsMatched, ItemsUnmatched: v.ItemsUnmatched, StartedAt: adminSyncInstant(v.StartedAt), CompletedAt: adminSyncInstant(v.CompletedAt), CreatedAt: NewInstant(v.CreatedAt)}
 }
 func adminCollectionImportResultOf(v handlers.AdminCollectionImportResult) AdminCollectionImportResult {
 	return AdminCollectionImportResult{Collection: adminCollectionOf(v.Collection), SyncRun: adminCollectionSyncRunOf(v.SyncRun)}
@@ -459,6 +462,7 @@ func adminCollectionOf(v handlers.AdminCollection) AdminCollection {
 		ManagementKey:     v.ManagementKey,
 		LastSyncStatus:    v.LastSyncStatus,
 		LastSyncMessage:   "",
+		LastSyncReason:    catalogsvc.SyncMessageReason(v.LastSyncMessage),
 		LastSyncAt:        instantOfStamp(v.LastSyncAt),
 		SyncSchedule:      v.SyncSchedule,
 		NextSyncAt:        instantOfStamp(v.NextSyncAt),

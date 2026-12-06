@@ -872,16 +872,59 @@ func (s *LibraryCollectionService) matchTMDBEntriesInLibraries(ctx context.Conte
 	return contentIDs, nil
 }
 
-// readMDBListWithServerKey reads a list the public feed refused or answered
-// empty through the MDBList API with the server's key, so an admin's private
-// list, or a list of episodes or seasons, can sync.
-// Its errors are the messages the sync stores, which say what to change.
 // errMDBListEmptyFeedNeedsKey is the sync's answer when MDBList's public feed
 // lists nothing and the server has no key to ask the API. The empty feed says
 // nothing about the list, so the sync ends in this warning and keeps the
 // members a key synced before.
 var errMDBListEmptyFeedNeedsKey = errors.New("MDBList's public feed lists nothing for this list. A list of episodes or seasons syncs only with an MDBList API key; add one in Settings › Providers")
 
+// mdblistPrivateListKeyHint ends the message of a private list's sync on a
+// server without an MDBList key.
+const mdblistPrivateListKeyHint = ". To sync a private list, add an MDBList API key from the account that owns it in Settings › Providers"
+
+// SyncReasonMDBListAPIKeyRequired is the reason of a sync that read nothing
+// because the list syncs only with an MDBList API key the server lacks.
+const SyncReasonMDBListAPIKeyRequired = "mdblist_api_key_required" //nolint:gosec // A reason code that names a key, not a credential.
+
+// SyncMessageReason returns the reason code a stored sync message carries,
+// for clients that show it in their own words, or "" when it carries none.
+func SyncMessageReason(message string) string {
+	if message == errMDBListEmptyFeedNeedsKey.Error() || strings.HasSuffix(message, mdblistPrivateListKeyHint) {
+		return SyncReasonMDBListAPIKeyRequired
+	}
+	return ""
+}
+
+// ErrMDBListLinkInvalid is MDBListLinkNeedsKey's answer for a link that is
+// not an MDBList list page.
+var ErrMDBListLinkInvalid = errors.New("not an MDBList list link")
+
+// MDBListLinkNeedsKey reports whether a server collection following listURL
+// would sync only with an MDBList API key the server lacks: MDBList's public
+// feed refuses the list, as it does a private one, or lists nothing, as it
+// does a list of episodes or seasons. It reads one feed entry, and nothing
+// when the server has a key.
+func (s *LibraryCollectionService) MDBListLinkNeedsKey(ctx context.Context, listURL string) (bool, error) {
+	if _, err := collectionutil.CanonicalMDBListURL(listURL); err != nil {
+		return false, fmt.Errorf("%w: %w", ErrMDBListLinkInvalid, err)
+	}
+	if s.MDBList != nil && s.MDBList.Configured() {
+		return false, nil
+	}
+	entries, err := collectionutil.FetchMDBListJSON[collectionutil.MDBListEntry](ctx, s.httpClient, listURL, 1)
+	if feedErr, ok := errors.AsType[*collectionutil.MDBListFeedError](err); ok && feedErr != nil {
+		return true, nil //nolint:nilerr // A refused feed is the answer: the list is private.
+	}
+	if err != nil {
+		return false, err
+	}
+	return len(entries) == 0, nil
+}
+
+// readMDBListWithServerKey reads a list the public feed refused or answered
+// empty through the MDBList API with the server's key, so an admin's private
+// list, or a list of episodes or seasons, can sync.
+// Its errors are the messages the sync stores, which say what to change.
 func (s *LibraryCollectionService) readMDBListWithServerKey(ctx context.Context, ref collectionutil.MDBListRef, maxEntries int, feedErr *collectionutil.MDBListFeedError) ([]collectionutil.MDBListEntry, error) {
 	noKey := func() error {
 		if feedErr == nil {
@@ -889,7 +932,7 @@ func (s *LibraryCollectionService) readMDBListWithServerKey(ctx context.Context,
 			// or seasons, which only the API returns.
 			return errMDBListEmptyFeedNeedsKey
 		}
-		return fmt.Errorf("%w. To sync a private list, add an MDBList API key from the account that owns it in Settings › Providers", feedErr)
+		return fmt.Errorf("%w"+mdblistPrivateListKeyHint, feedErr)
 	}
 	if s.MDBList == nil || !s.MDBList.Configured() {
 		return nil, noKey()
