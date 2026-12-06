@@ -121,6 +121,40 @@ func TestListItemsReadsAnEpisodeList(t *testing.T) {
 	}
 }
 
+// Offset paging counts the items MDBList sent, including ones it skips, so a
+// page of unusable episodes doesn't make it ask for the same page again.
+func TestListItemsPagesPastSkippedItems(t *testing.T) {
+	t.Parallel()
+
+	var offsets []string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		offsets = append(offsets, r.URL.Query().Get("offset"))
+		if len(offsets) > 2 {
+			t.Errorf("request %d: paging should have ended", len(offsets))
+			_, _ = w.Write([]byte(`{"pagination":{"has_more":false}}`))
+			return
+		}
+		if r.URL.Query().Get("offset") == "" {
+			_, _ = w.Write([]byte(`{"episodes":[
+				{"id":1,"show_id":0,"rank":1,"season_number":1,"episode_number":1},
+				{"id":2,"show_id":0,"rank":2,"season_number":1,"episode_number":2}
+			],"pagination":{"has_more":true}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"episodes":[
+			{"id":3,"show_id":1668,"rank":3,"season_number":5,"episode_number":10}
+		],"pagination":{"has_more":false}}`))
+	})
+
+	entries, err := c.ListItems(context.Background(), collectionutil.MDBListRef{ID: 21}, 0)
+	if err != nil {
+		t.Fatalf("ListItems: %v", err)
+	}
+	if !slices.Equal(offsets, []string{"", "2"}) || len(entries) != 1 {
+		t.Fatalf("offsets = %q, entries = %+v; want offsets [\"\" \"2\"] and one entry", offsets, entries)
+	}
+}
+
 // A list read for fewer entries than it holds asks for the same page size on
 // every page and trims the last one, so a cursor is never sent with a size
 // other than the one it was issued for.

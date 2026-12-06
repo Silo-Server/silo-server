@@ -165,12 +165,15 @@ func (c *Client) listItemsByID(ctx context.Context, key string, id int64, maxEnt
 	// cursor holds when the size changes, so the last page is trimmed below
 	// instead of asked for short.
 	limit := min(listItemsPageSize, maxEntries)
-	for len(entries) < maxEntries {
+	// read counts the items MDBList sent, skipped ones too: the offset and
+	// the bound go by it, so a page of unusable items still moves on.
+	read := 0
+	for read < maxEntries {
 		q := url.Values{"limit": {strconv.Itoa(limit)}}
 		if cursor != "" {
 			q.Set("cursor", cursor)
-		} else if len(entries) > 0 {
-			q.Set("offset", strconv.Itoa(len(entries)))
+		} else if read > 0 {
+			q.Set("offset", strconv.Itoa(read))
 		}
 		var page listItemsPage
 		header, err := c.getJSONHeader(ctx, key, path, q, &page)
@@ -178,6 +181,7 @@ func (c *Client) listItemsByID(ctx context.Context, key string, id int64, maxEnt
 			return nil, err
 		}
 		fetched := len(page.Movies) + len(page.Shows) + len(page.Seasons) + len(page.Episodes)
+		read += fetched
 		for _, item := range page.Movies {
 			entries = append(entries, item.entry(mediaTypeMovie))
 		}
