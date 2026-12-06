@@ -437,6 +437,51 @@ func completedFirst(a, b importedPlay) int {
 	return 1
 }
 
+// newestPlays keeps the newest maxImportedPlays plays and counts the rest
+// as left out. Newest first; within a second a completed play outranks a
+// partial one, so the cap never keeps a partial play over its completion.
+// It counts plays the insert then skips as already present, so Import and
+// Pending both apply it before comparing with the profile's history.
+func newestPlays(plays []importedPlay, res *userdata.Result) []importedPlay {
+	if len(plays) <= maxImportedPlays {
+		return plays
+	}
+	slices.SortStableFunc(plays, func(a, b importedPlay) int {
+		if c := b.at.Compare(a.at); c != 0 {
+			return c
+		}
+		return completedFirst(a, b)
+	})
+	res.LeftOut += len(plays) - maxImportedPlays
+	res.Notes = append(res.Notes, fmt.Sprintf("Only the newest %d plays were restored; %d older ones were left out.", maxImportedPlays, len(plays)-maxImportedPlays))
+	return plays[:maxImportedPlays]
+}
+
+// samePlaySQL tests whether the profile ($1, $2) already has the play of
+// item at the second of at, completed or not. A row in the same second is
+// the same play, except a partial row for a completion, and except a row
+// the item's history hide covers when the play is after the hide's cutoff:
+// that play shows and the row doesn't, as live history writes rule
+// (pgstore AddHistoryIfMissing, #5567). A hidden row still stands in for a
+// hidden play, so restoring a hidden play again adds nothing. The cutoff is
+// the later of the profile's and backupCutoff, the backup's own hide that
+// Import merges before its plays; Import passes NULL, having merged it.
+// Import's insert and Pending's comparison share it, so the preview counts
+// what the restore does.
+func samePlaySQL(item, at, completed, backupCutoff string) string {
+	// Read only for a row the index already matched.
+	cutoff := fmt.Sprintf(`COALESCE(GREATEST((
+				SELECT hhi.hidden_before FROM user_history_hidden_items hhi
+				WHERE hhi.user_id = $1 AND hhi.profile_id = $2 AND hhi.media_item_id = %[1]s), %[2]s), '-infinity')`, item, backupCutoff)
+	return fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM user_watch_history h
+			WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = %[1]s
+			  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', %[2]s AT TIME ZONE 'UTC')
+			  -- A partial row in the second does not stand in for a completion.
+			  AND (h.completed OR NOT %[3]s)
+			  AND NOT (h.watched_at <= %[4]s AND %[2]s > %[4]s))`, item, at, completed, cutoff)
+}
+
 func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries []watchPlayEntry, res *userdata.Result) error {
 	seen := map[string]bool{}
 	var plays []importedPlay
@@ -461,19 +506,7 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 		seen[key] = true
 		plays = append(plays, importedPlay{item: local, at: watchedAt, e: e})
 	}
-	if len(plays) > maxImportedPlays {
-		// Newest first; within a second a completed play outranks a partial
-		// one, so the cap never keeps a partial play over its completion.
-		slices.SortStableFunc(plays, func(a, b importedPlay) int {
-			if c := b.at.Compare(a.at); c != 0 {
-				return c
-			}
-			return completedFirst(a, b)
-		})
-		res.LeftOut += len(plays) - maxImportedPlays
-		res.Notes = append(res.Notes, fmt.Sprintf("Only the newest %d plays were restored; %d older ones were left out.", maxImportedPlays, len(plays)-maxImportedPlays))
-		plays = plays[:maxImportedPlays]
-	}
+	plays = newestPlays(plays, res)
 	// Partial plays go in first: a partial play is skipped when its second
 	// already has any play, so a completed play inserted by an earlier batch
 	// would otherwise drop its partial pair at a batch boundary.
@@ -494,12 +527,7 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 			SELECT u.id, $1, $2, u.item, u.watched_at, u.duration, u.completed, u.source, u.identity::jsonb
 			FROM unnest($3::text[], $4::text[], $5::timestamptz[], $6::float8[], $7::bool[], $8::text[], $9::text[])
 				AS u(id, item, watched_at, duration, completed, source, identity)
-			WHERE NOT EXISTS (
-				SELECT 1 FROM user_watch_history h
-				WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = u.item
-				  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', u.watched_at AT TIME ZONE 'UTC')
-				  -- A partial row in the second does not stand in for a completion.
-				  AND (h.completed OR NOT u.completed))`,
+			WHERE NOT `+samePlaySQL("u.item", "u.watched_at", "u.completed", "NULL::timestamptz"),
 			target.UserID, target.ProfileID, ids, items, watched, durations, completed, sources, identities)
 		if err != nil {
 			return fmt.Errorf("restoring plays: %w", err)
@@ -606,9 +634,9 @@ func laterCutoff(a, b pgtype.Timestamptz) pgtype.Timestamptz {
 }
 
 // Pending counts what Import would do, by its rules, without writing: a
-// progress row where there is none or the backup's is newer, a play of an
-// item at a second the profile has none (or only a partial one, for a
-// completed play), a hide that would advance a
+// progress row where there is none or the backup's is newer, one of the
+// newest maxImportedPlays plays of an item at a second the profile has none
+// (or only a partial one, for a completed play), a hide that would advance a
 // cutoff. The three comparisons go to the server in one round trip, each
 // one query over the whole document, and only the entries that would
 // change are resolved.
@@ -636,7 +664,11 @@ func pendingWatchHistory(ctx context.Context, tx pgx.Tx, target userdata.Target,
 	var res userdata.Result
 	var batch pgx.Batch
 	var parts []pendingPart
-	for _, part := range []pendingPart{pendingProgress(target, doc.Progress, &res), pendingPlays(target, doc.History, &res), pendingHidden(target, doc.Hidden)} {
+	plays, perr := pendingPlays(ctx, target, doc.History, doc.Hidden, &res)
+	if perr != nil {
+		return res, perr
+	}
+	for _, part := range []pendingPart{pendingProgress(target, doc.Progress, &res), plays, pendingHidden(target, doc.Hidden)} {
 		if part.n > 0 {
 			batch.Queue(part.sql, part.args...)
 			parts = append(parts, part)
@@ -713,11 +745,16 @@ func pendingProgress(target userdata.Target, entries []watchProgressEntry, res *
 		WHERE p.media_item_id IS NULL OR p.updated_at < x.at`}
 }
 
-func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdata.Result) pendingPart {
+func pendingPlays(ctx context.Context, target userdata.Target, entries []watchPlayEntry, hides []watchHiddenEntry, res *userdata.Result) (pendingPart, error) {
+	// The backup's hide cutoff per item, which Import merges before its
+	// plays. Like the rest of the comparison it goes by the backup's id: a
+	// preview never matches an id to another item (pendingItems).
+	backupCutoff := map[string]pgtype.Timestamptz{}
+	for _, e := range hides {
+		backupCutoff[e.Item] = laterCutoff(backupCutoff[e.Item], e.HiddenBefore)
+	}
 	seen := map[string]bool{}
-	var items []string
-	var times []time.Time
-	var completed []bool
+	var plays []importedPlay
 	for _, e := range entries {
 		at := e.WatchedAt.UTC().Truncate(time.Second)
 		key := playKey(e.Item, at, e.Completed)
@@ -726,15 +763,50 @@ func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdat
 			continue
 		}
 		seen[key] = true
-		items, times, completed = append(items, e.Item), append(times, at), append(completed, e.Completed)
+		plays = append(plays, importedPlay{item: e.Item, at: at, e: e})
+	}
+	if len(plays) > maxImportedPlays {
+		// Import caps the plays of items it matched here, so over the cap
+		// the preview matches them first too. Under it, only the plays that
+		// would change are matched (SettleChanged).
+		ids := make([]string, len(plays))
+		for i, p := range plays {
+			ids[i] = p.item
+		}
+		local, err := userdata.ResolveAll(ctx, target.Items, ids)
+		if err != nil {
+			return pendingPart{}, err
+		}
+		// Two backup items can match one item here. Import then keeps one
+		// play per second of it, as playKey does, before the cap.
+		seenLocal := map[string]bool{}
+		plays = slices.DeleteFunc(plays, func(p importedPlay) bool {
+			to, ok := local[p.item]
+			if !ok {
+				res.LeftOut++
+				return true
+			}
+			key := playKey(to, p.at, p.e.Completed)
+			if seenLocal[key] {
+				res.Unchanged++
+				return true
+			}
+			seenLocal[key] = true
+			return false
+		})
+	}
+	// Import's cap, before the comparison as there (#5566).
+	plays = newestPlays(plays, res)
+	items, times, completed := make([]string, len(plays)), make([]time.Time, len(plays)), make([]bool, len(plays))
+	cutoffs := make([]pgtype.Timestamptz, len(plays))
+	for i, p := range plays {
+		// The play's own time: the hide test compares it with the cutoff.
+		items[i], times[i], completed[i], cutoffs[i] = p.item, p.e.WatchedAt, p.e.Completed, backupCutoff[p.item]
 	}
 	// The same test Import's insert makes, on the witness index.
-	return pendingPart{what: "plays", n: len(items), args: []any{target.UserID, target.ProfileID, items, times, completed}, sql: `
-		SELECT x.item, true FROM unnest($3::text[], $4::timestamptz[], $5::bool[]) AS x(item, at, completed)
-		WHERE NOT EXISTS (SELECT 1 FROM user_watch_history h
-			WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = x.item
-			  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', x.at AT TIME ZONE 'UTC')
-			  AND (h.completed OR NOT x.completed))`}
+	return pendingPart{what: "plays", n: len(items), args: []any{target.UserID, target.ProfileID, items, times, completed, cutoffs}, sql: `
+		SELECT x.item, true FROM unnest($3::text[], $4::timestamptz[], $5::bool[], $6::timestamptz[]) AS x(item, at, completed, hidden)
+		WHERE NOT ` + samePlaySQL("x.item", "x.at", "x.completed", "x.hidden")}, nil
 }
 
 func pendingHidden(target userdata.Target, entries []watchHiddenEntry) pendingPart {
