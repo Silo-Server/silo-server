@@ -458,7 +458,8 @@ func buildImageArgs(req Request, attempt Attempt, hw hardwareDecode, plan imageT
 	}
 	args := []string{hideBanner, logLevelOption, errorLogLevel, "-max_pixels", strconv.Itoa(decodeMaxPixels)}
 	if req.Threads > 0 {
-		args = append(args, "-threads", strconv.Itoa(req.Threads))
+		threads := strconv.Itoa(req.Threads)
+		args = append(args, "-threads", threads, "-filter_threads", threads)
 	}
 	if attempt.Hardware {
 		if !SupportsHardwareImages(hw.Accel) {
