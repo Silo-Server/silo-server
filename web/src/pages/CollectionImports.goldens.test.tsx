@@ -283,6 +283,25 @@ describe("personal Synced list step", () => {
     ]);
   });
 
+  it("keeps MDBList ranking picked over a pasted Custom Order link while the link is tidied", async () => {
+    showEditorPage("/collections/new?type=synced");
+    await type("Name", "Sitcoms");
+    await type(
+      "Or paste any MDBList link",
+      "https://mdblist.com/lists/user/sitcoms?sort=usort#top",
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "MDBList ranking" }));
+    await type("Or paste any MDBList link", "https://mdblist.com/lists/user/sitcoms?sort=usort");
+    expect(screen.getByRole("radio", { name: "MDBList ranking" })).toBeChecked();
+    await createAndLeave();
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        operation: "POST /api/v2/collections/import/mdblist",
+        body: expect.objectContaining({ url: "https://mdblist.com/lists/user/sitcoms" }),
+      }),
+    ]);
+  });
+
   it("tells a profile without an MDBList connection where to connect it", async () => {
     v2Recorder.answer("GET /api/v2/collections/capabilities", {
       ...personalCapabilities,

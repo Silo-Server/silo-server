@@ -178,7 +178,8 @@ function NewListContents({
     const next: SyncedList | null = isMDBListLink(url)
       ? { source: "mdblist", url, mediaKind: "mixed" }
       : null;
-    const followed = list?.source === "mdblist" ? list.url : "";
+    // The link as typed keeps its query; a pick clears it, so fall back to the picked list.
+    const followed = synced.mdblistLink || (list?.source === "mdblist" ? list.url : "");
     follow(linkPick(next), {
       mdblistLink: raw,
       mdblistOrder: orderAfterLinkChange(followed, raw, synced.mdblistOrder),
