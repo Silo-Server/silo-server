@@ -288,8 +288,9 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 }
 
 // Without a server MDBList key an episode list's feed answers empty, which
-// says nothing about the list, so the sync fails and names the key instead
-// of emptying a collection the key filled before.
+// says nothing about the list, so the sync ends in a warning naming the key
+// and keeps a collection the key filled before, rather than emptying it or
+// failing the import that runs the first sync.
 func TestSyncMDBListWithoutKeyKeepsEpisodeMembersDB(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
@@ -333,8 +334,9 @@ func TestSyncMDBListWithoutKeyKeepsEpisodeMembersDB(t *testing.T) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`[]`)), Header: http.Header{}}, nil
 	})}
 	svc := NewLibraryCollectionService(collections, NewItemRepository(pool), NewLibraryItemRepository(pool), emptyFeed)
-	if _, err := svc.SyncCollection(ctx, collection.ID); err == nil || !strings.Contains(err.Error(), "MDBList API key") {
-		t.Fatalf("sync error = %v, want a failure naming the MDBList API key", err)
+	run, err := svc.SyncCollection(ctx, collection.ID)
+	if err != nil || run == nil || run.Status != "warning" || !strings.Contains(run.Message, "MDBList API key") {
+		t.Fatalf("sync = %+v, %v; want a warning naming the MDBList API key", run, err)
 	}
 	items, err := collections.ListItems(ctx, collection.ID)
 	if err != nil {

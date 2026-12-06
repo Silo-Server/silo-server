@@ -306,6 +306,9 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 	entries, err := collectionutil.FetchMDBListEntries(ctx, s.httpClient, listURLs, fetchLimit, func(ref collectionutil.MDBListRef, feedErr *collectionutil.MDBListFeedError) ([]collectionutil.MDBListEntry, error) {
 		return s.readMDBListWithServerKey(ctx, ref, fetchLimit, feedErr)
 	})
+	if errors.Is(err, errMDBListEmptyFeedNeedsKey) {
+		return s.recordCollectionSyncOutcome(ctx, collection.ID, "warning", startedAt, err.Error())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -823,13 +826,19 @@ func (s *LibraryCollectionService) recordTMDBEntrySync(ctx context.Context, coll
 }
 
 func (s *LibraryCollectionService) recordFailedCollectionSync(ctx context.Context, collectionID string, startedAt time.Time, message string) (*models.LibraryCollectionSyncRun, error) {
+	return s.recordCollectionSyncOutcome(ctx, collectionID, "failed", startedAt, message)
+}
+
+// recordCollectionSyncOutcome records a sync run that matched nothing and left
+// the members as they were, with message as its one warning.
+func (s *LibraryCollectionService) recordCollectionSyncOutcome(ctx context.Context, collectionID, status string, startedAt time.Time, message string) (*models.LibraryCollectionSyncRun, error) {
 	warningsJSON, err := json.Marshal([]string{message})
 	if err != nil {
 		return nil, fmt.Errorf("marshaling sync warnings: %w", err)
 	}
 	return s.collections.RecordSyncRun(ctx, RecordLibraryCollectionSyncRunInput{
 		CollectionID: collectionID,
-		Status:       "failed",
+		Status:       status,
 		Message:      message,
 		Warnings:     warningsJSON,
 		StartedAt:    startedAt,
@@ -867,13 +876,18 @@ func (s *LibraryCollectionService) matchTMDBEntriesInLibraries(ctx context.Conte
 // empty through the MDBList API with the server's key, so an admin's private
 // list, or a list of episodes or seasons, can sync.
 // Its errors are the messages the sync stores, which say what to change.
+// errMDBListEmptyFeedNeedsKey is the sync's answer when MDBList's public feed
+// lists nothing and the server has no key to ask the API. The empty feed says
+// nothing about the list, so the sync ends in this warning and keeps the
+// members a key synced before.
+var errMDBListEmptyFeedNeedsKey = errors.New("MDBList's public feed lists nothing for this list. A list of episodes or seasons syncs only with an MDBList API key; add one in Settings › Providers")
+
 func (s *LibraryCollectionService) readMDBListWithServerKey(ctx context.Context, ref collectionutil.MDBListRef, maxEntries int, feedErr *collectionutil.MDBListFeedError) ([]collectionutil.MDBListEntry, error) {
 	noKey := func() error {
 		if feedErr == nil {
 			// The feed answered empty, as it does for a list of episodes
-			// or seasons, which only the API returns. Failing keeps the
-			// members a key synced before.
-			return errors.New("MDBList's public feed lists nothing for this list. A list of episodes or seasons syncs only with an MDBList API key; add one in Settings › Providers")
+			// or seasons, which only the API returns.
+			return errMDBListEmptyFeedNeedsKey
 		}
 		return fmt.Errorf("%w. To sync a private list, add an MDBList API key from the account that owns it in Settings › Providers", feedErr)
 	}

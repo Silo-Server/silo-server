@@ -30,9 +30,11 @@ works; the client contract is in
   them reads empty there. An empty feed answer is read again through the
   MDBList API (`/lists/{id}/items`) with the server's key, which returns
   `episodes` and `seasons`, each with its own TMDB ID (`id`), its show's TMDB
-  ID and TMDB's numbers. That costs one API read per sync of an empty list.
-  Without a server key the sync fails with a message naming the key and keeps
-  the members it had, since an empty feed says nothing about the list.
+  ID and TMDB's numbers. Each sync of an empty list spends API reads from
+  the key's daily quota: one per page of items, plus one to resolve an
+  owner-and-slug URL. Without a server key the sync ends in a warning naming
+  the key and keeps the members it had, since an empty feed says nothing
+  about the list; an import still creates the collection.
 - A list that also holds movies or shows has a non-empty feed, so it syncs
   from the feed and its episodes and seasons are left out.
 - A personal collection reads through the profile's watch-provider
@@ -42,10 +44,12 @@ works; the client contract is in
   TMDB ID first, which holds however the library numbers the series, then by
   its provider numbers (`provider_season_number`, `provider_episode_number`),
   falling back to the shown numbers for a row without provider numbers, the
-  same probes as `GetBySeriesAndProviderNumber`. A season matches by TMDB ID,
-  then by number. Unlisted episodes never match. A library whose episodes
-  carry no TMDB IDs and number a series differently from TMDB can therefore
-  match the wrong episode.
+  same probes as `GetBySeriesAndProviderNumber`. A season matches the same
+  way, though seasons rarely carry a TMDB ID, so in practice by number. A
+  number probe skips a row whose TMDB ID differs from the entry's, and
+  unlisted episodes never match. Episodes from a provider that writes no TMDB
+  IDs (the TVDB plugin) match by number only, so a series the library numbers
+  differently from TMDB can match the wrong episode.
 
 ## Reading members
 
