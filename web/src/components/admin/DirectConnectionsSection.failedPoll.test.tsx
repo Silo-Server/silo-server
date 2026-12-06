@@ -74,7 +74,12 @@ const fetchMock = vi.fn((input: RequestInfo | URL) => {
     return Promise.resolve(
       failing.peers
         ? unavailable()
-        : Response.json({ items: [1, 2, 3].map(peer), page: { has_more: false }, total: 3 }),
+        : Response.json({
+            items: [1, 2, 3].map(peer),
+            page: { has_more: false },
+            total: 3,
+            engine_running: true,
+          }),
     );
   return Promise.reject(new Error(`unexpected request ${path}`));
 });

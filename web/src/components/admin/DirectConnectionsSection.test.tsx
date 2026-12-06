@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   loadError: false,
   retryLoad: vi.fn(),
   peerTotal: 3,
+  engineRunning: true,
 }));
 
 vi.mock("@/hooks/useSettingsForm", () => ({
@@ -59,7 +60,12 @@ vi.mock("@/hooks/queries/admin/directConnections", () => ({
     isFetchNextPageError: false,
     data: {
       pages: [
-        { items: [], page: { has_more: false }, total: state.peerTotal, engine_running: true },
+        {
+          items: [],
+          page: { has_more: false },
+          total: state.peerTotal,
+          engine_running: state.engineRunning,
+        },
       ],
       pageParams: [undefined],
     },
@@ -136,6 +142,7 @@ afterEach(() => {
   // The fold and Advanced remember whether they were open.
   localStorage.clear();
   state.peerTotal = 3;
+  state.engineRunning = true;
   state.persistedEnabled = "true";
   state.dirtyCount = 0;
   state.dirtyKeys = [];
@@ -448,6 +455,14 @@ describe("summary and addresses", () => {
     expect(detected.getByText("172.17.0.1:8094")).toBeInTheDocument();
     expect(detected.getByText("Unknown")).toBeInTheDocument();
     expect(screen.getByText("3 devices connected directly")).toBeInTheDocument();
+  });
+
+  it("shows no device count when the replica that answered does not run the engine", () => {
+    state.peerTotal = 0;
+    state.engineRunning = false;
+    show({ knobs: [port] });
+
+    expect(screen.queryByText(/devices? connected directly/)).not.toBeInTheDocument();
   });
 
   it("says the address list is not available when the status carries none", () => {

@@ -64,9 +64,11 @@ function DeviceCount() {
   const peers = useAdminDirectConnectionPeers();
   if (peers.isLoading) return <Skeleton className="h-4 w-48" aria-busy="true" />;
   // A failed poll keeps the last count in the query; the count is hidden until a read succeeds. A
-  // failed Load more leaves the count, which the first page carries.
-  const total = peers.data?.pages[0]?.total;
-  if ((peers.isError && !peers.isFetchNextPageError) || total === undefined) return null;
+  // failed Load more leaves the count, which the first page carries. A replica that does not run
+  // the engine counts nothing, which says nothing about the devices, so there is no count to show.
+  const first = peers.data?.pages[0];
+  if ((peers.isError && !peers.isFetchNextPageError) || !first?.engine_running) return null;
+  const total = first.total;
   return (
     <p className="text-muted-foreground text-sm">
       {t("web.admin.settings.network.direct.summary.devicesConnected", {
