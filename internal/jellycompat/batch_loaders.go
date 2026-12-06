@@ -557,6 +557,9 @@ func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *
 			return nil, fmt.Errorf("scanning collection season: %w", err)
 		}
 		item.SeasonNumber, item.EpisodeCount = &seasonNumber, &episodeCount
+		if item.PosterPath != "" {
+			item.PosterURL = compatPresignImage(h.detailSvc, ctx, item.PosterPath, "poster", compatCardImageSize)
+		}
 		result[item.ContentID] = item
 	}
 	return result, rows.Err()

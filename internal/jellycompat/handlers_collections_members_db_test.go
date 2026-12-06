@@ -53,7 +53,7 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $2)`, series, tv, hiddenSeries, hidden, matureSeries)
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, 1, 1, 'Mature One', '', 0, '', '', '', '')`, matureEpisode, matureSeries)
 	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, matureEpisode, tv)
-	jellyfin12Exec(t, pool, `INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, 'Season 1')`, season, series)
+	jellyfin12Exec(t, pool, `INSERT INTO seasons (content_id, series_id, season_number, title, poster_path) VALUES ($1, $2, 1, 'Season 1', 'season-1.jpg')`, season, series)
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, $3, 1, 2, 'Two', '', 0, '', '', '', '')`, episode, series, season)
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, 1, 1, 'Hidden One', '', 0, '', '', '', '')`, hiddenEpisode, hiddenSeries)
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, $3, 1, 3, 'Three', '', 0, '', '', '', '')`, prefix+"-s1e3", series, season)
@@ -93,7 +93,7 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	seriesID := codec.EncodeStringID(EncodedIDItem, series)
 	want := []boxSetChild{
 		{id: codec.EncodeStringID(EncodedIDItem, episode), kind: "Episode", name: "Two", seriesID: seriesID, index: 2, parentIndex: 1},
-		{id: codec.EncodeStringID(EncodedIDSeason, season), kind: "Season", name: "Season 1", seriesID: seriesID, index: 1},
+		{id: codec.EncodeStringID(EncodedIDSeason, season), kind: "Season", name: "Season 1", seriesID: seriesID, index: 1, primary: true},
 	}
 	for _, query := range []string{"", "&SortBy=SortName"} {
 		result := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)+query)
@@ -120,12 +120,13 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 type boxSetChild struct {
 	id, kind, name, seriesID string
 	index, parentIndex       int
+	primary                  bool
 }
 
 func boxSetChildren(items []baseItemDTO) []boxSetChild {
 	got := make([]boxSetChild, 0, len(items))
 	for _, item := range items {
-		c := boxSetChild{id: item.ID, kind: item.Type, name: item.Name, seriesID: item.SeriesID}
+		c := boxSetChild{id: item.ID, kind: item.Type, name: item.Name, seriesID: item.SeriesID, primary: item.ImageTags["Primary"] != ""}
 		if item.IndexNumber != nil {
 			c.index = *item.IndexNumber
 		}
