@@ -88,29 +88,14 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 	parentID := codec.EncodeStringID(EncodedIDCollection, collection.ID)
 
-	type child struct {
-		id, kind, name, seriesID string
-		index, parentIndex       int
-	}
 	seriesID := codec.EncodeStringID(EncodedIDItem, series)
-	want := []child{
+	want := []boxSetChild{
 		{id: codec.EncodeStringID(EncodedIDItem, episode), kind: "Episode", name: "Two", seriesID: seriesID, index: 2, parentIndex: 1},
 		{id: codec.EncodeStringID(EncodedIDSeason, season), kind: "Season", name: "Season 1", seriesID: seriesID, index: 1},
 	}
 	for _, query := range []string{"", "&SortBy=SortName"} {
 		result := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)+query)
-		got := make([]child, 0, len(result.Items))
-		for _, item := range result.Items {
-			c := child{id: item.ID, kind: item.Type, name: item.Name, seriesID: item.SeriesID}
-			if item.IndexNumber != nil {
-				c.index = *item.IndexNumber
-			}
-			if item.ParentIndexNumber != nil {
-				c.parentIndex = *item.ParentIndexNumber
-			}
-			got = append(got, c)
-		}
-		if fmt.Sprint(got) != fmt.Sprint(want) || result.TotalRecordCount != 2 {
+		if got := boxSetChildren(result.Items); fmt.Sprint(got) != fmt.Sprint(want) || result.TotalRecordCount != 2 {
 			t.Fatalf("children%s = %+v (total %d), want %+v (total 2)", query, got, result.TotalRecordCount, want)
 		}
 	}
@@ -127,4 +112,25 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	if len(first.Items) != 1 || first.Items[0].Name != "Two" || first.TotalRecordCount != 2 {
 		t.Errorf("play all first page = %d items (total %d), want Two (total 2)", len(first.Items), first.TotalRecordCount)
 	}
+}
+
+// boxSetChild is what a BoxSet child shows of itself.
+type boxSetChild struct {
+	id, kind, name, seriesID string
+	index, parentIndex       int
+}
+
+func boxSetChildren(items []baseItemDTO) []boxSetChild {
+	got := make([]boxSetChild, 0, len(items))
+	for _, item := range items {
+		c := boxSetChild{id: item.ID, kind: item.Type, name: item.Name, seriesID: item.SeriesID}
+		if item.IndexNumber != nil {
+			c.index = *item.IndexNumber
+		}
+		if item.ParentIndexNumber != nil {
+			c.parentIndex = *item.ParentIndexNumber
+		}
+		got = append(got, c)
+	}
+	return got
 }
