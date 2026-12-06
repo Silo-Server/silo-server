@@ -16,7 +16,7 @@ import (
 // library collection. The schema refuses a direct delete of one otherwise, so
 // that a server of the release before them, which would delete them while
 // syncing a list, fails instead (see docs/architecture/collection-members.md).
-// Every statement that deletes rows of library_collection_items directly,
+// Every statement that can directly delete an episode or season member,
 // rather than through a cascade, calls it first in the same transaction.
 func AllowCollectionMemberDeletes(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `SELECT set_config('silo.collection_member_writes', 'on', true)`); err != nil {

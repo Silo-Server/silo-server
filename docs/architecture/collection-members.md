@@ -33,9 +33,10 @@ works; the client contract is in
   transaction set `silo.collection_member_writes`, so their sync fails and the
   members stay until an upgraded server syncs it. Deletes cascading from an
   episode, season or collection run nested in another trigger and go through.
-  Every statement in this release that deletes members directly calls
-  `AllowCollectionMemberDeletes` first; one that doesn't fails on episode and season
-  members. `TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB` runs the
+  Every statement in this release that can directly delete an episode or
+  season member (`ReplaceItems`, `RemoveManualItem`, and the episode-merge
+  dedupe in `reattribute`) calls `AllowCollectionMemberDeletes` first; a new
+  one that doesn't fails on those members. `TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB` runs the
   old replace against them. A later release can drop the trigger once
   upgrades from the release before episode members are no longer supported.
   With two unique indexes on a title, an `ON CONFLICT` that names one still
