@@ -511,7 +511,8 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 // fetchCompatSeasonListItems loads the seasons among contentIDs that the
 // session can see, as season list items keyed by content ID: a season of a
 // series the viewer can see, with an episode on disk, as the native
-// collection page lists them. Without a database pool it finds none.
+// collection page lists them. A season advertises only its own poster, the
+// one the image endpoint serves. Without a database pool it finds none.
 func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *Session, contentIDs []string) (map[string]upstreamListItem, error) {
 	normalized := normalizeContentIDs(contentIDs)
 	pool := h.compatPool()
@@ -534,8 +535,8 @@ func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *
 			se.content_id,
 			`+catalog.SeasonTitleSQL("se")+`,
 			se.season_number,
-			COALESCE(NULLIF(se.poster_path, ''), si.poster_path, ''),
-			CASE WHEN COALESCE(se.poster_path, '') <> '' THEN COALESCE(se.poster_thumbhash, '') ELSE COALESCE(si.poster_thumbhash, '') END,
+			COALESCE(se.poster_path, ''),
+			COALESCE(se.poster_thumbhash, ''),
 			se.updated_at,
 			(SELECT COUNT(*) FROM episodes e WHERE e.season_id = se.content_id
 			   AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id))::int,

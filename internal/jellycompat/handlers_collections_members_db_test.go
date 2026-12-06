@@ -101,6 +101,14 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 			t.Fatalf("children%s = %+v (total %d), want %+v (total 2)", query, got, result.TotalRecordCount, want)
 		}
 	}
+	// A season without its own poster advertises none: the image endpoint
+	// serves a season's own poster, never its series'.
+	jellyfin12Exec(t, pool, `UPDATE seasons SET poster_path = '' WHERE content_id = $1`, season)
+	jellyfin12Exec(t, pool, `UPDATE media_items SET poster_path = 'series.jpg' WHERE content_id = $1`, series)
+	want[1].primary = false
+	if got := boxSetChildren(performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)).Items); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("children of a posterless season = %+v, want %+v", got, want)
+	}
 
 	leaves := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)+"&Recursive=true&Filters=IsNotFolder")
 	names := make([]string, 0, len(leaves.Items))
