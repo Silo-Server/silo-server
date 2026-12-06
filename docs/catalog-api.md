@@ -401,10 +401,12 @@ read: one the key's account owns. `mdblist_account_lists` in the
 `getAdminCollectionCapabilities` document is `true` when the server has a key.
 
 - **Sync.** A sync reads the list's public feed first, so a public list costs no API quota.
+  The feed gets the stored link's query, so a link with `?sort=usort` follows the list owner's
+  Custom Order; without it, the feed's own rank order applies.
   When the feed refuses the list with its error object, as it does for a private list, the
   sync reads the list through the MDBList API with the server's key: it looks up the list's
   IDs from its `/lists/{user}/{slug}` URL (a movie list and a show list sharing one name have
-  two), reads each, and keeps MDBList's rank order. A link by numeric ID (`/lists/{id}`) skips
+  two), reads each, and keeps MDBList's rank order, even when the link asks for Custom Order. A link by numeric ID (`/lists/{id}`) skips
   the lookup. Other paths, such as an external list's, keep the feed's refusal. When this read
   fails, the stored sync message says why and what to change: no key, a key MDBList rejected,
   a key that can't read the list, or the key's daily limit.

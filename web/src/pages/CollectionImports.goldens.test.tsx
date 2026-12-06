@@ -1,8 +1,9 @@
 /**
  * Goldens: the requests the synced-list paths send, admin and personal: the
- * editor's Synced list step (a pasted MDBList link, a TMDB chart, a TMDB list
- * link, a template pick with its poster and an MDBList search pick), the
- * Synced list editor for a saved list, both scopes. New synced lists are
+ * editor's Synced list step (a pasted MDBList link and its List order, a TMDB
+ * chart, a TMDB list link, a template pick with its poster and an MDBList
+ * search pick), the Synced list editor for a saved list (including an MDBList
+ * list's order), both scopes. New synced lists are
  * imported unpinned, and a save never sends `featured`.
  */
 import { act, fireEvent, screen, within } from "@testing-library/react";
@@ -313,19 +314,18 @@ describe("admin Synced list editor", () => {
     expect(v2Recorder.writes()).toEqual(goldens.adminEditMDBList);
   });
 
-  it("opens a list saved in its custom order on Custom order, and keeps it through a rename", async () => {
-    const link = "https://mdblist.com/lists/user/sitcoms/json?sort=usort";
+  /** A saved server MDBList list following `link`. */
+  function answerSavedMDBList(link: string) {
     answerAdmin(
       adminSyncedCollection("mdblist", {
         source_url: link,
         source_config: { mode: "mdblist_json", url: link },
       }),
     );
-    showEditorPage("/admin/collections/c1/edit?libraryId=1");
-    expect(await screen.findByRole("radio", { name: "Custom order" })).toBeChecked();
-    expect(screen.getByText("mdblist.com/lists/user/sitcoms")).toBeTruthy();
-    await type("Name", "Sitcoms");
-    await saveAndWait(1);
+  }
+
+  /** The one save sent `link` as the list's source. */
+  function expectMDBListSent(link: string) {
     expect(v2Recorder.writes()).toEqual([
       expect.objectContaining({
         body: expect.objectContaining({
@@ -334,54 +334,36 @@ describe("admin Synced list editor", () => {
         }),
       }),
     ]);
+  }
+
+  it("opens a list saved in its custom order on Custom order, and keeps it through a rename", async () => {
+    const link = "https://mdblist.com/lists/user/sitcoms/json?sort=usort";
+    answerSavedMDBList(link);
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    expect(await screen.findByRole("radio", { name: "Custom order" })).toBeChecked();
+    // The source card shows the list, not the order's query.
+    expect(screen.getByText("mdblist.com/lists/user/sitcoms")).toBeInTheDocument();
+    await type("Name", "Sitcoms");
+    await saveAndWait(1);
+    expectMDBListSent(link);
   });
 
   it("takes Custom order from a changed link that asks for it", async () => {
-    answerAdmin(
-      adminSyncedCollection("mdblist", {
-        source_url: "https://mdblist.com/lists/user/top-watched/json",
-        source_config: {
-          mode: "mdblist_json",
-          url: "https://mdblist.com/lists/user/top-watched/json",
-        },
-      }),
-    );
+    answerSavedMDBList("https://mdblist.com/lists/user/top-watched/json");
     showEditorPage("/admin/collections/c1/edit?libraryId=1");
     fireEvent.click(await screen.findByRole("button", { name: "Change link" }));
     await type("MDBList link", "https://mdblist.com/lists/user/sitcoms?sort=usort");
     expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
     await saveAndWait(1);
-    const link = "https://mdblist.com/lists/user/sitcoms?sort=usort";
-    expect(v2Recorder.writes()).toEqual([
-      expect.objectContaining({
-        body: expect.objectContaining({
-          source_url: link,
-          source_config: { mode: "mdblist_json", url: link },
-        }),
-      }),
-    ]);
+    expectMDBListSent("https://mdblist.com/lists/user/sitcoms?sort=usort");
   });
 
   it("sends the list link back in MDBList's ranking when Custom order is turned off", async () => {
-    const link = "https://mdblist.com/lists/user/sitcoms/json?sort=usort";
-    answerAdmin(
-      adminSyncedCollection("mdblist", {
-        source_url: link,
-        source_config: { mode: "mdblist_json", url: link },
-      }),
-    );
+    answerSavedMDBList("https://mdblist.com/lists/user/sitcoms/json?sort=usort");
     showEditorPage("/admin/collections/c1/edit?libraryId=1");
     fireEvent.click(await screen.findByRole("radio", { name: "MDBList ranking" }));
     await saveAndWait(1);
-    const plain = "https://mdblist.com/lists/user/sitcoms/json";
-    expect(v2Recorder.writes()).toEqual([
-      expect.objectContaining({
-        body: expect.objectContaining({
-          source_url: plain,
-          source_config: { mode: "mdblist_json", url: plain },
-        }),
-      }),
-    ]);
+    expectMDBListSent("https://mdblist.com/lists/user/sitcoms/json");
   });
 
   it("sends the whole TMDB chart source_config on a rename", async () => {

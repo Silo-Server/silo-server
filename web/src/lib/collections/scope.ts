@@ -65,7 +65,7 @@ import {
   franchiseIdOf,
   mdblistOrderOf,
   withMDBListOrder,
-  type MDBListOrder,
+  type MDBListFeedOrder,
   type SyncedDraft,
 } from "./synced";
 import {
@@ -98,10 +98,10 @@ export type ArtworkDraft = Partial<Record<ArtworkSlot, ArtworkSlotDraft>>;
  */
 export interface ListDraft {
   source: SyncedSource;
-  /** The MDBList or TMDB list link, as typed; an MDBList link without its order. */
+  /** The MDBList or TMDB list link: as stored, with an MDBList link's order taken out, or as typed. */
   link: string;
   /** An MDBList list's order, kept apart from its link. */
-  mdblistOrder: MDBListOrder;
+  mdblistOrder: MDBListFeedOrder;
   /** The chart a TMDB chart list follows. */
   chart?: TMDBChart;
   /** A franchise list's TMDB collection ID, as typed; "" when it has none yet. */
@@ -416,7 +416,7 @@ async function createServerSynced(draft: SyncedCreateDraft) {
         return v2("POST /api/v2/admin/collections/import/mdblist", {
           body: adminImportBody({
             ...common,
-            url: withMDBListOrder(list.url, draft.synced.mdblistOrder ?? "rank"),
+            url: withMDBListOrder(list.url, draft.synced.mdblistOrder),
           }),
         });
       case "tmdb_list":
@@ -487,7 +487,7 @@ async function createPersonalSynced(draft: SyncedCreateDraft) {
         return v2("POST /api/v2/collections/import/mdblist", {
           body: importBodyToV2({
             ...common,
-            url: withMDBListOrder(list.url, draft.synced.mdblistOrder ?? "rank"),
+            url: withMDBListOrder(list.url, draft.synced.mdblistOrder),
           }),
         });
       case "tmdb_list":
@@ -537,7 +537,7 @@ function listDraftOf(view: CollectionView, schedule: string): ListDraft | undefi
   const stored = view.raw.source_config ?? {};
   const sourceUrl = view.raw.source_url ?? "";
   let link = "";
-  let mdblistOrder: MDBListOrder = "rank";
+  let mdblistOrder: MDBListFeedOrder = "rank";
   // A chart's source_url is an internal tmdb:// name, never a link.
   if (view.source === "mdblist") {
     const followed = sourceUrl || textOf(stored.url);
@@ -573,7 +573,8 @@ function storedWithLimit(list: ListDraft): Partial<StoredSource> {
 function editedSource(list: ListDraft, linkChanged: boolean): Partial<StoredSource> {
   switch (list.source) {
     case "mdblist": {
-      // A stored link is sent back as it is; only a newly typed one is cleaned.
+      // A stored link is sent back as it is apart from its order; only a newly typed one is
+      // cleaned. The chosen order is then put on either.
       const link = linkChanged ? cleanMDBListLink(list.link) : list.link.trim();
       const url = withMDBListOrder(link, list.mdblistOrder);
       return {

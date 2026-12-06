@@ -43,7 +43,7 @@ import {
   eligibleLibraryKinds,
   isMDBListLink,
   linkPick,
-  mdblistOrderOf,
+  orderAskedBy,
   popularPicks,
   savedListMediaKind,
   shownLink,
@@ -177,9 +177,7 @@ function NewListContents({
     const next: SyncedList | null = isMDBListLink(url)
       ? { source: "mdblist", url, mediaKind: "mixed" }
       : null;
-    // A pasted link that asks for Custom Order picks it; any other leaves the choice alone.
-    const order = mdblistOrderOf(raw) === "custom" ? { mdblistOrder: "custom" as const } : {};
-    follow(linkPick(next), { mdblistLink: raw, ...order });
+    follow(linkPick(next), { mdblistLink: raw, ...orderAskedBy(raw) });
   }
 
   function onTMDBListLink(raw: string) {
@@ -222,7 +220,7 @@ function NewListContents({
             {list?.source === "mdblist" ? (
               <div className="mt-4">
                 <MDBListOrderField
-                  value={synced.mdblistOrder ?? "rank"}
+                  value={synced.mdblistOrder}
                   onChange={(mdblistOrder) => updateSynced({ mdblistOrder })}
                 />
               </div>
@@ -546,12 +544,7 @@ function SavedSource({
           <LinkSource
             source="mdblist"
             link={list.link}
-            onChange={(link) =>
-              // A link that asks for Custom Order picks it; any other leaves the choice alone.
-              onChange(
-                mdblistOrderOf(link) === "custom" ? { link, mdblistOrder: "custom" } : { link },
-              )
-            }
+            onChange={(link) => onChange({ link, ...orderAskedBy(link) })}
           />
           <MDBListOrderField
             value={list.mdblistOrder}

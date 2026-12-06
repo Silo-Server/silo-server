@@ -1,5 +1,5 @@
 import { useT } from "@/i18n";
-import type { MDBListOrder } from "@/lib/collections/synced";
+import type { MDBListFeedOrder } from "@/lib/collections/synced";
 
 import { Segmented } from "./Segmented";
 
@@ -12,8 +12,8 @@ export function MDBListOrderField({
   value,
   onChange,
 }: {
-  value: MDBListOrder;
-  onChange: (order: MDBListOrder) => void;
+  value: MDBListFeedOrder;
+  onChange: (order: MDBListFeedOrder) => void;
 }) {
   const t = useT();
   return (
