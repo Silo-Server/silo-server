@@ -517,6 +517,9 @@ func TestProbeTransientDolbyVisionSmokeFailureRetries(t *testing.T) {
 			if got := probe(); got.Supports(ModeSoftware, SourceDolbyVision) || !got.Supports(ModeSoftware, SourcePQ) {
 				t.Fatalf("first capabilities = %#v, want PQ without Dolby Vision", got)
 			}
+			if retryAt, ok := ProbeRetryAt("/ffmpeg-dovi-busy", BackendSoftware, ""); !ok || !retryAt.Equal(now.Add(probeUnsettledDolbyVisionTTL)) {
+				t.Fatalf("ProbeRetryAt = %v, %v, want the unsettled Dolby Vision retry", retryAt, ok)
+			}
 			firstCalls := calls
 			now = now.Add(probeUnsettledDolbyVisionTTL - time.Second)
 			probe()
@@ -526,6 +529,9 @@ func TestProbeTransientDolbyVisionSmokeFailureRetries(t *testing.T) {
 			now = now.Add(2 * time.Second)
 			if got := probe(); !got.Supports(ModeSoftware, SourceDolbyVision) {
 				t.Fatalf("retried capabilities = %#v, want Dolby Vision once the smoke passes", got)
+			}
+			if _, ok := ProbeRetryAt("/ffmpeg-dovi-busy", BackendSoftware, ""); ok {
+				t.Fatal("ProbeRetryAt still reports a retry once the smoke passed")
 			}
 		})
 	}

@@ -80,7 +80,10 @@ func (s *Server) handleReprobeCapabilities(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	previous := s.storedCapabilityHash()
-	s.storeCapabilitySnapshotLocked(key, info)
+	if !s.storeCapabilitySnapshotLocked(key, info) {
+		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	slog.InfoContext(r.Context(), "proxy capabilities re-probed", "component", "proxy",
 		"previous_hash", previous, "hash", info.CapabilityHash, "resolved", info.Resolved)
 	w.Header().Set("Content-Type", "application/json")

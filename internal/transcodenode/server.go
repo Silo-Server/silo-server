@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -618,6 +619,9 @@ type transcodeCapabilityKey struct {
 type cachedTranscodeCapabilitySnapshot struct {
 	key  transcodeCapabilityKey
 	info playback.HWAccelInfo
+	// builtAt is when the snapshot was stored; the scheduled refresh rebuilds a
+	// settled snapshot once it is capabilitySnapshotInterval old.
+	builtAt time.Time
 	// expiresAt is zero for a settled snapshot, which serves until the key
 	// changes or a refresh replaces it.
 	expiresAt time.Time
@@ -663,21 +667,32 @@ func (s *Server) cachedCapabilitySnapshot(key transcodeCapabilityKey) (playback.
 // The caller holds capabilityBuildMu, so a scheduled refresh cannot overwrite a
 // re-probe that finished after it. Nothing is published unless key is still
 // current: a build that read configuration changing underneath it describes
-// neither the old key nor the new one.
-func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info playback.HWAccelInfo) {
+// neither the old key nor the new one, and the caller must not serve it either.
+func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info playback.HWAccelInfo) bool {
 	if key != s.currentCapabilityKey() {
 		// Health keeps the previous hash: the next build describes the new
 		// key, and advertising this one would move the hash twice.
 		s.cachedCapability.Store(nil)
-		return
+		return false
 	}
 	s.storeCapabilityHash(info.CapabilityHash)
-	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info}
+	now := time.Now()
+	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info, builtAt: now}
 	if !configuredHardwareVerified(key.hwAccel, info) {
-		snap.expiresAt = time.Now().Add(unsettledCapabilitySnapshotTTL)
+		snap.expiresAt = now.Add(unsettledCapabilitySnapshotTTL)
+	} else if retryAt, ok := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, key.hwDevice); ok {
+		// The tone-map probe will retry a part of its inventory it could not
+		// settle (a Dolby Vision smoke that failed for a passing reason), so
+		// the snapshot built from it is due again then too.
+		snap.expiresAt = retryAt
 	}
 	s.cachedCapability.Store(snap)
+	return true
 }
+
+// errCapabilitySnapshotSuperseded reports a build whose configuration or
+// identity changed before it could be stored.
+var errCapabilitySnapshotSuperseded = errors.New("capability snapshot superseded by a configuration change")
 
 // configuredHardwareVerified reports whether info settles the configured
 // acceleration: false when a backend it may use had candidate devices and none
@@ -686,7 +701,13 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 // device) produces. A node with no device to try, or with no backend
 // configured, has nothing that could recover.
 func configuredHardwareVerified(configured string, info playback.HWAccelInfo) bool {
-	if !tonemap.CapabilitiesComplete(info.ToneMapCapabilities, info.Resolved) {
+	toneMapBackend := info.Resolved
+	if !hardwareCandidate(info, info.Resolved) {
+		// An explicit backend keeps Resolved even on a host with nothing to run
+		// it on. That cannot recover, so only the software inventory counts.
+		toneMapBackend = playback.HWAccelNone
+	}
+	if !tonemap.CapabilitiesComplete(info.ToneMapCapabilities, toneMapBackend) {
 		return false
 	}
 	configured = strings.ToLower(strings.TrimSpace(configured))
@@ -705,6 +726,14 @@ func configuredHardwareVerified(configured string, info playback.HWAccelInfo) bo
 		}
 	}
 	return true
+}
+
+// hardwareCandidate reports whether detection found anything for backend: an
+// entry that verified, or one with devices to try.
+func hardwareCandidate(info playback.HWAccelInfo, backend string) bool {
+	return slices.ContainsFunc(info.DetectedBackends, func(detected playback.DetectedBackend) bool {
+		return strings.EqualFold(detected.Backend, backend) && (detected.Verified || len(detected.Devices) > 0)
+	})
 }
 
 func (s *Server) resolveToneMapRecipe(ctx context.Context, opts *playback.TranscodeOpts) error {
@@ -1658,7 +1687,9 @@ func (s *Server) buildCapabilitySnapshot(ctx context.Context) (playback.HWAccelI
 	}
 	// A built report is as authoritative as a scheduled snapshot, so health
 	// starts advertising its hash immediately rather than at the next tick.
-	s.storeCapabilitySnapshotLocked(key, info)
+	if !s.storeCapabilitySnapshotLocked(key, info) {
+		return playback.HWAccelInfo{}, errCapabilitySnapshotSuperseded
+	}
 	return info, nil
 }
 
@@ -1736,6 +1767,10 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info, err := s.buildCapabilitySnapshot(r.Context())
+	if errors.Is(err, errCapabilitySnapshotSuperseded) {
+		// The configuration changed mid-build; describe the new one.
+		info, err = s.buildCapabilitySnapshot(r.Context())
+	}
 	if err != nil {
 		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
 		return
@@ -1767,33 +1802,38 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context, ready <-chan stru
 			}
 		}
 		s.refreshCapabilitySnapshot(ctx)
-		timer := time.NewTimer(s.nextCapabilitySnapshot())
-		defer timer.Stop()
+		ticker := time.NewTicker(unsettledCapabilityRefreshInterval)
+		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-timer.C:
-				s.refreshCapabilitySnapshot(ctx)
-				timer.Reset(s.nextCapabilitySnapshot())
+			case <-ticker.C:
+				if s.capabilitySnapshotDue(time.Now()) {
+					s.refreshCapabilitySnapshot(ctx)
+				}
 			}
 		}
 	}()
 }
 
-// unsettledCapabilityRefreshInterval is how soon the scheduled snapshot runs
-// again while the configured hardware has not verified. Health advertises the
-// rebuilt hash, so the API picks up recovered hardware without waiting for its
-// own cache to expire. It matches how often the API re-fetched, and so
-// rebuilt, a node's report before nodes cached one.
+// unsettledCapabilityRefreshInterval is how often the scheduled snapshot looks
+// at the stored one, and so how soon it rebuilds a snapshot that is unsettled
+// or missing, whichever path stored it. Health advertises the rebuilt hash, so
+// the API picks up recovered hardware without waiting for its own cache to
+// expire. It matches how often the API re-fetched, and so rebuilt, a node's
+// report before nodes cached one.
 const unsettledCapabilityRefreshInterval = time.Minute
 
-// nextCapabilitySnapshot is the wait before the next scheduled snapshot.
-func (s *Server) nextCapabilitySnapshot() time.Duration {
-	if snap := s.cachedCapability.Load(); snap != nil && !snap.expiresAt.IsZero() {
-		return unsettledCapabilityRefreshInterval
+// capabilitySnapshotDue reports whether the scheduled snapshot should rebuild
+// at now: always for a missing or unsettled snapshot, and every
+// capabilitySnapshotInterval for a settled one.
+func (s *Server) capabilitySnapshotDue(now time.Time) bool {
+	snap := s.cachedCapability.Load()
+	if snap == nil || !snap.expiresAt.IsZero() {
+		return true
 	}
-	return capabilitySnapshotInterval
+	return now.Sub(snap.builtAt) >= capabilitySnapshotInterval
 }
 
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {

@@ -374,6 +374,10 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info, err := s.buildCapabilitySnapshot(r.Context())
+	if errors.Is(err, errCapabilitySnapshotSuperseded) {
+		// The configuration or identity changed mid-build; describe the new one.
+		info, err = s.buildCapabilitySnapshot(r.Context())
+	}
 	if err != nil {
 		// An incomplete probe would hash differently from the same ffmpeg probed
 		// successfully, so serving it would announce a capability change that did
@@ -407,9 +411,15 @@ func (s *Server) buildCapabilitySnapshot(ctx context.Context) (playback.HWAccelI
 	}
 	// A built report is as authoritative as a scheduled snapshot, so health
 	// starts advertising its hash immediately rather than at the next tick.
-	s.storeCapabilitySnapshotLocked(key, info)
+	if !s.storeCapabilitySnapshotLocked(key, info) {
+		return playback.HWAccelInfo{}, errCapabilitySnapshotSuperseded
+	}
 	return info, nil
 }
+
+// errCapabilitySnapshotSuperseded reports a build whose configuration or
+// identity changed before it could be stored.
+var errCapabilitySnapshotSuperseded = errors.New("capability snapshot superseded by a configuration change")
 
 // buildCapabilitySnapshotLocked is buildCapabilitySnapshot's body. Callers must
 // hold capabilityBuildMu; the re-probe takes it itself so its cache
@@ -541,15 +551,16 @@ func (s *Server) currentCapabilityKey() proxyCapabilityKey {
 // re-probe that finished after it. Nothing is published unless key is still
 // current: a build that read configuration changing underneath it describes
 // neither the old key nor the new one.
-func (s *Server) storeCapabilitySnapshotLocked(key proxyCapabilityKey, info playback.HWAccelInfo) {
+func (s *Server) storeCapabilitySnapshotLocked(key proxyCapabilityKey, info playback.HWAccelInfo) bool {
 	if key != s.currentCapabilityKey() {
 		// Health keeps the previous hash: the next build describes the new
 		// key, and advertising this one would move the hash twice.
 		s.cachedCapability.Store(nil)
-		return
+		return false
 	}
 	s.storeCapabilityHash(info.CapabilityHash)
 	s.cachedCapability.Store(&cachedProxyCapabilitySnapshot{key: key, info: info})
+	return true
 }
 
 // storedCapabilityHash returns the last published capability hash, or empty

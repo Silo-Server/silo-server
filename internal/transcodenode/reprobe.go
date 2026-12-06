@@ -104,7 +104,10 @@ func (s *Server) handleReprobeCapabilities(w http.ResponseWriter, r *http.Reques
 	previous := s.storedCapabilityHash()
 	// A re-probed report is as authoritative as a scheduled snapshot, so health
 	// starts advertising this hash immediately rather than at the next tick.
-	s.storeCapabilitySnapshotLocked(key, info)
+	if !s.storeCapabilitySnapshotLocked(key, info) {
+		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	slog.InfoContext(r.Context(), "transcode node capabilities re-probed", "component", "transcodenode",
 		"previous_hash", previous, "hash", info.CapabilityHash, "resolved", info.Resolved)
 	w.Header().Set("Content-Type", "application/json")

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
@@ -129,9 +130,12 @@ func TestConfiguredHardwareVerifiedSettlesOnlyRecoverableFailures(t *testing.T) 
 			playback.HWAccelInfo{Resolved: playback.HWAccelNone, ToneMapCapabilities: softwareOnly}, true},
 		{"auto with no device to try", playback.HWAccelAuto,
 			playback.HWAccelInfo{Resolved: playback.HWAccelNone, ToneMapCapabilities: softwareOnly}, true},
+		// Detection keeps an explicit backend as Resolved even with no device.
 		{"qsv configured but absent", "qsv",
-			playback.HWAccelInfo{Resolved: playback.HWAccelNone, ToneMapCapabilities: softwareOnly,
+			playback.HWAccelInfo{Resolved: "qsv", ToneMapCapabilities: softwareOnly,
 				DetectedBackends: []playback.DetectedBackend{{Backend: "qsv"}}}, true},
+		{"qsv configured, nothing detected", "qsv",
+			playback.HWAccelInfo{Resolved: "qsv", ToneMapCapabilities: softwareOnly}, true},
 		{"qsv device failed its probe", "qsv",
 			playback.HWAccelInfo{Resolved: playback.HWAccelNone, ToneMapCapabilities: softwareOnly,
 				DetectedBackends: []playback.DetectedBackend{{Backend: "qsv", Devices: []string{"/dev/dri/renderD128"}}}}, false},
@@ -148,6 +152,30 @@ func TestConfiguredHardwareVerifiedSettlesOnlyRecoverableFailures(t *testing.T) 
 	for _, tc := range cases {
 		if got := configuredHardwareVerified(tc.configured, tc.info); got != tc.want {
 			t.Errorf("%s: configuredHardwareVerified = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The scheduled refresh rebuilds a missing or unsettled snapshot on its next
+// look, whichever path stored it, and a settled one once it is
+// capabilitySnapshotInterval old.
+func TestCapabilitySnapshotDue(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	cases := []struct {
+		name string
+		snap *cachedTranscodeCapabilitySnapshot
+		want bool
+	}{
+		{"none stored", nil, true},
+		{"unsettled", &cachedTranscodeCapabilitySnapshot{builtAt: now, expiresAt: now.Add(time.Minute)}, true},
+		{"settled and fresh", &cachedTranscodeCapabilitySnapshot{builtAt: now.Add(-time.Minute)}, false},
+		{"settled and old", &cachedTranscodeCapabilitySnapshot{builtAt: now.Add(-capabilitySnapshotInterval)}, true},
+	}
+	for _, tc := range cases {
+		s := &Server{}
+		s.cachedCapability.Store(tc.snap)
+		if got := s.capabilitySnapshotDue(now); got != tc.want {
+			t.Errorf("%s: capabilitySnapshotDue = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

@@ -311,6 +311,20 @@ func probeCacheEntryCurrent(entry probeCacheEntry, now time.Time) bool {
 	return entry.expiresAt.IsZero() || now.Before(entry.expiresAt)
 }
 
+// ProbeRetryAt reports when Probe will next run for these inputs instead of
+// answering from its cache, for a result it keeps only until a retry: an
+// incomplete inventory, or a Dolby Vision smoke that failed for a passing
+// reason. ok is false for a settled result or none.
+func ProbeRetryAt(ffmpegPath, hardwareBackend, hardwareDevice string) (time.Time, bool) {
+	probeCache.Lock()
+	defer probeCache.Unlock()
+	entry, ok := probeCache.entries[probeCacheKey(probeCache.generation, ffmpegPath, hardwareBackend, hardwareDevice)]
+	if !ok || entry.expiresAt.IsZero() {
+		return time.Time{}, false
+	}
+	return entry.expiresAt, true
+}
+
 // probeCapabilitiesComplete reports whether discovery found a reusable result
 // for every executor class it was asked to inspect. A software capability does
 // not make a missing configured hardware executor permanent: temporary device
