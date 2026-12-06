@@ -32,7 +32,9 @@ works; the client contract is in
   with no target. The provider-ID merge is an upsert, needs a target, and takes
   no collection lock, so it keeps that narrow race: a merge that moves a title
   into a collection while a sync or add inserts the same title there can fail
-  once and is redone by the next repair pass.
+  once, on either side. A failed sync is redone by the next sync; a failed
+  merge returns its error to the metadata refresh or repair task that ran it,
+  and runs again only when one of those finds the duplicate again.
 - In Go a member's kind is `""` (title), `CollectionMemberEpisode`, or
   `CollectionMemberSeason`.
 - The migration's Down removes every episode and season member, since the
