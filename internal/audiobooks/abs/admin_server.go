@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -394,9 +395,10 @@ func (h *Handler) handleWatcherUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	var firstErr error
 	for _, s := range scans {
-		if scanner.HiddenFile(s.path) {
+		if scanner.HiddenFile(s.path) && !isDir(s.path) {
 			// Scans skip hidden files, such as the "._" file macOS writes
-			// beside each copy, so its change needs no scan.
+			// beside each copy, so its change needs no scan. A directory is
+			// still scanned: a library root may start with a dot.
 			continue
 		}
 		var err error
@@ -467,4 +469,9 @@ func (h *Handler) handleBatchEmbedRefused(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeABSText(w, http.StatusForbidden, msgMediaFilesReadOnly)
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }

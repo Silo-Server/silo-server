@@ -10,8 +10,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -846,7 +849,17 @@ func TestWatcherUpdateSkipsHiddenFiles(t *testing.T) {
 			t.Fatalf("%s = %d %q, want 200 OK", body, code, got)
 		}
 	}
-	if want := []string{"1:/books/Author/Book/Book.m4b"}; !slices.Equal(hb.world.scanned, want) {
+	// A directory is scanned whatever its name: a configured library root
+	// may start with a dot.
+	root := filepath.Join(t.TempDir(), ".audiobooks")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"libraryId":"1","path":` + strconv.Quote(root) + `,"type":"add"}`
+	if code, got := hb.do("1", http.MethodPost, "/api/watcher/update", body); code != http.StatusOK || got != "OK" {
+		t.Fatalf("%s = %d %q, want 200 OK", body, code, got)
+	}
+	if want := []string{"1:/books/Author/Book/Book.m4b", "1:" + root}; !slices.Equal(hb.world.scanned, want) {
 		t.Fatalf("scans = %v, want %v", hb.world.scanned, want)
 	}
 }
