@@ -130,7 +130,7 @@ func TestSweepRefusesPrefixesWithoutCachedArtwork(t *testing.T) {
 		tokens: []string{""},
 	}
 	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now}
-	for _, prefix := range []string{"", "   ", "backups/", "Backups/", "diagnostics/", "collection-images/", "local/movies/"} {
+	for _, prefix := range []string{"", "   ", "backups/", "Backups/", "Mediux/", "diagnostics/", "collection-images/", "local/movies/"} {
 		if _, err := sweeper.SweepPrefix(context.Background(), prefix, "", 1); err == nil {
 			t.Fatalf("prefix %q: sweep accepted", prefix)
 		}

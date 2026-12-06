@@ -247,20 +247,23 @@ func (s *ArtworkStorageSweeper) scheduledOriginals(ctx context.Context, paths []
 //     overwritten artwork under backups/ in the artwork key shape that nothing
 //     in the catalog references.
 //   - The collection image namespaces hold collage rows next to uploads that
-//     have no source to fetch again. The image cache never writes there, and
-//     the sweep leaves them to their own cleanup.
+//     have no source to fetch again. No core image source caches there (a
+//     plugin slug or an admin-chosen provider ID could, unvalidated), and the
+//     sweep leaves them to their own cleanup.
 //
-// Names compare case-insensitively, since a local backend on a
-// case-insensitive filesystem lists Backups/ as backups/.
+// Only lowercase names qualify, as every core and plugin-scheme prefix is. A
+// local backend on a case-insensitive filesystem lists Mediux/ and mediux/ as
+// one directory under whichever spelling was asked for, and the reference
+// check matches catalog paths exactly, so artwork stored under the other
+// spelling would look unreferenced.
 func ArtworkSweepablePrefix(prefix string) bool {
 	segment, rest, ok := strings.Cut(prefix, "/")
-	if !ok || rest != "" || blobstore.ValidateKey(segment) != nil {
+	if !ok || rest != "" || segment != strings.ToLower(segment) || blobstore.ValidateKey(segment) != nil {
 		return false
 	}
-	top := strings.ToLower(segment)
-	return !blobstore.Unserved(top) &&
-		top != blobstore.CollectionImageNamespace &&
-		top != blobstore.UserCollectionImageNamespace
+	return !blobstore.Unserved(segment) &&
+		segment != blobstore.CollectionImageNamespace &&
+		segment != blobstore.UserCollectionImageNamespace
 }
 
 // Prefixes returns the sweepable top-level prefixes, each with its trailing
@@ -285,18 +288,27 @@ func (s *ArtworkStorageSweeper) Prefixes(ctx context.Context) ([]string, error) 
 		return nil, fmt.Errorf("artwork storage sweep: list tracked prefixes: %w", err)
 	}
 	defer rows.Close()
-	var prefixes []string
+	// Spellings of each name, so a prefix tracked under a second spelling (an
+	// admin-chosen provider ID, say) is left out: on a case-insensitive local
+	// filesystem both spellings list the same objects.
+	spellings := map[string]int{}
+	var segments []string
 	for rows.Next() {
 		var segment string
 		if err := rows.Scan(&segment); err != nil {
 			return nil, fmt.Errorf("artwork storage sweep: scan tracked prefix: %w", err)
 		}
-		if prefix := segment + "/"; ArtworkSweepablePrefix(prefix) {
-			prefixes = append(prefixes, prefix)
-		}
+		spellings[strings.ToLower(segment)]++
+		segments = append(segments, segment)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("artwork storage sweep: tracked prefixes: %w", err)
+	}
+	var prefixes []string
+	for _, segment := range segments {
+		if prefix := segment + "/"; spellings[segment] == 1 && ArtworkSweepablePrefix(prefix) {
+			prefixes = append(prefixes, prefix)
+		}
 	}
 	slices.Sort(prefixes)
 	return prefixes, nil
