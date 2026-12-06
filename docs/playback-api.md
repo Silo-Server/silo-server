@@ -372,6 +372,15 @@ never ended this way, and neither is a client that stopped reporting progress,
 which the idle expiry ends instead
 ([playback lifecycle](architecture/playback-lifecycle.md#paused-timeout)).
 
+Reporting alone does not keep a session: it needs playback progress, which is
+media reaching the client or, except for the HLS deliveries, reports that show
+playback moving forward. After 5 minutes without it, a session stops counting
+toward the account's stream limit until it progresses again. After 30 minutes
+(about 31 when servers share a database), the server ends the session, paused or
+not, whatever the paused timeout or its exemptions say. That end is an expiry:
+progress and replan answer `404`. §2.5 of the
+[protocol](architecture/playback-protocol-v3.md) defines what counts.
+
 ## Replan and route events
 
 `replanPlayback` covers failure recovery, seek re-anchor, and track, quality and

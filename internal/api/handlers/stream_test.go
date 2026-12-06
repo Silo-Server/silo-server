@@ -301,6 +301,54 @@ func TestHandleStream_AudioOnlyRemuxServesAudioContentType(t *testing.T) {
 	}
 }
 
+// Sending a direct or remux stream's bytes is what keeps its session, so each
+// must move the progress clock. A request that sends none must not.
+func TestHandleStream_OnlySentMediaIsProgress(t *testing.T) {
+	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\nprintf muxed\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, rangeHeader string
+		method            playback.PlayMethod
+		wantProgress      bool
+	}{
+		{"direct", "", playback.PlayDirect, true},
+		{"direct range", "bytes=0-1", playback.PlayDirect, true},
+		{"unsatisfiable range", "bytes=999999999-", playback.PlayDirect, false},
+		{"remux", "", playback.PlayRemux, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := &models.MediaFile{ID: 42, CodecVideo: "h264", FilePath: writePlaybackTestMediaFile(t, "source.mkv")}
+			sessionMgr := playback.NewSessionManager(0, 0)
+			session, err := sessionMgr.StartSession(1, "profile-1", file.ID, tc.method, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			started := session.LastPlaybackAt
+			handler := NewStreamHandler(sessionMgr, testPlaybackFileResolver{file: file})
+			handler.PlaybackConfig = func() config.PlaybackConfig {
+				return config.PlaybackConfig{FFmpegPath: ffmpeg}
+			}
+			req := httptest.NewRequest(http.MethodGet, "/stream/"+session.ID, nil)
+			if tc.rangeHeader != "" {
+				req.Header.Set("Range", tc.rangeHeader)
+			}
+			req = withPlaybackRouteParam(req.WithContext(newAuthorizedPlaybackContext()), "session_id", session.ID)
+			rr := httptest.NewRecorder()
+			handler.HandleStream(rr, req)
+
+			current, err := sessionMgr.GetSession(session.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := current.LastPlaybackAt.After(started); got != tc.wantProgress {
+				t.Fatalf("status %d, %d bytes: progress = %v, want %v", rr.Code, rr.Body.Len(), got, tc.wantProgress)
+			}
+		})
+	}
+}
+
 // A progressive remux can only stream from its seek origin. A URL that opted in
 // with remux_range=refuse answers a range past byte 0 with 409 before ffmpeg
 // starts, and leaves the session for the client's reopen. Every other request,

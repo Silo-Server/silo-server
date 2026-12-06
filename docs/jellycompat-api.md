@@ -988,7 +988,17 @@ Shared expiry and pings are serialized: a successful ping prevents stale cleanup
 while an already-retired session rejects the ping. A shared-store failure defers
 compat session cleanup instead of treating unknown activity as inactivity.
 Retained compatibility sessions count toward stream and transcode limits until
-removal; shared-store failures conservatively retain that capacity.
+removal; shared-store failures conservatively retain that capacity. The one
+exception is a session that makes no playback progress, whatever its client
+pings or reports. Progress is media reaching the client or, for a direct or
+progressive remux play, reports that show playback moving forward. After 5
+minutes without it, a session stops counting toward the stream limit but stays
+resumable and keeps its transcode slot. After 30 minutes it is offered to the
+shared expiry claim, which retires the play once no server has saved progress for
+31 minutes, and refuses one whose last progress is unknown or being saved. A
+session offered because its contact stopped is judged by `UpdatedAt`. See
+[playback lifecycle](architecture/playback-lifecycle.md#liveness-and-playback-progress).
+
 Pings do not extend the absolute playback-grant lifetime; expiry requires fresh
 playback negotiation. `/socket` uses the Jellyfin keepalive
 exchange: `ForceKeepAlive` with a 60-second timeout and `KeepAlive`

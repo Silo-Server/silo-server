@@ -144,6 +144,12 @@ type SessionManagerInterface interface {
 	SetTranscodeNodeURL(sessionID, url string) error
 	BeginTransport(sessionID string) error
 	EndTransport(sessionID string) error
+	// TouchPlayback records media that reached the client, which is playback
+	// progress (see playback.SessionManager.TouchPlayback).
+	TouchPlayback(sessionID string, segment int)
+	// TouchPosition records a report that shows playback moving, for a client
+	// that already has all its media (see playback.SessionManager.TouchPosition).
+	TouchPosition(sessionID string, report playback.PositionReport)
 }
 
 // playbackLimitsReader reads the account limits session admission enforces.

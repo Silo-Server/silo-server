@@ -123,7 +123,8 @@ func (s *PGPlaybackAdminStore) StartLifecycle(ctx context.Context, start Lifecyc
 	t := LifecycleTransition{SessionID: start.SessionID, State: LifecyclePlaying, Started: true}
 	// The state starts at the attempt's latest accepted sample, read under a
 	// share lock: progress accepted before the row exists is not lost, and
-	// progress after it waits for the row and then updates it.
+	// progress after it waits for the row and then updates it. The start is
+	// where its progress time begins (playback.SharedProgressSQL).
 	err := s.pool.QueryRow(ctx, `
 		WITH accepted AS (
 			SELECT COALESCE((last_sample->>'is_paused')::boolean, FALSE) AS paused
@@ -131,9 +132,9 @@ func (s *PGPlaybackAdminStore) StartLifecycle(ctx context.Context, start Lifecyc
 		)
 		INSERT INTO playback_session_lifecycle
 			(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id,
-			 progress_persistence_disabled, started_at, start_facts, watch, updated_at)
+			 progress_persistence_disabled, started_at, start_facts, watch, activity_at, updated_at)
 		VALUES ($1, $2, CASE WHEN (SELECT paused FROM accepted) THEN 'paused' ELSE 'playing' END,
-			nextval('playback_session_lifecycle_seq'), $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, NOW())
+			nextval('playback_session_lifecycle_seq'), $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, NOW(), NOW())
 		ON CONFLICT (session_id) DO NOTHING
 		RETURNING seq, updated_at, state`,
 		start.SessionID, start.Frontend, start.UserID, start.ProfileID, start.MediaFileID,
@@ -379,6 +380,33 @@ func (h *PlaybackHandler) publishSequencedPause(ctx context.Context, sessionID s
 	ctx, cancel := lifecycleContext(ctx)
 	defer cancel()
 	h.publishLifecycle(ctx, t, PlaybackSessionsQuery{SessionID: sessionID})
+}
+
+// noteProgressReceipt counts an applied report as playback progress, and
+// announces a pause or resume a report made. The clock judges each report
+// against the one before, so a replayed or stale one must not reach it. The
+// announcement can wait on the database or the event bus, so it comes second,
+// or a later report could reach the clock first.
+func (h *PlaybackHandler) noteProgressReceipt(ctx context.Context, record *playback.AttemptRecordV3, sample playback.ProgressSampleV3, receipt playback.ProgressReceiptV3) {
+	if receipt.Outcome == playback.ProgressAppliedV3 {
+		h.touchPositionProgress(record, sample)
+	}
+	h.publishSequencedPause(ctx, record.SessionID, receipt.Lifecycle)
+}
+
+// touchPositionProgress counts an accepted report as playback progress when it
+// shows a play sent as one response moving forward, whether or not this server
+// holds the session.
+func (h *PlaybackHandler) touchPositionProgress(record *playback.AttemptRecordV3, sample playback.ProgressSampleV3) {
+	plan := &record.CurrentPlan
+	if plan.Delivery != playback.DeliveryOriginalHTTPV3 && plan.Delivery != playback.DeliveryRemuxProgressiveV3 {
+		return
+	}
+	report := playback.PositionReport{Position: sample.Position, Paused: sample.IsPaused}
+	if plan.Source.DurationSeconds != nil {
+		report.Runtime = *plan.Source.DurationSeconds
+	}
+	h.sessionMgr.TouchPosition(record.SessionID, report)
 }
 
 // lifecycleWriteTimeout bounds the lifecycle work a start or a progress

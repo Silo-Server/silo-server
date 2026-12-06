@@ -340,7 +340,8 @@ func (r *Reconciler) ReconcileNodeSessions(ctx context.Context, reportingNode st
 // carries on from it. It runs outside the sync transaction and leaves
 // updated_at alone, which the idle sweep reads as activity. A measurement
 // older than the saved one, from a copy that stopped receiving reports,
-// never replaces it.
+// never replaces it. It locks the rows in session order, as the other
+// statements that lock several of them do, so two of them cannot deadlock.
 func (r *Reconciler) saveWatch(ctx context.Context, sessions []SessionSync) error {
 	type row struct {
 		SessionID string          `json:"session_id"`
@@ -364,9 +365,14 @@ func (r *Reconciler) saveWatch(ctx context.Context, sessions []SessionSync) erro
 		return err
 	}
 	_, err = r.pool.Exec(ctx, `
+		WITH v AS MATERIALIZED (
+			SELECT lc.session_id, v.watch FROM playback_session_lifecycle lc
+			JOIN jsonb_to_recordset($1::jsonb) AS v(session_id uuid, watch jsonb) ON lc.session_id = v.session_id
+			WHERE lc.state <> 'stopped' AND lc.watch IS DISTINCT FROM v.watch
+			ORDER BY lc.session_id FOR UPDATE OF lc
+		)
 		UPDATE playback_session_lifecycle lc SET watch = v.watch
-		FROM jsonb_to_recordset($1::jsonb) AS v(session_id uuid, watch jsonb)
-		WHERE lc.session_id = v.session_id AND lc.state <> 'stopped'
+		FROM v WHERE lc.session_id = v.session_id AND lc.state <> 'stopped'
 		  AND lc.watch IS DISTINCT FROM v.watch
 		  AND (lc.watch IS NULL OR (lc.watch->>'until')::timestamptz <= (v.watch->>'until')::timestamptz)`, string(data))
 	return err

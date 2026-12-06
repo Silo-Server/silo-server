@@ -421,6 +421,9 @@
 ./internal/jellycompat TestDurableCompatPlaybackStoreUpdateRejectionAcrossReplicas
 ./internal/jellycompat TestDurableCompatPlaybackStoreDropsRejectedPendingUpdate
 ./internal/jellycompat TestDurableCompatPlaybackStoreRetiresUpstreamSessionAcrossReplicas
+./internal/jellycompat TestClaimNativeSessionExpiryJudgesStalledPlaysByProgressPostgres
+./internal/jellycompat TestStalledClaimSeesMediaItWaitedForPostgres
+./internal/jellycompat TestStalledClaimSkipsALockedProgressRowPostgres
 ./internal/jellycompat TestDurableCompatPlaybackStoreRetireLeavesMovedPlay
 ./internal/jellycompat TestDurableCompatPlaybackStoreRetryAfterFailedStatement
 ./internal/jellycompat TestDurableCompatPlaybackStoreRetireHidesCopyWhenReplayFails
@@ -1347,6 +1350,10 @@
 ./internal/playback/planstore TestAttemptDesiredTracksRoundTrip
 ./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
+./internal/playback/planstore TestExpireStalledDB
+./internal/playback/planstore TestReportsAreNotSharedProgressDB
+./internal/api/handlers TestLifecycleSweepEndsStalledPlaysDB
+./internal/api/handlers TestLifecycleSweepOffersJellyfinPlaysWithoutMediaDB
 ./internal/playback/planstore TestExpirePausedAttemptDB
 ./internal/playback/planstore TestExpirePausedAttemptExemptionsDB
 ./internal/playback/planstore TestExpirePausedAttemptRechecksTheSelectionDB
@@ -1459,6 +1466,7 @@
 ./internal/scanner TestAudiobookRuntimeConcurrentFileWritesPostgres
 ./internal/scanner TestAudiobookRuntimeConcurrentMetadataAndMissingPostgres
 ./internal/worker TestSessionSyncRowJSONMatchesTheSyncedRowDB
+./internal/worker TestSaveWatchKeepsTheLatestMeasurementDB
 
 # An audiobook enrichment match keeps the fields an admin locked.
 ./internal/audiobooks TestPersistKeepsAdminLockedFieldsDB

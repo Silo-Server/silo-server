@@ -68,6 +68,13 @@ type SessionManagerInterface interface {
 	UpdateStreamState(sessionID string, state playback.SessionStreamState) error
 	MarkPlanCommitted(sessionID string) error
 	TouchActivity(sessionID string) error
+	// TouchPlayback is required rather than probed for at run time: segments
+	// are how an HLS play shows it is still playing, so an implementation
+	// without it would release the stream slot of a play that is being watched.
+	TouchPlayback(sessionID string, segment int)
+	// TouchPosition records a report that shows playback moving, for a client
+	// that already has all its media (see playback.SessionManager.TouchPosition).
+	TouchPosition(sessionID string, report playback.PositionReport)
 	BeginTransport(sessionID string) error
 	EndTransport(sessionID string) error
 	// WatchTransportStop is required rather than probed for at run time: it is
@@ -361,6 +368,9 @@ type PlaybackHandler struct {
 	// sweep enforces; built on first use from SettingsRepo.
 	pausedTimeoutOnce    sync.Once
 	pausedTimeoutSetting *config.CachedSetting[time.Duration]
+	// lifecycleCursor is the session id the lifecycle sweep's next candidate
+	// page starts after; "" starts over. Only the sweep uses it.
+	lifecycleCursor string
 	// pausedTimeoutCursor is where the paused timeout's next candidate page
 	// starts; nil starts from the oldest pause.
 	pausedTimeoutCursorMu sync.Mutex
@@ -1747,7 +1757,9 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		h.closeTranscodeForSession(session)
 		return
 	}
-	if !stopped && h.attemptActiveElsewhere(ctx, session) {
+	// For a stalled copy that was settled before it was reaped, by every
+	// server's progress: its own contact, which is fresh, cannot tell.
+	if !stopped && !session.ExpiredStalled && h.attemptActiveElsewhere(ctx, session) {
 		slog.InfoContext(ctx, "dropped stale local playback session copy", "session", session.ID, "playback_session_id", session.ID)
 		// Only this replica's own transcode goes. The remote transport is the
 		// other replica's to keep or stop: a stop here would kill the job it is
@@ -2527,6 +2539,12 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 		return
 	}
 	attachPlaybackSession(r.Context(), session, claims)
+	if !isSubtitleSegment && requestedSegment >= 0 {
+		// Whichever path below serves or relays the segment, it is playback
+		// progress once its bytes are out. A name without an index is an init
+		// segment, which a player that is playing follows with media.
+		w = httpstream.NotifyDelivery(w, r, func() { h.sessionMgr.TouchPlayback(sessionID, requestedSegment) })
+	}
 
 	transcodeSession := h.tm.GetTranscodeSession(sessionID)
 	if transcodeSession == nil && session.TranscodeNodeURL != "" {

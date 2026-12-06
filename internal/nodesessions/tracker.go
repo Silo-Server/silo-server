@@ -67,11 +67,12 @@ type Tracker struct {
 	nodeType string
 	nodeHash string // first 8 chars of SHA-256 of nodeURL
 
-	mu        sync.Mutex
-	sessions  map[string]*trackedSession // active sessions by ID
-	touched   map[string]time.Time       // ephemeral sessions by last-activity time
-	delivered map[string]time.Time       // last delivery record written per playback session
-	lingering map[string][]byte          // record of a session in touched by a lingering release
+	mu          sync.Mutex
+	sessions    map[string]*trackedSession // active sessions by ID
+	touched     map[string]time.Time       // ephemeral sessions by last-activity time
+	delivered   map[string]time.Time       // last write of each delivery record, by Redis key
+	recentMedia map[string]*recentMedia    // media segments served last, by playback session
+	lingering   map[string][]byte          // record of a session in touched by a lingering release
 }
 
 // trackedSession counts the in-flight requests holding one session. A session
@@ -97,15 +98,16 @@ type trackedSession struct {
 func NewTracker(rdb *redis.Client, nodeURL, nodeName, nodeType string) *Tracker {
 	h := sha256.Sum256([]byte(nodeURL))
 	return &Tracker{
-		rdb:       rdb,
-		nodeURL:   nodeURL,
-		nodeName:  nodeName,
-		nodeType:  nodeType,
-		nodeHash:  hex.EncodeToString(h[:4]), // 8 hex chars
-		sessions:  make(map[string]*trackedSession),
-		touched:   make(map[string]time.Time),
-		delivered: make(map[string]time.Time),
-		lingering: make(map[string][]byte),
+		rdb:         rdb,
+		nodeURL:     nodeURL,
+		nodeName:    nodeName,
+		nodeType:    nodeType,
+		nodeHash:    hex.EncodeToString(h[:4]), // 8 hex chars
+		sessions:    make(map[string]*trackedSession),
+		touched:     make(map[string]time.Time),
+		delivered:   make(map[string]time.Time),
+		recentMedia: make(map[string]*recentMedia),
+		lingering:   make(map[string][]byte),
 	}
 }
 

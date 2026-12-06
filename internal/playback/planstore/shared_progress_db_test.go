@@ -1,0 +1,133 @@
+package planstore
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/playback"
+)
+
+// TestExpireStalledDB pins the check that decides, for every server, whether a
+// play without media ends: it judges the play by the latest media any of them
+// saved, paused or not, and stops the attempt in the same step. Media inside
+// the limit and its margin, and an unknown time, keep the play. A recent resume
+// or report does not.
+func TestExpireStalledDB(t *testing.T) {
+	const grace, margin = playback.NoProgressSessionGrace, playback.SharedProgressMargin
+	const over = grace + margin + time.Minute
+	for name, tc := range map[string]struct {
+		state            string
+		progress         time.Duration // age of the last media; zero is unknown
+		noRow, noAttempt bool
+		want             bool
+	}{
+		"no media, just resumed":      {state: "playing", progress: over, want: true},
+		"no media, just paused":       {state: "paused", progress: over, want: true},
+		"inside the margin":           {state: "playing", progress: grace + margin/2},
+		"media from another server":   {state: "playing", progress: time.Minute},
+		"progress unknown":            {state: "playing"},
+		"no lifecycle row":            {noRow: true},
+		"no attempt, no media":        {state: "playing", progress: over, noAttempt: true, want: true},
+		"no attempt, already stopped": {state: "stopped", noAttempt: true, want: true},
+		"no attempt, some media":      {state: "playing", progress: time.Minute, noAttempt: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, pool, store, session := newLifecycleAttemptDB(t)
+			if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET state = COALESCE(NULLIF($2, ''), state),
+				end_reason = CASE WHEN $2 = 'stopped' THEN 'stopped' END,
+				activity_at = CASE WHEN $3::float8 > 0 THEN NOW() - make_interval(secs => $3) END,
+				updated_at = NOW() WHERE session_id = $1`,
+				session, tc.state, tc.progress.Seconds()); err != nil {
+				t.Fatal(err)
+			}
+			if tc.noRow {
+				if _, err := pool.Exec(ctx, `DELETE FROM playback_session_lifecycle WHERE session_id = $1`, session); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.noAttempt {
+				if _, err := pool.Exec(ctx, `DELETE FROM playback_v3_attempts WHERE session_id = $1`, session); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stopID := uuid.NewString()
+			got, err := store.ExpireStalled(ctx, session, stopID)
+			if err != nil || got != tc.want {
+				t.Fatalf("ended = %v, %v; want %v", got, err, tc.want)
+			}
+			if tc.noAttempt {
+				return
+			}
+			var stoppedBy *string
+			if err := pool.QueryRow(ctx, `SELECT stop_id::text FROM playback_v3_attempts WHERE session_id = $1`, session).Scan(&stoppedBy); err != nil {
+				t.Fatal(err)
+			}
+			if ended := stoppedBy != nil && *stoppedBy == stopID; ended != tc.want {
+				t.Fatalf("attempt stopped by %v, want ended=%v", stoppedBy, tc.want)
+			}
+			if !tc.want {
+				return
+			}
+			// A second server with a stale copy learns that the play is over.
+			if again, err := store.ExpireStalled(ctx, session, uuid.NewString()); err != nil || !again {
+				t.Fatalf("second server: ended = %v, %v; want it already ended", again, err)
+			}
+		})
+	}
+}
+
+// TestReportsAreNotSharedProgressDB pins that no report a server accepts, not
+// even a new position or a resume, counts as a play's media, and that saved
+// media does. Saved progress never moves back, and a stopped session's is
+// unknown.
+func TestReportsAreNotSharedProgressDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	fresh := func() bool {
+		t.Helper()
+		age, ok, err := store.ProgressAge(ctx, session)
+		if err != nil || !ok {
+			t.Fatalf("progress age = %v, %v, %v", age, ok, err)
+		}
+		return age < 30*time.Minute
+	}
+	if _, ok, err := store.ProgressAge(ctx, session); err != nil || ok {
+		t.Fatalf("a row without saved progress = %v, %v; want it unknown", ok, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET activity_at = NOW() - interval '1 hour' WHERE session_id = $1`, session); err != nil {
+		t.Fatal(err)
+	}
+	for i, sample := range []playback.ProgressSampleV3{{Position: 42}, {Position: 43, IsPaused: true}, {Position: 43}} {
+		sample.Sequence = int64(i + 1)
+		if _, err := store.ApplyProgress(ctx, session, sample); err != nil {
+			t.Fatal(err)
+		}
+		if fresh() {
+			t.Fatalf("report %+v counted as media", sample)
+		}
+	}
+
+	save := func(age time.Duration) {
+		t.Helper()
+		if err := store.SaveProgress(ctx, map[string]time.Duration{session: age, "not-a-uuid": 0, uuid.NewString(): 0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(time.Minute)
+	if !fresh() {
+		t.Fatal("saved progress was not recorded")
+	}
+	save(2 * time.Hour)
+	if !fresh() {
+		t.Fatal("older progress replaced later progress")
+	}
+	// A stopped row saves no more, so its time says nothing about a play
+	// rebuilt under its ID.
+	if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET state = 'stopped', end_reason = 'stopped' WHERE session_id = $1`, session); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.ProgressAge(ctx, session); err != nil || ok {
+		t.Fatalf("a stopped session's progress = %v, %v; want it unknown", ok, err)
+	}
+}
