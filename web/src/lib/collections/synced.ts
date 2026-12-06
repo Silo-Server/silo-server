@@ -130,9 +130,25 @@ export function mdblistOrderOf(link: string): MDBListFeedOrder {
   return orderOfURL(parsedLink(link));
 }
 
-/** A link that asks for Custom Order picks it; any other leaves the choice alone. */
-export function orderAskedBy(link: string): { mdblistOrder?: "custom" } {
-  return mdblistOrderOf(link) === "custom" ? { mdblistOrder: "custom" } : {};
+/** The list a link names, whatever its query, fragment, `/json` ending or case. */
+function listOf(link: string): string {
+  return cleanMDBListLink(link)
+    .replace(/\/json$/i, "")
+    .toLowerCase();
+}
+
+/**
+ * The order once the link changes from `previous` to `next`: Custom order when
+ * `next` asks for it, the current `order` while it still names the same list,
+ * and MDBList ranking for another list.
+ */
+export function orderAfterLinkChange(
+  previous: string,
+  next: string,
+  order: MDBListFeedOrder,
+): MDBListFeedOrder {
+  if (mdblistOrderOf(next) === "custom") return "custom";
+  return listOf(previous) === listOf(next) ? order : "rank";
 }
 
 /** `link` asking for `order`; a link that already does comes back as it is. */
@@ -141,7 +157,6 @@ export function withMDBListOrder(link: string, order: MDBListFeedOrder): string 
   if (!parsed || orderOfURL(parsed) === order) return link;
   if (order === "custom") {
     parsed.searchParams.set("sort", CUSTOM_ORDER_SORT);
-    parsed.searchParams.delete("sortorder");
   } else {
     parsed.searchParams.delete("sort");
   }

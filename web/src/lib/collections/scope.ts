@@ -102,6 +102,8 @@ export interface ListDraft {
   link: string;
   /** An MDBList list's order, kept apart from its link. */
   mdblistOrder: MDBListFeedOrder;
+  /** The MDBList link as stored, sent back unchanged while neither link nor order changes. */
+  storedLink: string;
   /** The chart a TMDB chart list follows. */
   chart?: TMDBChart;
   /** A franchise list's TMDB collection ID, as typed; "" when it has none yet. */
@@ -538,9 +540,11 @@ function listDraftOf(view: CollectionView, schedule: string): ListDraft | undefi
   const sourceUrl = view.raw.source_url ?? "";
   let link = "";
   let mdblistOrder: MDBListFeedOrder = "rank";
+  let storedLink = "";
   // A chart's source_url is an internal tmdb:// name, never a link.
   if (view.source === "mdblist") {
     const followed = sourceUrl || textOf(stored.url);
+    storedLink = followed.trim();
     mdblistOrder = mdblistOrderOf(followed);
     link = withMDBListOrder(followed, "rank");
   }
@@ -550,6 +554,7 @@ function listDraftOf(view: CollectionView, schedule: string): ListDraft | undefi
     source: view.source,
     link,
     mdblistOrder,
+    storedLink,
     chart: view.source === "tmdb_chart" ? chartOfSourceConfig(stored) : undefined,
     franchiseId: view.source === "tmdb_franchise" && franchise ? String(franchise) : "",
     limit: positiveLimit(stored.limit),
@@ -566,17 +571,26 @@ function storedWithLimit(list: ListDraft): Partial<StoredSource> {
 }
 
 /**
+ * The MDBList link a saved list sends: the stored link while neither its link
+ * nor its order changed; otherwise the link, cleaned when newly typed, with the
+ * chosen order put on it and its other query parameters kept.
+ */
+function sentMDBListLink(list: ListDraft, base: ListDraft | undefined): string {
+  const linkChanged = base?.link !== list.link;
+  if (!linkChanged && base?.mdblistOrder === list.mdblistOrder) return list.storedLink;
+  const link = linkChanged ? cleanMDBListLink(list.link) : list.link.trim();
+  return withMDBListOrder(link, list.mdblistOrder);
+}
+
+/**
  * What a saved list's PATCH sends for its source. MDBList, chart, TMDB list
  * and franchise sources are rebuilt whole; a Discover list, and a franchise
  * list with no ID yet, send their stored config only when Max titles changed.
  */
-function editedSource(list: ListDraft, linkChanged: boolean): Partial<StoredSource> {
+function editedSource(list: ListDraft, base: ListDraft | undefined): Partial<StoredSource> {
   switch (list.source) {
     case "mdblist": {
-      // A stored link is sent back as it is apart from its order; only a newly typed one is
-      // cleaned. The chosen order is then put on either.
-      const link = linkChanged ? cleanMDBListLink(list.link) : list.link.trim();
-      const url = withMDBListOrder(link, list.mdblistOrder);
+      const url = sentMDBListLink(list, base);
       return {
         source_url: url,
         source_config: withLimit({ mode: "mdblist_json", url }, list.limit),
@@ -616,7 +630,7 @@ function serverListRequest(
     visibility: draft.server?.visibility ?? "visible",
     sort_config: draft.rawSortConfig ?? {},
     sync_schedule: draft.list.schedule.trim(),
-    ...editedSource(draft.list, changedFields(base, draft).includes("list")),
+    ...editedSource(draft.list, base.list),
     poster_source_url: trimmedSource(draft.artwork.poster),
     backdrop_source_url: trimmedSource(draft.artwork.backdrop),
   };
@@ -640,7 +654,7 @@ function personalListRequest(draft: ListEditDraft, base: CollectionDraft): Updat
   if (changed.has("description")) body.description = draft.description;
   if (changed.has("rawSortConfig")) body.sort_config = draft.rawSortConfig ?? {};
   if (changed.has("list") && list.source === "mdblist") {
-    body.source_url = withMDBListOrder(cleanMDBListLink(list.link), list.mdblistOrder);
+    body.source_url = sentMDBListLink(list, base.list);
   }
   if (changed.has("list") && list.source === "tmdb_list") body.source_url = list.link.trim();
   if (changed.has("limit")) body.max_items = list.limit ?? 0;

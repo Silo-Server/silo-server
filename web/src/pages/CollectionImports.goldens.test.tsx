@@ -145,6 +145,21 @@ describe("admin Synced list step", () => {
     ]);
   });
 
+  it("starts another list on MDBList ranking, not the last list's order", async () => {
+    showEditorPage("/admin/collections/new?type=synced&source=mdblist&libraryId=1");
+    await type("Name", "Top Watched");
+    await type("Or paste any MDBList link", "https://mdblist.com/lists/user/sitcoms?sort=usort");
+    expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
+    await type("Or paste any MDBList link", "https://mdblist.com/lists/user/top-watched");
+    expect(screen.getByRole("radio", { name: "MDBList ranking" })).toBeChecked();
+    await createAndLeave();
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({ url: "https://mdblist.com/lists/user/top-watched" }),
+      }),
+    ]);
+  });
+
   it("imports a TMDB chart", async () => {
     showEditorPage("/admin/collections/new?type=synced&source=tmdb_chart&libraryId=1");
     fireEvent.click(await screen.findByRole("radio", { name: /^Trending/ }));
@@ -356,6 +371,24 @@ describe("admin Synced list editor", () => {
     expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
     await saveAndWait(1);
     expectMDBListSent("https://mdblist.com/lists/user/sitcoms?sort=usort");
+  });
+
+  it("sends a stored link the save didn't change as it is", async () => {
+    const link = "https://mdblist.com/lists/user/sitcoms/json?sort=usort&sortorder=desc";
+    answerSavedMDBList(link);
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    expect(await screen.findByRole("radio", { name: "Custom order" })).toBeChecked();
+    await type("Name", "Sitcoms");
+    await saveAndWait(1);
+    expectMDBListSent(link);
+  });
+
+  it("changes only the order of a stored link when the order changes", async () => {
+    answerSavedMDBList("https://mdblist.com/lists/user/sitcoms/json?sortorder=desc");
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    fireEvent.click(await screen.findByRole("radio", { name: "Custom order" }));
+    await saveAndWait(1);
+    expectMDBListSent("https://mdblist.com/lists/user/sitcoms/json?sortorder=desc&sort=usort");
   });
 
   it("sends the list link back in MDBList's ranking when Custom order is turned off", async () => {

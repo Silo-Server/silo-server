@@ -43,7 +43,8 @@ import {
   eligibleLibraryKinds,
   isMDBListLink,
   linkPick,
-  orderAskedBy,
+  mdblistOrderOf,
+  orderAfterLinkChange,
   popularPicks,
   savedListMediaKind,
   shownLink,
@@ -177,7 +178,11 @@ function NewListContents({
     const next: SyncedList | null = isMDBListLink(url)
       ? { source: "mdblist", url, mediaKind: "mixed" }
       : null;
-    follow(linkPick(next), { mdblistLink: raw, ...orderAskedBy(raw) });
+    const followed = list?.source === "mdblist" ? list.url : "";
+    follow(linkPick(next), {
+      mdblistLink: raw,
+      mdblistOrder: orderAfterLinkChange(followed, raw, synced.mdblistOrder),
+    });
   }
 
   function onTMDBListLink(raw: string) {
@@ -213,7 +218,15 @@ function NewListContents({
               accountListsEnabled={capabilities?.mdblist_account_lists ?? false}
               connectForAccountLists={capabilities?.mdblist_account_lists_connectable ?? false}
               selectedId={list?.pickId}
-              onPick={(pick) => follow(pick, { mdblistLink: "", tmdbListLink: "" })}
+              onPick={(pick) =>
+                follow(pick, {
+                  mdblistLink: "",
+                  tmdbListLink: "",
+                  // A picked list starts on the order its link asks for, ranking by default.
+                  mdblistOrder:
+                    pick.list?.source === "mdblist" ? mdblistOrderOf(pick.list.url) : "rank",
+                })
+              }
               link={synced.mdblistLink}
               onLinkChange={onMDBListLink}
             />
@@ -544,7 +557,12 @@ function SavedSource({
           <LinkSource
             source="mdblist"
             link={list.link}
-            onChange={(link) => onChange({ link, ...orderAskedBy(link) })}
+            onChange={(link) =>
+              onChange({
+                link,
+                mdblistOrder: orderAfterLinkChange(list.storedLink, link, list.mdblistOrder),
+              })
+            }
           />
           <MDBListOrderField
             value={list.mdblistOrder}
