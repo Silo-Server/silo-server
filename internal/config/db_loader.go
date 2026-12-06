@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	subtitleai "github.com/Silo-Server/silo-server/internal/subtitles/ai"
 )
 
@@ -188,7 +189,7 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 		return nil, err
 	}
 	cfg.S3.Public.TokenTTL = publicTokenTTL
-	metadataPresignExpiry, err := durationOr(m, "s3.metadata_presign_expiry", 4*time.Hour)
+	metadataPresignExpiry, err := durationOr(m, "s3.metadata_presign_expiry", artworkkey.DefaultGrace)
 	if err != nil {
 		return nil, err
 	}

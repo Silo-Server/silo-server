@@ -767,6 +767,52 @@ func TestReadRestoreSetReportsMissingBlobs(t *testing.T) {
 	}
 }
 
+// An avatar stored under a versioned key restores with its display variant:
+// the reader groups the variant by the revision in its name, and refuses a
+// variant of a revision no profile references.
+func TestRestoreSetCopiesVersionedAvatarVariants(t *testing.T) {
+	const legacy = "profile-avatars/5/p1/original.webp"
+	revision := strings.Repeat("a", 64)
+	staleRevision := strings.Repeat("b", 64)
+	original := "profile-avatars/5/p1/original." + revision + ".webp"
+	small := artworkkey.Variant(original, "w256")
+	stale := artworkkey.Variant("profile-avatars/5/p1/original."+staleRevision+".webp", "w256")
+
+	index, entries := testRestoreSet()
+	users := mustJSON(testUserDocument(5, "upload:"+original))
+	for i := range index.Sections {
+		if index.Sections[i].ID == SectionUsers {
+			index.Sections[i].Blobs = []string{original}
+			sum := sha256.Sum256(users)
+			index.Sections[i].Files = []FileDigest{{Path: "users/5.json", Size: int64(len(users)), SHA256: hex.EncodeToString(sum[:])}}
+		}
+	}
+	for i := range entries {
+		switch entries[i].name {
+		case "users/5.json":
+			entries[i].data = users
+		case "blobs/" + legacy:
+			entries[i].name = "blobs/" + original
+		case "blobs/" + artworkkey.Variant(legacy, "w256"):
+			entries[i].name = "blobs/" + small
+		}
+	}
+
+	rs, err := ReadRestoreSet(context.Background(), bytes.NewReader(buildTar(t, index, entries)), ReadOptions{})
+	if err != nil {
+		t.Fatalf("a set with a versioned avatar: %v", err)
+	}
+	if got, want := rs.blobFamily(original), []string{original, small}; !slices.Equal(got, want) {
+		t.Fatalf("blobFamily(%s) = %v, want %v", original, got, want)
+	}
+
+	entries = append(entries, testEntry{name: "blobs/" + stale, data: []byte("stale")})
+	if _, err := ReadRestoreSet(context.Background(), bytes.NewReader(buildTar(t, index, entries)), ReadOptions{}); err == nil ||
+		!strings.Contains(err.Error(), "not referenced") {
+		t.Fatalf("a variant of an unreferenced revision: %v, want it refused as not referenced", err)
+	}
+}
+
 // A PAX sparse entry would read as a regular file of its logical size, with
 // holes filled from nothing; the reader refuses it before reading on.
 func TestReadRestoreSetRefusesSparseEntries(t *testing.T) {

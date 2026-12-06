@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
@@ -97,18 +99,18 @@ func resolveProfileAvatar(ctx context.Context, store profileAvatarStore, ttl tim
 			return "upload", ""
 		}
 		displayKey := uploadedAvatarDisplayKey(strings.TrimPrefix(trimmed, profileAvatarUploadPrefix))
-		presignTTL := ttl
-		if presignTTL <= 0 {
-			presignTTL = 15 * time.Minute
+		// A versioned avatar's bytes never change at its key, so its link takes
+		// the resolver's default lifetime and shared window. A legacy avatar's
+		// key is overwritten by a new upload, so its link lives for ttl.
+		lifetime := ttl
+		if lifetime <= 0 {
+			lifetime = 15 * time.Minute
 		}
-		if direct, ok := store.(blobstore.DirectURLer); ok {
-			if resolved, _, err := direct.DirectURL(ctx, displayKey, presignTTL, 0); err == nil && resolved != "" {
-				return "upload", resolved
-			}
-			return "upload", ""
+		if artworkkey.URLWindow(displayKey) == artworkkey.Window {
+			lifetime = 0
 		}
 		if len(resolvers) > 0 && resolvers[0] != nil {
-			if resolved, ok := artworkurl.ResolveURLFor(ctx, resolvers[0], displayKey, presignTTL); ok {
+			if resolved, ok := artworkurl.ResolveURLFor(ctx, resolvers[0], displayKey, lifetime); ok {
 				return "upload", resolved.URL
 			}
 		}
@@ -170,21 +172,26 @@ func diceBearAvatarURL(style string, seed string) string {
 }
 
 func profileAvatarPrefix(userID int, profileID string) string {
-	return fmt.Sprintf("profile-avatars/%d/%s", userID, profileID)
-}
-
-func uploadedAvatarOriginalKey(userID int, profileID string) string {
-	return profileAvatarPrefix(userID, profileID) + "/original.webp"
+	return fmt.Sprintf("%s%d/%s", artworkkey.AvatarPrefix, userID, profileID)
 }
 
 func uploadedAvatarDisplayKey(originalKey string) string {
 	return userstore.AvatarDisplayKey(originalKey)
 }
 
+// profileAvatarCleanupTimeout bounds the removal of a profile's avatar objects.
+const profileAvatarCleanupTimeout = 30 * time.Second
+
+// deleteUploadedAvatarObjects removes every stored avatar version of a profile.
+// It runs after the profile update that makes them unreachable has committed,
+// and a repeated request would find nothing to remove, so the cleanup outlives
+// a canceled request and is bounded by profileAvatarCleanupTimeout.
 func deleteUploadedAvatarObjects(ctx context.Context, store profileAvatarStore, userID int, profileID string) error {
 	if store == nil {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), profileAvatarCleanupTimeout)
+	defer cancel()
 	_, err := store.DeletePrefix(ctx, profileAvatarPrefix(userID, profileID)+"/")
 	return err
 }
@@ -242,18 +249,29 @@ func (h *ProfileHandler) UploadAvatar(ctx context.Context, up ProfileAvatarUploa
 		return none, apiError(http.StatusBadRequest, "bad_request", "Invalid image file")
 	}
 
-	originalKey := uploadedAvatarOriginalKey(userID, profileID)
+	// The keys name the revision of the encoded bytes, so a new upload never
+	// overwrites the avatar a client may still be loading, and the same image
+	// uploaded again lands on the same keys.
+	revision := result.Revision()
+	var originalKey string
 	for _, variant := range result.Variants {
-		key := profileAvatarPrefix(userID, profileID) + "/" + variant.Key + result.Ext
+		key := artworkkey.Build(profileAvatarPrefix(userID, profileID), variant.Key, revision, result.Ext)
 		if err := h.AvatarStore.Put(ctx, key, variant.Data); err != nil {
 			return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to store avatar")
 		}
+		if variant.Key == artworkkey.OriginalVariant {
+			originalKey = key
+		}
+	}
+	if originalKey == "" {
+		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to store avatar")
 	}
 
 	avatarRef := profileAvatarUploadPrefix + originalKey
 	if err := store.UpdateProfile(ctx, profileID, userstore.UpdateProfileInput{Avatar: &avatarRef}); err != nil {
-		// Uploaded avatar keys are stable per profile, so rolling back by deleting the
-		// prefix here can remove the avatar the profile still references after a DB failure.
+		// The objects of a failed update sit under their own revision, and the
+		// profile keeps the avatar it had. They go with the profile's avatar
+		// prefix when the avatar is cleared or the profile is deleted.
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to save avatar")
 	}
 
@@ -284,7 +302,9 @@ func (h *ProfileHandler) DeleteAvatar(ctx context.Context, userID int, profileID
 		if err := store.UpdateProfile(ctx, profileID, userstore.UpdateProfileInput{Avatar: &emptyRef}); err != nil {
 			return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to clear avatar")
 		}
-		_ = deleteUploadedAvatarObjects(ctx, h.AvatarStore, userID, profileID)
+		if cleanupErr := deleteUploadedAvatarObjects(ctx, h.AvatarStore, userID, profileID); cleanupErr != nil {
+			slog.WarnContext(ctx, "profile avatar cleanup failed after clear", "component", "api", "user_id", userID, "profile_id", profileID, "error", cleanupErr)
+		}
 	}
 
 	updatedProfile, err := store.GetProfile(ctx, profileID)

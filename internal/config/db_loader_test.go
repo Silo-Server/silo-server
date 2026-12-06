@@ -30,6 +30,26 @@ func TestLoadFromDBRejectsInvalidValues(t *testing.T) {
 	}
 }
 
+// An install with no s3.metadata_presign_expiry row, or an empty one, runs with
+// the approved 6-hour Grace. The expected value is a literal so a drift in the
+// constant the default reads fails here.
+func TestLoadFromDBDefaultsArtworkGrace(t *testing.T) {
+	for name, settings := range map[string]map[string]string{
+		"no row":    {},
+		"empty row": {"s3.metadata_presign_expiry": ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := LoadFromDB(settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.S3.MetadataPresignExpiry; got != 6*time.Hour {
+				t.Fatalf("MetadataPresignExpiry = %s, want 6h0m0s", got)
+			}
+		})
+	}
+}
+
 func TestYAMLToSettingsMap(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

@@ -37,6 +37,10 @@ type UserCollectionImportHandler struct {
 	ArtworkResolver artworkurl.Resolver
 	frontendFS      fs.FS
 
+	// ArtworkReservations reserves a bundled template poster's objects with
+	// the revision collector before they are written; nil stores no poster.
+	ArtworkReservations collectionArtworkReserver
+
 	// ProfileMDBListLists lists a profile's own MDBList lists; nil leaves
 	// the personal "Your MDBList lists" choice off.
 	ProfileMDBListLists ProfileMDBListLists
@@ -269,6 +273,7 @@ func (h *UserCollectionImportHandler) storeBundledTemplatePoster(
 	storedPath, thumbhash, stored, err := storeBundledCollectionPosterIfS3Configured(
 		ctx,
 		h.artworkBackend(),
+		h.ArtworkReservations,
 		h.frontendFS,
 		collection.ID,
 		userCollectionImagePrefix,

@@ -6,8 +6,16 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/s3client"
 )
+
+// testHex64 stands for the 64-hex encoded-bytes revision that catalog art,
+// admin uploads and versioned avatars carry in their file names.
+const testHex64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 func TestSignerRejectsExpiryAndTamper(t *testing.T) {
 	s := NewSigner("secret", time.Hour)
@@ -55,7 +63,8 @@ func TestSignerTTL(t *testing.T) {
 		input, want time.Duration
 	}{
 		// The lifetime plus one URL bucket (15 minutes, or the TTL if shorter).
-		{"default", 0, 4*time.Hour + 15*time.Minute}, {"minimum", time.Second, 2 * time.Minute}, {"maximum", 48 * time.Hour, 24*time.Hour + 15*time.Minute},
+		// A zero lifetime falls back to the default Grace, 6 hours.
+		{"default", 0, 6*time.Hour + 15*time.Minute}, {"minimum", time.Second, 2 * time.Minute}, {"maximum", 48 * time.Hour, 24*time.Hour + 15*time.Minute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, exp := NewSigner("secret", tc.input).Sign("a.webp", now)
@@ -86,29 +95,64 @@ func TestSignerEscapesKey(t *testing.T) {
 	}
 }
 
+// A key that is not a stable name keeps today's short bucket, and a signer
+// lifetime under 15 minutes keeps its own: a library poster is rewritten in
+// place, and a legacy avatar has no revision to name its bytes.
 func TestSignerMinimumLifetimeAndStableBuckets(t *testing.T) {
-	for _, ttl := range []time.Duration{time.Minute, 7 * time.Minute, 15 * time.Minute, 4 * time.Hour} {
-		t.Run(ttl.String(), func(t *testing.T) {
-			signer := NewSigner("secret", ttl)
-			start := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
-			bucket := min(15*time.Minute, ttl)
-			start = start.Truncate(bucket)
-			first, _ := signer.Sign("a.webp", start)
-			for _, offset := range []time.Duration{0, bucket / 2, bucket - time.Second} {
-				now := start.Add(offset)
-				path, exp := signer.Sign("a.webp", now)
-				if path != first {
-					t.Fatal("URL changed within bucket")
+	for _, key := range []string{"a.webp", "library-posters/3.webp", "profile-avatars/1/p/w256.webp"} {
+		for _, ttl := range []time.Duration{time.Minute, 7 * time.Minute, 15 * time.Minute, 4 * time.Hour} {
+			t.Run(key+"/"+ttl.String(), func(t *testing.T) {
+				signer := NewSigner("secret", ttl)
+				start := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
+				bucket := min(15*time.Minute, ttl)
+				start = start.Truncate(bucket)
+				first, _ := signer.Sign(key, start)
+				for _, offset := range []time.Duration{0, bucket / 2, bucket - time.Second} {
+					now := start.Add(offset)
+					path, exp := signer.Sign(key, now)
+					if path != first {
+						t.Fatal("URL changed within bucket")
+					}
+					if remaining := exp.Sub(now); remaining < ttl || remaining > ttl+bucket {
+						t.Fatalf("remaining lifetime %s for TTL %s", remaining, ttl)
+					}
 				}
-				if remaining := exp.Sub(now); remaining < ttl || remaining > ttl+bucket {
-					t.Fatalf("remaining lifetime %s for TTL %s", remaining, ttl)
+				next, _ := signer.Sign(key, start.Add(bucket))
+				if next == first {
+					t.Fatal("URL did not rotate at bucket boundary")
 				}
+			})
+		}
+	}
+}
+
+// In local mode a versioned key keeps one URL for the 72-hour window on every
+// replica, and the URL works for the Grace past the window.
+func TestSignerHoldsVersionedURLForTheWindow(t *testing.T) {
+	const key = "tmdb/movies/550/poster/w500." + testHex64 + ".webp"
+	a, b := NewSigner("secret", 6*time.Hour), NewSigner("secret", 6*time.Hour)
+	// Truncating by a literal 72 hours lands on a UTC midnight.
+	start := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC).Truncate(72 * time.Hour)
+	wantExpiry := start.Add(72*time.Hour + 6*time.Hour)
+
+	first, expiry := a.Sign(key, start)
+	if !expiry.Equal(wantExpiry) {
+		t.Fatalf("expiry = %s, want window start + 72h + 6h = %s", expiry, wantExpiry)
+	}
+	for _, offset := range []time.Duration{0, time.Hour, 72*time.Hour - time.Second} {
+		now := start.Add(offset)
+		for name, signer := range map[string]*Signer{"first replica": a, "second replica": b} {
+			got, exp := signer.Sign(key, now)
+			if got != first {
+				t.Errorf("%s at start+%s: URL changed inside the window", name, offset)
 			}
-			next, _ := signer.Sign("a.webp", start.Add(bucket))
-			if next == first {
-				t.Fatal("URL did not rotate at bucket boundary")
+			if !exp.Equal(wantExpiry) {
+				t.Errorf("%s at start+%s: expiry = %s, want %s", name, offset, exp, wantExpiry)
 			}
-		})
+		}
+	}
+	if next, _ := a.Sign(key, start.Add(72*time.Hour)); next == first {
+		t.Error("URL did not change in the next window")
 	}
 }
 
@@ -119,6 +163,121 @@ func (ttlRecordingDirect) DirectURL(_ context.Context, key string, ttl, window t
 		return "", time.Time{}, errors.New("unavailable")
 	}
 	return "https://example/" + key + "?ttl=" + ttl.String() + "&window=" + window.String(), time.Now().Add(ttl), nil
+}
+
+// The window a direct resolver asks the store for depends on the key's class and
+// on the lifetime the caller requested.
+func TestDirectResolverWindowByKeyClass(t *testing.T) {
+	resolver := NewDirectResolver(ttlRecordingDirect{}, 6*time.Hour)
+	const versioned = "tmdb/movies/550/poster/w500." + testHex64 + ".webp"
+	for _, tc := range []struct {
+		name string
+		key  string
+		ttl  time.Duration
+		want string
+	}{
+		{"versioned catalog key", versioned, 0, "72h0m0s"},
+		{"library poster", "library-posters/3.webp", 0, "0s"},
+		{"legacy key", "profile-avatars/1/p/w256.webp", 0, "15m0s"},
+		{"versioned key at a shorter lifetime", versioned, 15 * time.Minute, "0s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resolved, ok := ResolveURLFor(t.Context(), resolver, tc.key, tc.ttl)
+			if !ok {
+				t.Fatal("no URL")
+			}
+			parsed, err := url.Parse(resolved.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := parsed.Query().Get("window"); got != tc.want {
+				t.Fatalf("window = %q, want %q (URL %s)", got, tc.want, resolved.URL)
+			}
+		})
+	}
+}
+
+// The window by key class also holds on the production signer. S3.DirectURL reads
+// the clock, so the test runs in a synctest bubble and moves the bubble's clock
+// between reads. The clients are built before the bubble starts.
+func TestDirectResolverRealSignerByKeyClass(t *testing.T) {
+	sigv4 := s3client.BucketConfig{Endpoint: "https://s3.example.test", Region: "us-east-1", Bucket: "silo", AccessKey: "k", SecretKey: "s", PathStyle: true}
+	token := sigv4
+	token.PublicEndpoint, token.URLAuth, token.TokenSecret, token.TokenTTL = "https://cdn.example.test", s3client.URLAuthCloudflareToken, "secret", 10800
+	const (
+		legacy    = "profile-avatars/1/p/w256.webp"
+		poster    = "library-posters/3.webp"
+		versioned = "tmdb/movies/550/poster/w500." + testHex64 + ".webp"
+	)
+	for _, mode := range []struct {
+		name string
+		cfg  s3client.BucketConfig
+	}{{"SigV4", sigv4}, {"Cloudflare token", token}} {
+		t.Run(mode.name, func(t *testing.T) {
+			resolver := NewDirectResolver(blobstore.NewS3(s3client.NewClient(mode.cfg)), 6*time.Hour)
+			synctest.Test(t, func(t *testing.T) {
+				// The first 72-hour boundary at or after the bubble's start; 72
+				// hours is a multiple of the 15-minute bucket.
+				base := time.Now().Truncate(72 * time.Hour)
+				if base.Before(time.Now()) {
+					base = base.Add(72 * time.Hour)
+				}
+				at := func(offset time.Duration) {
+					time.Sleep(time.Until(base.Add(offset))) //nolint:forbidigo // Inside a synctest bubble this only advances the fake clock to the sample time.
+				}
+				read := func(key string, ttl time.Duration) string {
+					t.Helper()
+					resolved, ok := ResolveURLFor(t.Context(), resolver, key, ttl)
+					if !ok {
+						t.Fatalf("no URL for %s", key)
+					}
+					return resolved.URL
+				}
+
+				// A legacy key: one URL inside a 15-minute bucket, a new one after it.
+				at(time.Minute)
+				first := read(legacy, 0)
+				at(10 * time.Minute)
+				if got := read(legacy, 0); got != first {
+					t.Errorf("legacy key changed URL inside one 15-minute bucket:\n%s\n%s", first, got)
+				}
+				at(16 * time.Minute)
+				if got := read(legacy, 0); got == first {
+					t.Error("legacy key kept its URL across the bucket boundary")
+				}
+
+				// A library poster is rewritten in place: a read a second later
+				// gets a new URL.
+				at(20 * time.Minute)
+				posterFirst := read(poster, 0)
+				at(20*time.Minute + time.Second)
+				if got := read(poster, 0); got == posterFirst {
+					t.Error("library poster kept its URL for a second read one second later")
+				}
+
+				if mode.cfg.URLAuth != "" {
+					return
+				}
+				// SigV4 only: a versioned key keeps one URL across the window, and a
+				// 15-minute request gets exactly 15 minutes.
+				at(25 * time.Minute)
+				versionedFirst := read(versioned, 0)
+				for _, offset := range []time.Duration{36 * time.Hour, 71 * time.Hour} {
+					at(offset)
+					if got := read(versioned, 0); got != versionedFirst {
+						t.Errorf("versioned key changed URL at start+%s", offset)
+					}
+				}
+				parsed, err := url.Parse(read(versioned, 15*time.Minute))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := parsed.Query().Get("X-Amz-Expires"); got != "900" {
+					t.Errorf("X-Amz-Expires for a 15-minute request = %q, want 900", got)
+				}
+			})
+		})
+	}
 }
 
 func TestSignedKeyAcceptsOnlyItsOwnValidURLs(t *testing.T) {

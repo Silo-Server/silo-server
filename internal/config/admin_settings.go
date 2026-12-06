@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/reasoning"
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -470,7 +471,7 @@ var adminSettingDefaults = map[string]string{
 	"s3.public_token_param":      "verify",
 	"s3.public_token_ttl":        "10800",
 	"s3.private_path_style":      "true",
-	"s3.metadata_presign_expiry": "4h",
+	"s3.metadata_presign_expiry": artworkkey.DefaultGraceSetting(),
 	"s3.user_db_path_style":      "true",
 	"userdb.backend":             "postgres",
 	"userdb.pool_max_open":       "500",

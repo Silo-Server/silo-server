@@ -7,9 +7,11 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
+
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/branding"
 )
 
 type BrandingService interface {
@@ -131,7 +133,7 @@ func (reg *Registry) serveBrandingAsset(w http.ResponseWriter, r *http.Request) 
 	// Immutable caching is safe only for an exact content-version request.
 	w.Header().Set("Cache-Control", "public, no-cache")
 	if version != "" {
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		w.Header().Set("Cache-Control", artworkkey.CacheMonth)
 	}
 	w.Header().Set("ETag", tag.String())
 	w.Header().Set("X-Content-Type-Options", "nosniff")

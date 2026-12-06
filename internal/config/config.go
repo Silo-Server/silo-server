@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 )
 
 // ArtworkBackendAuto selects S3 when a public bucket is configured and local
@@ -608,7 +610,7 @@ func setDefaults() *configRaw {
 			PrivatePathStyle:      true,
 			OperationalPathStyle:  true,
 			UserDBPathStyle:       true,
-			MetadataPresignExpiry: "4h",
+			MetadataPresignExpiry: artworkkey.DefaultGraceSetting(),
 		},
 		UserDB: userDBConfigRaw{
 			Backend:           "postgres",

@@ -42,26 +42,34 @@ const (
 )
 
 // Issuance windows. Clients and CDNs cache images by full URL, so every new URL
-// for unchanged bytes costs a download the client already holds.
-const (
-	// revisionedURLWindow applies to a revisioned key at the default lifetime.
-	// Its path names immutable bytes: the path is the identity and the query
-	// only authorizes, so the query can hold for a UTC day.
-	revisionedURLWindow = 24 * time.Hour
-	// shortURLBucket bounds every other URL. A mutable key, such as a library
-	// poster replaced in place, must change URL soon after its bytes do, and a
-	// capability shorter than the default keeps its extra lifetime within its
-	// own TTL.
-	shortURLBucket = 15 * time.Minute
-)
+// for unchanged bytes costs a download the client already holds. The window
+// lengths and the rule that picks one for a key live in artworkkey.
+//
+// shortURLBucket bounds every URL that is not held for a window. A mutable
+// key, such as a library poster replaced in place, must change URL soon after
+// its bytes do, and a capability shorter than the default keeps its extra
+// lifetime within its own TTL.
+const shortURLBucket = artworkkey.Short
 
-// revisionedWindow returns the day-long window for a URL for key with lifetime
-// ttl, or zero when key is mutable or ttl is shorter than defaultTTL.
+// revisionedWindow returns the window for a local URL for key with lifetime
+// ttl: artworkkey.Window when the key's bytes never change at that name, and
+// zero for any other key or when ttl is shorter than defaultTTL. A zero window
+// leaves the caller's short bucket.
 func revisionedWindow(key string, ttl, defaultTTL time.Duration) time.Duration {
-	if ttl < defaultTTL || artworkkey.Revision(key) == "" {
+	if ttl < defaultTTL || artworkkey.URLWindow(key) != artworkkey.Window {
 		return 0
 	}
-	return revisionedURLWindow
+	return artworkkey.Window
+}
+
+// directWindow returns the window a direct (S3 or token) URL for key is
+// issued for: zero when ttl is shorter than defaultTTL, else the key's own
+// window (artworkkey.URLWindow). Zero issues a fresh URL on every read.
+func directWindow(key string, ttl, defaultTTL time.Duration) time.Duration {
+	if ttl < defaultTTL {
+		return 0
+	}
+	return artworkkey.URLWindow(key)
 }
 
 type Signer struct {
@@ -69,7 +77,7 @@ type Signer struct {
 	label string
 	route string
 	ttl   time.Duration
-	// dayWindows lets revisioned keys use the day-long window. Job artifacts
+	// dayWindows lets keys whose bytes never change use the long window. Job artifacts
 	// are downloads, not cached images, so they keep short buckets.
 	dayWindows bool
 	// artwork marks the artwork signer, which never signs or accepts a key
@@ -77,7 +85,12 @@ type Signer struct {
 	artwork bool
 }
 
+// NewSigner signs artwork URLs. A non-positive ttl means the default Grace,
+// artworkkey.DefaultGrace.
 func NewSigner(jwtSecret string, ttl time.Duration) *Signer {
+	if ttl <= 0 {
+		ttl = artworkkey.DefaultGrace
+	}
 	s := newSigner(jwtSecret, artworkDomain, artworkLabel, artworkRoute, ttl)
 	s.dayWindows, s.artwork = true, true
 	return s
@@ -137,7 +150,8 @@ func (s *Signer) SignFor(key string, now time.Time, ttl time.Duration) (string, 
 	ttl = clampTTL(ttl, s.ttl)
 	// Keep URLs stable within an issuance bucket and valid for at least ttl.
 	// Short TTLs use shorter buckets, bounding the extra lifetime to ttl. A
-	// revisioned artwork key at the default lifetime holds for a UTC day.
+	// key whose bytes never change, at the default lifetime, holds for the
+	// 72-hour window.
 	bucket := min(shortURLBucket, ttl)
 	if s.dayWindows {
 		bucket = max(bucket, revisionedWindow(key, ttl, s.ttl))
@@ -254,18 +268,20 @@ type directResolver struct {
 
 func NewDirectResolver(direct blobstore.DirectURLer, ttl time.Duration) Resolver {
 	if ttl <= 0 {
-		ttl = 4 * time.Hour
+		ttl = artworkkey.DefaultGrace
 	}
 	return directResolver{direct: direct, ttl: ttl}
 }
 
-// ResolveURLFor holds a revisioned key's URL at the default lifetime for the
-// same day-long window as the local signer; every other URL is issued fresh.
+// ResolveURLFor issues key's URL for the window artworkkey.URLWindow names at
+// the default lifetime: the 72-hour window for a key whose bytes never change,
+// a fresh URL per read for a library poster, and a short bucket for every other
+// key. A shorter requested lifetime takes no window.
 func (r directResolver) ResolveURLFor(ctx context.Context, key string, ttl time.Duration) (catalog.ResolvedImageURL, bool) {
 	if ttl <= 0 {
 		ttl = r.ttl
 	}
-	url, expiry, err := r.direct.DirectURL(ctx, key, ttl, revisionedWindow(key, ttl, r.ttl))
+	url, expiry, err := r.direct.DirectURL(ctx, key, ttl, directWindow(key, ttl, r.ttl))
 	if err != nil || url == "" {
 		return catalog.ResolvedImageURL{}, false
 	}

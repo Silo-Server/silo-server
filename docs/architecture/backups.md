@@ -273,10 +273,11 @@ blob a backup carries.
 Blobs are copied after the snapshot closes, so the copy is not frozen with it.
 A key replaced in place (library posters, some collection images) may carry
 bytes newer than the snapshot. A referenced key can be deleted during the
-backup: superseded collection image revisions and replaced downloaded
-subtitles are deleted immediately, and only derived media images go through
-the delayed `blob_gc_queue`. No delay is guaranteed for the blobs a backup
-copies. A key missing at copy time is recorded in `missing_blobs` and the
+backup: replaced downloaded subtitles are deleted immediately, and derived
+media images go through the delayed `blob_gc_queue`. Superseded collection
+image revisions are queued for the artwork revision collector and kept for the
+retention period (78 hours), not deleted at once. No delay is guaranteed for
+the blobs a backup copies. A key missing at copy time is recorded in `missing_blobs` and the
 backup completes with warnings: the database and every other blob are still a
 valid recovery point. Any other read error fails the backup.
 

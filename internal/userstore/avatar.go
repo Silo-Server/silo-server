@@ -1,6 +1,11 @@
 package userstore
 
-import "strings"
+import (
+	"path"
+	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
+)
 
 // AvatarUploadPrefix marks a Profile.Avatar that names an uploaded image: the
 // rest of the reference is the original's blob key in the operational store.
@@ -21,10 +26,12 @@ func UploadedAvatarDisplayKey(ref string) (string, bool) {
 }
 
 // AvatarDisplayKey returns the display variant's key beside an uploaded
-// avatar's original key.
+// avatar's original key: the same revision and extension, so a legacy
+// original.webp maps to w256.webp and a versioned original.<revision>.webp to
+// w256.<revision>.webp. A key that is not an original names a directory.
 func AvatarDisplayKey(originalKey string) string {
-	if strings.HasSuffix(originalKey, "/original.webp") {
-		return strings.TrimSuffix(originalKey, "/original.webp") + "/w256.webp"
+	if strings.HasPrefix(path.Base(originalKey), artworkkey.OriginalVariant+".") {
+		return artworkkey.Variant(originalKey, "w256")
 	}
 	return strings.TrimRight(originalKey, "/") + "/w256.webp"
 }

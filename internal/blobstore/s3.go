@@ -8,23 +8,41 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
 type S3 struct{ client *s3client.Client }
 
 func NewS3(client *s3client.Client) *S3 { return &S3{client: client} }
+
+// cacheControlFor is the Cache-Control an object at key is stored with, or ""
+// for none. The caching policy decides from the key's shape alone; a key under
+// an unserved namespace is never artwork, so it gets no header even when its
+// shape matches a class.
+func cacheControlFor(key string) string {
+	if Unserved(key) {
+		return ""
+	}
+	return artworkkey.CacheControl(key)
+}
+
+func putOptionsFor(key string) s3client.PutOptions {
+	return s3client.PutOptions{CacheControl: cacheControlFor(key)}
+}
+
 func (s *S3) Put(ctx context.Context, key string, data []byte) error {
 	if err := ValidateKey(key); err != nil {
 		return err
 	}
-	return s.client.PutObject(ctx, s.client.Bucket(), key, data)
+	return s.client.PutObjectWith(ctx, s.client.Bucket(), key, data, putOptionsFor(key))
 }
 func (s *S3) PutStream(ctx context.Context, key string, r io.Reader, contentType string) error {
 	if err := ValidateKey(key); err != nil {
 		return err
 	}
-	return s.client.PutObjectStream(ctx, s.client.Bucket(), key, r, contentType)
+	// A part size of 0 uses the client's default part size.
+	return s.client.PutObjectStreamPartsWith(ctx, s.client.Bucket(), key, r, contentType, 0, putOptionsFor(key))
 }
 
 // PutStreamParts streams an object as a multipart upload of partSize-byte
@@ -33,7 +51,7 @@ func (s *S3) PutStreamParts(ctx context.Context, key string, r io.Reader, conten
 	if err := ValidateKey(key); err != nil {
 		return err
 	}
-	return s.client.PutObjectStreamParts(ctx, s.client.Bucket(), key, r, contentType, partSize)
+	return s.client.PutObjectStreamPartsWith(ctx, s.client.Bucket(), key, r, contentType, partSize, putOptionsFor(key))
 }
 func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, ObjectInfo, error) {
 	if err := ValidateKey(key); err != nil {
@@ -110,7 +128,10 @@ func (s *S3) DirectURL(ctx context.Context, key string, ttl, window time.Duratio
 	if err := ValidateKey(key); err != nil {
 		return "", time.Time{}, err
 	}
-	return s.client.PresignGetURLAt(ctx, s.client.Bucket(), key, time.Now(), ttl, window)
+	// The client signs the override only after the response override check passed
+	// for its storage, and never for a key without a header.
+	return s.client.PresignGetURLAtWith(ctx, s.client.Bucket(), key, time.Now(), ttl, window,
+		s3client.PresignOptions{ResponseCacheControl: cacheControlFor(key)})
 }
 func (s *S3) ObjectAvailable(ctx context.Context, key string) (bool, error) {
 	return s.client.ObjectAvailable(ctx, s.client.Bucket(), key)

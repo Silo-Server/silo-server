@@ -34,10 +34,18 @@ func TestProfileAvatarStorePreservesPrivateBucketWithoutLookup(t *testing.T) {
 	}
 	// Whatever backs assets, a configured private bucket owns avatars: existing
 	// keys and their presigned delivery must survive.
-	for _, assets := range []blobstore.Store{public, local, nil} {
+	privateStore := func(assets blobstore.Store) (blobstore.Store, artworkurl.Resolver) {
 		store := NewProfileAvatarStore(blobstore.Stores{Assets: assets, Operational: blobstore.NewS3(private)})
+		direct, ok := store.(blobstore.DirectURLer)
+		if !ok {
+			t.Fatal("the private bucket does not issue direct URLs")
+		}
+		return store, artworkurl.NewDirectResolver(direct, 0)
+	}
+	for _, assets := range []blobstore.Store{public, local, nil} {
+		store, resolver := privateStore(assets)
 		before := requests.Load()
-		kind, url := resolveProfileAvatar(context.Background(), store, time.Minute, "upload:profile-avatars/1/main/original.webp")
+		kind, url := resolveProfileAvatar(context.Background(), store, time.Minute, "upload:profile-avatars/1/main/original.webp", resolver)
 		if kind != "upload" || !strings.Contains(url, "/private/profile-avatars/") || !strings.Contains(url, "X-Amz-Signature=") {
 			t.Fatalf("avatar URL: %s %s", kind, url)
 		}
@@ -47,6 +55,37 @@ func TestProfileAvatarStorePreservesPrivateBucketWithoutLookup(t *testing.T) {
 		if err := store.Put(context.Background(), "profile-avatars/1/main/w256.webp", []byte("avatar")); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	// A legacy avatar's link is signed when it is read, so a shorter lifetime
+	// than the grace never lets it outlive its request. A grace at or below
+	// the 15-minute avatar lifetime is the one exception: the link then takes
+	// the 15-minute bucket and can live up to 15 minutes past its lifetime.
+	signedAt := func(rawURL string) time.Time {
+		t.Helper()
+		parsed, err := url.Parse(rawURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at, err := time.Parse("20060102T150405Z", parsed.Query().Get("X-Amz-Date"))
+		if err != nil {
+			t.Fatalf("X-Amz-Date of %s: %v", rawURL, err)
+		}
+		return at
+	}
+	store, _ := privateStore(public)
+	direct := store.(blobstore.DirectURLer)
+	const legacy = "upload:profile-avatars/1/main/original.webp"
+
+	startedAt := time.Now().UTC().Truncate(time.Second)
+	_, defaultGrace := resolveProfileAvatar(context.Background(), store, 0, legacy, artworkurl.NewDirectResolver(direct, 6*time.Hour))
+	if at := signedAt(defaultGrace); at.Before(startedAt) || at.After(time.Now().UTC()) {
+		t.Errorf("a legacy link at the default grace was signed at %s, want the time it was read (from %s)", at, startedAt)
+	}
+
+	_, shortGrace := resolveProfileAvatar(context.Background(), store, 15*time.Minute, legacy, artworkurl.NewDirectResolver(direct, 15*time.Minute))
+	if at := signedAt(shortGrace); !at.Equal(at.Truncate(15 * time.Minute)) {
+		t.Errorf("a legacy link at a 15-minute grace was signed at %s, want a 15-minute bucket start", at)
 	}
 }
 

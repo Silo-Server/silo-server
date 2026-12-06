@@ -784,6 +784,7 @@ var machineManagedSettingKeys = map[string]bool{
 	config.ChapterThumbnailOriginalsCleanupKey:  true,
 	blobstore.IdentitySettingKey:                true,
 	blobstore.OperationalIdentitySettingKey:     true,
+	blobstore.ResponseOverrideSettingKey:        true,
 	config.StorageTransitionTargetKey:           true,
 	// Written only by POST /api/v2/admin/backups/s3/acknowledge-key, which
 	// records this server's check value.
