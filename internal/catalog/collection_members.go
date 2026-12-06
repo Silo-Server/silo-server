@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -164,7 +165,7 @@ func readLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, execu
 // collection's members that the viewer can see: its titles, episodes and
 // seasons in one relation, as searchCandidatesExecutor mixes titles and
 // episodes. Each branch applies the collection's membership, def's library
-// scope and the viewer's access itself, since the executor's own library
+// and media scopes and the viewer's access itself, since the executor's own library
 // and rating filters read media_items and would drop episodes and seasons.
 // It returns the definition and access the executor applies over the
 // relation, without what the branches already applied.
@@ -190,12 +191,24 @@ func useLibraryCollectionMembersRelation(executor *QueryExecutor, collectionID s
 	for _, condition := range listedItemAccessConditions(branchAccess, &args, &argIdx) {
 		relation.WriteString("\n\t  AND " + condition)
 	}
-	relation.WriteString(CollectionEpisodeAndSeasonMembersSQL(columns, "lci.collection_id = $1", branchAccess, &args, &argIdx))
+	// A media scope picks title types, and an episode or season stands in a
+	// series' place: a library's Series category keeps them, its Movies
+	// category leaves them out.
+	scopeTypes := MediaScopeItemTypes(def.MediaScope)
+	if len(scopeTypes) > 0 {
+		args = append(args, scopeTypes)
+		fmt.Fprintf(&relation, "\n\t  AND mi.type = ANY($%d)", argIdx)
+		argIdx++
+	}
+	if len(scopeTypes) == 0 || slices.Contains(scopeTypes, "series") {
+		relation.WriteString(CollectionEpisodeAndSeasonMembersSQL(columns, "lci.collection_id = $1", branchAccess, &args, &argIdx))
+	}
 	relation.WriteString(") mi")
 	executor.BaseRelationSQL = relation.String()
 	executor.BaseRelationArgs = args
 
 	def.LibraryIDs = nil
+	def.MediaScope = ""
 	access.AllowedLibraryIDs = nil
 	access.DisabledLibraryIDs = nil
 	access.MaturityLimits = AccessFilter{}.MaturityLimits

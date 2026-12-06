@@ -205,7 +205,8 @@ func TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB(t *testing.T) {
 // The catalog pages a collection's episode and season members with its
 // titles, in curated order and under a sort alike, as the web collection
 // page and Jellyfin's resolved order read them, and lists them for shuffle,
-// leaving out an episode of a series the viewer can't open.
+// leaving out an episode of a series the viewer can't open. A Series scope
+// keeps them, as a Movies scope leaves them out.
 func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
@@ -265,6 +266,14 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	sorted.UseSourceOrder = false
 	sorted.Query.Sort = QuerySort{Field: "title", Order: "asc"}
 	walkCollectionPages(t, resolver, sorted, viewer, []string{movie, season, specials, episode})
+	// A library's Series category (Roku, Android TV) keeps the episodes and
+	// seasons, and its Movies category the movie alone.
+	seriesScope := req
+	seriesScope.Query.MediaScope = "series"
+	walkCollectionPages(t, resolver, seriesScope, viewer, []string{episode, season, specials})
+	movieScope := req
+	movieScope.Query.MediaScope = "movie"
+	walkCollectionPages(t, resolver, movieScope, viewer, []string{movie})
 
 	ids, total, err := resolver.LibraryCollectionPage(ctx, c, viewer, QuerySort{Field: "title", Order: "asc"}, 0, 0)
 	if err != nil {

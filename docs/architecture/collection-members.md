@@ -62,6 +62,9 @@ works; the client contract is in
   relations live in `internal/catalog/collection_members.go`, and every
   surface uses them: the card count, the collage, the collection page and
   catalog cursor, home rows, shuffle, and the jellycompat BoxSet.
+- A media scope on a collection page treats an episode or season member as
+  standing in for its series: a library's Series category, which Roku and
+  Android TV pass, keeps them, and its Movies category leaves them out.
 - The catalog cursor only switches to the mixed member relation when a
   collection holds an episode or season member, so a titles-only collection
   keeps its plain title query.
