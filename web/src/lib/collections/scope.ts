@@ -543,7 +543,8 @@ function listDraftOf(view: CollectionView, schedule: string): ListDraft | undefi
   let storedLink = "";
   // A chart's source_url is an internal tmdb:// name, never a link.
   if (view.source === "mdblist") {
-    const followed = sourceUrl || textOf(stored.url);
+    // Sync reads source_config's link first, so a save builds on that one.
+    const followed = textOf(stored.url) || sourceUrl;
     storedLink = followed.trim();
     mdblistOrder = mdblistOrderOf(followed);
     link = withMDBListOrder(followed, "rank");

@@ -549,6 +549,31 @@ describe("personal Synced list editor", () => {
     });
   });
 
+  it("changes the order of the link sync reads first when the saved links differ", async () => {
+    // Older builds could leave the two saved links on different lists; sync reads source_config's first.
+    v2Recorder.answer(
+      "GET /api/v2/collections/{id}",
+      personalSyncedCollection("mdblist", {
+        source_url: "https://mdblist.com/lists/user/old-picks/json",
+        source_config: {
+          url: "https://mdblist.com/lists/user/picks/json",
+          limit: 50,
+          library_ids: [1],
+        },
+      }),
+    );
+    showEditorPage("/collections/c1/edit");
+    fireEvent.click(await screen.findByRole("radio", { name: "Custom order" }));
+    await saveAndWait(1);
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({
+          source_url: "https://mdblist.com/lists/user/picks/json?sort=usort",
+        }),
+      }),
+    ]);
+  });
+
   it("sends only the link when Custom order is picked", async () => {
     showEditorPage("/collections/c1/edit");
     const order = await screen.findByRole("radiogroup", { name: "List order" });
