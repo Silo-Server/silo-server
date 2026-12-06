@@ -10,11 +10,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -838,28 +835,22 @@ func TestValidABSCron(t *testing.T) {
 
 // A watcher reports the "._" file macOS writes beside each copy like any
 // other; scans skip hidden files, so it is acknowledged without a scan.
-func TestWatcherUpdateSkipsHiddenFiles(t *testing.T) {
+func TestWatcherUpdateAcknowledgesIgnoredPaths(t *testing.T) {
 	hb := newAdminHarness(t)
-	for _, body := range []string{
-		`{"libraryId":"1","path":"/books/Author/Book/._Book.m4b","type":"add"}`,
-		`{"libraryId":"1","path":"/books/Author/Book/._Book.m4b","type":"unlink"}`,
-		`{"libraryId":"1","path":"/books/Author/Book/Book.m4b","type":"add"}`,
-	} {
+	// Scans skip hidden files, such as the "._" file macOS writes beside
+	// each copy, and Silo refuses to scan one as ignored: the watcher
+	// acknowledges the change instead of failing it.
+	hb.world.runErr = &AdminError{Status: http.StatusBadRequest, Message: "Hidden files are not scanned", Ignored: true}
+	for _, kind := range []string{"add", "unlink"} {
+		body := `{"libraryId":"1","path":"/books/Author/Book/._Book.m4b","type":"` + kind + `"}`
 		if code, got := hb.do("1", http.MethodPost, "/api/watcher/update", body); code != http.StatusOK || got != "OK" {
 			t.Fatalf("%s = %d %q, want 200 OK", body, code, got)
 		}
 	}
-	// A directory is scanned whatever its name: a configured library root
-	// may start with a dot.
-	root := filepath.Join(t.TempDir(), ".audiobooks")
-	if err := os.Mkdir(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	body := `{"libraryId":"1","path":` + strconv.Quote(root) + `,"type":"add"}`
-	if code, got := hb.do("1", http.MethodPost, "/api/watcher/update", body); code != http.StatusOK || got != "OK" {
-		t.Fatalf("%s = %d %q, want 200 OK", body, code, got)
-	}
-	if want := []string{"1:/books/Author/Book/Book.m4b", "1:" + root}; !slices.Equal(hb.world.scanned, want) {
-		t.Fatalf("scans = %v, want %v", hb.world.scanned, want)
+	// Any other refusal still reaches the watcher.
+	hb.world.runErr = &AdminError{Status: http.StatusBadRequest, Message: "Path is not within the requested library"}
+	body := `{"libraryId":"1","path":"/elsewhere/._Book.m4b","type":"unlink"}`
+	if code, _ := hb.do("1", http.MethodPost, "/api/watcher/update", body); code != http.StatusBadRequest {
+		t.Fatalf("%s = %d, want 400", body, code)
 	}
 }

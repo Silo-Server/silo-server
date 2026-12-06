@@ -291,6 +291,11 @@ func TestResolverRejectsHiddenFilesAsIgnored(t *testing.T) {
 		if _, err := resolver.ResolveVanishedFile(t.Context(), path, "realtime_monitor"); !errors.As(err, &requestErr) || requestErr.Reason != ReasonPathIgnored {
 			t.Fatalf("vanished %s: err=%v, want path_ignored", name, err)
 		}
+		// A watcher that cannot tell a removed file from a removed folder
+		// gets the same answer: scans skip hidden folders too.
+		if _, err := resolver.ResolveVanishedPath(t.Context(), path, "abs_watcher"); !errors.As(err, &requestErr) || requestErr.Reason != ReasonPathIgnored {
+			t.Fatalf("vanished path %s: err=%v, want path_ignored", name, err)
+		}
 	}
 	// Ignore files are hidden too, but they are read, not skipped: a change to
 	// one still reaches the caller as a non-media file, so Jellyfin autoscan

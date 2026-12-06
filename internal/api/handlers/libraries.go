@@ -498,7 +498,7 @@ func (h *LibraryHandler) StartLibraryScan(ctx context.Context, libraryID *int, p
 	})
 	if err != nil {
 		if reqErr, ok := errors.AsType[*scantrigger.RequestError](err); ok {
-			return ScanAdmission{}, &APIError{Status: reqErr.Status, Code: reqErr.Code, Message: reqErr.Message}
+			return ScanAdmission{}, (&APIError{Status: reqErr.Status, Code: reqErr.Code, Message: reqErr.Message}).WithCause(reqErr)
 		}
 		slog.ErrorContext(ctx, "resolving scan target", "component", "api", "error", err)
 		return ScanAdmission{}, &APIError{Status: http.StatusInternalServerError, Code: scanControlInternalCode, Message: "Failed to resolve scan target"}
@@ -516,7 +516,7 @@ func (h *LibraryHandler) StartVanishedLibraryScan(ctx context.Context, libraryID
 			if reqErr.Reason == scantrigger.ReasonPathStillExists {
 				return h.StartLibraryScan(ctx, &libraryID, path)
 			}
-			return ScanAdmission{}, &APIError{Status: reqErr.Status, Code: reqErr.Code, Message: reqErr.Message}
+			return ScanAdmission{}, (&APIError{Status: reqErr.Status, Code: reqErr.Code, Message: reqErr.Message}).WithCause(reqErr)
 		}
 		slog.ErrorContext(ctx, "resolving vanished scan target", "component", "api", "error", err)
 		return ScanAdmission{}, &APIError{Status: http.StatusInternalServerError, Code: scanControlInternalCode, Message: "Failed to resolve scan target"}
