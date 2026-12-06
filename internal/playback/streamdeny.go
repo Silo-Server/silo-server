@@ -115,6 +115,10 @@ func (d *StreamDeny) Denied(ctx context.Context, sessionID string) bool {
 		// Presence is the marker; the value only documents intent.
 		denied = true
 	case errors.Is(err, redis.Nil):
+	case ctx.Err() != nil:
+		// The caller went away mid-lookup, which says nothing about the
+		// marker. Leave it uncached so the next request reads Redis.
+		return false
 	default:
 		if d.shouldWarn() {
 			d.logger().WarnContext(ctx, "stream deny marker lookup failed; failing open",
