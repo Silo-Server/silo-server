@@ -248,7 +248,7 @@ acting administrator; no other caller sees an endpoint. The response is
 | Parameter | Meaning |
 |---|---|
 | `limit` | Page size; default 50, maximum 200. |
-| `cursor` | The `page.next_cursor` of the previous page. A cursor is bound to the acting administrator, `q` and `limit`; a malformed, tampered or other-query cursor answers `400` with the invalid-cursor type. |
+| `cursor` | The `page.next_cursor` of the previous page. A cursor is bound to the acting administrator, the active profile, `q` and `limit`; a malformed, tampered or other-query cursor answers `400` with the invalid-cursor type. |
 | `q` | At most 200 characters, trimmed. A device matches when `q` is a case-insensitive substring of its account's username, its name or its device ID. Empty after trimming means no search. |
 
 `page` is the shared page state: `next_cursor` is present only when more rows
@@ -288,8 +288,8 @@ appear as they reconnect, so a page read in that window can be empty before they
 do. The item has no rate field. A missing service answers `503
 dependency_unavailable`.
 
-A page without `q` reads the names of the accounts on that page only, and always
-answers `200`. When the read fails, the page has empty names. When the read is
+A page without `q` reads the names of the accounts on that page only, and a name
+read never fails it. When the read fails, the page has empty names. When the read is
 incomplete, because an account's name or its device names could not be read, the
 page keeps the names it did read and leaves the others empty. A search reads the
 names of every account in the list, since a name can match, and answers `503
