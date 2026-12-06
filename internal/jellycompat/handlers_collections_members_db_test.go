@@ -8,22 +8,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 // TestBoxSetChildrenListsEpisodeAndSeasonMembersDB: a stored collection's
-// episode and season members are BoxSet children in curated order, as an
-// Episode with its series and numbers and as a Season a client can open,
-// and an episode of a series the viewer can't see is neither listed nor
-// counted. Play all plays an episode member as it is and a season member as
-// its episodes, each once.
+// episode and season members are BoxSet children in curated order, sorted or
+// not, as an Episode with its series and numbers and as a Season a client can
+// open, and an episode of a series the viewer can't see (another library, or
+// a rating above the viewer's) is neither listed nor counted. Play all plays
+// an episode member as it is and a season member as its episodes, each once,
+// and pages only what the viewer can play.
 func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	pool, suffix := jellyfin12CompatPool(t)
 	ctx := context.Background()
 	prefix := fmt.Sprintf("jf-boxset-members-%d", suffix)
 	series, hiddenSeries := prefix+"-series", prefix+"-hidden"
 	season, episode, hiddenEpisode := prefix+"-s1", prefix+"-s1e2", prefix+"-hidden-s1e1"
+	matureSeries, matureEpisode := prefix+"-mature", prefix+"-mature-s1e1"
 
 	var tv, hidden int
 	for name, id := range map[string]*int{prefix: &tv, prefix + "-hidden": &hidden} {
@@ -42,17 +45,21 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	t.Cleanup(func() {
 		cleanup := context.Background()
 		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE id = $1`, collection.ID)
-		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{series, hiddenSeries})
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{series, hiddenSeries, matureSeries})
 		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{tv, hidden})
 	})
 	jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'The Series', 'matched', '{}'::text[]), ($2, 'series', 'Hidden Series', 'matched', '{}'::text[])`, series, hiddenSeries)
-	jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($3, $4)`, series, tv, hiddenSeries, hidden)
+	jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres, content_rating, content_rating_age) VALUES ($1, 'series', 'Mature Series', 'matched', '{}'::text[], 'TV-MA', 17)`, matureSeries)
+	jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $2)`, series, tv, hiddenSeries, hidden, matureSeries)
+	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, 1, 1, 'Mature One', '', 0, '', '', '', '')`, matureEpisode, matureSeries)
+	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, matureEpisode, tv)
 	jellyfin12Exec(t, pool, `INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, 'Season 1')`, season, series)
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, $3, 1, 2, 'Two', '', 0, '', '', '', '')`, episode, series, season)
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, 1, 1, 'Hidden One', '', 0, '', '', '', '')`, hiddenEpisode, hiddenSeries)
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, $3, 1, 3, 'Three', '', 0, '', '', '', '')`, prefix+"-s1e3", series, season)
 	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $2)`, episode, tv, hiddenEpisode, hidden, prefix+"-s1e3")
 	if err := collections.ReplaceItems(ctx, collection.ID, []catalog.LibraryCollectionItemInput{
+		{MediaItemID: matureEpisode, Kind: catalog.CollectionMemberEpisode},
 		{MediaItemID: hiddenEpisode, Kind: catalog.CollectionMemberEpisode},
 		{MediaItemID: episode, Kind: catalog.CollectionMemberEpisode},
 		{MediaItemID: season, Kind: catalog.CollectionMemberSeason},
@@ -61,7 +68,7 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 
 	viewer := func(context.Context, int, string) catalog.AccessFilter {
-		return catalog.AccessFilter{AllowedLibraryIDs: []int{tv}}
+		return catalog.AccessFilter{AllowedLibraryIDs: []int{tv}, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG", AllowUnratedContent: true}}
 	}
 	browse := catalog.NewBrowseRepository(pool)
 	codec := NewResourceIDCodec()
@@ -81,29 +88,31 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 	parentID := codec.EncodeStringID(EncodedIDCollection, collection.ID)
 
-	result := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID))
 	type child struct {
 		id, kind, name, seriesID string
 		index, parentIndex       int
-	}
-	got := make([]child, 0, len(result.Items))
-	for _, item := range result.Items {
-		c := child{id: item.ID, kind: item.Type, name: item.Name, seriesID: item.SeriesID}
-		if item.IndexNumber != nil {
-			c.index = *item.IndexNumber
-		}
-		if item.ParentIndexNumber != nil {
-			c.parentIndex = *item.ParentIndexNumber
-		}
-		got = append(got, c)
 	}
 	seriesID := codec.EncodeStringID(EncodedIDItem, series)
 	want := []child{
 		{id: codec.EncodeStringID(EncodedIDItem, episode), kind: "Episode", name: "Two", seriesID: seriesID, index: 2, parentIndex: 1},
 		{id: codec.EncodeStringID(EncodedIDSeason, season), kind: "Season", name: "Season 1", seriesID: seriesID, index: 1},
 	}
-	if fmt.Sprint(got) != fmt.Sprint(want) || result.TotalRecordCount != 2 {
-		t.Fatalf("children = %+v (total %d), want %+v (total 2)", got, result.TotalRecordCount, want)
+	for _, query := range []string{"", "&SortBy=SortName"} {
+		result := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)+query)
+		got := make([]child, 0, len(result.Items))
+		for _, item := range result.Items {
+			c := child{id: item.ID, kind: item.Type, name: item.Name, seriesID: item.SeriesID}
+			if item.IndexNumber != nil {
+				c.index = *item.IndexNumber
+			}
+			if item.ParentIndexNumber != nil {
+				c.parentIndex = *item.ParentIndexNumber
+			}
+			got = append(got, c)
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) || result.TotalRecordCount != 2 {
+			t.Fatalf("children%s = %+v (total %d), want %+v (total 2)", query, got, result.TotalRecordCount, want)
+		}
 	}
 
 	leaves := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)+"&Recursive=true&Filters=IsNotFolder")
@@ -113,5 +122,9 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 	if want := []string{"Episode Two", "Episode Three"}; !slices.Equal(names, want) || leaves.TotalRecordCount != 2 {
 		t.Errorf("play all = %v (total %d), want %v (total 2)", names, leaves.TotalRecordCount, want)
+	}
+	first := performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)+"&Recursive=true&Filters=IsNotFolder&Limit=1")
+	if len(first.Items) != 1 || first.Items[0].Name != "Two" || first.TotalRecordCount != 2 {
+		t.Errorf("play all first page = %d items (total %d), want Two (total 2)", len(first.Items), first.TotalRecordCount)
 	}
 }

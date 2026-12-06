@@ -111,6 +111,18 @@ func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *
 	return conditions
 }
 
+// LibraryCollectionHoldsEpisodesOrSeasons reports whether a stored
+// collection has an episode or season member, which readers of its titles
+// alone would leave out.
+func LibraryCollectionHoldsEpisodesOrSeasons(ctx context.Context, pool *pgxpool.Pool, collectionID string) (bool, error) {
+	var holds bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM library_collection_items
+		WHERE collection_id = $1 AND media_item_id IS NULL)`, collectionID).Scan(&holds); err != nil {
+		return false, fmt.Errorf("checking collection episode members: %w", err)
+	}
+	return holds, nil
+}
+
 // readLibraryCollectionMembers points executor at a stored collection's
 // members through useLibraryCollectionMembersRelation when the collection has
 // an episode or season member and def lists titles, and returns the
@@ -120,10 +132,9 @@ func readLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, execu
 	if isEpisodeCatalogScope(def.MediaScope) {
 		return def, access, nil
 	}
-	var holds bool
-	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM library_collection_items
-		WHERE collection_id = $1 AND media_item_id IS NULL)`, collectionID).Scan(&holds); err != nil {
-		return def, access, fmt.Errorf("checking collection episode members: %w", err)
+	holds, err := LibraryCollectionHoldsEpisodesOrSeasons(ctx, pool, collectionID)
+	if err != nil {
+		return def, access, err
 	}
 	if holds {
 		def, access = useLibraryCollectionMembersRelation(executor, collectionID, def, access)

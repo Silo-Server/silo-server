@@ -669,13 +669,28 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 	// filter browses the catalog joined to it, and the curated order pages it
 	// directly, so neither path loads every member to serve one page.
 	if !catalog.IsLiveQueryType(collection.CollectionType) {
+		pool := h.compatPool()
+		if query.sortExplicit && !query.hasItemTypeFilter && !query.hasMemberFilters() && pool != nil {
+			// Catalog browse reads titles only, so a collection that holds
+			// episodes or seasons keeps its curated order rather than lose
+			// them to a client's sort.
+			holds, err := catalog.LibraryCollectionHoldsEpisodesOrSeasons(r.Context(), pool, collection.ID)
+			if err != nil {
+				writeCompatUpstreamError(w, err)
+				return
+			}
+			if holds {
+				h.writeStoredCollectionPage(w, r, session, query, routeID, pool, collection.ID)
+				return
+			}
+		}
 		if query.sortExplicit || query.hasItemTypeFilter || query.hasMemberFilters() {
 			params := buildBrowseParams(query)
 			params.Set("collection_id", collection.ID)
 			h.writeCollectionBrowsePage(w, r, session, query, routeID, params)
 			return
 		}
-		if pool := h.compatPool(); pool != nil {
+		if pool != nil {
 			h.writeStoredCollectionPage(w, r, session, query, routeID, pool, collection.ID)
 			return
 		}
@@ -1170,7 +1185,7 @@ func (h *ItemsHandler) expandCollectionLeaves(ctx context.Context, session *Sess
 			}
 		}
 		if len(missing) > 0 {
-			if episodeMembers, err = h.visibleEpisodeIDs(ctx, session, missing); err != nil {
+			if episodeMembers, err = h.visibleEpisodeMembers(ctx, session, missing); err != nil {
 				return nil, err
 			}
 			missing = slices.DeleteFunc(missing, func(id string) bool { return episodeMembers[id] })
@@ -1252,6 +1267,29 @@ func (h *ItemsHandler) visibleEpisodeIDs(ctx context.Context, session *Session, 
 		visible[episodeID] = true
 	}
 	return visible, rows.Err()
+}
+
+// visibleEpisodeMembers reports which of ids are episodes the viewer can
+// play as collection members: those whose series they can see, under the
+// same library, rating and type limits as the BoxSet's children, with a file
+// in a library they may access. Without a database pool it checks the file
+// alone, as visibleEpisodeIDs does.
+func (h *ItemsHandler) visibleEpisodeMembers(ctx context.Context, session *Session, ids []string) (map[string]bool, error) {
+	pool := h.compatPool()
+	if pool == nil {
+		return h.visibleEpisodeIDs(ctx, session, ids)
+	}
+	members, err := catalog.NewItemRepository(pool).GetListedMembersByIDsWithAccess(ctx, ids, h.resolveAccessFilter(ctx, session))
+	if err != nil {
+		return nil, err
+	}
+	visible := make(map[string]bool, len(members))
+	for _, member := range members {
+		if member.Type == compatEpisodeType {
+			visible[member.ContentID] = true
+		}
+	}
+	return visible, nil
 }
 
 // collectionSeriesEpisodeIDs lists the visible episode IDs of each series
