@@ -1515,7 +1515,9 @@ document with its rows in set-based queries (watch history's three in one
 round trip, a profile's settings read at once), by content id, and only the
 entries that would change are resolved through the profile's visibility
 (`userdata.SettleChanged`), so a comparison that finds nothing to change
-asks the catalog about nothing. Items resolve by content id and visibility
+asks the catalog about nothing. The exception is a watch history over the
+restore's 100,000-play cap: the restore keeps the newest plays it resolved,
+so the preview resolves every play before applying the same cap. Items resolve by content id and visibility
 only, without the provider-id fallback an import has, so on another server
 an item only that fallback finds counts as not here. A setting here is
 compared as the settings contract normalizes it, as the backup's value is
