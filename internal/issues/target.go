@@ -364,29 +364,68 @@ func (s *Store) targetIssueFiles(ctx context.Context, target Target) ([]IssueFil
 }
 
 // parentDirSQL extracts the parent directory of mf.file_path for POSIX and
-// Windows paths, or "" when the path has no directory component.
+// Windows paths without trimming significant path whitespace, or "" when the
+// path has no directory component.
 const parentDirSQL = `CASE
-	WHEN strpos(BTRIM(COALESCE(mf.file_path, '')), '/') > 0 THEN
+	WHEN BTRIM(COALESCE(mf.file_path, '')) = '' THEN ''
+	WHEN strpos(mf.file_path, '/') > 0 THEN
 		CASE
-			WHEN strpos(rtrim(BTRIM(mf.file_path), '/'), '/') = 0 THEN ''
-			ELSE COALESCE(NULLIF(regexp_replace(rtrim(BTRIM(mf.file_path), '/'), '/[^/]+$', ''), ''), '/')
+			WHEN strpos(rtrim(mf.file_path, '/'), '/') = 0 THEN ''
+			WHEN regexp_replace(rtrim(mf.file_path, '/'), '/[^/]+$', '') = '' THEN '/'
+			WHEN regexp_replace(rtrim(mf.file_path, '/'), '/[^/]+$', '') ~ '^[A-Za-z]:$'
+				THEN regexp_replace(rtrim(mf.file_path, '/'), '/[^/]+$', '') || '/'
+			ELSE regexp_replace(rtrim(mf.file_path, '/'), '/[^/]+$', '')
 		END
-	WHEN strpos(BTRIM(COALESCE(mf.file_path, '')), '\') > 0 THEN
+	WHEN strpos(mf.file_path, '\') > 0 THEN
 		CASE
-			WHEN strpos(rtrim(BTRIM(mf.file_path), '\'), '\') = 0 THEN ''
-			WHEN regexp_replace(rtrim(BTRIM(mf.file_path), '\'), '\\[^\\]+$', '') = '' THEN '\'
-			WHEN regexp_replace(rtrim(BTRIM(mf.file_path), '\'), '\\[^\\]+$', '') ~ '^[A-Za-z]:$'
-				THEN regexp_replace(rtrim(BTRIM(mf.file_path), '\'), '\\[^\\]+$', '') || '\'
-			ELSE regexp_replace(rtrim(BTRIM(mf.file_path), '\'), '\\[^\\]+$', '')
+			WHEN strpos(rtrim(mf.file_path, '\'), '\') = 0 THEN ''
+			WHEN regexp_replace(rtrim(mf.file_path, '\'), '\\[^\\]+$', '') = '' THEN '\'
+			WHEN regexp_replace(rtrim(mf.file_path, '\'), '\\[^\\]+$', '') ~ '^[A-Za-z]:$'
+				THEN regexp_replace(rtrim(mf.file_path, '\'), '\\[^\\]+$', '') || '\'
+			ELSE regexp_replace(rtrim(mf.file_path, '\'), '\\[^\\]+$', '')
 		END
 	ELSE ''
 END`
 
+func (s *Store) seasonEpisodeIDs(ctx context.Context, contentID string) ([]string, error) {
+	query := `SELECT content_id FROM episodes WHERE season_id = $1`
+	args := []any{contentID}
+	if seriesID, season, ok := catalog.ParseSyntheticSeasonID(contentID); ok {
+		query = `SELECT content_id FROM episodes WHERE series_id = $1 AND season_number = $2`
+		args = []any{seriesID, season}
+	}
+	rows, err := s.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("issues: read season episodes: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 func (s *Store) targetIssueFolders(ctx context.Context, target Target) ([]string, error) {
-	served, args := servedFilesQuery(target)
+	var (
+		served string
+		args   []any
+	)
+	if target.Kind == KindSeason {
+		epIDs, err := s.seasonEpisodeIDs(ctx, target.ContentID)
+		if err != nil {
+			return nil, err
+		}
+		if len(epIDs) == 0 {
+			return nil, nil
+		}
+		served = `SELECT id FROM (` + catalog.ServedEpisodeFilesSQL + `) served`
+		args = []any{epIDs}
+	} else {
+		served, args = servedFilesQuery(target)
+	}
 	dirExpr := parentDirSQL
 	if target.Kind == KindSeries {
-		dirExpr = `COALESCE(NULLIF(BTRIM(mf.observed_root_path), ''), NULLIF(BTRIM(mf.canonical_root_path), ''), NULLIF(` + parentDirSQL + `, ''), '')`
+		dirExpr = `CASE
+			WHEN BTRIM(COALESCE(mf.observed_root_path, '')) <> '' THEN mf.observed_root_path
+			WHEN BTRIM(COALESCE(mf.canonical_root_path, '')) <> '' THEN mf.canonical_root_path
+			ELSE ` + parentDirSQL + `
+		END`
 	}
 	rows, err := s.pool.Query(ctx, `SELECT DISTINCT dir FROM (
 			SELECT `+dirExpr+` AS dir

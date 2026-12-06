@@ -402,6 +402,7 @@ function QueueRow({
           ) : null}
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
             <IssueCategoryBadge category={issue.category} className="sm:hidden" />
+            <TrackerStateBadge tracker={issue.tracker} className="sm:hidden" />
             {hasVersions ? <span>{issueVersionLabel(issue.version)}</span> : null}
             <span>{t("web.admin.issues.queue.reportCount", { count: issue.report_count })}</span>
             <span title={updatedTitle}>{formatRelativeTime(issue.updated_at)}</span>

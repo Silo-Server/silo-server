@@ -20,12 +20,21 @@ import { cn } from "@/lib/utils";
 import { TRACKER_STATE_LABELS } from "./issueModel";
 
 /** Where a problem stands in the outside tracker; nothing when it isn't mirrored. */
-export function TrackerStateBadge({ tracker }: { tracker: AdminIssueTracker }) {
+export function TrackerStateBadge({
+  tracker,
+  className,
+}: {
+  tracker: AdminIssueTracker;
+  className?: string;
+}) {
   const t = useT();
   if (tracker.state === "none") return null;
   const trouble = tracker.state === "failed" || tracker.state === "unsupported";
   return (
-    <Badge variant={trouble ? "destructive" : "outline"} className="text-[0.6875rem]">
+    <Badge
+      variant={trouble ? "destructive" : "outline"}
+      className={cn("text-[0.6875rem]", className)}
+    >
       {t(TRACKER_STATE_LABELS[tracker.state])}
     </Badge>
   );
