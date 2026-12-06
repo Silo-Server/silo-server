@@ -833,7 +833,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 		return nil, nil, err
 	}
 
-	episodeItems, episodeMeta, err := f.fetchEpisodeTargetsByContentIDs(ctx, contentIDs, libraryID, libraryIDs, filter)
+	episodeItems, episodeMeta, err := f.fetchPresentEpisodeTargets(ctx, contentIDs, libraryID, libraryIDs, filter)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -3207,30 +3207,58 @@ func episodeAirDate(airDate *time.Time) *string {
 }
 
 func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
-	if len(contentIDs) == 0 {
-		return []*models.MediaItem{}, map[string]SectionItemMeta{}, nil
-	}
+	return f.fetchEpisodeTargets(ctx, contentIDs, libraryID, libraryIDs, filter, false)
+}
 
+// fetchPresentEpisodeTargets is fetchEpisodeTargetsByContentIDs for cards that
+// resume playback: it also leaves out episodes whose files are all missing.
+func (f *Fetcher) fetchPresentEpisodeTargets(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+	return f.fetchEpisodeTargets(ctx, contentIDs, libraryID, libraryIDs, filter, true)
+}
+
+// episodeTargetConditions builds the WHERE conditions and arguments of an
+// episode-target read of contentIDs, which it binds as $1. ok is false when the
+// library scope allows nothing.
+func episodeTargetConditions(contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, requirePresentFile bool) (conditions []string, args []any, ok bool) {
 	// One array parameter for every list size, as fetchItemsByContentIDsFiltered.
-	conditions := []string{"e.content_id = ANY($1::text[])"}
-	args := []any{contentIDs}
+	conditions = []string{"e.content_id = ANY($1::text[])"}
+	args = []any{contentIDs}
 	argIdx := 2
-
-	fromClause := "episodes e JOIN media_items si ON e.series_id = si.content_id LEFT JOIN seasons s ON s.content_id = e.season_id"
 	if !applyEpisodeTargetLibraryAccess(filter, libraryID, libraryIDs, &conditions, &args, &argIdx) {
-		return []*models.MediaItem{}, map[string]SectionItemMeta{}, nil
+		return nil, nil, false
 	}
 
 	catalog.ApplySectionAccessFilter("si", filter, &conditions, &args, &argIdx)
 	// An episode with no version within the viewer's playback-quality ceiling
-	// cannot start, so it makes no card.
-	if playable := catalog.EpisodePlayableUnderCeilingSQL("e.content_id", filter, func(value any) int {
+	// cannot start, so it makes no card; with requirePresentFile neither does
+	// one whose files are all missing from the section's libraries.
+	playableSQL, fileFilter := catalog.EpisodePlayableUnderCeilingSQL, filter
+	if requirePresentFile {
+		playableSQL = catalog.EpisodePlayableSQL
+		// The section's libraries, but only those the viewer may open: a row
+		// configured with a library the viewer can't see must not count its file.
+		fileFilter = collectionRailQueryAccess(filter, libraryID, libraryIDs)
+		fileFilter.AllowedLibraryIDs = narrowLibraryScope(fileFilter.AllowedLibraryIDs, filter.AllowedLibraryIDs)
+	}
+	if playable := playableSQL("e.content_id", fileFilter, func(value any) int {
 		args = append(args, value)
-		argIdx = len(args) + 1
 		return len(args)
 	}); playable != "" {
 		conditions = append(conditions, playable)
 	}
+	return conditions, args, true
+}
+
+func (f *Fetcher) fetchEpisodeTargets(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, requirePresentFile bool) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+	if len(contentIDs) == 0 {
+		return []*models.MediaItem{}, map[string]SectionItemMeta{}, nil
+	}
+
+	conditions, args, ok := episodeTargetConditions(contentIDs, libraryID, libraryIDs, filter, requirePresentFile)
+	if !ok {
+		return []*models.MediaItem{}, map[string]SectionItemMeta{}, nil
+	}
+	fromClause := "episodes e JOIN media_items si ON e.series_id = si.content_id LEFT JOIN seasons s ON s.content_id = e.season_id"
 
 	query := fmt.Sprintf(`
 		SELECT
@@ -3272,7 +3300,12 @@ func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentID
 		return nil, nil, err
 	}
 	defer rows.Close()
+	return scanEpisodeTargets(rows)
+}
 
+// scanEpisodeTargets reads the rows of fetchEpisodeTargets' query into episode
+// cards and their section metadata.
+func scanEpisodeTargets(rows pgx.Rows) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	items := []*models.MediaItem{}
 	itemMeta := map[string]SectionItemMeta{}
 	for rows.Next() {
