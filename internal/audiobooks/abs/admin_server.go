@@ -398,6 +398,11 @@ func (h *Handler) handleWatcherUpdate(w http.ResponseWriter, r *http.Request) {
 		} else {
 			err = h.admin.Libraries.ScanLibrary(r.Context(), libs[i].ID, s.path)
 		}
+		if ae, ok := errors.AsType[*AdminError](err); ok && ae.Ignored {
+			// Scans skip this path, such as the "._" file macOS writes
+			// beside each copy, so its change needs no scan.
+			continue
+		}
 		if !alreadyRunning(err) && firstErr == nil {
 			firstErr = err
 		}

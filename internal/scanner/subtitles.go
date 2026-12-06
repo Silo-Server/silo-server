@@ -37,10 +37,10 @@ var subtitleDirLabels = map[string]bool{
 
 // IsSubtitleSidecar reports whether path names a file subtitle discovery
 // reads: a text subtitle, or a VobSub .idx, which decides whether the .sub
-// beside it is read.
+// beside it is read. A hidden file (SkippedFileName) is never one.
 func IsSubtitleSidecar(path string) bool {
 	ext := strings.ToLower(filepath.Ext(path))
-	return subtitleExtensions[ext] || ext == ".idx"
+	return (subtitleExtensions[ext] || ext == ".idx") && !SkippedFileName(path)
 }
 
 // SubtitleFolderOwner returns the directory whose videos read the subtitles
@@ -247,6 +247,9 @@ func newExternalSubtitleDirListing(dir string, entries []os.DirEntry, movies boo
 			if subtitleDirLabels[normalizeScannerDirLabel(name)] {
 				listing.subtitleDirs = append(listing.subtitleDirs, name)
 			}
+			continue
+		}
+		if SkippedFileName(name) {
 			continue
 		}
 		path := filepath.Join(dir, name)
