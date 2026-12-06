@@ -611,7 +611,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 		}
 		nextUpItems, nextUpMeta, nextUpErr := f.fetchNextUpItems(ctx, userID, profileID, effectiveLibID, effectiveLibraryIDs, filter, limit, since, newReleasesFirst)
 		if nextUpErr != nil {
-			slog.ErrorContext(ctx, "fetching next-up items", "component", "sections", "error", nextUpErr)
+			slog.Log(ctx, ctxerr.LogLevel(ctx, nextUpErr, slog.LevelError), "fetching next-up items", "component", "sections", "error", nextUpErr)
 		} else {
 			orderedItems = append(orderedItems, nextUpItems...)
 			maps.Copy(itemMeta, nextUpMeta)
@@ -688,7 +688,7 @@ func (f *Fetcher) collectContinueProgressItems(
 		rawProgressCount := len(progressEntries)
 		progressEntries = dismissals.FilterProgress(progressEntries)
 		if filtered, err := dropped.FilterProgress(ctx, progressEntries); err != nil {
-			slog.ErrorContext(ctx, "filtering dropped series from continue watching", "component", "sections", "profile_id", profileID, "error", err)
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "filtering dropped series from continue watching", "component", "sections", "profile_id", profileID, "error", err)
 		} else {
 			progressEntries = filtered
 		}
@@ -1172,7 +1172,7 @@ func episodeOrdinal(meta SectionItemMeta) int {
 func (f *Fetcher) listContinueWatchingDismissals(ctx context.Context, store userstore.UserStore, profileID string) catalog.HomeDismissalIndex {
 	dismissals, err := store.ListHomeDismissals(ctx, profileID, userstore.HomeSurfaceContinueWatching)
 	if err != nil {
-		slog.ErrorContext(ctx, "listing continue watching dismissals", "component", "sections", "profile_id", profileID, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "listing continue watching dismissals", "component", "sections", "profile_id", profileID, "error", err)
 		return catalog.HomeDismissalIndex{}
 	}
 	return catalog.NewHomeDismissalIndex(dismissals)
@@ -1183,7 +1183,7 @@ func (f *Fetcher) listContinueWatchingDismissals(ctx context.Context, store user
 func (f *Fetcher) activeDroppedSeries(ctx context.Context, userID int, profileID string) catalog.DroppedSeriesSet {
 	dropped, err := f.progressFilter.ActiveDroppedSeries(ctx, userID, profileID)
 	if err != nil {
-		slog.ErrorContext(ctx, "listing dropped series", "component", "sections", "profile_id", profileID, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "listing dropped series", "component", "sections", "profile_id", profileID, "error", err)
 		return catalog.DroppedSeriesSet{}
 	}
 	return dropped
@@ -1204,12 +1204,12 @@ func (f *Fetcher) nextUpDismissedEpisodeIDs(ctx context.Context, userID int, pro
 	}
 	store, err := f.StoreProvider.ForUser(ctx, userID)
 	if err != nil {
-		slog.ErrorContext(ctx, "getting user store for next-up dismissals", "component", "sections", "profile_id", profileID, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "getting user store for next-up dismissals", "component", "sections", "profile_id", profileID, "error", err)
 		return nil
 	}
 	dismissals, err := store.ListHomeDismissals(ctx, profileID, userstore.HomeSurfaceNextUp)
 	if err != nil {
-		slog.ErrorContext(ctx, "listing next-up dismissals", "component", "sections", "profile_id", profileID, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "listing next-up dismissals", "component", "sections", "profile_id", profileID, "error", err)
 		return nil
 	}
 	ids := make([]string, len(dismissals))
@@ -4085,7 +4085,7 @@ func (f *Fetcher) seasonalNeighborItems(ctx context.Context, listIDs []string, w
 	scope := collectionRailQueryAccess(filter, libraryID, libraryIDs)
 	neighbors, err := f.SeasonalNeighbors.ThemeNeighbors(ctx, seeds, max(limit*4, seasonalNeighborScanMin), scope)
 	if err != nil {
-		slog.WarnContext(ctx, "seasonal row: recommendation fill failed", "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "seasonal row: recommendation fill failed", "error", err)
 		return nil
 	}
 	onList := make(map[string]bool, len(listIDs))
@@ -4100,7 +4100,7 @@ func (f *Fetcher) seasonalNeighborItems(ctx context.Context, listIDs []string, w
 	}
 	items, err := f.fetchItemsByContentIDs(ctx, ids, libraryID, libraryIDs, filter)
 	if err != nil {
-		slog.WarnContext(ctx, "seasonal row: loading recommendation fill failed", "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "seasonal row: loading recommendation fill failed", "error", err)
 		return nil
 	}
 	items = orderMediaItems(items, ids)
@@ -4543,7 +4543,7 @@ func (f *Fetcher) applyMangaChapterSeriesMeta(ctx context.Context, items []*mode
 	}
 	seriesMeta, err := f.FetchMangaChapterSeriesMeta(ctx, ids)
 	if err != nil {
-		slog.WarnContext(ctx, "continue-reading: manga series linkage lookup failed", "component", "sections", "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "continue-reading: manga series linkage lookup failed", "component", "sections", "error", err)
 		return
 	}
 	for chapterID, sm := range seriesMeta {
