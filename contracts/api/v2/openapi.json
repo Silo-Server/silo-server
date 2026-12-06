@@ -168246,6 +168246,16 @@
             },
             "description": "Not Acceptable"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -168458,6 +168468,16 @@
               }
             },
             "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed"
           },
           "413": {
             "content": {
@@ -168909,6 +168929,16 @@
               }
             },
             "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "conflict: the scheduler on the server that took the request is handling a sync of this collection"
           },
           "422": {
             "content": {
@@ -196098,6 +196128,16 @@
             },
             "description": "Not Acceptable"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -196281,6 +196321,16 @@
               }
             },
             "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed"
           },
           "413": {
             "content": {
@@ -196688,6 +196738,16 @@
               }
             },
             "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "conflict: the scheduler on the server that took the request is handling a sync of this collection"
           },
           "422": {
             "content": {
