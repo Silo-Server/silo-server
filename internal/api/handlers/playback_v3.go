@@ -732,6 +732,14 @@ func (h *PlaybackHandler) lookupRemoteCapabilitiesV3(ctx context.Context, target
 				err = fmt.Errorf("node capability fetch panicked: %v", recovered)
 			}
 		}()
+		// A flight that finished between this caller's cache read and DoChan
+		// has already stored a fresh answer; use it instead of probing again.
+		h.v3NodeCapabilitiesMu.Lock()
+		current, currentOK := h.v3NodeCapabilities[key]
+		h.v3NodeCapabilitiesMu.Unlock()
+		if currentOK && current.err == nil && time.Now().Before(current.expiresAt) {
+			return current, nil
+		}
 		return h.fetchRemoteCapabilitiesOnceV3(fetchCtx, key)
 	})
 	select {
