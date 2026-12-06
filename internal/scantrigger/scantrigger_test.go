@@ -292,4 +292,15 @@ func TestResolverRejectsHiddenFilesAsIgnored(t *testing.T) {
 			t.Fatalf("vanished %s: err=%v, want path_ignored", name, err)
 		}
 	}
+	// Ignore files are hidden too, but they are read, not skipped: a change to
+	// one still reaches the caller as a non-media file, so Jellyfin autoscan
+	// falls back to scanning its folder and applies it.
+	marker := filepath.Join(root, "Film (2020)", ".nomedia")
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var requestErr *RequestError
+	if _, err := resolver.Resolve(t.Context(), Request{Path: marker}); !errors.As(err, &requestErr) || requestErr.Reason != ReasonUnsupportedExtension {
+		t.Fatalf(".nomedia: err=%v, want unsupported_extension", err)
+	}
 }

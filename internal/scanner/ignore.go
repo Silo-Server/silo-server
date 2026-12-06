@@ -163,6 +163,12 @@ const (
 	siloIgnoreFileName  = ".siloignore"
 )
 
+// IsIgnoreFile reports whether name (a base name) is one of the ignore files
+// above. They are hidden files the scan reads as rules rather than skipping.
+func IsIgnoreFile(name string) bool {
+	return name == ignoreFileName || name == ignoreMarkerNoMedia || name == siloIgnoreFileName
+}
+
 // ignoreRules is one parsed ignore file: the logical path of the directory it
 // lives in plus its patterns. A .siloignore holds glob patterns
 // (filepath.Match semantics, so `*` matches within one path segment and `/`
