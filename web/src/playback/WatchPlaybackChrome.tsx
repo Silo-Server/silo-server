@@ -411,13 +411,18 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
 
         // Eagerly kick off WatchPage chunk loading and dispatch foreground
         // playback state before routing so watch-detail and playback start do
-        // not wait for WatchRoute's lazy mount and passive effect cycle.
+        // not wait for WatchRoute's lazy mount and passive effect cycle. A
+        // start for the request already loaded (a title in picture-in-picture
+        // brought back with the same parameters) is left to the route sync,
+        // which keeps its transport; a fresh state would drop it.
         void importWatchPage();
-        dispatch({
-          type: "START_PLAYBACK",
-          request,
-          mode: "foreground",
-        });
+        if (current.mode === "post-roll" || currentRequestKey !== request.requestKey) {
+          dispatch({
+            type: "START_PLAYBACK",
+            request,
+            mode: "foreground",
+          });
+        }
 
         navigate(buildWatchHref(request), {
           state: buildWatchLocationState(request),
