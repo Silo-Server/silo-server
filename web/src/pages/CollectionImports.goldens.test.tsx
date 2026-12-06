@@ -131,7 +131,7 @@ describe("admin Synced list step", () => {
     showEditorPage("/admin/collections/new?type=synced&source=mdblist&libraryId=1");
     await type("Name", "Top Watched");
     await type("Or paste any MDBList link", "https://mdblist.com/lists/user/top-watched");
-    const order = screen.getByRole("radiogroup", { name: "List order" });
+    const order = screen.getByRole("radiogroup", { name: "MDBList order" });
     expect(within(order).getByRole("radio", { name: "MDBList ranking" })).toBeChecked();
     fireEvent.click(within(order).getByRole("radio", { name: "Custom order" }));
     await createAndLeave();
@@ -613,7 +613,7 @@ describe("personal Synced list editor", () => {
 
   it("sends only the link when Custom order is picked", async () => {
     showEditorPage("/collections/c1/edit");
-    const order = await screen.findByRole("radiogroup", { name: "List order" });
+    const order = await screen.findByRole("radiogroup", { name: "MDBList order" });
     expect(within(order).getByRole("radio", { name: "MDBList ranking" })).toBeChecked();
     fireEvent.click(within(order).getByRole("radio", { name: "Custom order" }));
     await saveAndWait(1);

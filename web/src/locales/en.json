@@ -111490,7 +111490,7 @@
   "web.collections.syncedList.listOrder": [
     {
       "type": 0,
-      "value": "List order"
+      "value": "MDBList order"
     }
   ],
   "web.collections.syncedList.listOrderCustom": [
