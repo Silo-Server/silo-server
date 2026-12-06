@@ -37,6 +37,10 @@ func TestParseArtworkObjectKeyRejectsUnrecognizedShapes(t *testing.T) {
 		"local/movies/31190/poster/w300..webp",    // empty hash
 		"local/movies/31190/poster/w300.abc123.",  // empty extension
 		"local/movies/31190/poster/",              // directory marker
+		// A plugin slug can put an artwork prefix on top of another
+		// namespace; keys outside an image-type directory are not artwork.
+		"diagnostics/7/0b1c2d3e.tar.gz",
+		"mediux/movies/603/w300.abc123.webp",
 	} {
 		if _, ok := parseArtworkObjectKey(blobstore.ObjectInfo{Key: key}); ok {
 			t.Errorf("key %q parsed but should have been rejected", key)
@@ -115,19 +119,20 @@ func densePageStorage(token string) *fakeArtworkStorage {
 }
 
 // A local backend keeps subtitles, diagnostic bundles, job artifacts, and
-// avatars in the same root as artwork. An empty prefix would walk all of them,
-// and parseArtworkObjectKey would read a name like "report.tar.gz" as a
-// revisioned variant and delete it.
-func TestSweepRefusesAnEmptyPrefix(t *testing.T) {
+// avatars in the same root as artwork. An empty prefix would walk all of them.
+// backups/ holds a restore's copies of overwritten artwork under the artwork
+// key shape, which no catalog row references, and collection-images/ holds
+// uploads with no source to fetch again.
+func TestSweepRefusesPrefixesWithoutCachedArtwork(t *testing.T) {
 	t.Parallel()
 	storage := &fakeArtworkStorage{
 		pages:  [][]blobstore.ObjectInfo{ageingObjects("local", 2, 72*time.Hour)},
 		tokens: []string{""},
 	}
 	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now}
-	for _, prefix := range []string{"", "   "} {
+	for _, prefix := range []string{"", "   ", "backups/", "Backups/", "diagnostics/", "collection-images/", "local/movies/"} {
 		if _, err := sweeper.SweepPrefix(context.Background(), prefix, "", 1); err == nil {
-			t.Fatalf("prefix %q: unbounded sweep accepted", prefix)
+			t.Fatalf("prefix %q: sweep accepted", prefix)
 		}
 	}
 	if len(storage.deleted) != 0 {

@@ -144,6 +144,10 @@
 ./internal/catalog TestCuratedProviderIDEditsStayInCurationScopeDB
 ./internal/metadata TestCuratorRefreshReanchorStaysInScopePostgres
 
+# The artwork storage sweep walks every prefix the revision GC tracks artwork
+# under, so plugin and core fallback prefixes are swept without being named.
+./internal/metadata TestArtworkSweepPrefixesPostgres
+
 # A corrected match empties an item's localized text, keeping locks and manual translations.
 ./internal/catalog TestClearMatchTextDB
 

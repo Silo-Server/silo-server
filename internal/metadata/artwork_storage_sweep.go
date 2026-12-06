@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"log/slog"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 )
@@ -143,9 +145,15 @@ type artworkObjectKey struct {
 // Returns false for anything that does not decompose, which the caller counts
 // and skips. Refusing to guess is the point: an unrecognized key shape is the
 // one case where deleting could destroy something this code does not model.
+//
+// The image cache always writes a ladder into a directory named for its image
+// type (".../poster/w300.<hash>.webp"), so a key whose directory is not one is
+// not cached artwork. That keeps the sweep off objects that only happen to have
+// a three-part name, such as a diagnostic bundle ("<report>.tar.gz"), when a
+// plugin's slug puts its artwork prefix on top of another namespace.
 func parseArtworkObjectKey(info blobstore.ObjectInfo) (artworkObjectKey, bool) {
 	dir, file := path.Split(info.Key)
-	if dir == "" || file == "" {
+	if dir == "" || file == "" || artworkkey.ImageTypeOf(info.Key, "") == "" {
 		return artworkObjectKey{}, false
 	}
 	parts := strings.Split(file, ".")
@@ -230,6 +238,70 @@ func (s *ArtworkStorageSweeper) scheduledOriginals(ctx context.Context, paths []
 	return scheduled, nil
 }
 
+// ArtworkSweepablePrefix reports whether the storage sweep may walk prefix: a
+// single top-level segment with its trailing slash that is a valid store key
+// and none of the namespaces holding objects other than cached artwork.
+//
+//   - Artwork links never serve backups, diagnostics, or catalog seeds, but a
+//     plugin's slug can still put a GC row there, and a restore keeps copies of
+//     overwritten artwork under backups/ in the artwork key shape that nothing
+//     in the catalog references.
+//   - The collection image namespaces hold collage rows next to uploads that
+//     have no source to fetch again. The image cache never writes there, and
+//     the sweep leaves them to their own cleanup.
+//
+// Names compare case-insensitively, since a local backend on a
+// case-insensitive filesystem lists Backups/ as backups/.
+func ArtworkSweepablePrefix(prefix string) bool {
+	segment, rest, ok := strings.Cut(prefix, "/")
+	if !ok || rest != "" || blobstore.ValidateKey(segment) != nil {
+		return false
+	}
+	top := strings.ToLower(segment)
+	return !blobstore.Unserved(top) &&
+		top != blobstore.CollectionImageNamespace &&
+		top != blobstore.UserCollectionImageNamespace
+}
+
+// Prefixes returns the sweepable top-level prefixes, each with its trailing
+// slash, under which the artwork revision GC tracks revisions, sorted.
+//
+// Every image the cache stores registers in artwork_revision_gc_candidates
+// before its objects are written, whichever provider supplied it, and a
+// revision's row stays until the GC has deleted it. So these are the prefixes
+// that hold cached artwork, including the one each image plugin gets from its
+// URL scheme, without core naming any of them. The GC already deletes any of
+// those revisions once no sweep surface references it; sweeping the same
+// prefixes applies that rule to objects the GC never heard about.
+//
+// The query reads the whole table, so callers ask only when they need the next
+// prefix, not on every run.
+func (s *ArtworkStorageSweeper) Prefixes(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT split_part(original_path, '/', 1)
+		FROM artwork_revision_gc_candidates
+		WHERE position('/' IN original_path) > 1`)
+	if err != nil {
+		return nil, fmt.Errorf("artwork storage sweep: list tracked prefixes: %w", err)
+	}
+	defer rows.Close()
+	var prefixes []string
+	for rows.Next() {
+		var segment string
+		if err := rows.Scan(&segment); err != nil {
+			return nil, fmt.Errorf("artwork storage sweep: scan tracked prefix: %w", err)
+		}
+		if prefix := segment + "/"; ArtworkSweepablePrefix(prefix) {
+			prefixes = append(prefixes, prefix)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("artwork storage sweep: tracked prefixes: %w", err)
+	}
+	slices.Sort(prefixes)
+	return prefixes, nil
+}
+
 // artworkSweepPageIsAnomalous reports whether unexplained unreferenced objects
 // make up too much of a page to trust the reference check.
 func artworkSweepPageIsAnomalous(unexplained, parsed int) bool {
@@ -244,11 +316,11 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 	stats := ArtworkStorageSweepStats{NextToken: token}
 	// An empty prefix lists the whole store, which on a local backend is one
 	// root shared with subtitles, diagnostic bundles, job artifacts, and
-	// avatars. parseArtworkObjectKey accepts any "a.b.c" filename, so a bundle
-	// named like a revisioned variant would parse as unreferenced artwork and
-	// be deleted. Callers name their prefixes; refuse the unbounded walk.
-	if strings.TrimSpace(prefix) == "" {
-		return stats, fmt.Errorf("artwork storage sweep: refusing to sweep an empty prefix")
+	// avatars; a restore's copies of overwritten artwork under backups/ even
+	// have the artwork key shape. Callers name one sweepable prefix; refuse
+	// anything else.
+	if !ArtworkSweepablePrefix(prefix) {
+		return stats, fmt.Errorf("artwork storage sweep: refusing to sweep %q, which is not a cached artwork prefix", prefix)
 	}
 	if maxPages < 1 {
 		maxPages = 1

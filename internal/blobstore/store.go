@@ -41,6 +41,14 @@ const BackupNamespace = "backups"
 // a root with artwork, so the artwork route must refuse them by name.
 var UnservedNamespaces = []string{BackupNamespace, "diagnostics", "catalog-seeds"}
 
+// CollectionImageNamespace and UserCollectionImageNamespace hold admin and
+// personal collection images: uploads with no source to fetch again, next to
+// generated collages.
+const (
+	CollectionImageNamespace     = "collection-images"
+	UserCollectionImageNamespace = "user-collection-images"
+)
+
 // Unserved reports whether key is under an UnservedNamespaces prefix.
 func Unserved(key string) bool {
 	top, _, _ := strings.Cut(strings.TrimPrefix(key, "/"), "/")

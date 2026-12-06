@@ -3,8 +3,10 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -17,12 +19,20 @@ import (
 // is: a storage move must never resume an older location's walk.
 const ArtworkStorageSweepCheckpointKey = config.ArtworkStorageSweepCheckpointKey
 
-// artworkSweepPrefixes are the artwork namespaces the sweep owns. Listing them
-// explicitly rather than walking the bucket root is deliberate: the bucket also
-// holds namespaces this task does not model (book-provider caches, diagnostics,
-// collection images), and a sweep that deleted from a namespace whose reference
-// rules it does not know would be destroying data on an assumption.
-var artworkSweepPrefixes = []string{"local/", "tmdb/", "tvdb/"}
+// artworkSweepCorePrefixes start every sweep cycle, in this order. The rest of
+// the cycle is every other prefix the artwork revision GC tracks revisions
+// under (ArtworkStorageSweepRunner.Prefixes): metadata plugins and the core
+// fallbacks (nfo/, imdb/, remote/, unknown/) each cache under a prefix of
+// their own, and naming them here would need a core change per plugin.
+//
+// The sweep never walks the bucket root: it also holds namespaces this task
+// does not model (diagnostics, backups, subtitles, collection uploads), and
+// parseArtworkObjectKey only accepts keys shaped like cached artwork.
+//
+// A node running an older release reads a checkpoint for a prefix it does not
+// know as the start of a cycle. Keeping these three first means that is where
+// its own rotation wraps anyway.
+var artworkSweepCorePrefixes = []string{"local/", "tmdb/", "tvdb/"}
 
 // artworkSweepPagesPerRun bounds one scheduled run. The sweep is a background
 // reclaim, not a deadline: capping the work keeps a run's storage cost
@@ -40,6 +50,7 @@ type artworkSweepCheckpoint struct {
 // *metadata.ArtworkStorageSweeper; nil when storage is not configured.
 type ArtworkStorageSweepRunner interface {
 	SweepPrefix(ctx context.Context, prefix, token string, maxPages int) (metadata.ArtworkStorageSweepStats, error)
+	Prefixes(ctx context.Context) ([]string, error)
 }
 
 // SweepArtworkStorageTask deletes stored artwork objects no catalog surface
@@ -87,7 +98,7 @@ func (t *SweepArtworkStorageTask) ShouldRun(ctx context.Context) (bool, error) {
 }
 
 func (t *SweepArtworkStorageTask) readCheckpoint(ctx context.Context) artworkSweepCheckpoint {
-	start := artworkSweepCheckpoint{Identity: t.identity, Prefix: artworkSweepPrefixes[0]}
+	start := artworkSweepCheckpoint{Identity: t.identity, Prefix: artworkSweepCorePrefixes[0]}
 	raw, err := t.settings.Get(ctx, ArtworkStorageSweepCheckpointKey)
 	if err != nil || raw == "" {
 		return start
@@ -101,12 +112,29 @@ func (t *SweepArtworkStorageTask) readCheckpoint(ctx context.Context) artworkSwe
 	if saved.Identity != t.identity {
 		return start
 	}
-	for _, prefix := range artworkSweepPrefixes {
-		if saved.Prefix == prefix {
-			return saved
+	// The cursor is resumed without asking which prefixes are tracked: that
+	// lookup reads the whole GC table, and only picking the next prefix needs
+	// it. A prefix the sweep refuses would be refused on every run.
+	if !metadata.ArtworkSweepablePrefix(saved.Prefix) {
+		return start
+	}
+	return saved
+}
+
+// sweepPrefixes returns one sweep cycle: the core prefixes, then every other
+// prefix the GC tracks artwork under, sorted.
+func (t *SweepArtworkStorageTask) sweepPrefixes(ctx context.Context) ([]string, error) {
+	tracked, err := t.runner.Prefixes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	prefixes := slices.Clone(artworkSweepCorePrefixes)
+	for _, prefix := range tracked {
+		if !slices.Contains(prefixes, prefix) {
+			prefixes = append(prefixes, prefix)
 		}
 	}
-	return start
+	return prefixes, nil
 }
 
 func (t *SweepArtworkStorageTask) saveCheckpoint(ctx context.Context, cp artworkSweepCheckpoint) {
@@ -122,15 +150,22 @@ func (t *SweepArtworkStorageTask) saveCheckpoint(ctx context.Context, cp artwork
 	}
 }
 
-// nextPrefix returns the prefix after the given one, wrapping to the first so
-// the sweep cycles continuously.
-func nextPrefix(current string) string {
-	for i, prefix := range artworkSweepPrefixes {
-		if prefix == current {
-			return artworkSweepPrefixes[(i+1)%len(artworkSweepPrefixes)]
+// nextPrefix returns the prefix after current in the cycle, wrapping to the
+// first so the sweep cycles continuously. A tracked prefix can leave the cycle
+// while the cursor is on it, once the GC has deleted its last revision; the
+// cycle then goes on from where that prefix sorted rather than starting over.
+func nextPrefix(prefixes []string, current string) string {
+	if i := slices.Index(prefixes, current); i >= 0 {
+		return prefixes[(i+1)%len(prefixes)]
+	}
+	if !slices.Contains(artworkSweepCorePrefixes, current) {
+		for _, prefix := range prefixes[len(artworkSweepCorePrefixes):] {
+			if prefix > current {
+				return prefix
+			}
 		}
 	}
-	return artworkSweepPrefixes[0]
+	return prefixes[0]
 }
 
 func (t *SweepArtworkStorageTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
@@ -158,7 +193,15 @@ func (t *SweepArtworkStorageTask) Execute(ctx context.Context, progress taskmana
 	switch {
 	case stats.Skipped:
 	case stats.PrefixDone, stats.StoppedOnAnomaly:
-		t.saveCheckpoint(ctx, artworkSweepCheckpoint{Identity: t.identity, Prefix: nextPrefix(cp.Prefix)})
+		// Without the tracked prefixes there is no telling which comes next.
+		// Leave the cursor where this run found it and fail; the next run walks
+		// the rest of this prefix again and retries.
+		prefixes, prefixesErr := t.sweepPrefixes(ctx)
+		if prefixesErr != nil {
+			err = errors.Join(err, fmt.Errorf("listing tracked prefixes: %w", prefixesErr))
+			break
+		}
+		t.saveCheckpoint(ctx, artworkSweepCheckpoint{Identity: t.identity, Prefix: nextPrefix(prefixes, cp.Prefix)})
 	default:
 		t.saveCheckpoint(ctx, artworkSweepCheckpoint{Identity: t.identity, Prefix: cp.Prefix, Token: stats.NextToken})
 	}
