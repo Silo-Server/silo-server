@@ -89,14 +89,15 @@ func TestLibraryCollectionContinuationDB(t *testing.T) {
 		}
 	}
 	// The continuation predicate must be an index condition, not a sort or filter
-	// that scans all preceding membership rows. Disable sequential scans only to
-	// demonstrate the bounded access path on this intentionally tiny fixture.
+	// that scans all preceding membership rows. Disable sequential scans and
+	// sorts only to demonstrate the bounded access path on this intentionally
+	// tiny fixture, where any index on collection_id plus a sort costs the same.
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan=off`); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan=off; SET LOCAL enable_sort=off`); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := tx.Query(ctx, `EXPLAIN SELECT member_id FROM library_collection_items WHERE collection_id=$1 AND (COALESCE(position,0),member_id)>($2,$3) ORDER BY COALESCE(position,0),member_id LIMIT 3`, c.ID, 2, "item")

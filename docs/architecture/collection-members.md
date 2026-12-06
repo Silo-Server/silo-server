@@ -29,9 +29,10 @@ works; the client contract is in
   With two unique indexes on a title, an `ON CONFLICT` that names one still
   fails on the other when a concurrent transaction inserts the same title, so
   the current release's skip-if-present inserts use `ON CONFLICT DO NOTHING`
-  with no target. The two upserts (`AddItem` and the provider-ID merge) need a
-  target and keep that narrow race: a manual add racing a merge of the same
-  title into the same collection can fail once and succeeds on retry.
+  with no target. The provider-ID merge is an upsert, needs a target, and takes
+  no collection lock, so it keeps that narrow race: a merge that moves a title
+  into a collection while a sync or add inserts the same title there can fail
+  once and is redone by the next repair pass.
 - In Go a member's kind is `""` (title), `CollectionMemberEpisode`, or
   `CollectionMemberSeason`.
 - The migration's Down removes every episode and season member, since the
