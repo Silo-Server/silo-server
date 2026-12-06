@@ -91,10 +91,14 @@ func (r *SeasonRepository) ListCardContexts(ctx context.Context, contentIDs []st
 type SeasonNumber struct {
 	SeriesID string
 	Season   int
+	// TMDBID, when set, names the season by its TMDB ID, which holds when
+	// the series is numbered differently from TMDB.
+	TMDBID string
 }
 
 // ListIDsByNumbers maps each ref that names a season to that season's
-// content ID, in one query, and leaves the others out.
+// content ID, and leaves the others out: the season of the series with the
+// ref's TMDB ID, else the one with its number.
 func (r *SeasonRepository) ListIDsByNumbers(ctx context.Context, refs []SeasonNumber) (map[SeasonNumber]string, error) {
 	result := make(map[SeasonNumber]string, len(refs))
 	if len(refs) == 0 {
@@ -102,14 +106,18 @@ func (r *SeasonRepository) ListIDsByNumbers(ctx context.Context, refs []SeasonNu
 	}
 	seriesIDs := make([]string, len(refs))
 	seasons := make([]int, len(refs))
+	tmdbIDs := make([]string, len(refs))
 	for i, ref := range refs {
-		seriesIDs[i], seasons[i] = ref.SeriesID, ref.Season
+		seriesIDs[i], seasons[i], tmdbIDs[i] = ref.SeriesID, ref.Season, ref.TMDBID
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT s.series_id, s.season_number, s.content_id
-		FROM unnest($1::text[], $2::bigint[]) AS req(series_id, season)
-		JOIN seasons s ON s.series_id = req.series_id AND s.season_number = req.season`,
-		seriesIDs, seasons)
+		SELECT DISTINCT ON (req.series_id, req.season, req.tmdb_id)
+		       req.series_id, req.season, req.tmdb_id, s.content_id
+		FROM unnest($1::text[], $2::bigint[], $3::text[]) AS req(series_id, season, tmdb_id)
+		JOIN seasons s ON s.series_id = req.series_id
+		 AND ((req.tmdb_id <> '' AND s.tmdb_id = req.tmdb_id) OR s.season_number = req.season)
+		ORDER BY req.series_id, req.season, req.tmdb_id, (req.tmdb_id <> '' AND s.tmdb_id = req.tmdb_id) DESC`,
+		seriesIDs, seasons, tmdbIDs)
 	if err != nil {
 		return nil, fmt.Errorf("listing seasons by number: %w", err)
 	}
@@ -117,7 +125,7 @@ func (r *SeasonRepository) ListIDsByNumbers(ctx context.Context, refs []SeasonNu
 	for rows.Next() {
 		var ref SeasonNumber
 		var contentID string
-		if err := rows.Scan(&ref.SeriesID, &ref.Season, &contentID); err != nil {
+		if err := rows.Scan(&ref.SeriesID, &ref.Season, &ref.TMDBID, &contentID); err != nil {
 			return nil, fmt.Errorf("scanning season by number: %w", err)
 		}
 		result[ref] = contentID

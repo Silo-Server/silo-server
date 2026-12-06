@@ -66,7 +66,8 @@ type accountListJSON struct {
 }
 
 // listItemJSON is one movie, show, season or episode of a /lists/{id}/items
-// page. A season or episode names its show by TMDB ID in show_id.
+// page. A season or episode carries its own TMDB ID in id and names its show
+// by TMDB ID in show_id.
 type listItemJSON struct {
 	ID            flexInt `json:"id"`
 	Rank          flexInt `json:"rank"`
@@ -271,6 +272,7 @@ func (i listItemJSON) episodeEntry() (collectionutil.MDBListEntry, bool) {
 		MediaType: mediaTypeEpisode,
 		Title:     i.Title,
 		Episode: &collectionutil.MDBListEpisode{
+			TMDBID:     int(i.ID),
 			ShowTMDBID: int(i.ShowID),
 			Season:     int(i.SeasonNumber),
 			Episode:    int(i.EpisodeNumber),
@@ -288,7 +290,7 @@ func (i listItemJSON) seasonEntry() (collectionutil.MDBListEntry, bool) {
 		Rank:      int(i.Rank),
 		MediaType: mediaTypeSeason,
 		Title:     i.Title,
-		Season:    &collectionutil.MDBListSeason{ShowTMDBID: int(i.ShowID), Season: int(i.SeasonNumber)},
+		Season:    &collectionutil.MDBListSeason{TMDBID: int(i.ID), ShowTMDBID: int(i.ShowID), Season: int(i.SeasonNumber)},
 	}, true
 }
 

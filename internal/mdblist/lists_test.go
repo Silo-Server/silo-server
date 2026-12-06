@@ -73,8 +73,8 @@ func TestListItemsResolvesTwinsAndMergesPagesInRankOrder(t *testing.T) {
 }
 
 // An episode list's /items page carries its episodes and seasons in arrays
-// of their own, each named by its show's TMDB ID and its numbers (the
-// episode shape seen on the live API). A list with nothing in it is just
+// of their own, each named by its own TMDB ID (id), its show's TMDB ID and
+// its numbers (the episode shape seen on the live API). A list with nothing in it is just
 // empty: there is no other endpoint to try.
 func TestListItemsReadsAnEpisodeList(t *testing.T) {
 	t.Parallel()
@@ -102,8 +102,8 @@ func TestListItemsReadsAnEpisodeList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListItems: %v", err)
 	}
-	wantEpisodes := []collectionutil.MDBListEpisode{{ShowTMDBID: 1668, Season: 5, Episode: 10}, {ShowTMDBID: 1400, Season: 0, Episode: 3}}
-	wantSeason := collectionutil.MDBListSeason{ShowTMDBID: 1399, Season: 3}
+	wantEpisodes := []collectionutil.MDBListEpisode{{TMDBID: 9002, ShowTMDBID: 1668, Season: 5, Episode: 10}, {TMDBID: 9001, ShowTMDBID: 1400, Season: 0, Episode: 3}}
+	wantSeason := collectionutil.MDBListSeason{TMDBID: 7001, ShowTMDBID: 1399, Season: 3}
 	if len(entries) != 3 {
 		t.Fatalf("entries = %+v, want two episodes and a season", entries)
 	}

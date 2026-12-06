@@ -28,17 +28,19 @@ type MDBListEntry struct {
 	Season  *MDBListSeason  `json:"-"`
 }
 
-// MDBListEpisode names an episode the way MDBList does: by its show's TMDB
-// ID and its TMDB season and episode numbers.
+// MDBListEpisode names an episode the way MDBList does: by its own TMDB ID,
+// and by its show's TMDB ID and its TMDB season and episode numbers.
 type MDBListEpisode struct {
+	TMDBID     int
 	ShowTMDBID int
 	Season     int
 	Episode    int
 }
 
-// MDBListSeason names a season the way MDBList does: by its show's TMDB ID
-// and its TMDB season number.
+// MDBListSeason names a season the way MDBList does: by its own TMDB ID,
+// and by its show's TMDB ID and its TMDB season number.
 type MDBListSeason struct {
+	TMDBID     int
 	ShowTMDBID int
 	Season     int
 }

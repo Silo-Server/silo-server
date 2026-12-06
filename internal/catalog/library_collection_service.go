@@ -910,9 +910,10 @@ type mdblistMember struct {
 }
 
 // matchMDBListEpisodesAndSeasons maps the index of each episode or season
-// entry that names one in the catalog to it. MDBList names them by their
-// show's TMDB ID and TMDB's numbers, which are the provider numbers of a
-// series matched with TMDB; a season's number is its own.
+// entry that names one in the catalog to it. MDBList names them by their own
+// TMDB ID, which finds them however the library numbers the series, and by
+// their show's TMDB ID and TMDB's numbers, which are the provider numbers of
+// a series matched with TMDB; a season's number is its own.
 func (s *LibraryCollectionService) matchMDBListEpisodesAndSeasons(ctx context.Context, entries []collectionutil.MDBListEntry) (map[int]mdblistMember, error) {
 	var shows ExternalIDBatch
 	for _, entry := range entries {
@@ -941,7 +942,7 @@ func (s *LibraryCollectionService) matchMDBListEpisodesAndSeasons(ctx context.Co
 			if seriesID == "" {
 				continue
 			}
-			ref := EpisodeProviderNumber{SeriesID: seriesID, Season: entry.Episode.Season, Episode: entry.Episode.Episode}
+			ref := EpisodeProviderNumber{SeriesID: seriesID, Season: entry.Episode.Season, Episode: entry.Episode.Episode, TMDBID: positiveIDString(entry.Episode.TMDBID)}
 			episodeRefs[index] = ref
 			episodeList = append(episodeList, ref)
 		case entry.Season != nil:
@@ -949,7 +950,7 @@ func (s *LibraryCollectionService) matchMDBListEpisodesAndSeasons(ctx context.Co
 			if seriesID == "" {
 				continue
 			}
-			ref := SeasonNumber{SeriesID: seriesID, Season: entry.Season.Season}
+			ref := SeasonNumber{SeriesID: seriesID, Season: entry.Season.Season, TMDBID: positiveIDString(entry.Season.TMDBID)}
 			seasonRefs[index] = ref
 			seasonList = append(seasonList, ref)
 		}
@@ -1066,4 +1067,12 @@ func (s *LibraryCollectionService) MaybeGenerateCollage(ctx context.Context, col
 
 func syncTimestamp() time.Time {
 	return time.Now().UTC().Truncate(time.Microsecond)
+}
+
+// positiveIDString is id in decimal, or "" for none.
+func positiveIDString(id int) string {
+	if id <= 0 {
+		return ""
+	}
+	return strconv.Itoa(id)
 }
