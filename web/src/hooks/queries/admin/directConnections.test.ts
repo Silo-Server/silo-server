@@ -458,6 +458,62 @@ describe("the peers list", () => {
     });
   });
 
+  describe("when a replica without the engine answers", () => {
+    it("keeps the loaded pages when it answers a poll", async () => {
+      let engine = true;
+      stubPeers((url) => {
+        if (!engine) return noEnginePage();
+        return url.searchParams.get("cursor") === "c1"
+          ? peerPage([3, 4], 4)
+          : peerPage([1, 2], 4, "c1");
+      });
+      const view = renderList();
+      await settle();
+      act(() => view.result.current.loadMore());
+      await settle();
+
+      engine = false;
+      await pollLive();
+      expect(ids(view), "rows after the poll it answered").toEqual([
+        "dev-001",
+        "dev-002",
+        "dev-003",
+        "dev-004",
+      ]);
+
+      engine = true;
+      await pollLive();
+      expect(cursorReads(), "continuation reads in all, after the next poll").toBe(2);
+    });
+
+    it("adds no page when it answers Load more", async () => {
+      let engine = false;
+      stubPeers((url) => {
+        if (url.searchParams.get("cursor") === "c1")
+          return engine ? peerPage([3], 3) : noEnginePage();
+        return peerPage([1, 2], 3, "c1");
+      });
+      const view = renderList();
+      await settle();
+      act(() => view.result.current.loadMore());
+      await settle();
+      act(() => view.result.current.loadMore());
+      await settle();
+      expect(view.result.current.hasMore, "Load more after it answered").toBe(true);
+
+      await pollLive();
+      expect(cursorReads(), "continuation reads in all, after the poll").toBe(2);
+      engine = true;
+      act(() => view.result.current.loadMore());
+      await settle();
+      expect(ids(view), "rows after Load more reached the engine").toEqual([
+        "dev-001",
+        "dev-002",
+        "dev-003",
+      ]);
+    });
+  });
+
   it("drops a page that finished after its search was left and entered again", async () => {
     let visits = 0;
     let finish!: (response: Response) => void;
@@ -545,24 +601,6 @@ describe("the peers list", () => {
     expect(view.result.current.hasMore, "Load more after the last page").toBe(false);
   });
 
-  it("keeps Load more when a search continuation returns no rows and counts none", async () => {
-    stubPeers((url) => {
-      if (url.searchParams.get("cursor") === "s1") return noEnginePage();
-      if (url.searchParams.get("q") === "al") return peerPage([1, 2], 4, "s1");
-      return peerPage([1, 2], 60, "c1");
-    });
-    const view = renderList();
-    await settle();
-    view.rerender({ q: "al" });
-    await settle();
-
-    act(() => view.result.current.loadMore());
-    await settle();
-
-    expect(view.result.current.hasMore, "Load more after an empty search continuation").toBe(true);
-    expect(ids(view), "search rows after an empty continuation").toEqual(["dev-001", "dev-002"]);
-  });
-
   it("ends a search's list when its continuation comes back empty from a replica that runs the engine", async () => {
     stubPeers((url) => {
       if (url.searchParams.get("cursor") === "s1") return peerPage([], 0);
@@ -630,19 +668,6 @@ describe("the peers list", () => {
       "dev-003",
       "dev-004",
     ]);
-  });
-
-  it("ends the list when a continuation returns no rows but still counts devices", async () => {
-    stubPeers((url) =>
-      url.searchParams.get("cursor") === "c1" ? peerPage([], 4) : peerPage([1, 2], 4, "c1"),
-    );
-    const view = renderList();
-    await settle();
-
-    act(() => view.result.current.loadMore());
-    await settle();
-
-    expect(view.result.current.hasMore, "Load more after a real end").toBe(false);
   });
 
   it("reads a search that failed once, with no retry of its own", async () => {

@@ -4,6 +4,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
 
@@ -94,20 +95,19 @@ async function readPeersPage(
 }
 
 /**
- * The paging of a peers list. A replica that does not run the engine answers any page with no
- * rows: after a page of rows, that answer ends nothing, so Load more reads from the same cursor
- * again.
+ * The paging of a peers list. A replica that does not run the engine answers any read with no rows
+ * and `engine_running: false`, which says nothing about the devices. A read that ends on such a
+ * page keeps the pages already shown, cursor included: a poll keeps the rows and their depth, and
+ * Load more stays to ask again.
  */
 const peerPaging = {
   initialPageParam: undefined as string | undefined,
-  getNextPageParam: (
-    last: DirectConnectionPeerPage,
-    _pages: DirectConnectionPeerPage[],
-    lastCursor: string | undefined,
-  ) =>
-    last.items.length === 0 && !last.engine_running && lastCursor !== undefined
-      ? lastCursor
-      : last.page.next_cursor || undefined,
+  getNextPageParam: (last: DirectConnectionPeerPage) => last.page.next_cursor || undefined,
+  structuralSharing: (cached: unknown, incoming: unknown) => {
+    const last = (incoming as InfiniteData<DirectConnectionPeerPage>).pages.at(-1);
+    if (cached !== undefined && last?.items.length === 0 && !last.engine_running) return cached;
+    return replaceEqualDeep(cached, incoming);
+  },
 };
 
 /**
