@@ -89,8 +89,10 @@ real-time monitor shares. A skipped directory is never read, so one the scan
 cannot open is not a walk failure.
 
 Hidden (dot-prefixed) files are skipped too (`scanner.SkippedFileName`): they
-are never media, subtitle sidecars, theme songs, or a reason for the
-real-time monitor to scan. This covers the AppleDouble `._` file macOS writes
+are never media, subtitle sidecars, or theme songs, and a monitor event for one
+never resolves to a scan of it or of its folder as a sidecar. The ignore files
+`.ignore`, `.siloignore`, and `.nomedia` are the exception: they are read as
+described above, and changing one still rescans its directory. This covers the AppleDouble `._` file macOS writes
 beside every file it copies to a network share, which keeps the original's
 extension. The check lives in `SupportsVideoFile`, `SupportsAudioFile`,
 `SupportsEbookFile`, the subtitle sidecar listing, `themesongs.OwnerDirectory`,

@@ -211,9 +211,10 @@ directories the scanner would enter (`walkTree`). They skip:
   hidden (dot-prefixed) directory, and `@Recycle`, `$RECYCLE.BIN`, and
   `__MACOSX` (case-insensitive). See
   [scanner ignore files](scanner-ignore-files.md#hidden-files-and-housekeeping-directories).
-  Events for hidden files are not dropped here: the scan resolver finds
-  nothing to scan for them, since a hidden file is never media, a sidecar, or
-  a theme (`scanner.SkippedFileName`).
+  Events for other hidden files are not dropped here: a hidden media,
+  sidecar, or theme file never resolves to a scan target
+  (`scanner.SkippedFileName`). The ignore files `.nomedia`, `.ignore`, and
+  `.siloignore` are hidden too and keep the handling described below.
 - A directory holding a regular `.nomedia` file, or a regular `.ignore` file
   without a valid pattern, is skipped with everything below it. The decision
   is the scanner's own (`scanner.DirSkipped`, see
