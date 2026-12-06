@@ -111,7 +111,7 @@ func TestParseMDBListRef(t *testing.T) {
 // the feed's refusal object or an empty answer, which is all the feed gives
 // for a list of episodes, hands the list to the private reader, and an HTTP
 // failure never does.
-func TestFetchMDBListEntriesReadsPrivatelyOnlyOnAFeedRefusal(t *testing.T) {
+func TestFetchMDBListEntriesReadsPrivatelyOnlyOnAFeedRefusalOrEmptyAnswer(t *testing.T) {
 	t.Parallel()
 
 	const listURL = "https://mdblist.com/lists/alice/picks"
@@ -119,10 +119,12 @@ func TestFetchMDBListEntriesReadsPrivatelyOnlyOnAFeedRefusal(t *testing.T) {
 		status      int
 		body        string
 		wantPrivate bool
+		// wantFeedErr is the refusal the private reader gets, "" for none.
+		wantFeedErr string
 		wantErr     bool
 	}{
 		"public list":    {status: 200, body: `[{"id":1,"rank":1,"mediatype":"movie"}]`},
-		"feed refusal":   {status: 200, body: `{"error":"This List is Private"}`, wantPrivate: true},
+		"feed refusal":   {status: 200, body: `{"error":"This List is Private"}`, wantPrivate: true, wantFeedErr: "This List is Private"},
 		"empty feed":     {status: 200, body: `[]`, wantPrivate: true},
 		"feed HTTP 500":  {status: 500, body: `oops`, wantErr: true},
 		"feed not found": {status: 404, body: `{"error":"nope"}`, wantErr: true},
@@ -136,8 +138,12 @@ func TestFetchMDBListEntriesReadsPrivatelyOnlyOnAFeedRefusal(t *testing.T) {
 			entries, err := FetchMDBListEntries(context.Background(), client, MDBListURLCandidates(listURL), 0,
 				func(ref MDBListRef, feedErr *MDBListFeedError) ([]MDBListEntry, error) {
 					called = &ref
-					if refused := strings.HasPrefix(tc.body, "{"); refused != (feedErr != nil) || refused && feedErr.Message != "This List is Private" {
-						t.Errorf("feedErr = %v for feed body %s", feedErr, tc.body)
+					got := ""
+					if feedErr != nil {
+						got = feedErr.Message
+					}
+					if got != tc.wantFeedErr {
+						t.Errorf("feedErr = %q, want %q", got, tc.wantFeedErr)
 					}
 					return []MDBListEntry{{ID: 9}}, nil
 				})

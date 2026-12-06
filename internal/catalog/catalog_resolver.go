@@ -2433,15 +2433,8 @@ func (r *CatalogResolver) loadCollectionSource(ctx context.Context, req CatalogR
 		if holdsEpisodes {
 			// Episodes and seasons are no media items, which
 			// fetchAccessibleItemsByID reads.
-			libraryIDs, none := access.LibraryScope(base.Query.LibraryIDs)
-			if none {
-				return collection.Title, []*models.MediaItem{}, nil
-			}
-			scoped := access
-			if libraryIDs != nil {
-				scoped.AllowedLibraryIDs = libraryIDs
-			}
-			items, _, err := PreviewLibraryCollectionMembers(ctx, r.itemRepo.pool, collection.ID, QuerySort{}, scoped, len(contentIDs))
+			items, _, err := PreviewLibraryCollectionMembers(ctx, r.itemRepo.pool, collection.ID,
+				QueryDefinition{LibraryIDs: base.Query.LibraryIDs}, access, len(contentIDs), false)
 			return collection.Title, items, err
 		}
 		items, err := r.fetchAccessibleItemsByID(ctx, contentIDs, base, access)

@@ -1061,7 +1061,6 @@ const (
 	compatMovieType   = "movie"
 	compatSeriesType  = "series"
 	compatEpisodeType = "episode"
-	compatSeasonType  = "season"
 )
 
 // collectionMemberIDs returns a collection's member content IDs in collection
@@ -1174,6 +1173,7 @@ func (h *ItemsHandler) expandCollectionLeaves(ctx context.Context, session *Sess
 			if episodeMembers, err = h.visibleEpisodeIDs(ctx, session, missing); err != nil {
 				return nil, err
 			}
+			missing = slices.DeleteFunc(missing, func(id string) bool { return episodeMembers[id] })
 			if seasonEpisodes, err = h.collectionSeasonEpisodeIDs(ctx, session, missing); err != nil {
 				return nil, err
 			}
@@ -1432,7 +1432,7 @@ func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request
 	items := make([]baseItemDTO, 0, len(listItems))
 	for _, item := range listItems {
 		var dto baseItemDTO
-		if item.Type == compatSeasonType {
+		if item.Type == compatCatalogTypeSeason {
 			dto = h.mapper.seasonListItem(item, favorites[item.ContentID])
 		} else if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
 			h.rememberDetailImages(*detail)

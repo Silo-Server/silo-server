@@ -133,13 +133,13 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 		defer enrichWG.Done()
 		playTargets = h.itemsH.listPlayableTargets(ctx, v, resultItems, libraryIDs, accessFilter)
 	}()
-	// Series cards are known here, so their seasons are counted alongside the
-	// other lookups rather than after the cards are assembled.
 	// A collection can hold seasons, whose cards name their series.
 	var seasons map[string]catalog.SeasonCardContext
 	if h.itemsH != nil {
 		enrichWG.Go(func() { seasons = listSeasonCardContexts(ctx, h.itemsH.seasonRepo, resultItems) })
 	}
+	// Series cards are known here, so their seasons are counted alongside the
+	// other lookups rather than after the cards are assembled.
 	var countedSeries []string
 	var seriesCounts *seriesAvailability
 	if h.itemsH != nil && v.IncludeCardAvailability {

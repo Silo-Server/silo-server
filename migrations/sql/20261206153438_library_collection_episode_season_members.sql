@@ -35,9 +35,14 @@ CREATE INDEX idx_library_collection_items_episode_id
     ON public.library_collection_items (episode_id) WHERE episode_id IS NOT NULL;
 CREATE INDEX idx_library_collection_items_season_id
     ON public.library_collection_items (season_id) WHERE season_id IS NOT NULL;
+-- Readers look for a collection's episode and season members by this, which
+-- for a collection of titles finds nothing without reading its rows.
+CREATE INDEX idx_library_collection_items_non_title
+    ON public.library_collection_items (collection_id) WHERE media_item_id IS NULL;
 
 -- +goose Down
 DELETE FROM public.library_collection_items WHERE media_item_id IS NULL;
+DROP INDEX public.idx_library_collection_items_non_title;
 DROP INDEX public.idx_library_collection_items_season_id;
 DROP INDEX public.idx_library_collection_items_episode_id;
 DROP INDEX public.library_collection_items_continuation_idx;

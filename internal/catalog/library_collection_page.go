@@ -69,14 +69,10 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 	} else {
 		executor.SourceWhere = libraryMembershipSourceWhere
 		executor.SourceArgs = []any{c.ID}
-		if !isEpisodeCatalogScope(def.MediaScope) {
-			holds, err := libraryCollectionHoldsEpisodes(ctx, r.itemRepo.pool, c.ID)
-			if err != nil {
-				return nil, 0, err
-			}
-			if holds {
-				def, access = useLibraryCollectionMembersRelation(executor, c.ID, def, access)
-			}
+		var err error
+		def, access, err = readLibraryCollectionMembers(ctx, r.itemRepo.pool, executor, c.ID, def, access)
+		if err != nil {
+			return nil, 0, err
 		}
 	}
 

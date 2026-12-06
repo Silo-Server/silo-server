@@ -550,7 +550,7 @@ func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *
 	defer rows.Close()
 	result := make(map[string]upstreamListItem, len(normalized))
 	for rows.Next() {
-		item := upstreamListItem{Type: compatSeasonType}
+		item := upstreamListItem{Type: compatCatalogTypeSeason}
 		var seasonNumber, episodeCount int
 		if err := rows.Scan(&item.ContentID, &item.Title, &seasonNumber, &item.PosterPath, &item.PosterThumbhash,
 			&item.UpdatedAt, &episodeCount, &item.SeriesID, &item.SeriesTitle); err != nil {

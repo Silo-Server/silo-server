@@ -105,16 +105,24 @@ func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *
 	return conditions
 }
 
-// libraryCollectionHoldsEpisodes reports whether a stored collection has an
-// episode or season member, which the catalog reads through
-// useLibraryCollectionMembersRelation.
-func libraryCollectionHoldsEpisodes(ctx context.Context, pool *pgxpool.Pool, collectionID string) (bool, error) {
+// readLibraryCollectionMembers points executor at a stored collection's
+// members through useLibraryCollectionMembersRelation when the collection has
+// an episode or season member and def lists titles, and returns the
+// definition and access to apply. A titles-only collection, or an episode
+// scope, keeps the executor's plain title query.
+func readLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, executor *QueryExecutor, collectionID string, def QueryDefinition, access AccessFilter) (QueryDefinition, AccessFilter, error) {
+	if isEpisodeCatalogScope(def.MediaScope) {
+		return def, access, nil
+	}
 	var holds bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM library_collection_items
 		WHERE collection_id = $1 AND media_item_id IS NULL)`, collectionID).Scan(&holds); err != nil {
-		return false, fmt.Errorf("checking collection episode members: %w", err)
+		return def, access, fmt.Errorf("checking collection episode members: %w", err)
 	}
-	return holds, nil
+	if holds {
+		def, access = useLibraryCollectionMembersRelation(executor, collectionID, def, access)
+	}
+	return def, access, nil
 }
 
 // useLibraryCollectionMembersRelation points executor at a stored
@@ -163,14 +171,16 @@ func useLibraryCollectionMembersRelation(executor *QueryExecutor, collectionID s
 // CollectionEpisodeAndSeasonMembersSQL returns UNION ALL branches that
 // select selectList (over lci, library_collection_items, and mi, the member
 // in an item's shape) for each stored episode and season member matching
-// collectionMatch, a condition on lci, that the viewer sees. Appended to a
+// collectionMatch, a condition on lci, that the viewer sees. The branches
+// read only non-title rows, through their partial index. Appended to a
 // select of a collection's title members in the same columns, it lists every
 // member the collection's page shows.
 func CollectionEpisodeAndSeasonMembersSQL(selectList, collectionMatch string, access AccessFilter, args *[]any, argIdx *int) string {
 	var sql strings.Builder
 	for _, rel := range collectionMemberRelations {
 		sql.WriteString("\nUNION ALL\nSELECT " + selectList + "\nFROM library_collection_items lci\nJOIN " +
-			rel.from + " ON mi.content_id = lci." + rel.memberColumn + "\nWHERE " + collectionMatch)
+			rel.from + " ON mi.content_id = lci." + rel.memberColumn +
+			"\nWHERE lci.media_item_id IS NULL AND " + collectionMatch)
 		for _, condition := range rel.accessConditions(access, args, argIdx) {
 			sql.WriteString("\n  AND " + condition)
 		}
@@ -222,19 +232,20 @@ func (r *ItemRepository) GetListedMembersByIDsWithAccess(ctx context.Context, co
 }
 
 // PreviewLibraryCollectionMembers lists up to limit of a stored collection's
-// members that the viewer can see, titles, episodes and seasons alike, with
-// their total: in curated order when qs names no field, otherwise by qs, as
-// the collection's catalog page lists them. It is for a row showing a
-// collection that holds episodes or seasons.
-func PreviewLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, collectionID string, qs QuerySort, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
+// members that the viewer can see in def's libraries, titles, episodes and
+// seasons alike: in curated order when def.Sort names no field, otherwise by
+// it, as the collection's catalog page lists them. With includeTotal it also
+// counts them. It is for a reader of a collection that holds episodes or
+// seasons.
+func PreviewLibraryCollectionMembers(ctx context.Context, pool *pgxpool.Pool, collectionID string, def QueryDefinition, access AccessFilter, limit int, includeTotal bool) ([]*models.MediaItem, int, error) {
 	executor := &QueryExecutor{Pool: pool, SourceArgs: []any{collectionID}}
-	if qs.Field == "" {
+	if def.Sort.Field == "" {
 		applyCollectionPositionOrder(executor, libraryMembershipOrderJoin, "member_id")
 	} else {
 		executor.SourceWhere = libraryMembershipSourceWhere
 	}
-	def, access := useLibraryCollectionMembersRelation(executor, collectionID, QueryDefinition{Sort: qs}, access)
-	items, total, err := executor.Preview(ctx, def.Normalize(), access, limit)
+	def, access = useLibraryCollectionMembersRelation(executor, collectionID, QueryDefinition{Sort: def.Sort, LibraryIDs: def.LibraryIDs}, access)
+	items, total, _, err := executor.PreviewPage(ctx, def.Normalize(), access, limit, 0, includeTotal)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing collection members: %w", err)
 	}

@@ -331,15 +331,9 @@ func (r *CatalogResolver) resolveLibraryMembershipQueryCursor(ctx context.Contex
 	} else {
 		executor.SourceWhere = libraryMembershipSourceWhere
 	}
-	def := req.Query
-	if !isEpisodeCatalogScope(def.MediaScope) {
-		holds, err := libraryCollectionHoldsEpisodes(ctx, r.itemRepo.pool, req.CollectionID)
-		if err != nil {
-			return nil, err
-		}
-		if holds {
-			def, access = useLibraryCollectionMembersRelation(executor, req.CollectionID, def, access)
-		}
+	def, access, err := readLibraryCollectionMembers(ctx, r.itemRepo.pool, executor, req.CollectionID, req.Query, access)
+	if err != nil {
+		return nil, err
 	}
 	return resolveCollectionExecutorCursor(ctx, executor, req, def, access)
 }
@@ -473,10 +467,9 @@ const (
 // joins each member's row, one per member by the table's primary key, instead
 // of testing membership with EXISTS, and orders by that row's
 // (COALESCE(position,0), idColumn), idColumn being the member's ID column.
-// That matches the table's continuation
-// index, so PostgreSQL reads a page in index order and stops, and a
-// continuation starts its index range at the cursor, which is why the position
-// binds as integer. Ordering by a correlated
+// That matches the table's continuation index, so PostgreSQL reads a page in
+// index order and stops, and a continuation starts its index range at the
+// cursor, which is why the position binds as integer. Ordering by a correlated
 // position subquery evaluated and sorted every member for each page. The tie
 // breaker equals mi.content_id through the join, so the order and the cursor
 // keys are unchanged.

@@ -10,11 +10,14 @@ works; the collection contract is in [collections-api.md](../collections-api.md)
 - `library_collection_items` has one column per member kind: `media_item_id`
   for a title, `episode_id` for an episode, `season_id` for a season. Exactly
   one is set, and the generated `member_id` is that one. The primary key and
-  the order and continuation indexes use `member_id`.
+  the order and continuation indexes use `member_id`. A partial index on
+  `collection_id` where `media_item_id IS NULL` finds a collection's episode
+  and season members, so readers of a titles-only collection skip them cheaply.
 - Each column has its own foreign key with `ON UPDATE CASCADE ON DELETE
   CASCADE`, so a content-ID rekey or a delete of the episode, season, or title
-  moves or removes the member. Merges that move collection rows
-  (`reattribute`, the provider-ID merge) conflict on `member_id`.
+  moves or removes the member. The provider-ID merge conflicts on
+  `(collection_id, member_id)`; `reattribute` moves title and episode members
+  per column (`media_item_id`, `episode_id`).
 - In Go a member's kind is `""` (title), `CollectionMemberEpisode`, or
   `CollectionMemberSeason`.
 
@@ -49,4 +52,4 @@ works; the collection contract is in [collections-api.md](../collections-api.md)
   jellycompat lists an episode member as an `Episode` and a season member as
   a `Season`; Play all plays an episode member as itself and a season member
   as its visible episodes, each episode once.
-- The collection page's filter options still come from title members only.
+- The collection page's filter options come from title members only.

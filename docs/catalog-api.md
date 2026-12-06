@@ -1451,10 +1451,10 @@ are unchanged.
 ## Episode and season members
 
 A synced MDBList collection can hold episodes and seasons as well as titles. Its pages (the
-catalog `library_collection` source and the library collection items page), home rows, shuffle
-and Jellyfin BoxSet children return them in member order as items of type `episode` and `season`,
-with their series and numbers set as on any other episode or season card, and `item_count` counts
-them. A viewer sees one when they can see its series. Clients that render a collection should
+catalog `library_collection` source and the library collection items page), home rows and Jellyfin
+BoxSet children return them as items of type `episode` and `season`, in member order unless a sort
+is set, with their series and numbers set as on any other episode or season card, and
+`item_count` counts them. Shuffle and Play all play a season member as its episodes. A viewer sees one when they can see its series. Clients that render a collection should
 handle both types and open an episode or season the way they open one elsewhere. See
 [collection members](architecture/collection-members.md).
 

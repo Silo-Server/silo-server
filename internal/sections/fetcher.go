@@ -1479,7 +1479,7 @@ func (f *Fetcher) fetchCollection(ctx context.Context, s ResolvedSection, librar
 	if holdsEpisodes {
 		// Episodes and seasons are no media items, so the readers below
 		// would leave them out.
-		items, total, err := catalog.PreviewLibraryCollectionMembers(ctx, f.pool, collection.ID, membership.Sort, queryAccess, s.ItemLimit)
+		items, total, err := catalog.PreviewLibraryCollectionMembers(ctx, f.pool, collection.ID, catalog.QueryDefinition{Sort: membership.Sort}, queryAccess, s.ItemLimit, membership.Sort.Field != "")
 		if err != nil {
 			return nil, 0, err
 		}

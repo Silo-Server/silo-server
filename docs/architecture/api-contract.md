@@ -1642,7 +1642,7 @@ answered empty (see catalog-home); `getLibrarySectionItems` answers the section 
 wrapper, and
 `getLibraryCollections` has one shape whether or not collection groups are configured.
 
-`getLibraryCollectionItems` pages manual membership by `(position, media_item_id)` and
+`getLibraryCollectionItems` pages manual membership by `(position, member_id)` and
 smart results by the executor's complete SQL sort tuple. Collection-specific durable revisions
 reject continuation after definition, membership, or collection-access changes. Membership and
 its revision are read in one database snapshot; authorization and catalog hydration are fenced
