@@ -169,6 +169,13 @@ func IsIgnoreFile(name string) bool {
 	return name == ignoreFileName || name == ignoreMarkerNoMedia || name == siloIgnoreFileName
 }
 
+// HiddenFile reports whether a change to path concerns a hidden file scans
+// skip (SkippedFileName), so it needs no scan. Ignore files are hidden too,
+// but scans read them, so a change to one is not a hidden-file change.
+func HiddenFile(path string) bool {
+	return SkippedFileName(path) && !IsIgnoreFile(filepath.Base(path))
+}
+
 // ignoreRules is one parsed ignore file: the logical path of the directory it
 // lives in plus its patterns. A .siloignore holds glob patterns
 // (filepath.Match semantics, so `*` matches within one path segment and `/`

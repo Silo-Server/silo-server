@@ -832,3 +832,21 @@ func TestValidABSCron(t *testing.T) {
 		}
 	}
 }
+
+// A watcher reports the "._" file macOS writes beside each copy like any
+// other; scans skip hidden files, so it is acknowledged without a scan.
+func TestWatcherUpdateSkipsHiddenFiles(t *testing.T) {
+	hb := newAdminHarness(t)
+	for _, body := range []string{
+		`{"libraryId":"1","path":"/books/Author/Book/._Book.m4b","type":"add"}`,
+		`{"libraryId":"1","path":"/books/Author/Book/._Book.m4b","type":"unlink"}`,
+		`{"libraryId":"1","path":"/books/Author/Book/Book.m4b","type":"add"}`,
+	} {
+		if code, got := hb.do("1", http.MethodPost, "/api/watcher/update", body); code != http.StatusOK || got != "OK" {
+			t.Fatalf("%s = %d %q, want 200 OK", body, code, got)
+		}
+	}
+	if want := []string{"1:/books/Author/Book/Book.m4b"}; !slices.Equal(hb.world.scanned, want) {
+		t.Fatalf("scans = %v, want %v", hb.world.scanned, want)
+	}
+}

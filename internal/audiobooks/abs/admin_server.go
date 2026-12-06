@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/scanner"
+
 	"github.com/go-chi/chi/v5"
 )
 
@@ -392,6 +394,11 @@ func (h *Handler) handleWatcherUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	var firstErr error
 	for _, s := range scans {
+		if scanner.HiddenFile(s.path) {
+			// Scans skip hidden files, such as the "._" file macOS writes
+			// beside each copy, so its change needs no scan.
+			continue
+		}
 		var err error
 		if s.vanished {
 			err = h.admin.Libraries.ScanVanishedPath(r.Context(), libs[i].ID, s.path)

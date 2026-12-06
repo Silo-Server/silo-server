@@ -280,7 +280,7 @@ func (r *Resolver) resolveVanished(ctx context.Context, path, trigger string, fi
 	}
 	trigger = normalizeTrigger(trigger)
 
-	if file && hiddenFile(cleanPath) {
+	if file && scanner.HiddenFile(cleanPath) {
 		return nil, hiddenFileError()
 	}
 	if supportsLibraryMediaFile(cleanPath, folder.Type) {
@@ -622,7 +622,7 @@ func ClassifyLibraryPath(targetPath, matchedRoot, folderType string) (string, er
 	if !info.Mode().IsRegular() {
 		return "", &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: "Path must be a file or directory", Reason: ReasonPathNotFileOrDir}
 	}
-	if hiddenFile(targetPath) {
+	if scanner.HiddenFile(targetPath) {
 		return "", hiddenFileError()
 	}
 	if !supportsLibraryMediaFile(targetPath, folderType) {
@@ -631,14 +631,7 @@ func ClassifyLibraryPath(targetPath, matchedRoot, folderType string) (string, er
 	return ModeFile, nil
 }
 
-// hiddenFile reports whether path is a hidden file scans skip
-// (scanner.SkippedFileName). Ignore files are hidden too, but scans read
-// them, so a change to one is not rejected as hidden.
-func hiddenFile(path string) bool {
-	return scanner.SkippedFileName(path) && !scanner.IsIgnoreFile(filepath.Base(path))
-}
-
-// hiddenFileError rejects a hidden file (hiddenFile), such as
+// hiddenFileError rejects a hidden file (scanner.HiddenFile), such as
 // the "._" file macOS writes beside each copy. Scans skip it as they skip a
 // path the library's ignore files exclude, so it shares that reason.
 func hiddenFileError() *RequestError {
