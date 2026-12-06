@@ -166,10 +166,8 @@ interface LoadMorePeers {
   visit: number;
   search: string;
   cursor: string;
-  /** Replace every appended page instead of adding one (the gap fill). */
+  /** Replace every appended page instead of adding one (the reload). */
   replace: boolean;
-  /** The unfiltered list's live first page reported more rows when the click started. */
-  liveHasMore: boolean;
   boundary: PeerKey | null;
   profileContext: ProfileRequestContextSnapshot;
 }
@@ -183,7 +181,8 @@ interface LoadMorePeers {
  * Polls only move the first page, so a device that joins the list ahead of the appended rows can
  * push the first page's last row past where the appended rows begin and leave that device on no
  * page shown. Load more then reloads the page after the first page, in place of the appended
- * rows, instead of adding to them.
+ * rows, instead of adding to them. It does the same when the appended pages ended the list and the
+ * first page's count of devices no longer matches theirs.
  */
 export function useDirectConnectionPeerList(search: string) {
   const query = search.trim();
@@ -219,11 +218,10 @@ export function useDirectConnectionPeerList(search: string) {
     onSuccess: ({ job, page }) => {
       // Another visit is shown now: the page's cursor belongs to a first page no longer shown.
       if (currentVisit.current !== job.visit) return;
-      // A replica without the engine answers a continuation with an empty last page, since each
-      // replica answers from its own view. While the live first page still reports more rows,
-      // that page ends nothing: drop it, so the cursor and the rows stay and Load more can ask
-      // again.
-      if (page.items.length === 0 && job.liveHasMore) return;
+      // A replica without the engine has no devices: it answers any continuation with an empty
+      // page and a total of 0. That page ends nothing; drop it, so the cursor and the rows stay
+      // and Load more can ask again. An empty page that still counts devices is a real end.
+      if (page.items.length === 0 && page.total === 0) return;
       setStored((prev) =>
         job.replace || prev.visit !== job.visit
           ? { visit: job.visit, pages: [page], boundary: job.boundary }
@@ -242,7 +240,18 @@ export function useDirectConnectionPeerList(search: string) {
     firstLast !== undefined &&
     firstPage?.page.next_cursor !== undefined &&
     comparePeers(firstLast, appended.boundary) < 0;
-  const hasMore = gap || (lastAppended ?? firstPage)?.page.has_more === true;
+  // The appended pages ended the list, but the live first page counts a different number of
+  // devices and still has more rows: a device joined or left after those pages were read, and the
+  // end of the list may hold rows they do not show. A search's first page never refreshes, so it
+  // has no change to see.
+  const stale =
+    query === "" &&
+    lastAppended !== undefined &&
+    lastAppended.page.has_more !== true &&
+    firstPage?.page.next_cursor !== undefined &&
+    firstPage.total !== lastAppended.total;
+  const reload = gap || stale;
+  const hasMore = reload || (lastAppended ?? firstPage)?.page.has_more === true;
 
   const seen = new Set<string>();
   const rows = [firstPage?.items ?? [], ...appended.pages.map((page) => page.items)]
@@ -256,14 +265,13 @@ export function useDirectConnectionPeerList(search: string) {
 
   function loadMore() {
     if (!firstPage || !profileContext || loadingMore) return;
-    const cursor = (gap ? firstPage : (lastAppended ?? firstPage)).page.next_cursor;
+    const cursor = (reload ? firstPage : (lastAppended ?? firstPage)).page.next_cursor;
     if (!cursor) return;
     more.mutate({
       visit,
       search: query,
       cursor,
-      replace: gap,
-      liveHasMore: query === "" && firstPage.page.has_more === true,
+      replace: reload,
       boundary: firstLast ? { user_id: firstLast.user_id, device_id: firstLast.device_id } : null,
       profileContext,
     });

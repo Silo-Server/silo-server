@@ -31,10 +31,11 @@ type DirectConnectionsHostStatus struct {
 	// with the source that found it. It is present only while enabled is true, this
 	// process holds the running engine with a valid lease, and the engine has
 	// reported a list. After direct connections turn on, it appears once a check has
-	// completed and the engine has reported. After they turn off, it disappears
-	// together with enabled, once this process has applied the setting (on its
-	// settings-change event, else within the one-minute settings recheck) and its
-	// next check has completed, which takes up to 15 seconds.
+	// completed and the engine has reported. After they turn off, it disappears as
+	// soon as this process has applied the setting (on its settings-change event,
+	// else within the one-minute settings recheck) and stopped its engine, while
+	// enabled turns false when the next check completes, up to 15 seconds later,
+	// so a read in between shows enabled: true without it.
 	EndpointCandidates *DirectConnectionsEndpointCandidates `json:"endpoint_candidates,omitempty"`
 }
 

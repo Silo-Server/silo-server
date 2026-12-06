@@ -327,9 +327,13 @@ describe("the peers list", () => {
     );
   }
 
+  /** The client of the list rendered last, for a poll the test starts itself. */
+  let listClient: QueryClient;
+
   /** The app's own query defaults (retry rule, reconnect refetch), as the screen runs with them. */
   function renderList() {
     const client = new QueryClient({ defaultOptions: appQueryClient.getDefaultOptions() });
+    listClient = client;
     return renderHook(({ q }: { q: string }) => useDirectConnectionPeerList(q), {
       wrapper: ({ children }: { children: ReactNode }) =>
         createElement(QueryClientProvider, { client }, children),
@@ -344,6 +348,20 @@ describe("the peers list", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(ms);
     });
+  }
+
+  /**
+   * Reads the live first page again, as each interval poll does, and waits for the result. React
+   * Query tells the hook about a new result with a zero-delay timer, so the fake clock moves on
+   * once the read is done.
+   */
+  async function pollLive() {
+    await act(async () => {
+      await listClient.refetchQueries({
+        predicate: (query) => query.queryKey[2] === "peers" && query.queryKey.at(-1) === "",
+      });
+    });
+    await settle();
   }
 
   beforeEach(() => {
@@ -440,6 +458,87 @@ describe("the peers list", () => {
       "dev-004",
     ]);
     expect(view.result.current.hasMore, "Load more after the last page").toBe(false);
+  });
+
+  it("keeps Load more when an empty first page and an empty continuation hid the next page", async () => {
+    // A replica without the engine answers with no rows, a total of 0 and no cursor.
+    let first = () => peerPage([1, 2], 6, "c1");
+    let last = () => peerPage([5, 6], 6);
+    stubPeers((url) => {
+      switch (url.searchParams.get("cursor")) {
+        case "c1":
+          return peerPage([3, 4], 6, "c2");
+        case "c2":
+          return last();
+        default:
+          return first();
+      }
+    });
+    const view = renderList();
+    await settle();
+    act(() => view.result.current.loadMore());
+    await settle();
+    expect(ids(view), "rows after the first Load more").toEqual([
+      "dev-001",
+      "dev-002",
+      "dev-003",
+      "dev-004",
+    ]);
+
+    first = () => peerPage([], 0);
+    last = () => peerPage([], 0);
+    await pollLive();
+    expect(view.result.current.total, "total of the poll the replica answered").toBe(0);
+    act(() => view.result.current.loadMore());
+    await settle();
+    expect(cursorReads(), "continuation reads in all, after the empty poll").toBe(2);
+    first = () => peerPage([1, 2], 6, "c1");
+    last = () => peerPage([5, 6], 6);
+    await pollLive();
+    expect(view.result.current.total, "total of the recovered poll").toBe(6);
+
+    expect(view.result.current.hasMore, "Load more after the empty continuation").toBe(true);
+    act(() => view.result.current.loadMore());
+    await settle();
+    expect(ids(view), "rows after the retried Load more").toEqual([
+      "dev-001",
+      "dev-002",
+      "dev-003",
+      "dev-004",
+      "dev-005",
+      "dev-006",
+    ]);
+  });
+
+  it("keeps Load more when a search continuation returns no rows and counts none", async () => {
+    stubPeers((url) => {
+      if (url.searchParams.get("cursor") === "s1") return peerPage([], 0);
+      if (url.searchParams.get("q") === "al") return peerPage([1, 2], 4, "s1");
+      return peerPage([1, 2], 60, "c1");
+    });
+    const view = renderList();
+    await settle();
+    view.rerender({ q: "al" });
+    await settle();
+
+    act(() => view.result.current.loadMore());
+    await settle();
+
+    expect(view.result.current.hasMore, "Load more after an empty search continuation").toBe(true);
+    expect(ids(view), "search rows after an empty continuation").toEqual(["dev-001", "dev-002"]);
+  });
+
+  it("ends the list when a continuation returns no rows but still counts devices", async () => {
+    stubPeers((url) =>
+      url.searchParams.get("cursor") === "c1" ? peerPage([], 4) : peerPage([1, 2], 4, "c1"),
+    );
+    const view = renderList();
+    await settle();
+
+    act(() => view.result.current.loadMore());
+    await settle();
+
+    expect(view.result.current.hasMore, "Load more after a real end").toBe(false);
   });
 
   it("reads a search that failed once, with no retry of its own", async () => {

@@ -544,11 +544,12 @@ present only while `enabled` is true, the replica that answers holds the running
 engine with a valid lease, and that engine has reported a list. Otherwise it is
 absent, which says nothing about the other replicas. After direct connections turn
 on it appears once a check has completed and the engine has reported. After they
-turn off it disappears together with `enabled`, once the replica has applied the
-setting and its next check has completed. The replica applies a saved setting when
-it receives the settings-change event, and rereads the settings within a minute if
-it missed the event. The check then takes up to 15 seconds, so a read just after
-the save can still show `enabled: true` and the old list. An address shows under
+turn off it disappears as soon as the replica applies the setting and stops its
+engine, and `enabled` turns false when the next check completes, up to 15 seconds
+later, so a read in between can show `enabled: true` without the field. The replica
+applies a saved setting when it receives the settings-change event, and rereads the
+settings within a minute if it missed the event; a read before then still shows the
+state from before the save. An address shows under
 the first source that found it, so an announced entry equal to another source's
 address shows under that source. When an address changes, the old and the new can
 both show for about five minutes.

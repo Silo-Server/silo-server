@@ -153,6 +153,31 @@ describe("ConnectedDevices", () => {
     expect(screen.queryByText("Device 004")).not.toBeInTheDocument();
   });
 
+  it("offers Load more when a device joined after the last appended page", async () => {
+    let first = () => page([1, 2], 4, "f1");
+    let next = () => page([3, 4], 4);
+    handler = (url) => (url.searchParams.get("cursor") === "f1" ? next() : first());
+    mount();
+    await advance();
+    fireEvent.click(loadMore());
+    await advance();
+    expect(screen.getByText("Device 004")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+
+    // Device 005 joins after the rows shown: the first page's boundary does not move.
+    first = () => page([1, 2], 5, "f1");
+    next = () => page([3, 4, 5], 5);
+    await advance(15_000);
+    const offered = screen.queryByRole("button", { name: "Load more" }) !== null;
+    expect(offered, "Load more after a device joined").toBe(true);
+    fireEvent.click(loadMore());
+    await advance();
+
+    expect(cursorCalls().map((url) => url.searchParams.get("cursor"))).toEqual(["f1", "f1"]);
+    expect(screen.getAllByText("Device 005")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
   it("searches after a pause, does not poll the search, and returns to the first page", async () => {
     handler = (url) => {
       switch (url.searchParams.get("q")) {
