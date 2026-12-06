@@ -57,11 +57,26 @@ func NewClient(coreURL, nodeKey string) (*Client, error) {
 	}
 	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{coreURL: coreURL, nodeID: nodeID, key: nodeKey, http: &http.Client{
-		Timeout: requestTimeout,
+		Transport: controlTransport(),
+		Timeout:   requestTimeout,
 		// A redirect would send the signed request somewhere it was not
 		// signed for.
 		CheckRedirect: noRedirect,
 	}, sources: &http.Client{Transport: sourceTransport(), CheckRedirect: noRedirect}}, nil
+}
+
+// controlTransport keeps a warm pool of connections to the core for control
+// calls (resolve, sources/open, reports, config) instead of sharing
+// http.DefaultTransport's 2-idle-connection-per-host limit.
+func controlTransport() http.RoundTripper {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return http.DefaultTransport
+	}
+	t := base.Clone()
+	t.DialContext = nodepool.NodeDialContext()
+	t.MaxIdleConnsPerHost = 32
+	return t
 }
 
 // sourceTransport is the transport of source byte reads: straight to the

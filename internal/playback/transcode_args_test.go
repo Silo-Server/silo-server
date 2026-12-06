@@ -592,8 +592,8 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-start", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: HWAccelNone, FastStart: true, TargetResolution: "1080p", TargetBitrateKbps: 6000,
 		},
-		want:   []string{"-c:v libx264 -preset superfast -crf 23", "-level 4.1 -maxrate 6000k"},
-		forbid: []string{"-x264-params"},
+		want:   []string{"-c:v libx264 -preset superfast -crf 23", "-level 4.1 -x264-params sync-lookahead=0:rc-lookahead=0:sliced-threads=1 -maxrate 6000k"},
+		forbid: []string{"mbtree=1:rc-lookahead=10"},
 	},
 	{
 		// The player waits on a seek restart as on a fresh start, so software
@@ -1432,5 +1432,40 @@ func TestResolveBitmapSubtitleFitPinsTheStart(t *testing.T) {
 	scaleReferenceSupported = func(string) bool { return true }
 	if graph := strings.Join(buildFFmpegArgs(opts), " "); strings.Contains(graph, "split=3") {
 		t.Fatalf("a start that resolved the plain overlay switched to the fitted graph:\n%s", graph)
+	}
+}
+
+func TestQSVLiveStartupFlagsOmittedForPreparedEncode(t *testing.T) {
+	for _, tc := range []struct {
+		codec string
+		want  []string
+	}{
+		{codec: transcodeCodecH264, want: []string{"-c:v h264_qsv", "-async_depth 1", "-bf 0", "-look_ahead 0"}},
+		{codec: transcodeCodecHEVC, want: []string{"-c:v hevc_qsv", "-async_depth 1", "-bf 0"}},
+	} {
+		t.Run(tc.codec, func(t *testing.T) {
+			live := strings.Join(buildFFmpegArgs(TranscodeOpts{
+				InputPath: "/media/movie.mkv", OutputDir: t.TempDir(),
+				SourceVideoCodec: "h264", TargetCodecVideo: tc.codec, TargetCodecAudio: "aac",
+				HWAccel: transcodeHWQSV,
+			}), " ")
+			for _, token := range tc.want {
+				if !strings.Contains(live, token) {
+					t.Fatalf("live QSV args missing %q:\n%s", token, live)
+				}
+			}
+			if tc.codec == transcodeCodecHEVC && strings.Contains(live, "-look_ahead") {
+				t.Fatalf("hevc_qsv does not accept -look_ahead:\n%s", live)
+			}
+
+			prepared := strings.Join(appendVideoArgs(nil, TranscodeOpts{
+				TargetCodecVideo: tc.codec, HWAccel: transcodeHWQSV, preparedFileEncode: true,
+			}), " ")
+			for _, forbid := range []string{"-async_depth", "-bf 0", "-look_ahead"} {
+				if strings.Contains(prepared, forbid) {
+					t.Fatalf("prepared-file QSV encode unexpectedly included %q:\n%s", forbid, prepared)
+				}
+			}
+		})
 	}
 }

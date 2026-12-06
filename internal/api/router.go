@@ -874,6 +874,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if deps.SessionMgr != nil && userRepo != nil {
 		deps.SessionMgr.SetLimitProvider(func(ctx context.Context, userID int) (playback.SessionLimits, error) {
+			if effective, ok := access.GetResolvedUserPolicy(ctx, userID); ok {
+				return playback.SessionLimits{
+					MaxStreams:               effective.MaxStreams,
+					MaxTranscodes:            effective.MaxTranscodes,
+					TranscodingDisabled:      !effective.TranscodeAllowed,
+					AudioTranscodingDisabled: !effective.AudioTranscodeAllowed,
+				}, nil
+			}
 			user, err := userRepo.GetByID(ctx, userID)
 			if err != nil {
 				return playback.SessionLimits{}, err
