@@ -619,12 +619,14 @@ type transcodeCapabilityKey struct {
 type cachedTranscodeCapabilitySnapshot struct {
 	key  transcodeCapabilityKey
 	info playback.HWAccelInfo
-	// builtAt is when the snapshot was stored; the scheduled refresh rebuilds a
-	// settled snapshot once it is capabilitySnapshotInterval old.
-	builtAt time.Time
 	// expiresAt is zero for a settled snapshot, which serves until the key
 	// changes or a refresh replaces it.
 	expiresAt time.Time
+	// refreshAt is when the scheduled refresh rebuilds it.
+	refreshAt time.Time
+	// unsettledStreak counts the unsettled builds in a row that reported the
+	// same hash, and backs their scheduled rebuilds off.
+	unsettledStreak int
 }
 
 // unsettledCapabilitySnapshotTTL bounds how long a snapshot whose configured
@@ -677,14 +679,23 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 	}
 	s.storeCapabilityHash(info.CapabilityHash)
 	now := time.Now()
-	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info, builtAt: now}
-	if !configuredHardwareVerified(key.hwAccel, info) {
+	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info, refreshAt: now.Add(capabilitySnapshotInterval)}
+	switch retryAt, probeRetries := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, key.hwDevice); {
+	case !configuredHardwareVerified(key.hwAccel, info):
 		snap.expiresAt = now.Add(unsettledCapabilitySnapshotTTL)
-	} else if retryAt, ok := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, key.hwDevice); ok {
+		// A failure that repeats with the same answer is less likely to be a
+		// passing one, and may be a backend this FFmpeg cannot tone map on, so
+		// each repeat waits twice as long, up to the settled interval.
+		if prev := s.cachedCapability.Load(); prev != nil && !prev.expiresAt.IsZero() && prev.key == key && prev.info.CapabilityHash == info.CapabilityHash {
+			snap.unsettledStreak = prev.unsettledStreak + 1
+		}
+		snap.refreshAt = now.Add(min(unsettledCapabilityRefreshInterval<<min(snap.unsettledStreak, 4), capabilitySnapshotInterval))
+	case probeRetries:
 		// The tone-map probe will retry a part of its inventory it could not
 		// settle (a Dolby Vision smoke that failed for a passing reason), so
 		// the snapshot built from it is due again then too.
 		snap.expiresAt = retryAt
+		snap.refreshAt = retryAt
 	}
 	s.cachedCapability.Store(snap)
 	return true
@@ -702,7 +713,7 @@ var errCapabilitySnapshotSuperseded = errors.New("capability snapshot superseded
 // configured, has nothing that could recover.
 func configuredHardwareVerified(configured string, info playback.HWAccelInfo) bool {
 	toneMapBackend := info.Resolved
-	if !hardwareCandidate(info, info.Resolved) {
+	if !hardwarePresent(info, info.Resolved) {
 		// An explicit backend keeps Resolved even on a host with nothing to run
 		// it on. That cannot recover, so only the software inventory counts.
 		toneMapBackend = playback.HWAccelNone
@@ -719,20 +730,23 @@ func configuredHardwareVerified(configured string, info playback.HWAccelInfo) bo
 			return true
 		}
 	}
+	// Detection lists only backends whose hardware is present, so a listed
+	// backend that did not verify had something to try, devices or not (NVENC
+	// and VideoToolbox list none).
 	for _, backend := range info.DetectedBackends {
 		relevant := configured == playback.HWAccelAuto || strings.EqualFold(backend.Backend, configured)
-		if relevant && len(backend.Devices) > 0 && !backend.Verified {
+		if relevant && !backend.Verified {
 			return false
 		}
 	}
 	return true
 }
 
-// hardwareCandidate reports whether detection found anything for backend: an
-// entry that verified, or one with devices to try.
-func hardwareCandidate(info playback.HWAccelInfo, backend string) bool {
+// hardwarePresent reports whether detection found hardware for backend; it
+// lists only backends whose hardware is present.
+func hardwarePresent(info playback.HWAccelInfo, backend string) bool {
 	return slices.ContainsFunc(info.DetectedBackends, func(detected playback.DetectedBackend) bool {
-		return strings.EqualFold(detected.Backend, backend) && (detected.Verified || len(detected.Devices) > 0)
+		return strings.EqualFold(detected.Backend, backend)
 	})
 }
 
@@ -1826,14 +1840,11 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context, ready <-chan stru
 const unsettledCapabilityRefreshInterval = time.Minute
 
 // capabilitySnapshotDue reports whether the scheduled snapshot should rebuild
-// at now: always for a missing or unsettled snapshot, and every
-// capabilitySnapshotInterval for a settled one.
+// at now: a missing snapshot or one for another configuration at once, and
+// otherwise at the snapshot's refreshAt.
 func (s *Server) capabilitySnapshotDue(now time.Time) bool {
 	snap := s.cachedCapability.Load()
-	if snap == nil || !snap.expiresAt.IsZero() {
-		return true
-	}
-	return now.Sub(snap.builtAt) >= capabilitySnapshotInterval
+	return snap == nil || snap.key != s.currentCapabilityKey() || !now.Before(snap.refreshAt)
 }
 
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
