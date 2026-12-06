@@ -102,11 +102,11 @@ func TestSyncMDBListCollectionStoresEpisodesAndSeasonsDB(t *testing.T) {
 	}
 }
 
-// A collection's episode and season members count toward its item count,
-// stored and per viewer: an episode while it has a file in some library, a
-// season while one of its episodes does, and for a viewer only those of a
-// series they can open.
-func TestLibraryCollectionCountsEpisodeAndSeasonMembersDB(t *testing.T) {
+// A collection's episode and season members count toward its card's item
+// count, stored and per viewer, and lend its collage their posters: an
+// episode while it has a file in some library, a season while one of its
+// episodes does, and for a viewer only those of a series they can open.
+func TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
 	prefix := fmt.Sprintf("collection-member-counts-%d", time.Now().UnixNano())
@@ -129,7 +129,7 @@ func TestLibraryCollectionCountsEpisodeAndSeasonMembersDB(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'Show', 'matched', '{}'::text[]), ($2, 'series', 'Hidden', 'matched', '{}'::text[])`, []any{series, hiddenSeries}},
+		{`INSERT INTO media_items (content_id, type, title, status, genres, poster_path) VALUES ($1, 'series', 'Show', 'matched', '{}'::text[], 'show.jpg'), ($2, 'series', 'Hidden', 'matched', '{}'::text[], 'hidden.jpg')`, []any{series, hiddenSeries}},
 		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($3, $4)`, []any{series, tv, hiddenSeries, hidden}},
 		{`INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $3, 1), ($2, $3, 2)`, []any{season, emptySeason, series}},
 		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 1, 'One')`, []any{episode, series, season}},
@@ -178,5 +178,14 @@ func TestLibraryCollectionCountsEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 	if got := counts[c.ID]; got.Count != 0 || !got.HidesMembers {
 		t.Errorf("rating-limited count = %+v, want 0 with members hidden", got)
+	}
+
+	// The episode and its season share the series poster, shown once.
+	sources, err := repo.ListCollectionCollageSources(ctx, []string{c.ID}, AccessFilter{AllowedLibraryIDs: []int{tv}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := sources[c.ID], []string{"show.jpg"}; !slices.Equal(got, want) {
+		t.Errorf("collage sources = %v, want %v", got, want)
 	}
 }

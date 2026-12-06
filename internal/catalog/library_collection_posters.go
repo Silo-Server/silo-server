@@ -40,8 +40,11 @@ func AssignedCollectionPoster(c *models.LibraryCollection) (CollectionPoster, bo
 // ListCollectionCollageSources returns, for each collection, the poster paths
 // of up to CollectionCollageSourceLimit members the viewer can access, in
 // collection order. It applies the same access predicates as the collection's
-// member list, so a collage never shows a member that list leaves out.
-// Collections with no such member are absent from the result.
+// member list, so a collage never shows a member that list leaves out. An
+// episode or season member lends its season's or series' poster, and a
+// poster already chosen is not repeated, so a list of one show's episodes
+// shows that show once. Collections with no such member are absent from the
+// result.
 func (r *LibraryCollectionRepository) ListCollectionCollageSources(ctx context.Context, collectionIDs []string, access AccessFilter) (map[string][]string, error) {
 	sources := make(map[string][]string, len(collectionIDs))
 	if len(collectionIDs) == 0 || (access.AllowedLibraryIDs != nil && len(access.AllowedLibraryIDs) == 0) {
@@ -61,7 +64,9 @@ func (r *LibraryCollectionRepository) ListCollectionCollageSources(ctx context.C
 		if err := rows.Scan(&id, &path); err != nil {
 			return nil, fmt.Errorf("scanning collection collage source: %w", err)
 		}
-		sources[id] = append(sources[id], path)
+		if len(sources[id]) < CollectionCollageSourceLimit && !slices.Contains(sources[id], path) {
+			sources[id] = append(sources[id], path)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating collection collage sources: %w", err)
@@ -69,26 +74,45 @@ func (r *LibraryCollectionRepository) ListCollectionCollageSources(ctx context.C
 	return sources, nil
 }
 
+// collageSourceWindow is how many members' posters a collage is chosen from,
+// so repeats among the first members still leave it a full set.
+const collageSourceWindow = 4 * CollectionCollageSourceLimit
+
 func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilter) (string, []any) {
-	args := []any{collectionIDs, CollectionCollageSourceLimit}
+	args := []any{collectionIDs, collageSourceWindow}
 	argIdx := 3
-	var memberWhere strings.Builder
+	var members strings.Builder
+	members.WriteString(`
+				SELECT mi.poster_path, lci.position, lci.source_rank, lci.member_id
+				FROM library_collection_items lci
+				JOIN media_items mi ON mi.content_id = lci.media_item_id
+				WHERE lci.collection_id = c.id`)
 	for _, condition := range itemAccessConditions(access, &args, &argIdx) {
-		memberWhere.WriteString("\n\t\t\t  AND " + condition)
+		members.WriteString("\n\t\t\t\t  AND " + condition)
+	}
+	for _, rel := range collectionMemberRelations {
+		members.WriteString(`
+				UNION ALL
+				SELECT mi.poster_path, lci.position, lci.source_rank, lci.member_id
+				FROM library_collection_items lci
+				JOIN ` + rel.from + ` ON mi.content_id = lci.` + rel.memberColumn + `
+				WHERE lci.collection_id = c.id`)
+		for _, condition := range rel.accessConditions(access, &args, &argIdx) {
+			members.WriteString("\n\t\t\t\t  AND " + condition)
+		}
 	}
 	return `
 		SELECT c.id, src.poster_path
 		FROM unnest($1::text[]) WITH ORDINALITY AS c(id, ord)
 		CROSS JOIN LATERAL (
-			SELECT mi.poster_path, lci.position, lci.source_rank, lci.media_item_id
-			FROM library_collection_items lci
-			JOIN media_items mi ON mi.content_id = lci.media_item_id
-			WHERE lci.collection_id = c.id
-			  AND mi.poster_path <> ''` + memberWhere.String() + `
-			ORDER BY lci.position, lci.source_rank, lci.media_item_id
+			SELECT m.poster_path, m.position, m.source_rank, m.member_id
+			FROM (` + members.String() + `
+			) m
+			WHERE m.poster_path <> ''
+			ORDER BY m.position, m.source_rank, m.member_id
 			LIMIT $2
 		) src
-		ORDER BY c.ord, src.position, src.source_rank, src.media_item_id`, args
+		ORDER BY c.ord, src.position, src.source_rank, src.member_id`, args
 }
 
 // GetCollectionCollages returns the stored collages among refs.
