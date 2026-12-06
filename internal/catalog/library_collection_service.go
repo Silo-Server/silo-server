@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -109,7 +110,9 @@ type LibraryCollectionService struct {
 	collections  *LibraryCollectionRepository
 	items        *ItemRepository
 	libraryItems *LibraryItemRepository
-	httpClient   *http.Client
+	// episodes matches the episodes of an MDBList episode list.
+	episodes   *EpisodeRepository
+	httpClient *http.Client
 
 	// TMDBCollections is nil when TMDB is not configured.
 	TMDBCollections TMDBCollectionFetcher
@@ -151,12 +154,16 @@ func NewLibraryCollectionService(
 ) *LibraryCollectionService {
 	httpClient = collectionutil.MDBListHTTPClient(httpClient)
 
-	return &LibraryCollectionService{
+	svc := &LibraryCollectionService{
 		collections:  collections,
 		items:        items,
 		libraryItems: libraryItems,
 		httpClient:   httpClient,
 	}
+	if items != nil {
+		svc.episodes = NewEpisodeRepository(items.pool)
+	}
+	return svc
 }
 
 // CollectionBuilders holds per-builder item limits for synced collections.
@@ -334,6 +341,10 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 	if err != nil {
 		return nil, err
 	}
+	episodeIDs, err := s.matchMDBListEpisodes(ctx, entries)
+	if err != nil {
+		return nil, err
+	}
 
 	// First pass: collect ALL candidate content_ids per entry in priority
 	// order. The legacy resolveMDBListEntry walked every external-ID hit and
@@ -360,6 +371,9 @@ func (s *LibraryCollectionService) syncMDBListCollection(ctx context.Context, co
 			lookup = seriesLookup
 		}
 		candidates := pickCandidatesByPriority(lookup, entry, itemType)
+		if id := episodeIDs[index]; id != "" {
+			candidates = []string{id}
+		}
 		if len(candidates) == 0 {
 			continue
 		}
@@ -849,6 +863,11 @@ func (s *LibraryCollectionService) readMDBListWithServerKey(ctx context.Context,
 		return fmt.Errorf("%w. To sync a private list, add an MDBList API key from the account that owns it in Settings › Providers", feedErr)
 	}
 	if s.MDBList == nil || !s.MDBList.Configured() {
+		if feedErr == nil {
+			// The feed answered empty. Only the API returns a list's
+			// episodes, so without a key the list stays empty.
+			return nil, nil
+		}
 		return nil, noKey()
 	}
 	entries, err := s.MDBList.ListItems(ctx, ref, maxEntries)
@@ -857,6 +876,9 @@ func (s *LibraryCollectionService) readMDBListWithServerKey(ctx context.Context,
 	}
 	// The key can be cleared between the check above and the read.
 	if errors.Is(err, mdblist.ErrNotConfigured) {
+		if feedErr == nil {
+			return nil, nil
+		}
 		return nil, noKey()
 	}
 	var readErr *collectionutil.MDBListReadError
@@ -871,6 +893,51 @@ func (s *LibraryCollectionService) readMDBListWithServerKey(ctx context.Context,
 	default:
 		return nil, fmt.Errorf("%w. The server's MDBList API key can't read this list; if it is private, use a key from the account that owns it in Settings › Providers", readErr)
 	}
+}
+
+// matchMDBListEpisodes maps the index of each episode entry that names an
+// episode in the catalog to that episode's content ID. MDBList names an
+// episode by its show's TMDB ID and TMDB's numbers, which are the provider
+// numbers of a series matched with TMDB.
+func (s *LibraryCollectionService) matchMDBListEpisodes(ctx context.Context, entries []collectionutil.MDBListEntry) (map[int]string, error) {
+	var shows ExternalIDBatch
+	for _, entry := range entries {
+		if entry.Episode != nil {
+			shows.TMDBIDs = append(shows.TMDBIDs, strconv.Itoa(entry.Episode.ShowTMDBID))
+		}
+	}
+	if len(shows.TMDBIDs) == 0 || s.episodes == nil {
+		return nil, nil
+	}
+	seriesLookup, err := s.items.GetByExternalIDs(ctx, shows, "series")
+	if err != nil {
+		return nil, err
+	}
+	refs := make(map[int]EpisodeProviderNumber, len(shows.TMDBIDs))
+	list := make([]EpisodeProviderNumber, 0, len(shows.TMDBIDs))
+	for index, entry := range entries {
+		if entry.Episode == nil {
+			continue
+		}
+		seriesID := seriesLookup.ByTMDB[strconv.Itoa(entry.Episode.ShowTMDBID)]
+		if seriesID == "" {
+			continue
+		}
+		ref := EpisodeProviderNumber{SeriesID: seriesID, Season: entry.Episode.Season, Episode: entry.Episode.Episode}
+		refs[index] = ref
+		list = append(list, ref)
+	}
+	found, err := s.episodes.ListByProviderNumbers(ctx, list)
+	if err != nil {
+		return nil, err
+	}
+	episodeIDs := make(map[int]string, len(found))
+	for index, ref := range refs {
+		if id := found[ref]; id != "" {
+			episodeIDs[index] = id
+		}
+	}
+	return episodeIDs, nil
 }
 
 // pickCandidatesByPriority returns all matching content_ids in priority order

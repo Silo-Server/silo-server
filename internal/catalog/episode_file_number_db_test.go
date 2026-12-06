@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 )
@@ -119,6 +120,57 @@ func TestGetBySeriesAndProviderNumberDB(t *testing.T) {
 		if err != nil || got.ContentID != tc.want {
 			t.Errorf("%d×%d = %v, %v; want %s", tc.season, tc.episode, got, err, tc.want)
 		}
+	}
+}
+
+// The batch form of GetBySeriesAndProviderNumber, which MDBList episode lists
+// resolve through: the same DVD-order series, plus a second series sharing
+// numbers, so a ref only ever finds an episode of its own series.
+func TestListByProviderNumbersDB(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	seriesID := fmt.Sprintf("provider-numbers-batch-%d", time.Now().UnixNano())
+	otherID := seriesID + "-other"
+	renumbered, shown, plain, parked, otherPilot := seriesID+"-s1e12", seriesID+"-s1e8", seriesID+"-s1e1", seriesID+"-s1e30", otherID+"-s1e1"
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{seriesID, otherID})
+	})
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_items (content_id, type, title, status, genres)
+		VALUES ($1, 'series', 'Provider Numbers Batch', 'matched', '{}'::text[]),
+		       ($2, 'series', 'Provider Numbers Other', 'matched', '{}'::text[])`, seriesID, otherID); err != nil {
+		t.Fatalf("seed series: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, provider_season_number, provider_episode_number, unlisted, title)
+		VALUES ($1, $5, 1, 12, 1, 8, false, 'TVDB 1x8'),
+		       ($2, $5, 1, 8, 1, 3, false, 'TVDB 1x3'),
+		       ($3, $5, 1, 1, NULL, NULL, false, 'Pilot'),
+		       ($4, $5, 1, 30, 1, 30, true, 'Parked'),
+		       ($6, $7, 1, 1, NULL, NULL, false, 'Other Pilot')`,
+		renumbered, shown, plain, parked, seriesID, otherPilot, otherID); err != nil {
+		t.Fatalf("seed episodes: %v", err)
+	}
+
+	ref := func(series string, season, episode int) EpisodeProviderNumber {
+		return EpisodeProviderNumber{SeriesID: series, Season: season, Episode: episode}
+	}
+	want := map[EpisodeProviderNumber]string{
+		ref(seriesID, 1, 8): renumbered, // provider numbers win over the row shown at 1×8
+		ref(seriesID, 1, 1): plain,      // no provider numbers: the shown numbers
+		ref(otherID, 1, 1):  otherPilot, // same numbers, the other series' episode
+	}
+	refs := []EpisodeProviderNumber{
+		ref(seriesID, 1, 8), ref(seriesID, 1, 1), ref(otherID, 1, 1),
+		ref(seriesID, 1, 12), // the row has provider numbers, so its shown ones don't match
+		ref(seriesID, 1, 30), // unlisted
+	}
+	got, err := NewEpisodeRepository(pool).ListByProviderNumbers(ctx, refs)
+	if err != nil {
+		t.Fatalf("ListByProviderNumbers: %v", err)
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("ListByProviderNumbers = %v, want %v", got, want)
 	}
 }
 

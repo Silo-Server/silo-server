@@ -72,6 +72,43 @@ func TestListItemsResolvesTwinsAndMergesPagesInRankOrder(t *testing.T) {
 	}
 }
 
+// An episode list answers /items with no movies or shows; its episodes come
+// from /items/episode, each named by its show's TMDB ID and its numbers.
+func TestListItemsReadsAnEpisodeList(t *testing.T) {
+	t.Parallel()
+
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/lists/alice/holiday-episodes":
+			_, _ = w.Write([]byte(`[{"id":21,"mediatype":"episode"}]`))
+		case "/lists/21/items":
+			_, _ = w.Write([]byte(`{"movies":[],"shows":[]}`))
+		case "/lists/21/items/episode":
+			_, _ = w.Write([]byte(`{"episodes":[
+				{"id":9001,"rank":2,"title":"Winter Special","show_id":"1400","season_number":0,"episode_number":3},
+				{"id":9002,"rank":1,"title":"The Holiday One","show_id":1668,"season_number":5,"episode_number":10}
+			]}`))
+		default:
+			t.Errorf("unexpected request %s?%s", r.URL.Path, r.URL.RawQuery)
+			http.NotFound(w, r)
+		}
+	})
+
+	entries, err := c.ListItems(context.Background(), collectionutil.MDBListRef{User: "alice", Slug: "holiday-episodes"}, 0)
+	if err != nil {
+		t.Fatalf("ListItems: %v", err)
+	}
+	want := []collectionutil.MDBListEpisode{{ShowTMDBID: 1668, Season: 5, Episode: 10}, {ShowTMDBID: 1400, Season: 0, Episode: 3}}
+	if len(entries) != len(want) {
+		t.Fatalf("entries = %+v, want %d episodes", entries, len(want))
+	}
+	for i, e := range entries {
+		if e.ItemType() != "episode" || e.Episode == nil || *e.Episode != want[i] {
+			t.Errorf("entry %d = %+v (episode %+v), want episode %+v", i, e, e.Episode, want[i])
+		}
+	}
+}
+
 // A list read for fewer entries than it holds asks for the same page size on
 // every page and trims the last one, so a cursor is never sent with a size
 // other than the one it was issued for.

@@ -927,6 +927,70 @@ func (r *EpisodeRepository) GetBySeriesAndProviderNumber(ctx context.Context, se
 	) e ORDER BY probe LIMIT 1`, seriesID, season, episode))
 }
 
+// EpisodeProviderNumber names an episode by its series and the numbers its
+// provider gives it in the default order, as GetBySeriesAndProviderNumber
+// takes them.
+type EpisodeProviderNumber struct {
+	SeriesID string
+	Season   int
+	Episode  int
+}
+
+// ListByProviderNumbers is GetBySeriesAndProviderNumber for many episodes in
+// one query: it maps each ref that names a listed episode to that episode's
+// content ID, and leaves the others out.
+func (r *EpisodeRepository) ListByProviderNumbers(ctx context.Context, refs []EpisodeProviderNumber) (map[EpisodeProviderNumber]string, error) {
+	result := make(map[EpisodeProviderNumber]string, len(refs))
+	if len(refs) == 0 {
+		return result, nil
+	}
+	seriesIDs := make([]string, len(refs))
+	seasons := make([]int, len(refs))
+	episodes := make([]int, len(refs))
+	for i, ref := range refs {
+		seriesIDs[i] = ref.SeriesID
+		seasons[i] = ref.Season
+		episodes[i] = ref.Episode
+	}
+	// The same two probes as GetBySeriesAndProviderNumber per ref, best
+	// first: a row's provider numbers before the shown numbers of a row
+	// without them.
+	rows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT ON (req.series_id, req.season, req.episode)
+		       req.series_id, req.season, req.episode, e.content_id
+		FROM unnest($1::text[], $2::bigint[], $3::bigint[]) AS req(series_id, season, episode)
+		JOIN LATERAL (
+			(SELECT 0 AS probe, content_id FROM episodes
+			 WHERE series_id = req.series_id AND provider_season_number = req.season
+			   AND provider_episode_number = req.episode AND NOT unlisted
+			 LIMIT 1)
+			UNION ALL
+			(SELECT 1 AS probe, content_id FROM episodes
+			 WHERE series_id = req.series_id AND season_number = req.season
+			   AND episode_number = req.episode
+			   AND provider_season_number IS NULL AND NOT unlisted
+			 LIMIT 1)
+		) e ON true
+		ORDER BY req.series_id, req.season, req.episode, e.probe`,
+		seriesIDs, seasons, episodes)
+	if err != nil {
+		return nil, fmt.Errorf("listing episodes by provider numbers: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ref EpisodeProviderNumber
+		var contentID string
+		if err := rows.Scan(&ref.SeriesID, &ref.Season, &ref.Episode, &contentID); err != nil {
+			return nil, fmt.Errorf("scanning episode by provider numbers: %w", err)
+		}
+		result[ref] = contentID
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating episodes by provider numbers: %w", err)
+	}
+	return result, nil
+}
+
 // ListBySeriesAndAirDates retrieves provider episode rows for a series keyed by
 // air date. It intentionally does not use episodeAvailabilityPredicate because
 // callers use it to link files before episode_libraries rows exist. It

@@ -316,6 +316,12 @@ func (s *Service) matchMDBList(ctx context.Context, userID int, collection *user
 // the owner profile's MDBList connection. Its errors are the messages the
 // sync stores, which say what to change.
 func (s *Service) readMDBListWithOwnerConnection(ctx context.Context, userID int, ownerProfileID string, ref collectionutil.MDBListRef, maxEntries int, feedErr *collectionutil.MDBListFeedError) ([]collectionutil.MDBListEntry, error) {
+	if feedErr == nil {
+		// The feed answered empty. The connection reads lists through the
+		// watch provider plugin, which returns no episodes either, so an
+		// episode list stays empty here.
+		return nil, nil
+	}
 	if s.MDBList == nil || ownerProfileID == "" {
 		return nil, feedErr
 	}

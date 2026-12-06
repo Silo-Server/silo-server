@@ -31,6 +31,8 @@ const (
 	// The media types AccountList reports, as MDBList names them.
 	mediaTypeMovie = "movie"
 	mediaTypeShow  = "show"
+	// mediaTypeEpisode is the entry media type of a list's episodes.
+	mediaTypeEpisode = "episode"
 )
 
 // AccountList is a list of the account that owns the API key: one of its
@@ -62,15 +64,19 @@ type accountListJSON struct {
 	Private   bool    `json:"private"`
 }
 
-// listItemJSON is one movie or show of a /lists/{id}/items page.
+// listItemJSON is one movie, show or episode of a /lists/{id}/items page.
+// An episode names its show by TMDB ID in show_id.
 type listItemJSON struct {
-	ID          flexInt `json:"id"`
-	Rank        flexInt `json:"rank"`
-	Title       string  `json:"title"`
-	IMDbID      string  `json:"imdb_id"`
-	TVDBID      flexInt `json:"tvdb_id"`
-	ReleaseYear flexInt `json:"release_year"`
-	IDs         struct {
+	ID            flexInt `json:"id"`
+	Rank          flexInt `json:"rank"`
+	Title         string  `json:"title"`
+	IMDbID        string  `json:"imdb_id"`
+	TVDBID        flexInt `json:"tvdb_id"`
+	ReleaseYear   flexInt `json:"release_year"`
+	ShowID        flexInt `json:"show_id"`
+	SeasonNumber  flexInt `json:"season_number"`
+	EpisodeNumber flexInt `json:"episode_number"`
+	IDs           struct {
 		IMDb string  `json:"imdb"`
 		TMDB flexInt `json:"tmdb"`
 		TVDB flexInt `json:"tvdb"`
@@ -80,6 +86,7 @@ type listItemJSON struct {
 type listItemsPage struct {
 	Movies     []listItemJSON `json:"movies"`
 	Shows      []listItemJSON `json:"shows"`
+	Episodes   []listItemJSON `json:"episodes"`
 	Pagination *struct {
 		NextCursor string `json:"next_cursor"`
 		HasMore    *bool  `json:"has_more"`
@@ -147,8 +154,20 @@ func (c *Client) resolveList(ctx context.Context, key string, ref collectionutil
 // next_cursor when MDBList sends one, and otherwise pages by offset until
 // has_more (or the X-Has-More header) says the list ended, or a page comes
 // back empty or short.
+//
+// /items leaves an episode list's episodes out, so a list it answers empty
+// is read again from /items/episode.
 func (c *Client) listItemsByID(ctx context.Context, key string, id int64, maxEntries int) ([]collectionutil.MDBListEntry, error) {
 	path := "/lists/" + strconv.FormatInt(id, 10) + "/items"
+	entries, err := c.listItemPages(ctx, key, path, maxEntries)
+	if err != nil || len(entries) > 0 {
+		return entries, err
+	}
+	return c.listItemPages(ctx, key, path+"/episode", maxEntries)
+}
+
+// listItemPages reads the item pages at path, up to maxEntries items.
+func (c *Client) listItemPages(ctx context.Context, key, path string, maxEntries int) ([]collectionutil.MDBListEntry, error) {
 	var entries []collectionutil.MDBListEntry
 	cursor := ""
 	// Every page asks for the same size: MDBList doesn't say whether a
@@ -167,12 +186,17 @@ func (c *Client) listItemsByID(ctx context.Context, key string, id int64, maxEnt
 		if err != nil {
 			return nil, err
 		}
-		fetched := len(page.Movies) + len(page.Shows)
+		fetched := len(page.Movies) + len(page.Shows) + len(page.Episodes)
 		for _, item := range page.Movies {
 			entries = append(entries, item.entry(mediaTypeMovie))
 		}
 		for _, item := range page.Shows {
 			entries = append(entries, item.entry(mediaTypeShow))
+		}
+		for _, item := range page.Episodes {
+			if entry, ok := item.episodeEntry(); ok {
+				entries = append(entries, entry)
+			}
 		}
 		if fetched == 0 {
 			break
@@ -239,6 +263,24 @@ func (i listItemJSON) entry(mediaType string) collectionutil.MDBListEntry {
 		entry.TVDBID = &tvdb
 	}
 	return entry
+}
+
+// episodeEntry maps an API episode onto an entry. An episode without its
+// show or episode number names nothing Silo can match.
+func (i listItemJSON) episodeEntry() (collectionutil.MDBListEntry, bool) {
+	if i.ShowID <= 0 || i.EpisodeNumber <= 0 || i.SeasonNumber < 0 {
+		return collectionutil.MDBListEntry{}, false
+	}
+	return collectionutil.MDBListEntry{
+		Rank:      int(i.Rank),
+		MediaType: mediaTypeEpisode,
+		Title:     i.Title,
+		Episode: &collectionutil.MDBListEpisode{
+			ShowTMDBID: int(i.ShowID),
+			Season:     int(i.SeasonNumber),
+			Episode:    int(i.EpisodeNumber),
+		},
+	}, true
 }
 
 // AccountLists returns the lists of the account that owns the configured
