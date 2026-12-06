@@ -921,3 +921,26 @@ func TestPollNowStillSkipsWhenDisabledAndWebhookSources(t *testing.T) {
 		t.Fatalf("PollNow must not poll webhook sources")
 	}
 }
+
+// hiddenVanishedResolver answers like the real resolver for a deleted hidden
+// file: the path is missing, and the vanished-file retry rejects it as hidden.
+type hiddenVanishedResolver struct{ fakeResolver }
+
+func (hiddenVanishedResolver) Resolve(context.Context, scantrigger.Request) (*scantrigger.Target, error) {
+	return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "Path does not exist", Reason: scantrigger.ReasonPathMissing}
+}
+
+func (hiddenVanishedResolver) ResolveVanishedFile(context.Context, string, string) (*scantrigger.Target, error) {
+	return nil, &scantrigger.RequestError{Status: 400, Code: "bad_request", Message: "Hidden files are not scanned", Reason: scantrigger.ReasonPathIgnored}
+}
+
+// A deleted hidden file is ignored, as it is while it exists, not unresolved.
+func TestResolveChangeRecordsVanishedHiddenFileAsIgnored(t *testing.T) {
+	svc := NewService(&fakeStore{}, nil, passthroughConnRes{}, hiddenVanishedResolver{}, nil, nil, nil)
+	var rec ChangeRecord
+	var stats resolveStats
+	target, _ := svc.resolveChange(t.Context(), Change{SourcePath: "/mnt/media/Film/._Film.mkv", Scope: ChangeScopeFile}, &stats, &rec)
+	if target != nil || rec.Outcome != ChangeOutcomeIgnored || rec.Reason != string(scantrigger.ReasonPathIgnored) {
+		t.Fatalf("target=%v outcome=%q reason=%q, want ignored/path_ignored", target, rec.Outcome, rec.Reason)
+	}
+}
