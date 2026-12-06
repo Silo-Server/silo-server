@@ -1448,6 +1448,16 @@ titles through the existing viewer access filter; admin pages require acting
 administrator access. Membership identity, ordering and cursor revision checks
 are unchanged.
 
+## Episode and season members
+
+A synced MDBList collection can hold episodes and seasons as well as titles. Its pages (the
+catalog `library_collection` source and the library collection items page), home rows, shuffle
+and Jellyfin BoxSet children return them in member order as items of type `episode` and `season`,
+with their series and numbers set as on any other episode or season card, and `item_count` counts
+them. A viewer sees one when they can see its series. Clients that render a collection should
+handle both types and open an episode or season the way they open one elsewhere. See
+[collection members](architecture/collection-members.md).
+
 ## Server smart collection libraries
 
 A server smart collection keeps two library lists. Its `library_ids` are where it shows: the
