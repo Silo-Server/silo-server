@@ -2318,11 +2318,11 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	if lookupErr == nil {
 		return h.replayExistingStartAttemptV3(r.Context(), userID, profileID, req, requestDigests, existing)
 	}
-	wave1.Wait()
-	directCtx := <-directCtxCh
 	if !errors.Is(lookupErr, playback.ErrSessionNotFound) {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
 	}
+	wave1.Wait()
+	directCtx := <-directCtxCh
 	timings.mark("idempotency")
 	r = r.WithContext(withServerBitrateCapV3(directCtx, requestBitrateCapV3(directCtx)))
 	if fileErr != nil {
