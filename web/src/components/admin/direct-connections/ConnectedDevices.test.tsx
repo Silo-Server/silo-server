@@ -32,6 +32,7 @@ function page(rows: number[], total: number, next?: string) {
     items: rows.map(peer),
     page: next === undefined ? { has_more: false } : { has_more: true, next_cursor: next },
     total,
+    engine_running: true,
   });
 }
 
@@ -84,9 +85,9 @@ afterEach(() => {
 });
 
 describe("ConnectedDevices", () => {
-  it("polls only the first page and loads more from its cursor", async () => {
+  it("loads more from the cursor and polls every loaded page", async () => {
     handler = (url) =>
-      url.searchParams.get("cursor") === "c1" ? page([4, 5], 50) : page([1, 2, 3], 50, "c1");
+      url.searchParams.get("cursor") === "c1" ? page([4, 5], 5) : page([1, 2, 3], 5, "c1");
     mount();
     await advance();
 
@@ -98,84 +99,48 @@ describe("ConnectedDevices", () => {
 
     fireEvent.click(loadMore());
     await advance();
-    expect(cursorCalls()).toHaveLength(1);
-    expect(cursorCalls()[0]!.searchParams.get("cursor")).toBe("c1");
+    expect(cursorCalls().map((url) => url.searchParams.get("cursor"))).toEqual(["c1"]);
     expect(screen.getByText("Device 005")).toBeInTheDocument();
 
     await advance(15_000);
-    expect(calls).toHaveLength(3);
-    expect(cursorCalls()).toHaveLength(1);
+    expect(calls).toHaveLength(4);
+    expect(cursorCalls().map((url) => url.searchParams.get("cursor"))).toEqual(["c1", "c1"]);
   });
 
-  it("shows a device that is on both the refreshed first page and an appended page once", async () => {
-    let first = () => page([1, 2], 4, "c1");
-    handler = (url) => (url.searchParams.get("cursor") === "c1" ? page([3, 4], 4) : first());
-    mount();
-    await advance();
-    fireEvent.click(loadMore());
-    await advance();
-    expect(screen.getByText("Device 004")).toBeInTheDocument();
-
-    first = () => page([1, 2, 3], 4, "c2");
-    await advance(15_000);
-
-    expect(screen.getAllByText("Device 003")).toHaveLength(1);
-    expect(screen.getAllByText("Device 004")).toHaveLength(1);
-  });
-
-  it("reloads the page after the first page when a new device pushed a row out of it", async () => {
-    let first = () => page([1, 2], 6, "f1");
+  it("hides the count and Load more while a poll has failed", async () => {
+    let failing = false;
     handler = (url) => {
-      switch (url.searchParams.get("cursor")) {
-        case "f1":
-          return page([3, 4], 6, "a1");
-        case "f2":
-          return page([2, 3], 7, "f3");
-        default:
-          return first();
-      }
+      if (failing) return new Response(null, { status: 503 });
+      return url.searchParams.get("cursor") === "c1" ? page([3], 3) : page([1, 2], 3, "c1");
     };
     mount();
     await advance();
-    fireEvent.click(loadMore());
-    await advance();
-    expect(screen.getByText("Device 004")).toBeInTheDocument();
+    expect(loadMore()).toBeInTheDocument();
 
-    // Device 000 joins the list ahead of the others: device 002 leaves the first page.
-    first = () => page([0, 1], 7, "f2");
+    failing = true;
     await advance(15_000);
-    fireEvent.click(loadMore());
     await advance();
 
-    expect(cursorCalls().map((url) => url.searchParams.get("cursor"))).toEqual(["f1", "f2"]);
-    expect(screen.getAllByText("Device 002")).toHaveLength(1);
-    expect(screen.getAllByText("Device 003")).toHaveLength(1);
-    expect(screen.queryByText("Device 004")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Showing /)).not.toBeInTheDocument();
   });
 
-  it("offers Load more when a device joined after the last appended page", async () => {
-    let first = () => page([1, 2], 4, "f1");
-    let next = () => page([3, 4], 4);
-    handler = (url) => (url.searchParams.get("cursor") === "f1" ? next() : first());
+  it("keeps the search field while the admin uses it after the list shrinks to one page", async () => {
+    let total = 51;
+    handler = () => page([1, 2], total, "c1");
     mount();
     await advance();
-    fireEvent.click(loadMore());
-    await advance();
-    expect(screen.getByText("Device 004")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    fireEvent.change(searchBox(), { target: { value: "a" } });
+    await advance(250);
 
-    // Device 005 joins after the rows shown: the first page's boundary does not move.
-    first = () => page([1, 2], 5, "f1");
-    next = () => page([3, 4, 5], 5);
+    total = 2;
+    handler = (url) => (url.searchParams.has("q") ? page([1], 1) : page([1, 2], total));
+    fireEvent.change(searchBox(), { target: { value: "" } });
     await advance(15_000);
-    const offered = screen.queryByRole("button", { name: "Load more" }) !== null;
-    expect(offered, "Load more after a device joined").toBe(true);
-    fireEvent.click(loadMore());
     await advance();
 
-    expect(cursorCalls().map((url) => url.searchParams.get("cursor"))).toEqual(["f1", "f1"]);
-    expect(screen.getAllByText("Device 005")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
   });
 
   it("searches after a pause, does not poll the search, and returns to the first page", async () => {

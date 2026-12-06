@@ -63,13 +63,15 @@ function DeviceCount() {
   const t = useT();
   const peers = useAdminDirectConnectionPeers();
   if (peers.isLoading) return <Skeleton className="h-4 w-48" aria-busy="true" />;
-  // A failed poll keeps the last count in the query; the count is hidden until a read succeeds.
-  if (peers.error || peers.data === undefined) return null;
+  // A failed poll keeps the last count in the query; the count is hidden until a read succeeds. A
+  // failed Load more leaves the count, which the first page carries.
+  const total = peers.data?.pages[0]?.total;
+  if ((peers.isError && !peers.isFetchNextPageError) || total === undefined) return null;
   return (
     <p className="text-muted-foreground text-sm">
       {t("web.admin.settings.network.direct.summary.devicesConnected", {
-        count: peers.data.total,
-        shown: peers.data.total,
+        count: total,
+        shown: total,
       })}
     </p>
   );

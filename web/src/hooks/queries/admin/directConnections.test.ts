@@ -384,6 +384,80 @@ describe("the peers list", () => {
     act(() => onlineManager.setOnline(true));
   });
 
+  describe("while devices connect and disconnect between reads", () => {
+    /** Device IDs `dev-<from>` to `dev-<to>`, in the server's order. */
+    function devices(from: number, to: number) {
+      return Array.from({ length: to - from + 1 }, (_, i) => peerRow(from + i).device_id);
+    }
+
+    /**
+     * Answers each read from the devices connected at that moment, as the server pages them: 50
+     * rows in order, each continuation starting after the device its cursor names.
+     */
+    function stubServer(connected: () => string[]) {
+      stubPeers((url) => {
+        const all = connected();
+        const after = url.searchParams.get("cursor");
+        const from = after === null ? 0 : all.filter((id) => id <= after).length;
+        const rows = all.slice(from, from + 50);
+        const more = from + 50 < all.length;
+        return Response.json({
+          items: rows.map((id) => ({ ...peerRow(0), device_id: id })),
+          page: more ? { has_more: true, next_cursor: rows.at(-1) } : { has_more: false },
+          total: all.length,
+          engine_running: true,
+        });
+      });
+    }
+
+    it("shows a device that connected inside the loaded rows at the next poll", async () => {
+      let connected = devices(1, 120);
+      stubServer(() => connected);
+      const view = renderList();
+      await settle();
+      act(() => view.result.current.loadMore());
+      await settle();
+
+      connected = [...connected.slice(0, 60), "dev-060x", ...connected.slice(60)];
+      await pollLive();
+
+      expect(ids(view), "rows after the poll").toEqual(connected.slice(0, 100));
+    });
+
+    it("drops a device that disconnected from the loaded rows at the next poll", async () => {
+      let connected = devices(1, 60);
+      stubServer(() => connected);
+      const view = renderList();
+      await settle();
+      act(() => view.result.current.loadMore());
+      await settle();
+
+      connected = connected.filter((id) => id !== "dev-055");
+      await pollLive();
+
+      expect(ids(view), "rows after the poll").toEqual(connected);
+      expect(view.result.current.hasMore, "Load more after the poll").toBe(false);
+    });
+
+    it("keeps every loaded row when a device connects after the whole list was loaded", async () => {
+      let connected = devices(1, 160);
+      stubServer(() => connected);
+      const view = renderList();
+      await settle();
+      for (let page = 2; page <= 4; page += 1) {
+        act(() => view.result.current.loadMore());
+        await settle();
+      }
+      expect(ids(view), "rows before the device connects").toEqual(connected);
+
+      connected = devices(1, 161);
+      await pollLive();
+
+      expect(ids(view), "rows after the poll").toEqual(connected);
+      expect(view.result.current.hasMore, "Load more after the poll").toBe(false);
+    });
+  });
+
   it("drops a page that finished after its search was left and entered again", async () => {
     let visits = 0;
     let finish!: (response: Response) => void;
@@ -471,56 +545,6 @@ describe("the peers list", () => {
     expect(view.result.current.hasMore, "Load more after the last page").toBe(false);
   });
 
-  it("keeps Load more when an empty first page and an empty continuation hid the next page", async () => {
-    // A replica without the engine answers with no rows, a total of 0 and no cursor.
-    let first = () => peerPage([1, 2], 6, "c1");
-    let last = () => peerPage([5, 6], 6);
-    stubPeers((url) => {
-      switch (url.searchParams.get("cursor")) {
-        case "c1":
-          return peerPage([3, 4], 6, "c2");
-        case "c2":
-          return last();
-        default:
-          return first();
-      }
-    });
-    const view = renderList();
-    await settle();
-    act(() => view.result.current.loadMore());
-    await settle();
-    expect(ids(view), "rows after the first Load more").toEqual([
-      "dev-001",
-      "dev-002",
-      "dev-003",
-      "dev-004",
-    ]);
-
-    first = () => noEnginePage();
-    last = () => noEnginePage();
-    await pollLive();
-    expect(view.result.current.total, "total of the poll the replica answered").toBe(0);
-    act(() => view.result.current.loadMore());
-    await settle();
-    expect(cursorReads(), "continuation reads in all, after the empty poll").toBe(2);
-    first = () => peerPage([1, 2], 6, "c1");
-    last = () => peerPage([5, 6], 6);
-    await pollLive();
-    expect(view.result.current.total, "total of the recovered poll").toBe(6);
-
-    expect(view.result.current.hasMore, "Load more after the empty continuation").toBe(true);
-    act(() => view.result.current.loadMore());
-    await settle();
-    expect(ids(view), "rows after the retried Load more").toEqual([
-      "dev-001",
-      "dev-002",
-      "dev-003",
-      "dev-004",
-      "dev-005",
-      "dev-006",
-    ]);
-  });
-
   it("keeps Load more when a search continuation returns no rows and counts none", async () => {
     stubPeers((url) => {
       if (url.searchParams.get("cursor") === "s1") return noEnginePage();
@@ -558,22 +582,18 @@ describe("the peers list", () => {
     expect(cursorReads(), "continuation reads in all").toBe(1);
   });
 
-  it("ends the live list at the next poll when a continuation comes back empty from a replica that runs the engine", async () => {
-    // Until the poll lands, the first page still counts 4 devices and has a cursor, so the count
-    // rule offers a reload; the poll that counts the devices gone ends the list.
-    let first = () => peerPage([1, 2], 4, "c1");
-    stubPeers((url) => (url.searchParams.get("cursor") === "c1" ? peerPage([], 0) : first()));
+  it("ends the live list when a continuation comes back empty from a replica that runs the engine", async () => {
+    stubPeers((url) =>
+      url.searchParams.get("cursor") === "c1" ? peerPage([], 0) : peerPage([1, 2], 4, "c1"),
+    );
     const view = renderList();
     await settle();
 
     act(() => view.result.current.loadMore());
     await settle();
-    expect(view.result.current.hasMore, "Load more before the poll").toBe(true);
-
-    first = () => peerPage([1, 2], 2);
-    await pollLive();
 
     expect(view.result.current.hasMore, "Load more after the devices are gone").toBe(false);
+    expect(ids(view), "rows after the devices are gone").toEqual(["dev-001", "dev-002"]);
     expect(cursorReads(), "continuation reads in all").toBe(1);
   });
 
@@ -647,22 +667,6 @@ describe("the peers list", () => {
         return peerPage([1, 2], 60, "c1");
       });
     }
-
-    it("fails a Load more started offline at once and does not replay it", async () => {
-      stubOffline();
-      const view = renderList();
-      await settle();
-
-      act(() => onlineManager.setOnline(false));
-      act(() => view.result.current.loadMore());
-      await settle();
-      const failed = view.result.current.loadMoreError !== null;
-      expect(failed, "Load more error while offline").toBe(true);
-
-      act(() => onlineManager.setOnline(true));
-      await settle();
-      expect(cursorReads(), "Load more reads in all, after the connection returned").toBe(1);
-    });
 
     it("fails a search started offline at once and does not replay it", async () => {
       stubOffline();

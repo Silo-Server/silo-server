@@ -52,10 +52,17 @@ vi.mock("@/hooks/queries/admin/directConnections", () => ({
     data: { enabled: true, hosts: [state.host] },
   }),
   useRefreshDirectConnections: () => ({ isPending: false, isError: false, mutate: vi.fn() }),
+  PEERS_PAGE_SIZE: 50,
   useAdminDirectConnectionPeers: () => ({
     isLoading: false,
     isError: false,
-    data: { items: [], page: { has_more: false }, total: state.peerTotal },
+    isFetchNextPageError: false,
+    data: {
+      pages: [
+        { items: [], page: { has_more: false }, total: state.peerTotal, engine_running: true },
+      ],
+      pageParams: [undefined],
+    },
   }),
   useDirectConnectionPeerList: () => ({
     rows: [],

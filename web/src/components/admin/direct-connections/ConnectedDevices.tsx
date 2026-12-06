@@ -12,17 +12,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useDirectConnectionPeerList } from "@/hooks/queries/admin/directConnections";
+import {
+  PEERS_PAGE_SIZE,
+  useDirectConnectionPeerList,
+} from "@/hooks/queries/admin/directConnections";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useT } from "@/i18n";
 
-/** The rows of one page; the search field shows once the list needs more than one page. */
-const PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 250;
 
 /**
- * The devices with a direct path to this server. The first page is live; Load more adds pages that
- * do not refresh, and a search loads its own list when the text changes.
+ * The devices with a direct path to this server. The list is live, including the pages Load more
+ * added, and a search loads its own list when the text changes.
  */
 export function ConnectedDevices() {
   const t = useT();
@@ -30,7 +31,12 @@ export function ConnectedDevices() {
   const debouncedSearch = useDebounce(search, SEARCH_DEBOUNCE_MS);
   const list = useDirectConnectionPeerList(debouncedSearch);
   const searching = debouncedSearch.trim() !== "";
-  const showSearch = search !== "" || (list.liveTotal ?? 0) > PAGE_SIZE;
+  // The field shows once the list needs more than one page, and stays for the visit, so it is not
+  // taken away while the admin is using it.
+  const [searchShown, setSearchShown] = useState(false);
+  if (!searchShown && (list.liveTotal ?? 0) > PEERS_PAGE_SIZE) setSearchShown(true);
+  const showSearch = searchShown || search !== "";
+  const listShown = !list.isLoading && !list.error;
   const searchLabel = t("web.admin.settings.network.direct.connected.searchLabel");
 
   return (
@@ -92,12 +98,12 @@ export function ConnectedDevices() {
           </TableBody>
         </Table>
       )}
-      {list.loadMoreError ? (
+      {listShown && list.loadMoreError ? (
         <p className="text-destructive text-sm" role="alert">
           {list.loadMoreError.message}
         </p>
       ) : null}
-      {list.hasMore ? (
+      {listShown && list.hasMore ? (
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-muted-foreground tabular-nums">
             {t("web.admin.settings.network.direct.connected.showing", {
