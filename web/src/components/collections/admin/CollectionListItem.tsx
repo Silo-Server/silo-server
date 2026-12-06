@@ -14,7 +14,13 @@ import { PosterArt } from "@/components/calm/PosterTile";
 import type { PeekRequest } from "@/components/calm/usePeekLimiter";
 import { formatRelativeTime } from "@/lib/date";
 import { rowTag, showOnTabsLabel } from "@/lib/collections/adminList";
-import { hiddenFromTab, hiddenTag, onHome, pinnedTag } from "@/lib/collections/copy";
+import {
+  hiddenFromTab,
+  hiddenTag,
+  onHome,
+  pinnedTag,
+  syncReasonText,
+} from "@/lib/collections/copy";
 import { collectionKindLabel, collectionKindOf } from "@/lib/collections/types";
 import { hasArabicScript } from "@/lib/direction";
 import { cn } from "@/lib/utils";
@@ -57,21 +63,20 @@ function SyncStatus({ collection, syncing }: { collection: LibraryCollection; sy
         {t("web.collections.list.syncingNow")}
       </>
     );
-  if (collection.last_sync_status !== "failed") return null;
+  // A sync that read nothing for a reason the server names failed, whatever its status.
+  const message = syncReasonText(collection.last_sync_reason) ?? collection.last_sync_message;
+  if (collection.last_sync_status !== "failed" && !collection.last_sync_reason) return null;
   const when = formatRelativeTime(collection.last_sync_at);
   return (
     <>
       <MetaDot />
-      <span
-        title={collection.last_sync_message || undefined}
-        className="text-destructive font-medium"
-      >
+      <span title={message || undefined} className="text-destructive font-medium">
         {when
           ? t("web.collections.list.syncFailedWhen", { when })
           : t("web.collections.list.syncFailed")}
-        {collection.last_sync_message ? (
+        {message ? (
           <span className="sr-only">
-            {t("web.collections.list.syncFailedMessage", { message: collection.last_sync_message })}
+            {t("web.collections.list.syncFailedMessage", { message })}
           </span>
         ) : null}
       </span>

@@ -648,14 +648,29 @@ export function serverTimeLabel(zone?: { utc_offset: string; name?: string }): s
     : t("web.collections.copy.serverTimeOffset", { offset });
 }
 
+/** The server's reason for a sync that read nothing because the list needs its MDBList API key. */
+export const MDBLIST_KEY_REQUIRED = "mdblist_api_key_required";
+
+/** Why a sync read nothing, in the viewer's words, when the server gave a reason code for it. */
+export function syncReasonText(reason?: string): string | undefined {
+  return reason === MDBLIST_KEY_REQUIRED ? t("web.collections.copy.needsMDBListKey") : undefined;
+}
+
 /** The toast after a synced list is created: how its first sync went. */
-export function firstSyncMessage(sync?: { status: string; message: string; itemsMatched: number }) {
+export function firstSyncMessage(sync?: {
+  status: string;
+  message: string;
+  itemsMatched: number;
+  reason?: string;
+}) {
   if (!sync)
     return { tone: "success" as const, text: t("web.collections.copy.firstSyncScheduled") };
-  if (sync.status === "failed") {
+  // A sync that read nothing for a reason the server names failed, whatever its status.
+  const reason = syncReasonText(sync.reason);
+  if (sync.status === "failed" || reason) {
     return {
       tone: "warning" as const,
-      text: t("web.collections.copy.firstSyncFailed", { message: sync.message }).trim(),
+      text: t("web.collections.copy.firstSyncFailed", { message: reason ?? sync.message }).trim(),
     };
   }
   if (sync.status === "warning") {

@@ -111209,6 +111209,12 @@
       "value": "\u202E)\u202C"
     }
   ],
+  "web.collections.copy.needsMDBListKey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMDBList shares this list only through its API. Add an MDBList API key in Settings › Providers, then sync again.\u202C"
+    }
+  ],
   "web.collections.copy.newCollection": [
     {
       "type": 0,
@@ -117437,6 +117443,26 @@
           "value": "help"
         }
       ]
+    }
+  ],
+  "web.collections.templateGallery.linkNeedsKey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMDBList shares this list only through its API, so it syncs only after you add an MDBList API key in \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ESettings › Providers\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
     }
   ],
   "web.collections.templateGallery.listKind": [

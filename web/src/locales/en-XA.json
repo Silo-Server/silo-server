@@ -114997,6 +114997,12 @@
       "value": ")~~⟧"
     }
   ],
+  "web.collections.copy.needsMDBListKey": [
+    {
+      "type": 0,
+      "value": "⟦ṀĐƁĻîšţ šĥåŕéš ţĥîš ļîšţ öñļý ţĥŕöûĝĥ îţš ÅÞÎ. Åđđ åñ ṀĐƁĻîšţ ÅÞÎ ķéý îñ Šéţţîñĝš › Þŕöṽîđéŕš, ţĥéñ šýñç åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.collections.copy.newCollection": [
     {
       "type": 0,
@@ -121501,6 +121507,26 @@
     {
       "type": 0,
       "value": "~⟧"
+    }
+  ],
+  "web.collections.templateGallery.linkNeedsKey": [
+    {
+      "type": 0,
+      "value": "⟦ṀĐƁĻîšţ šĥåŕéš ţĥîš ļîšţ öñļý ţĥŕöûĝĥ îţš ÅÞÎ, šö îţ šýñçš öñļý åƒţéŕ ýöû åđđ åñ ṀĐƁĻîšţ ÅÞÎ ķéý îñ "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Šéţţîñĝš › Þŕöṽîđéŕš"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.collections.templateGallery.listKind": [

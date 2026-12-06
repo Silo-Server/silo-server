@@ -1,0 +1,34 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+
+import { v2 } from "@/api/v2/request";
+import { cleanMDBListLink, isMDBListLink } from "@/lib/collections/synced";
+import { collectionKeys } from "./keys";
+
+/** How long a pasted link must stay unchanged before the server checks it. */
+const SETTLE_MS = 400;
+
+/**
+ * Whether a server collection following a pasted MDBList link syncs only with
+ * an MDBList API key the server lacks (a private list, or a list of episodes
+ * or seasons). It asks once the link stops changing, only for a list link and
+ * only while `enabled`; until the answer, and on an error, it says no.
+ */
+export function useMDBListLinkNeedsKey(link: string, enabled: boolean): boolean {
+  const cleaned = cleanMDBListLink(link);
+  const checkable = enabled && isMDBListLink(cleaned) ? cleaned : "";
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    if (!checkable) return;
+    const timer = setTimeout(() => setSettled(checkable), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [checkable]);
+  const query = useQuery({
+    queryKey: collectionKeys.mdblistLinkCheck(settled),
+    queryFn: () => v2("GET /api/v2/admin/collections/mdblist/link", { query: { url: settled } }),
+    enabled: settled !== "" && settled === checkable,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  return settled !== "" && settled === checkable && query.data?.needs_api_key === true;
+}

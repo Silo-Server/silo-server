@@ -213,11 +213,13 @@ export function useScopeSync<Raw extends WireCollection>(scope: CollectionScope<
         count: result.itemsMatched,
         count_text: result.itemsMatched,
       };
-      toast.success(
-        result.status === "warning"
-          ? t("web.common.toast.collections.syncedWithWarnings", matched)
-          : t("web.common.toast.collections.synced", matched),
-      );
+      if (result.reason) toast.warning(result.message);
+      else
+        toast.success(
+          result.status === "warning"
+            ? t("web.common.toast.collections.syncedWithWarnings", matched)
+            : t("web.common.toast.collections.synced", matched),
+        );
       void scope.invalidate(queryClient, id);
     },
     onError: (error, id) => {
