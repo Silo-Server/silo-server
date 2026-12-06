@@ -59,7 +59,12 @@ works; the client contract is in
   them reads empty there. An empty feed answer is read again through the
   MDBList API (`/lists/{id}/items`) with the server's key, which returns
   `episodes` and `seasons`, each with its own TMDB ID (`id`), its show's TMDB
-  ID and TMDB's numbers. Each sync of an empty list spends API reads from
+  ID and TMDB's numbers. The API answer comes in MDBList's rank order and
+  is cut by rank to the read limit the collection's item limit sets. The
+  link's `sort` (such as `sort=usort`, Custom Order), which the feed
+  follows, doesn't reach it, so a public list of episodes or seasons comes
+  in rank order, as a private list does. Each sync of an empty list spends
+  API reads from
   the key's daily quota: one per page of items, plus one to resolve an
   owner-and-slug URL. Without a server key the sync ends in a warning and
   keeps the members it had, since an empty feed says nothing about the list;

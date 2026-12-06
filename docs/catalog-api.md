@@ -397,7 +397,9 @@ accepts `sync_schedule`; see [Personal sync schedules](#personal-sync-schedules)
 ## MDBList lists that need a key
 
 A private list, and a list of episodes or seasons, sync only with the server's MDBList API key:
-MDBList's public feed refuses the first and lists nothing for the second.
+MDBList's public feed refuses the first and lists nothing for the second. The API read keeps
+MDBList's rank order and caps the list by rank. It ignores the `sort` on the link, which only
+the public feed follows.
 
 - **Before creating.** `checkAdminMDBListLink` (`GET /api/v2/admin/collections/mdblist/link?url=`)
   answers `needs_api_key: true` when a server collection following the link would sync only
