@@ -82,14 +82,19 @@ func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilte
 	args := []any{collectionIDs, collageSourceWindow}
 	argIdx := 3
 	var members strings.Builder
+	// The title branch stops at the window in member order, as the
+	// collection's order index reads it, so a large collection of titles
+	// isn't read whole; the episode and season branches read only those
+	// members.
 	members.WriteString(`
-				SELECT mi.poster_path, lci.position, lci.source_rank, lci.member_id
+				(SELECT mi.poster_path, lci.position, lci.source_rank, lci.member_id
 				FROM library_collection_items lci
 				JOIN media_items mi ON mi.content_id = lci.media_item_id
-				WHERE lci.collection_id = c.id`)
+				WHERE lci.collection_id = c.id AND mi.poster_path <> ''`)
 	for _, condition := range itemAccessConditions(access, &args, &argIdx) {
 		members.WriteString("\n\t\t\t\t  AND " + condition)
 	}
+	members.WriteString("\n\t\t\t\tORDER BY lci.position, lci.source_rank, lci.member_id LIMIT $2)")
 	members.WriteString(CollectionEpisodeAndSeasonMembersSQL("mi.poster_path, lci.position, lci.source_rank, lci.member_id", "lci.collection_id = c.id", access, &args, &argIdx))
 	return `
 		SELECT c.id, src.poster_path
