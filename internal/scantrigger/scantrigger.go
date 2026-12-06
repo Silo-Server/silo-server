@@ -482,7 +482,8 @@ func mediaFileTarget(cleanPath, matchedRoot, folderType string) (string, string,
 // metadata re-applies the items there whose sidecars changed. A subtitle in a
 // Subs/ folder belongs to the videos beside that folder. A sidecar directly
 // under the library root is not mapped, so one edit in a flat library never
-// becomes a full library scan; the next library scan picks it up.
+// becomes a full library scan; the next library scan picks it up. A hidden
+// file (scanner.SkippedFileName) is never a sidecar.
 func localSidecarScope(cleanPath, matchedRoot, folderType string) (string, bool) {
 	if !scansVideoFiles(folderType) || scanner.SkippedFileName(cleanPath) {
 		return "", false
