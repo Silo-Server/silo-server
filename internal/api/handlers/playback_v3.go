@@ -2314,19 +2314,25 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		defer wave1.Done()
 		directCtxCh <- h.withDirectRequestV3(baseCtx, userID, req.MediaTransport)
 	}(r.Context())
+	// An early return below cancels the file and settings reads so they stop
+	// holding database connections.
+	speculativeCtx, cancelSpeculative := context.WithCancel(r.Context())
+	defer cancelSpeculative()
 	go func() {
 		defer wave1.Done()
-		requestedFile, fileErr = h.loadAuthorizedFile(r, req.FileID)
+		requestedFile, fileErr = h.loadAuthorizedFile(r.WithContext(speculativeCtx), req.FileID)
 	}()
 	go func() {
 		defer wave1.Done()
-		settings, settingsErr = h.plannerSettingsV3Result(r.Context())
+		settings, settingsErr = h.plannerSettingsV3Result(speculativeCtx)
 	}()
 	<-attemptLooked
 	if lookupErr == nil {
+		cancelSpeculative()
 		return h.replayExistingStartAttemptV3(r.Context(), userID, profileID, req, requestDigests, existing)
 	}
 	if !errors.Is(lookupErr, playback.ErrSessionNotFound) {
+		cancelSpeculative()
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
 	}
 	wave1.Wait()
