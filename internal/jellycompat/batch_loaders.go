@@ -532,7 +532,7 @@ func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *
 	rows, err := pool.Query(ctx, `
 		SELECT
 			se.content_id,
-			COALESCE(NULLIF(BTRIM(se.title), ''), 'Season ' || se.season_number::text),
+			`+catalog.SeasonTitleSQL("se")+`,
 			se.season_number,
 			COALESCE(NULLIF(se.poster_path, ''), si.poster_path, ''),
 			CASE WHEN COALESCE(se.poster_path, '') <> '' THEN COALESCE(se.poster_thumbhash, '') ELSE COALESCE(si.poster_thumbhash, '') END,

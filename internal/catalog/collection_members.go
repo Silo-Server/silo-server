@@ -44,7 +44,13 @@ var seasonCatalogColumnOverrides = map[string]string{
 	"updated_at":           "s.updated_at",
 }
 
-const seasonTitleSQL = "COALESCE(NULLIF(BTRIM(s.title), ''), 'Season ' || s.season_number::text)"
+var seasonTitleSQL = SeasonTitleSQL("s")
+
+// SeasonTitleSQL is the title a season row aliased alias shows: its own, or
+// the one sqlDefaultSeasonTitle gives a season without one.
+func SeasonTitleSQL(alias string) string {
+	return "COALESCE(NULLIF(BTRIM(" + alias + ".title), ''), CASE WHEN " + alias + ".season_number = 0 THEN 'Specials' ELSE 'Season ' || " + alias + ".season_number END)"
+}
 
 // seasonCatalogBaseRelation presents seasons in the item columns' shape,
 // aliased mi like episodeCatalogBaseRelation, with the series in

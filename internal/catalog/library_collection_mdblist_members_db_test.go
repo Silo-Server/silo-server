@@ -200,6 +200,8 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	prefix := fmt.Sprintf("collection-member-pages-%d", time.Now().UnixNano())
 	movie, series, hiddenSeries := prefix+"-movie", prefix+"-series", prefix+"-hidden"
 	season, episode, hiddenEpisode := prefix+"-s1", prefix+"-s1e2", prefix+"-hidden-s1e1"
+	// A specials season with no title of its own is named as everywhere else.
+	specials, special := prefix+"-s0", prefix+"-s0e1"
 	var movies, tv, hidden int
 	for name, id := range map[string]*int{prefix + "-movies": &movies, prefix: &tv, prefix + "-hidden": &hidden} {
 		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, name).Scan(id); err != nil {
@@ -218,10 +220,10 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	}{
 		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', 'Alpha Movie', 'matched', '{}'::text[]), ($2, 'series', 'Show', 'matched', '{}'::text[]), ($3, 'series', 'Hidden', 'matched', '{}'::text[])`, []any{movie, series, hiddenSeries}},
 		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $6)`, []any{movie, movies, series, tv, hiddenSeries, hidden}},
-		{`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, 'Season 1')`, []any{season, series}},
-		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 2, 'Two')`, []any{episode, series, season}},
+		{`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, 'Season 1'), ($3, $2, 0, NULL)`, []any{season, series, specials}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 2, 'Two'), ($4, $2, $5, 0, 1, 'Special')`, []any{episode, series, season, special, specials}},
 		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'Hidden One')`, []any{hiddenEpisode, hiddenSeries}},
-		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4)`, []any{episode, tv, hiddenEpisode, hidden}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $2)`, []any{episode, tv, hiddenEpisode, hidden, special}},
 	} {
 		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -238,6 +240,7 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 		{MediaItemID: hiddenEpisode, Kind: CollectionMemberEpisode},
 		{MediaItemID: movie},
 		{MediaItemID: season, Kind: CollectionMemberSeason},
+		{MediaItemID: specials, Kind: CollectionMemberSeason},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -245,18 +248,18 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	viewer := AccessFilter{AllowedLibraryIDs: []int{movies, tv}}
 	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
 	req := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: c.ID, CursorPaging: true, UseSourceOrder: true, Limit: 1}
-	walkCollectionPages(t, resolver, req, viewer, []string{episode, movie, season})
+	walkCollectionPages(t, resolver, req, viewer, []string{episode, movie, season, specials})
 	sorted := req
 	sorted.UseSourceOrder = false
 	sorted.Query.Sort = QuerySort{Field: "title", Order: "asc"}
-	walkCollectionPages(t, resolver, sorted, viewer, []string{movie, season, episode})
+	walkCollectionPages(t, resolver, sorted, viewer, []string{movie, season, specials, episode})
 
 	ids, total, err := resolver.LibraryCollectionPage(ctx, c, viewer, QuerySort{Field: "title", Order: "asc"}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{movie, season, episode}; !slices.Equal(ids, want) || total != 3 {
-		t.Errorf("collection page = %v (total %d), want %v (total 3)", ids, total, want)
+	if want := []string{movie, season, specials, episode}; !slices.Equal(ids, want) || total != 4 {
+		t.Errorf("collection page = %v (total %d), want %v (total 4)", ids, total, want)
 	}
 
 	// Shuffle reads the members it plays from here.
@@ -264,7 +267,10 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := contentIDsFromMediaItems(members), []string{episode, movie, season}; !slices.Equal(got, want) {
-		t.Errorf("collection members = %v, want %v", got, want)
+	if got, want := contentIDsFromMediaItems(members), []string{episode, movie, season, specials}; !slices.Equal(got, want) {
+		t.Fatalf("collection members = %v, want %v", got, want)
+	}
+	if got := members[3].Title; got != "Specials" {
+		t.Errorf("specials member title = %q, want Specials", got)
 	}
 }
