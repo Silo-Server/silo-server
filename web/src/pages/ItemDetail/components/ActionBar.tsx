@@ -547,23 +547,27 @@ export default function ActionBar({
       selectedVersion,
     ],
   );
-  // Prefetch the watch detail payload and player chunk once an item detail page
-  // has a concrete play target so clicking Play can open the player and dispatch
-  // POST /api/v2/playback/start immediately without a blocking watch-detail RTT.
-  useEffect(() => {
+  // Prefetch the watch detail payload when the viewer reaches for Play, so the
+  // click can open the player and dispatch POST /api/v2/playback/start without
+  // a blocking watch-detail round trip. Doing it on intent rather than on mount
+  // keeps browsing from costing a watch-detail read for every page viewed. The
+  // player chunk is already warmed after sign-in (HOT_ROUTE_CHUNKS).
+  const prefetchPlayback = useCallback(() => {
     if (!playHref) return;
     const parsed = parseWatchHref(playHref);
     if (!parsed) return;
     const targetFileId = selectedVersion?.file_id ?? parsed.fileId;
-    void import("@/player/components/WatchPage").catch(() => {});
-    void queryClient
-      .prefetchQuery({
-        queryKey: itemKeys.watchDetail(parsed.contentId, targetFileId, parsed.libraryId),
-        queryFn: () => fetchWatchDetail(parsed.contentId, targetFileId, parsed.libraryId),
-        staleTime: 15_000,
-      })
-      .catch(() => {});
+    void queryClient.prefetchQuery({
+      queryKey: itemKeys.watchDetail(parsed.contentId, targetFileId, parsed.libraryId),
+      queryFn: () => fetchWatchDetail(parsed.contentId, targetFileId, parsed.libraryId),
+      staleTime: 15_000,
+    });
   }, [playHref, queryClient, selectedVersion?.file_id]);
+  const playIntentHandlers = {
+    onPointerEnter: prefetchPlayback,
+    onPointerDown: prefetchPlayback,
+    onFocus: prefetchPlayback,
+  };
 
   const handleResumePlayback = () => {
     if (!playHref) return;
@@ -1163,6 +1167,7 @@ export default function ActionBar({
         ) : playHref ? (
           showPlayChoiceDialog ? (
             <Button
+              {...playIntentHandlers}
               onClick={openPlayChoiceDialog}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
@@ -1172,6 +1177,7 @@ export default function ActionBar({
             </Button>
           ) : selectedVersion ? (
             <Button
+              {...playIntentHandlers}
               onClick={() => handleSelectedVersionPlay(false)}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
@@ -1181,6 +1187,7 @@ export default function ActionBar({
             </Button>
           ) : (
             <Button
+              {...playIntentHandlers}
               onClick={() => startPlaybackFromHref(playHref)}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
