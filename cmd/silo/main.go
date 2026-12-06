@@ -4416,6 +4416,7 @@ func main() {
 				nil,
 			)
 			collectionHandler.ArtworkStore = deps.Blobs.Assets
+			collectionHandler.ArtworkReservations = catalog.NewArtworkReservations(deps.DB)
 			collectionHandler.ArtworkResolver = deps.ArtworkResolver
 			collectionHandler.FrontendFS = deps.FrontendFS
 			collectionHandler.SectionRepo = sectionRepo
@@ -5089,6 +5090,11 @@ func trickplayURLResolver(deps *api.Dependencies) artworkurl.Resolver {
 	return deps.ArtworkResolver
 }
 
+// The settings value main passes to configureBlobStorage must keep the atomic
+// update the response override needs; the assertion in configureBlobStorage
+// drops a mismatch silently, so this line makes it a build error.
+var _ blobstore.ResponseOverrideSettings = (*serversettings.EncryptedSettingsRepo)(nil)
+
 // configureBlobStorage initializes blob storage only in processes that own the
 // catalog. Workers share settings but do not have storage clients.
 func configureBlobStorage(ctx context.Context, mode string, cfg *config.Config, deps *api.Dependencies, settings blobstore.SettingsStore) error {
@@ -5111,12 +5117,19 @@ func configureBlobStorage(ctx context.Context, mode string, cfg *config.Config, 
 	if direct, ok := store.(blobstore.DirectURLer); ok {
 		ttl := cfg.S3.MetadataPresignExpiry
 		if ttl <= 0 {
-			ttl = 4 * time.Hour
+			ttl = artworkkey.DefaultGrace
 		}
 		deps.ArtworkResolver = artworkurl.NewDirectResolver(direct, deps.S3Public.EffectivePresignTTL(ttl))
 		deps.ArtworkDelivery = api.ArtworkDelivery{
 			Scope:    deps.S3Public.ArtworkDeliveryScope(),
 			External: deps.S3Public.UsesExternalDelivery(),
+		}
+		// Only a client that mints SigV4 links can carry the response override.
+		// The worker returns at once; start-up never waits for the check. A
+		// settings value that lacks the atomic update (or none) leaves it off.
+		if !deps.S3Public.UsesExternalDelivery() {
+			overrideSettings, _ := settings.(blobstore.ResponseOverrideSettings)
+			blobstore.StartResponseOverride(ctx, deps.S3Public, overrideSettings, nil)
 		}
 	}
 	deps.ArtworkResolver = chapterthumbs.NewURLResolver(deps.DB, deps.ArtworkResolver)

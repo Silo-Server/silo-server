@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -90,6 +91,15 @@ type Client struct {
 	tokenParam     string
 	tokenTTL       int
 	mutations      *semaphore.Weighted
+
+	// region and accessKeyID are the effective signing values, kept for
+	// SigningIdentity.
+	region      string
+	accessKeyID string
+	// responseOverride is the decision the response override check records:
+	// while it is true, a SigV4 link minted with a ResponseCacheControl carries
+	// it.
+	responseOverride atomic.Bool
 }
 
 // ObjectInfo describes an object stored in S3.
@@ -155,6 +165,8 @@ func NewClient(cfg BucketConfig) *Client {
 		tokenParam:     tokenParam,
 		tokenTTL:       tokenTTL,
 		mutations:      semaphore.NewWeighted(mutationFenceWeight),
+		region:         region,
+		accessKeyID:    cfg.AccessKey,
 	}
 }
 
@@ -227,9 +239,28 @@ func (c *Client) GetObjectStreamInfo(ctx context.Context, bucket, key string) (i
 	return out.Body, ObjectInfo{Key: key, SizeBytes: aws.ToInt64(out.ContentLength), LastModified: out.LastModified, ETag: aws.ToString(out.ETag)}, nil
 }
 
+// PutOptions are the optional properties of an uploaded object.
+type PutOptions struct {
+	// CacheControl is stored as the object's Cache-Control metadata when it is
+	// not empty.
+	CacheControl string
+}
+
+// apply sets the options on a PutObject request.
+func (o PutOptions) apply(input *s3.PutObjectInput) {
+	if o.CacheControl != "" {
+		input.CacheControl = aws.String(o.CacheControl)
+	}
+}
+
 // PutObject uploads data to the given key, inferring Content-Type from the
 // file extension so that CDNs and browsers serve files with the correct MIME type.
 func (c *Client) PutObject(ctx context.Context, bucket, key string, data []byte) error {
+	return c.PutObjectWith(ctx, bucket, key, data, PutOptions{})
+}
+
+// PutObjectWith is PutObject with options.
+func (c *Client) PutObjectWith(ctx context.Context, bucket, key string, data []byte, opts PutOptions) error {
 	if err := c.mutations.Acquire(ctx, 1); err != nil {
 		return err
 	}
@@ -248,6 +279,7 @@ func (c *Client) PutObject(ctx context.Context, bucket, key string, data []byte)
 	if ct := contentTypeFromKey(key); ct != "" {
 		input.ContentType = aws.String(ct)
 	}
+	opts.apply(input)
 
 	_, err := c.s3Client.PutObject(ctx, input)
 	if err != nil {
@@ -271,6 +303,11 @@ var ErrConditionalWriteUnsupported = errors.New("s3: conditional writes are not 
 // conditional write), and ErrConditionalWriteUnsupported when the backend
 // rejects the header (501, or a 400 naming it).
 func (c *Client) PutObjectIfAbsent(ctx context.Context, bucket, key string, data []byte) error {
+	return c.PutObjectIfAbsentWith(ctx, bucket, key, data, PutOptions{})
+}
+
+// PutObjectIfAbsentWith is PutObjectIfAbsent with options.
+func (c *Client) PutObjectIfAbsentWith(ctx context.Context, bucket, key string, data []byte, opts PutOptions) error {
 	if err := c.mutations.Acquire(ctx, 1); err != nil {
 		return err
 	}
@@ -285,6 +322,7 @@ func (c *Client) PutObjectIfAbsent(ctx context.Context, bucket, key string, data
 	if ct := contentTypeFromKey(key); ct != "" {
 		input.ContentType = aws.String(ct)
 	}
+	opts.apply(input)
 	_, err := c.s3Client.PutObject(ctx, input)
 	switch {
 	case err == nil:
@@ -329,6 +367,13 @@ const MaxUploadParts = 10_000
 // holds one part in memory at a time, and an object can be at most
 // MaxUploadParts parts. A partSize below the default uses the default.
 func (c *Client) PutObjectStreamParts(ctx context.Context, bucket, key string, r io.Reader, contentType string, partSize int64) error {
+	return c.PutObjectStreamPartsWith(ctx, bucket, key, r, contentType, partSize, PutOptions{})
+}
+
+// PutObjectStreamPartsWith is PutObjectStreamParts with options. The uploader
+// sends the options on the request that creates the object, whether it is one
+// PutObject or a multipart upload.
+func (c *Client) PutObjectStreamPartsWith(ctx context.Context, bucket, key string, r io.Reader, contentType string, partSize int64, opts PutOptions) error {
 	partSize = max(partSize, streamUploadPartSize)
 	if err := c.mutations.Acquire(ctx, 1); err != nil {
 		return err
@@ -346,6 +391,7 @@ func (c *Client) PutObjectStreamParts(ctx context.Context, bucket, key string, r
 	} else if ct := contentTypeFromKey(key); ct != "" {
 		input.ContentType = aws.String(ct)
 	}
+	opts.apply(input)
 
 	uploader := manager.NewUploader(c.s3Client, func(u *manager.Uploader) {
 		u.PartSize = partSize
@@ -431,15 +477,30 @@ func (c *Client) PresignGetURL(ctx context.Context, bucket, key string, expiry t
 // A presigned URL is signed at the window start and stays valid for window
 // plus expiry, so it outlives now by at least expiry; SigV4's seven-day limit
 // shortens the window, never the expiry. The WAF rule fixes a Cloudflare
-// token's lifetime from its timestamp, so the window is capped to a quarter of
-// the token TTL and the URL stays valid for at least three quarters of it.
+// token's lifetime from its timestamp, so the window is capped to the larger
+// of the token TTL minus expiry and a quarter of the token TTL, so a token URL
+// stays valid for at least the smaller of expiry and three quarters of the
+// token TTL.
 func (c *Client) PresignGetURLAt(ctx context.Context, bucket, key string, now time.Time, expiry, window time.Duration) (string, time.Time, error) {
+	return c.PresignGetURLAtWith(ctx, bucket, key, now, expiry, window, PresignOptions{})
+}
+
+// PresignGetURLAtWith is PresignGetURLAt with options. The SigV4 branch signs
+// opts.ResponseCacheControl when it is not empty and either the client's
+// response override is on or opts.Probe is set; the public and token branches
+// ignore it, because their links carry no SigV4 signature the parameter could
+// join.
+func (c *Client) PresignGetURLAtWith(ctx context.Context, bucket, key string, now time.Time, expiry, window time.Duration, opts PresignOptions) (string, time.Time, error) {
 	objectKey := c.prefixedKey(key)
 	if c.publicEndpoint != "" {
 		switch c.urlAuth {
 		case URLAuthCloudflareToken:
 			tokenTTL := time.Duration(c.tokenTTL) * time.Second
-			issued := now.Truncate(min(window, tokenTTL/4))
+			// The window is the larger of the token lifetime minus the expiry the
+			// caller needs and a quarter of the lifetime, so a link keeps the
+			// expiry when the token lifetime allows it and the window does not
+			// collapse just above that lifetime. A zero window issues at now.
+			issued := now.Truncate(min(window, max(tokenTTL-c.EffectivePresignTTL(expiry), tokenTTL/4)))
 			return c.cloudflareTokenURL(objectKey, issued), issued.Add(tokenTTL), nil
 		case URLAuthPublic:
 			u, err := c.PublicURL(bucket, key)
@@ -453,10 +514,14 @@ func (c *Client) PresignGetURLAt(ctx context.Context, bucket, key string, now ti
 	window = max(0, min(window, maxPresignLifetime-expiry))
 	issued := now.Truncate(window)
 	lifetime := window + expiry
-	req, err := c.presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
+	input := &s3.GetObjectInput{
 		Bucket: aws.String(bucket),
 		Key:    aws.String(objectKey),
-	}, s3.WithPresignExpires(lifetime), signAt(issued))
+	}
+	if opts.ResponseCacheControl != "" && (opts.Probe || c.ResponseOverride()) {
+		input.ResponseCacheControl = aws.String(opts.ResponseCacheControl)
+	}
+	req, err := c.presignClient.PresignGetObject(ctx, input, s3.WithPresignExpires(lifetime), signAt(issued))
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("s3 PresignGetObject %s/%s: %w", bucket, key, err)
 	}
