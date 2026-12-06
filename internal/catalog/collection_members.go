@@ -47,7 +47,7 @@ const seasonTitleSQL = "COALESCE(NULLIF(BTRIM(s.title), ''), 'Season ' || s.seas
 // seasonCatalogBaseRelation presents seasons in the item columns' shape,
 // aliased mi like episodeCatalogBaseRelation, with the series in
 // season_series_id. Only seasons of a TV series, for the reason the episode
-// relation gives.
+// relation gives, with an episode on disk, as that relation's episodes are.
 var seasonCatalogBaseRelation = func() string {
 	exprs := make([]string, 0, len(itemColumnNames)+1)
 	for _, column := range itemColumnNames {
@@ -61,14 +61,50 @@ var seasonCatalogBaseRelation = func() string {
 	exprs = append(exprs, "s.series_id AS season_series_id")
 	return `(SELECT ` + strings.Join(exprs, ", ") + `
 	FROM seasons s
-	JOIN media_items si ON si.content_id = s.series_id AND si.type = 'series') mi`
+	JOIN media_items si ON si.content_id = s.series_id AND si.type = 'series'
+	WHERE EXISTS (
+		SELECT 1 FROM episodes se
+		JOIN episode_libraries sel ON sel.episode_id = se.content_id
+		WHERE se.season_id = s.content_id)) mi`
 }()
+
+// collectionMemberRelation is where a stored collection's episode or season
+// members are read: the relation presenting them as items, the
+// library_collection_items column that holds them, and the relation's
+// column naming their series.
+type collectionMemberRelation struct {
+	from, memberColumn, seriesColumn string
+}
+
+//nolint:goconst // The columns are library_collection_items names, listed as data.
+var collectionMemberRelations = []collectionMemberRelation{
+	{episodeCatalogBaseRelation, "episode_id", "mi.episode_series_id"},
+	{seasonCatalogBaseRelation, "season_id", "mi.season_series_id"},
+}
+
+// accessConditions returns the conditions under which the viewer sees one of
+// the relation's members: they can see its series, as detail and playback
+// decide.
+func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
+	var conditions []string
+	appendListedLibraryAccessConditions(rel.seriesColumn, access, &conditions, args, argIdx)
+	// Maturity limits and excluded types judge the series row, which carries
+	// the rating ages the relations don't.
+	var series []string
+	applyAccessFilterKeyed("ser", "ser.content_id", AccessFilter{MaturityLimits: access.MaturityLimits, ExcludedMediaTypes: access.ExcludedMediaTypes}, &series, args, argIdx)
+	if len(series) > 0 {
+		conditions = append(conditions, "EXISTS (SELECT 1 FROM media_items ser WHERE ser.content_id = "+
+			rel.seriesColumn+" AND "+strings.Join(series, " AND ")+")")
+	}
+	return conditions
+}
 
 // GetListedMembersByIDsWithAccess is GetListedByIDsWithAccess for a stored
 // collection's members, which can be titles, episodes, or seasons. An
 // episode or season comes back in an item's shape with its own type, and
 // the viewer sees it when they can see its series, as detail and playback
-// decide; an episode also needs a file in some library.
+// decide. An episode needs a file in some library, and a season an episode
+// that has one.
 func (r *ItemRepository) GetListedMembersByIDsWithAccess(ctx context.Context, contentIDs []string, access AccessFilter) ([]*models.MediaItem, error) {
 	items, err := r.GetListedByIDsWithAccess(ctx, contentIDs, access)
 	if err != nil {
@@ -87,15 +123,10 @@ func (r *ItemRepository) GetListedMembersByIDsWithAccess(ctx context.Context, co
 	if len(rest) == 0 || (access.AllowedLibraryIDs != nil && len(access.AllowedLibraryIDs) == 0) {
 		return items, nil
 	}
-	for _, relation := range []struct{ from, seriesColumn string }{
-		{episodeCatalogBaseRelation, "mi.episode_series_id"},
-		{seasonCatalogBaseRelation, "mi.season_series_id"},
-	} {
+	for _, relation := range collectionMemberRelations {
 		args := []any{rest}
 		argIdx := 2
-		var conditions []string
-		appendListedLibraryAccessConditions(relation.seriesColumn, access, &conditions, &args, &argIdx)
-		applyAccessFilterKeyed("mi", relation.seriesColumn, AccessFilter{MaturityLimits: access.MaturityLimits, ExcludedMediaTypes: access.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+		conditions := relation.accessConditions(access, &args, &argIdx)
 		sql := `SELECT ` + itemColumns + ` FROM ` + relation.from + ` WHERE ` +
 			strings.Join(append([]string{"mi.content_id = ANY($1)"}, conditions...), " AND ")
 		rows, err := r.pool.Query(ctx, sql, args...)

@@ -194,7 +194,8 @@ func buildCountVisibleStoredMembersSQL(collectionIDs []string, access AccessFilt
 	args := []any{collectionIDs}
 	argIdx := 2
 	var sql strings.Builder
-	sql.WriteString(`SELECT lci.collection_id, COUNT(*)
+	sql.WriteString(`SELECT collection_id, COUNT(*) FROM (
+            SELECT lci.collection_id
             FROM library_collection_items lci
             JOIN media_items mi ON mi.content_id = lci.media_item_id
             WHERE lci.collection_id = ANY($1)`)
@@ -203,6 +204,14 @@ func buildCountVisibleStoredMembersSQL(collectionIDs []string, access AccessFilt
 	}
 	// The catalog page a collection card opens never lists manga chapters.
 	sql.WriteString("\n            AND " + MangaChapterExclusionWhere("mi"))
-	sql.WriteString("\n            GROUP BY lci.collection_id")
+	// Episode and season members count as the page shows them.
+	for _, rel := range collectionMemberRelations {
+		sql.WriteString("\n            UNION ALL\n            SELECT lci.collection_id\n            FROM library_collection_items lci\n            JOIN " +
+			rel.from + " ON mi.content_id = lci." + rel.memberColumn + "\n            WHERE lci.collection_id = ANY($1)")
+		for _, c := range rel.accessConditions(access, &args, &argIdx) {
+			sql.WriteString("\n            AND " + c)
+		}
+	}
+	sql.WriteString("\n            ) members GROUP BY collection_id")
 	return sql.String(), args
 }

@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // fakeMDBListReader answers every list with entries, as the MDBList API with
@@ -97,5 +99,84 @@ func TestSyncMDBListCollectionStoresEpisodesAndSeasonsDB(t *testing.T) {
 	}
 	if want := []string{"season:" + season2, "episode:" + inLibrary}; !slices.Equal(got, want) {
 		t.Fatalf("members = %v, want %v", got, want)
+	}
+}
+
+// A collection's episode and season members count toward its item count,
+// stored and per viewer: an episode while it has a file in some library, a
+// season while one of its episodes does, and for a viewer only those of a
+// series they can open.
+func TestLibraryCollectionCountsEpisodeAndSeasonMembersDB(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("collection-member-counts-%d", time.Now().UnixNano())
+	series, hiddenSeries := prefix+"-series", prefix+"-hidden"
+	season, emptySeason := prefix+"-s1", prefix+"-s2"
+	episode, hiddenEpisode := prefix+"-s1e1", prefix+"-hidden-s1e1"
+	var tv, hidden int
+	for name, id := range map[string]*int{prefix: &tv, prefix + "-hidden": &hidden} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE slug = $1`, prefix)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{series, hiddenSeries})
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{tv, hidden})
+	})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'Show', 'matched', '{}'::text[]), ($2, 'series', 'Hidden', 'matched', '{}'::text[])`, []any{series, hiddenSeries}},
+		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($3, $4)`, []any{series, tv, hiddenSeries, hidden}},
+		{`INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $3, 1), ($2, $3, 2)`, []any{season, emptySeason, series}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 1, 'One')`, []any{episode, series, season}},
+		{`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'Hidden One')`, []any{hiddenEpisode, hiddenSeries}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4)`, []any{episode, tv, hiddenEpisode, hidden}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+
+	repo := NewLibraryCollectionRepository(pool)
+	c, err := repo.Create(ctx, CreateLibraryCollectionInput{LibraryID: tv, LibraryIDs: []int{tv, hidden},
+		Slug: prefix, Title: "Holiday", CollectionType: "mdblist", Visibility: "visible"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ReplaceItems(ctx, c.ID, []LibraryCollectionItemInput{
+		{MediaItemID: episode, Kind: CollectionMemberEpisode},
+		{MediaItemID: hiddenEpisode, Kind: CollectionMemberEpisode},
+		{MediaItemID: season, Kind: CollectionMemberSeason},
+		{MediaItemID: emptySeason, Kind: CollectionMemberSeason},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	stored, err := repo.GetByID(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.ItemCount != 3 {
+		t.Errorf("stored count = %d, want 3 (the season with no episode on disk left out)", stored.ItemCount)
+	}
+	counts, err := repo.ViewerCollectionCounts(ctx, []*models.LibraryCollection{stored}, AccessFilter{AllowedLibraryIDs: []int{tv}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := counts[c.ID]; got.Count != 2 {
+		t.Errorf("viewer count = %+v, want 2", got)
+	}
+	// The series are unrated, so a rating ceiling that hides unrated titles
+	// hides their episodes and seasons too.
+	counts, err = repo.ViewerCollectionCounts(ctx, []*models.LibraryCollection{stored}, AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := counts[c.ID]; got.Count != 0 || !got.HidesMembers {
+		t.Errorf("rating-limited count = %+v, want 0 with members hidden", got)
 	}
 }
