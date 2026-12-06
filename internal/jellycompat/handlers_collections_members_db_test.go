@@ -57,11 +57,13 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, $3, 1, 2, 'Two', '', 0, '', '', '', '')`, episode, series, season)
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, 1, 1, 'Hidden One', '', 0, '', '', '', '')`, hiddenEpisode, hiddenSeries)
 	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, $3, 1, 3, 'Three', '', 0, '', '', '', '')`, prefix+"-s1e3", series, season)
-	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $2)`, episode, tv, hiddenEpisode, hidden, prefix+"-s1e3")
+	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES ($1, $2, 2, 1, 'Elsewhere', '', 0, '', '', '', '')`, prefix+"-s2e1", series)
+	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4), ($5, $2), ($6, $4)`, episode, tv, hiddenEpisode, hidden, prefix+"-s1e3", prefix+"-s2e1")
 	if err := collections.ReplaceItems(ctx, collection.ID, []catalog.LibraryCollectionItemInput{
 		{MediaItemID: matureEpisode, Kind: catalog.CollectionMemberEpisode},
 		{MediaItemID: hiddenEpisode, Kind: catalog.CollectionMemberEpisode},
 		{MediaItemID: episode, Kind: catalog.CollectionMemberEpisode},
+		{MediaItemID: prefix + "-s2e1", Kind: catalog.CollectionMemberEpisode},
 		{MediaItemID: season, Kind: catalog.CollectionMemberSeason},
 	}); err != nil {
 		t.Fatalf("fill collection: %v", err)

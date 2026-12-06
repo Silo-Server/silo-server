@@ -83,23 +83,41 @@ var seasonCatalogBaseRelation = func() string {
 // collectionMemberRelation is where a stored collection's episode or season
 // members are read: the relation presenting them as items, the
 // library_collection_items column that holds them, and the relation's
-// column naming their series.
+// column naming their series. onDiskIn tests whether a member has an episode
+// file in a library, given a condition on fl.media_folder_id.
 type collectionMemberRelation struct {
-	from, memberColumn, seriesColumn string
+	from, memberColumn, seriesColumn, onDiskIn string
 }
 
 //nolint:goconst // The columns are library_collection_items names, listed as data.
 var collectionMemberRelations = []collectionMemberRelation{
-	{episodeCatalogBaseRelation, "episode_id", "mi.episode_series_id"},
-	{seasonCatalogBaseRelation, "season_id", "mi.season_series_id"},
+	{episodeCatalogBaseRelation, "episode_id", "mi.episode_series_id",
+		"EXISTS (SELECT 1 FROM episode_libraries fl WHERE fl.episode_id = mi.content_id AND %s)"},
+	{seasonCatalogBaseRelation, "season_id", "mi.season_series_id",
+		"EXISTS (SELECT 1 FROM episodes fe JOIN episode_libraries fl ON fl.episode_id = fe.content_id WHERE fe.season_id = mi.content_id AND %s)"},
 }
 
 // accessConditions returns the conditions under which the viewer sees one of
 // the relation's members: they can see its series, as detail and playback
-// decide.
+// decide, and it has an episode file in a library they may open, as playback
+// needs. A series can span libraries with different access.
 func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
 	var conditions []string
 	appendListedLibraryAccessConditions(rel.seriesColumn, access, &conditions, args, argIdx)
+	var file []string
+	if access.AllowedLibraryIDs != nil {
+		*args = append(*args, access.AllowedLibraryIDs)
+		file = append(file, fmt.Sprintf("fl.media_folder_id = ANY($%d)", *argIdx))
+		*argIdx++
+	}
+	if len(access.DisabledLibraryIDs) > 0 {
+		*args = append(*args, access.DisabledLibraryIDs)
+		file = append(file, fmt.Sprintf("NOT fl.media_folder_id = ANY($%d)", *argIdx))
+		*argIdx++
+	}
+	if len(file) > 0 {
+		conditions = append(conditions, fmt.Sprintf(rel.onDiskIn, strings.Join(file, " AND ")))
+	}
 	// Maturity limits and excluded types judge the series row, which carries
 	// the rating ages the relations don't.
 	var series []string

@@ -56,7 +56,9 @@ works; the client contract is in
 - A viewer sees an episode or season member when they can see its series:
   library access is checked on the series, and maturity and excluded types
   apply to the series row. An episode also needs an `episode_libraries` row
-  in the collection's libraries; a season needs an episode on disk. The
+  in the collection's libraries and one in a library the viewer may open, so
+  a series spanning libraries never lists an episode they can't play; a
+  season needs an episode on disk, in such a library for a restricted viewer. The
   relations live in `internal/catalog/collection_members.go`, and every
   surface uses them: the card count, the collage, the collection page and
   catalog cursor, home rows, shuffle, and the jellycompat BoxSet.
