@@ -15984,8 +15984,17 @@
             "minLength": 1,
             "type": "string"
           },
+          "latest_description": {
+            "description": "Newest non-empty reporter description, for previewing in the queue",
+            "type": "string"
+          },
           "numbering": {
             "description": "The provider whose season order the target's numbers follow",
+            "type": "string"
+          },
+          "poster_url": {
+            "description": "Card-size poster as a signed path on this server when the title is in the library and has a poster; absent otherwise",
+            "format": "uri-reference",
             "type": "string"
           },
           "report_count": {
@@ -16185,9 +16194,30 @@
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
           },
+          "episode_provider_ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "External metadata ids of the season or episode, when reported",
+            "type": "object"
+          },
           "etag": {
             "description": "Validator for PATCH and DELETE",
             "type": "string"
+          },
+          "files": {
+            "description": "Media files behind this issue: the reported version's file, or up to 50 current files of a movie or episode reported for all versions",
+            "items": {
+              "$ref": "#/components/schemas/AdminIssueFile"
+            },
+            "type": "array"
+          },
+          "folder_paths": {
+            "description": "Up to 20 distinct folder paths on disk for a series or season issue",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "id": {
             "description": "Opaque identifier",
@@ -16197,9 +16227,25 @@
             "minLength": 1,
             "type": "string"
           },
+          "latest_description": {
+            "description": "Newest non-empty reporter description, for previewing in the queue",
+            "type": "string"
+          },
           "numbering": {
             "description": "The provider whose season order the target's numbers follow",
             "type": "string"
+          },
+          "poster_url": {
+            "description": "Card-size poster as a signed path on this server when the title is in the library and has a poster; absent otherwise",
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "provider_ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "External metadata ids snapshotted when reported (such as tmdb, imdb, tvdb)",
+            "type": "object"
           },
           "report_count": {
             "format": "int64",
@@ -16272,6 +16318,64 @@
           "tracker",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "AdminIssueFile": {
+        "additionalProperties": false,
+        "properties": {
+          "audio_codec": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "file_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "file_path": {
+            "description": "The file's path as the scanning server stores it",
+            "type": "string"
+          },
+          "file_size": {
+            "description": "Bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hdr": {
+            "type": "boolean"
+          },
+          "label": {
+            "description": "English version label, such as \"Director's Cut · 2160p HDR · HEVC\"",
+            "type": "string"
+          },
+          "library_name": {
+            "type": "string"
+          },
+          "present": {
+            "description": "True when the file is still present in the library",
+            "type": "boolean"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "video_codec": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "file_path",
+          "hdr",
+          "present"
         ],
         "type": "object"
       },

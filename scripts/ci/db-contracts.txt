@@ -1924,6 +1924,7 @@
 ./internal/issues TestSettledFilingRefIsReplacedDB
 ./internal/issues TestWithdrawnSourceFilesAgainUnderNewRefDB
 ./internal/issues TestFilingMarkNamesTheKeySentDB
+./internal/issues TestAdminGetFilesAndFoldersDB
 
 # Episode orders: a series without its own order merges providers by number
 # and lists only the numbering of the provider that numbers it, and the
