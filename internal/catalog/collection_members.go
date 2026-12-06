@@ -47,9 +47,9 @@ var seasonCatalogColumnOverrides = map[string]string{
 var seasonTitleSQL = SeasonTitleSQL("s")
 
 // SeasonTitleSQL is the title a season row aliased alias shows: its own, or
-// the one sqlDefaultSeasonTitle gives a season without one.
+// the default a season without one gets.
 func SeasonTitleSQL(alias string) string {
-	return "COALESCE(NULLIF(BTRIM(" + alias + ".title), ''), CASE WHEN " + alias + ".season_number = 0 THEN 'Specials' ELSE 'Season ' || " + alias + ".season_number END)"
+	return "COALESCE(NULLIF(BTRIM(" + alias + ".title), ''), " + defaultSeasonTitleSQL(alias+".season_number") + ")"
 }
 
 // seasonCatalogBaseRelation presents seasons in the item columns' shape,

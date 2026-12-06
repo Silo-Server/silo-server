@@ -32,12 +32,17 @@ const (
 	sqlEmptyText             = "''"
 	sqlNull                  = "NULL"
 
-	// The titles metadata's fallbackSeasonTitle and fallbackEpisodeTitle give a
-	// row the provider has no title for. A cleared row the new show doesn't
-	// have gets no refresh write, and lists show its title as stored.
-	sqlDefaultSeasonTitle  = "CASE WHEN season_number = 0 THEN 'Specials' ELSE 'Season ' || season_number END"
+	// The title metadata's fallbackEpisodeTitle gives a row the provider has
+	// no title for. A cleared row the new show doesn't have gets no refresh
+	// write, and lists show its title as stored.
 	sqlDefaultEpisodeTitle = "'Episode ' || episode_number"
 )
+
+// defaultSeasonTitleSQL is the title metadata's fallbackSeasonTitle gives a
+// season numbered number, a column, that the provider has no title for.
+func defaultSeasonTitleSQL(number string) string {
+	return "CASE WHEN " + number + " = 0 THEN 'Specials' ELSE 'Season ' || " + number + " END"
+}
 
 // childLockedColumn pairs a lockable column with its lock and the value it
 // takes when the edit it held is cleared.
@@ -52,7 +57,7 @@ type childLockedColumn struct {
 // FieldImages locks on the parent series instead.
 var (
 	seasonLockedColumns = []childLockedColumn{
-		{childColumnTitle, fieldNameLocked, sqlDefaultSeasonTitle},
+		{childColumnTitle, fieldNameLocked, defaultSeasonTitleSQL("season_number")},
 		{childColumnOverview, fieldOverviewLocked, sqlEmptyText},
 		{columnAirDate, fieldReleaseDatesLocked, sqlNull},
 	}
