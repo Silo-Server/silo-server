@@ -137,18 +137,21 @@ export function mdblistOrderOf(link: string): MDBListFeedOrder {
   return orderOfURL(parsedLink(link));
 }
 
-/** The list a link names, whatever its query, fragment, `/json` ending or case. */
+/**
+ * The list a link names, whatever its query, fragment, case or `/json` ending,
+ * including one still being typed ("/j" to "/jso").
+ */
 function listOf(link: string): string {
   return cleanMDBListLink(link)
-    .replace(/\/json$/i, "")
+    .replace(/\/j(?:s(?:on?)?)?$/i, "")
     .toLowerCase();
 }
 
 /**
  * The order once the link changes from `previous` to `next`: Custom order when
- * `next` asks for it, the current `order` while it still names the same list,
- * the order of a saved list's `stored` link when the edit comes back to that
- * list, and MDBList ranking for any other list.
+ * `next` newly asks for it, the current `order` while it still names the same
+ * list, the order of a saved list's `stored` link when the edit comes back to
+ * that list, and MDBList ranking for any other list.
  */
 export function orderAfterLinkChange(
   previous: string,
@@ -156,8 +159,10 @@ export function orderAfterLinkChange(
   order: MDBListFeedOrder,
   stored = "",
 ): MDBListFeedOrder {
-  if (mdblistOrderOf(next) === "custom") return "custom";
-  if (listOf(previous) === listOf(next)) return order;
+  const sameList = listOf(previous) === listOf(next);
+  const asked = mdblistOrderOf(next);
+  if (asked === "custom" && !(sameList && mdblistOrderOf(previous) === "custom")) return "custom";
+  if (sameList) return order;
   return stored && listOf(stored) === listOf(next) ? mdblistOrderOf(stored) : "rank";
 }
 

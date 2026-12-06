@@ -403,10 +403,24 @@ describe("admin Synced list editor", () => {
     // A new list keeps the order picked for it while only its link's form changes.
     await type("MDBList link", "https://mdblist.com/lists/user/top-watched");
     fireEvent.click(screen.getByRole("radio", { name: "Custom order" }));
-    await type("MDBList link", "https://mdblist.com/lists/user/top-watched/json");
+    // Typed a key at a time, "/j" to "/jso" are still the same list.
+    for (const ending of ["/j", "/js", "/jso", "/json"]) {
+      await type("MDBList link", `https://mdblist.com/lists/user/top-watched${ending}`);
+    }
     expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
     await saveAndWait(1);
     expectMDBListSent("https://mdblist.com/lists/user/top-watched/json?sort=usort");
+  });
+
+  it("keeps MDBList ranking picked over a pasted Custom Order link while the link is tidied", async () => {
+    answerSavedMDBList("https://mdblist.com/lists/user/sitcoms/json");
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    fireEvent.click(await screen.findByRole("button", { name: "Change link" }));
+    await type("MDBList link", "https://mdblist.com/lists/user/top-watched?sort=usort#top");
+    expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "MDBList ranking" }));
+    await type("MDBList link", "https://mdblist.com/lists/user/top-watched?sort=usort");
+    expect(screen.getByRole("radio", { name: "MDBList ranking" })).toBeChecked();
   });
 
   it("reads the order of a link an older build stored with /json after its query", async () => {
