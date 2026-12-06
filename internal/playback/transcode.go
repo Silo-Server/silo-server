@@ -3083,20 +3083,30 @@ const minManifestSegments = 3
 // full source GOP while FFmpeg copies ahead at many times real time.
 const minCopyManifestSegments = 1
 
-// minFreshStartupSegments is the startup lead for fresh live starts across all
-// hardware and software encoders. Once one full 2-second segment is flushed
-// and renamed on disk, hardware fallback checks have passed and the player
-// receives a full playable segment immediately while FFmpeg encodes ahead.
-const minFreshStartupSegments = 1
+// minFreshHardwareStartupSegments is the startup lead for fresh live starts on
+// a hardware encoder. Once one full 2-second segment is flushed and renamed on
+// disk, hardware fallback checks have passed, and the encoder runs far enough
+// ahead of real time that the player does not catch up with it.
+const minFreshHardwareStartupSegments = 1
+
+// minFreshSoftwareStartupSegments keeps one segment of headroom for a fresh
+// CPU encode. A heavy CPU encode (4K tone mapping, bitmap burn-in) runs close
+// to real time, so with a one-segment lead the player would stall on the next
+// segments instead of waiting a little longer for the first frame.
+const minFreshSoftwareStartupSegments = 2
 
 func startupSegmentRequirement(opts TranscodeOpts) int {
 	if strings.EqualFold(opts.TargetCodecVideo, "copy") {
 		return minCopyManifestSegments
 	}
-	if opts.FastStart {
-		return minFreshStartupSegments
+	if !opts.FastStart {
+		return minManifestSegments
 	}
-	return minManifestSegments
+	switch opts.EffectiveEncoderHWAccel() {
+	case transcodeHWQSV, transcodeHWVAAPI, transcodeHWNVENC, transcodeHWVideoToolbox:
+		return minFreshHardwareStartupSegments
+	}
+	return minFreshSoftwareStartupSegments
 }
 
 // GetManifest returns the HLS m3u8 manifest content.
