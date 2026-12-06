@@ -154,7 +154,8 @@ links, max titles and the schedule.
   (`SyncedDraft.mdblistOrder`): a pasted link with `sort=usort` selects Custom order, and Custom
   order is sent as `sort=usort` on the link (`withMDBListOrder`,
   `web/src/lib/collections/synced.ts`). The order stays while the link or a pick still names the
-  same list; another list starts on its link's order, MDBList ranking by default. The server
+  same list; another list starts on its link's order, MDBList ranking by default. In a saved
+  list's editor, a link changed back to the saved list gets the saved list's order again. The server
   normalizes and allowlists the link again and keeps its query for the feed. A TMDB list link is
   sent as typed.
 - **TMDB charts** offer only the choices `validateTMDB` accepts (`web/src/lib/collections/tmdbSources.ts`).
@@ -194,9 +195,9 @@ list follows counts once, as the list.
   chart unticks libraries that can't hold its titles, as on create, because the server doesn't
   check library kinds on update. A save never sends `featured`.
 - **What a personal save sends.** Name, sharing, libraries, the Collections tab switch and Show
-  only always go; description, order, the link (`source_url`, built as for a server save when its
-  list or MDBList order changed), max titles (`max_items`, `0` for the
-  whole list) and the schedule go only when they changed.
+  only always go; description, order, the link (`source_url`: an MDBList link built as for a
+  server save when its list or order changed, a TMDB list link trimmed but not made canonical),
+  max titles (`max_items`, `0` for the whole list) and the schedule go only when they changed.
 - **Schedules.** A personal list's schedule is shown by its cadence name (`sync_cadence`), never as
   cron. A cadence the names can't express reads "Custom schedule (current)" and is never sent back;
   picking another sends `sync_schedule`. The picker stays locked until the collections
