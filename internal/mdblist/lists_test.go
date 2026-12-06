@@ -72,25 +72,27 @@ func TestListItemsResolvesTwinsAndMergesPagesInRankOrder(t *testing.T) {
 	}
 }
 
-// An episode list answers /items with no movies or shows; its episodes come
-// from /items/episode, each named by its show's TMDB ID and its numbers.
+// An episode list's /items page carries its episodes in their own array,
+// each named by its show's TMDB ID and its numbers (shape seen on the live
+// API). A list with nothing in it is just empty: there is no other endpoint
+// to try.
 func TestListItemsReadsAnEpisodeList(t *testing.T) {
 	t.Parallel()
 
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/lists/alice/holiday-episodes":
-			_, _ = w.Write([]byte(`[{"id":21,"mediatype":"episode"}]`))
+			_, _ = w.Write([]byte(`[{"id":21,"mediatype":null,"movies":0,"shows":0,"episodes":2}]`))
 		case "/lists/21/items":
-			_, _ = w.Write([]byte(`{"movies":[],"shows":[]}`))
-		case "/lists/21/items/episode":
-			_, _ = w.Write([]byte(`{"episodes":[
-				{"id":9001,"rank":2,"title":"Winter Special","show_id":"1400","season_number":0,"episode_number":3},
-				{"id":9002,"rank":1,"title":"The Holiday One","show_id":1668,"season_number":5,"episode_number":10}
-			]}`))
+			_, _ = w.Write([]byte(`{"movies":[],"shows":[],"seasons":[],"episodes":[
+				{"id":9001,"show_id":"1400","mediatype":"episode","imdb_id":null,"tvdb_id":null,"title":"Winter Special","rank":2,"season_number":0,"episode_number":3},
+				{"id":9002,"show_id":1668,"mediatype":"episode","imdb_id":null,"tvdb_id":null,"title":"The Holiday One","rank":1,"season_number":5,"episode_number":10}
+			],"pagination":{"has_more":false}}`))
+		case "/lists/22/items":
+			_, _ = w.Write([]byte(`{"movies":[],"shows":[],"seasons":[],"episodes":[],"pagination":{"has_more":false}}`))
 		default:
 			t.Errorf("unexpected request %s?%s", r.URL.Path, r.URL.RawQuery)
-			http.NotFound(w, r)
+			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
 	})
 
@@ -106,6 +108,10 @@ func TestListItemsReadsAnEpisodeList(t *testing.T) {
 		if e.ItemType() != "episode" || e.Episode == nil || *e.Episode != want[i] {
 			t.Errorf("entry %d = %+v (episode %+v), want episode %+v", i, e, e.Episode, want[i])
 		}
+	}
+
+	if entries, err := c.ListItems(context.Background(), collectionutil.MDBListRef{ID: 22}, 0); err != nil || len(entries) != 0 {
+		t.Fatalf("empty list = %+v, %v; want no entries and no error", entries, err)
 	}
 }
 

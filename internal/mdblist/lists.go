@@ -154,20 +154,8 @@ func (c *Client) resolveList(ctx context.Context, key string, ref collectionutil
 // next_cursor when MDBList sends one, and otherwise pages by offset until
 // has_more (or the X-Has-More header) says the list ended, or a page comes
 // back empty or short.
-//
-// /items leaves an episode list's episodes out, so a list it answers empty
-// is read again from /items/episode.
 func (c *Client) listItemsByID(ctx context.Context, key string, id int64, maxEntries int) ([]collectionutil.MDBListEntry, error) {
 	path := "/lists/" + strconv.FormatInt(id, 10) + "/items"
-	entries, err := c.listItemPages(ctx, key, path, maxEntries)
-	if err != nil || len(entries) > 0 {
-		return entries, err
-	}
-	return c.listItemPages(ctx, key, path+"/episode", maxEntries)
-}
-
-// listItemPages reads the item pages at path, up to maxEntries items.
-func (c *Client) listItemPages(ctx context.Context, key, path string, maxEntries int) ([]collectionutil.MDBListEntry, error) {
 	var entries []collectionutil.MDBListEntry
 	cursor := ""
 	// Every page asks for the same size: MDBList doesn't say whether a
