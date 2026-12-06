@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -355,5 +356,26 @@ func TestHiddenFilesAreSkipped(t *testing.T) {
 		assertFilePaths(t, collectTestFilePaths(t, root, tc.libraryType), root, []string{
 			"Alpha (2020)/Alpha (2020)" + tc.ext,
 		})
+	}
+}
+
+// A hidden file is never a local metadata sidecar, so adding or removing a
+// macOS "._" copy of a poster or NFO does not change what metadata compares.
+func TestHiddenFilesAreNotSidecars(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	movie := filepath.Join(root, "Alpha (2020)")
+	writeTestFile(t, filepath.Join(movie, "Alpha (2020).mkv"), "x")
+	writeTestFile(t, filepath.Join(movie, "poster.jpg"), "x")
+	writeTestFile(t, filepath.Join(movie, "._poster.jpg"), "x")
+	writeTestFile(t, filepath.Join(movie, "._movie.nfo"), "x")
+
+	_, _, sidecars, err := collectLogicalFilePathsAndSidecars(t.Context(), []string{root}, "movies", []string{root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sidecars[movie]; !slices.Equal(got, []string{"poster.jpg"}) {
+		t.Fatalf("sidecars = %v, want [poster.jpg]", got)
 	}
 }
