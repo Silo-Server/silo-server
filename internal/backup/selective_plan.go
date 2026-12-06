@@ -521,7 +521,7 @@ func (p *planner) planCollection(ctx context.Context, c CollectionEntry, libMap 
 		return plan, nil
 	}
 	plan.item.Collection.LibraryIDs = plan.scope
-	known, err := existingItems(ctx, p.q, c.Items)
+	known, err := existingCollectionMembers(ctx, p.q, c.Items)
 	if err != nil {
 		return plan, err
 	}
@@ -619,6 +619,23 @@ func existingItems(ctx context.Context, q queryer, ids []string) (map[string]boo
 		out[id] = true
 	}
 	return out, rows.Err()
+}
+
+// existingCollectionMembers reports which of ids name a title, episode or
+// season on this server, the members a library collection can hold.
+func existingCollectionMembers(ctx context.Context, q queryer, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	found, err := collectStringsArgs(ctx, q, `
+		SELECT content_id FROM media_items WHERE content_id = ANY($1)
+		UNION ALL SELECT content_id FROM episodes WHERE content_id = ANY($1)
+		UNION ALL SELECT content_id FROM seasons WHERE content_id = ANY($1)`, ids)
+	for _, id := range found {
+		out[id] = true
+	}
+	return out, err
 }
 
 func collectionsNamed(ctx context.Context, q queryer, libraryID int, title string) ([]string, error) {

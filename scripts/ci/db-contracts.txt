@@ -1638,6 +1638,7 @@
 ./internal/backup TestRestoredLibrarySectionsWaitForTheRestoreDB
 ./internal/backup TestManagedSectionPointedElsewhereIsRestoredDB
 ./internal/backup TestRowOfCollectionsIsRestoredDB
+./internal/backup TestCollectionPlanFindsEpisodeAndSeasonMembersDB
 ./internal/backup TestSelectiveRestoreOnOneConnectionDB
 ./internal/backup TestUnverifiedRestoreLeavesCostlyWorkOffDB
 ./internal/backup TestRestoreItemWritesDoNotGrowDB
