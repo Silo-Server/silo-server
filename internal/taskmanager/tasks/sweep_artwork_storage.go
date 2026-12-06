@@ -158,10 +158,11 @@ func (t *SweepArtworkStorageTask) saveCheckpoint(ctx context.Context, cp artwork
 }
 
 // nextPrefix returns the prefix after current in the cycle sweepPrefixes
-// builds, wrapping to the first, and "" when the cycle is empty. A tracked
-// prefix leaves the cycle once the GC has deleted its last revision; if the
-// cursor was on it, the cycle goes on from where it sorted among the tracked
-// prefixes rather than starting over.
+// builds, wrapping to the first, and "" when the cycle is empty. Current can
+// have left the cycle while the cursor was on it: a tracked prefix once the GC
+// has deleted its last revision, a core one once its name is tracked under
+// another spelling. The cycle then goes on from where current stood rather
+// than starting over.
 func nextPrefix(core, tracked []string, current string) string {
 	cycle := slices.Concat(core, tracked)
 	if len(cycle) == 0 {
@@ -169,6 +170,17 @@ func nextPrefix(core, tracked []string, current string) string {
 	}
 	if i := slices.Index(cycle, current); i >= 0 {
 		return cycle[(i+1)%len(cycle)]
+	}
+	if i := slices.Index(artworkSweepCorePrefixes, current); i >= 0 {
+		for _, prefix := range artworkSweepCorePrefixes[i+1:] {
+			if slices.Contains(core, prefix) {
+				return prefix
+			}
+		}
+		if len(tracked) > 0 {
+			return tracked[0]
+		}
+		return cycle[0]
 	}
 	for _, prefix := range tracked {
 		if prefix > current {

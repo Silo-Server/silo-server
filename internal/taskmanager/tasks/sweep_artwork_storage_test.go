@@ -86,6 +86,8 @@ func TestSweepArtworkStorageCyclesThroughTrackedPrefixes(t *testing.T) {
 		// TMDB/ is tracked too, so on a case-insensitive filesystem tmdb/
 		// would list it under the wrong spelling.
 		{finished: "local/", next: "tvdb/", aliased: []string{"tmdb/"}},
+		{finished: "tmdb/", next: "tvdb/", aliased: []string{"tmdb/"}},
+		{finished: "tvdb/", next: "mediux/", aliased: []string{"tvdb/"}},
 	} {
 		runner := &fakeSweepRunner{tracked: tracked, aliased: tc.aliased, stats: metadata.ArtworkStorageSweepStats{PrefixDone: true}}
 		saved := sweepCheckpointAfter(t, artworkSweepCheckpoint{Prefix: tc.finished, Token: tc.finished + "page-2"}, runner)
