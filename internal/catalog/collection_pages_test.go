@@ -99,7 +99,7 @@ func TestLibraryCollectionContinuationDB(t *testing.T) {
 	if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan=off`); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.Query(ctx, `EXPLAIN SELECT media_item_id FROM library_collection_items WHERE collection_id=$1 AND (COALESCE(position,0),media_item_id)>($2,$3) ORDER BY COALESCE(position,0),media_item_id LIMIT 3`, c.ID, 2, "item")
+	rows, err := tx.Query(ctx, `EXPLAIN SELECT member_id FROM library_collection_items WHERE collection_id=$1 AND (COALESCE(position,0),member_id)>($2,$3) ORDER BY COALESCE(position,0),member_id LIMIT 3`, c.ID, 2, "item")
 	if err != nil {
 		t.Fatal(err)
 	}

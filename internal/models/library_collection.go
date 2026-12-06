@@ -81,11 +81,15 @@ type LibraryCollectionGroup struct {
 // LibraryCollectionItem is a resolved membership entry for a library collection.
 type LibraryCollectionItem struct {
 	CollectionID string
-	MediaItemID  string
-	Position     int
-	SourceRank   int
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// MediaItemID is the member's content ID: a title's, an episode's or a
+	// season's, as Kind says.
+	MediaItemID string
+	// Kind is "" for a title (movie or series), "episode" or "season".
+	Kind       string
+	Position   int
+	SourceRank int
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // LibraryCollectionSyncRun captures the outcome of a collection sync/import run.

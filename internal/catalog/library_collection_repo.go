@@ -94,10 +94,25 @@ type ListLibraryCollectionsOptions struct {
 	IncludeHidden bool
 }
 
+// The kinds of collection member other than a title (movie or series),
+// whose kind is "". A synced list can name episodes and seasons.
+const (
+	CollectionMemberEpisode = "episode"
+	CollectionMemberSeason  = "season"
+)
+
+// libraryCollectionMemberKindSQL reads a library_collection_items row's
+// member kind, as LibraryCollectionItemInput.Kind names it.
+const libraryCollectionMemberKindSQL = `CASE WHEN episode_id IS NOT NULL THEN 'episode' WHEN season_id IS NOT NULL THEN 'season' ELSE '' END`
+
 type LibraryCollectionItemInput struct {
+	// MediaItemID is the member's content ID, of the kind Kind names.
 	MediaItemID string
-	Position    int
-	SourceRank  int
+	// Kind is "" for a title, CollectionMemberEpisode or
+	// CollectionMemberSeason.
+	Kind       string
+	Position   int
+	SourceRank int
 }
 
 type RecordLibraryCollectionSyncRunInput struct {
@@ -524,8 +539,9 @@ func (r *LibraryCollectionRepository) ListVisibleByIDs(ctx context.Context, ids 
 }
 
 // ListContainingItem returns the visible collections that store a membership
-// row for mediaItemID, ordered by title. The membership subquery is served by
-// the library_collection_items media_item_id index. Smart (live-query)
+// row for mediaItemID (a title, episode, or season), ordered by title. The
+// membership subquery is served by the media_item_id, episode_id and
+// season_id indexes. Smart (live-query)
 // collections derive their members at read time and store no rows, so they are
 // not reported.
 func (r *LibraryCollectionRepository) ListContainingItem(ctx context.Context, mediaItemID string) ([]*models.LibraryCollection, error) {
@@ -539,7 +555,7 @@ func (r *LibraryCollectionRepository) ListContainingItem(ctx context.Context, me
 		  AND lc.id IN (
 			SELECT member.collection_id
 			FROM library_collection_items member
-			WHERE member.media_item_id = $1
+			WHERE member.media_item_id = $1 OR member.episode_id = $1 OR member.season_id = $1
 		  )
 		GROUP BY lc.id, scope_lcl.group_id, scope_lcl.sort_order
 		ORDER BY lower(lc.title) ASC, lc.title ASC, lc.id ASC
@@ -943,13 +959,14 @@ func (r *LibraryCollectionRepository) Delete(ctx context.Context, id string) err
 // collection, so the item triggers leave the collection revision alone. The
 // statement count does not grow with the list size.
 func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collectionID string, items []LibraryCollectionItemInput) error {
-	// Dedupe by media_item_id. Different source entries can resolve to the
+	// Dedupe by member ID. Different source entries can resolve to the
 	// same library item (e.g. an IMDb and a TMDB entry pointing at the same
 	// local content_id, or one item present in several of the collection's
 	// bound folders), and library_collection_items has a composite PK
-	// (collection_id, media_item_id). First occurrence wins, preserving rank
+	// (collection_id, member_id). First occurrence wins, preserving rank
 	// order. Position is renumbered over the surviving rows so it stays dense.
 	ids := make([]string, 0, len(items))
+	kinds := make([]string, 0, len(items))
 	positions := make([]int, 0, len(items))
 	ranks := make([]int, 0, len(items))
 	seen := make(map[string]struct{}, len(items))
@@ -960,6 +977,7 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 		seen[item.MediaItemID] = struct{}{}
 		positions = append(positions, len(ids))
 		ids = append(ids, item.MediaItemID)
+		kinds = append(kinds, item.Kind)
 		ranks = append(ranks, item.SourceRank)
 	}
 
@@ -980,7 +998,7 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 	if _, err := tx.Exec(ctx, `
 		SELECT 1 FROM library_collection_items
 		WHERE collection_id = $1
-		ORDER BY media_item_id
+		ORDER BY member_id
 		FOR UPDATE
 	`, collectionID); err != nil {
 		return fmt.Errorf("locking collection items: %w", err)
@@ -990,8 +1008,8 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 		DELETE FROM library_collection_items t
 		WHERE t.collection_id = $1
 		  AND NOT EXISTS (
-		    SELECT 1 FROM unnest($2::text[]) AS desired(media_item_id)
-		    WHERE desired.media_item_id = t.media_item_id
+		    SELECT 1 FROM unnest($2::text[]) AS desired(member_id)
+		    WHERE desired.member_id = t.member_id
 		  )
 	`, collectionID, ids)
 	if err != nil {
@@ -1001,8 +1019,8 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 	updated, err := tx.Exec(ctx, `
 		UPDATE library_collection_items t
 		SET position = desired.position, source_rank = desired.source_rank, updated_at = NOW()
-		FROM unnest($2::text[], $3::int[], $4::int[]) AS desired(media_item_id, position, source_rank)
-		WHERE t.collection_id = $1 AND t.media_item_id = desired.media_item_id
+		FROM unnest($2::text[], $3::int[], $4::int[]) AS desired(member_id, position, source_rank)
+		WHERE t.collection_id = $1 AND t.member_id = desired.member_id
 		  AND (t.position, t.source_rank) IS DISTINCT FROM (desired.position, desired.source_rank)
 	`, collectionID, ids, positions, ranks)
 	if err != nil {
@@ -1010,11 +1028,15 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 	}
 
 	inserted, err := tx.Exec(ctx, `
-		INSERT INTO library_collection_items (collection_id, media_item_id, position, source_rank)
-		SELECT $1, desired.media_item_id, desired.position, desired.source_rank
-		FROM unnest($2::text[], $3::int[], $4::int[]) AS desired(media_item_id, position, source_rank)
-		ON CONFLICT (collection_id, media_item_id) DO NOTHING
-	`, collectionID, ids, positions, ranks)
+		INSERT INTO library_collection_items (collection_id, media_item_id, episode_id, season_id, position, source_rank)
+		SELECT $1,
+		       CASE WHEN desired.kind = '' THEN desired.member_id END,
+		       CASE WHEN desired.kind = 'episode' THEN desired.member_id END,
+		       CASE WHEN desired.kind = 'season' THEN desired.member_id END,
+		       desired.position, desired.source_rank
+		FROM unnest($2::text[], $3::int[], $4::int[], $5::text[]) AS desired(member_id, position, source_rank, kind)
+		ON CONFLICT (collection_id, member_id) DO NOTHING
+	`, collectionID, ids, positions, ranks, kinds)
 	if err != nil {
 		return fmt.Errorf("inserting collection items: %w", err)
 	}
@@ -1033,10 +1055,10 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 
 func (r *LibraryCollectionRepository) ListItems(ctx context.Context, collectionID string) ([]*models.LibraryCollectionItem, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT collection_id, media_item_id, position, source_rank, created_at, updated_at
+		SELECT collection_id, member_id, `+libraryCollectionMemberKindSQL+`, position, source_rank, created_at, updated_at
 		FROM library_collection_items
 		WHERE collection_id = $1
-		ORDER BY position ASC, source_rank ASC, media_item_id ASC
+		ORDER BY position ASC, source_rank ASC, member_id ASC
 	`, collectionID)
 	if err != nil {
 		return nil, fmt.Errorf("listing collection items: %w", err)
@@ -1049,6 +1071,7 @@ func (r *LibraryCollectionRepository) ListItems(ctx context.Context, collectionI
 		if err := rows.Scan(
 			&item.CollectionID,
 			&item.MediaItemID,
+			&item.Kind,
 			&item.Position,
 			&item.SourceRank,
 			&item.CreatedAt,
@@ -1083,7 +1106,7 @@ func (r *LibraryCollectionRepository) AddItem(ctx context.Context, collectionID,
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO library_collection_items (collection_id, media_item_id, position, source_rank)
 		VALUES ($1, $2, $3, 0)
-		ON CONFLICT (collection_id, media_item_id)
+		ON CONFLICT (collection_id, member_id)
 		  DO UPDATE SET position = EXCLUDED.position
 	`, collectionID, mediaItemID, position); err != nil {
 		return fmt.Errorf("upserting collection item: %w", err)
@@ -1095,8 +1118,9 @@ func (r *LibraryCollectionRepository) AddItem(ctx context.Context, collectionID,
 }
 
 // AddMissingItemsInTx appends the items a collection lacks, in order, after
-// its last item, in the caller's transaction. Items already in it keep their
-// place, and ids with no catalog item are skipped. It returns the ids added.
+// its last item, in the caller's transaction. An id may name a title, an
+// episode, or a season. Items already in it keep their place, and ids with
+// no catalog row are skipped. It returns the ids added.
 func AddMissingItemsInTx(ctx context.Context, tx pgx.Tx, collectionID string, mediaItemIDs []string) ([]string, error) {
 	if len(mediaItemIDs) == 0 {
 		return nil, nil
@@ -1110,13 +1134,16 @@ func AddMissingItemsInTx(ctx context.Context, tx pgx.Tx, collectionID string, me
 		), base AS (
 			SELECT COALESCE(MAX(position), -1) AS last FROM library_collection_items WHERE collection_id = $1
 		)
-		INSERT INTO library_collection_items (collection_id, media_item_id, position, source_rank)
-		SELECT $1, w.id, base.last + row_number() OVER (ORDER BY w.ord), 0
+		INSERT INTO library_collection_items (collection_id, media_item_id, episode_id, season_id, position, source_rank)
+		SELECT $1, m.content_id, e.content_id, s.content_id, base.last + row_number() OVER (ORDER BY w.ord), 0
 		FROM wanted w CROSS JOIN base
-		JOIN media_items m ON m.content_id = w.id
-		WHERE NOT EXISTS (SELECT 1 FROM library_collection_items i WHERE i.collection_id = $1 AND i.media_item_id = w.id)
-		ON CONFLICT (collection_id, media_item_id) DO NOTHING
-		RETURNING media_item_id`, collectionID, mediaItemIDs)
+		LEFT JOIN media_items m ON m.content_id = w.id
+		LEFT JOIN episodes e ON m.content_id IS NULL AND e.content_id = w.id
+		LEFT JOIN seasons s ON m.content_id IS NULL AND e.content_id IS NULL AND s.content_id = w.id
+		WHERE COALESCE(m.content_id, e.content_id, s.content_id) IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM library_collection_items i WHERE i.collection_id = $1 AND i.member_id = w.id)
+		ON CONFLICT (collection_id, member_id) DO NOTHING
+		RETURNING member_id`, collectionID, mediaItemIDs)
 	if err != nil {
 		return nil, fmt.Errorf("adding collection items: %w", err)
 	}
@@ -1201,7 +1228,7 @@ func (r *LibraryCollectionRepository) reorderItems(ctx context.Context, collecti
 		  UPDATE library_collection_items t
 		  SET position = supplied.pos - 1
 		  FROM supplied
-		  WHERE t.collection_id = $2 AND t.media_item_id = supplied.id
+		  WHERE t.collection_id = $2 AND t.member_id = supplied.id
 		  RETURNING 1
 		)
 		SELECT (SELECT count(*) FROM upd),

@@ -67,7 +67,7 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 		}
 		executor.SourceWhere, executor.SourceArgs = predicate, args
 	} else {
-		executor.SourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id)"
+		executor.SourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.member_id=mi.content_id)"
 		executor.SourceArgs = []any{c.ID}
 	}
 

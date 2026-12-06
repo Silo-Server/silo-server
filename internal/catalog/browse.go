@@ -701,7 +701,7 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 // library collection. The membership is joined in SQL rather than passed as a
 // ContentIDs allowlist, so a large collection costs one page, not every ID.
 func (f *BrowseFilters) RestrictToLibraryCollection(collectionID string) {
-	f.contentSourceSQL = "SELECT media_item_id FROM library_collection_items WHERE collection_id = $1"
+	f.contentSourceSQL = "SELECT member_id FROM library_collection_items WHERE collection_id = $1"
 	f.contentSourceArgs = []any{collectionID}
 }
 

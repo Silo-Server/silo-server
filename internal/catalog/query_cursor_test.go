@@ -146,7 +146,7 @@ func TestQueryCursorAddedAtPagesEachType(t *testing.T) {
 	added := QuerySort{Field: "added_at", Order: "desc"}
 	watched := []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "last_watched", Op: "in_last", Value: "30d"}}}}
 	collection := &QueryExecutor{}
-	applyCollectionPositionOrder(collection, "JOIN collection_items cursor_membership ON cursor_membership.media_item_id = mi.content_id")
+	applyCollectionPositionOrder(collection, "JOIN collection_items cursor_membership ON cursor_membership.media_item_id = mi.content_id", "media_item_id")
 	for _, tc := range []struct {
 		name     string
 		executor *QueryExecutor

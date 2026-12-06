@@ -178,6 +178,9 @@ var intentTables = []struct {
 	{"profile_title_allowances", "content_id", []string{colUserID, colProfileID}},
 	{"user_personal_collection_items", colMediaItemID, []string{colUserID, "collection_id", "sub_item_id"}},
 	{"library_collection_items", colMediaItemID, []string{"collection_id"}},
+	// An MDBList collection can hold episodes, so an episode merge moves
+	// them too.
+	{"library_collection_items", "episode_id", []string{"collection_id"}},
 	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}},
 	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}},
 	{"user_audio_preferences", colSeriesID, []string{colUserID, colProfileID}},

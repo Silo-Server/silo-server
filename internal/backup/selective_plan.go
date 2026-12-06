@@ -629,7 +629,7 @@ func collectionsNamed(ctx context.Context, q queryer, libraryID int, title strin
 }
 
 func collectionItems(ctx context.Context, q queryer, collectionID string) (map[string]bool, error) {
-	ids, err := collectStringsArgs(ctx, q, `SELECT media_item_id FROM library_collection_items WHERE collection_id = $1`, collectionID)
+	ids, err := collectStringsArgs(ctx, q, `SELECT member_id FROM library_collection_items WHERE collection_id = $1`, collectionID)
 	out := map[string]bool{}
 	for _, id := range ids {
 		out[id] = true
