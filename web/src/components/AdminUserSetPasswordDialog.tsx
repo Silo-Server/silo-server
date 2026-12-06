@@ -152,6 +152,9 @@ export function AdminUserSetPasswordDialog({
               onChange={(event) => {
                 setPassword(event.target.value);
                 typedPassword.current = event.target.value;
+                // A refusal of the old password no longer applies; other
+                // errors stay.
+                if (passwordInvalid) setError(null);
                 setPasswordInvalid(false);
               }}
             />

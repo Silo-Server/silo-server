@@ -316,11 +316,17 @@ describe("AdminUserSignIn password and break-glass", () => {
     );
     await user.type(input, "er");
     expect(input).not.toHaveAttribute("aria-invalid");
+    // The refusal's alert goes with it.
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
 
     await user.type(input, " still");
     await send();
     expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
     expect(input).not.toHaveAttribute("aria-invalid");
+    // An error that isn't about the password stays while it is edited.
+    await user.type(input, "!");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("The account changed.");
+    await user.type(input, "{Backspace}");
 
     await send();
     await waitFor(() => expect(input).toHaveAttribute("aria-invalid", "true"));
