@@ -77008,6 +77008,102 @@
       "value": "⟦Šýñç öñļîñé ɱåŕķéŕš~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", éñţŕý "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "⟦Éåçĥ åđđŕéšš îš ļîšţéđ ûñđéŕ ţĥé šöûŕçé ţĥåţ ƒöûñđ îţ ƒîŕšţ, šö öñé öƒ ýöûŕ éñţŕîéš çåñ šĥöŵ îñ åñöţĥéŕ ĝŕöûþ, åñđ å çĥåñĝéđ åđđŕéšš çåñ šĥöŵ ţŵîçé ƒöŕ åƀöûţ ƒîṽé ɱîñûţéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ åññöûñçéđ éñđþöîñţš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "⟦Đéŕîṽéđ ƒŕöɱ ÛĐÞ þöŕţ "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "⟦Đéţéçţéđ öñ ţĥîš šéŕṽéŕ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ éñţŕý~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "⟦Ĥöšţ åđđŕéšš~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "⟦Ŕöûţéŕ þöŕţ ɱåþþîñĝ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "⟦Þûƀļîç åđđŕéšš ṽîå ŠŢÛÑ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéššéđ ƒŕöɱ ŠŢÛÑ åñđ ţĥé þöŕţ~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "⟦Åđđŕéššéš ţĥîš šéŕṽéŕ öƒƒéŕš đéṽîçéš~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -77058,10 +77154,16 @@
       "value": "~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ åđđŕéšš~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "⟦Éẋţŕå åđđŕéššéš đéṽîçéš çåñ ţŕý ţö ŕéåçĥ ţĥîš šéŕṽéŕ đîŕéçţļý: ûþ ţö éîĝĥţ ĥöšţ:þöŕţ éñţŕîéš, šéþåŕåţéđ ƀý çöɱɱåš, åš ÎÞ åđđŕéššéš öŕ ĐÑŠ ñåɱéš. Ûšé ţĥé öûţšîđé þöŕţ ýöûŕ ŕöûţéŕ öŕ ƒîŕéŵåļļ ƒöŕŵåŕđš; îţ çåñ đîƒƒéŕ ƒŕöɱ ţĥé šéŕṽéŕ'š öŵñ ÛĐÞ þöŕţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ûþ ţö 8 éẋţŕå åđđŕéššéš đéṽîçéš çåñ ţŕý, éåçĥ åñ ÎÞ åđđŕéšš öŕ ĐÑŠ ñåɱé ŵîţĥ ţĥé öûţšîđé þöŕţ ýöûŕ ŕöûţéŕ öŕ ƒîŕéŵåļļ ƒöŕŵåŕđš, ŵĥîçĥ çåñ đîƒƒéŕ ƒŕöɱ ţĥé šéŕṽéŕ’š ÛĐÞ þöŕţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -77108,10 +77210,88 @@
       "value": "⟦Ñö đéṽîçé îš çöññéçţéđ đîŕéçţļý ţö ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "⟦Ñö đéṽîçé ɱåţçĥéš “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”.~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "⟦Ŕéɱöţé åđđŕéšš~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "⟦Šéåŕçĥ ƀý đéṽîçé öŕ åççöûñţ~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šĥöŵîñĝ "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " öƒ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " đéṽîçé~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šĥöŵîñĝ "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " öƒ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " đéṽîçéš~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -77222,10 +77402,28 @@
       "value": "⟦Šöçķéţ šéñđ ƀûƒƒéŕ~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "⟦Ñéţŵöŕķ~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šéŕṽéŕ~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "⟦Ĥöšţ ţûñîñĝ~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "⟦Ĥöšţ ţûñîñĝ åñđ ļîšţéñéŕš~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -77342,6 +77540,20 @@
       "value": "⟦Þöŕţ ɱåþþîñĝ~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "⟦Þûƀļîç ÎÞ: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -77367,7 +77579,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "⟦Ţûŕñîñĝ ţĥîš öñ öþéñš å ÛĐÞ þöŕţ ƒöŕ đîŕéçţ çöññéçţîöñš åñđ åšķš ýöûŕ ŕöûţéŕ ţö ƒöŕŵåŕđ îţ ŵĥéñ Þöŕţ ɱåþþîñĝ îš öñ. Ŕûñ çĥéçķ öñļý îñšþéçţš çûŕŕéñţ šţåţûš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ŕûñ çĥéçķ åšķš ţĥé ŠŢÛÑ šéŕṽéŕš ƒöŕ ţĥîš šéŕṽéŕ’š þûƀļîç åđđŕéšš åñđ, ŵĥéñ Þöŕţ ɱåþþîñĝ îš öñ, ļööķš ƒöŕ å ŕöûţéŕ ţĥåţ çåñ ɱåþ þöŕţš, ŵîţĥöûţ çĥåñĝîñĝ åñýţĥîñĝ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -77706,16 +77918,64 @@
       "value": "⟦Ûñķñöŵñ~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ šéŕṽéŕ~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "⟦Ûþ ţö 8 çöɱɱå-šéþåŕåţéđ ĥöšţ:þöŕţ éñţŕîéš. Ļéåṽé ƀļåñķ ţö ûšé ţĥé đéƒåûļţš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ûþ ţö 8 šéŕṽéŕš ţĥåţ ţéļļ Šîļö îţš þûƀļîç åđđŕéšš; ŵîţĥ ñöñé, Šîļö ûšéš îţš đéƒåûļţš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "⟦ŠŢÛÑ šéŕṽéŕš~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " đéṽîçé çöññéçţéđ đîŕéçţļý~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " đéṽîçéš çöññéçţéđ đîŕéçţļý~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [

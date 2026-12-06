@@ -1,12 +1,17 @@
 import { createElement, type ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setAccessToken, setProfileId, setProfileToken, setRefreshToken } from "@/api/client";
 import type { components } from "@/api/v2/schema";
+import { queryClient as appQueryClient } from "@/lib/query-client";
 
-import { useAdminDirectConnectionsStatus, useRefreshDirectConnections } from "./directConnections";
+import {
+  useAdminDirectConnectionsStatus,
+  useDirectConnectionPeerList,
+  useRefreshDirectConnections,
+} from "./directConnections";
 
 const status: components["schemas"]["DirectConnectionsStatus"] = { enabled: true, hosts: [] };
 
@@ -267,4 +272,228 @@ it("lets the incoming snapshot win when two checks have the same time", async ()
   act(() => void poll.result.current.refetch());
 
   await waitFor(() => expect(poll.result.current.data).toEqual(incoming));
+});
+
+describe("the peers list", () => {
+  type Peer = components["schemas"]["DirectConnectionPeer"];
+
+  /** One device; the numbers order devices as the server does (one account, device ID ascending). */
+  function peerRow(n: number): Peer {
+    return {
+      address_family: "ipv4",
+      class: "direct",
+      connected_at: "2026-11-01T10:00:00.000Z",
+      device_id: `dev-${String(n).padStart(3, "0")}`,
+      host: { id: "api", name: "API", role: "api" },
+      local_port: 8094,
+      peer_endpoint: "203.0.113.7:4000",
+      user_id: "1",
+      username: "alice",
+    };
+  }
+
+  function peerPage(rows: number[], total: number, next?: string) {
+    return Response.json({
+      items: rows.map(peerRow),
+      page: next === undefined ? { has_more: false } : { has_more: true, next_cursor: next },
+      total,
+    });
+  }
+
+  function unavailable() {
+    return new Response(
+      JSON.stringify({ type: "about:blank", title: "Service Unavailable", status: 503 }),
+      { status: 503, headers: { "Content-Type": "application/problem+json" } },
+    );
+  }
+
+  const calls: URL[] = [];
+  const reads = (match: (url: URL) => boolean) => calls.filter(match).length;
+  const searchReads = (q: string) => reads((url) => url.searchParams.get("q") === q);
+  const cursorReads = () => reads((url) => url.searchParams.has("cursor"));
+
+  function stubPeers(handler: (url: URL) => Response | Promise<Response>) {
+    calls.length = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = new URL(
+          input instanceof Request ? input.url : String(input),
+          "http://localhost",
+        );
+        calls.push(url);
+        return Promise.resolve(handler(url));
+      }),
+    );
+  }
+
+  /** The app's own query defaults (retry rule, reconnect refetch), as the screen runs with them. */
+  function renderList() {
+    const client = new QueryClient({ defaultOptions: appQueryClient.getDefaultOptions() });
+    return renderHook(({ q }: { q: string }) => useDirectConnectionPeerList(q), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(QueryClientProvider, { client }, children),
+      initialProps: { q: "" },
+    });
+  }
+  type ListView = ReturnType<typeof renderList>;
+  const ids = (view: ListView) => view.result.current.rows.map((peer) => peer.device_id);
+
+  /** Lets pending promises and timers run, then moves the fake clock on. */
+  async function settle(ms = 0) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    act(() => onlineManager.setOnline(true));
+  });
+
+  it("drops a page that finished after its search was left and entered again", async () => {
+    let visits = 0;
+    let finish!: (response: Response) => void;
+    const late = new Promise<Response>((resolve) => (finish = resolve));
+    stubPeers((url) => {
+      const q = url.searchParams.get("q");
+      if (q === "al" && url.searchParams.get("cursor") === "al-1") return late;
+      if (q === "al") {
+        visits += 1;
+        return visits === 1 ? peerPage([10, 11], 60, "al-1") : peerPage([10, 15], 60, "al-2");
+      }
+      if (q === "bo") return peerPage([20, 21], 70, "bo-1");
+      return peerPage([1, 2], 60, "c1");
+    });
+    const view = renderList();
+    await settle();
+    view.rerender({ q: "al" });
+    await settle();
+    act(() => view.result.current.loadMore());
+    await settle();
+    view.rerender({ q: "bo" });
+    await settle();
+    view.rerender({ q: "al" });
+    await settle();
+
+    await act(async () => finish(peerPage([12, 13], 60)));
+    await settle();
+
+    const latePageRows = ids(view).filter((id) => id === "dev-012" || id === "dev-013");
+    expect(latePageRows, "rows of the second visit only").toEqual([]);
+  });
+
+  it("lets Load more run while a page of another search is still loading", async () => {
+    stubPeers((url) => {
+      const q = url.searchParams.get("q");
+      if (q === "al" && url.searchParams.get("cursor") === "al-1")
+        return new Promise<Response>(() => {});
+      if (q === "al") return peerPage([10, 11], 60, "al-1");
+      if (q === "bo") return peerPage([20, 21], 70, "bo-1");
+      return peerPage([1, 2], 60, "c1");
+    });
+    const view = renderList();
+    await settle();
+    view.rerender({ q: "al" });
+    await settle();
+    act(() => view.result.current.loadMore());
+    await settle();
+    view.rerender({ q: "bo" });
+    await settle();
+    expect(view.result.current.isLoadingMore, "Load more is held by the other search").toBe(false);
+
+    act(() => view.result.current.loadMore());
+    await settle();
+
+    const nextPageReads = reads((url) => url.searchParams.get("cursor") === "bo-1");
+    expect(nextPageReads, "reads of the next page of the search shown").toBe(1);
+  });
+
+  it("keeps Load more when a continuation returns no rows and the first page has more", async () => {
+    let empty = true;
+    stubPeers((url) => {
+      if (url.searchParams.get("cursor") === "c1")
+        return empty ? peerPage([], 0) : peerPage([3, 4], 4);
+      return peerPage([1, 2], 4, "c1");
+    });
+    const view = renderList();
+    await settle();
+    act(() => view.result.current.loadMore());
+    await settle();
+    expect(view.result.current.hasMore, "Load more after an empty continuation").toBe(true);
+    expect(ids(view), "rows after an empty continuation").toEqual(["dev-001", "dev-002"]);
+
+    await settle(15_000);
+    expect(view.result.current.hasMore, "Load more after the next poll").toBe(true);
+
+    empty = false;
+    act(() => view.result.current.loadMore());
+    await settle();
+    expect(ids(view), "rows after the retried Load more").toEqual([
+      "dev-001",
+      "dev-002",
+      "dev-003",
+      "dev-004",
+    ]);
+    expect(view.result.current.hasMore, "Load more after the last page").toBe(false);
+  });
+
+  it("reads a search that failed once, with no retry of its own", async () => {
+    stubPeers((url) =>
+      url.searchParams.get("q") === "al" ? unavailable() : peerPage([1, 2], 60, "c1"),
+    );
+    const view = renderList();
+    await settle();
+
+    view.rerender({ q: "al" });
+    await settle(5_000);
+
+    expect(searchReads("al"), "reads of one failed search").toBe(1);
+    expect(view.result.current.error !== null, "the failed search shows its error").toBe(true);
+  });
+
+  describe("offline", () => {
+    function stubOffline() {
+      stubPeers((url) => {
+        if (!onlineManager.isOnline()) return Promise.reject(new TypeError("Failed to fetch"));
+        if (url.searchParams.get("cursor") === "c1") return peerPage([3], 60);
+        return peerPage([1, 2], 60, "c1");
+      });
+    }
+
+    it("fails a Load more started offline at once and does not replay it", async () => {
+      stubOffline();
+      const view = renderList();
+      await settle();
+
+      act(() => onlineManager.setOnline(false));
+      act(() => view.result.current.loadMore());
+      await settle();
+      const failed = view.result.current.loadMoreError !== null;
+      expect(failed, "Load more error while offline").toBe(true);
+
+      act(() => onlineManager.setOnline(true));
+      await settle();
+      expect(cursorReads(), "Load more reads in all, after the connection returned").toBe(1);
+    });
+
+    it("fails a search started offline at once and does not replay it", async () => {
+      stubOffline();
+      const view = renderList();
+      await settle();
+
+      act(() => onlineManager.setOnline(false));
+      view.rerender({ q: "al" });
+      await settle();
+      expect(searchReads("al"), "search reads while offline").toBe(1);
+
+      act(() => onlineManager.setOnline(true));
+      await settle();
+      expect(searchReads("al"), "search reads in all, after the connection returned").toBe(1);
+    });
+  });
 });

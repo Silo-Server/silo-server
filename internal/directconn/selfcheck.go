@@ -346,6 +346,9 @@ func (s *Service) Status(ctx context.Context, refresh bool) (Status, error) {
 	out := run.status
 	out.Features = append([]Feature(nil), out.Features...)
 	s.projectDirect(out.Features, out.Enabled)
+	if out.Enabled {
+		out.EndpointCandidates = s.endpointCandidates()
+	}
 	out.Features = append(out.Features, s.engineFeature())
 	out.Listeners = append([]Listener(nil), s.listeners...)
 	out.Knobs = statusKnobs(s.cfg.Tuning, s.cfg.Adjustments)

@@ -14,7 +14,7 @@ Jellyfin-compatible surface has no matching operation.
 | `registerDirectConnectionPeer` | POST `/api/v2/direct-connections/registration` | enrollment ticket | `204` |
 | `getDirectConnectionNetmap` | GET `/api/v2/direct-connections/netmap` | enrollment ticket | `200` netmap |
 | `connectDirectConnectionSignal` | GET `/api/v2/direct-connections/signal` | enrollment ticket | `101` WebSocket |
-| `listAdminDirectConnectionPeers` | GET `/api/v2/admin/direct-connections/peers` | acting administrator | `200` peer list |
+| `listAdminDirectConnectionPeers` | GET `/api/v2/admin/direct-connections/peers` | acting administrator | `200` peer page |
 | `getAdminDirectConnectionsStatus`, `getAdminDirectConnectionsCapabilities` | GET `/api/v2/admin/direct-connections/status` and `/capabilities` | acting administrator | `200` |
 
 The playback operations `startPlayback`, `replanPlayback`,
@@ -241,9 +241,21 @@ the next pass, and ticket expiry stays the backstop. The
 
 `GET /api/v2/admin/direct-connections/peers` (`listAdminDirectConnectionPeers`)
 lists the devices that have a direct path to the API host now. It requires the
-acting administrator; no other caller sees an endpoint. The response is `{items}`,
-ordered by `user_id` and then `device_id`, with no pagination because the list
-is bounded by the host's peer cache. Each item has:
+acting administrator; no other caller sees an endpoint. The response is
+`{items, page, total}`, ordered by `user_id` and then `device_id`. The query takes:
+
+| Parameter | Meaning |
+|---|---|
+| `limit` | Page size; default 50, maximum 200. |
+| `cursor` | The `page.next_cursor` of the previous page. A cursor is bound to the acting administrator, `q` and `limit`; a malformed, tampered or other-query cursor answers `400` with the invalid-cursor type. |
+| `q` | At most 200 characters, trimmed. A device matches when `q` is a case-insensitive substring of its account's username, its name or its device ID. Empty after trimming means no search. |
+
+`page` is the shared page state: `next_cursor` is present only when more rows
+follow, and `has_more` says the same. `total` is the number of devices that match
+`q` (all of them without `q`), counted when the page is read; it is not a snapshot
+of the page, so a device that connects between two page reads can shift the rows.
+A client that read the whole list before now gets the first 50 rows unless it
+pages. Each item has:
 
 | Field | Meaning |
 |---|---|
@@ -261,6 +273,15 @@ direct path to the engine on that replica. It is empty while that engine is off,
 and a replica that does not run the engine always returns an empty list, which
 means only that. The item has no rate field. A missing service answers `503
 dependency_unavailable`.
+
+A page without `q` reads the names of the accounts on that page only, and always
+answers `200`. When the read fails, the page has empty names. When the read is
+incomplete, because an account's name or its device names could not be read, the
+page keeps the names it did read and leaves the others empty. A search reads the
+names of every account in the list, since a name can match, and answers `503
+dependency_unavailable` when there is no name service, when the read fails, or
+when the read is incomplete; an account that does not exist is a missing name, not
+a failure.
 
 ## Problem Codes
 
@@ -513,6 +534,24 @@ list, and says nothing about the replica that does. The response does not yet
 identify the replica.
 Generated [OpenAPI](../contracts/api/v2/openapi.json) defines the exact schemas
 and additive feature, state, and reason vocabularies.
+
+A host can also carry `endpoint_candidates`, `{items}` with one `{endpoint, source}`
+per address the engine registers, in the engine's order and capped at 64 entries.
+`endpoint` is `host:port`. `source` is `announced` (an entry of the announced
+endpoints setting), `stun`, `port_mapping`, `stun_local_port`, `local` or
+`unknown`; a client treats a value it does not know as `unknown`. The field is
+present only while `enabled` is true, the replica that answers holds the running
+engine with a valid lease, and that engine has reported a list. Otherwise it is
+absent, which says nothing about the other replicas. After direct connections turn
+on it appears once a check has completed and the engine has reported. After they
+turn off it disappears together with `enabled`, once the replica has applied the
+setting and its next check has completed. The replica applies a saved setting when
+it receives the settings-change event, and rereads the settings within a minute if
+it missed the event. The check then takes up to 15 seconds, so a read just after
+the save can still show `enabled: true` and the old list. An address shows under
+the first source that found it, so an announced entry equal to another source's
+address shows under that source. When an address changes, the old and the new can
+both show for about five minutes.
 
 The administrator setting `direct_connections.announced_endpoints` lists the
 `host:port` entries the server announces to devices beside the endpoints it

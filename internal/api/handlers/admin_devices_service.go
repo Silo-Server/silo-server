@@ -285,11 +285,16 @@ type AdminAccountPeerNames struct {
 	DeviceNames map[string]string
 }
 
+// ErrPeerNamesIncomplete is returned with the names ReadAdminPeerNames did read
+// when, on the per-account read, an account or its devices could not be read.
+var ErrPeerNamesIncomplete = errors.New("peer names are incomplete")
+
 // ReadAdminPeerNames reads the names of several accounts for the peer list,
 // each equal to what ReadAdminUserDevices and the account's username give. An
 // account that does not exist has no entry. On the per-account read, an account
 // whose devices cannot be read has an entry with its username and no device
-// names.
+// names, and an account whose read fails has none; either way the call returns
+// the names it read together with ErrPeerNamesIncomplete.
 //
 // When the user store keeps every account in this handler's database (the
 // Postgres provider), the read is a fixed number of statements however many
@@ -307,11 +312,13 @@ func (h *AdminHandler) ReadAdminPeerNames(ctx context.Context, userIDs []int) (m
 		}
 	}
 	names := make(map[int]AdminAccountPeerNames, len(userIDs))
+	incomplete := false
 	for _, userID := range userIDs {
 		user, err := h.userRepo.GetByID(ctx, userID)
 		if err != nil || user == nil {
 			if err != nil && !errors.Is(err, auth.ErrNotFound) {
 				slog.WarnContext(ctx, "peer name account read failed", "component", "api", "user_id", userID, "error", err)
+				incomplete = true
 			}
 			continue
 		}
@@ -321,6 +328,7 @@ func (h *AdminHandler) ReadAdminPeerNames(ctx context.Context, userIDs []int) (m
 			// names are missing.
 			slog.WarnContext(ctx, "peer name device read failed", "component", "api", "user_id", userID, "error", err)
 			names[userID] = AdminAccountPeerNames{Username: user.Username}
+			incomplete = true
 			continue
 		}
 		entry := AdminAccountPeerNames{Username: user.Username, DeviceNames: make(map[string]string, len(views))}
@@ -328,6 +336,9 @@ func (h *AdminHandler) ReadAdminPeerNames(ctx context.Context, userIDs []int) (m
 			entry.DeviceNames[view.DeviceID] = view.DeviceName
 		}
 		names[userID] = entry
+	}
+	if incomplete {
+		return names, ErrPeerNamesIncomplete
 	}
 	return names, nil
 }

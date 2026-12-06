@@ -27,6 +27,26 @@ type DirectConnectionsHostStatus struct {
 	Features  []DirectConnectionsFeature  `json:"features"`
 	Listeners []DirectConnectionsListener `json:"listeners,omitempty"`
 	Knobs     []DirectConnectionsKnob     `json:"knobs"`
+	// EndpointCandidates lists the addresses this server's engine registers, each
+	// with the source that found it. It is present only while enabled is true, this
+	// process holds the running engine with a valid lease, and the engine has
+	// reported a list. After direct connections turn on, it appears once a check has
+	// completed and the engine has reported. After they turn off, it disappears
+	// together with enabled, once this process has applied the setting (on its
+	// settings-change event, else within the one-minute settings recheck) and its
+	// next check has completed, which takes up to 15 seconds.
+	EndpointCandidates *DirectConnectionsEndpointCandidates `json:"endpoint_candidates,omitempty"`
+}
+
+// DirectConnectionsEndpointCandidates is the engine's registered address list.
+type DirectConnectionsEndpointCandidates struct {
+	Items []DirectConnectionsEndpointCandidate `json:"items"`
+}
+
+// DirectConnectionsEndpointCandidate is one registered address and how it was found.
+type DirectConnectionsEndpointCandidate struct {
+	Endpoint string `json:"endpoint" doc:"The address as host:port; not validated as a URI"`
+	Source   string `json:"source" enum:"announced,stun,port_mapping,stun_local_port,local,unknown" doc:"The first source that found the address: announced is an entry of the announced endpoints setting; a changed address can show twice for about five minutes. A client treats an unknown value as unknown"`
 }
 
 // DirectConnectionsFeature uses the shared service and log feature vocabulary.
@@ -115,6 +135,14 @@ func registerDirectConnections(reg *Registry) {
 		for i, k := range status.Knobs {
 			knobs[i] = DirectConnectionsKnob(k)
 		}
-		return &DirectConnectionsStatusOutput{Body: DirectConnectionsStatus{Enabled: status.Enabled, Hosts: []DirectConnectionsHostStatus{{Host: NetworkAccessHostRef{ID: "api", Role: "api", Name: "API"}, CheckedAt: NewInstant(status.CheckedAt), Features: features, Listeners: listeners, Knobs: knobs}}}}, nil
+		host := DirectConnectionsHostStatus{Host: NetworkAccessHostRef{ID: "api", Role: "api", Name: "API"}, CheckedAt: NewInstant(status.CheckedAt), Features: features, Listeners: listeners, Knobs: knobs}
+		if status.EndpointCandidates != nil {
+			items := make([]DirectConnectionsEndpointCandidate, len(status.EndpointCandidates))
+			for i, c := range status.EndpointCandidates {
+				items[i] = DirectConnectionsEndpointCandidate{Endpoint: c.Endpoint, Source: c.Source}
+			}
+			host.EndpointCandidates = &DirectConnectionsEndpointCandidates{Items: items}
+		}
+		return &DirectConnectionsStatusOutput{Body: DirectConnectionsStatus{Enabled: status.Enabled, Hosts: []DirectConnectionsHostStatus{host}}}, nil
 	})
 }
