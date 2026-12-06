@@ -138,11 +138,12 @@ export function mdblistOrderOf(link: string): MDBListFeedOrder {
 }
 
 /**
- * The list a link names, whatever its query, fragment, case or `/json` ending,
- * including one still being typed ("/j" to "/jso").
+ * The list a link names, whatever its scheme, `www.`, query, fragment, case or
+ * `/json` ending, including one still being typed ("/j" to "/jso").
  */
 function listOf(link: string): string {
   return cleanMDBListLink(link)
+    .replace(/^https?:\/\/(?:www\.)?/i, "")
     .replace(/\/j(?:s(?:on?)?)?$/i, "")
     .toLowerCase();
 }

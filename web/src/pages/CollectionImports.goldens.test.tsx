@@ -382,6 +382,43 @@ describe("admin Synced list editor", () => {
     expectMDBListSent(link);
   });
 
+  it("keeps both saved links through a rename when they name different lists", async () => {
+    // Sync falls back to source_url when source_config's link fails, so a rename keeps both.
+    answerAdmin(
+      adminSyncedCollection("mdblist", {
+        source_url: "https://mdblist.com/lists/user/picks/json",
+        source_config: {
+          mode: "mdblist_json",
+          url: "https://mdblist.com/lists/user/old-picks/json",
+        },
+      }),
+    );
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    await type("Name", "Sitcoms");
+    await saveAndWait(1);
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({
+          source_url: "https://mdblist.com/lists/user/picks/json",
+          source_config: {
+            mode: "mdblist_json",
+            url: "https://mdblist.com/lists/user/old-picks/json",
+          },
+        }),
+      }),
+    ]);
+  });
+
+  it("keeps the order when an http link is replaced with the https one", async () => {
+    answerSavedMDBList("https://mdblist.com/lists/user/top-watched/json");
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    fireEvent.click(await screen.findByRole("button", { name: "Change link" }));
+    await type("MDBList link", "http://www.mdblist.com/lists/user/sitcoms");
+    fireEvent.click(screen.getByRole("radio", { name: "Custom order" }));
+    await type("MDBList link", "https://mdblist.com/lists/user/sitcoms");
+    expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
+  });
+
   it("takes Custom order from a changed link that asks for it", async () => {
     answerSavedMDBList("https://mdblist.com/lists/user/top-watched/json");
     showEditorPage("/admin/collections/c1/edit?libraryId=1");

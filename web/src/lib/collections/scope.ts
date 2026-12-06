@@ -104,6 +104,11 @@ export interface ListDraft {
   mdblistOrder: MDBListFeedOrder;
   /** The MDBList link as stored, sent back unchanged while neither link nor order changes. */
   storedLink: string;
+  /**
+   * The stored source_url. Rows from older builds can name another list there
+   * than in their source config; sync falls back to it, so an unchanged save keeps it.
+   */
+  storedSourceUrl: string;
   /** The chart a TMDB chart list follows. */
   chart?: TMDBChart;
   /** A franchise list's TMDB collection ID, as typed; "" when it has none yet. */
@@ -556,6 +561,7 @@ function listDraftOf(view: CollectionView, schedule: string): ListDraft | undefi
     link,
     mdblistOrder,
     storedLink,
+    storedSourceUrl: sourceUrl.trim(),
     chart: view.source === "tmdb_chart" ? chartOfSourceConfig(stored) : undefined,
     franchiseId: view.source === "tmdb_franchise" && franchise ? String(franchise) : "",
     limit: positiveLimit(stored.limit),
@@ -592,8 +598,9 @@ function editedSource(list: ListDraft, base: ListDraft | undefined): Partial<Sto
   switch (list.source) {
     case "mdblist": {
       const url = sentMDBListLink(list, base);
+      const unchanged = url === list.storedLink;
       return {
-        source_url: url,
+        source_url: unchanged ? list.storedSourceUrl || url : url,
         source_config: withLimit({ mode: "mdblist_json", url }, list.limit),
       };
     }
