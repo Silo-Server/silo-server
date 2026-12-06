@@ -209,9 +209,11 @@ directories the scanner would enter (`walkTree`). They skip:
   (`movie.mkv.part` to `movie.mkv`) counts as a move in.
 - Every directory the scanner skips by name (`scanner.SkippedDirName`): any
   hidden (dot-prefixed) directory, and `@Recycle`, `$RECYCLE.BIN`, and
-  `__MACOSX` (case-insensitive). Hidden files are not media or sidecars, so
-  resolving them finds nothing to scan. See
+  `__MACOSX` (case-insensitive). See
   [scanner ignore files](scanner-ignore-files.md#hidden-files-and-housekeeping-directories).
+  Events for hidden files are not dropped here: the scan resolver finds
+  nothing to scan for them, since a hidden file is never media, a sidecar, or
+  a theme (`scanner.SkippedFileName`).
 - A directory holding a regular `.nomedia` file, or a regular `.ignore` file
   without a valid pattern, is skipped with everything below it. The decision
   is the scanner's own (`scanner.DirSkipped`, see
