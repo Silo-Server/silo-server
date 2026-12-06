@@ -59,6 +59,7 @@ func (s *Server) handleReprobeCapabilities(w http.ResponseWriter, r *http.Reques
 	}
 
 	s.cachedCapability.Store(nil)
+	key := s.currentCapabilityKey()
 	playback.InvalidateHWProbeCache()
 	tonemap.InvalidateProbeCache()
 	mediasample.InvalidateCapabilities()
@@ -79,7 +80,7 @@ func (s *Server) handleReprobeCapabilities(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	previous := s.storedCapabilityHash()
-	s.storeCapabilitySnapshot(s.currentCapabilityKey(), info)
+	s.storeCapabilitySnapshotLocked(key, info)
 	slog.InfoContext(r.Context(), "proxy capabilities re-probed", "component", "proxy",
 		"previous_hash", previous, "hash", info.CapabilityHash, "resolved", info.Resolved)
 	w.Header().Set("Content-Type", "application/json")

@@ -618,7 +618,17 @@ type transcodeCapabilityKey struct {
 type cachedTranscodeCapabilitySnapshot struct {
 	key  transcodeCapabilityKey
 	info playback.HWAccelInfo
+	// expiresAt is zero for a settled snapshot, which serves until the key
+	// changes or a refresh replaces it.
+	expiresAt time.Time
 }
+
+// unsettledCapabilitySnapshotTTL bounds how long a snapshot whose configured
+// hardware did not verify is served. A failed GPU probe is often transient (a
+// busy or still-initializing device), and the probe caches under it retry
+// after about this long, so the node picks working hardware back up instead of
+// advertising a software-only inventory until the next scheduled refresh.
+const unsettledCapabilitySnapshotTTL = 15 * time.Second
 
 func (s *Server) currentCapabilityKey() transcodeCapabilityKey {
 	key := transcodeCapabilityKey{
@@ -638,9 +648,52 @@ func (s *Server) currentCapabilityKey() transcodeCapabilityKey {
 	return key
 }
 
-func (s *Server) storeCapabilitySnapshot(key transcodeCapabilityKey, info playback.HWAccelInfo) {
-	s.cachedCapability.Store(&cachedTranscodeCapabilitySnapshot{key: key, info: info})
+// cachedCapabilitySnapshot returns the snapshot to serve for key, if one is
+// current.
+func (s *Server) cachedCapabilitySnapshot(key transcodeCapabilityKey) (playback.HWAccelInfo, bool) {
+	snap := s.cachedCapability.Load()
+	if snap == nil || snap.key != key || (!snap.expiresAt.IsZero() && !time.Now().Before(snap.expiresAt)) {
+		return playback.HWAccelInfo{}, false
+	}
+	return snap.info, true
+}
+
+// storeCapabilitySnapshotLocked publishes info's hash and caches info as the
+// report for key, the configuration and identity read before the build. The
+// caller holds capabilityBuildMu, so a scheduled refresh cannot overwrite a
+// re-probe that finished after it. The report is cached only while key is still
+// current: a build that read configuration changing underneath it describes
+// neither the old key nor the new one.
+func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info playback.HWAccelInfo) {
 	s.storeCapabilityHash(info.CapabilityHash)
+	if key != s.currentCapabilityKey() {
+		s.cachedCapability.Store(nil)
+		return
+	}
+	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info}
+	if !configuredHardwareVerified(key.hwAccel, info) {
+		snap.expiresAt = time.Now().Add(unsettledCapabilitySnapshotTTL)
+	}
+	s.cachedCapability.Store(snap)
+}
+
+// configuredHardwareVerified reports whether the configured acceleration
+// backend passed its probe in info. No configured backend has nothing to
+// verify; "auto" counts as verified once it resolved to hardware.
+func configuredHardwareVerified(configured string, info playback.HWAccelInfo) bool {
+	configured = strings.ToLower(strings.TrimSpace(configured))
+	switch configured {
+	case "", playback.HWAccelNone:
+		return true
+	case playback.HWAccelAuto:
+		return info.Resolved != "" && info.Resolved != playback.HWAccelNone
+	}
+	for _, backend := range info.DetectedBackends {
+		if strings.EqualFold(backend.Backend, configured) && backend.Verified {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) resolveToneMapRecipe(ctx context.Context, opts *playback.TranscodeOpts) error {
@@ -1587,7 +1640,15 @@ func (s *Server) buildCapabilitySnapshot(ctx context.Context) (playback.HWAccelI
 	}
 	s.capabilityBuildMu.Lock()
 	defer s.capabilityBuildMu.Unlock()
-	return s.buildCapabilitySnapshotLocked(ctx)
+	key := s.currentCapabilityKey()
+	info, err := s.buildCapabilitySnapshotLocked(ctx)
+	if err != nil {
+		return playback.HWAccelInfo{}, err
+	}
+	// A built report is as authoritative as a scheduled snapshot, so health
+	// starts advertising its hash immediately rather than at the next tick.
+	s.storeCapabilitySnapshotLocked(key, info)
+	return info, nil
 }
 
 // buildCapabilitySnapshotLocked is buildCapabilitySnapshot's body. Callers must
@@ -1647,17 +1708,18 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 	return info, nil
 }
 
-// handleHWCapabilities reports live smoke-tested node capabilities.
+// handleHWCapabilities reports the node's smoke-tested capabilities: the
+// snapshot built for the current configuration and identity (refreshed every
+// capabilitySnapshotInterval, or on a re-probe), or a fresh build when there is
+// none.
 func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 	if r.Context().Err() != nil {
 		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	key := s.currentCapabilityKey()
-	if snap := s.cachedCapability.Load(); snap != nil && snap.key == key {
-		s.storeCapabilityHash(snap.info.CapabilityHash)
+	if cached, ok := s.cachedCapabilitySnapshot(s.currentCapabilityKey()); ok {
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(snap.info); err != nil {
+		if err := json.NewEncoder(w).Encode(cached); err != nil {
 			slog.DebugContext(r.Context(), "failed to encode cached capability response", "error", err)
 		}
 		return
@@ -1667,9 +1729,6 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	// A served report is as authoritative as a scheduled snapshot, so health
-	// starts advertising this hash immediately rather than at the next tick.
-	s.storeCapabilitySnapshot(s.currentCapabilityKey(), info)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(info)
 }
@@ -1711,7 +1770,7 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context, ready <-chan stru
 }
 
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
-	key := s.currentCapabilityKey()
+	previous := s.storedCapabilityHash()
 	info, err := s.buildCapabilitySnapshot(ctx)
 	if err != nil {
 		// Keep the previous hash: a failed probe is not evidence the hardware
@@ -1719,11 +1778,10 @@ func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
 		slog.DebugContext(ctx, "transcode node capability snapshot failed", "component", "transcodenode", "error", err)
 		return
 	}
-	if previous := s.storedCapabilityHash(); previous != "" && previous != info.CapabilityHash {
+	if previous != "" && previous != info.CapabilityHash {
 		slog.InfoContext(ctx, "transcode node capabilities changed", "component", "transcodenode",
 			"previous_hash", previous, "hash", info.CapabilityHash, "resolved", info.Resolved)
 	}
-	s.storeCapabilitySnapshot(key, info)
 }
 
 func toneMapCapabilityResolveTimeout(hardwareBackend, hardwareDevice string) time.Duration {

@@ -366,9 +366,7 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	key := s.currentCapabilityKey()
-	if snap := s.cachedCapability.Load(); snap != nil && snap.key == key {
-		s.storeCapabilityHash(snap.info.CapabilityHash)
+	if snap := s.cachedCapability.Load(); snap != nil && snap.key == s.currentCapabilityKey() {
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(snap.info); err != nil {
 			slog.WarnContext(r.Context(), "encode proxy capabilities", "component", "proxy", "error", err)
@@ -384,9 +382,6 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	// A served report is as authoritative as a scheduled snapshot, so health
-	// starts advertising this hash immediately rather than at the next tick.
-	s.storeCapabilitySnapshot(s.currentCapabilityKey(), info)
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(info); err != nil {
 		slog.WarnContext(r.Context(), "encode proxy capabilities", "component", "proxy", "error", err)
@@ -405,7 +400,15 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 func (s *Server) buildCapabilitySnapshot(ctx context.Context) (playback.HWAccelInfo, error) {
 	s.capabilityBuildMu.Lock()
 	defer s.capabilityBuildMu.Unlock()
-	return s.buildCapabilitySnapshotLocked(ctx)
+	key := s.currentCapabilityKey()
+	info, err := s.buildCapabilitySnapshotLocked(ctx)
+	if err != nil {
+		return playback.HWAccelInfo{}, err
+	}
+	// A built report is as authoritative as a scheduled snapshot, so health
+	// starts advertising its hash immediately rather than at the next tick.
+	s.storeCapabilitySnapshotLocked(key, info)
+	return info, nil
 }
 
 // buildCapabilitySnapshotLocked is buildCapabilitySnapshot's body. Callers must
@@ -495,7 +498,7 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context) {
 }
 
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
-	key := s.currentCapabilityKey()
+	previous := s.storedCapabilityHash()
 	info, err := s.buildCapabilitySnapshot(ctx)
 	if err != nil {
 		// Keep the previous hash: a failed probe is not evidence this proxy's
@@ -504,11 +507,10 @@ func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
 		slog.WarnContext(ctx, "proxy capability snapshot incomplete", "component", "proxy", "error", err)
 		return
 	}
-	if previous := s.storedCapabilityHash(); previous != "" && previous != info.CapabilityHash {
+	if previous != "" && previous != info.CapabilityHash {
 		slog.InfoContext(ctx, "proxy capabilities changed", "component", "proxy",
 			"previous_hash", previous, "hash", info.CapabilityHash, "resolved", info.Resolved)
 	}
-	s.storeCapabilitySnapshot(key, info)
 }
 
 type proxyCapabilityKey struct {
@@ -533,9 +535,19 @@ func (s *Server) currentCapabilityKey() proxyCapabilityKey {
 	return key
 }
 
-func (s *Server) storeCapabilitySnapshot(key proxyCapabilityKey, info playback.HWAccelInfo) {
-	s.cachedCapability.Store(&cachedProxyCapabilitySnapshot{key: key, info: info})
+// storeCapabilitySnapshotLocked publishes info's hash and caches info as the
+// report for key, the configuration and identity read before the build. The
+// caller holds capabilityBuildMu, so a scheduled refresh cannot overwrite a
+// re-probe that finished after it. The report is cached only while key is still
+// current: a build that read configuration changing underneath it describes
+// neither the old key nor the new one.
+func (s *Server) storeCapabilitySnapshotLocked(key proxyCapabilityKey, info playback.HWAccelInfo) {
 	s.storeCapabilityHash(info.CapabilityHash)
+	if key != s.currentCapabilityKey() {
+		s.cachedCapability.Store(nil)
+		return
+	}
+	s.cachedCapability.Store(&cachedProxyCapabilitySnapshot{key: key, info: info})
 }
 
 // storedCapabilityHash returns the last published capability hash, or empty
