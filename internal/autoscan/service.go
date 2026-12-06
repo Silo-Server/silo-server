@@ -1135,6 +1135,11 @@ func (s *Service) resolveChange(ctx context.Context, change Change, stats *resol
 			primaryErr = err
 			target, err = s.resolver.ResolveVanishedFile(ctx, change.SourcePath, scanTrigger)
 			fallbackErr = err
+			if reqErr, ok := errors.AsType[*scantrigger.RequestError](err); ok && reqErr.Reason == scantrigger.ReasonPathIgnored {
+				// A deleted hidden file, ignored as it was while it existed.
+				rec.setOutcome(ChangeOutcomeIgnored, string(reqErr.Reason), reqErr.Message)
+				return nil, false
+			}
 		}
 	default:
 		target, err = s.resolver.Resolve(ctx, scantrigger.Request{Path: change.SourcePath, Trigger: scanTrigger, SidecarFolder: true})
