@@ -940,7 +940,8 @@ type EpisodeProviderNumber struct {
 // ListByProviderNumbers is GetBySeriesAndProviderNumber for many episodes in
 // one query: it maps each ref that names a listed episode to that episode's
 // content ID, and leaves the others out. A ref's TMDB ID, which holds when
-// the series is numbered differently from TMDB, is tried before its numbers.
+// the series is numbered differently from TMDB, is tried before its numbers,
+// which never match an episode with another TMDB ID.
 func (r *EpisodeRepository) ListByProviderNumbers(ctx context.Context, refs []EpisodeProviderNumber) (map[EpisodeProviderNumber]string, error) {
 	result := make(map[EpisodeProviderNumber]string, len(refs))
 	if len(refs) == 0 {
@@ -972,12 +973,14 @@ func (r *EpisodeRepository) ListByProviderNumbers(ctx context.Context, refs []Ep
 			(SELECT 0 AS probe, content_id FROM episodes
 			 WHERE series_id = req.series_id AND provider_season_number = req.season
 			   AND provider_episode_number = req.episode AND NOT unlisted
+			   AND (req.tmdb_id = '' OR COALESCE(tmdb_id, '') IN ('', req.tmdb_id))
 			 LIMIT 1)
 			UNION ALL
 			(SELECT 1 AS probe, content_id FROM episodes
 			 WHERE series_id = req.series_id AND season_number = req.season
 			   AND episode_number = req.episode
 			   AND provider_season_number IS NULL AND NOT unlisted
+			   AND (req.tmdb_id = '' OR COALESCE(tmdb_id, '') IN ('', req.tmdb_id))
 			 LIMIT 1)
 		) e ON true
 		ORDER BY req.series_id, req.season, req.episode, req.tmdb_id, e.probe`,

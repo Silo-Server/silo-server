@@ -98,7 +98,8 @@ type SeasonNumber struct {
 
 // ListIDsByNumbers maps each ref that names a season to that season's
 // content ID, and leaves the others out: the season of the series with the
-// ref's TMDB ID, else the one with its number.
+// ref's TMDB ID, else the one with its number unless that season has another
+// TMDB ID.
 func (r *SeasonRepository) ListIDsByNumbers(ctx context.Context, refs []SeasonNumber) (map[SeasonNumber]string, error) {
 	result := make(map[SeasonNumber]string, len(refs))
 	if len(refs) == 0 {
@@ -115,7 +116,8 @@ func (r *SeasonRepository) ListIDsByNumbers(ctx context.Context, refs []SeasonNu
 		       req.series_id, req.season, req.tmdb_id, s.content_id
 		FROM unnest($1::text[], $2::bigint[], $3::text[]) AS req(series_id, season, tmdb_id)
 		JOIN seasons s ON s.series_id = req.series_id
-		 AND ((req.tmdb_id <> '' AND s.tmdb_id = req.tmdb_id) OR s.season_number = req.season)
+		 AND ((req.tmdb_id <> '' AND s.tmdb_id = req.tmdb_id)
+		      OR (s.season_number = req.season AND (req.tmdb_id = '' OR COALESCE(s.tmdb_id, '') IN ('', req.tmdb_id))))
 		ORDER BY req.series_id, req.season, req.tmdb_id, (req.tmdb_id <> '' AND s.tmdb_id = req.tmdb_id) DESC`,
 		seriesIDs, seasons, tmdbIDs)
 	if err != nil {

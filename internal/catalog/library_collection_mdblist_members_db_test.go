@@ -31,13 +31,13 @@ func (f fakeMDBListReader) ListItems(context.Context, collectionutil.MDBListRef,
 // empty, fills its collection with those episodes and seasons through the
 // API, in list order. Each is found by its own TMDB ID, which holds where the
 // library numbers it differently from TMDB, or else by its show's TMDB ID and
-// TMDB numbers; one the library doesn't have (its episode has no file there)
-// is left out.
+// TMDB numbers, unless the one at those numbers has another TMDB ID; one the
+// library doesn't have (its episode has no file there) is left out.
 func TestSyncMDBListCollectionStoresEpisodesAndSeasonsDB(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
 	prefix := fmt.Sprintf("mdblist-members-%d", time.Now().UnixNano())
-	series, season1, season2 := prefix+"-series", prefix+"-s1", prefix+"-s2"
+	series, season1, season2, season3 := prefix+"-series", prefix+"-s1", prefix+"-s2", prefix+"-s3"
 	inLibrary, missing := prefix+"-s1e2", prefix+"-s1e3"
 	show := int(time.Now().UnixNano() % 1_000_000_000)
 	tmdbID := strconv.Itoa(show)
@@ -58,10 +58,12 @@ func TestSyncMDBListCollectionStoresEpisodesAndSeasonsDB(t *testing.T) {
 	}{
 		{`INSERT INTO media_items (content_id, type, title, status, tmdb_id, genres) VALUES ($1, 'series', 'Show', 'matched', $2, '{}'::text[])`, []any{series, tmdbID}},
 		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, []any{series, tv}},
-		{`INSERT INTO seasons (content_id, series_id, season_number, tmdb_id) VALUES ($1, $3, 1, ''), ($2, $3, 2, $4)`, []any{season1, season2, series, tmdbID + "02"}},
+		{`INSERT INTO seasons (content_id, series_id, season_number, tmdb_id) VALUES ($1, $3, 1, ''), ($2, $3, 2, $4), ($5, $3, 3, $6)`, []any{season1, season2, series, tmdbID + "02", season3, tmdbID + "03"}},
 		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, tmdb_id)
-		  VALUES ($1, $3, $4, 1, 2, 'Two', $7), ($2, $3, $4, 1, 3, 'Three', ''), ($5, $3, $6, 2, 1, 'Opener', '')`, []any{inLibrary, missing, series, season1, prefix + "-s2e1", season2, tmdbID + "0102"}},
-		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, []any{inLibrary, prefix + "-s2e1", tv}},
+		  VALUES ($1, $3, $4, 1, 2, 'Two', $7), ($2, $3, $4, 1, 3, 'Three', ''), ($5, $3, $6, 2, 1, 'Opener', ''),
+		         ($8, $3, $6, 2, 2, 'Second', $9), ($10, $3, $11, 3, 1, 'Third Opener', '')`,
+			[]any{inLibrary, missing, series, season1, prefix + "-s2e1", season2, tmdbID + "0102", prefix + "-s2e2", tmdbID + "0202", prefix + "-s3e1", season3}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $3), ($2, $3), ($4, $3), ($5, $3)`, []any{inLibrary, prefix + "-s2e1", tv, prefix + "-s2e2", prefix + "-s3e1"}},
 	} {
 		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -90,6 +92,10 @@ func TestSyncMDBListCollectionStoresEpisodesAndSeasonsDB(t *testing.T) {
 		{Rank: 1, MediaType: "season", Season: &collectionutil.MDBListSeason{TMDBID: tmdbSeason, ShowTMDBID: show, Season: 7}},
 		{Rank: 2, MediaType: "episode", Episode: &collectionutil.MDBListEpisode{ShowTMDBID: show, Season: 1, Episode: 3}},
 		{Rank: 3, MediaType: "episode", Episode: &collectionutil.MDBListEpisode{TMDBID: tmdbEpisode, ShowTMDBID: show, Season: 1, Episode: 9}},
+		// The library's S2E2 and season 3 are other TMDB episodes and
+		// seasons than these, so their numbers don't match them.
+		{Rank: 4, MediaType: "episode", Episode: &collectionutil.MDBListEpisode{TMDBID: tmdbEpisode + 7, ShowTMDBID: show, Season: 2, Episode: 2}},
+		{Rank: 5, MediaType: "season", Season: &collectionutil.MDBListSeason{TMDBID: tmdbSeason + 7, ShowTMDBID: show, Season: 3}},
 	}}
 	if _, err := svc.SyncCollection(ctx, collection.ID); err != nil {
 		t.Fatalf("sync: %v", err)
