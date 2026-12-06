@@ -680,7 +680,10 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 	s.storeCapabilityHash(info.CapabilityHash)
 	now := time.Now()
 	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info, refreshAt: now.Add(capabilitySnapshotInterval)}
-	switch retryAt, probeRetries := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, key.hwDevice); {
+	// The device the probe ran on, which is its cache key: with no hw_device
+	// that is the detected render node, not the empty configured value.
+	probeDevice := playback.ToneMapProbeDevice(key.hwDevice, info.Resolved)
+	switch retryAt, probeRetries := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, probeDevice); {
 	case !configuredHardwareVerified(key.hwAccel, info):
 		snap.expiresAt = now.Add(unsettledCapabilitySnapshotTTL)
 		// A failure that repeats with the same answer is less likely to be a
@@ -1734,7 +1737,7 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 		return playback.HWAccelInfo{}, err
 	}
 	info.ProbeRequestTimeoutMillis = playback.CapabilityRequestTimeout(configuredHWAccel, hwDevice).Milliseconds()
-	capabilities, err := tonemap.Probe(resolveCtx, playback.ResolveFFmpegPath(ffmpegPath), info.Resolved, hwDevice)
+	capabilities, err := tonemap.Probe(resolveCtx, playback.ResolveFFmpegPath(ffmpegPath), info.Resolved, playback.ToneMapProbeDevice(hwDevice, info.Resolved))
 	if err != nil {
 		return playback.HWAccelInfo{}, err
 	}
