@@ -47,42 +47,11 @@ export function useMarkerChangeGuard({
   // Counts the marker changes applied. A read that began before one is older
   // than it.
   const markerRevisionRef = useRef(0);
-  // Tracks the session+file already covered by the initial watch-detail load so
-  // the first websocket connect on a fresh session does not fire a redundant
-  // GET /api/v2/watch/{id}; subsequent reconnects or file switches still reconcile.
-  const initialConnectedKeyRef = useRef<string | null>(null);
-  const sawDisconnectRef = useRef(false);
-  const versionsRef = useRef(versions);
-
-  useEffect(() => {
-    versionsRef.current = versions;
-  }, [versions]);
-
-  useEffect(() => {
-    if (!connected && initialConnectedKeyRef.current !== null) {
-      sawDisconnectRef.current = true;
-    }
-  }, [connected]);
 
   useEffect(() => {
     if (!connected || !sessionId || !activeFileId || busy) {
       return;
     }
-
-    const sessionFileKey = `${sessionId}:${activeFileId}`;
-    const hasActiveVersion = versionsRef.current.some(
-      (version) => version.file_id === activeFileId,
-    );
-    if (
-      initialConnectedKeyRef.current !== sessionFileKey &&
-      !sawDisconnectRef.current &&
-      hasActiveVersion
-    ) {
-      initialConnectedKeyRef.current = sessionFileKey;
-      return;
-    }
-    initialConnectedKeyRef.current = sessionFileKey;
-    sawDisconnectRef.current = false;
 
     let cancelled = false;
     const queryKey = itemKeys.watchDetail(contentId, activeFileId, libraryId);
