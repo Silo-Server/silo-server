@@ -1380,6 +1380,7 @@
 ./internal/api/handlers TestItemCollectionsPreviewDB
 ./internal/api/handlers TestItemCollectionsPreviewLibraryDB
 ./internal/api/handlers TestLibraryCollectionEpisodeCardsNameTheirSeriesDB
+./internal/api/handlers TestLibraryCollectionPageShowsEpisodeAndSeasonMembersDB
 ./internal/api/handlers TestCollectionPagesContinueFromShownMembersDB
 ./internal/sections TestRowOfCollectionsReferencesItsCollectionsPostgres
 

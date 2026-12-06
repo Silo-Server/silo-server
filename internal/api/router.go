@@ -2438,6 +2438,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryCollectionHandler.FrontendFS = deps.FrontendFS
 		libraryCollectionHandler.Executor = &catalog.QueryExecutor{Pool: deps.DB}
 		libraryCollectionHandler.EpisodeRepo = episodeRepo
+		libraryCollectionHandler.SeasonRepo = catalog.NewSeasonRepository(deps.DB)
 		libraryCollectionHandler.SectionRepo = sectionRepo
 		libraryCollectionHandler.UserCollectionPool = deps.DB
 		libraryCollectionHandler.CollectionOwners = collectionOwners

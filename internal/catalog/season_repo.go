@@ -49,6 +49,44 @@ func NewSeasonRepository(pool *pgxpool.Pool) *SeasonRepository {
 	return &SeasonRepository{pool: pool}
 }
 
+// SeasonCardContext is what a season's card names besides the season: its
+// series and its number.
+type SeasonCardContext struct {
+	SeriesID     string
+	SeriesTitle  string
+	SeasonNumber int
+}
+
+// ListCardContexts returns the card context of each season in contentIDs
+// that exists, in one query.
+func (r *SeasonRepository) ListCardContexts(ctx context.Context, contentIDs []string) (map[string]SeasonCardContext, error) {
+	result := make(map[string]SeasonCardContext, len(contentIDs))
+	if len(contentIDs) == 0 {
+		return result, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT s.content_id, s.series_id, COALESCE(si.title, ''), s.season_number
+		FROM seasons s
+		LEFT JOIN media_items si ON si.content_id = s.series_id
+		WHERE s.content_id = ANY($1)`, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing season card contexts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var c SeasonCardContext
+		if err := rows.Scan(&id, &c.SeriesID, &c.SeriesTitle, &c.SeasonNumber); err != nil {
+			return nil, fmt.Errorf("scanning season card context: %w", err)
+		}
+		result[id] = c
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating season card contexts: %w", err)
+	}
+	return result, nil
+}
+
 // SeasonNumber names a season by its series and its season number.
 type SeasonNumber struct {
 	SeriesID string

@@ -75,6 +75,9 @@ type LibraryCollectionHandler struct {
 	// EpisodeRepo gives episode cards their series and numbers; nil leaves
 	// them out.
 	EpisodeRepo *catalog.EpisodeRepository
+	// SeasonRepo gives season cards their series and number; nil leaves
+	// them bare.
+	SeasonRepo *catalog.SeasonRepository
 }
 
 var errLibraryCollectionInUse = catalog.ErrLibraryCollectionInUse
@@ -2169,14 +2172,20 @@ func validateTMDBDiscoverRequest(req importTMDBDiscoverRequest) error {
 }
 
 // itemListResponsesOf renders the cards of items in order, looking up the
-// series and numbers of the episodes among them in one query.
+// series and numbers of the episodes, and of the seasons, among them in one
+// query each.
 func (h *LibraryCollectionHandler) itemListResponsesOf(ctx context.Context, items []*models.MediaItem) []itemListResponse {
 	episodes := listEpisodeCardMetadata(ctx, h.EpisodeRepo, items)
+	seasons := listSeasonCardContexts(ctx, h.SeasonRepo, items)
 	out := make([]itemListResponse, 0, len(items))
 	for _, item := range items {
 		resp := h.itemListResponseOf(ctx, item)
 		if meta, ok := episodes[item.ContentID]; ok {
 			setEpisodeCardIdentity(&resp, meta)
+		}
+		if season, ok := seasons[item.ContentID]; ok {
+			number := season.SeasonNumber
+			resp.SeriesID, resp.SeriesTitle, resp.SeasonNumber = season.SeriesID, season.SeriesTitle, &number
 		}
 		out = append(out, resp)
 	}
@@ -2716,4 +2725,26 @@ func pointerStringValue(value *string) string {
 		return ""
 	}
 	return *value
+}
+
+// listSeasonCardContexts looks up the series and number of the seasons among
+// items; a failed lookup leaves their cards bare rather than failing the page.
+func listSeasonCardContexts(ctx context.Context, repo *catalog.SeasonRepository, items []*models.MediaItem) map[string]catalog.SeasonCardContext {
+	if repo == nil {
+		return nil
+	}
+	var ids []string
+	for _, item := range items {
+		if item != nil && item.Type == itemTypeSeason {
+			ids = append(ids, item.ContentID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	contexts, err := repo.ListCardContexts(ctx, ids)
+	if err != nil {
+		return nil
+	}
+	return contexts
 }

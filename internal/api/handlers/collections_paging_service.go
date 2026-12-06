@@ -279,7 +279,7 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 	page, items, last, err := pageShownMembers(ctx, opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
 		return h.repo.ListItemsPage(ctx, id, o)
 	}, func(ids []string) ([]*models.MediaItem, error) {
-		return h.itemRepo.GetListedByIDsWithAccess(ctx, ids, access)
+		return h.itemRepo.GetListedMembersByIDsWithAccess(ctx, ids, access)
 	})
 	if err != nil {
 		return out, collectionPageError(err)
