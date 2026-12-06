@@ -96,13 +96,14 @@ keeps the original's extension. The check lives in `SupportsVideoFile`,
 (`IsLocalMetadataSidecar`, `IsSubtitleSidecar`, and the subtitle listing), and
 `themesongs.OwnerDirectory`, so every walker, single-file scan, and monitor
 event applies it. The scan resolver rejects a hidden file with `path_ignored`,
-the reason it gives a path the library's ignore files exclude, so a monitor or
-autoscan event for one queues no scan.
+the reason it gives a path the library's ignore files exclude
+(`scanner.HiddenFile`), so a monitor file event, a structured autoscan file
+change, or an Audiobookshelf watcher update for one queues no scan.
 
 The ignore files `.ignore`, `.siloignore`, and `.nomedia` are hidden too but
 are read as described above, not skipped (`scanner.IsIgnoreFile`): the
-resolver does not reject a change to one as hidden, so it still leads to a
-scan of its directory.
+resolver does not reject a change to one as hidden, and the real-time monitor
+still rescans its directory.
 
 A configured library root is walked whatever its name, unless it lies inside
 another configured root of the same library (see Scan behavior). A subtree scan whose
