@@ -1039,7 +1039,7 @@ func (r *LibraryCollectionRepository) ReplaceItems(ctx context.Context, collecti
 		       CASE WHEN desired.kind = 'season' THEN desired.member_id END,
 		       desired.position, desired.source_rank
 		FROM unnest($2::text[], $3::int[], $4::int[], $5::text[]) AS desired(member_id, position, source_rank, kind)
-		ON CONFLICT (collection_id, member_id) DO NOTHING
+		ON CONFLICT DO NOTHING -- no target: skip a conflict on either unique index (docs/architecture/collection-members.md)
 	`, collectionID, ids, positions, ranks, kinds)
 	if err != nil {
 		return fmt.Errorf("inserting collection items: %w", err)
@@ -1146,7 +1146,7 @@ func AddMissingItemsInTx(ctx context.Context, tx pgx.Tx, collectionID string, me
 		LEFT JOIN seasons s ON m.content_id IS NULL AND e.content_id IS NULL AND s.content_id = w.id
 		WHERE COALESCE(m.content_id, e.content_id, s.content_id) IS NOT NULL
 		  AND NOT EXISTS (SELECT 1 FROM library_collection_items i WHERE i.collection_id = $1 AND i.member_id = w.id)
-		ON CONFLICT (collection_id, member_id) DO NOTHING
+		ON CONFLICT DO NOTHING -- no target: skip a conflict on either unique index (docs/architecture/collection-members.md)
 		RETURNING member_id`, collectionID, mediaItemIDs)
 	if err != nil {
 		return nil, fmt.Errorf("adding collection items: %w", err)

@@ -26,6 +26,12 @@ works; the client contract is in
   there. Those servers still cannot read a collection that holds episodes or
   seasons, but only an upgraded server's sync creates one.
   `TestPreviousReleaseCollectionWritesStillWorkDB` runs their writes verbatim.
+  With two unique indexes on a title, an `ON CONFLICT` that names one still
+  fails on the other when a concurrent transaction inserts the same title, so
+  the current release's skip-if-present inserts use `ON CONFLICT DO NOTHING`
+  with no target. The two upserts (`AddItem` and the provider-ID merge) need a
+  target and keep that narrow race: a manual add racing a merge of the same
+  title into the same collection can fail once and succeeds on retry.
 - In Go a member's kind is `""` (title), `CollectionMemberEpisode`, or
   `CollectionMemberSeason`.
 - The migration's Down removes every episode and season member, since the

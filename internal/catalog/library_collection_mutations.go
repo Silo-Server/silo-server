@@ -215,7 +215,7 @@ func (r *LibraryCollectionRepository) AddItemIfAbsent(ctx context.Context, colle
   ), inserted AS (
    INSERT INTO library_collection_items(collection_id,media_item_id,position,source_rank)
    SELECT $1,media_item_id,$3,0 FROM eligible
-   ON CONFLICT(collection_id,member_id) DO NOTHING
+   ON CONFLICT DO NOTHING -- no target: skip a conflict on either unique index (docs/architecture/collection-members.md)
    RETURNING 1
   ) SELECT EXISTS(SELECT 1 FROM eligible)`, collectionID, mediaItemID, position, legacyLibraryID).Scan(&eligible)
 		if err != nil {
