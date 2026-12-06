@@ -43,6 +43,7 @@ import {
   eligibleLibraryKinds,
   isMDBListLink,
   linkPick,
+  mdblistOrderOf,
   popularPicks,
   savedListMediaKind,
   shownLink,
@@ -60,6 +61,7 @@ import { syncedSourceLabel } from "@/lib/collections/types";
 
 import { FranchiseIdField } from "../fields/FranchiseIdField";
 import { LibrariesLine } from "../fields/LibrariesLine";
+import { MDBListOrderField } from "../fields/MDBListOrderField";
 import { OrderBlock } from "../fields/OrderBlock";
 import { ScheduleField } from "../fields/ScheduleField";
 import { SourceCard } from "../fields/SourceCard";
@@ -157,7 +159,7 @@ function NewListContents({
   /** Follows `pick`; libraries that can't hold its titles are unticked. */
   function follow(
     pick: SyncedPick,
-    links: Partial<Pick<SyncedDraft, "mdblistLink" | "tmdbListLink">>,
+    links: Partial<Pick<SyncedDraft, "mdblistLink" | "tmdbListLink" | "mdblistOrder">>,
   ) {
     const pickKinds = eligibleLibraryKinds(pick.list?.mediaKind);
     onChange((current) => {
@@ -175,7 +177,9 @@ function NewListContents({
     const next: SyncedList | null = isMDBListLink(url)
       ? { source: "mdblist", url, mediaKind: "mixed" }
       : null;
-    follow(linkPick(next), { mdblistLink: raw });
+    // A pasted link that asks for Custom Order picks it; any other leaves the choice alone.
+    const order = mdblistOrderOf(raw) === "custom" ? { mdblistOrder: "custom" as const } : {};
+    follow(linkPick(next), { mdblistLink: raw, ...order });
   }
 
   function onTMDBListLink(raw: string) {
@@ -215,6 +219,14 @@ function NewListContents({
               link={synced.mdblistLink}
               onLinkChange={onMDBListLink}
             />
+            {list?.source === "mdblist" ? (
+              <div className="mt-4">
+                <MDBListOrderField
+                  value={synced.mdblistOrder ?? "rank"}
+                  onChange={(mdblistOrder) => updateSynced({ mdblistOrder })}
+                />
+              </div>
+            ) : null}
           </TabsContent>
           <TabsContent value="tmdb_chart" className="mt-3">
             <TMDBChartField
@@ -530,7 +542,22 @@ function SavedSource({
   switch (list.source) {
     case "mdblist":
       return (
-        <LinkSource source="mdblist" link={list.link} onChange={(link) => onChange({ link })} />
+        <>
+          <LinkSource
+            source="mdblist"
+            link={list.link}
+            onChange={(link) =>
+              // A link that asks for Custom Order picks it; any other leaves the choice alone.
+              onChange(
+                mdblistOrderOf(link) === "custom" ? { link, mdblistOrder: "custom" } : { link },
+              )
+            }
+          />
+          <MDBListOrderField
+            value={list.mdblistOrder}
+            onChange={(mdblistOrder) => onChange({ mdblistOrder })}
+          />
+        </>
       );
     case "tmdb_list":
     case "tmdb_chart":

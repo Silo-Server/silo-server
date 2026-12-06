@@ -54,6 +54,8 @@ export interface SyncedDraft {
   /** The MDBList and TMDB list links, as typed. */
   mdblistLink: string;
   tmdbListLink: string;
+  /** An MDBList list's order; unset is MDBList's ranking. */
+  mdblistOrder?: MDBListOrder;
   /** Blank takes the whole list. */
   limit?: number;
   /** Server: a cron expression. Personal: a schedule name. "" = no scheduled sync. */
@@ -92,6 +94,42 @@ const MDBLIST_PORTS = new Set(["", "80", "443"]);
 /** The link as sent: no `?query`, `#fragment` or trailing slash; a `/json` ending stays. */
 export function cleanMDBListLink(raw: string): string {
   return raw.trim().replace(/#.*$/, "").replace(/\?.*$/, "").replace(/\/+$/, "");
+}
+
+/**
+ * How an MDBList list orders its titles: MDBList's ranking (its feed's
+ * default), or the order the list's owner arranged by hand, which MDBList
+ * calls Custom Order. MDBList doesn't say whether a list has one.
+ */
+export type MDBListOrder = "rank" | "custom";
+
+/** The feed's `sort` value for Custom Order. The server keeps a link's query for the feed. */
+const CUSTOM_ORDER_SORT = "usort";
+
+function parsedLink(link: string): URL | null {
+  try {
+    return new URL(link.trim());
+  } catch {
+    return null;
+  }
+}
+
+/** The order a stored or pasted MDBList link asks for. */
+export function mdblistOrderOf(link: string): MDBListOrder {
+  return parsedLink(link)?.searchParams.get("sort") === CUSTOM_ORDER_SORT ? "custom" : "rank";
+}
+
+/** `link` asking for `order`; a link that already does comes back as it is. */
+export function withMDBListOrder(link: string, order: MDBListOrder): string {
+  const parsed = parsedLink(link);
+  if (!parsed || mdblistOrderOf(link) === order) return link;
+  if (order === "custom") {
+    parsed.searchParams.set("sort", CUSTOM_ORDER_SORT);
+    parsed.searchParams.delete("sortorder");
+  } else {
+    parsed.searchParams.delete("sort");
+  }
+  return parsed.toString();
 }
 
 /** A franchise list's TMDB collection ID as typed: a positive whole number, or null. */

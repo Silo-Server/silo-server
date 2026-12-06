@@ -126,6 +126,24 @@ describe("admin Synced list step", () => {
     expect(v2Recorder.writes()).toEqual(goldens.adminImportMDBList);
   });
 
+  it("imports a pasted MDBList link in the list's custom order", async () => {
+    showEditorPage("/admin/collections/new?type=synced&source=mdblist&libraryId=1");
+    await type("Name", "Top Watched");
+    await type("Or paste any MDBList link", "https://mdblist.com/lists/user/top-watched");
+    const order = screen.getByRole("radiogroup", { name: "List order" });
+    expect(within(order).getByRole("radio", { name: "MDBList ranking" })).toBeChecked();
+    fireEvent.click(within(order).getByRole("radio", { name: "Custom order" }));
+    await createAndLeave();
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        operation: "POST /api/v2/admin/collections/import/mdblist",
+        body: expect.objectContaining({
+          url: "https://mdblist.com/lists/user/top-watched?sort=usort",
+        }),
+      }),
+    ]);
+  });
+
   it("imports a TMDB chart", async () => {
     showEditorPage("/admin/collections/new?type=synced&source=tmdb_chart&libraryId=1");
     fireEvent.click(await screen.findByRole("radio", { name: /^Trending/ }));
@@ -235,6 +253,20 @@ describe("personal Synced list step", () => {
     ]);
   });
 
+  it("takes Custom order from a pasted link that asks for it", async () => {
+    showEditorPage("/collections/new?type=synced");
+    await type("Name", "Sitcoms");
+    await type("Or paste any MDBList link", "https://mdblist.com/lists/user/sitcoms?sort=usort");
+    expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
+    await createAndLeave();
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        operation: "POST /api/v2/collections/import/mdblist",
+        body: expect.objectContaining({ url: "https://mdblist.com/lists/user/sitcoms?sort=usort" }),
+      }),
+    ]);
+  });
+
   it("tells a profile without an MDBList connection where to connect it", async () => {
     v2Recorder.answer("GET /api/v2/collections/capabilities", {
       ...personalCapabilities,
@@ -279,6 +311,77 @@ describe("admin Synced list editor", () => {
     fireEvent.blur(limit);
     await saveAndWait(1);
     expect(v2Recorder.writes()).toEqual(goldens.adminEditMDBList);
+  });
+
+  it("opens a list saved in its custom order on Custom order, and keeps it through a rename", async () => {
+    const link = "https://mdblist.com/lists/user/sitcoms/json?sort=usort";
+    answerAdmin(
+      adminSyncedCollection("mdblist", {
+        source_url: link,
+        source_config: { mode: "mdblist_json", url: link },
+      }),
+    );
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    expect(await screen.findByRole("radio", { name: "Custom order" })).toBeChecked();
+    expect(screen.getByText("mdblist.com/lists/user/sitcoms")).toBeTruthy();
+    await type("Name", "Sitcoms");
+    await saveAndWait(1);
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({
+          source_url: link,
+          source_config: { mode: "mdblist_json", url: link },
+        }),
+      }),
+    ]);
+  });
+
+  it("takes Custom order from a changed link that asks for it", async () => {
+    answerAdmin(
+      adminSyncedCollection("mdblist", {
+        source_url: "https://mdblist.com/lists/user/top-watched/json",
+        source_config: {
+          mode: "mdblist_json",
+          url: "https://mdblist.com/lists/user/top-watched/json",
+        },
+      }),
+    );
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    fireEvent.click(await screen.findByRole("button", { name: "Change link" }));
+    await type("MDBList link", "https://mdblist.com/lists/user/sitcoms?sort=usort");
+    expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
+    await saveAndWait(1);
+    const link = "https://mdblist.com/lists/user/sitcoms?sort=usort";
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({
+          source_url: link,
+          source_config: { mode: "mdblist_json", url: link },
+        }),
+      }),
+    ]);
+  });
+
+  it("sends the list link back in MDBList's ranking when Custom order is turned off", async () => {
+    const link = "https://mdblist.com/lists/user/sitcoms/json?sort=usort";
+    answerAdmin(
+      adminSyncedCollection("mdblist", {
+        source_url: link,
+        source_config: { mode: "mdblist_json", url: link },
+      }),
+    );
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    fireEvent.click(await screen.findByRole("radio", { name: "MDBList ranking" }));
+    await saveAndWait(1);
+    const plain = "https://mdblist.com/lists/user/sitcoms/json";
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({
+          source_url: plain,
+          source_config: { mode: "mdblist_json", url: plain },
+        }),
+      }),
+    ]);
   });
 
   it("sends the whole TMDB chart source_config on a rename", async () => {
@@ -372,6 +475,25 @@ describe("personal Synced list editor", () => {
       await saveAndWait(3);
       expect(v2Recorder.writes()[2]?.headers["If-Match"]).toBe(savedETag);
     });
+  });
+
+  it("sends only the link when Custom order is picked", async () => {
+    showEditorPage("/collections/c1/edit");
+    const order = await screen.findByRole("radiogroup", { name: "List order" });
+    expect(within(order).getByRole("radio", { name: "MDBList ranking" })).toBeChecked();
+    fireEvent.click(within(order).getByRole("radio", { name: "Custom order" }));
+    await saveAndWait(1);
+    expect(v2Recorder.writes()).toEqual([
+      expect.objectContaining({
+        body: {
+          name: "Rainy days",
+          is_shared: false,
+          library_ids: ["1"],
+          include_in_server_collections: false,
+          source_url: "https://mdblist.com/lists/user/top-watched?sort=usort",
+        },
+      }),
+    ]);
   });
 
   it("clears Max titles with max_items 0", async () => {
