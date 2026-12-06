@@ -520,14 +520,20 @@ func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *
 		return map[string]upstreamListItem{}, nil
 	}
 	access := h.resolveAccessFilter(ctx, session)
-	conditions := []string{"se.content_id = ANY($1)", "si.type = 'series'", `EXISTS (
-		SELECT 1 FROM episodes e JOIN episode_libraries el ON el.episode_id = e.content_id
-		WHERE e.season_id = se.content_id)`}
+	conditions := []string{"se.content_id = ANY($1)", "si.type = 'series'"}
 	args := []any{normalized}
 	argIdx := 2
 	if !applyCompatLibraryAccess(&access, nil, "si.content_id", &conditions, &args, &argIdx) {
 		return map[string]upstreamListItem{}, nil
 	}
+	// A series can span libraries, so the season needs an episode file in
+	// one the viewer may open, and counts only those episodes.
+	onDisk := "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id"
+	if file := catalog.EpisodeFileLibraryAccessSQL("el.media_folder_id", access, &args, &argIdx); file != "" {
+		onDisk += " AND " + file
+	}
+	onDisk += ")"
+	conditions = append(conditions, "EXISTS (SELECT 1 FROM episodes e WHERE e.season_id = se.content_id AND "+onDisk+")")
 	conditions = append(conditions, catalog.InSomeLibraryWhere("si.content_id"))
 	catalog.ApplySectionAccessFilter("si", access, &conditions, &args, &argIdx)
 	rows, err := pool.Query(ctx, `
@@ -538,8 +544,7 @@ func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *
 			COALESCE(se.poster_path, ''),
 			COALESCE(se.poster_thumbhash, ''),
 			se.updated_at,
-			(SELECT COUNT(*) FROM episodes e WHERE e.season_id = se.content_id
-			   AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id))::int,
+			(SELECT COUNT(*) FROM episodes e WHERE e.season_id = se.content_id AND `+onDisk+`)::int,
 			si.content_id,
 			si.title
 		FROM seasons se

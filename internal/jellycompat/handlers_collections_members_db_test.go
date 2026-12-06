@@ -145,3 +145,46 @@ func boxSetChildren(items []baseItemDTO) []boxSetChild {
 	}
 	return got
 }
+
+// TestCompatSeasonListItemsNeedAnEpisodeTheViewerCanOpenDB: a season member
+// of a series that spans libraries is listed only when one of its episodes
+// sits in a library the viewer may open, and counts only those episodes.
+func TestCompatSeasonListItemsNeedAnEpisodeTheViewerCanOpenDB(t *testing.T) {
+	pool, suffix := jellyfin12CompatPool(t)
+	ctx := context.Background()
+	prefix := fmt.Sprintf("jf-season-access-%d", suffix)
+	series, open, closed := prefix+"-series", prefix+"-s1", prefix+"-s2"
+
+	var tv, hidden int
+	for name, id := range map[string]*int{prefix: &tv, prefix + "-hidden": &hidden} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, TRUE) RETURNING id`, name).Scan(id); err != nil {
+			t.Fatalf("seed folder: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, series)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{tv, hidden})
+	})
+	jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'The Series', 'matched', '{}'::text[])`, series)
+	jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($1, $3)`, series, tv, hidden)
+	jellyfin12Exec(t, pool, `INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $3, 1, 'Season 1'), ($2, $3, 2, 'Season 2')`, open, closed, series)
+	jellyfin12Exec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, overview, runtime, still_path, imdb_id, tmdb_id, tvdb_id) VALUES
+		($1, $4, $5, 1, 1, 'One', '', 0, '', '', '', ''), ($2, $4, $5, 1, 2, 'Two', '', 0, '', '', '', ''), ($3, $4, $6, 2, 1, 'Closed', '', 0, '', '', '', '')`,
+		prefix+"-s1e1", prefix+"-s1e2", prefix+"-s2e1", series, open, closed)
+	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $4), ($2, $5), ($3, $5)`,
+		prefix+"-s1e1", prefix+"-s1e2", prefix+"-s2e1", tv, hidden)
+
+	viewer := func(context.Context, int, string) catalog.AccessFilter {
+		return catalog.AccessFilter{AllowedLibraryIDs: []int{tv}}
+	}
+	h := &ItemsHandler{browseRepo: catalog.NewBrowseRepository(pool), accessFilter: viewer}
+	seasons, err := h.fetchCompatSeasonListItems(ctx, &Session{}, []string{open, closed})
+	if err != nil {
+		t.Fatalf("fetchCompatSeasonListItems: %v", err)
+	}
+	item, ok := seasons[open]
+	if len(seasons) != 1 || !ok || item.EpisodeCount == nil || *item.EpisodeCount != 1 {
+		t.Fatalf("seasons = %+v, want only %s with one episode", seasons, open)
+	}
+}

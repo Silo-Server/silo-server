@@ -119,19 +119,8 @@ var collectionMemberRelations = []collectionMemberRelation{
 func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
 	var conditions []string
 	appendListedLibraryAccessConditions(rel.seriesColumn, access, &conditions, args, argIdx)
-	var file []string
-	if access.AllowedLibraryIDs != nil {
-		*args = append(*args, access.AllowedLibraryIDs)
-		file = append(file, fmt.Sprintf("fl.media_folder_id = ANY($%d)", *argIdx))
-		*argIdx++
-	}
-	if len(access.DisabledLibraryIDs) > 0 {
-		*args = append(*args, access.DisabledLibraryIDs)
-		file = append(file, fmt.Sprintf("NOT fl.media_folder_id = ANY($%d)", *argIdx))
-		*argIdx++
-	}
-	if len(file) > 0 {
-		conditions = append(conditions, fmt.Sprintf(rel.onDiskIn, strings.Join(file, " AND ")))
+	if file := EpisodeFileLibraryAccessSQL("fl.media_folder_id", access, args, argIdx); file != "" {
+		conditions = append(conditions, fmt.Sprintf(rel.onDiskIn, file))
 	}
 	// Maturity limits and excluded types judge the series row, which carries
 	// the rating ages the relations don't.
@@ -142,6 +131,24 @@ func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *
 			rel.seriesColumn+" AND "+strings.Join(series, " AND ")+")")
 	}
 	return conditions
+}
+
+// EpisodeFileLibraryAccessSQL returns the condition, on column naming an
+// episode_libraries library, under which the viewer may open an episode file
+// there, or "" when access limits no library.
+func EpisodeFileLibraryAccessSQL(column string, access AccessFilter, args *[]any, argIdx *int) string {
+	var file []string
+	if access.AllowedLibraryIDs != nil {
+		*args = append(*args, access.AllowedLibraryIDs)
+		file = append(file, fmt.Sprintf("%s = ANY($%d)", column, *argIdx))
+		*argIdx++
+	}
+	if len(access.DisabledLibraryIDs) > 0 {
+		*args = append(*args, access.DisabledLibraryIDs)
+		file = append(file, fmt.Sprintf("NOT %s = ANY($%d)", column, *argIdx))
+		*argIdx++
+	}
+	return strings.Join(file, " AND ")
 }
 
 // LibraryCollectionHoldsEpisodesOrSeasons reports whether a stored
