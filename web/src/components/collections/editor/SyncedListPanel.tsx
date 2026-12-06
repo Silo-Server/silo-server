@@ -43,7 +43,6 @@ import {
   eligibleLibraryKinds,
   isMDBListLink,
   linkPick,
-  mdblistOrderOf,
   orderAfterLinkChange,
   popularPicks,
   savedListMediaKind,
@@ -178,12 +177,15 @@ function NewListContents({
     const next: SyncedList | null = isMDBListLink(url)
       ? { source: "mdblist", url, mediaKind: "mixed" }
       : null;
-    // The link as typed keeps its query; a pick clears it, so fall back to the picked list.
-    const followed = synced.mdblistLink || (list?.source === "mdblist" ? list.url : "");
     follow(linkPick(next), {
       mdblistLink: raw,
-      mdblistOrder: orderAfterLinkChange(followed, raw, synced.mdblistOrder),
+      mdblistOrder: orderAfterLinkChange(followedMDBList(), raw, synced.mdblistOrder),
     });
+  }
+
+  /** The MDBList link followed now: as typed, which keeps its query, or the picked list's. */
+  function followedMDBList() {
+    return synced.mdblistLink || (list?.source === "mdblist" ? list.url : "");
   }
 
   function onTMDBListLink(raw: string) {
@@ -223,9 +225,12 @@ function NewListContents({
                 follow(pick, {
                   mdblistLink: "",
                   tmdbListLink: "",
-                  // A picked list starts on the order its link asks for, ranking by default.
+                  // A picked list keeps the order chosen for the same list, else starts on
+                  // the order its link asks for, ranking by default.
                   mdblistOrder:
-                    pick.list?.source === "mdblist" ? mdblistOrderOf(pick.list.url) : "rank",
+                    pick.list?.source === "mdblist"
+                      ? orderAfterLinkChange(followedMDBList(), pick.list.url, synced.mdblistOrder)
+                      : "rank",
                 })
               }
               link={synced.mdblistLink}

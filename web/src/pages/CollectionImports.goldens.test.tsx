@@ -269,6 +269,23 @@ describe("personal Synced list step", () => {
     ]);
   });
 
+  it("keeps Custom order when the pasted list is then picked from the profile's lists", async () => {
+    v2Recorder.answer("GET /api/v2/collections/capabilities", {
+      ...personalCapabilities,
+      mdblist_account_lists: true,
+    });
+    v2Recorder.answer("GET /api/v2/collections/import/mdblist/mine", {
+      configured: true,
+      items: [ownMDBList("Weekend Picks", "weekend-picks", true)],
+    });
+    showEditorPage("/collections/new?type=synced");
+    await type("Or paste any MDBList link", "https://mdblist.com/lists/alice/weekend-picks");
+    fireEvent.click(screen.getByRole("radio", { name: "Custom order" }));
+    await type("Search lists", "weekend");
+    fireEvent.click(await screen.findByRole("radio", { name: "Weekend Picks" }));
+    expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
+  });
+
   it("takes Custom order from a pasted link that asks for it", async () => {
     showEditorPage("/collections/new?type=synced");
     await type("Name", "Sitcoms");
