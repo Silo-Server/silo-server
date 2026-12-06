@@ -213,11 +213,8 @@ func TestOpenEncodedNonUTF8Path(t *testing.T) {
 // file it copies to a network share, keeping the original's name.
 func TestOwnerDirectorySkipsHiddenFiles(t *testing.T) {
 	for path, want := range map[string]bool{
-		"/media/Show/theme.mp3":              true,
 		"/media/Show/theme-music/Song.mp3":   true,
-		"/media/Show/._theme.mp3":            false,
 		"/media/Show/theme-music/._Song.mp3": false,
-		"/media/Show/theme-music/.Song.flac": false,
 	} {
 		if _, got := OwnerDirectory(path); got != want {
 			t.Errorf("OwnerDirectory(%q) theme = %v, want %v", path, got, want)

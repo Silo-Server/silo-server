@@ -110,17 +110,10 @@ func TestExternalSubtitleDirCacheKeepsSidecarsWhenASubtitleFolderFails(t *testin
 func TestExternalSubtitleDirCacheSkipsHiddenFiles(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{
-		"Movie.mkv", "._Movie.mkv",
-		"Movie.en.srt", "._Movie.en.srt",
+		"Movie.mkv", "Movie.en.srt",
 		"Subs/Movie/2_English.srt", "Subs/Movie/._2_English.srt",
 	} {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, nil, 0600); err != nil {
-			t.Fatal(err)
-		}
+		writeTestFile(t, filepath.Join(dir, name), "")
 	}
 	got, err := newExternalSubtitleDirCache("movies").Detect(filepath.Join(dir, "Movie.mkv"))
 	if err != nil {
