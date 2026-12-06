@@ -139,7 +139,7 @@ func probeCachedWithAccess(
 		logProbeResult(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, result, verdict)
 		entry := probeCacheEntry{capabilities: append(Capabilities(nil), result...)}
 		switch {
-		case !probeCapabilitiesComplete(result, hardwareBackend):
+		case !CapabilitiesComplete(result, hardwareBackend):
 			entry.expiresAt = now().Add(probeNegativeTTL)
 		case dolbyVisionUnsettled:
 			entry.expiresAt = now().Add(probeUnsettledDolbyVisionTTL)
@@ -325,8 +325,9 @@ func ProbeRetryAt(ffmpegPath, hardwareBackend, hardwareDevice string) (time.Time
 	return entry.expiresAt, true
 }
 
-// probeCapabilitiesComplete reports whether discovery found a reusable result
-// for every executor class it was asked to inspect. A software capability does
+// CapabilitiesComplete reports whether discovery found a reusable result for
+// every executor class it was asked to inspect: a Probe result Probe keeps
+// rather than retries after the negative-cache interval. A software capability does
 // not make a missing configured hardware executor permanent: temporary device
 // contention must be retried after the negative-cache interval.
 //
@@ -336,13 +337,7 @@ func ProbeRetryAt(ffmpegPath, hardwareBackend, hardwareDevice string) (time.Time
 // genuine answer for that build, and executors that cannot apply an RPU never
 // run it; counting it would re-probe those devices every negative-cache
 // interval for good.
-// CapabilitiesComplete reports whether a Probe result for hardwareBackend is
-// one Probe would keep rather than retry after the negative-cache interval.
 func CapabilitiesComplete(capabilities Capabilities, hardwareBackend string) bool {
-	return probeCapabilitiesComplete(capabilities, hardwareBackend)
-}
-
-func probeCapabilitiesComplete(capabilities Capabilities, hardwareBackend string) bool {
 	if !capabilityCoversAllSourceKinds(capabilities, ModeSoftware, BackendSoftware) {
 		return false
 	}
@@ -715,7 +710,7 @@ func smokeKindsForFilter(filter string) []SourceKind {
 }
 
 // requiredSourceKinds lists the kinds a complete inventory for filter must
-// contain; see probeCapabilitiesComplete.
+// contain; see CapabilitiesComplete.
 func requiredSourceKinds(filter string) []SourceKind {
 	kinds := StandardSourceKinds()
 	if FilterConvertsFullRange(filter) {

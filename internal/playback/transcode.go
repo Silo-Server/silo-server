@@ -3102,8 +3102,7 @@ func startupSegmentRequirement(opts TranscodeOpts) int {
 	if !opts.FastStart {
 		return minManifestSegments
 	}
-	switch opts.EffectiveEncoderHWAccel() {
-	case transcodeHWQSV, transcodeHWVAAPI, transcodeHWNVENC, transcodeHWVideoToolbox:
+	if isHardwareTranscodeBackend(opts.EffectiveEncoderHWAccel()) {
 		return minFreshHardwareStartupSegments
 	}
 	return minFreshSoftwareStartupSegments
