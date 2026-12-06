@@ -280,7 +280,9 @@ func (r *Resolver) resolveVanished(ctx context.Context, path, trigger string, fi
 	}
 	trigger = normalizeTrigger(trigger)
 
-	if file && scanner.HiddenFile(cleanPath) {
+	// Scans skip hidden folders as well as hidden files, so a hidden name
+	// needs no reconciling even when the caller cannot tell which it was.
+	if scanner.HiddenFile(cleanPath) {
 		return nil, hiddenFileError()
 	}
 	if supportsLibraryMediaFile(cleanPath, folder.Type) {
