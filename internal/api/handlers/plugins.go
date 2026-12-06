@@ -47,6 +47,10 @@ type PluginHandler struct {
 	// authProvidersChanged rebuilds the sign-in provider registry on every
 	// node after an auth binding write; nil when sign-in is not wired.
 	authProvidersChanged func(context.Context)
+	// groupMappings moves the accounts a sign-in provider's group rules
+	// placed to its fallback access group when the provider stops signing
+	// people in (auth.ProviderRecheck); nil when sign-in is not wired.
+	groupMappings GroupMappingReleaser
 	// pluginTasksChanged re-syncs plugin tasks on every API server after a
 	// task binding write; nil when no task manager is wired, and then a
 	// binding applies at the next restart.
@@ -62,6 +66,35 @@ func (h *PluginHandler) SetAuthProvidersChanged(fn func(context.Context)) {
 	if h != nil {
 		h.authProvidersChanged = fn
 	}
+}
+
+// GroupMappingReleaser empties a sign-in provider's access-group tiers
+// (auth.ProviderRecheck).
+type GroupMappingReleaser interface {
+	ReleaseGroupMapping(ctx context.Context, installationID int) error
+	GroupMappingInUse(ctx context.Context, installationID int) (bool, error)
+}
+
+// SetGroupMappingRelease registers the release a sign-in provider's
+// group-mapped accounts get when the provider is disabled or removed.
+func (h *PluginHandler) SetGroupMappingRelease(releaser GroupMappingReleaser) {
+	if h != nil {
+		h.groupMappings = releaser
+	}
+}
+
+// releaseProviderGroups empties the provider's access-group tiers once a
+// change that stops it signing people in has committed, so no tier outlives
+// the provider that granted it. The change stands if this fails; the error
+// asks the administrator to turn the rules off by hand.
+func (h *PluginHandler) releaseProviderGroups(ctx context.Context, id int) error {
+	if h == nil || h.groupMappings == nil {
+		return nil
+	}
+	if err := h.groupMappings.ReleaseGroupMapping(ctx, id); err != nil {
+		return fmt.Errorf("the change was saved, but moving the accounts the provider's group rules placed failed; turn the rules off to retry: %w", err)
+	}
+	return nil
 }
 
 func (h *PluginHandler) notifyAuthProvidersChanged(ctx context.Context) {
@@ -576,6 +609,9 @@ func (h *PluginHandler) SetAdminPluginAuthBinding(ctx context.Context, id int, i
 		return err
 	}
 	h.notifyAuthProvidersChanged(ctx)
+	if !in.Enabled {
+		return h.releaseProviderGroups(ctx, id)
+	}
 	return nil
 }
 
@@ -691,35 +727,41 @@ type PluginUserSettingsDetailView struct {
 // getPluginSettings both answer from it; an installation that is unknown,
 // disabled, builtin, or without user settings is a 404.
 func (h *PluginHandler) GetUserPluginSettings(ctx context.Context, userID, installationID int) (PluginUserSettingsDetailView, error) {
+	view, _, err := h.userPluginSettings(ctx, userID, installationID)
+	return view, err
+}
+
+// userPluginSettings is GetUserPluginSettings plus the manifest the surface
+// was read from.
+func (h *PluginHandler) userPluginSettings(ctx context.Context, userID, installationID int) (PluginUserSettingsDetailView, *pluginv1.PluginManifest, error) {
 	installation, manifest, err := h.loadUserConfigInstallation(ctx, installationID)
 	if err != nil {
-		return PluginUserSettingsDetailView{}, err
+		return PluginUserSettingsDetailView{}, nil, err
 	}
 
 	values, err := h.userConfig.Get(ctx, userID, installationID)
 	if err != nil {
 		slog.ErrorContext(ctx, "loading plugin user config", "component", "api", "installation_id", installationID, "error", err)
-		return PluginUserSettingsDetailView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load plugin settings")
+		return PluginUserSettingsDetailView{}, nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to load plugin settings")
 	}
 
 	return PluginUserSettingsDetailView{
 		Installation: toUserPluginSettingsSummary(installation, manifest),
 		Values:       values,
-	}, nil
+	}, manifest, nil
 }
 
 // SetUserPluginSettings replaces the account's values for the installation
 // after the same installation checks the read performs. v1 PUT
 // /settings/plugins/{installation_id} and v2 updatePluginSettings both go
-// through it; a value the plugin's schema rejects is a 400 naming values.
+// through it; a value the plugin's schema rejects is a 400 naming values,
+// and a failure to store is a 500.
 func (h *PluginHandler) SetUserPluginSettings(ctx context.Context, userID, installationID int, values map[string]string) error {
 	if _, _, err := h.loadUserConfigInstallation(ctx, installationID); err != nil {
 		return err
 	}
-	if err := h.userConfig.Set(ctx, userID, installationID, values); err != nil {
-		return fieldError("values", err.Error())
-	}
-	return nil
+	err := h.userConfig.Set(ctx, userID, installationID, values)
+	return userConfigWriteError(ctx, installationID, err, false)
 }
 
 // loadUserConfigInstallation resolves an installation that exposes user

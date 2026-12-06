@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DirectConnectionsHostStatus } from "@/hooks/queries/admin/directConnections";
 import { AppIntlProvider, createAppIntl } from "@/i18n";
+import { formatDateTime } from "@/lib/datetime";
 // CI's web tests check out only the English and pseudo-English catalogs.
 import pseudo from "@/locales/en-XA.json";
 
@@ -313,8 +314,12 @@ describe("direct connection tuning rows", () => {
 
   it("leaves no plain English in the new lines under the pseudo-locale", () => {
     const intl = createAppIntl("en-XA", pseudo);
+    const observedAt = "2026-11-01T09:00:00.000Z";
     show(
       {
+        features: [
+          { feature: "reachability", kind: "network", state: "on", observed_at: observedAt },
+        ],
         knobs: [{ ...receiveWindow, effective: "128", requested: "x", reason: "invalid_default" }],
       },
       ({ children }) => <AppIntlProvider intl={intl}>{children}</AppIntlProvider>,
@@ -323,8 +328,18 @@ describe("direct connection tuning rows", () => {
     expect(screen.getByText(/^⟦Ŕåñĝé: /)).toBeInTheDocument();
     expect(screen.getByText(/^⟦Îñṽåļîđ ṽåļûé; ûšîñĝ ţĥé đéƒåûļţ/)).toBeInTheDocument();
     expect(screen.getByText(/^⟦Ţûŕñîñĝ ţĥîš öñ öþéñš/)).toBeInTheDocument();
+    // The pseudo form pads the message with tildes. The time is the one formatDateTime gives here,
+    // with the whitespace collapsed the way Testing Library collapses the text it matches.
+    const observedTime = formatDateTime(observedAt, { seconds: false })
+      .replace(/\s+/g, " ")
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     expect(
-      screen.queryByText(/Range:|Invalid value|Turning this on opens/),
+      screen.getByText(new RegExp(`^⟦Ļåšţ đîŕéçţ çöññéçţîöñ ƒŕöɱ öûţšîđé: ${observedTime}~+⟧$`)),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        /Range:|Invalid value|Turning this on opens|Last direct connection from outside/,
+      ),
     ).not.toBeInTheDocument();
   });
 });
@@ -364,15 +379,21 @@ describe("section visibility", () => {
     expect(screen.queryByText("Connected devices")).not.toBeInTheDocument();
   });
 
-  it("keeps Advanced and the save bar while an Advanced key is staged after enablement turns off", () => {
-    state.persistedEnabled = "false";
-    state.dirtyCount = 1;
-    state.dirtyKeys = ["direct_connections.port_mapping"];
-    show({});
+  it.each([
+    { key: "direct_connections.port_mapping", label: "Port mapping" },
+    { key: "direct_connections.announced_endpoints", label: "Announced endpoints" },
+  ])(
+    "keeps Advanced and the save bar while $label is staged after enablement turns off",
+    ({ key, label }) => {
+      state.persistedEnabled = "false";
+      state.dirtyCount = 1;
+      state.dirtyKeys = [key];
+      show({});
 
-    expect(screen.getByText("Port mapping")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Discard" })).toBeInTheDocument();
-  });
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Discard" })).toBeInTheDocument();
+    },
+  );
 });
 
 describe("settings that have not loaded", () => {

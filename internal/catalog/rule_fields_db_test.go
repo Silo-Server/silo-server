@@ -102,8 +102,9 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 		{"show watched in the last", "series", QueryRule{Field: "last_watched", Op: "in_last", Value: "7d"}, []string{"fresh"}},
 		{"show not watched in the last", "series", QueryRule{Field: "last_watched", Op: "not_in_last", Value: "7d"}, []string{"stale"}},
 		{"unfinished title not watched", "movie", QueryRule{Field: "last_watched", Op: "in_last", Value: "7d"}, []string{}},
-		// The episode fast path leaves title to the generic executor, whose
-		// placeholders follow the episode relation's library arguments.
+		// Two libraries leave the one-library path, so this row reaches the
+		// general executor, whose placeholders follow the episode relation's
+		// library arguments.
 		{"episode title", "episode", QueryRule{Field: "title", Op: "is", Value: "pilot"}, []string{"fresh-e1", "stale-e1"}},
 		{"show title contains", "episode", QueryRule{Field: "show_title", Op: "contains", Value: "FRESH"}, []string{"fresh-e1"}},
 		{"show title is", "episode", QueryRule{Field: "show_title", Op: "is", Value: " fresh show "}, []string{"fresh-e1"}},

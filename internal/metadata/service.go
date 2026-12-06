@@ -2324,6 +2324,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				localArtworkSearched |= localArtworkSeason
 			}
 			structure := structures.of(p.Slug(), isIdentityHinter)
+			structure.seasonsAuthoritative = err == nil
 			structure.seasons = append(structure.seasons, seasons...)
 		}
 		ctx = withSeasonBackdropAuthority(ctx, seasonBackdropAuthorityFor(req.Mode, seasonsComplete))
@@ -2434,6 +2435,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			// provider whose IDs no episode row carries), so every provider
 			// merges by number.
 			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language)
+			// Providers can number one series differently (TVDB's S2E10
+			// is TMDB's S1E35), and every numbering is stored. Without an
+			// explicit order, the calendar and air dates follow the
+			// provider that numbers the series.
+			if !explicitOrder {
+				preferred, err := s.seriesDefaultStructureProvider(ctx, req.ContentID, episodeChain)
+				if err != nil {
+					return nil, err
+				}
+				structure.defaultOrder, structure.defaultListing = defaultOrderMarking(structures, preferred)
+			}
 		}
 		ctx = withEpisodeStructure(ctx, structure)
 	}
@@ -3201,11 +3213,9 @@ func (s *MetadataService) mergeAndPersist(
 		}
 		applyBestImages(item, images, imageMode, req.Language, fallbackLanguage)
 		stored.restoreUnfilled(item)
-		if s.localArtworkUsable() || artworkLocked(item) {
-			// With local art unusable a pending local source is dropped too,
-			// so the slot's source is the provider image it serves.
-			keepUnconfirmedLocalItemArtwork(localArt, item, existingItem)
-		}
+		// With local art unusable a pending local source is dropped too, so
+		// an unlocked slot's source is the provider image it serves.
+		keepUnconfirmedLocalItemArtwork(localArt, item, existingItem, s.localArtworkUsable())
 		item.PosterThumbhash = mergedImageThumbhash(
 			existingImagePath(existingItem, ImagePoster),
 			existingImageThumbhash(existingItem, ImagePoster),
@@ -4274,12 +4284,42 @@ func (s *MetadataService) trailerVideosLocked(ctx context.Context, contentID str
 	return isFieldLocked(intSliceToFields(item.LockedFields), FieldVideos)
 }
 
-// artworkLocked reports that the item holds manually selected artwork. An
-// admin image selection locks FieldImages on the item, or on the parent series
-// for a season poster or episode still, so a refresh keeps existing artwork
-// under that lock and only fills empty slots.
+// artworkLocked reports that the item has FieldImages locked: every image of
+// it, and of a series' seasons and episodes, keeps what it shows, and a
+// refresh only fills empty slots. An admin image pick locks only the slot it
+// fills (artworkSlotLocked).
 func artworkLocked(item *models.MediaItem) bool {
 	return item != nil && isFieldLocked(intSliceToFields(item.LockedFields), FieldImages)
+}
+
+// imageSlotLock is the lock of the slot imageType fills on the row that
+// shows it. Banners, thumbs, clear art and disc art have none: only
+// FieldImages locks them.
+func imageSlotLock(imageType ImageType) (MetadataField, bool) {
+	switch imageType {
+	case ImagePoster:
+		return FieldPoster, true
+	case ImageBackdrop:
+		return FieldBackdrop, true
+	case ImageLogo:
+		return FieldLogo, true
+	case ImageStill:
+		return FieldStill, true
+	}
+	return 0, false
+}
+
+// slotLockedIn reports whether locks, a row's locked_fields, lock the slot
+// imageType fills on that row.
+func slotLockedIn(locks []int, imageType ImageType) bool {
+	field, ok := imageSlotLock(imageType)
+	return ok && slices.Contains(locks, int(field))
+}
+
+// artworkSlotLocked reports whether the item's slot for imageType keeps what
+// it shows: the slot has its own lock or the item has FieldImages locked.
+func artworkSlotLocked(item *models.MediaItem, imageType ImageType) bool {
+	return artworkLocked(item) || (item != nil && slotLockedIn(item.LockedFields, imageType))
 }
 
 // releaseTrailersRefreshClaim clears the cooldown slot this request consumed.
@@ -4914,6 +4954,13 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	if err != nil {
 		return err
 	}
+	// A series without an explicit order lists only its numbering
+	// provider's episodes; a failed lookup only skips that marking.
+	scoped, err := s.scopedDefaultOrderFor(ctx, seriesID, folderID)
+	if err != nil {
+		slog.WarnContext(ctx, "metadata: resolving the default-order listing failed", "component", "metadata",
+			"series_id", seriesID, "error", err)
+	}
 	// A Reset to Provider empties its target row once, after the providers
 	// answered, and in the series' own language when the refresh fetches it.
 	seriesLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
@@ -4944,7 +4991,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if err != nil {
 			return err
 		}
-		episodes, episodeSearched, err := s.fetchTargetEpisodeResults(ctx, providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, skipLocal, strict)
+		episodes, episodeStructures, episodeSearched, err := s.fetchTargetEpisodeResults(ctx, providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, skipLocal, strict)
 		if err != nil {
 			return err
 		}
@@ -4971,8 +5018,19 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if s.localArtworkUsable() {
 			persistCtx = withLocalArtworkSearched(persistCtx, seasonSearched|episodeSearched)
 		}
-		if written, _ := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode); written {
-			updated = true
+		if scoped.ok && !canonical {
+			persistCtx = withEpisodeStructure(persistCtx, scoped.localizationStructure(episodeStructures))
+		}
+		written, _ := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
+		if !written {
+			continue
+		}
+		updated = true
+		if canonical {
+			if err := s.listScoped(ctx, seriesID, scoped, episodeStructures); err != nil {
+				slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
+					"series_id", seriesID, "season", seasonNumber, "error", err)
+			}
 		}
 	}
 	if !updated {
@@ -5135,22 +5193,27 @@ func (s *MetadataService) fetchTargetSeasonResults(ctx context.Context, provider
 }
 
 // fetchTargetEpisodeResults also reports localArtworkEpisode when the local
-// provider answered, as processInternal records it.
-func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, providerIDs map[string]string, folderID int, language string, seasonNumber int, episodeNumber int, childCtx seriesChildLocalContext, skipLocal, reset bool) ([]EpisodeResult, localArtworkLevel, error) {
+// provider answered, as processInternal records it, and each provider's
+// episodes of the season, for listing a default-order series
+// (listScoped).
+func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, providerIDs map[string]string, folderID int, language string, seasonNumber int, episodeNumber int, childCtx seriesChildLocalContext, skipLocal, reset bool) ([]EpisodeResult, *providerStructures, localArtworkLevel, error) {
 	episodeChain, err := s.resolveChainCached(ctx, folderID, "episode")
 	if err != nil {
-		return nil, 0, fmt.Errorf("resolve episode provider chain: %w", err)
+		return nil, nil, 0, fmt.Errorf("resolve episode provider chain: %w", err)
 	}
 	var searched localArtworkLevel
 	episodeResults := make(map[episodeResultKey]*EpisodeResult)
+	structures := newProviderStructures()
 	for _, p := range episodeChain {
 		ep, ok := p.(EpisodeProvider)
 		if !ok {
 			continue
 		}
-		if _, local := p.(IdentityHintProvider); local && skipLocal {
+		_, local := p.(IdentityHintProvider)
+		if local && skipLocal {
 			continue
 		}
+		structures.episodeChain = append(structures.episodeChain, p.Slug())
 		episodes, err := ep.GetEpisodes(ctx, EpisodesRequest{
 			ProviderIDs:      providerIDs,
 			SeasonNumber:     seasonNumber,
@@ -5160,37 +5223,40 @@ func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, provide
 			ShowFilePaths:    showFilePaths(childCtx.episodeFilePaths),
 		})
 		if errors.Is(err, ErrLocalMetadataUnavailable) {
-			return nil, 0, fmt.Errorf("metadata: %s episodes: %w", p.Slug(), err)
+			return nil, nil, 0, fmt.Errorf("metadata: %s episodes: %w", p.Slug(), err)
 		}
 		if err != nil {
 			if failure := resetProviderFailure(reset, p, "episodes", err); failure != nil {
-				return nil, 0, failure
+				return nil, nil, 0, failure
 			}
 			if handleScopedProvider404(p.Slug(), providerIDs, err, "season", seasonNumber) {
 				continue
 			}
 			slog.WarnContext(ctx, "metadata: target episode provider error", "component", "metadata",
 				"provider", p.Slug(), "season", seasonNumber, "error", err)
+			structures.of(p.Slug(), local).failed = true
 			continue
 		}
 		if !s.localArtworkUsable() {
 			dropLocalEpisodeArtwork(episodes)
 		}
-		if _, local := p.(IdentityHintProvider); local {
+		if local {
 			searched |= localArtworkEpisode
 			markLocalEpisodeTitles(episodes)
 		}
+		structure := structures.of(p.Slug(), local)
 		for _, episode := range episodes {
 			if episode.SeasonNumber != seasonNumber {
 				continue
 			}
+			structure.episodes = append(structure.episodes, episode)
 			if episodeNumber > 0 && episode.EpisodeNumber != episodeNumber {
 				continue
 			}
 			accumulateEpisodeResults(episodeResults, []EpisodeResult{episode}, language)
 		}
 	}
-	return flattenEpisodeResults(episodeResults), searched, nil
+	return flattenEpisodeResults(episodeResults), structures, searched, nil
 }
 
 func (s *MetadataService) enqueueSeriesChildImages(ctx context.Context, seriesID string, inputs []EnqueueImageCacheJobInput) {
@@ -6166,6 +6232,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				"series_id", seriesID, "season", season.SeasonNumber, "error", err)
 			return preparedSeasonWrite{}, false
 		}
+		// The series' Images lock covers both slots; a season's own slot
+		// lock covers that slot of that season only.
+		posterLocked := imagesLocked || (existingSeason != nil && slotLockedIn(existingSeason.LockedFields, ImagePoster))
+		backdropLocked := imagesLocked || (existingSeason != nil && slotLockedIn(existingSeason.LockedFields, ImageBackdrop))
 		providerSeason := season
 		providerSeason.PosterPath, providerSeason.PosterSourcePath = splitProviderImagePath(season.PosterPath)
 		if existingSeason != nil && isCanonicalWrite {
@@ -6181,7 +6251,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				existingSeason.PosterThumbhash,
 				s.autoCacheImages.Load(),
 			)
-			if imagesLocked && existingSeason.PosterPath != "" {
+			if posterLocked && existingSeason.PosterPath != "" {
 				nextPath = existingSeason.PosterPath
 				nextThumbhash = existingSeason.PosterThumbhash
 				nextSourcePath = existingSeason.PosterSourcePath
@@ -6191,7 +6261,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			mergedSeason.PosterSourcePath = nextSourcePath
 			providerSeason = mergedSeason
 		}
-		if !imagesLocked && providerSeason.PosterPath == "" {
+		if !posterLocked && providerSeason.PosterPath == "" {
 			// The stand-in is the remote poster local art displaced or, when
 			// retention kept a local source this refresh could not see, the
 			// remote poster the refresh chose.
@@ -6209,7 +6279,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// replacing it. A season that loses it takes the provider's poster
 		// again, which the cache then fetches over the stored copy.
 		switch custom := season.customPoster; {
-		case imagesLocked:
+		case posterLocked:
 		case custom != nil:
 			providerSeason.PosterPath, providerSeason.PosterSourcePath, providerSeason.PosterThumbhash =
 				custom.Path, custom.Source, custom.Thumbhash
@@ -6236,11 +6306,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			// A fill-empty pass only fills an empty backdrop, as it does text;
 			// the repository checks it is still empty when it writes.
 			if season.BackdropPath != "" && (existingSeason == nil || existingSeason.BackdropPath == "") {
-				setProviderSeasonBackdrop(dbSeason, existingSeason, season.BackdropPath, imagesLocked, s.autoCacheImages.Load())
+				setProviderSeasonBackdrop(dbSeason, existingSeason, season.BackdropPath, backdropLocked, s.autoCacheImages.Load())
 				dbSeason.BackdropFillOnly = true
 			}
 		default:
-			setProviderSeasonBackdrop(dbSeason, existingSeason, season.BackdropPath, imagesLocked, s.autoCacheImages.Load())
+			setProviderSeasonBackdrop(dbSeason, existingSeason, season.BackdropPath, backdropLocked, s.autoCacheImages.Load())
 		}
 		if existingSeason != nil {
 			dbSeason.ContentID = existingSeason.ContentID
@@ -6459,7 +6529,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 			existingSeason, err := loadSeason(ep.SeasonNumber, false)
 			if backdropAuthority == seasonBackdropsReidentified {
-				setProviderSeasonBackdrop(seasonModel, existingSeason, "", imagesLocked, false)
+				backdropLocked := imagesLocked || (existingSeason != nil && slotLockedIn(existingSeason.LockedFields, ImageBackdrop))
+				setProviderSeasonBackdrop(seasonModel, existingSeason, "", backdropLocked, false)
 			}
 			if err == nil && existingSeason != nil {
 				seasonModel.ContentID = existingSeason.ContentID
@@ -6576,6 +6647,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 	}
 
+	// The episodes this write created, which a localization pass marks
+	// (unlistCreatedEpisodes).
+	var createdIDs []string
+
 	// Phase 3: Prefetch the requested episode rows, including provider-only rows
 	// without episode_libraries membership, then persist the prepared models as
 	// one transaction-backed batch.
@@ -6645,6 +6720,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if !isCanonicalWrite && structureKey != "" && !rowIsStructureEpisode(existingEpisode, ep, structureKey) {
 				return preparedEpisodeWrite{}, false
 			}
+			stillLocked := imagesLocked || (existingEpisode != nil && slotLockedIn(existingEpisode.LockedFields, ImageStill))
 			providerEpisode := ep
 			providerEpisode.StillPath, providerEpisode.StillSourcePath = splitProviderImagePath(ep.StillPath)
 			if existingEpisode != nil && isCanonicalWrite {
@@ -6660,7 +6736,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					existingEpisode.StillThumbhash,
 					s.autoCacheImages.Load(),
 				)
-				if imagesLocked && existingEpisode.StillPath != "" {
+				if stillLocked && existingEpisode.StillPath != "" {
 					nextPath = existingEpisode.StillPath
 					nextThumbhash = existingEpisode.StillThumbhash
 					nextSourcePath = existingEpisode.StillSourcePath
@@ -6670,7 +6746,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				mergedEpisode.StillSourcePath = nextSourcePath
 				providerEpisode = mergedEpisode
 			}
-			if !imagesLocked {
+			if !stillLocked {
 				// As for season posters, ep.StillPath stands in when retention
 				// kept a local source.
 				providerEpisode.StillPath = localArtworkFallbackPath(providerEpisode.StillPath, providerEpisode.StillSourcePath, firstNonEmpty(ep.stillFallback, ep.StillPath))
@@ -6831,6 +6907,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					if upsertEpisodeModel(write) {
 						finishEpisodeSequential(write)
 						created = created || write.created
+						if write.created {
+							createdIDs = append(createdIDs, write.model.ContentID)
+						}
 					}
 				}
 			}
@@ -6867,6 +6946,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				finishEpisodes(successfulWrites)
 				for _, write := range successfulWrites {
 					created = created || write.created
+					if write.created {
+						createdIDs = append(createdIDs, write.model.ContentID)
+					}
 				}
 			}
 		}
@@ -6878,6 +6960,20 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				slog.WarnContext(ctx, "metadata: storing episode file numbers failed", "component", "metadata",
 					"series_id", seriesID, "error", err)
 			}
+		}
+	}
+
+	if structure := episodeStructureOf(ctx); structure.defaultOrder {
+		var err error
+		switch {
+		case !isCanonicalWrite:
+			err = s.unlistCreatedEpisodes(ctx, seriesID, createdIDs, structure.defaultListing)
+		case structure.defaultListing != nil:
+			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.defaultListing, false)
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
+				"series_id", seriesID, "error", err)
 		}
 	}
 
@@ -7078,8 +7174,16 @@ func (s *MetadataService) synthesizeFallbackSeriesStructure(ctx context.Context,
 			}
 		case errors.Is(err, catalog.ErrEpisodeNotFound):
 			// No episode has these file numbers, but one may show them in
-			// another order: a placeholder must not take its slot.
-			if _, slotErr := s.episodeRepo.GetBySeriesAndNumber(ctx, seriesID, seasonNum, episodeNum); slotErr == nil {
+			// another order: a placeholder must not take its slot. A row
+			// another provider numbered, unlisted on a series without an
+			// explicit order, is the file's episode: it is listed again so
+			// the link pass below attaches the file.
+			if slotEp, slotErr := s.episodeRepo.GetBySeriesAndNumber(ctx, seriesID, seasonNum, episodeNum); slotErr == nil {
+				if slotEp.Unlisted {
+					if err := s.relistDefaultOrderEpisodeSlot(ctx, seriesID, slotEp.ContentID, file.MediaFolderID); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			seasonID, err := seasonFor(seasonNum)
@@ -7477,12 +7581,21 @@ func selectAirDateEpisodeCandidate(candidates []*models.Episode, seriesItem *mod
 		return true
 	}
 
+	// A provider ID doesn't settle it when the rows carrying it are all
+	// unlisted and listed ones would be dropped: the unlisted rows are
+	// another numbering of the same day (reconcileDefaultOrderListing).
+	// Then no provider narrows at all, and the title and season decide.
+	listed := func(episodes []*models.Episode) bool {
+		return slices.ContainsFunc(episodes, func(episode *models.Episode) bool { return !episode.Unlisted })
+	}
 	for _, provider := range preferredEpisodeProviders(seriesItem) {
 		if len(remaining) < 2 {
 			break
 		}
 		if filtered := filterEpisodesByProviderID(remaining, provider); len(filtered) > 0 {
-			remaining = filtered
+			if listed(filtered) || !listed(remaining) {
+				remaining = filtered
+			}
 			break
 		}
 	}
@@ -7499,6 +7612,10 @@ func selectAirDateEpisodeCandidate(candidates []*models.Episode, seriesItem *mod
 	if titleMatched {
 		narrow(func(candidate *models.Episode) bool { return candidate.SeasonNumber > 0 })
 	}
+	// Last, a listed row beats an unlisted one: another provider's
+	// numbering of the same episode, which a series without an explicit
+	// order stores too (reconcileDefaultOrderListing).
+	narrow(func(candidate *models.Episode) bool { return !candidate.Unlisted })
 
 	if len(remaining) != 1 {
 		return nil, false
@@ -10097,13 +10214,12 @@ func applyBestImages(item *models.MediaItem, images []RemoteImage, mode MergeMod
 		ImageDisc:     selectBest(ImageDisc, logoFilters),
 	}
 
-	imagesLocked := artworkLocked(item)
-	applyIfBetter := func(current *string, b *best) {
+	applyIfBetter := func(imageType ImageType, current *string, b *best) {
 		if b.url == "" {
 			return
 		}
-		// Locked artwork keeps what the item has; only an empty slot fills.
-		if imagesLocked && *current != "" {
+		// A locked slot keeps what the item has; only an empty one fills.
+		if artworkSlotLocked(item, imageType) && *current != "" {
 			return
 		}
 		// Local sidecar candidates always apply: they carry rating 0, so an
@@ -10114,24 +10230,24 @@ func applyBestImages(item *models.MediaItem, images []RemoteImage, mode MergeMod
 			*current = b.url
 		}
 	}
-	applyIfBetter(&item.PosterPath, bestByType[ImagePoster])
-	applyIfBetter(&item.BackdropPath, bestByType[ImageBackdrop])
-	if bestByType[ImageLogo].url == "" && mode == MergeReplaceUnlocked && !imagesLocked && itemHasClearArtLogo(item) {
+	applyIfBetter(ImagePoster, &item.PosterPath, bestByType[ImagePoster])
+	applyIfBetter(ImageBackdrop, &item.BackdropPath, bestByType[ImageBackdrop])
+	if bestByType[ImageLogo].url == "" && mode == MergeReplaceUnlocked && !artworkSlotLocked(item, ImageLogo) && itemHasClearArtLogo(item) {
 		// A user-triggered refresh must not preserve clear art stored as the
-		// logo when no wordmark replacement exists. A logo kept under the
-		// Images lock was chosen by an admin and stays.
+		// logo when no wordmark replacement exists. A locked logo was chosen
+		// by an admin and stays.
 		item.LogoPath = ""
 		item.LogoSourcePath = ""
 	} else {
-		applyIfBetter(&item.LogoPath, bestByType[ImageLogo])
+		applyIfBetter(ImageLogo, &item.LogoPath, bestByType[ImageLogo])
 	}
 	for _, field := range itemOnlyArtworkFields(item) {
 		// These slots arrive carried over from the stored item, so under the
 		// lock a source still waiting for its cache job holds the slot too.
-		if imagesLocked && *field.source != "" {
+		if artworkSlotLocked(item, field.imageType) && *field.source != "" {
 			continue
 		}
-		applyIfBetter(field.path, bestByType[field.imageType])
+		applyIfBetter(field.imageType, field.path, bestByType[field.imageType])
 	}
 }
 
@@ -10259,12 +10375,13 @@ func (s *storedItemArtwork) slots(item *models.MediaItem) [3][2]*string {
 	return [3][2]*string{{&item.PosterPath, &s.poster}, {&item.BackdropPath, &s.backdrop}, {&item.LogoPath, &s.logo}}
 }
 
-// clearStoredItemArtwork empties the poster, backdrop and logo slots that
-// serve a stored copy, so applyBestImages fills them with any provider image.
+// clearStoredItemArtwork empties the unlocked poster, backdrop and logo slots
+// that serve a stored copy, so applyBestImages fills them with any provider
+// image. A locked slot keeps its copy.
 func clearStoredItemArtwork(item *models.MediaItem) storedItemArtwork {
 	var stored storedItemArtwork
-	for _, slot := range stored.slots(item) {
-		if isCachedImagePath(*slot[0]) {
+	for i, slot := range stored.slots(item) {
+		if isCachedImagePath(*slot[0]) && !artworkSlotLocked(item, [...]ImageType{ImagePoster, ImageBackdrop, ImageLogo}[i]) {
 			*slot[1], *slot[0] = *slot[0], ""
 		}
 	}
@@ -10278,7 +10395,7 @@ func clearStoredItemArtwork(item *models.MediaItem) storedItemArtwork {
 // slot keeps its frame.
 func clearFramePoster(item, existing *models.MediaItem) storedItemArtwork {
 	var stored storedItemArtwork
-	if existing != nil && !artworkLocked(item) && item.PosterPath != "" && item.PosterPath == existing.PosterPath &&
+	if existing != nil && !artworkSlotLocked(item, ImagePoster) && item.PosterPath != "" && item.PosterPath == existing.PosterPath &&
 		strings.HasPrefix(existing.PosterSourcePath, catalog.StillSourceFramePrefix) {
 		stored.poster, item.PosterPath = item.PosterPath, ""
 	}
@@ -10292,7 +10409,7 @@ func clearFramePoster(item, existing *models.MediaItem) storedItemArtwork {
 // slot serves what a slot with no stored copy would. The frame is left to the
 // artwork revision GC.
 func withoutReplacedFramePoster(item, existing *models.MediaItem) *models.MediaItem {
-	if existing == nil || artworkLocked(item) || item.PosterPath == existing.PosterPath ||
+	if existing == nil || artworkSlotLocked(item, ImagePoster) || item.PosterPath == existing.PosterPath ||
 		!strings.HasPrefix(existing.PosterSourcePath, catalog.StillSourceFramePrefix) {
 		return existing
 	}
@@ -10313,7 +10430,8 @@ func (s storedItemArtwork) restoreUnfilled(item *models.MediaItem) {
 
 // prepareItemImagesForQueue settles each artwork path before persistence.
 // keepStored is preserveCachedArtwork's: false while metadata.cache_images is
-// off and the item's artwork is not locked. Otherwise a cached copy keeps
+// off and the item's artwork is not locked; a slot with its own lock keeps
+// its stored copy regardless. Otherwise a cached copy keeps
 // serving until the new source's cache job lands. On an identify the item may
 // now be a different title, so a cached copy of a different source would show
 // the previous title's artwork. The new provider image is served instead until
@@ -10323,7 +10441,7 @@ func prepareItemImagesForQueue(item, existing *models.MediaItem, keepStored, ide
 		// applyBestImages intentionally clears a clear-art logo on a manual
 		// refresh when no wordmark replacement exists. Do not let the
 		// generic cached-art preservation path restore that rejected logo.
-		if field.imageType == ImageLogo && *field.path == "" && !artworkLocked(existing) && itemHasClearArtLogo(existing) {
+		if field.imageType == ImageLogo && *field.path == "" && !artworkSlotLocked(existing, ImageLogo) && itemHasClearArtLogo(existing) {
 			*field.source = ""
 			continue
 		}
@@ -10362,7 +10480,7 @@ func prepareItemImagesForQueue(item, existing *models.MediaItem, keepStored, ide
 			existingPath,
 			existingSource,
 			existingThumbhash,
-			keepStored,
+			keepStored || artworkSlotLocked(item, field.imageType),
 		)
 		*field.path = nextPath
 		*field.source = nextSource

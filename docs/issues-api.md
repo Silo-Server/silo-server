@@ -23,6 +23,8 @@ before showing "Report an issue":
 | `categories` | categories in display order: `video`, `audio`, `subtitles`, `metadata`, `version`, `other`. Render one you don't know as `other` |
 | `comments_supported` | `POST /issues/{id}/comments` exists |
 | `shared_with_tracker` | new issues also go to an outside issue tracker, with the reporter's words and profile name. Say so where people report |
+| `tracker_categories` | when `shared_with_tracker` is true, the categories that go to the tracker; empty means every category |
+| `comments_shared_with_tracker` | comments on new issues, and the words of a report that joins an issue already filed, also go to the tracker. Say so where people write them |
 
 While reporting is turned off, every operation below answers `409
 capability_disabled`, reads included: hide the whole feature, not just "Report
@@ -73,8 +75,9 @@ reported can take it past that (reporters never learn of each other), and it
 then opens no more until some resolve. It also answers `429`, with `Retry-After`, once 100 of the
 account's writes from the last 24 hours are still on the server: issues its
 reports opened, comments, and "fixed for me" or reopen changes. Joining an
-issue that is already open doesn't count, and writes a withdrawn report
-takes with it stop counting. Reporting turned off answers `409 capability_disabled`.
+issue that is already open doesn't count unless the report's words go to the
+outside tracker, and writes a withdrawn report takes with it stop counting,
+except words already queued for the outside tracker. Reporting turned off answers `409 capability_disabled`.
 
 ### The report
 
@@ -94,12 +97,16 @@ takes with it stop counting. Reporting turned off answers `409 capability_disabl
 ```
 
 - `status` is the issue's: `open`, `resolved` or `dismissed`.
+- `comments_shared_with_tracker` is true when comments on this report also go
+  to the server's outside issue tracker. Say so where the viewer writes one,
+  and send `tracker_disclosure_shown` with the comment.
 - `receipt` is true when the viewer can no longer open the title, or it left the
   library. Target, version, description, note and activity are then left out.
 - `activity` (on single-report answers) is the timeline addressed to the viewer:
   administrators' replies to every reporter or to this report, status changes,
   and the viewer's own comments. `author` is `you`, `admin` (an administrator,
-  or the outside tracker) or `system`.
+  or the outside tracker, including its messages written for reporters when
+  the connection shows them) or `system`.
 
 ### Reading and acting
 
@@ -107,7 +114,7 @@ takes with it stop counting. Reporting turned off answers `409 capability_disabl
 |---|---|
 | `GET /api/v2/issues?status=&content_id=&limit=&cursor=` | the viewer's reports, newest first. `content_id` matches a title, and a series' seasons and episodes too, and only titles the viewer can open |
 | `GET /api/v2/issues/{id}` | one report with its timeline (the newest 500 entries) |
-| `POST /api/v2/issues/{id}/comments` `{"body"}` | a comment only the viewer and administrators see; at most 100 per report, and within the daily limit (`429` after either) |
+| `POST /api/v2/issues/{id}/comments` `{"body", "tracker_disclosure_shown"}` | a comment for the administrators; at most 100 per report, and within the daily limit (`429` after either). It also goes to the outside tracker only when the report's `comments_shared_with_tracker` is true and the client sends `tracker_disclosure_shown`, meaning it told the viewer so where they wrote it; otherwise it stays on the server |
 | `POST /api/v2/issues/{id}/resolve` | "fixed for me": resolves the issue when nobody else reported it, and otherwise leaves the administrators a note (a retry leaves no second one); `429` at the daily limit. An issue already closed answers its current view |
 | `POST /api/v2/issues/{id}/reopen` | reopens a resolved or dismissed issue; `409` when another open issue covers the same title, version and category, and `429` when the account already has 20 open reports or reached the daily limit. An issue already open answers its current view |
 | `DELETE /api/v2/issues/{id}` | withdraws the report |
@@ -119,9 +126,9 @@ scope: the queue carries reporters' words and tracker errors.
 
 | Operation | |
 |---|---|
-| `GET /api/v2/admin/issues?status=&category=&content_id=&user_id=&tracker_state=&q=&limit=&cursor=` | the queue, newest first |
+| `GET /api/v2/admin/issues?status=&category=&content_id=&user_id=&tracker_state=&q=&limit=&cursor=` | the queue, newest first, including each issue's `poster_url` (when present in the library) and `latest_description` preview |
 | `GET /api/v2/admin/issues/counts` | open, resolved and dismissed counts, and whether reporting is on |
-| `GET /api/v2/admin/issues/{id}` | an issue with every report (description, version, playback context, client observations) and its timeline (the newest 500 entries) |
+| `GET /api/v2/admin/issues/{id}` | an issue with its snapshotted `provider_ids` / `episode_provider_ids`, on-disk `files` (for a reported version, or up to 50 current files of a movie or episode reported for all versions) or `folder_paths` (up to 20 distinct paths for a series or season), every report (description, version, playback context, client observations) and its timeline (the newest 500 entries) |
 | `PATCH /api/v2/admin/issues/{id}` `{"status", "note"}` | resolve, dismiss or reopen. Guarded: `If-Match` required (`428` without it). The `ETag` changes when a report is added or removed too (withdrawn, or its profile or account deleted) |
 | `POST /api/v2/admin/issues/{id}/replies` `{"body", "report_id"}` | reply to every reporter, or to one report |
 | `DELETE /api/v2/admin/issues/{id}` | delete an issue with its reports; guarded. A copy in the tracker stays there |
@@ -131,15 +138,19 @@ scope: the queue carries reporters' words and tracker errors.
 An admin issue carries `tracker`: `state` (`none`, `pending`, `sent`,
 `unsupported`, `failed`, `detached`), `external_id`, `external_url`,
 `last_error` and `synced_at`. A status change waiting to reach the tracker
-keeps retrying and shows its error in `last_error` meanwhile.
+keeps retrying and shows its error in `last_error` meanwhile. A comment or a
+joining report shared with the tracker carries `relay_state`: `pending`,
+`sent`, `failed` (the tracker refused it or Silo couldn't confirm it) or
+`canceled` (sharing stopped first). The tracker's messages and notes are
+timeline entries by the tracker, with the connection's name in `author_name`.
 
 ### Tracker connections
 
 | Operation | |
 |---|---|
-| `GET /api/v2/admin/issue-trackers/available` | trackers enabled plugins provide, each with its flags and connection form (`connection_schema`, rendered like other plugin forms) |
+| `GET /api/v2/admin/issue-trackers/available` | trackers enabled plugins provide, each with its flags (`relays_messages` among them), the categories it takes, and its connection form (`connection_schema`, rendered like other plugin forms) |
 | `GET /api/v2/admin/issue-trackers` | connections |
-| `POST /api/v2/admin/issue-trackers` | add one: `plugin_id`, `capability_id`, `name`, `base_url`, `api_key`, `config`, `request_integration_id`, `match_by_email`. The plugin checks the settings first; its field errors come back at `body.config.<field>` and a form error at `body` |
+| `POST /api/v2/admin/issue-trackers` | add one: `plugin_id`, `capability_id`, `name`, `base_url`, `api_key`, `config`, `request_integration_id`, `match_by_email`, `relay_comments`, `show_tracker_messages`. The plugin checks the settings first; its field errors come back at `body.config.<field>` and a form error at `body` |
 | `GET`/`PATCH`/`DELETE /api/v2/admin/issue-trackers/{id}` | guarded. Turning a connection off (`enabled: false`) pauses mirroring its issues until it is turned back on; it stays the active one. Deleting it stops mirroring its issues and clears it as the active one. Changing `base_url` needs `api_key` again; changing the address or any other setting needs every stored secret setting again |
 | `POST /api/v2/admin/issue-trackers/{id}/test` | runs the plugin's connection test |
 
@@ -153,11 +164,19 @@ doesn't declare is refused at `body.config.<field>`. A connection can borrow a
 request server's URL and key with `request_integration_id`, when that server
 belongs to the same plugin.
 
+`relay_comments` shares comments with the tracker: reporters' comments written
+knowing it, the words of later reports that join an issue, and replies to
+every reporter. `show_tracker_messages` shows reporters the tracker's messages
+written for them; administrators always see every message. Both are off by
+default and need a tracker whose plugin relays messages (`relays_messages`);
+turning `relay_comments` off cancels what is still queued.
+
 ## Notifications
 
 Reporters get `issue.resolved`, `issue.dismissed` and `issue.reply` deliveries
 (see [notifications-api.md](notifications-api.md)), under the profile's requests
-switch for webhooks and plugin destinations. `reason_flags` carries
+switch for webhooks and plugin destinations. A tracker message shown to
+reporters is an `issue.reply`. `reason_flags` carries
 `activity_id`, `issue_id`, `report_id`, `category`, and, while the reporter can
 open the title, `title`, `season_number`, `episode_number`, `episode_title` and
 the administrator's `note`.

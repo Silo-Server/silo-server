@@ -73,6 +73,10 @@ type UserImportSharedFields struct {
 	LibraryIDs             []int           `json:"library_ids,omitempty"`
 	DisplayQueryDefinition json.RawMessage `json:"display_query_definition,omitempty"`
 	SortConfig             json.RawMessage `json:"sort_config,omitempty"`
+	// IncludeInServerCollections lists the created collection in the library
+	// Collections tab, as the collection's include_in_server_collections
+	// does. Only the administrator's imports set it; it is not decoded.
+	IncludeInServerCollections bool `json:"-"`
 }
 
 type UserImportMDBListRequest struct {
@@ -212,19 +216,20 @@ func (h *UserCollectionImportHandler) createImportedCollection(
 	}
 
 	collection, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{
-		CreatorProfileID:       profileID,
-		Name:                   strings.TrimSpace(shared.Title),
-		Description:            strings.TrimSpace(shared.Description),
-		CollectionType:         collectionType,
-		IsShared:               shared.IsShared,
-		QueryDefinition:        "{}",
-		SortConfig:             sortConfig,
-		SourceURL:              cfg.DisplayURL(),
-		SourceConfig:           sourceConfigJSON,
-		SyncSchedule:           schedule,
-		NextSyncAt:             usercollections.InitialNextSyncAt(schedule),
-		DisplayQueryDefinition: displayQueryDefinition,
-		PosterURL:              posterURL,
+		CreatorProfileID:           profileID,
+		Name:                       strings.TrimSpace(shared.Title),
+		Description:                strings.TrimSpace(shared.Description),
+		CollectionType:             collectionType,
+		IsShared:                   shared.IsShared,
+		QueryDefinition:            "{}",
+		SortConfig:                 sortConfig,
+		SourceURL:                  cfg.DisplayURL(),
+		SourceConfig:               sourceConfigJSON,
+		SyncSchedule:               schedule,
+		NextSyncAt:                 usercollections.InitialNextSyncAt(schedule),
+		DisplayQueryDefinition:     displayQueryDefinition,
+		PosterURL:                  posterURL,
+		IncludeInServerCollections: shared.IncludeInServerCollections,
 	})
 	if err != nil {
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to create collection")

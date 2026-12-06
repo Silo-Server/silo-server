@@ -9,6 +9,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	aitranslate "github.com/Silo-Server/silo-server/internal/ai/translate"
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 )
 
 // LLMTranslator translates subtitle cues with an OpenAI-compatible chat model
@@ -78,7 +79,7 @@ func (t *LLMTranslator) Translate(ctx context.Context, req TranslateRequest, onB
 			{Role: "system", Content: system},
 			{Role: "user", Content: user},
 		}
-		content, err := t.client.Chat(ctx, messages, true)
+		content, err := t.client.Chat(usage.WithFeature(ctx, usage.FeatureSubtitleTranslation), messages, true)
 		if err != nil {
 			return "", &providerError{err: err}
 		}

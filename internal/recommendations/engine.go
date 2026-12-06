@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
@@ -40,9 +41,9 @@ type Engine struct {
 	storeProvider userstore.UserStoreProvider
 	signals       *SignalReader
 	embClient     embedder
-	// embKeys swaps the embedding client's key on a config reload; nil when
+	// embKeys swaps the embedding client's provider and key on a config reload; nil when
 	// the client cannot change keys (test fakes).
-	embKeys interface{ SetAPIKey(string) }
+	embKeys interface{ SetCredential(providerID, key string) }
 	cfg     config.RecommendationsConfig
 	pool    *pgxpool.Pool
 	unrated access.UnratedContentPolicy
@@ -85,6 +86,14 @@ func (e *Engine) WithUserStoreOutsidePostgres(outside bool) *Engine {
 	return e
 }
 
+// WithUsageRecorder reports each answered embedding request to r.
+func (e *Engine) WithUsageRecorder(r usage.Recorder) *Engine {
+	if c, ok := e.embClient.(*embeddings.Client); ok {
+		c.SetUsageRecorder(r)
+	}
+	return e
+}
+
 // NewEngine creates a new recommendation Engine.
 func NewEngine(
 	pool *pgxpool.Pool,
@@ -97,9 +106,10 @@ func NewEngine(
 	repo := NewRepo(pool)
 
 	embCfg := embeddings.ClientConfig{
-		BaseURL: cfg.EmbeddingBaseURL,
-		Model:   cfg.EmbeddingModel,
-		APIKey:  cfg.EmbeddingAuthToken,
+		ProviderID: cfg.EmbeddingProviderID,
+		BaseURL:    cfg.EmbeddingBaseURL,
+		Model:      cfg.EmbeddingModel,
+		APIKey:     cfg.EmbeddingAuthToken,
 	}
 
 	embClient := embeddings.NewClient(embCfg)
@@ -118,9 +128,9 @@ func NewEngine(
 	}
 }
 
-// ApplyEmbeddingCredential installs the key a reloaded configuration resolves
-// for the endpoint and model this engine runs, so rotating the provider's key
-// needs no restart. A configuration that moved embeddings to another endpoint
+// ApplyEmbeddingCredential installs the provider and key a reloaded
+// configuration resolves for the endpoint and model this engine runs, so
+// rotating the provider's key needs no restart. A configuration that moved embeddings to another endpoint
 // or model waits for the restart that applies it, so its key never reaches the
 // endpoint this engine still calls.
 func (e *Engine) ApplyEmbeddingCredential(cfg config.RecommendationsConfig) {
@@ -130,7 +140,7 @@ func (e *Engine) ApplyEmbeddingCredential(cfg config.RecommendationsConfig) {
 	if cfg.EmbeddingBaseURL != e.cfg.EmbeddingBaseURL || cfg.EmbeddingModel != e.cfg.EmbeddingModel {
 		return
 	}
-	e.embKeys.SetAPIKey(cfg.EmbeddingAuthToken)
+	e.embKeys.SetCredential(cfg.EmbeddingProviderID, cfg.EmbeddingAuthToken)
 }
 
 // embeddingConfigured reports whether an embedding provider and model are

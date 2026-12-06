@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -40,52 +41,30 @@ func registerDirectConnectionPeers(reg *Registry) {
 	Register(reg, Operation{Operation: op, Class: ClassActingAdmin, ServiceBacked: true}, reg.listAdminDirectConnectionPeers)
 }
 
-// peerNameReader reads the names a peer row shows. It reads each account's
-// device list once, however many of its devices are peers, and each account's
-// name at most once.
-type peerNameReader struct {
-	reg       *Registry
-	byUser    map[int][]handlers.AdminUserDeviceView
-	usernames map[int]string
-}
-
-// read returns the account's username and the device's name. The username is
-// empty when neither the device list nor the account can be read, and the
-// device name when the device list cannot be read or does not hold the device.
-func (r peerNameReader) read(ctx context.Context, userID int, deviceID string) (username, deviceName string) {
-	rows, ok := r.byUser[userID]
-	if !ok {
-		if r.reg.deps.AdminAccountDevices != nil {
-			rows, _ = r.reg.deps.AdminAccountDevices.ReadAdminUserDevices(ctx, userID)
-		}
-		r.byUser[userID] = rows
+// peerNames reads the names the peer rows show, for every account in the peer
+// set at once, so the number of reads does not grow with the accounts. An
+// account the read does not return has an empty username and no device names,
+// as does every account when the names cannot be read.
+func (reg *Registry) peerNames(ctx context.Context, peers []directconn.Peer) map[int]handlers.AdminAccountPeerNames {
+	if reg.deps.AdminAccountDevices == nil || len(peers) == 0 {
+		return nil
 	}
-	for _, row := range rows {
-		username = row.Username
-		if row.DeviceID == deviceID {
-			deviceName = row.DeviceName
+	seen := make(map[int]struct{}, len(peers))
+	userIDs := make([]int, 0, len(peers))
+	for _, peer := range peers {
+		if _, ok := seen[peer.UserID]; !ok {
+			seen[peer.UserID] = struct{}{}
+			userIDs = append(userIDs, peer.UserID)
 		}
 	}
-	if username == "" {
-		username = r.accountName(ctx, userID)
+	names, err := reg.deps.AdminAccountDevices.ReadAdminPeerNames(ctx, userIDs)
+	if err != nil {
+		// The list is an admin display and the next poll recovers, so the
+		// whole poll shows empty names rather than failing.
+		slog.WarnContext(ctx, "reading the names for the direct connection peer list failed", logComponentKey, "apiv2", "error", err)
+		return nil
 	}
-	return username, deviceName
-}
-
-// accountName is the account's username, read from the account itself: an
-// account with a direct peer may have no device inventory row to carry it.
-func (r peerNameReader) accountName(ctx context.Context, userID int) string {
-	if name, ok := r.usernames[userID]; ok {
-		return name
-	}
-	var name string
-	if r.reg.deps.AdminAccounts != nil {
-		if account, err := r.reg.deps.AdminAccounts.GetAdminAccount(ctx, userID); err == nil {
-			name = account.User.Username
-		}
-	}
-	r.usernames[userID] = name
-	return name
+	return names
 }
 
 func (reg *Registry) listAdminDirectConnectionPeers(ctx context.Context, _ *struct{}) (*DirectConnectionPeerCollectionOutput, error) {
@@ -95,7 +74,7 @@ func (reg *Registry) listAdminDirectConnectionPeers(ctx context.Context, _ *stru
 	host := NetworkAccessHostRef{ID: directconn.CapabilityHostID, Role: peerHostRole, Name: "API"}
 	peers := reg.deps.DirectConnections.Peers(ctx)
 	items := make([]DirectConnectionPeer, 0, len(peers))
-	names := peerNameReader{reg: reg, byUser: map[int][]handlers.AdminUserDeviceView{}, usernames: map[int]string{}}
+	names := reg.peerNames(ctx, peers)
 	for _, peer := range peers {
 		family := "ipv6"
 		if peer.Endpoint.Addr().Unmap().Is4() {
@@ -103,7 +82,8 @@ func (reg *Registry) listAdminDirectConnectionPeers(ctx context.Context, _ *stru
 		}
 		item := DirectConnectionPeer{Host: host, UserID: IDFromInt(int64(peer.UserID)), DeviceID: peer.DeviceID, Class: "direct", AddressFamily: family,
 			PeerEndpoint: peer.Endpoint.String(), LocalPort: int(peer.LocalPort), ConnectedAt: NewInstant(peer.Since)}
-		item.Username, item.DeviceName = names.read(ctx, peer.UserID, peer.DeviceID)
+		account := names[peer.UserID]
+		item.Username, item.DeviceName = account.Username, account.DeviceNames[peer.DeviceID]
 		items = append(items, item)
 	}
 	return &DirectConnectionPeerCollectionOutput{Body: DirectConnectionPeerCollection{Items: items}}, nil

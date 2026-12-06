@@ -34,13 +34,14 @@ func TestStartupSegmentRequirementScopesFastHardwareWindowsToFreshGenerations(t 
 		want int
 	}{
 		{name: "fresh hardware bitmap burn in", opts: func() TranscodeOpts { o := bitmap; o.HWAccel = transcodeHWQSV; return o }(), want: 1},
-		{name: "CPU bitmap burn in", opts: func() TranscodeOpts { o := bitmap; o.HWAccel = HWAccelNone; return o }(), want: 3},
+		{name: "CPU bitmap burn in", opts: func() TranscodeOpts { o := bitmap; o.HWAccel = HWAccelNone; return o }(), want: 2},
 		{name: "reconstructed hardware bitmap burn in", opts: func() TranscodeOpts { o := bitmap; o.HWAccel = transcodeHWQSV; o.FastStart = false; return o }(), want: 3},
-		{name: "ordinary fresh hardware transcode", opts: TranscodeOpts{TargetCodecVideo: "h264", HWAccel: transcodeHWQSV, FastStart: true}, want: 2},
+		{name: "ordinary fresh hardware transcode", opts: TranscodeOpts{TargetCodecVideo: "h264", HWAccel: transcodeHWQSV, FastStart: true}, want: 1},
 		{name: "ordinary hardware restart", opts: TranscodeOpts{TargetCodecVideo: "h264", HWAccel: transcodeHWQSV, FastStart: false}, want: 3},
-		{name: "ordinary CPU transcode", opts: TranscodeOpts{TargetCodecVideo: "h264", HWAccel: HWAccelNone, FastStart: true}, want: 3},
-		{name: "unknown backend falls back to CPU", opts: TranscodeOpts{TargetCodecVideo: "h264", HWAccel: "stale-backend", FastStart: true}, want: 3},
-		{name: "copy video", opts: TranscodeOpts{TargetCodecVideo: "copy", HWAccel: transcodeHWQSV, FastStart: true}, want: 2},
+		{name: "ordinary CPU transcode", opts: TranscodeOpts{TargetCodecVideo: "h264", HWAccel: HWAccelNone, FastStart: true}, want: 2},
+		{name: "GPU tone map with a CPU encoder", opts: TranscodeOpts{TargetCodecVideo: "h264", HWAccel: transcodeHWQSV, EncoderHWAccel: HWAccelNone, FastStart: true}, want: 2},
+		{name: "unknown backend falls back to CPU", opts: TranscodeOpts{TargetCodecVideo: "h264", HWAccel: "stale-backend", FastStart: true}, want: 2},
+		{name: "copy video", opts: TranscodeOpts{TargetCodecVideo: "copy", HWAccel: transcodeHWQSV, FastStart: true}, want: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -773,16 +774,34 @@ func waitsWithoutRestart(t *testing.T, d SegmentRecoveryDecision) {
 	noRestart(t, d)
 }
 
+// producedRun writes FFmpeg's playlist and segments first..last, the newest
+// written age before now and each interval after the one before.
+func producedRun(first, last int, interval, age time.Duration) func(*testing.T, string, time.Time) {
+	return func(t *testing.T, dir string, now time.Time) {
+		writeManifestRange(t, dir, first, last, ".ts")
+		for n := first; n <= last; n++ {
+			writeSegmentFile(t, dir, fmt.Sprintf("seg_%05d.ts", n), []byte("x"), now.Add(-age-time.Duration(last-n)*interval))
+		}
+	}
+}
+
 var segmentRecoveryDecisionCases = []struct {
 	name                 string
 	setup                func(t *testing.T, dir string, now time.Time)
+	codec                string
 	running, restarting  bool
 	lastRequestedSegment int
 	startSegment         int
-	request              int
-	wantWait             bool
-	wantReason           string
-	check                func(*testing.T, SegmentRecoveryDecision)
+	// requestFrontier and waiting are the requests before this one: the
+	// highest segment asked for, and those still waiting.
+	requestFrontier int
+	waiting         []int
+	// restartStart is where the restart under way starts FFmpeg.
+	restartStart int
+	request      int
+	wantWait     bool
+	wantReason   string
+	check        func(*testing.T, SegmentRecoveryDecision)
 }{
 	{
 		name: "waits for fresh next segment",
@@ -848,6 +867,56 @@ var segmentRecoveryDecisionCases = []struct {
 		wantWait: true, wantReason: "transcode_restarting",
 		check: noRestart,
 	},
+	// A player sent this request with the one that restarted FFmpeg, but it
+	// arrived later and the new run starts past it: it restarts FFmpeg
+	// lower once that restart is done, rather than wait for a segment no
+	// run writes.
+	{
+		name:       "restarts below the restart under way",
+		restarting: true, restartStart: 14, request: 12,
+		wantReason: "below_restart_start",
+	},
+	// A player fetching in order over parallel connections (Roku keeps up
+	// to five requests open) asks past the two-segment window when the
+	// encoder is behind it. Restarting FFmpeg at the farthest request
+	// strands the nearer ones, so it waits.
+	{
+		name:    "waits behind a waiting request however slow the encoder",
+		setup:   producedRun(0, 11, 3*time.Second, 0),
+		running: true, requestFrontier: 15, waiting: []int{12, 13, 15}, request: 17,
+		wantWait: true, wantReason: "parallel_prefetch", check: waitsWithoutRestart,
+	},
+	{
+		name:    "waits for a prefetch before a new run's first segment",
+		running: true, startSegment: 20, requestFrontier: 21, request: 23,
+		wantWait: true, wantReason: "parallel_prefetch", check: waitsWithoutRestart,
+	},
+	{
+		name:    "restarts for a seek past the player's fetch",
+		setup:   producedRun(0, 11, time.Second, 0),
+		running: true, requestFrontier: 13, request: 40,
+		wantReason: "request_beyond_produced_window",
+	},
+	// At 3 s a segment, FFmpeg needs 15 s to reach segment 16, longer than
+	// the wait: a restart there is faster.
+	{
+		name:    "restarts for a near skip the encoder won't reach within the wait",
+		setup:   producedRun(0, 11, 3*time.Second, 0),
+		running: true, requestFrontier: 13, request: 16,
+		wantReason: "request_beyond_produced_window",
+	},
+	{
+		name:    "restarts for a prefetch when the encoder is stuck",
+		setup:   producedRun(0, 11, time.Second, 10*time.Second),
+		running: true, requestFrontier: 13, request: 14,
+		wantReason: "request_beyond_produced_window",
+	},
+	{
+		name:  "copy video keeps the two-segment window",
+		setup: producedRun(0, 11, time.Second, 0),
+		codec: "copy", running: true, requestFrontier: 13, request: 14,
+		wantReason: "request_beyond_produced_window",
+	},
 }
 
 func TestSegmentRecoveryDecision(t *testing.T) {
@@ -858,18 +927,27 @@ func TestSegmentRecoveryDecision(t *testing.T) {
 			if tt.setup != nil {
 				tt.setup(t, dir, now)
 			}
+			codec := tt.codec
+			if codec == "" {
+				codec = "h264"
+			}
 			session := &TranscodeSession{
 				outputDir:            dir,
 				running:              tt.running,
 				lastRequestedSegment: tt.lastRequestedSegment,
+				requestFrontier:      tt.requestFrontier,
 				opts: TranscodeOpts{
-					TargetCodecVideo:   "h264",
+					TargetCodecVideo:   codec,
+					CopyVideoMPEGTS:    codec == "copy",
 					SegmentDuration:    2,
 					StartSegmentNumber: tt.startSegment,
 				},
 			}
+			for _, n := range tt.waiting {
+				t.Cleanup(session.awaitSegment(n))
+			}
 			if tt.restarting {
-				session.restarting = &restartFlight{done: make(chan struct{})}
+				session.restarting = &restartFlight{done: make(chan struct{}), startSegment: tt.restartStart}
 			}
 
 			decision := session.SegmentRecoveryDecision(tt.request, now)
@@ -879,7 +957,9 @@ func TestSegmentRecoveryDecision(t *testing.T) {
 			if decision.Reason != tt.wantReason {
 				t.Fatalf("Reason = %q, want %s", decision.Reason, tt.wantReason)
 			}
-			tt.check(t, decision)
+			if tt.check != nil {
+				tt.check(t, decision)
+			}
 		})
 	}
 }

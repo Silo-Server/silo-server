@@ -192,9 +192,20 @@ starting from the embedded root, which has expired, would discard every
 verified rotation and need the mirror on every load. A cached root still goes
 through TUF's checks: go-tuf requires it to be self-signed, stored it only
 after verifying it against the root before it, refuses it once expired, and
-walks newer versions from it on refresh. Its cache is `<plugin cache root>/@sigstore-tuf`, created 0700 and
-checked like the cache root. No plugin directory can take that name, because
-`sanitizeFilesystemSegment` never leaves an `@`. Fetches go through the netguard
+walks newer versions from it on refresh. Its cache is
+`<plugin cache root>/@sigstore-tuf`, created 0700. No plugin directory can take
+that name, because `sanitizeFilesystemSegment` never leaves an `@`. Because the
+cached root decides which signatures verify, the cache must be writable by Silo
+alone, even when an operator-set cache root is not: a host's permission tools
+can widen that one subdirectory without its parent. Before each verification
+the directory goes through the same check as the default cache root. While it
+is refused, nothing in it is read: Silo logs why and, until the process
+exits, caches in a private directory that `os.MkdirTemp` makes under the temp
+directory. That cache starts empty, is replaced if it stops being private, and
+is never removed. The configured directory is not used again before a restart,
+since it may be stale and held whatever others wrote while it was refused. Only
+when no private directory can be had is the plugin refused, with an admin
+message about the folder rather than about reaching the mirror. Fetches go through the netguard
 transport with public addresses only, and stop when the verification's
 context ends. Nothing is fetched until the first
 verification, so a server without network access still starts, and each node

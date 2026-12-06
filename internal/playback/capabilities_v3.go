@@ -551,9 +551,10 @@ func clientSupportsHLGV3(request StartRequestV3) bool {
 // decoder, and which base range that presents. It is delivery-scoped like the
 // other original_http claims and, unlike clientManagesOriginalDynamicRangeV3,
 // the server keeps every other gate: an eligible profile and enhancement
-// layer, a compatibility id whose base range is standards-defined, that range
-// supported by the active output, and an HEVC decode entry that fits the
-// source (checked by videoEligibleV3 on the caller's side).
+// layer, a compatibility id whose base range is standards-defined and that
+// the delivery names when it names any (DV8BaseLayerCompatibilityIDs), that
+// range supported by the active output, and an HEVC decode entry that fits
+// the source (checked by videoEligibleV3 on the caller's side).
 func clientDV8BaseLayerFallbackV3(source SourceDescriptorV3, request StartRequestV3) (bool, string) {
 	if source.DynamicRange != DynamicRangeDolbyVisionV3 || source.DVProfile != 8 ||
 		source.DVEnhancementLayer != EnhancementNoneV3 || !source.DVBaseLayerProven {
@@ -562,6 +563,9 @@ func clientDV8BaseLayerFallbackV3(source SourceDescriptorV3, request StartReques
 	delivery, ok := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
 	if !ok || !delivery.Enabled || !delivery.SupportedOnDevice ||
 		!containsFoldV3(delivery.ValidatedClaims, ClaimClientDV8BaseLayerFallbackV3) {
+		return false, ""
+	}
+	if len(delivery.DV8BaseLayerCompatibilityIDs) > 0 && !containsIntV3(delivery.DV8BaseLayerCompatibilityIDs, source.DVBLCompatID) {
 		return false, ""
 	}
 	baseRange, ok := dolbyVisionBaseLayerRangeV3(source.DVBLCompatID)

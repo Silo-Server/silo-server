@@ -41,12 +41,57 @@ type lifecycleEngine struct {
 	id           int
 	closeStarted chan struct{}
 	closeRelease <-chan struct{}
-	// stateMu guards reg, paths and peersErr, which tests change while the
-	// engine runs.
+	// stateMu guards reg, paths, peersErr, static, stun and live, which tests
+	// change while the engine runs.
 	stateMu  sync.Mutex
 	reg      protocol.Registration
 	paths    map[protocol.NodeKey]engine.PathStatus
 	peersErr error
+	// static is the last list the announcer set; staticSets counts the calls.
+	static     []netip.AddrPort
+	staticSets int
+	// stun and live are what STUNEndpoints and LiveConfirmations report.
+	stun []netip.AddrPort
+	live []engine.LiveConfirmation
+}
+
+func (e *lifecycleEngine) SetStaticEndpoints(endpoints []netip.AddrPort) error {
+	e.stateMu.Lock()
+	defer e.stateMu.Unlock()
+	e.static = slices.Clone(endpoints)
+	e.staticSets++
+	return nil
+}
+
+func (e *lifecycleEngine) STUNEndpoints() []netip.AddrPort {
+	e.stateMu.Lock()
+	defer e.stateMu.Unlock()
+	return slices.Clone(e.stun)
+}
+
+func (e *lifecycleEngine) LiveConfirmations() []engine.LiveConfirmation {
+	e.stateMu.Lock()
+	defer e.stateMu.Unlock()
+	return slices.Clone(e.live)
+}
+
+// staticList is the list the announcer last handed the engine.
+func (e *lifecycleEngine) staticList() []netip.AddrPort {
+	e.stateMu.Lock()
+	defer e.stateMu.Unlock()
+	return slices.Clone(e.static)
+}
+
+// setObserved replaces what the engine reports to the outside-reachability
+// sample, and fires Changed as the real engine does when confirmations change.
+func (e *lifecycleEngine) setObserved(stun []netip.AddrPort, live []engine.LiveConfirmation) {
+	e.stateMu.Lock()
+	e.stun, e.live = stun, live
+	e.stateMu.Unlock()
+	select {
+	case e.changed <- struct{}{}:
+	default:
+	}
 }
 
 func (e *lifecycleEngine) IsPeer(k protocol.NodeKey) bool {
@@ -741,6 +786,14 @@ type serveExitFixture struct {
 	leased    bool
 	// coordStore is the coordination store when the coordination option is set.
 	coordStore CoordinationStore
+	// events lists the engines' lifecycle events, the host store's "delete host"
+	// and the lease's "release", in the order they happened.
+	events   []string
+	eventsMu sync.Mutex
+	// engines are the engines the service built, in start order.
+	engines []*lifecycleEngine
+	// hosts is the host store wrapper when the coordination option is set.
+	hosts *eventHostStore
 }
 
 type serveExitOptions struct {
@@ -754,6 +807,53 @@ type serveExitOptions struct {
 	logs io.Writer
 	// coordination attaches a coordination service over a memory store.
 	coordination bool
+}
+
+// record appends one event to the fixture's list.
+func (f *serveExitFixture) record(event string) {
+	f.eventsMu.Lock()
+	defer f.eventsMu.Unlock()
+	f.events = append(f.events, event)
+}
+
+// eventsSince returns the events recorded after the first n.
+func (f *serveExitFixture) eventsSince(n int) []string {
+	f.eventsMu.Lock()
+	defer f.eventsMu.Unlock()
+	return slices.Clone(f.events[n:])
+}
+
+func (f *serveExitFixture) eventCount() int {
+	f.eventsMu.Lock()
+	defer f.eventsMu.Unlock()
+	return len(f.events)
+}
+
+// eventHostStore records each host delete and can fail it, or fail the reply of
+// a host write the store applied.
+type eventHostStore struct {
+	CoordinationStore
+	record     func(string)
+	failDelete atomic.Bool
+	losePut    atomic.Bool
+}
+
+func (s *eventHostStore) DeleteHost(ctx context.Context, label string) error {
+	s.record("delete host")
+	if s.failDelete.Load() {
+		return fmt.Errorf("delete host: %w", server.ErrUnavailable)
+	}
+	return s.CoordinationStore.DeleteHost(ctx, label) //nolint:wrapcheck // A test double passes the store's result through.
+}
+
+func (s *eventHostStore) PutHost(ctx context.Context, h server.HostEntry, now time.Time) error {
+	if err := s.CoordinationStore.PutHost(ctx, h, now); err != nil {
+		return err //nolint:wrapcheck // A test double passes the store's result through.
+	}
+	if s.losePut.Load() {
+		return fmt.Errorf("put host: %w: reply lost", server.ErrUnavailable)
+	}
+	return nil
 }
 
 func newServeExitFixture(t *testing.T, opts serveExitOptions) *serveExitFixture {
@@ -777,13 +877,13 @@ func newServeExitFixture(t *testing.T, opts serveExitOptions) *serveExitFixture 
 			return engine.CapabilityReport{Platform: "linux"}, nil
 		}
 	}
-	var events []string
-	var eventsMu sync.Mutex
 	cfg.newEngine = func(_ context.Context, c engine.Config) (engineHandle, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		return &lifecycleEngine{port: c.Port, changed: make(chan struct{}, 1), events: &events, eventsMu: &eventsMu, id: len(f.servers) + 1,
-			reg: protocol.Registration{NodeKey: protocol.NodeKey{0xA1}, DiscoKey: protocol.DiscoKey{0xA2}, Endpoints: []netip.AddrPort{netip.MustParseAddrPort("198.51.100.1:8094")}}}, nil
+		e := &lifecycleEngine{port: c.Port, changed: make(chan struct{}, 1), events: &f.events, eventsMu: &f.eventsMu, id: len(f.servers) + 1,
+			reg: protocol.Registration{NodeKey: protocol.NodeKey{0xA1}, DiscoKey: protocol.DiscoKey{0xA2}, Endpoints: []netip.AddrPort{netip.MustParseAddrPort("198.51.100.1:8094")}}}
+		f.engines = append(f.engines, e)
+		return e, nil
 	}
 	cfg.newServer = func(engineHandle, n4.Policy) engineServer {
 		f.mu.Lock()
@@ -803,7 +903,8 @@ func newServeExitFixture(t *testing.T, opts serveExitOptions) *serveExitFixture 
 	f.svc = New(context.Background(), cfg)
 	if opts.coordination {
 		store := newMemoryStore()
-		coord, err := NewCoordination(CoordinationConfig{Store: store, AuthSecret: testAuthSecret, Clock: time.Now})
+		f.hosts = &eventHostStore{CoordinationStore: store, record: f.record}
+		coord, err := NewCoordination(CoordinationConfig{Store: f.hosts, AuthSecret: testAuthSecret, Clock: time.Now})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -818,8 +919,13 @@ func (f *serveExitFixture) leaseCommand(cmd redis.Cmder) error {
 	if !ok {
 		return nil
 	}
-	if classifyLease(c) == leaseRenew && f.renewFail.Load() {
-		return errors.New("renewal unavailable")
+	switch classifyLease(c) {
+	case leaseRenew:
+		if f.renewFail.Load() {
+			return errors.New("renewal unavailable")
+		}
+	case leaseRelease:
+		f.record("release")
 	}
 	c.SetVal(int64(1))
 	return nil
@@ -1459,5 +1565,148 @@ func TestServeExitWithdrawsHost(t *testing.T) {
 		f.sleep(censusInterval)
 		f.want("after the renewal", 2, stateOn, "")
 		f.wantHost("after the restart", true)
+	})
+}
+
+// disable turns direct connections off and settles.
+func (f *serveExitFixture) disable() {
+	f.t.Helper()
+	f.store.set("direct_connections.enabled", "false")
+	f.settingsChanged()
+}
+
+// wantOrder checks that the events appear in the list in the given order.
+func wantOrder(t *testing.T, events []string, order ...string) {
+	t.Helper()
+	last := -1
+	for _, e := range order {
+		i := slices.Index(events, e)
+		if i < 0 || i < last {
+			t.Fatalf("events = %v, want %v in that order", events, order)
+		}
+		last = i
+	}
+}
+
+// TestDisableWithdrawsTheHostBeforeRelease: turning direct connections off closes
+// the engine, removes the host entry, wakes the held netmaps, and only then
+// releases the lease, so a device that holds a netmap is told the host is gone
+// without waiting out its hold.
+func TestDisableWithdrawsTheHostBeforeRelease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newServeExitFixture(t, serveExitOptions{lease: true, coordination: true})
+		defer f.shutdown()
+		f.begin()
+		f.wantHost("started", true)
+		coord, _ := f.svc.coordination()
+		device := newRegionDevice(t, coord, "tv")
+		device.register(t, coord)
+		first, err := coord.Netmap(t.Context(), device.principal, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(first.Hosts) != 1 {
+			t.Fatalf("netmap before the disable lists %d hosts, want the api host", len(first.Hosts))
+		}
+		type heldNetmap struct {
+			netmap protocol.Netmap
+			err    error
+		}
+		held := make(chan heldNetmap, 1)
+		go func() {
+			m, err := coord.Netmap(t.Context(), device.principal, first.Version)
+			held <- heldNetmap{m, err}
+		}()
+		synctest.Wait()
+		begin := f.eventCount()
+
+		f.disable()
+
+		f.wantHost("after the disable", false)
+		wantOrder(t, f.eventsSince(begin), "close 1", "delete host", "release")
+		select {
+		case got := <-held:
+			if got.err != nil {
+				t.Fatalf("the held netmap failed after the wake: %v, want an answer with no hosts", got.err)
+			}
+			if len(got.netmap.Hosts) != 0 {
+				t.Fatalf("the held netmap lists %d hosts after the wake, want none", len(got.netmap.Hosts))
+			}
+		default:
+			t.Fatal("the netmap held before the disable was not woken")
+		}
+	})
+}
+
+// TestDisableAfterPlannedRestartWithdrawsTheOldHost: a disable that arrives while
+// a settings restart is closing the engine still removes the host entry the
+// closed engine published, because no new engine started to replace it.
+func TestDisableAfterPlannedRestartWithdrawsTheOldHost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newServeExitFixture(t, serveExitOptions{lease: true, coordination: true})
+		defer f.shutdown()
+		f.begin()
+		f.wantHost("started", true)
+		e := f.engines[0]
+		e.closeStarted = make(chan struct{})
+		release := make(chan struct{})
+		e.closeRelease = release
+		f.store.set("direct_connections.port_mapping", "false")
+		go func() { _ = f.svc.SettingsChanged(t.Context()) }()
+		<-e.closeStarted
+		// The disable reaches the service while the planned restart's close is
+		// held, so the lifecycle knows of it before the restart ends.
+		f.disable()
+		close(release)
+		synctest.Wait()
+
+		f.wantHost("after the restart met the disable", false)
+		if got := f.starts(); got != 1 {
+			t.Fatalf("engine starts = %d, want 1: the disable must not start a second engine", got)
+		}
+	})
+}
+
+// TestDisableWithdrawalFailureStillReleases: a host removal the store refuses
+// does not hold back the lease release; the entry lapses with its presence.
+func TestDisableWithdrawalFailureStillReleases(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newServeExitFixture(t, serveExitOptions{lease: true, coordination: true})
+		defer f.shutdown()
+		f.begin()
+		f.wantHost("started", true)
+		f.hosts.failDelete.Store(true)
+		begin := f.eventCount()
+
+		f.disable()
+
+		wantOrder(t, f.eventsSince(begin), "close 1", "delete host", "release")
+		if got := hostKeys(t, f.coordStore); len(got) != 1 {
+			t.Fatalf("host entries after the refused removal = %v, want the entry to stand until it lapses", got)
+		}
+		if !strings.Contains(f.logs.String(), `write="host withdrawal"`) {
+			t.Fatalf("the refused removal was not logged as the host withdrawal:\n%s", f.logs.String())
+		}
+	})
+}
+
+// TestDisableWithdrawsAHostWhoseWriteReplyWasLost: a host write the store applied
+// but reported as failed leaves an entry the process never saw published, and a
+// disable still removes it.
+func TestDisableWithdrawsAHostWhoseWriteReplyWasLost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newServeExitFixture(t, serveExitOptions{lease: true, coordination: true})
+		defer f.shutdown()
+		f.hosts.losePut.Store(true)
+		f.begin()
+		if got := hostKeys(t, f.coordStore); len(got) != 1 {
+			t.Fatalf("host entries after the lost reply = %v, want the applied write", got)
+		}
+
+		f.disable()
+
+		if got := hostKeys(t, f.coordStore); len(got) != 0 {
+			t.Fatalf("host entries after the disable = %v, want none", got)
+		}
 	})
 }

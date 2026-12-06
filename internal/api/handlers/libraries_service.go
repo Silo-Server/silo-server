@@ -239,19 +239,10 @@ func (h *LibraryHandler) seedSections(ctx context.Context, folder *models.MediaF
 	if h.SectionRepo == nil {
 		return nil
 	}
-	var errs []error
-	if err := h.SectionRepo.SeedDefaults(ctx, "library", &folder.ID, sections.DefaultLibrarySectionsForType(&folder.ID, folder.Type)); err != nil {
-		errs = append(errs, fmt.Errorf("seed default sections: %w", err))
+	if err := h.SectionRepo.SeedNewLibrarySections(ctx, folder.ID, folder.Name, folder.Type); err != nil {
+		return []error{err}
 	}
-	if sections.IsAudiobookLibraryType(folder.Type) {
-		if _, err := h.SectionRepo.EnsureHomeContinueListeningSection(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("ensure home continue listening section: %w", err))
-		}
-	}
-	if _, err := h.SectionRepo.CreateGeneratedHomeLibraryRecentSections(ctx, folder.ID, folder.Name, folder.Type); err != nil {
-		errs = append(errs, fmt.Errorf("seed generated home sections: %w", err))
-	}
-	return errs
+	return nil
 }
 
 // seedChain sets a restored library's default provider chain, unless a

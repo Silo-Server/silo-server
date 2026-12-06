@@ -548,7 +548,7 @@
         "Content-Type": "application/json"
       },
       "response_media_type": "application/json",
-      "schema": "#/components/schemas/ProfileSectionSettingCollection",
+      "schema": "#/components/schemas/AdminProfileSectionSettingCollection",
       "body_file": "admin_account_profile_section_settings.json"
     },
     {
@@ -2686,6 +2686,25 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminMatchCandidates",
       "body_file": "admin_match_search.json"
+    },
+    {
+      "name": "admin_metadata_items",
+      "operation_id": "listAdminMetadataItems",
+      "scenario": "Metadata Manager rows carry lock and artwork facts with a filter-bound cursor.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/metadata/items?limit=1&filter=locked",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminMetadataItemCollection",
+      "body_file": "admin_metadata_items.json"
     },
     {
       "name": "admin_metadata_translation_cancel",
@@ -6747,6 +6766,27 @@
       "body_file": "get_admin_insights_activity_ok.json"
     },
     {
+      "name": "get_admin_insights_ai_ok",
+      "operation_id": "getAdminInsightsAI",
+      "scenario": "Administrator insights AI usage returns token and audio totals per model, feature and UTC day.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/ai?range=30d",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsAI",
+      "body_file": "get_admin_insights_ai_ok.json"
+    },
+    {
       "name": "get_admin_insights_bandwidth_ok",
       "operation_id": "getAdminInsightsBandwidth",
       "scenario": "Administrator insights bandwidth returns daily archive + live egress totals and per-node breakdown.",
@@ -6783,7 +6823,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"ea9d806298fc07f74f668bef1fafe6cb0204503eb347122814111a4e25688ccc\""
+        "ETag": "\"28557ec14946924c708f540561fff32f88b5aaa61e795d84dcd7a454112804fc\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",

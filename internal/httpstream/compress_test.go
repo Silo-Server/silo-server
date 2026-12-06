@@ -373,3 +373,25 @@ func TestCompressWithExclusionsBreaksCommittedResponseAnsweredInside(t *testing.
 		}
 	}
 }
+
+func TestAcceptsGzipNegotiatesLikeTheCompressor(t *testing.T) {
+	cases := []struct {
+		values []string
+		want   bool
+	}{
+		{nil, false},
+		{[]string{"gzip, deflate, br"}, true},
+		{[]string{"x-gzip"}, true},
+		{[]string{"*"}, true},
+		{[]string{"gzip;q=0, identity"}, false},
+		{[]string{"gzip;q=0.5, identity;q=1"}, false},
+		{[]string{"gzip;q=abc"}, false},
+		{[]string{"deflate", "gzip"}, true},
+		{[]string{"identity"}, false},
+	}
+	for _, tc := range cases {
+		if got := AcceptsGzip(tc.values); got != tc.want {
+			t.Errorf("AcceptsGzip(%q) = %v, want %v", tc.values, got, tc.want)
+		}
+	}
+}

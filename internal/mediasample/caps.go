@@ -21,9 +21,9 @@ import (
 const listingTimeout = 3 * time.Second
 
 // CapabilitiesTimeout bounds an uncached LoadCapabilities, which runs up to
-// five listings (filters, muxers, Chromaprint's options, the two concat
-// checks), each on listingTimeout.
-const CapabilitiesTimeout = 5 * listingTimeout
+// seven listings (filters, muxers, Chromaprint's options, optional OpenCL/CUDA
+// tone-map filter options, and the two concat checks), each on listingTimeout.
+const CapabilitiesTimeout = 7 * listingTimeout
 
 // Capabilities is what an ffmpeg binary offers sampling runs. The zero value
 // offers nothing.
@@ -32,6 +32,10 @@ type Capabilities struct {
 	muxers  map[string]struct{}
 	// chromaprintRaw records that the chromaprint muxer offers fp_format raw.
 	chromaprintRaw bool
+	// openCLToneMap records that tonemap_opencl advertises bt2390 and apply_dovi.
+	openCLToneMap bool
+	// cudaToneMap records that tonemap_cuda advertises bt2390 and apply_dovi.
+	cudaToneMap bool
 	// concatSamples records that the concat demuxer reads a Samples list
 	// from stdin; see checkConcatSamples.
 	concatSamples bool
@@ -226,11 +230,39 @@ func loadCapabilities(ffmpegPath string, list listFunc) (Capabilities, error) {
 		lower := bytes.ToLower(help)
 		caps.chromaprintRaw = bytes.Contains(lower, []byte("fp_format")) && bytes.Contains(lower, []byte("raw"))
 	}
+	if caps.HasFilter(tonemap.HardwareFilterOpenCL) {
+		ok, err := checkToneMapFilterOptions(run, tonemap.HardwareFilterOpenCL)
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.openCLToneMap = ok
+	}
+	if caps.HasFilter(tonemap.HardwareFilterCUDA) {
+		ok, err := checkToneMapFilterOptions(run, tonemap.HardwareFilterCUDA)
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.cudaToneMap = ok
+	}
 	caps.concatSamples = checkConcatSamples(runWith)
 	if caps.concatSamples {
 		caps.relayedConcatSamples = checkRelayedConcatSamples(runWith)
 	}
 	return caps, nil
+}
+
+// checkToneMapFilterOptions probes `ffmpeg -h filter=<name>` for the Jellyfin
+// extensions (bt2390 and apply_dovi) required by OpenCLToneMapFilter and
+// CUDAFilter. Stock FFmpeg 6.1 lists tonemap_opencl without either option.
+// Probe command failures are returned so LoadCapabilities does not cache an
+// incomplete inventory.
+func checkToneMapFilterOptions(run func(args ...string) ([]byte, error), filter string) (bool, error) {
+	help, err := run(hideBanner, "-h", "filter="+filter)
+	if err != nil {
+		return false, fmt.Errorf("ffmpeg %s help failed: %w", filter, err)
+	}
+	lower := bytes.ToLower(help)
+	return bytes.Contains(lower, []byte("bt2390")) && bytes.Contains(lower, []byte("apply_dovi")), nil
 }
 
 // relayedConcatCheckInput is a relay URL nothing listens on (the discard
@@ -283,9 +315,17 @@ func checkConcatSamples(run func(stdin []byte, args ...string) ([]byte, error)) 
 
 // FilterCapabilities returns the capabilities an `ffmpeg -filters` listing
 // shows: its filters, and no muxers or sampled inputs. It serves tests of
-// packages that give a Runner its capabilities.
+// packages that give a Runner its capabilities, assuming listed OpenCL/CUDA
+// tone-map filters include the Jellyfin options (bt2390 and apply_dovi).
 func FilterCapabilities(listing []byte) Capabilities {
-	return Capabilities{filters: parseFilterList(listing)}
+	filters := parseFilterList(listing)
+	_, openCL := filters[tonemap.HardwareFilterOpenCL]
+	_, cuda := filters[tonemap.HardwareFilterCUDA]
+	return Capabilities{
+		filters:       filters,
+		openCLToneMap: openCL,
+		cudaToneMap:   cuda,
+	}
 }
 
 // parseFilterList reads `ffmpeg -filters`. Filter rows are a flags column,

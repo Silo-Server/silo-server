@@ -140,6 +140,7 @@ export function sectionFromV2(section: SectionV2): ResolvedSection {
       collections: section.collections.map(sectionCollectionCardFromV2),
     }),
     ...(section.has_more && { has_more: true }),
+    ...(section.library_id !== undefined && { library_id: Number(section.library_id) }),
     ...sectionTitleKey(section),
   };
 }
@@ -405,6 +406,8 @@ export function episodeFromV2(episode: EpisodeV2): EpisodeListItem {
     overlay_summary: episode.overlay_summary,
     machine_translated_fields: episode.machine_translated_fields,
     pending_translation_language: episode.pending_translation_language,
+    episode_number_end: episode.episode_number_end,
+    spanned_episodes: episode.spanned_episodes,
   };
 }
 

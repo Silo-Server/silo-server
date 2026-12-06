@@ -15,8 +15,10 @@ answers `415 unsupported_media_type` before the operation runs.
 
 For `setupServer` the media-type rule is what stops a cross-site browser form or `no-cors`
 fetch from claiming the first administrator. A cross-origin JSON fetch requires a preflight,
-which the main API does not grant. Same-origin browser and native JSON setup keep the
-database-wide one-winner transaction. This does not add a setup secret or limit which
+which the API does not grant for `setupServer` (`Operation.SameOrigin`; see "Browser origins"
+in [api-contract](architecture/api-contract.md#browser-origins)), and a request whose
+`Sec-Fetch-Site` names another site is refused with `403 permission_denied`. Same-origin browser
+and native JSON setup keep the database-wide one-winner transaction. This does not add a setup secret or limit which
 networks may complete setup.
 
 ## Login sessions
@@ -766,6 +768,16 @@ so the app signs in again. A token that names no profile works only while the ac
 has no profiles. The Socket.io connection checks the token the same way when it
 authenticates.
 
+On the Audiobookshelf listener, `PATCH /api/me/password` changes the account
+password under the server's password policy. Only the account's primary profile,
+signed in with a password, may call it; a household profile or an API key gets
+403. The change signs the account out everywhere, the calling client included.
+The listener offers no OpenID sign-in. The Audiobookshelf app replaces the
+provider's PKCE challenge with its own and redeems the provider's code itself,
+which an `auth_provider.v1` plugin, holding its own verifier and nonce, cannot
+complete. `/status` and the auth settings therefore advertise `local` only, and
+the `/auth/openid` routes answer as Audiobookshelf does with OpenID off.
+
 The count lives in Redis whenever the server has Redis configured, so every node
 shares it, independent of `ratelimit.backend` and of whether request rate limiting
 is enabled. Only a server without Redis keeps it in process memory, which is correct
@@ -855,6 +867,12 @@ linking rule whether or not `network_sign_in` is served.
 | `GET /admin/sign-in/local-password-off/accounts` (`listAdminLocalPasswordOffAccounts`) | acting admin | Who loses their way in if `auth.local_password_login` is turned off: enabled accounts whose local password signs in today (password sign-in on and a password set), that are not break-glass and have no linked identity at an enabled OIDC or LDAP provider. A link counts only to a provider that can sign people in, as the switch-off check judges it: not to a network provider (once passwords are off it signs the account in only from that network), and not to an OpenID Connect provider while `server.public_url` is unset. Disabled and break-glass accounts are not listed. `group` (required) picks one group: `email_match`, the ordinary accounts with an email that email auto-match can link at their first provider sign-in (the provider must assert that email as verified), or `admin_link`, everyone else, whom nothing links until an administrator does. Each account carries `reason`: `email_match`, `email_match_off` (it would match, but `auth.email_auto_match` is off), `administrator` (an admin or the Owner, which auto-match never links) or `no_email`. `email_auto_match` (`true` or `false`, optional) answers as if the setting had that value, for an edit that changes both; the response's `email_auto_match` is the value used. `totals` counts both groups on every page. Ordered by username (an account without one sorts first), then ID, and paginated with `limit` and `cursor`; pages are live, not a snapshot. Advertised by `local_password_off_accounts` in `getExternalSignInCapabilities`. |
 | `POST /admin/plugins/installations/{id}/auth-binding/test` (`testAdminPluginAuthBinding`) | acting admin | Sends staged `config` entries (blank secrets keep the stored value only while the rest of that entry is unchanged and no secret in it is typed) to the plugin's `TestConnection`; answers `ok`, the plugin's `steps` and `callback_url`, the redirect URI to register at an OAuth provider. If the public URL is unset or the binding mode cannot be read, the response keeps the test results and leaves the URL empty. A plugin without a connection test, or a disabled installation, is 409. Not retried automatically. |
 | `PUT /admin/plugins/installations/{id}/auth-binding` (`updateAdminPluginAuthBinding`) | acting admin | Applies without a restart (`X-Silo-Restart-Required: false`). `auto_provision` defaults to true. Enabling a second binding of the same kind is 409 `provider_already_enabled`; one network identity binding may be enabled beside the one OIDC or LDAP binding. |
+| `GET /admin/plugins/installations/{id}/group-mapping` (`getAdminPluginGroupMapping`) | acting admin | How the provider's groups set access groups ([Access groups from provider groups](architecture/external-sign-in.md#access-groups-from-provider-groups)): `state` (`off`, `on`, `releasing`), `fallback_access_group_id` (the server's default group before the first save), the ordered `rules`, `source` (the group namespace the rules were written for) and `current_source` (the one the provider reported last), `seen_groups` (groups reported for linked accounts under `current_source`, most common first, at most 500), `managed_accounts` and `pinned_accounts`. `supported` is false for a plugin that doesn't report groups; `provider_active` says the installation is the enabled sign-in provider. Answers an `ETag`. Advertised by `group_mapping` in `getAdminPluginCapabilities`. |
+| `PUT /admin/plugins/installations/{id}/group-mapping` (`updateAdminPluginGroupMapping`) | acting admin, `If-Match` | Replaces the mapping: `enabled`, `fallback_access_group_id`, `source` and up to 200 `rules` (`provider_group_id`, matched exactly, `provider_group_name`, `access_group_id`). Saving it on applies the rules at once to linked accounts whose groups the provider reported, and the next scheduled re-check asks the provider about the rest. Turning it off moves every account it placed to the fallback group before answering. Refusals: 412 `precondition_failed` (stale `If-Match`), 409 `conflict` (the plugin doesn't report groups, the provider is off, or a release is still moving accounts), 422 `validation_failed` (a duplicate or empty provider group, an unknown access group), 404. Not retried automatically. |
+| `GET /admin/plugins/installations/{id}/group-mapping/accounts` (`listAdminPluginGroupMappingAccounts`) | acting admin | The user accounts linked to the provider, in account ID order, paginated with `limit` and `cursor`: `access_group_id`, `pinned`, the provider's latest `groups` (null when it never reported any) and `groups_seen_at`, and `expected_access_group_id` with `reason` (`rule`, `no_match`, `unknown`, `stale`, `source_changed`), what the rules give the account now. `pinned` (`true` or `false`) narrows the list. |
+| `POST /admin/plugins/installations/{id}/group-mapping/adopt` (`adoptAdminPluginGroupMappingAccounts`) | acting admin | Hands the access group of `user_ids` (1 to 500) to the rules by unpinning them; admins, accounts not linked to the provider and accounts already unpinned are skipped. The rules apply as on a save. Answers `adopted`, the number unpinned. |
+| `GET /admin/users/{id}/access-group-management` (`getAdminUserAccessGroupManagement`) | acting admin | Who owns the account's access group: `pinned` (an administrator), `pending` (a rule's change failed and is retried), and `provider`, the linked provider with a mapping when there is one: `installation_id`, `plugin_id`, `mapping_state`, `managed` (its rules place the account now), `groups`, `groups_seen_at`, `expected_access_group_id` and `reason`. |
+| `PUT /admin/users/{id}/access-group-management` (`updateAdminUserAccessGroupManagement`) | acting admin | `pinned: true` keeps the current group; `false` hands it to the linked provider's rules, applied as on adoption. Changing `access_group_id` with `updateAdminUser` also pins the account. |
 | `GET /admin/plugins/installations` (`listAdminPluginInstallations`) | acting admin | Each OAuth auth binding carries `callback_url` (the callback to register at the provider) and `post_logout_redirect_url` (`/login`, to register for provider logout), both on `server.public_url`; empty without a public URL and for a password provider. The other operations that answer an installation carry them too. |
 
 An acting administrator can read deployment ownership on the installed sign-in

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -23,6 +24,7 @@ import (
 type ImageService interface {
 	FetchItemImages(ctx context.Context, providerIDs map[string]string, contentType string, language string, folderID int) ([]metadata.RemoteImage, map[string]string, error)
 	FetchSeasonImages(ctx context.Context, providerIDs map[string]string, language string, folderID int, seasonNumber int) ([]metadata.RemoteImage, map[string]string, error)
+	FetchEpisodeImages(ctx context.Context, providerIDs map[string]string, language string, folderID int, seasonNumber, episodeNumber int, episodeIDs map[string]string) ([]metadata.RemoteImage, map[string]string, error)
 	ApplyItemImage(ctx context.Context, req metadata.ApplyItemImageRequest) (*metadata.ApplyItemImageResult, error)
 	FetchItemImagesWithLocal(ctx context.Context, providerIDs map[string]string, contentType string, language string, folderID int, contentID string) ([]metadata.RemoteImage, map[string]string, error)
 	LocalImagePreview(ctx context.Context, contentID string, sourceURL string) (string, error)
@@ -127,6 +129,7 @@ type currentImages struct {
 	PosterURL   string `json:"poster_url,omitempty"`
 	BackdropURL string `json:"backdrop_url,omitempty"`
 	LogoURL     string `json:"logo_url,omitempty"`
+	StillURL    string `json:"still_url,omitempty"`
 }
 
 type applyItemImageRequest struct {
@@ -257,14 +260,19 @@ func (h *AdminImageHandler) listItemImages(ctx context.Context, contentID string
 		images, providerErrors, err = h.imageSvc.FetchSeasonImages(
 			ctx, providerIDs, language, folderID, resolved.season.SeasonNumber,
 		)
+	} else if resolved.episode != nil {
+		season, number := resolved.episode.ProviderNumbers()
+		images, providerErrors, err = h.imageSvc.FetchEpisodeImages(
+			ctx, providerIDs, language, folderID, season, number, episodeProviderIDs(resolved.episode),
+		)
 	} else if withLocal {
 		images, providerErrors, err = h.imageSvc.FetchItemImagesWithLocal(
 			ctx, providerIDs, resolved.parentItem.Type, language, folderID, resolved.parentItem.ContentID,
 		)
 	} else {
-		// Movies, series, and episodes use the parent item's type for the plugin
-		// image call. Season browsing is handled above so a season can never
-		// fall back to the parent series' posters.
+		// Movies and series use their own type for the plugin image call.
+		// Seasons and episodes are handled above so neither can fall back to
+		// the parent series' artwork.
 		images, providerErrors, err = h.imageSvc.FetchItemImages(
 			ctx, providerIDs, resolved.parentItem.Type, language, folderID,
 		)
@@ -353,6 +361,10 @@ func (h *AdminImageHandler) listItemImages(ctx context.Context, contentID string
 		current.PosterURL = resolved.season.PosterPath
 		current.BackdropURL = resolved.season.BackdropPath
 	}
+	// An episode shows only its still.
+	if resolved.episode != nil {
+		current = currentImages{StillURL: resolved.episode.StillPath}
+	}
 
 	return AdminItemImagesView{
 		Images:         entries,
@@ -413,7 +425,7 @@ func (h *AdminImageHandler) applyItemImage(ctx context.Context, contentID string
 
 // UploadAdminItemImage caches an image an admin uploaded and applies it like
 // a chosen image, with the images lock: a poster, backdrop or logo of a movie
-// or series, or a season's poster or backdrop. It is stored beside the item's local
+// or series, a season's poster or backdrop, or an episode's still. It is stored beside the item's local
 // sidecar artwork, and the list offers it as a local choice while the item
 // shows it.
 func (h *AdminImageHandler) UploadAdminItemImage(ctx context.Context, contentID, imageTypeName string, data []byte) (AdminItemImageResult, error) {
@@ -431,28 +443,36 @@ func (h *AdminImageHandler) UploadAdminItemImage(ctx context.Context, contentID,
 		slog.ErrorContext(ctx, "admin images: resolve content ID failed", "component", "api", "content_id", contentID, "error", err)
 		return AdminItemImageResult{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve item")
 	}
-	if resolved.episode != nil || !offersLocalImages(resolved.parentItem.Type) {
-		return AdminItemImageResult{}, apiError(http.StatusBadRequest, "bad_request", "Images can only be uploaded for movies, series and seasons")
+	if !offersLocalImages(resolved.parentItem.Type) {
+		return AdminItemImageResult{}, apiError(http.StatusBadRequest, "bad_request", "Images can only be uploaded for movies, series, seasons and episodes")
 	}
 	// ImageTypeFromString reads an unknown name as a poster.
 	imageType := metadata.ImageTypeFromString(imageTypeName)
-	if metadata.ImageTypeToString(imageType) != imageTypeName || !slices.Contains(uploadableImageTypes, imageType) {
+	if metadata.ImageTypeToString(imageType) != imageTypeName || !slices.Contains(uploadableImageTypesFor(resolved), imageType) {
+		if resolved.episode != nil {
+			return AdminItemImageResult{}, apiError(http.StatusBadRequest, "unsupported_image_type", "Upload a still")
+		}
 		return AdminItemImageResult{}, apiError(http.StatusBadRequest, "unsupported_image_type", "Upload a poster, backdrop or logo")
 	}
 	if err := catalog.ValidateArtworkSelectionTarget(resolved.contentType, metadata.ImageTypeToString(imageType)); err != nil {
 		return AdminItemImageResult{}, apiError(http.StatusBadRequest, "unsupported_image_type",
 			fmt.Sprintf("%s items do not accept %s images", resolved.contentType, metadata.ImageTypeToString(imageType)))
 	}
-	var seasonNumber *int
-	if resolved.season != nil {
+	var seasonNumber, episodeNumber *int
+	switch {
+	case resolved.season != nil:
 		seasonNumber = new(resolved.season.SeasonNumber)
+	case resolved.episode != nil:
+		seasonNumber = new(resolved.episode.SeasonNumber)
+		episodeNumber = new(resolved.episode.EpisodeNumber)
 	}
 	uploaded, err := h.imageSvc.ApplyUploadedItemImage(ctx, metadata.ApplyUploadedItemImageRequest{
-		ContentID:    resolved.parentItem.ContentID,
-		ContentType:  resolved.parentItem.Type,
-		ImageType:    imageType,
-		SeasonNumber: seasonNumber,
-		Data:         data,
+		ContentID:     resolved.parentItem.ContentID,
+		ContentType:   resolved.parentItem.Type,
+		ImageType:     imageType,
+		SeasonNumber:  seasonNumber,
+		EpisodeNumber: episodeNumber,
+		Data:          data,
 	})
 	switch {
 	case errors.Is(err, metadata.ErrUnsupportedUploadedImage):
@@ -466,22 +486,38 @@ func (h *AdminImageHandler) UploadAdminItemImage(ctx context.Context, contentID,
 	return h.publishItemImage(ctx, contentID, resolved, imageType, &uploaded.ApplyItemImageResult, uploaded.SourcePath)
 }
 
-// uploadableImageTypes are the image types an admin can upload, the slots the
-// picker offers.
+// uploadableImageTypes are the image types an admin can upload for a movie,
+// series or season, the slots the picker offers. An episode takes a still.
 var uploadableImageTypes = []metadata.ImageType{metadata.ImagePoster, metadata.ImageBackdrop, metadata.ImageLogo}
 
+func uploadableImageTypesFor(resolved *resolvedItem) []metadata.ImageType {
+	if resolved.episode != nil {
+		return []metadata.ImageType{metadata.ImageStill}
+	}
+	return uploadableImageTypes
+}
+
+// episodeProviderIDs is the episode's own ID at each provider that has one.
+func episodeProviderIDs(ep *models.Episode) map[string]string {
+	ids := make(map[string]string)
+	for slug, id := range map[string]string{contentid.ProviderTMDB: ep.TmdbID, contentid.ProviderTVDB: ep.TvdbID, contentid.ProviderIMDB: ep.ImdbID} {
+		if id != "" {
+			ids[slug] = id
+		}
+	}
+	return ids
+}
+
 // publishItemImage publishes a cached image as the target's artwork, records
-// its source and sets the images lock.
+// its source and locks that image's slot on the target.
 func (h *AdminImageHandler) publishItemImage(ctx context.Context, contentID string, resolved *resolvedItem, imageType metadata.ImageType, result *metadata.ApplyItemImageResult, sourcePath string) (AdminItemImageResult, error) {
 	err := h.detailSvc.PublishArtworkSelection(ctx, catalog.ArtworkSelection{
 		TargetType:      resolved.contentType,
 		TargetContentID: contentID,
-		ParentContentID: resolved.parentItem.ContentID,
 		ImageType:       metadata.ImageTypeToString(imageType),
 		StoredPath:      result.StoredPath,
 		SourcePath:      sourcePath,
 		Thumbhash:       result.Thumbhash,
-		LockField:       int(metadata.FieldImages),
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "admin images: persist failed", "component", "api", "content_id", contentID, "error", err)
@@ -615,6 +651,9 @@ func shownArtwork(resolved *resolvedItem, imageType metadata.ImageType) (storedP
 		return "", "", ""
 	}
 	if resolved.episode != nil {
+		if imageType == metadata.ImageStill {
+			return resolved.episode.StillPath, resolved.episode.StillSourcePath, resolved.episode.StillThumbhash
+		}
 		return "", "", ""
 	}
 	item := resolved.parentItem
@@ -629,14 +668,14 @@ func shownArtwork(resolved *resolvedItem, imageType metadata.ImageType) (storedP
 	return "", "", ""
 }
 
-// shownUploads lists the uploaded images a movie, series or season shows, as
-// local choices whose URL is still the stored path.
+// shownUploads lists the uploaded images a movie, series, season or episode
+// shows, as local choices whose URL is still the stored path.
 func shownUploads(resolved *resolvedItem) []itemImageEntry {
-	if resolved.episode != nil || !offersLocalImages(resolved.parentItem.Type) {
+	if !offersLocalImages(resolved.parentItem.Type) {
 		return nil
 	}
 	var entries []itemImageEntry
-	for _, imageType := range uploadableImageTypes {
+	for _, imageType := range uploadableImageTypesFor(resolved) {
 		storedPath, sourcePath, _ := shownArtwork(resolved, imageType)
 		if storedPath == "" || !metadata.IsUploadedImageSource(sourcePath) {
 			continue

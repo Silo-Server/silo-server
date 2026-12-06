@@ -46,7 +46,7 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 			return nil, ErrSearchContinuationUnavailable
 		}
 		var err error
-		session, err = p.sessions.get(ctx, req.Access.UserID, cursor.SessionID)
+		session, err = p.sessions.get(ctx, req.sessionAccount(), cursor.SessionID)
 		if err != nil {
 			return nil, err
 		}
@@ -69,7 +69,7 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 		if p.sessions == nil {
 			return nil, ErrSearchContinuationUnavailable
 		}
-		sessionID, err = p.sessions.put(ctx, req.Access.UserID, *session)
+		sessionID, err = p.sessions.put(ctx, req.sessionAccount(), *session)
 		if err != nil {
 			return nil, err
 		}

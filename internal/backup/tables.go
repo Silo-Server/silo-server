@@ -51,8 +51,8 @@ const tableIntroFingerprints = "media_intro_fingerprints"
 // restoredDataTables are the server's data: the library, catalog,
 // metadata, accounts and profiles with their data, and configuration.
 var restoredDataTables = strings.Fields(`
-	abs_bookmarks access_groups admin_dashboard_layouts admin_playback_history anime_ids
-	audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports dashboard_metric_daily
+	abs_bookmarks abs_ereader_devices abs_hidden_continue_series access_groups admin_dashboard_layouts admin_playback_history ai_usage_daily anime_ids
+	audiobook_chapter_overrides audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports dashboard_metric_daily
 	dashboard_node_egress_daily download_artifacts
 	download_subscriptions downloaded_subtitles downloads ebook_reader_annotations ebook_reader_config
 	ebook_reader_progress ebook_series embedded_subtitle_tracks episode_availability
@@ -65,7 +65,7 @@ var restoredDataTables = strings.Fields(`
 	media_group_overrides media_identity_overrides media_item_aliases media_item_backdrops
 	media_item_groups media_item_libraries media_item_localizations media_item_provider_ids
 	media_item_rating_sources media_item_roots media_item_tmdb_collections media_item_work_ids media_items
-	media_issue_activity media_issue_reports media_issues issue_settings
+	media_issue_activity media_issue_reports media_issue_tracker_inbound media_issue_tracker_outbox media_issues issue_settings
 	media_request_events media_request_follows media_request_targets media_requests
 	media_root_overrides movie_availability notification_preferences observed_media_locations
 	overlay_images page_sections people plugin_archives plugin_capabilities plugin_installations 
@@ -82,7 +82,8 @@ var restoredDataTables = strings.Fields(`
 	user_profile_allowed_libraries user_profile_onboarding profile_title_allowances profile_collection_allowances user_ratings
 	user_series_playback_preferences user_setting_values user_settings user_subtitle_preferences
 	user_watch_history user_watch_progress user_watchlist user_watchlist_titles
-	watchlist_title_aliases watchlist_titles`)
+	watchlist_title_aliases watchlist_titles
+	plugin_auth_group_mappings plugin_auth_group_rules`)
 
 // serverStateTables describe the running server rather than its data.
 var serverStateTables = strings.Fields(`
@@ -119,4 +120,5 @@ var serverStateTables = strings.Fields(`
 	watch_together_room_creation_receipts watch_together_suggestion_receipts watchlist_title_promotions
 	webhook_sync_event_logs webhook_sync_item_state
 	backup_restore_followups backup_restored_accounts backup_restored_profiles
+	media_issue_tracker_shares
 `)

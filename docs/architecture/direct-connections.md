@@ -21,9 +21,14 @@ The discovery probe creates no port mapping.
 at most eight host:port entries. Normalization writes an IPv4-mapped IPv6 literal
 as the plain IPv4 endpoint before it removes duplicates; native IPv6 literals and
 DNS names stay as written.
+`direct_connections.announced_endpoints` defaults to empty. It lists the `host:port`
+entries the server announces to devices beside the endpoints the engine discovers;
+[Announced Endpoints and Outside Reachability](#announced-endpoints-and-outside-reachability)
+states its rules.
 
-Checks start at process startup, on changed effective settings, and on an explicit
-status refresh. Same-process saves and settings-change events both reread settings.
+Checks start at process startup, on a change of the probe inputs (enablement, the
+STUN servers and port mapping), and on an explicit status refresh. A save that
+changes only the announced endpoints starts no check. Same-process saves and settings-change events both reread settings.
 Duplicate signals do not rerun probes. Checks run on the service's lifetime context,
 with one check in flight and a fifteen-second timeout. Settings changes during a
 check coalesce into one reread and, if needed, one follow-up with the latest values.
@@ -102,10 +107,30 @@ the engine only after 90 seconds, the lease TTL, counted from the send time of t
 acquisition or renewal that opened it. The process that held the key before it can
 have lost the key at any point up to that send, so it stops permitting traffic
 within 60 seconds of its last renewal and has the remaining 30 seconds to tear down.
-The hold is the same margin a crash takeover has. Every enable waits the hold: the census and lease start when the
-feature is turned on, and the engine starts when the hold ends. A grant lost to
-another process makes the engine stop with `replica_lease_held` or
-`replica_lease_pending`, and the same process's next grant waits again.
+The hold is the same margin a crash takeover has. A clean grant skips it. A release
+that ends a clean grant, or a grant of at least 90 seconds on this process's own
+clock, replaces the key with a tombstone instead of deleting it. The tombstone is
+the value `released:<run_id>:<master_replid>`, where `<run_id>` is `run_id` from
+`INFO server` and `<master_replid>` is `master_replid` from `INFO replication`, each
+40 hexadecimal characters as Redis reports them, and it lives 10 minutes on the lease
+key itself (`internal/directconn/lease_redis.go`). An acquisition that replaces a
+tombstone whose two ids equal the ones Redis reports now is a clean grant: the
+previous holder had closed its engine before it released, so no other process can
+still be sending, and the engine starts at once and stays available across renewals.
+The identity binding makes a Redis restart or failover cold: either id changes, the
+tombstone no longer matches, and the grant waits the hold. A grant is cold also at
+the first enable, after a crash takeover, when Redis refuses the identity read (an ACL
+that denies `INFO`), and when a renewal completes after the grant's own deadline and
+reopens it. When the identity is unreadable, the acquisition or release logs one Warn
+record saying every start waits the hold, and the key is replaced or deleted as
+before. Only the whole shape is a tombstone; any other value, a `released:` prefix
+with another shape included, is a presence ID and reads as held. A tombstone
+authorizes no write: the renewal and the fenced store scripts compare the key with the
+presence ID. A Silo version that predates the tombstone reads it as held by another
+process, so a rollback waits for the tombstone to expire, up to 10 minutes, and then
+the 90-second hold. A grant lost to another process makes the engine stop with
+`replica_lease_held` or `replica_lease_pending`, and the same process's next grant
+after the loss is cold.
 
 A running engine's packet connection is fenced by its grant. Once the grant ends
 or its local deadline (last renewal plus 60 seconds) passes, the connection handed
@@ -122,10 +147,9 @@ share the lease only through Redis. A single integrated process without Redis ru
 the engine with no census and no lease. Two integrated processes without Redis can
 overlap during a rolling restart; that case is left open.
 
-The census and the lease run on every replica whether or not
-`direct_connections.enabled` is true, so a sole replica holds the lease while the
-feature is off. The cost is the census, the renewal and the coordination workers
-on each replica. The presence ID is also the fence value of the store's host and
+While direct connections are off, no replica runs the census or the lease, so no
+replica holds the lease; only the presence member that network access shares
+refreshes. The presence ID is also the fence value of the store's host and
 confirmation writes (see [Store Authority](#store-authority)).
 
 `internal/directconn/replica.go` separates permission to keep the engine running
@@ -219,6 +243,16 @@ Settings that disable the engine, or a lost lease, cancel the pending restart. A
 second unexpected exit before any settings or gate change leaves the engine off with
 `engine_start_failed` until one occurs.
 
+A disable withdraws the API host entry. The lifecycle remembers that this process may
+have written a host entry: it sets the mark before each host write, because a Redis
+write can apply with its reply lost, and clears it when a removal succeeds or the store
+refuses one because another process holds the lease. A planned restart keeps the mark.
+After a stop for a disable has drained and closed the engine, and before the lease is
+released, the lifecycle removes the entry when the mark is set and wakes the held
+netmaps, so devices stop being offered a host whose engine is off and learn it without
+waiting out their hold. A removal the store refuses is logged and blocks neither the
+release nor the tombstone; the entry then lapses with its presence.
+
 `Engine.Close` drains the engine's receive path until the socket reports an
 error, with no deadline, even when the QUIC listener has stopped reading. Silo
 therefore calls it without a timeout wrapper and only after the HTTP/3 server has
@@ -231,6 +265,89 @@ The engine config sets no `RelayedDataAllowed`, so relayed sends and receives
 are denied for every device: UDP between the device and the API host is the only
 data path. The engine's signaling region is the in-process coordination region
 (see [Signaling](#signaling)).
+
+## Announced Endpoints and Outside Reachability
+
+### Announced Endpoints
+
+`direct_connections.announced_endpoints` is a comma-separated list of `host:port`
+entries, empty by default and one value for every replica. Normalization
+(`internal/config/admin_settings.go`) trims and lowercases each entry and requires a
+port from 1 to 65535. An entry is an IP literal or a DNS name. A list longer than eight
+raw entries is refused before duplicates are removed. A literal that is unspecified,
+multicast, loopback or link-local, any zone, and `255.255.255.255` are refused;
+private, carrier-grade NAT and unique-local literals pass, because a home or lab
+server announces them. An IPv4-mapped IPv6 literal becomes IPv4 before duplicates are
+removed, and the first of a duplicate stays. A save checks syntax only and resolves no
+name.
+
+The replica that runs the engine owns one announcer per engine
+(`internal/directconn/announce.go`), the only caller of the engine's
+`SetStaticEndpoints`. A list change reaches the running engine without a restart and
+starts no readiness check. The engine adds the announced endpoints to the endpoints it
+discovers. When the combined list reaches its 64-endpoint cap, the announced endpoints
+share the first priority group with the STUN, router-mapped and guessed addresses.
+
+| Rule | Value |
+|---|---|
+| Setting entries | at most 8 |
+| Resolved candidates in total | at most 16 |
+| Name refresh | every 5 minutes while the list holds a name |
+| Lookup pass budget | 10 seconds per pass |
+| Last good answers kept | 1 hour after the last success; dropped at the first pass start after that, so at most 65 minutes |
+| Outside evidence window | 7 days |
+
+- The list handed to the engine holds the literals in setting order, then each listed
+  name's answers younger than one hour in setting order, IPv4 before IPv6, each family
+  sorted, duplicates removed with the first kept, cut at 16 entries. A name listed on
+  two ports contributes its answers once per port.
+- A pass resolves each distinct name once, all names at the same time, under one
+  budget, so a name whose lookup hangs doesn't keep the others from resolving. A lookup
+  still in flight when the budget ends counts as failed. A new list or an engine stop
+  cancels the pass in flight and discards its results.
+- A lookup with at least one usable answer replaces the name's answers. An answer in a
+  class the setting refuses is dropped, and a name with no usable answer is a failed
+  lookup. A failed lookup changes nothing; the age rule removes old answers.
+- Each listed name is `resolving`, `failing` (last good answers kept) or `dropped` (no
+  answers). Every change of state logs one Warn record with the name and the new state.
+  A refusal of the list by the engine, other than a closed engine, logs one Warn
+  record, and the next computation is the retry.
+
+### Outside Reachability
+
+The `reachability` row of the admin status is passive; it sends no probe and names no
+server address. The engine pings each leased device every 500 milliseconds, and a
+direct pong becomes a live confirmation with its last pong time. The events worker of
+each engine classifies the live confirmations on every wake
+(`internal/directconn/reachability.go`). A confirmation counts as outside when its
+device address, after unmapping an IPv4-mapped address, is global unicast and none of
+private, carrier-grade NAT (`100.64.0.0/10`), unique-local, link-local or loopback; lies
+in no prefix of this process's interfaces; and does not equal the address of an
+endpoint the engine's own STUN pass reported, which is this server's public address.
+Both families count. With no STUN endpoint, or when the interface read fails, nothing
+counts. The STUN test compares against the STUN addresses of both families, so a pass
+that measured one family still counts the other family's devices.
+
+One record per engine instance holds the latest last-pong time of any counted
+confirmation, never decreasing, and the STUN endpoints of the last wake. It holds no
+device address. A new engine starts a new record, so a restart, a lease loss, a port
+drift or a serve exit starts at "not measured". The status read overlays the record on
+the row, at read time, only while its engine's grant fence is open:
+
+| Condition | State and reason | `detail` | `observed_at` |
+|---|---|---|---|
+| direct off | `off/disabled` | none | absent |
+| no engine on this replica, or its fence closed | `unknown/not_measured` | none | absent |
+| engine, no outside sample | `unknown/not_measured` | the STUN endpoints | absent |
+| outside sample at most 7 days old | `on` | the STUN endpoints | the sample's time |
+| outside sample older than 7 days | `unknown/no_outside_peer` | the STUN endpoints | the sample's time |
+
+The row is an estimate. It reads `on` wrongly for a device inside the server's network
+that has a globally routed IPv6 address and reaches an engine on another subnet, and
+behind a carrier-grade NAT hairpin. It reads `unknown` wrongly when a proxy rewrites the
+device address, because the record uses the address the engine pinged, not the address
+the pong came from. A replica that does not run the engine answers `unknown/not_measured`
+while the replica that does may answer `on`; the response does not identify the replica.
 
 ## HTTP/3 Request Path
 
@@ -567,11 +684,22 @@ session's attribution describes, so it is planned without proxy shapes, as for a
 ends in the final `routing_policy_unsatisfied` when none does. A seek of a
 regular session is planned as before.
 
-A replay of a start or a completed replan returns its stored decision, so a replay
-of an attempt made before a device switched to `direct_only` can still carry its
-old proxy URL. Every new start, replan and seek gets the rule. Downloads, the
-Jellyfin-compatible surface and theme delivery never read the device's state and
-keep their own route inputs, so the device setting does not reach them.
+A replay of a start or a completed replan passes one gate before it returns,
+`gateReplayV3` in `internal/api/handlers/playback_direct.go`, at the start replay,
+the concurrent duplicate start, the completed-replan replay and the terminal-start
+save collision in `internal/api/handlers/playback_v3.go`. The gate reads only the
+stored decision's primary `stream.url`. A terminal and a relative URL pass without
+a device read. An absolute `http` or `https` URL is a proxy's, so the gate reads
+the device once: direct connections off passes, `direct_only` answers the terminal
+`replacement_required` with `retryable: true` inside the usual `201` or `200`, an
+unreadable state answers `503` `dependency_unavailable` with `Retry-After`, and
+anything else passes. `parallel_range_url` is not read. The gate writes no row,
+stops no session and revokes no URL, so a stream that is already playing
+continues. `playbackPersistenceOperationError` returns an error that already is a
+`*PlaybackOperationError` as it is, so the `503` survives the save-collision path.
+Every new start, replan and seek gets the rule. Downloads, the Jellyfin-compatible
+surface and theme delivery never read the device's state and keep their own route
+inputs, so the device setting does not reach them.
 
 ## Knob Rules
 
@@ -639,7 +767,9 @@ for the direct feature; other feature records use Debug. Enabled checks emit eac
 changed feature at Info. The deduplication key includes enablement, feature, state,
 reason, and grant, not detail, because the observed address port can change on every
 probe.
-NAT hairpin and mapped-address reachability remain unmeasured. TCP listener
+The `reachability` row is a passive estimate (see
+[Outside Reachability](#outside-reachability)); NAT hairpin and unsolicited inbound
+reachability remain unmeasured. TCP listener
 outcomes and startup tuning values are separate from UDP probe observations.
 
 The binary links the quic-go and Tailscale forks through shunpike. Sender selection
