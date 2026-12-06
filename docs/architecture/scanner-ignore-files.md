@@ -79,14 +79,21 @@ principles as Plex's `.plexignore`:
   does not cross `/`. A pattern therefore only matches files directly inside
   the directory unless it contains an explicit `/` path, e.g. `Season 2/*.mkv`.
 
-## Hidden and housekeeping directories
+## Hidden files and housekeeping directories
 
 Without any ignore file, every walker skips a directory below a configured
 library root whose name starts with `.`, as Jellyfin does, and the NAS and OS
-housekeeping folders `@eaDir`, `@Recycle`, `#recycle`, and `$RECYCLE.BIN`
-(case-insensitive). The rule is `scanner.SkippedDirName`, which the real-time
-monitor shares. A skipped directory is never read, so one the scan cannot open
-is not a walk failure. Hidden files are not skipped by this rule.
+housekeeping folders `@eaDir`, `@Recycle`, `#recycle`, `$RECYCLE.BIN`, and
+`__MACOSX` (case-insensitive). The rule is `scanner.SkippedDirName`, which the
+real-time monitor shares. A skipped directory is never read, so one the scan
+cannot open is not a walk failure.
+
+Hidden (dot-prefixed) files are skipped too (`scanner.SkippedFileName`): they
+are never media, subtitle sidecars, or a reason for the real-time monitor to
+scan. This covers the AppleDouble `._` file macOS writes beside every file it
+copies to a network share, which keeps the original's extension. The check
+lives in `SupportsVideoFile`, `SupportsAudioFile`, and `SupportsEbookFile`, so
+every walker, single-file scan, and monitor event applies it.
 
 A configured library root is walked whatever its name, unless it lies inside
 another configured root of the same library (see Scan behavior). A subtree scan whose
