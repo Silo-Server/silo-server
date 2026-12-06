@@ -517,6 +517,9 @@ func TestProbeTransientDolbyVisionSmokeFailureRetries(t *testing.T) {
 			if got := probe(); got.Supports(ModeSoftware, SourceDolbyVision) || !got.Supports(ModeSoftware, SourcePQ) {
 				t.Fatalf("first capabilities = %#v, want PQ without Dolby Vision", got)
 			}
+			if retryAt, ok := ProbeRetryAt("/ffmpeg-dovi-busy", BackendSoftware, ""); !ok || !retryAt.Equal(now.Add(probeUnsettledDolbyVisionTTL)) {
+				t.Fatalf("ProbeRetryAt = %v, %v, want the unsettled Dolby Vision retry", retryAt, ok)
+			}
 			firstCalls := calls
 			now = now.Add(probeUnsettledDolbyVisionTTL - time.Second)
 			probe()
@@ -527,6 +530,74 @@ func TestProbeTransientDolbyVisionSmokeFailureRetries(t *testing.T) {
 			if got := probe(); !got.Supports(ModeSoftware, SourceDolbyVision) {
 				t.Fatalf("retried capabilities = %#v, want Dolby Vision once the smoke passes", got)
 			}
+			if _, ok := ProbeRetryAt("/ffmpeg-dovi-busy", BackendSoftware, ""); ok {
+				t.Fatal("ProbeRetryAt still reports a retry once the smoke passed")
+			}
 		})
+	}
+}
+
+func TestProbeSkipsInaccessibleDRIDevicesInClusterList(t *testing.T) {
+	resetProbeCache(t)
+	prevOpenable := probeDeviceOpenable
+	t.Cleanup(func() { probeDeviceOpenable = prevOpenable })
+
+	const (
+		qsvFilters  = " .S. zscale V->V\n .S. tonemapx V->V\n .S. sidedata V->V\n .S. tonemap_opencl V->V\n .S. hwmap V->V\n .S. scale_vaapi V->V\n .S. overlay_opencl VV->V\n .S. scale_opencl V->V\n"
+		qsvEncoders = "libx264 h264_qsv"
+	)
+
+	probeDeviceOpenable = func(device string) bool {
+		return device == "/dev/dri/renderD128"
+	}
+	now := time.Unix(100, 0)
+	calls := 0
+	var probedRender129 atomic.Bool
+	runner := listingRunner(&calls, qsvFilters, qsvEncoders, func(args string) ([]byte, error) {
+		if strings.Contains(args, "/dev/dri/renderD129") {
+			probedRender129.Store(true)
+			return []byte("Failed to create a VAAPI device. Error code: Invalid argument"), errors.New("exit status 1")
+		}
+		return nil, nil
+	})
+
+	got, err := probeCachedWithAccess(t.Context(), "/ffmpeg-cluster-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", runner, func() time.Time { return now }, true)
+	if err != nil {
+		t.Fatalf("cluster DRI probe error = %v", err)
+	}
+	if probedRender129.Load() {
+		t.Fatal("probe spawned smoke command for inaccessible /dev/dri/renderD129")
+	}
+	for _, kind := range StandardSourceKinds() {
+		if !got.Supports(ModeHardware, kind) {
+			t.Fatalf("capabilities = %#v, missing hardware %q on accessible renderD128", got, kind)
+		}
+	}
+	firstCalls := calls
+	now = now.Add(probeNegativeTTL + time.Minute)
+	if _, err := probeCachedWithAccess(t.Context(), "/ffmpeg-cluster-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", runner, func() time.Time { return now }, true); err != nil {
+		t.Fatalf("cached cluster DRI probe error = %v", err)
+	}
+	if calls != firstCalls {
+		t.Fatalf("complete cluster DRI probe reran after negative TTL: calls = %d, want %d", calls, firstCalls)
+	}
+
+	probeDeviceOpenable = func(string) bool { return false }
+	var hwSmokes atomic.Int32
+	noDevRunner := listingRunner(nil, qsvFilters, qsvEncoders, func(args string) ([]byte, error) {
+		if strings.Contains(args, "-init_hw_device") {
+			hwSmokes.Add(1)
+		}
+		return nil, nil
+	})
+	noDevCaps, err := probeCachedWithAccess(t.Context(), "/ffmpeg-no-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", noDevRunner, func() time.Time { return now }, true)
+	if err != nil {
+		t.Fatalf("inaccessible DRI probe error = %v", err)
+	}
+	if hwSmokes.Load() != 0 {
+		t.Fatalf("inaccessible DRI probe ran %d hardware smoke commands, want 0", hwSmokes.Load())
+	}
+	if noDevCaps.Supports(ModeHardware, SourcePQ) {
+		t.Fatalf("inaccessible DRI probe advertised hardware capabilities: %#v", noDevCaps)
 	}
 }

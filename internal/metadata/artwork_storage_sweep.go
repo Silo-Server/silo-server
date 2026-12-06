@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"log/slog"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 )
@@ -143,7 +145,23 @@ type artworkObjectKey struct {
 // Returns false for anything that does not decompose, which the caller counts
 // and skips. Refusing to guess is the point: an unrecognized key shape is the
 // one case where deleting could destroy something this code does not model.
+//
+// The image cache always writes a ladder into a directory named for its image
+// type (".../poster/w300.<hash>.webp"), so a key whose directory is not one is
+// not cached artwork. That keeps the sweep off objects that only happen to have
+// a three-part name, such as a diagnostic bundle ("<report>.tar.gz"), when a
+// plugin's slug puts its artwork prefix on top of another namespace.
 func parseArtworkObjectKey(info blobstore.ObjectInfo) (artworkObjectKey, bool) {
+	object, ok := parseRevisionedObjectKey(info)
+	if !ok || !inImageTypeDirectory(info.Key) {
+		return artworkObjectKey{}, false
+	}
+	return object, true
+}
+
+// parseRevisionedObjectKey decomposes any <dir>/<variant>.<hash>.<ext> key,
+// whatever its directory.
+func parseRevisionedObjectKey(info blobstore.ObjectInfo) (artworkObjectKey, bool) {
 	dir, file := path.Split(info.Key)
 	if dir == "" || file == "" {
 		return artworkObjectKey{}, false
@@ -161,6 +179,10 @@ func parseArtworkObjectKey(info blobstore.ObjectInfo) (artworkObjectKey, bool) {
 		original: dir + "original." + hash + "." + ext,
 		modified: info.ModTime,
 	}, true
+}
+
+func inImageTypeDirectory(key string) bool {
+	return artworkkey.ImageTypeOf(key, "") != ""
 }
 
 // referencedOriginals returns the subset of candidate original-variant paths
@@ -230,6 +252,110 @@ func (s *ArtworkStorageSweeper) scheduledOriginals(ctx context.Context, paths []
 	return scheduled, nil
 }
 
+// ArtworkSweepablePrefix reports whether the storage sweep may walk prefix: a
+// single top-level segment with its trailing slash that is a valid store key
+// and none of the namespaces holding objects other than cached artwork.
+//
+//   - Artwork links never serve backups, diagnostics, or catalog seeds, but a
+//     plugin's slug can still put a GC row there, and a restore keeps copies of
+//     overwritten artwork under backups/ in the artwork key shape that nothing
+//     in the catalog references.
+//   - The collection image namespaces hold collage rows next to uploads that
+//     have no source to fetch again. No core image source caches there (a
+//     plugin slug or an admin-chosen provider ID could, unvalidated), and the
+//     sweep leaves them to their own cleanup.
+//
+// Only lowercase names qualify, as every core and plugin-scheme prefix is. A
+// local backend on a case-insensitive filesystem lists Mediux/ and mediux/ as
+// one directory under whichever spelling was asked for, and the reference
+// check matches catalog paths exactly, so artwork stored under the other
+// spelling would look unreferenced.
+func ArtworkSweepablePrefix(prefix string) bool {
+	segment, rest, ok := strings.Cut(prefix, "/")
+	if !ok || rest != "" || segment != strings.ToLower(segment) || blobstore.ValidateKey(segment) != nil {
+		return false
+	}
+	return !blobstore.Unserved(segment) &&
+		segment != blobstore.CollectionImageNamespace &&
+		segment != blobstore.UserCollectionImageNamespace
+}
+
+// Prefixes returns the sweepable top-level prefixes, each with its trailing
+// slash, under which the artwork revision GC tracks revisions, sorted. It also
+// returns, in lowercase, every name tracked under a spelling that isn't
+// lowercase, so the caller can leave out a core prefix it would otherwise walk.
+//
+// Every image the cache stores registers in artwork_revision_gc_candidates
+// before its objects are written, whichever provider supplied it, and a
+// revision's row stays until the GC has deleted it. So these are the prefixes
+// that hold cached artwork, including the one each image plugin gets from its
+// URL scheme, without core naming any of them. The GC already deletes any of
+// those revisions once no sweep surface references it; sweeping the same
+// prefixes applies that rule to objects the GC never heard about.
+//
+// A name tracked under another spelling (an admin-chosen provider ID, say) is
+// left out in every spelling: on a case-insensitive local filesystem they all
+// list as one directory under the requested spelling, and the reference check
+// matches catalog paths exactly.
+//
+// The query reads the whole table, so callers ask only when they need the next
+// prefix, not on every run.
+func (s *ArtworkStorageSweeper) Prefixes(ctx context.Context) (tracked, aliased []string, err error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT split_part(original_path, '/', 1)
+		FROM artwork_revision_gc_candidates
+		WHERE position('/' IN original_path) > 1`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("artwork storage sweep: list tracked prefixes: %w", err)
+	}
+	defer rows.Close()
+	var segments []string
+	mixed := map[string]bool{}
+	for rows.Next() {
+		var segment string
+		if err := rows.Scan(&segment); err != nil {
+			return nil, nil, fmt.Errorf("artwork storage sweep: scan tracked prefix: %w", err)
+		}
+		segments = append(segments, segment)
+		if lower := strings.ToLower(segment); lower != segment {
+			mixed[lower] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("artwork storage sweep: tracked prefixes: %w", err)
+	}
+	for _, segment := range segments {
+		if prefix := segment + "/"; !mixed[segment] && ArtworkSweepablePrefix(prefix) {
+			tracked = append(tracked, prefix)
+		}
+	}
+	for name := range mixed {
+		aliased = append(aliased, name+"/")
+	}
+	slices.Sort(tracked)
+	slices.Sort(aliased)
+	return tracked, aliased, nil
+}
+
+// unscheduled returns how many of originals the artwork revision GC is not
+// scheduled to collect: all of them when no schedule is available.
+func (s *ArtworkStorageSweeper) unscheduled(ctx context.Context, originals []string) (int, error) {
+	if s.scheduled == nil {
+		return len(originals), nil
+	}
+	scheduled, err := s.scheduled(ctx, originals)
+	if err != nil {
+		return 0, err
+	}
+	n := len(originals)
+	for _, original := range originals {
+		if _, ok := scheduled[original]; ok {
+			n--
+		}
+	}
+	return n, nil
+}
+
 // artworkSweepPageIsAnomalous reports whether unexplained unreferenced objects
 // make up too much of a page to trust the reference check.
 func artworkSweepPageIsAnomalous(unexplained, parsed int) bool {
@@ -244,11 +370,11 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 	stats := ArtworkStorageSweepStats{NextToken: token}
 	// An empty prefix lists the whole store, which on a local backend is one
 	// root shared with subtitles, diagnostic bundles, job artifacts, and
-	// avatars. parseArtworkObjectKey accepts any "a.b.c" filename, so a bundle
-	// named like a revisioned variant would parse as unreferenced artwork and
-	// be deleted. Callers name their prefixes; refuse the unbounded walk.
-	if strings.TrimSpace(prefix) == "" {
-		return stats, fmt.Errorf("artwork storage sweep: refusing to sweep an empty prefix")
+	// avatars; a restore's copies of overwritten artwork under backups/ even
+	// have the artwork key shape. Callers name one sweepable prefix; refuse
+	// anything else.
+	if !ArtworkSweepablePrefix(prefix) {
+		return stats, fmt.Errorf("artwork storage sweep: refusing to sweep %q, which is not a cached artwork prefix", prefix)
 	}
 	if maxPages < 1 {
 		maxPages = 1
@@ -284,10 +410,11 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 		stats.Pages++
 
 		parsed := make([]artworkObjectKey, 0, len(infos))
+		offShape := 0
 		candidates := make([]string, 0, len(infos))
 		for _, info := range infos {
 			stats.Scanned++
-			object, ok := parseArtworkObjectKey(info)
+			object, ok := parseRevisionedObjectKey(info)
 			if !ok {
 				stats.Unparsable++
 				continue
@@ -303,6 +430,15 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 			// little unreclaimed space; guessing costs freshly cached artwork.
 			if object.modified.IsZero() || object.modified.After(cutoff) {
 				stats.TooNew++
+				continue
+			}
+			// A revisioned name outside an image-type directory is never
+			// deleted (see parseArtworkObjectKey), but it still counts toward
+			// the anomaly guard as unexplained: leaving it out could shrink a
+			// lopsided page below the guard's floor.
+			if !inImageTypeDirectory(object.key) {
+				stats.Unparsable++
+				offShape++
 				continue
 			}
 			parsed = append(parsed, object)
@@ -330,24 +466,16 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 		// A lopsided page is first checked against the GC's schedule. If that
 		// accounts for it, the page is queued garbage: leave all of it to the
 		// GC, which re-checks references before it deletes, and move on.
-		if artworkSweepPageIsAnomalous(len(doomed), len(parsed)) {
-			unexplained := len(doomed)
-			if s.scheduled != nil {
-				scheduled, err := s.scheduled(ctx, doomedOriginals)
-				if err != nil {
-					return stats, err
-				}
-				for _, original := range doomedOriginals {
-					if _, ok := scheduled[original]; ok {
-						unexplained--
-					}
-				}
+		if artworkSweepPageIsAnomalous(len(doomed)+offShape, len(parsed)+offShape) {
+			unexplained, err := s.unscheduled(ctx, doomedOriginals)
+			if err != nil {
+				return stats, err
 			}
-			if artworkSweepPageIsAnomalous(unexplained, len(parsed)) {
+			if artworkSweepPageIsAnomalous(unexplained+offShape, len(parsed)+offShape) {
 				stats.StoppedOnAnomaly = true
 				return stats, fmt.Errorf(
 					"artwork storage sweep: %d of %d objects on one page of %s looked unreferenced and %d of those are not scheduled for artwork GC; refusing to delete and stopping (check the catalog and the storage key prefix)",
-					len(doomed), len(parsed), prefix, unexplained,
+					len(doomed)+offShape, len(parsed)+offShape, prefix, unexplained+offShape,
 				)
 			}
 			stats.LeftToGC += len(doomed)

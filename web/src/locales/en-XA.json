@@ -305,6 +305,12 @@
       "value": "⟦Ţĥåţ éɱåîļ åđđŕéšš îš åļŕéåđý îñ ûšé.~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý å ɱåñûåļ çöļļéçţîöñ ýöû çŕéåţéđ çåñ ƀé åļļöŵéđ åš îţ çĥåñĝéš. Çöþý îţš ţîţļéš îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "⟦Ţĥîš ṽåļûé îš ɱîššîñĝ.~~~~~~~~~⟧"
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þŕöƒîļé çåñ’ţ šéé ţĥé ļîƀŕåŕý ţĥîš ţîţļé îš îñ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þŕöƒîļé ĥåš ñö ŕåţîñĝ öŕ åĝé ļîɱîţ ţö ɱåķé åñ éẋçéþţîöñ ţö.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý ɱöṽîéš åñđ šéŕîéš çåñ ƀé åļļöŵéđ. Åļļöŵ ţĥé šéŕîéš ţö çöṽéŕ îţš šéåšöñš åñđ éþîšöđéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "error.field.out_of_range": [
@@ -126891,6 +126915,36 @@
       "value": "~⟧"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "⟦Š"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "É"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–É"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -126915,6 +126969,28 @@
       "value": "⟦Ñöŵ Ṽîéŵîñĝ~~~~~⟧"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -126927,6 +127003,112 @@
     {
       "type": 0,
       "value": "~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "⟦Éþîšöđéš "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "⟦É"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "⟦Þåŕţ öƒ "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "⟦Îñ ţĥîš ṽîđéö~~~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " éþîšöđé~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " éþîšöđéš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -126963,6 +127145,74 @@
     {
       "type": 0,
       "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "⟦Šéåšöñ "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", Éþîšöđéš "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " ţö "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "⟦Šéåšöñ "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", Éþîšöđéš "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " ţö "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
     }
   ],
   "web.detail.episodes.spokenSpecial": [

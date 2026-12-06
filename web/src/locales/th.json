@@ -305,6 +305,12 @@
       "value": "อีเมลนี้มีผู้ใช้อยู่แล้ว"
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "อนุญาตคอลเลกชันให้มีผลตามการเปลี่ยนแปลงได้เฉพาะคอลเลกชันแบบจัดเองที่คุณสร้างเท่านั้น โปรดคัดลอกเรื่องทั้งหมดในคอลเลกชันนี้แทน"
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "ไม่มีค่านี้"
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์นี้มองไม่เห็นคลังที่มีเรื่องนี้อยู่"
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์นี้ไม่มีขีดจำกัดเรตหรืออายุให้ยกเว้น"
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "อนุญาตได้เฉพาะภาพยนตร์และซีรีส์เท่านั้น โปรดอนุญาตซีรีส์เพื่อให้ครอบคลุมซีซั่นและตอนของซีรีส์นั้น"
     }
   ],
   "error.field.out_of_range": [
@@ -64541,6 +64565,90 @@
       "value": "ซิงค์มาร์กเกอร์ออนไลน์"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": " รายการที่ "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "นำออก"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "ที่อยู่แต่ละรายการจะแสดงในกลุ่มของแหล่งที่มาที่พบที่อยู่นั้นก่อน รายการที่คุณป้อนจึงอาจแสดงในกลุ่มอื่น และที่อยู่ที่เปลี่ยนไปอาจแสดงซ้ำสองครั้งนานประมาณห้านาที"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "เอนด์พอยต์ที่ประกาศไว้ของคุณ"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "อนุมานจากพอร์ต UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "ตรวจพบบนเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "รายการที่คุณป้อน"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ของโฮสต์"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "การแมปพอร์ตของเราเตอร์"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "ที่อยู่สาธารณะผ่าน STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "คาดคะเนจาก STUN และพอร์ต"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ที่เซิร์ฟเวอร์นี้เสนอให้อุปกรณ์"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -64579,10 +64687,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "เพิ่มที่อยู่"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "ที่อยู่เพิ่มเติมที่อุปกรณ์ลองใช้เพื่อเข้าถึงเซิร์ฟเวอร์นี้โดยตรงได้: รายการ host:port สูงสุดแปดรายการ คั่นด้วยเครื่องหมายจุลภาค เป็นที่อยู่ IP หรือชื่อ DNS ใช้พอร์ตภายนอกที่เราเตอร์หรือไฟร์วอลล์ส่งต่อ ซึ่งอาจต่างจากพอร์ต UDP ของเซิร์ฟเวอร์เอง"
+      "value": "ที่อยู่เพิ่มเติมสูงสุด 8 รายการที่อุปกรณ์ลองใช้ได้ แต่ละรายการเป็นที่อยู่ IP หรือชื่อ DNS พร้อมพอร์ตภายนอกที่เราเตอร์หรือไฟร์วอลล์ส่งต่อ ซึ่งอาจต่างจากพอร์ต UDP ของเซิร์ฟเวอร์"
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -64625,10 +64739,64 @@
       "value": "ไม่มีอุปกรณ์ที่เชื่อมต่อกับเซิร์ฟเวอร์นี้โดยตรง"
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ที่ตรงกับ “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "ที่อยู่ระยะไกล"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "ค้นหาตามอุปกรณ์หรือบัญชี"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดงอุปกรณ์ "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เครื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -64727,10 +64895,28 @@
       "value": "บัฟเฟอร์ส่งของซ็อกเก็ต"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "เครือข่าย"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์นี้"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "การปรับแต่งโฮสต์"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "การปรับแต่งโฮสต์และลิสเทนเนอร์"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -64835,6 +65021,16 @@
       "value": "การแมปพอร์ต"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "IP สาธารณะ: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -64856,7 +65052,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "การเปิดตัวเลือกนี้จะเปิดพอร์ต UDP สำหรับการเชื่อมต่อโดยตรง และขอให้เราเตอร์ส่งต่อพอร์ตเมื่อเปิด “การแมปพอร์ต” อยู่ ส่วน “เรียกใช้การตรวจสอบ” จะตรวจสอบสถานะปัจจุบันเท่านั้น"
+      "value": "“เรียกใช้การตรวจสอบ” จะสอบถามที่อยู่สาธารณะของเซิร์ฟเวอร์นี้จากเซิร์ฟเวอร์ STUN และเมื่อเปิด “การแมปพอร์ต” อยู่ จะค้นหาเราเตอร์ที่แมปพอร์ตได้ โดยไม่เปลี่ยนแปลงสิ่งใด"
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -65179,16 +65375,48 @@
       "value": "ไม่ทราบ"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "เพิ่มเซิร์ฟเวอร์"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "รายการ host:port สูงสุด 8 รายการ คั่นด้วยจุลภาค เว้นว่างไว้เพื่อใช้ค่าเริ่มต้น"
+      "value": "เซิร์ฟเวอร์สูงสุด 8 เครื่องที่แจ้งที่อยู่สาธารณะให้ Silo ทราบ หากไม่มี Silo จะใช้ค่าเริ่มต้น"
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "เซิร์ฟเวอร์ STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อุปกรณ์ "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " เครื่องเชื่อมต่อโดยตรงอยู่"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -107427,6 +107655,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -107451,6 +107705,20 @@
       "value": "กำลังดู"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -107459,6 +107727,80 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "อยู่ใน "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "ในวิดีโอนี้"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -107487,6 +107829,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " ถึง "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " ถึง "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [

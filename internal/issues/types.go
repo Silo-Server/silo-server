@@ -167,6 +167,7 @@ func (s Snapshot) AccessContentID() string {
 // VersionSnapshot names one version (file) of a movie or episode.
 type VersionSnapshot struct {
 	FileID     int    `json:"file_id"`
+	FilePath   string `json:"file_path,omitempty"`
 	EditionKey string `json:"edition_key,omitempty"`
 	EditionRaw string `json:"edition_raw,omitempty"`
 	Resolution string `json:"resolution,omitempty"`
@@ -309,18 +310,20 @@ func (o *ClientObservations) validate() error {
 type Issue struct {
 	ID string
 	Snapshot
-	MediaFileID      *int
-	Version          *VersionSnapshot
-	Category         string
-	Status           string
-	ResolutionNote   string
-	ResolvedByUserID *int
-	ResolvedAt       *time.Time
-	Revision         int64
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	ReportCount      int
-	Tracker          TrackerLink
+	MediaFileID       *int
+	Version           *VersionSnapshot
+	Category          string
+	Status            string
+	ResolutionNote    string
+	ResolvedByUserID  *int
+	ResolvedAt        *time.Time
+	Revision          int64
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	ReportCount       int
+	PosterPath        string
+	LatestDescription string
+	Tracker           TrackerLink
 }
 
 // TrackerLink is an issue's mirroring state.
@@ -466,11 +469,19 @@ type Counts struct {
 	Dismissed int
 }
 
-// IssueDetail is an issue with its reports and full timeline, for admins.
+// IssueFile is one media file behind an issue, for administrators.
+type IssueFile struct {
+	VersionSnapshot
+	Present bool
+}
+
+// IssueDetail is an issue with its files, reports and full timeline, for admins.
 type IssueDetail struct {
-	Issue    Issue
-	Reports  []Report
-	Activity []Activity
+	Issue       Issue
+	Files       []IssueFile
+	FolderPaths []string
+	Reports     []Report
+	Activity    []Activity
 }
 
 // ViewerFilter selects the viewer's reports.

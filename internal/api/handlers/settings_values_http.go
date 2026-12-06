@@ -27,21 +27,45 @@ type effectiveContextResponse struct {
 	Settings  []effectiveSettingValueResponse `json:"settings"`
 }
 
+// effectiveViewer is whose access scope an effective read answers under and
+// who is reading. A session read takes the scope from the context: the routes
+// are mounted inside RequireViewerAccess, so the resolved access scope is
+// already there. An administrator reading another account's profile passes
+// that profile's own scope, resolved by the caller, because the context holds
+// the administrator's.
+type effectiveViewer struct {
+	// scope is nil when no access scope applies: no policy constraint, and
+	// language suggestions drawn from the whole catalog.
+	scope *access.Scope
+	// admin marks an administrator reading on the profile's behalf. The read
+	// registers no device, and a device-aware key resolved without a device
+	// skips the profile_device layer instead of being refused: the
+	// administrator asked for the profile with no device, and the operation
+	// documents that.
+	admin bool
+}
+
+// sessionViewer is the signed-in caller reading its own settings.
+func sessionViewer(ctx context.Context) effectiveViewer {
+	if scope, ok := access.GetScope(ctx); ok {
+		return effectiveViewer{scope: &scope}
+	}
+	return effectiveViewer{}
+}
+
 // constraintsFor gathers the policy inputs that narrow this viewer's settings.
 //
-// The routes are mounted inside RequireViewerAccess, so the resolved access
-// scope is already on the context. Scope.MaxPlaybackQuality holds a literal
-// member of the contract's quality enum ("1080p", "2160p"), so it feeds the
-// ceiling on playback.preferred_quality directly — no translation table. An
-// empty value means the policy does not cap this viewer, expressed by omitting
-// the key so the resolver leaves the preference alone.
+// Scope.MaxPlaybackQuality holds a literal member of the contract's quality
+// enum ("1080p", "2160p"), so it feeds the ceiling on
+// playback.preferred_quality directly — no translation table. An empty value
+// means the policy does not cap this viewer, expressed by omitting the key so
+// the resolver leaves the preference alone.
 //
 // catalog.metadata_language deliberately gets no constraint: the manifest notes
 // record that the allowlist draft was circular, because the policy input it
 // would bind to is populated from the very preference it would narrow.
-func (h *SettingValuesHandler) constraintsFor(ctx context.Context) settingsresolve.Constraints {
-	scope, ok := access.GetScope(ctx)
-	if !ok {
+func (h *SettingValuesHandler) constraintsFor(scope *access.Scope) settingsresolve.Constraints {
+	if scope == nil {
 		return nil
 	}
 	quality := strings.TrimSpace(scope.MaxPlaybackQuality)
@@ -57,14 +81,16 @@ func (h *SettingValuesHandler) constraintsFor(ctx context.Context) settingsresol
 
 func (h *SettingValuesHandler) effectiveResponses(
 	ctx context.Context,
+	scope *access.Scope,
 	resolved []settingsresolve.Effective,
 ) []effectiveSettingValueResponse {
-	observed := h.observedLanguageSuggestions(ctx, resolved)
+	observed := h.observedLanguageSuggestions(ctx, scope, resolved)
 	return h.effectiveResponsesWithObserved(resolved, observed)
 }
 
 func (h *SettingValuesHandler) observedLanguageSuggestions(
 	ctx context.Context,
+	scope *access.Scope,
 	resolved []settingsresolve.Effective,
 ) map[string][]string {
 	result := make(map[string][]string)
@@ -83,7 +109,7 @@ func (h *SettingValuesHandler) observedLanguageSuggestions(
 	}
 
 	filters := catalog.BrowseFilters{}
-	if scope, ok := access.GetScope(ctx); ok {
+	if scope != nil {
 		filters.LibraryIDs = scope.AllowedLibraryIDs
 		filters.DisabledLibraryIDs = scope.DisabledLibraryIDs
 		filters.MaturityLimits = scope.MaturityLimits

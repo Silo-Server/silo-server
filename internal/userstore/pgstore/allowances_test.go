@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -367,5 +370,66 @@ func (f allowanceFixture) checkTitlePages(t *testing.T) {
 		if has, err := f.allow.HasTitleAllowance(ctx, f.userID, "kid", id); err != nil || has != want {
 			t.Errorf("HasTitleAllowance(%s) = %v, %v; want %v", id, has, err, want)
 		}
+	}
+}
+
+// TestAdminAllowanceWriteQueuesBehindOwnershipTransferDB writes an allowance
+// on an account as an administrator whose id is higher than the account's,
+// while another transaction holds the account the way an ownership transfer
+// between the two locks it first. The write must wait for the account before
+// locking the administrator's, or the two deadlock when the transfer locks
+// the administrator next.
+func TestAdminAllowanceWriteQueuesBehindOwnershipTransferDB(t *testing.T) {
+	f := seedAllowanceFixture(t)
+	admin := seedTestUser(t, f.pool, f.prefix+"-admin")
+	if admin < f.userID {
+		t.Fatalf("admin id %d sorts before the account %d; the case needs it after", admin, f.userID)
+	}
+	// The audit row names the administrator, not the account it changes, as
+	// on an admin allowance route (#5873). The household routes on main name
+	// the account itself, which LockActors already took in id order.
+	path := "/api/v2/admin/users/" + strconv.Itoa(f.userID) + "/profiles/kid/allowed-titles/" + f.id("movie-hidden")
+	ctx, _ := audittest.Context(t, f.pool, audittest.Request{Method: http.MethodPut,
+		Pattern: "/api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/{item_id}", Path: path, UserID: &admin})
+
+	transfer, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = transfer.Rollback(context.WithoutCancel(t.Context())) }()
+	var holder int
+	if err := transfer.QueryRow(t.Context(), `SELECT pg_backend_pid() FROM users WHERE id = $1 FOR UPDATE`, f.userID).Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.allow.SetTitleAllowance(ctx, f.manager(), "kid", f.id("movie-hidden"), true)
+		done <- err
+	}()
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for waiting := false; !waiting; {
+		if err := f.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("allowance write finished while the account was locked: %v", err)
+		case <-deadline.C:
+			t.Fatal("allowance write never waited for the account")
+		case <-tick.C:
+		}
+	}
+	// The transfer locks the administrator's account next.
+	if _, err := transfer.Exec(t.Context(), `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, admin); err != nil {
+		t.Fatalf("ownership transfer behind an allowance write: %v", err)
+	}
+	if err := transfer.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("allowance write behind an ownership transfer: %v", err)
 	}
 }

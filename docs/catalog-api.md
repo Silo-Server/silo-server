@@ -676,6 +676,34 @@ replaced and a scan or playback attempt probes it successfully. The web client
 marks an episode only when every one of its files is unreadable, since any
 readable version still plays.
 
+## Multi-episode files
+
+A file that holds several consecutive episodes (named like `S01E04-E05`) links
+to its first episode, and every episode in its range plays it. In
+`listSeasonEpisodes` and `listCatalogItemEpisodes` that file's first episode
+carries `episode_number_end` (the last episode the file plays) and
+`spanned_episodes` (the later episodes, each with `content_id`,
+`episode_number`, `title`, `overview`, and `machine_translated_fields` when AI
+translated its description), and those later episodes are not listed as rows of
+their own. Both fields are absent on a single episode, so their presence is
+the feature check.
+
+An episode folds into the earlier row only when the two always play the same
+video: every present file serving it that the viewer may play is a
+multi-episode file linked to that first episode, and every such file of the
+first episode spans it. Libraries the viewer can't open and versions above
+their quality ceiling don't count, so two viewers can see different rows.
+Folding stops at the first episode in the range that keeps its row, for example
+one with a file of its own, so `episode_number_end` is always the last entry of
+`spanned_episodes`. The folding rule lives in `catalog.FoldSpannedEpisodes`.
+
+Marking the first episode watched or unwatched also marks the episodes folded
+into its row, and finishing playback of the file marks them all watched. The
+folded episodes keep their own detail pages (`GET /api/v2/catalog/items/{id}`),
+which carry no range fields; a client finds the row that plays one by looking
+for its `content_id` in a row's `spanned_episodes`. jellycompat lists every
+episode separately.
+
 ## Episode ratings
 
 Each episode in `listSeasonEpisodes` and `listCatalogItemEpisodes` carries
@@ -854,19 +882,26 @@ answers `403` otherwise.
 - `GET /api/v2/catalog/items/{id}/title-allowances` lists every other profile
   on the account with its `state` for the movie or series: `within_limits`,
   `allowed`, `allowed_by_collection`, `above_limit` (can be allowed), or
-  `no_library_access`.
+  `no_library_access`. An episode or season answers `422` with the field code
+  `not_a_title`.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}` add and
-  remove one allowance; both answer `204` and repeat safely. `PUT` answers `422`
-  for an episode or season (allow the series), for a profile with no limit
-  (`no_maturity_limits`), and for a title in a library the profile cannot see
-  (`no_library_access`). `GET /api/v2/profiles/{id}/allowed-titles` lists the
+  remove one allowance; both answer `204` and repeat safely. `PUT` refuses with
+  `422 validation_failed` and one field error whose `code` names the reason:
+  `not_a_title` at `path.item_id` for an episode or season (allow the series),
+  `no_maturity_limits` at `path.id` for a profile with no limit, and
+  `no_library_access` at `path.item_id` for a title in a library the profile
+  cannot see. `GET /api/v2/profiles/{id}/allowed-titles` lists the
   profile's own allowances as catalog cards, newest first, paged with `limit`
   and `cursor`. Cards for titles the acting profile cannot see are left out, so
   a page can hold fewer cards than its limit while `page.has_more` is true.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-collections/{collection_id}`
   allow a personal collection as it changes: titles added to it later are
   allowed too. Only a manual collection the acting primary profile created can
-  be allowed this way; any other answers `422` (`collection_not_live`).
+  be allowed this way: `PUT` answers `422 validation_failed` with the field code
+  `collection_not_live` at `path.collection_id` for any other, and
+  `no_maturity_limits` at `path.id` for a profile with no limit, as copying
+  below does. `DELETE` runs neither check, so it removes an allowance even
+  after the profile's limits are cleared.
   `GET /api/v2/profiles/{id}/allowed-collections` lists them, with `live: false`
   for a collection that no longer qualifies and so allows nothing.
 - `POST /api/v2/profiles/{id}/allowed-titles/copy-collection` with

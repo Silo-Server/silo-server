@@ -721,17 +721,34 @@ func SourceParameters(kind SourceKind) string {
 // data. Still-image outputs (MJPEG) never carry HDR side data and may run on
 // FFmpeg builds whose sidedata filter does not know DOVI_RPU_BUFFER.
 func SoftwareConversionFilter(kind SourceKind, filterName string) string {
+	return SoftwareConversionFilterScaled(kind, filterName, 0)
+}
+
+// SoftwareConversionFilterScaled builds the software HDR-to-SDR conversion
+// graph, optionally downscaling to height before tone mapping when safe.
+// Scaling in 10-bit HDR space before tonemapx/tonemap avoids running per-pixel
+// tone-mapping math across 4K pixels only to discard 75-89% of them afterward.
+// SourceDolbyVision keeps full-resolution frames ahead of RPU reshaping so L5
+// active-area coordinates remain aligned with the source frame.
+func SoftwareConversionFilterScaled(kind SourceKind, filterName string, height int) string {
+	scaleSuffix := ""
+	scalePrefix := ""
+	if height > 0 && kind != SourceDolbyVision {
+		scaleSuffix = ":w=-2:h=" + strconv.Itoa(height) + ":f=bilinear"
+		scalePrefix = ",zscale=w=-2:h=" + strconv.Itoa(height) + ":f=bilinear"
+	}
 	if IsSDRSource(kind) {
 		return SourceParameters(kind) +
-			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
+			",zscale=p=bt709:t=bt709:m=bt709:r=tv" + scaleSuffix + ",format=yuv420p"
 	}
 	if filterName == SoftwareFilterBT2390 {
 		return SourceParameters(kind) +
+			scalePrefix +
 			",tonemapx=tonemap=bt2390" + toneMapPeakOption + softwareDolbyVisionOption(kind) +
 			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
 	}
 	return SourceParameters(kind) +
-		",zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable" +
+		",zscale=t=linear:npl=100" + scaleSuffix + ",format=gbrpf32le,tonemap=hable" +
 		",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
 }
 
@@ -739,6 +756,12 @@ func SoftwareConversionFilter(kind SourceKind, filterName string) string {
 // kind using the filter selected during capability probing.
 func SoftwareFilter(kind SourceKind, filterName string) string {
 	return SoftwareConversionFilter(kind, filterName) + "," + HDRMetadataRemovalFilter()
+}
+
+// SoftwareFilterScaled builds the complete software conversion graph with
+// optional pre-tonemap downscaling to height.
+func SoftwareFilterScaled(kind SourceKind, filterName string, height int) string {
+	return SoftwareConversionFilterScaled(kind, filterName, height) + "," + HDRMetadataRemovalFilter()
 }
 
 // SelectSoftwareFilter inspects an FFmpeg -filters listing and returns the

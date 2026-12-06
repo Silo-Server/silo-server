@@ -101,6 +101,7 @@ type introRepository interface {
 	WithdrawMarker(ctx context.Context, withdrawal MarkerWithdrawal) (bool, error)
 	LoadSeasonState(ctx context.Context, state SeasonState, analysisHash string) (*SeasonState, error)
 	UpsertSeasonState(ctx context.Context, state SeasonState, analysisHash string) error
+	UnsettleSeasonState(ctx context.Context, state SeasonState, analysisHash string) error
 	LoadFingerprint(ctx context.Context, candidate Candidate, cfg Config) (*Fingerprint, error)
 	UpsertFingerprint(ctx context.Context, fp Fingerprint) error
 	LoadArtifacts(ctx context.Context, fileIDs []int, key mediaartifact.Key) (map[int]mediaartifact.Artifact, error)
@@ -863,8 +864,11 @@ const episodeVersionCopyDurationToleranceSeconds = 3.0
 func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Candidate, opts chapterProcessingOptions) ([]Candidate, RunSummary, map[int]struct{}) {
 	summary := RunSummary{}
 	remaining := make([]Candidate, 0, len(candidates))
-	directByEpisode := map[string]chapterSourceMarker{}
+	directByEpisode := map[string][]chapterSourceMarker{}
 	directFileIDs := map[int]struct{}{}
+	// ownPending holds the files whose own chapters produce an intro that this
+	// run did not store. They wait for their own chapter, not a sibling's copy.
+	ownPending := map[int]struct{}{}
 	withdrawn := map[int]struct{}{}
 	detected, found, chapterSources := detectChapterIntros(candidates, opts.openingNamed)
 
@@ -878,6 +882,13 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 		}
 		segment, ok := detected[i], found[i]
 		if !a.chapterMayPlaceIntro(ctx, candidate, segment, ok, chapterSources[candidate.EpisodeID], opts, &summary, withdrawn) {
+			// A kept chapter intro is still a source for the episode's other
+			// versions, such as one whose stale copy was just withdrawn. A
+			// legacy chapter:silence:v1 end may run far past its chapter, so
+			// it is not copied.
+			if kept, current := currentChapterIntro(candidate, segment, ok); current && kept.Algorithm != legacyChapterSilenceAlgorithm {
+				addChapterSource(directByEpisode, candidate, kept)
+			}
 			continue
 		}
 		if !ok {
@@ -888,6 +899,7 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 		segment, refined := a.refineChapterSegment(ctx, candidate, segment, opts.deadline, &summary)
 		if !refined {
 			// The run's time budget ran out while waiting for an ffmpeg slot.
+			ownPending[candidate.FileID] = struct{}{}
 			remaining = append(remaining, candidate)
 			continue
 		}
@@ -905,6 +917,7 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 		if patchErr != nil {
 			summary.Errors = append(summary.Errors, patchErr.Error())
 			a.logger.WarnContext(ctx, "intro marker chapter patch failed", "file_id", candidate.FileID, "error", patchErr)
+			ownPending[candidate.FileID] = struct{}{}
 			remaining = append(remaining, candidate)
 			continue
 		}
@@ -912,13 +925,13 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 			summary.ChapterMarkersWritten++
 		}
 		directFileIDs[candidate.FileID] = struct{}{}
-		setBestChapterSource(directByEpisode, candidate, segment)
+		addChapterSource(directByEpisode, candidate, segment)
 	}
 
 	if !opts.allowEpisodeCopy || len(directByEpisode) == 0 || len(remaining) == 0 {
 		return remaining, summary, withdrawn
 	}
-	unresolved := a.copyChapterIntrosToVersions(ctx, remaining, directByEpisode, directFileIDs, opts, &summary)
+	unresolved := a.copyChapterIntrosToVersions(ctx, remaining, directByEpisode, directFileIDs, ownPending, opts, &summary)
 	return unresolved, summary, withdrawn
 }
 
@@ -964,8 +977,9 @@ func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate
 
 // copyChapterIntrosToVersions copies the chapter intros placed on an episode
 // to its other versions of a matching duration, and returns the files still
-// without an intro.
-func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []Candidate, directByEpisode map[string]chapterSourceMarker, directFileIDs map[int]struct{}, opts chapterProcessingOptions, summary *RunSummary) []Candidate {
+// without an intro. A file in ownPending gets no copy: its own chapters
+// produce an intro, which a later run places.
+func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []Candidate, directByEpisode map[string][]chapterSourceMarker, directFileIDs, ownPending map[int]struct{}, opts chapterProcessingOptions, summary *RunSummary) []Candidate {
 	unresolved := remaining[:0]
 	for _, candidate := range remaining {
 		if err := ctx.Err(); err != nil {
@@ -980,12 +994,12 @@ func (a *Analyzer) copyChapterIntrosToVersions(ctx context.Context, remaining []
 		if _, ok := directFileIDs[candidate.FileID]; ok {
 			continue
 		}
-		source, ok := directByEpisode[candidate.EpisodeID]
-		if !ok {
+		if _, ok := ownPending[candidate.FileID]; ok {
 			unresolved = append(unresolved, candidate)
 			continue
 		}
-		if candidate.hasHigherPriority(kindIntro, models.MarkerSourceScanner) || !compatibleEpisodeVersionDuration(source.candidate, candidate) {
+		source, ok := bestChapterSource(directByEpisode[candidate.EpisodeID], candidate)
+		if !ok || candidate.hasHigherPriority(kindIntro, models.MarkerSourceScanner) {
 			unresolved = append(unresolved, candidate)
 			continue
 		}
@@ -1146,11 +1160,24 @@ func (a *Analyzer) recordSilenceAttempt(ctx context.Context, candidate Candidate
 	}
 }
 
-func setBestChapterSource(sources map[string]chapterSourceMarker, candidate Candidate, segment Segment) {
-	existing, ok := sources[candidate.EpisodeID]
-	if !ok || chapterSourceRank(segment) > chapterSourceRank(existing.segment) {
-		sources[candidate.EpisodeID] = chapterSourceMarker{candidate: candidate, segment: segment}
+func addChapterSource(sources map[string][]chapterSourceMarker, candidate Candidate, segment Segment) {
+	sources[candidate.EpisodeID] = append(sources[candidate.EpisodeID], chapterSourceMarker{candidate: candidate, segment: segment})
+}
+
+// bestChapterSource returns the highest ranked of sources whose duration
+// matches target's, the first of equal rank.
+func bestChapterSource(sources []chapterSourceMarker, target Candidate) (chapterSourceMarker, bool) {
+	var best chapterSourceMarker
+	found := false
+	for _, source := range sources {
+		if !compatibleEpisodeVersionDuration(source.candidate, target) {
+			continue
+		}
+		if !found || chapterSourceRank(source.segment) > chapterSourceRank(best.segment) {
+			best, found = source, true
+		}
 	}
+	return best, found
 }
 
 func chapterSourceRank(segment Segment) int {
@@ -1702,10 +1729,13 @@ var fileChapterIntroAlgorithms = []string{ChapterAlgorithm, ChapterSilenceAlgori
 // staleChapterIntro reports whether a file holds an intro local analysis
 // placed from chapters that the chapters no longer produce. For its own
 // chapter result, that is when its chapters (segment, ok) give no intro or one
-// that does not overlap it, as when an Intro chapter read as the intro before
-// an OP chapter later in the file is now a cold open. For a copy from another
-// version, it is when no version of sources it could be copied from gives an
-// intro that overlaps it.
+// that starts elsewhere, as when an Intro chapter read as the intro before an
+// OP chapter later in the file is now a cold open. An intro whose silence
+// extension ran into the start of the chapter now read as the intro overlaps
+// it but still marks the chapter before. For a copy from another version, it
+// is when no version of sources it could be copied from gives an intro with
+// its start. A chapter intro always starts at its chapter: silence refinement
+// moves only the end, and edge snapping moves only Chromaprint results.
 func staleChapterIntro(candidate Candidate, segment Segment, ok bool, sources []chapterSourceMarker) bool {
 	stored := candidate.marker(kindIntro)
 	if !stored.present() || stored.Algorithm == nil || candidate.effectiveSource(kindIntro) != models.MarkerSourceScanner {
@@ -1713,11 +1743,12 @@ func staleChapterIntro(candidate Candidate, segment Segment, ok bool, sources []
 	}
 	switch {
 	case slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm):
-		return !ok || !stored.overlaps(segment)
+		_, current := currentChapterIntro(candidate, segment, ok)
+		return !current
 	case *stored.Algorithm == EpisodeVersionCopyAlgorithm:
 		for _, source := range sources {
 			if source.candidate.FileID != candidate.FileID && compatibleEpisodeVersionDuration(source.candidate, candidate) &&
-				stored.overlaps(source.segment) {
+				stored.startsAt(source.segment) {
 				return false
 			}
 		}
@@ -1727,12 +1758,36 @@ func staleChapterIntro(candidate Candidate, segment Segment, ok bool, sources []
 	}
 }
 
+// currentChapterIntro returns a file's stored intro when local analysis placed
+// it from the file's own chapters and those chapters (segment, ok) still
+// produce an intro that starts where it does.
+func currentChapterIntro(candidate Candidate, segment Segment, ok bool) (Segment, bool) {
+	stored := candidate.marker(kindIntro)
+	if !ok || !stored.present() || stored.Algorithm == nil || candidate.effectiveSource(kindIntro) != models.MarkerSourceScanner ||
+		!slices.Contains(fileChapterIntroAlgorithms, *stored.Algorithm) || !stored.startsAt(segment) {
+		return Segment{}, false
+	}
+	return Segment{Start: *stored.Start, End: *stored.End, Algorithm: *stored.Algorithm}, true
+}
+
 // withdrawChapterIntro clears a file's chapter intro once staleChapterIntro
 // holds, as after a change to the chapter title rules or a remux, and reports
 // whether it did. A chapter result outranks every Chromaprint result, so left
 // in place it would keep its stale range for good.
+//
+// It first drops the stored intro analysis of the file's season group. The
+// run that withdraws compares the group again (unsettledFileIDs), but when it
+// stops before that comparison, as on a failed Chromaprint preflight, the
+// next run no longer sees the withdrawn intro and would otherwise skip the
+// season while its stored analysis stands, leaving the file without an intro.
 func (a *Analyzer) withdrawChapterIntro(ctx context.Context, candidate Candidate, summary *RunSummary) bool {
 	algorithm := *candidate.marker(kindIntro).Algorithm
+	group := SeasonState{SeasonID: candidate.SeasonID, MediaFolderID: candidate.MediaFolderID, AnalysisGroupKey: candidate.AnalysisGroupKey()}
+	if err := a.repo.UnsettleSeasonState(ctx, group, a.config.AnalysisConfigHash()); err != nil {
+		summary.Errors = append(summary.Errors, fmt.Sprintf("file %d: %v", candidate.FileID, err))
+		a.logger.WarnContext(ctx, "intro season analysis reset failed; chapter intro kept", "file_id", candidate.FileID, "algorithm", algorithm, "error", err)
+		return false
+	}
 	withdrawn, err := a.repo.WithdrawMarker(ctx, MarkerWithdrawal{
 		Kind:         kindIntro,
 		ExpectedFile: candidate.expectedFile(),

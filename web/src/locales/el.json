@@ -305,6 +305,12 @@
       "value": "Αυτή η διεύθυνση email χρησιμοποιείται ήδη."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Μόνο μια μη αυτόματη συλλογή που δημιουργήσατε εσείς μπορεί να παραμένει επιτρεπτή καθώς αλλάζει. Αντί για αυτό, αντιγράψτε τους τίτλους της."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Αυτή η τιμή λείπει."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Αυτό το προφίλ δεν έχει πρόσβαση στη βιβλιοθήκη όπου βρίσκεται αυτός ο τίτλος."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Αυτό το προφίλ δεν έχει όριο καταλληλότητας ή ηλικίας στο οποίο να γίνει εξαίρεση."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Μόνο ταινίες και σειρές μπορούν να επιτραπούν. Επιτρέψτε τη σειρά για να συμπεριληφθούν οι σεζόν και τα επεισόδιά της."
     }
   ],
   "error.field.out_of_range": [
@@ -70952,6 +70976,90 @@
       "value": "Συγχρονισμός διαδικτυακών δεικτών"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", καταχώριση "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Κάθε διεύθυνση εμφανίζεται στην πηγή που τη βρήκε πρώτη, οπότε μια καταχώρισή σας μπορεί να εμφανίζεται σε άλλη ομάδα και μια διεύθυνση που άλλαξε μπορεί να εμφανίζεται δύο φορές για περίπου πέντε λεπτά."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Τα ανακοινωμένα τελικά σημεία σας"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Προέκυψαν από τη θύρα UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Εντοπίστηκαν σε αυτόν τον διακομιστή"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Δική σας καταχώριση"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Διεύθυνση κεντρικού υπολογιστή"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Αντιστοίχιση θύρας δρομολογητή"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Δημόσια διεύθυνση μέσω STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Εκτίμηση από STUN και τη θύρα"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Διευθύνσεις που προσφέρει αυτός ο διακομιστής στις συσκευές"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70990,10 +71098,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Προσθήκη διεύθυνσης"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Πρόσθετες διευθύνσεις μέσω των οποίων οι συσκευές μπορούν να επιχειρήσουν απευθείας σύνδεση σε αυτόν τον διακομιστή: έως οκτώ καταχωρίσεις host:port, χωρισμένες με κόμματα, ως διευθύνσεις IP ή ονόματα DNS. Χρησιμοποιήστε την εξωτερική θύρα που προωθεί ο δρομολογητής ή το τείχος προστασίας σας. Μπορεί να διαφέρει από τη θύρα UDP του ίδιου του διακομιστή."
+      "value": "Έως 8 πρόσθετες διευθύνσεις που μπορούν να δοκιμάσουν οι συσκευές, καθεμία με διεύθυνση IP ή όνομα DNS και την εξωτερική θύρα που προωθεί ο δρομολογητής ή το τείχος προστασίας σας, η οποία μπορεί να διαφέρει από τη θύρα UDP του διακομιστή."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -71036,10 +71150,88 @@
       "value": "Δεν υπάρχει συσκευή συνδεδεμένη απευθείας σε αυτόν τον διακομιστή."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Καμία συσκευή δεν αντιστοιχεί στην αναζήτηση «"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Απομακρυσμένη διεύθυνση"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση με βάση συσκευή ή λογαριασμό"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφάνιση "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " από "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " συσκευή"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφάνιση "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " από "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " συσκευές"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -71138,10 +71330,28 @@
       "value": "Προσωρινή μνήμη αποστολής socket"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Δίκτυο"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Αυτός ο διακομιστής"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Βελτιστοποίηση κεντρικού υπολογιστή"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Βελτιστοποίηση κεντρικού υπολογιστή και listener"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -71246,6 +71456,16 @@
       "value": "Αντιστοίχιση θυρών"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Δημόσια IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -71267,7 +71487,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Η ενεργοποίηση αυτής της ρύθμισης ανοίγει μια θύρα UDP για απευθείας συνδέσεις και ζητά από τον δρομολογητή σας να την προωθήσει όταν είναι ενεργή η «Αντιστοίχιση θύρας». Η «Εκτέλεση ελέγχου» εξετάζει μόνο την τρέχουσα κατάσταση."
+      "value": "Η «Εκτέλεση ελέγχου» ζητά από τους διακομιστές STUN τη δημόσια διεύθυνση αυτού του διακομιστή και, όταν η «Αντιστοίχιση θύρας» είναι ενεργή, αναζητά δρομολογητή που μπορεί να αντιστοιχίσει θύρες, χωρίς να αλλάζει τίποτα."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71590,16 +71810,56 @@
       "value": "Άγνωστο"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Προσθήκη διακομιστή"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Έως 8 καταχωρίσεις host:port, χωρισμένες με κόμμα. Αφήστε το κενό για να χρησιμοποιηθούν οι προεπιλογές."
+      "value": "Έως 8 διακομιστές που ενημερώνουν το Silo για τη δημόσια διεύθυνσή του. Αν δεν οριστεί κανένας, το Silo χρησιμοποιεί τις προεπιλογές του."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Διακομιστές STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " συσκευή με απευθείας σύνδεση"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " συσκευές με απευθείας σύνδεση"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -117097,6 +117357,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "Σ"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "Ε"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–Ε"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -117121,6 +117407,20 @@
       "value": "Προβάλλεται τώρα"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -117129,6 +117429,92 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Επεισόδια "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "Ε"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Μέρος του βίντεο "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "Σε αυτό το βίντεο"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -117157,6 +117543,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "Σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", επεισόδια "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " έως "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "Σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", επεισόδια "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " έως "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [

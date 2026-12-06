@@ -233,6 +233,9 @@ type fakeProfiles struct {
 	lockedPrimary string
 }
 
+// AvatarUploadEnabled matches UploadAvatar: only noAvatarStore refuses.
+func (f *fakeProfiles) AvatarUploadEnabled() bool { return !f.noAvatarStore }
+
 func (f *fakeProfiles) ListProfiles(_ context.Context, _ int) (handlers.ProfileListView, error) {
 	if f.err != nil {
 		return handlers.ProfileListView{}, f.err
