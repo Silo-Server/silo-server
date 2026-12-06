@@ -152,8 +152,18 @@ type artworkObjectKey struct {
 // a three-part name, such as a diagnostic bundle ("<report>.tar.gz"), when a
 // plugin's slug puts its artwork prefix on top of another namespace.
 func parseArtworkObjectKey(info blobstore.ObjectInfo) (artworkObjectKey, bool) {
+	object, ok := parseRevisionedObjectKey(info)
+	if !ok || !inImageTypeDirectory(info.Key) {
+		return artworkObjectKey{}, false
+	}
+	return object, true
+}
+
+// parseRevisionedObjectKey decomposes any <dir>/<variant>.<hash>.<ext> key,
+// whatever its directory.
+func parseRevisionedObjectKey(info blobstore.ObjectInfo) (artworkObjectKey, bool) {
 	dir, file := path.Split(info.Key)
-	if dir == "" || file == "" || artworkkey.ImageTypeOf(info.Key, "") == "" {
+	if dir == "" || file == "" {
 		return artworkObjectKey{}, false
 	}
 	parts := strings.Split(file, ".")
@@ -169,6 +179,10 @@ func parseArtworkObjectKey(info blobstore.ObjectInfo) (artworkObjectKey, bool) {
 		original: dir + "original." + hash + "." + ext,
 		modified: info.ModTime,
 	}, true
+}
+
+func inImageTypeDirectory(key string) bool {
+	return artworkkey.ImageTypeOf(key, "") != ""
 }
 
 // referencedOriginals returns the subset of candidate original-variant paths
@@ -323,6 +337,25 @@ func (s *ArtworkStorageSweeper) Prefixes(ctx context.Context) (tracked, aliased 
 	return tracked, aliased, nil
 }
 
+// unscheduled returns how many of originals the artwork revision GC is not
+// scheduled to collect: all of them when no schedule is available.
+func (s *ArtworkStorageSweeper) unscheduled(ctx context.Context, originals []string) (int, error) {
+	if s.scheduled == nil {
+		return len(originals), nil
+	}
+	scheduled, err := s.scheduled(ctx, originals)
+	if err != nil {
+		return 0, err
+	}
+	n := len(originals)
+	for _, original := range originals {
+		if _, ok := scheduled[original]; ok {
+			n--
+		}
+	}
+	return n, nil
+}
+
 // artworkSweepPageIsAnomalous reports whether unexplained unreferenced objects
 // make up too much of a page to trust the reference check.
 func artworkSweepPageIsAnomalous(unexplained, parsed int) bool {
@@ -377,10 +410,11 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 		stats.Pages++
 
 		parsed := make([]artworkObjectKey, 0, len(infos))
+		offShape := 0
 		candidates := make([]string, 0, len(infos))
 		for _, info := range infos {
 			stats.Scanned++
-			object, ok := parseArtworkObjectKey(info)
+			object, ok := parseRevisionedObjectKey(info)
 			if !ok {
 				stats.Unparsable++
 				continue
@@ -396,6 +430,15 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 			// little unreclaimed space; guessing costs freshly cached artwork.
 			if object.modified.IsZero() || object.modified.After(cutoff) {
 				stats.TooNew++
+				continue
+			}
+			// A revisioned name outside an image-type directory is never
+			// deleted (see parseArtworkObjectKey), but it still counts toward
+			// the anomaly guard as unexplained: leaving it out could shrink a
+			// lopsided page below the guard's floor.
+			if !inImageTypeDirectory(object.key) {
+				stats.Unparsable++
+				offShape++
 				continue
 			}
 			parsed = append(parsed, object)
@@ -423,24 +466,16 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 		// A lopsided page is first checked against the GC's schedule. If that
 		// accounts for it, the page is queued garbage: leave all of it to the
 		// GC, which re-checks references before it deletes, and move on.
-		if artworkSweepPageIsAnomalous(len(doomed), len(parsed)) {
-			unexplained := len(doomed)
-			if s.scheduled != nil {
-				scheduled, err := s.scheduled(ctx, doomedOriginals)
-				if err != nil {
-					return stats, err
-				}
-				for _, original := range doomedOriginals {
-					if _, ok := scheduled[original]; ok {
-						unexplained--
-					}
-				}
+		if artworkSweepPageIsAnomalous(len(doomed)+offShape, len(parsed)+offShape) {
+			unexplained, err := s.unscheduled(ctx, doomedOriginals)
+			if err != nil {
+				return stats, err
 			}
-			if artworkSweepPageIsAnomalous(unexplained, len(parsed)) {
+			if artworkSweepPageIsAnomalous(unexplained+offShape, len(parsed)+offShape) {
 				stats.StoppedOnAnomaly = true
 				return stats, fmt.Errorf(
 					"artwork storage sweep: %d of %d objects on one page of %s looked unreferenced and %d of those are not scheduled for artwork GC; refusing to delete and stopping (check the catalog and the storage key prefix)",
-					len(doomed), len(parsed), prefix, unexplained,
+					len(doomed)+offShape, len(parsed)+offShape, prefix, unexplained+offShape,
 				)
 			}
 			stats.LeftToGC += len(doomed)

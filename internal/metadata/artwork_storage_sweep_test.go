@@ -204,6 +204,27 @@ func TestSweepFailsClosedOnMissingTimestamp(t *testing.T) {
 	}
 }
 
+// Keys with a revisioned name outside an image-type directory are never
+// deleted, but they must still count toward the anomaly guard. Otherwise a
+// mostly unreferenced page of them could drop below the guard's floor and let
+// the rest through.
+func TestSweepCountsOffShapeKeysTowardTheAnomalyGuard(t *testing.T) {
+	t.Parallel()
+	page := ageingObjects("local", 10, 72*time.Hour)
+	when := time.Now().Add(-72 * time.Hour)
+	for i := 0; i < 60; i++ {
+		page = append(page, blobstore.ObjectInfo{Key: fmt.Sprintf("local/item%d/bundle/w300.hash%d.webp", i, i), ModTime: when})
+	}
+	storage := &fakeArtworkStorage{pages: [][]blobstore.ObjectInfo{page}, tokens: []string{""}}
+	stats, err := sweepWithoutDatabase(t, storage, map[string]struct{}{}, 1)
+	if err == nil || !stats.StoppedOnAnomaly {
+		t.Fatalf("stats = %+v, err = %v; want the anomaly guard to stop the sweep", stats, err)
+	}
+	if len(storage.deleted) != 0 {
+		t.Fatalf("deleted %v on a page the anomaly guard refused", storage.deleted)
+	}
+}
+
 func TestSweepStopsInsteadOfDeletingAnAnomalousPage(t *testing.T) {
 	t.Parallel()
 	// A full page where nothing resolves is the signature of a broken
