@@ -32,6 +32,18 @@ func (s *recacheDuringSweepStorage) Delete(_ context.Context, keys []string) (in
 	return len(keys), nil
 }
 
+// separateArtworkRevisionTracker returns a tracker on its own connected pool,
+// so a registration that times out can only have waited on the sweep's locks,
+// not for a free connection.
+func separateArtworkRevisionTracker(ctx context.Context, t *testing.T) *catalog.ArtworkRevisionTracker {
+	t.Helper()
+	pool := artworkRevisionGCTestPool(t)
+	if err := pool.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return catalog.NewArtworkRevisionTracker(pool)
+}
+
 // TestArtworkSweepDeletionSerializesWithRecachingDB covers the image cache
 // re-caching an unreferenced revision while the storage sweep deletes it. The
 // revision is content-addressed, so the cache registers the same original path
@@ -42,7 +54,7 @@ func TestArtworkSweepDeletionSerializesWithRecachingDB(t *testing.T) {
 	pool := artworkRevisionGCTestPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	tracker := catalog.NewArtworkRevisionTracker(pool)
+	tracker := separateArtworkRevisionTracker(ctx, t)
 
 	suffix := time.Now().UnixNano()
 	old := time.Now().Add(-72 * time.Hour)
