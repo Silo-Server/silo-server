@@ -197,7 +197,7 @@ describe("issueSummary", () => {
       {
         provider: "TMDB",
         id: "95396",
-        href: "https://www.themoviedb.org/tv/95396/season/2/episode/5",
+        href: "https://www.themoviedb.org/tv/95396",
       },
       {
         provider: "IMDb",

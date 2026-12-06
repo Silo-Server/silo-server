@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -364,71 +363,47 @@ func (s *Store) targetIssueFiles(ctx context.Context, target Target) ([]IssueFil
 	return out, nil
 }
 
+// parentDirSQL extracts the parent directory of mf.file_path for POSIX and
+// Windows paths, or "" when the path has no directory component.
+const parentDirSQL = `CASE
+	WHEN strpos(BTRIM(COALESCE(mf.file_path, '')), '/') > 0 THEN
+		CASE
+			WHEN strpos(rtrim(BTRIM(mf.file_path), '/'), '/') = 0 THEN ''
+			ELSE COALESCE(NULLIF(regexp_replace(rtrim(BTRIM(mf.file_path), '/'), '/[^/]+$', ''), ''), '/')
+		END
+	WHEN strpos(BTRIM(COALESCE(mf.file_path, '')), '\') > 0 THEN
+		CASE
+			WHEN strpos(rtrim(BTRIM(mf.file_path), '\'), '\') = 0 THEN ''
+			WHEN regexp_replace(rtrim(BTRIM(mf.file_path), '\'), '\\[^\\]+$', '') = '' THEN '\'
+			WHEN regexp_replace(rtrim(BTRIM(mf.file_path), '\'), '\\[^\\]+$', '') ~ '^[A-Za-z]:$'
+				THEN regexp_replace(rtrim(BTRIM(mf.file_path), '\'), '\\[^\\]+$', '') || '\'
+			ELSE regexp_replace(rtrim(BTRIM(mf.file_path), '\'), '\\[^\\]+$', '')
+		END
+	ELSE ''
+END`
+
 func (s *Store) targetIssueFolders(ctx context.Context, target Target) ([]string, error) {
 	served, args := servedFilesQuery(target)
-	query := `SELECT '', COALESCE(mf.file_path, '') FROM media_files mf WHERE mf.id IN (` + served + `)`
+	dirExpr := parentDirSQL
 	if target.Kind == KindSeries {
-		query = `SELECT DISTINCT COALESCE(NULLIF(BTRIM(mf.observed_root_path), ''), NULLIF(BTRIM(mf.canonical_root_path), ''), ''), COALESCE(mf.file_path, '')
-			FROM media_files mf WHERE mf.id IN (` + served + `)`
+		dirExpr = `COALESCE(NULLIF(BTRIM(mf.observed_root_path), ''), NULLIF(BTRIM(mf.canonical_root_path), ''), NULLIF(` + parentDirSQL + `, ''), '')`
 	}
-	rows, err := s.pool.Query(ctx, query, args...)
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT dir FROM (
+			SELECT `+dirExpr+` AS dir
+			FROM media_files mf
+			WHERE mf.id IN (`+served+`)
+		) dirs
+		WHERE dir <> ''
+		ORDER BY dir
+		LIMIT `+strconv.Itoa(maxAdminIssueFolders), args...)
 	if err != nil {
 		return nil, fmt.Errorf("issues: read issue folders: %w", err)
 	}
-	defer rows.Close()
-	seen := map[string]struct{}{}
-	var folders []string
-	for rows.Next() {
-		var rootPath, filePath string
-		if err := rows.Scan(&rootPath, &filePath); err != nil {
-			return nil, fmt.Errorf("issues: scan issue folder: %w", err)
-		}
-		dir := strings.TrimSpace(rootPath)
-		if dir == "" {
-			dir = parentDir(filePath)
-		}
-		if dir == "" {
-			continue
-		}
-		if _, ok := seen[dir]; ok {
-			continue
-		}
-		seen[dir] = struct{}{}
-		folders = append(folders, dir)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("issues: iterate issue folders: %w", err)
-	}
-	slices.Sort(folders)
-	if len(folders) > maxAdminIssueFolders {
-		folders = folders[:maxAdminIssueFolders]
+	folders, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("issues: scan issue folders: %w", err)
 	}
 	return folders, nil
-}
-
-// parentDir returns the parent directory of a POSIX or Windows path.
-func parentDir(p string) string {
-	p = strings.TrimSpace(p)
-	if p == "" {
-		return ""
-	}
-	sep := "/"
-	if !strings.Contains(p, "/") && strings.Contains(p, `\`) {
-		sep = `\`
-	}
-	p = strings.TrimRight(p, sep)
-	idx := strings.LastIndex(p, sep)
-	if idx < 0 {
-		return ""
-	}
-	if idx == 0 {
-		return sep
-	}
-	dir := p[:idx]
-	if sep == `\` && len(dir) == 2 && dir[1] == ':' {
-		return dir + sep
-	}
-	return dir
 }
 
 // targetVersion returns fileID's version when it serves the target and the

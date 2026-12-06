@@ -122,8 +122,8 @@ type AdminIssueDetail struct {
 	AdminIssue
 	ProviderIDs        map[string]string    `json:"provider_ids,omitempty" doc:"External metadata ids snapshotted when reported (such as tmdb, imdb, tvdb)"`
 	EpisodeProviderIDs map[string]string    `json:"episode_provider_ids,omitempty" doc:"External metadata ids of the season or episode, when reported"`
-	Files              []AdminIssueFile     `json:"files,omitempty" doc:"Media files behind this issue: the reported version's file, or every current file of a movie or episode reported for all versions"`
-	FolderPaths        []string             `json:"folder_paths,omitempty" doc:"Distinct folder paths on disk for a series or season issue"`
+	Files              []AdminIssueFile     `json:"files,omitempty" doc:"Media files behind this issue: the reported version's file, or up to 50 current files of a movie or episode reported for all versions"`
+	FolderPaths        []string             `json:"folder_paths,omitempty" doc:"Up to 20 distinct folder paths on disk for a series or season issue"`
 	Reports            []AdminIssueReport   `json:"reports"`
 	Activity           []AdminIssueActivity `json:"activity"`
 }

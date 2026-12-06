@@ -22139,9 +22139,9 @@ export interface components {
       };
       /** @description Validator for PATCH and DELETE */
       etag: string;
-      /** @description Media files behind this issue: the reported version's file, or every current file of a movie or episode reported for all versions */
+      /** @description Media files behind this issue: the reported version's file, or up to 50 current files of a movie or episode reported for all versions */
       files?: components["schemas"]["AdminIssueFile"][];
-      /** @description Distinct folder paths on disk for a series or season issue */
+      /** @description Up to 20 distinct folder paths on disk for a series or season issue */
       folder_paths?: string[];
       /**
        * @description Opaque identifier

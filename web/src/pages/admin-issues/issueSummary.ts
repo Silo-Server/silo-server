@@ -60,20 +60,16 @@ export function externalProviderLinks(
   const links: ExternalProviderLink[] = [];
   const ids = issue.provider_ids ?? {};
   const epIds = issue.episode_provider_ids ?? {};
-  const { kind, season_number: season, episode_number: episode } = issue.target;
+  const { kind } = issue.target;
 
   const tmdb = ids.tmdb?.trim();
   if (tmdb && NUMERIC_ID.test(tmdb)) {
-    let href: string;
-    if (kind === "movie") {
-      href = `https://www.themoviedb.org/movie/${tmdb}`;
-    } else if (kind === "episode" && season != null && episode != null) {
-      href = `https://www.themoviedb.org/tv/${tmdb}/season/${season}/episode/${episode}`;
-    } else if (kind === "season" && season != null) {
-      href = `https://www.themoviedb.org/tv/${tmdb}/season/${season}`;
-    } else {
-      href = `https://www.themoviedb.org/tv/${tmdb}`;
-    }
+    // Displayed season/episode numbers may follow TVDB or a custom episode
+    // order rather than TMDB's default order, so TV targets link to the series.
+    const href =
+      kind === "movie"
+        ? `https://www.themoviedb.org/movie/${tmdb}`
+        : `https://www.themoviedb.org/tv/${tmdb}`;
     links.push({ provider: "TMDB", id: tmdb, href });
   }
 
