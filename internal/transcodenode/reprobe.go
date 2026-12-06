@@ -94,7 +94,7 @@ func (s *Server) handleReprobeCapabilities(w http.ResponseWriter, r *http.Reques
 
 	// buildCapabilitySnapshotLocked owns the probe deadline, so a re-probe can
 	// never cost more than a cold capability fetch already may.
-	info, err := s.buildCapabilitySnapshotLocked(r.Context())
+	info, toneMapDevice, err := s.buildCapabilitySnapshotLocked(r.Context())
 	if err != nil {
 		slog.WarnContext(r.Context(), "transcode node capability re-probe incomplete",
 			"component", "transcodenode", "error", err)
@@ -104,7 +104,7 @@ func (s *Server) handleReprobeCapabilities(w http.ResponseWriter, r *http.Reques
 	previous := s.storedCapabilityHash()
 	// A re-probed report is as authoritative as a scheduled snapshot, so health
 	// starts advertising this hash immediately rather than at the next tick.
-	if !s.storeCapabilitySnapshotLocked(key, info) {
+	if !s.storeCapabilitySnapshotLocked(key, info, toneMapDevice) {
 		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
 		return
 	}
