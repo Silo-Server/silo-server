@@ -51,7 +51,7 @@ type artworkSweepCheckpoint struct {
 // *metadata.ArtworkStorageSweeper; nil when storage is not configured.
 type ArtworkStorageSweepRunner interface {
 	SweepPrefix(ctx context.Context, prefix, token string, maxPages int) (metadata.ArtworkStorageSweepStats, error)
-	Prefixes(ctx context.Context) ([]string, error)
+	Prefixes(ctx context.Context) (tracked, aliased []string, err error)
 }
 
 // SweepArtworkStorageTask deletes stored artwork objects no catalog surface
@@ -122,21 +122,26 @@ func (t *SweepArtworkStorageTask) readCheckpoint(ctx context.Context) artworkSwe
 	return saved
 }
 
-// sweepPrefixes returns one sweep cycle: the core prefixes in their order, then
-// every other prefix the GC tracks artwork under, sorted.
-func (t *SweepArtworkStorageTask) sweepPrefixes(ctx context.Context) ([]string, error) {
-	tracked, err := t.runner.Prefixes(ctx)
+// sweepPrefixes returns one sweep cycle in two parts: the core prefixes in
+// their order, then every other prefix the GC tracks artwork under, sorted. A
+// core prefix whose name is also tracked under another spelling is left out,
+// for the reason ArtworkStorageSweeper.Prefixes leaves such names out.
+func (t *SweepArtworkStorageTask) sweepPrefixes(ctx context.Context) (core, tracked []string, err error) {
+	found, aliased, err := t.runner.Prefixes(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	prefixes := slices.Clone(artworkSweepCorePrefixes)
-	for _, prefix := range tracked {
-		if !slices.Contains(prefixes, prefix) {
-			prefixes = append(prefixes, prefix)
+	for _, prefix := range artworkSweepCorePrefixes {
+		if !slices.Contains(aliased, prefix) {
+			core = append(core, prefix)
 		}
 	}
-	slices.Sort(prefixes[len(artworkSweepCorePrefixes):])
-	return prefixes, nil
+	for _, prefix := range found {
+		if !slices.Contains(artworkSweepCorePrefixes, prefix) {
+			tracked = append(tracked, prefix)
+		}
+	}
+	return core, tracked, nil
 }
 
 func (t *SweepArtworkStorageTask) saveCheckpoint(ctx context.Context, cp artworkSweepCheckpoint) {
@@ -153,19 +158,24 @@ func (t *SweepArtworkStorageTask) saveCheckpoint(ctx context.Context, cp artwork
 }
 
 // nextPrefix returns the prefix after current in the cycle sweepPrefixes
-// builds, wrapping to the first. A tracked prefix leaves the cycle once the GC
-// has deleted its last revision; if the cursor was on it, the cycle goes on
-// from where it sorted among the tracked prefixes rather than starting over.
-func nextPrefix(prefixes []string, current string) string {
-	if i := slices.Index(prefixes, current); i >= 0 {
-		return prefixes[(i+1)%len(prefixes)]
+// builds, wrapping to the first, and "" when the cycle is empty. A tracked
+// prefix leaves the cycle once the GC has deleted its last revision; if the
+// cursor was on it, the cycle goes on from where it sorted among the tracked
+// prefixes rather than starting over.
+func nextPrefix(core, tracked []string, current string) string {
+	cycle := slices.Concat(core, tracked)
+	if len(cycle) == 0 {
+		return ""
 	}
-	for _, prefix := range prefixes[len(artworkSweepCorePrefixes):] {
+	if i := slices.Index(cycle, current); i >= 0 {
+		return cycle[(i+1)%len(cycle)]
+	}
+	for _, prefix := range tracked {
 		if prefix > current {
 			return prefix
 		}
 	}
-	return prefixes[0]
+	return cycle[0]
 }
 
 func (t *SweepArtworkStorageTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
@@ -196,12 +206,16 @@ func (t *SweepArtworkStorageTask) Execute(ctx context.Context, progress taskmana
 		// Without the tracked prefixes there is no telling which comes next.
 		// Leave the cursor where this run found it and fail; the next run walks
 		// the rest of this prefix again and retries.
-		prefixes, prefixesErr := t.sweepPrefixes(ctx)
+		core, tracked, prefixesErr := t.sweepPrefixes(ctx)
 		if prefixesErr != nil {
 			err = errors.Join(err, fmt.Errorf("listing tracked prefixes: %w", prefixesErr))
 			break
 		}
-		t.saveCheckpoint(ctx, artworkSweepCheckpoint{Identity: t.identity, Prefix: nextPrefix(prefixes, cp.Prefix)})
+		// With every prefix left out there is nothing safe to sweep next;
+		// keep the cursor, and the next finished run asks again.
+		if next := nextPrefix(core, tracked, cp.Prefix); next != "" {
+			t.saveCheckpoint(ctx, artworkSweepCheckpoint{Identity: t.identity, Prefix: next})
+		}
 	default:
 		t.saveCheckpoint(ctx, artworkSweepCheckpoint{Identity: t.identity, Prefix: cp.Prefix, Token: stats.NextToken})
 	}

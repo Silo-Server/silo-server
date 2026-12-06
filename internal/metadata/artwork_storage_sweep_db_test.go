@@ -87,9 +87,14 @@ func TestArtworkSweepPrefixesPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := NewArtworkStorageSweeper(pool, &fakeArtworkStorage{}).Prefixes(ctx)
+	got, aliased, err := NewArtworkStorageSweeper(pool, &fakeArtworkStorage{}).Prefixes(ctx)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, name := range []string{"sweeptest-alias/", "sweeptest-upper/"} {
+		if !slices.Contains(aliased, name) {
+			t.Errorf("aliased = %v, want %q, tracked under another spelling", aliased, name)
+		}
 	}
 	if !slices.Contains(got, "sweeptest-plugin/") {
 		t.Errorf("prefixes = %v, want the plugin prefix sweeptest-plugin/", got)

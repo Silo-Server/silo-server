@@ -267,7 +267,9 @@ func ArtworkSweepablePrefix(prefix string) bool {
 }
 
 // Prefixes returns the sweepable top-level prefixes, each with its trailing
-// slash, under which the artwork revision GC tracks revisions, sorted.
+// slash, under which the artwork revision GC tracks revisions, sorted. It also
+// returns, in lowercase, every name tracked under a spelling that isn't
+// lowercase, so the caller can leave out a core prefix it would otherwise walk.
 //
 // Every image the cache stores registers in artwork_revision_gc_candidates
 // before its objects are written, whichever provider supplied it, and a
@@ -277,41 +279,48 @@ func ArtworkSweepablePrefix(prefix string) bool {
 // those revisions once no sweep surface references it; sweeping the same
 // prefixes applies that rule to objects the GC never heard about.
 //
+// A name tracked under another spelling (an admin-chosen provider ID, say) is
+// left out in every spelling: on a case-insensitive local filesystem they all
+// list as one directory under the requested spelling, and the reference check
+// matches catalog paths exactly.
+//
 // The query reads the whole table, so callers ask only when they need the next
 // prefix, not on every run.
-func (s *ArtworkStorageSweeper) Prefixes(ctx context.Context) ([]string, error) {
+func (s *ArtworkStorageSweeper) Prefixes(ctx context.Context) (tracked, aliased []string, err error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT DISTINCT split_part(original_path, '/', 1)
 		FROM artwork_revision_gc_candidates
 		WHERE position('/' IN original_path) > 1`)
 	if err != nil {
-		return nil, fmt.Errorf("artwork storage sweep: list tracked prefixes: %w", err)
+		return nil, nil, fmt.Errorf("artwork storage sweep: list tracked prefixes: %w", err)
 	}
 	defer rows.Close()
-	// Spellings of each name, so a prefix tracked under a second spelling (an
-	// admin-chosen provider ID, say) is left out: on a case-insensitive local
-	// filesystem both spellings list the same objects.
-	spellings := map[string]int{}
 	var segments []string
+	mixed := map[string]bool{}
 	for rows.Next() {
 		var segment string
 		if err := rows.Scan(&segment); err != nil {
-			return nil, fmt.Errorf("artwork storage sweep: scan tracked prefix: %w", err)
+			return nil, nil, fmt.Errorf("artwork storage sweep: scan tracked prefix: %w", err)
 		}
-		spellings[strings.ToLower(segment)]++
 		segments = append(segments, segment)
+		if lower := strings.ToLower(segment); lower != segment {
+			mixed[lower] = true
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("artwork storage sweep: tracked prefixes: %w", err)
+		return nil, nil, fmt.Errorf("artwork storage sweep: tracked prefixes: %w", err)
 	}
-	var prefixes []string
 	for _, segment := range segments {
-		if prefix := segment + "/"; spellings[segment] == 1 && ArtworkSweepablePrefix(prefix) {
-			prefixes = append(prefixes, prefix)
+		if prefix := segment + "/"; !mixed[segment] && ArtworkSweepablePrefix(prefix) {
+			tracked = append(tracked, prefix)
 		}
 	}
-	slices.Sort(prefixes)
-	return prefixes, nil
+	for name := range mixed {
+		aliased = append(aliased, name+"/")
+	}
+	slices.Sort(tracked)
+	slices.Sort(aliased)
+	return tracked, aliased, nil
 }
 
 // artworkSweepPageIsAnomalous reports whether unexplained unreferenced objects

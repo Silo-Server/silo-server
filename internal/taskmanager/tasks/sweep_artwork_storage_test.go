@@ -14,11 +14,12 @@ type fakeSweepRunner struct {
 	err         error
 	seen        artworkSweepCheckpoint
 	tracked     []string
+	aliased     []string
 	prefixesErr error
 }
 
-func (f *fakeSweepRunner) Prefixes(context.Context) ([]string, error) {
-	return f.tracked, f.prefixesErr
+func (f *fakeSweepRunner) Prefixes(context.Context) ([]string, []string, error) {
+	return f.tracked, f.aliased, f.prefixesErr
 }
 
 func (f *fakeSweepRunner) SweepPrefix(_ context.Context, prefix, token string, _ int) (metadata.ArtworkStorageSweepStats, error) {
@@ -74,6 +75,7 @@ func TestSweepArtworkStorageCyclesThroughTrackedPrefixes(t *testing.T) {
 	tracked := []string{"mediux/", "nfo/", "tmdb/"}
 	for _, tc := range []struct {
 		finished, next string
+		aliased        []string
 	}{
 		{finished: "local/", next: "tmdb/"},
 		{finished: "tvdb/", next: "mediux/"},
@@ -81,11 +83,14 @@ func TestSweepArtworkStorageCyclesThroughTrackedPrefixes(t *testing.T) {
 		{finished: "nfo/", next: "local/"},
 		{finished: "jellyfin/", next: "mediux/"},
 		{finished: "zzz/", next: "local/"},
+		// TMDB/ is tracked too, so on a case-insensitive filesystem tmdb/
+		// would list it under the wrong spelling.
+		{finished: "local/", next: "tvdb/", aliased: []string{"tmdb/"}},
 	} {
-		runner := &fakeSweepRunner{tracked: tracked, stats: metadata.ArtworkStorageSweepStats{PrefixDone: true}}
+		runner := &fakeSweepRunner{tracked: tracked, aliased: tc.aliased, stats: metadata.ArtworkStorageSweepStats{PrefixDone: true}}
 		saved := sweepCheckpointAfter(t, artworkSweepCheckpoint{Prefix: tc.finished, Token: tc.finished + "page-2"}, runner)
 		if saved.Prefix != tc.next || saved.Token != "" {
-			t.Errorf("after finishing %s the checkpoint is %+v, want %s from its start", tc.finished, saved, tc.next)
+			t.Errorf("after finishing %s (aliased %v) the checkpoint is %+v, want %s from its start", tc.finished, tc.aliased, saved, tc.next)
 		}
 	}
 }
