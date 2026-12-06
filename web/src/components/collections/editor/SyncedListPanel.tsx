@@ -560,7 +560,12 @@ function SavedSource({
             onChange={(link) =>
               onChange({
                 link,
-                mdblistOrder: orderAfterLinkChange(list.storedLink, link, list.mdblistOrder),
+                mdblistOrder: orderAfterLinkChange(
+                  list.link,
+                  link,
+                  list.mdblistOrder,
+                  list.storedLink,
+                ),
               })
             }
           />

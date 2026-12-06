@@ -113,12 +113,19 @@ export type MDBListFeedOrder = "rank" | "custom";
  */
 const CUSTOM_ORDER_SORT = "usort";
 
+/**
+ * The link as a URL, or null. Earlier builds stored `/json` after the query
+ * (`?sort=usort/json`); the server drops it on sync, and so does this.
+ */
 function parsedLink(link: string): URL | null {
+  let url: URL;
   try {
-    return new URL(link.trim());
+    url = new URL(link.trim());
   } catch {
     return null;
   }
+  while (url.search.endsWith("/json")) url.search = url.search.slice(0, -"/json".length).trim();
+  return url;
 }
 
 /** The order a stored or pasted MDBList link asks for. */
@@ -140,15 +147,18 @@ function listOf(link: string): string {
 /**
  * The order once the link changes from `previous` to `next`: Custom order when
  * `next` asks for it, the current `order` while it still names the same list,
- * and MDBList ranking for another list.
+ * the order of a saved list's `stored` link when the edit comes back to that
+ * list, and MDBList ranking for any other list.
  */
 export function orderAfterLinkChange(
   previous: string,
   next: string,
   order: MDBListFeedOrder,
+  stored = "",
 ): MDBListFeedOrder {
   if (mdblistOrderOf(next) === "custom") return "custom";
-  return listOf(previous) === listOf(next) ? order : "rank";
+  if (listOf(previous) === listOf(next)) return order;
+  return stored && listOf(stored) === listOf(next) ? mdblistOrderOf(stored) : "rank";
 }
 
 /** `link` asking for `order`; a link that already does comes back as it is. */

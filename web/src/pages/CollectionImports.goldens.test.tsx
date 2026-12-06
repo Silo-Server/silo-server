@@ -391,6 +391,30 @@ describe("admin Synced list editor", () => {
     expectMDBListSent("https://mdblist.com/lists/user/sitcoms/json?sortorder=desc&sort=usort");
   });
 
+  it("keeps Custom order through edits that end on the same list", async () => {
+    const link = "https://mdblist.com/lists/user/sitcoms/json?sort=usort";
+    answerSavedMDBList(link);
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    fireEvent.click(await screen.findByRole("button", { name: "Change link" }));
+    // A stray character names another list for a moment; removing it brings the order back.
+    await type("MDBList link", "https://mdblist.com/lists/user/sitcomsx");
+    await type("MDBList link", "https://mdblist.com/lists/user/sitcoms");
+    expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
+    // A new list keeps the order picked for it while only its link's form changes.
+    await type("MDBList link", "https://mdblist.com/lists/user/top-watched");
+    fireEvent.click(screen.getByRole("radio", { name: "Custom order" }));
+    await type("MDBList link", "https://mdblist.com/lists/user/top-watched/json");
+    expect(screen.getByRole("radio", { name: "Custom order" })).toBeChecked();
+    await saveAndWait(1);
+    expectMDBListSent("https://mdblist.com/lists/user/top-watched/json?sort=usort");
+  });
+
+  it("reads the order of a link an older build stored with /json after its query", async () => {
+    answerSavedMDBList("https://mdblist.com/lists/user/sitcoms?sort=usort/json");
+    showEditorPage("/admin/collections/c1/edit?libraryId=1");
+    expect(await screen.findByRole("radio", { name: "Custom order" })).toBeChecked();
+  });
+
   it("sends the list link back in MDBList's ranking when Custom order is turned off", async () => {
     answerSavedMDBList("https://mdblist.com/lists/user/sitcoms/json?sort=usort");
     showEditorPage("/admin/collections/c1/edit?libraryId=1");
