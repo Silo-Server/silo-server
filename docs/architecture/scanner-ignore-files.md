@@ -95,9 +95,11 @@ never resolves to a scan of it or of its folder as a sidecar. The ignore files
 described above, and changing one still rescans its directory. This covers the AppleDouble `._` file macOS writes
 beside every file it copies to a network share, which keeps the original's
 extension. The check lives in `SupportsVideoFile`, `SupportsAudioFile`,
-`SupportsEbookFile`, the subtitle sidecar listing, `themesongs.OwnerDirectory`,
-and the real-time monitor's sidecar routing (`scantrigger.localSidecarScope`),
-so every walker, single-file scan, and monitor event applies it.
+`SupportsEbookFile`, the sidecar checks (`IsLocalMetadataSidecar`,
+`IsSubtitleSidecar`, and the subtitle listing), and `themesongs.OwnerDirectory`,
+so every walker, single-file scan, and monitor event applies it. The scan
+resolver rejects a hidden file with `path_ignored`, the reason it gives a path
+the library's ignore files exclude.
 
 A configured library root is walked whatever its name, unless it lies inside
 another configured root of the same library (see Scan behavior). A subtree scan whose

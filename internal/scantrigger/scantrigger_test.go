@@ -220,9 +220,6 @@ func TestResolverDoesNotRouteRootOrNonVideoSidecars(t *testing.T) {
 		filepath.Join(root, "Film (2020)", "notes.txt"),
 		// Subtitles in a Subs/ folder directly under a flat library's root.
 		filepath.Join(root, "Subs", "English.srt"),
-		// Hidden files, such as the "._" files macOS writes beside each copy.
-		filepath.Join(root, "Film (2020)", "._Film (2020).mkv"),
-		filepath.Join(root, "Film (2020)", "._Film (2020).en.srt"),
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -266,5 +263,33 @@ func TestResolverStatsEncodedNonUTF8Path(t *testing.T) {
 	var requestErr *RequestError
 	if !errors.As(err, &requestErr) || requestErr.Reason != ReasonPathStillExists {
 		t.Fatalf("ResolveVanishedPath on existing file: %v", err)
+	}
+}
+
+// A hidden file, such as the "._" file macOS writes beside each copy, is
+// excluded like a path the library's ignore files exclude: scans skip it, so
+// neither the scan API, the monitor, nor a sidecar route scans it.
+func TestResolverRejectsHiddenFilesAsIgnored(t *testing.T) {
+	root := t.TempDir()
+	repo := &fakeFolderRepo{folders: []*models.MediaFolder{{ID: 3, Type: "movies", Enabled: true, Paths: []string{root}}}}
+	resolver := NewResolver(repo)
+	for _, name := range []string{"._Film (2020).mkv", "._Film (2020).en.srt"} {
+		path := filepath.Join(root, "Film (2020)", name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var requestErr *RequestError
+		if _, err := resolver.Resolve(t.Context(), Request{Path: path, SidecarFolder: true}); !errors.As(err, &requestErr) || requestErr.Reason != ReasonPathIgnored {
+			t.Fatalf("%s: err=%v, want path_ignored", name, err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := resolver.ResolveVanishedFile(t.Context(), path, "realtime_monitor"); !errors.As(err, &requestErr) || requestErr.Reason != ReasonPathIgnored {
+			t.Fatalf("vanished %s: err=%v, want path_ignored", name, err)
+		}
 	}
 }

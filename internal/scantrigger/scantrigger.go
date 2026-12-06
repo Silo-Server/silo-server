@@ -280,6 +280,9 @@ func (r *Resolver) resolveVanished(ctx context.Context, path, trigger string, fi
 	}
 	trigger = normalizeTrigger(trigger)
 
+	if file && scanner.SkippedFileName(cleanPath) {
+		return nil, hiddenFileError()
+	}
 	if supportsLibraryMediaFile(cleanPath, folder.Type) {
 		mode, targetPath, err := mediaFileTarget(cleanPath, matchedRoot, folder.Type)
 		if err != nil {
@@ -619,10 +622,20 @@ func ClassifyLibraryPath(targetPath, matchedRoot, folderType string) (string, er
 	if !info.Mode().IsRegular() {
 		return "", &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: "Path must be a file or directory", Reason: ReasonPathNotFileOrDir}
 	}
+	if scanner.SkippedFileName(targetPath) {
+		return "", hiddenFileError()
+	}
 	if !supportsLibraryMediaFile(targetPath, folderType) {
 		return "", &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: msgUnsupportedExt, Reason: ReasonUnsupportedExtension}
 	}
 	return ModeFile, nil
+}
+
+// hiddenFileError rejects a hidden file (scanner.SkippedFileName), such as
+// the "._" file macOS writes beside each copy. Scans skip it as they skip a
+// path the library's ignore files exclude, so it shares that reason.
+func hiddenFileError() *RequestError {
+	return &RequestError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: "Hidden files are not scanned", Reason: ReasonPathIgnored}
 }
 
 func supportsLibraryMediaFile(path, folderType string) bool {
