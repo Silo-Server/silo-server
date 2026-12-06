@@ -3,7 +3,8 @@
 A library collection holds titles (movies and series). A synced MDBList
 collection can also hold episodes and seasons, because an MDBList list can
 name them (a list of Christmas episodes, say). This note records how that
-works; the collection contract is in [collections-api.md](../collections-api.md).
+works; the client contract is in
+[catalog-api.md](../catalog-api.md#episode-and-season-members).
 
 ## Storage
 
@@ -20,21 +21,31 @@ works; the collection contract is in [collections-api.md](../collections-api.md)
   per column (`media_item_id`, `episode_id`).
 - In Go a member's kind is `""` (title), `CollectionMemberEpisode`, or
   `CollectionMemberSeason`.
+- The migration's Down removes every episode and season member, since the
+  table it restores holds titles only.
 
 ## Sync
 
 - MDBList's public `/json` feed leaves episodes and seasons out, so a list of
   them reads empty there. An empty feed answer is read again through the
-  MDBList API (`/lists/{id}/items`), which returns `episodes` and `seasons`
-  with the show's TMDB ID and TMDB's season and episode numbers. Without a
-  server MDBList key the list stays empty. A personal collection reads
-  through the profile's watch-provider connection, which returns no episodes
-  either, so personal collections hold titles only.
-- An episode matches by its series' TMDB ID and its provider numbers
-  (`provider_season_number`, `provider_episode_number`), falling back to the
-  shown numbers for a row without provider numbers, the same probes as
-  `GetBySeriesAndProviderNumber`. A season matches by series and number.
-  Unlisted episodes never match.
+  MDBList API (`/lists/{id}/items`) with the server's key, which returns
+  `episodes` and `seasons`, each with its own TMDB ID (`id`), its show's TMDB
+  ID and TMDB's numbers. That costs one API read per sync of an empty list.
+  Without a server key the sync fails with a message naming the key and keeps
+  the members it had, since an empty feed says nothing about the list.
+- A list that also holds movies or shows has a non-empty feed, so it syncs
+  from the feed and its episodes and seasons are left out.
+- A personal collection reads through the profile's watch-provider
+  connection, which returns no episodes either, so personal collections hold
+  titles only.
+- Within the series matched by the show's TMDB ID, an episode matches by its
+  TMDB ID first, which holds however the library numbers the series, then by
+  its provider numbers (`provider_season_number`, `provider_episode_number`),
+  falling back to the shown numbers for a row without provider numbers, the
+  same probes as `GetBySeriesAndProviderNumber`. A season matches by TMDB ID,
+  then by number. Unlisted episodes never match. A library whose episodes
+  carry no TMDB IDs and number a series differently from TMDB can therefore
+  match the wrong episode.
 
 ## Reading members
 
@@ -51,5 +62,10 @@ works; the collection contract is in [collections-api.md](../collections-api.md)
 - Cards name their series and numbers (`S30E10`, or the season number).
   jellycompat lists an episode member as an `Episode` and a season member as
   a `Season`; Play all plays an episode member as itself and a season member
-  as its visible episodes, each episode once.
+  as its visible episodes, each episode once. Catalog browse reads titles
+  only, so a BoxSet request with a sort keeps curated order for a collection
+  that holds episodes or seasons, and one with an item-type or member filter
+  lists its titles only.
+- A selective restore finds a collection's members among titles, episodes and
+  seasons, and adds the missing ones in any of the three columns.
 - The collection page's filter options come from title members only.
