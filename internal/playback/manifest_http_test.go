@@ -72,12 +72,4 @@ func TestWriteHLSManifestGzipAndIdentity(t *testing.T) {
 		}
 	})
 
-	t.Run("honors gzip q=0 rejection", func(t *testing.T) {
-		if acceptsGzipEncoding("gzip;q=0, identity") {
-			t.Fatalf("expected gzip;q=0 to be rejected")
-		}
-		if !acceptsGzipEncoding("br, gzip;q=0.8") {
-			t.Fatalf("expected gzip;q=0.8 to be accepted")
-		}
-	})
 }

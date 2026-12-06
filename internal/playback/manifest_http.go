@@ -5,7 +5,8 @@ import (
 	"compress/gzip"
 	"net/http"
 	"strconv"
-	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
 const hlsManifestGzipMinBytes = 1024
@@ -14,7 +15,7 @@ const hlsManifestGzipMinBytes = 1024
 // should send upstream for an HLS playlist so Go's http.Transport does not
 // strip Content-Length via transparent decompression.
 func ManifestRelayAcceptEncoding(r *http.Request) string {
-	if r != nil && acceptsGzipEncoding(r.Header.Get("Accept-Encoding")) {
+	if acceptsGzipEncoding(r) {
 		return "gzip"
 	}
 	return "identity"
@@ -33,7 +34,7 @@ func WriteHLSManifest(w http.ResponseWriter, r *http.Request, manifest []byte) {
 	w.Header().Add("Vary", "Accept-Encoding")
 
 	payload := manifest
-	if len(manifest) >= hlsManifestGzipMinBytes && r != nil && acceptsGzipEncoding(r.Header.Get("Accept-Encoding")) {
+	if len(manifest) >= hlsManifestGzipMinBytes && acceptsGzipEncoding(r) {
 		if compressed, ok := gzipManifestBytes(manifest); ok && len(compressed) < len(manifest) {
 			w.Header().Set("Content-Encoding", "gzip")
 			payload = compressed
@@ -66,34 +67,8 @@ func gzipManifestBytes(raw []byte) ([]byte, bool) {
 	return buf.Bytes(), true
 }
 
-// acceptsGzipEncoding checks an HTTP Accept-Encoding header per RFC 9110 §12.5.3,
-// honoring explicit q=0 rejections and Accept-Encoding: identity.
-func acceptsGzipEncoding(header string) bool {
-	if header == "" {
-		return false
-	}
-	for part := range strings.SplitSeq(header, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		coding, params, _ := strings.Cut(part, ";")
-		if !strings.EqualFold(strings.TrimSpace(coding), "gzip") {
-			continue
-		}
-		if params == "" {
-			return true
-		}
-		q := 1.0
-		for param := range strings.SplitSeq(params, ";") {
-			k, v, ok := strings.Cut(strings.TrimSpace(param), "=")
-			if ok && strings.EqualFold(strings.TrimSpace(k), "q") {
-				if parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
-					q = parsed
-				}
-			}
-		}
-		return q > 0
-	}
-	return false
+// acceptsGzipEncoding reports whether the request's Accept-Encoding admits a
+// gzip playlist, negotiated as the API's response compressor negotiates.
+func acceptsGzipEncoding(r *http.Request) bool {
+	return r != nil && httpstream.AcceptsGzip(r.Header.Values("Accept-Encoding"))
 }
