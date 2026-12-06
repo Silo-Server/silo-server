@@ -527,8 +527,19 @@ export function useCodecDetection(): SettledWebCapabilityProbe {
     };
     // When prewarming has already settled both async probes before mount,
     // avoid resetting `settled` back to false (which would stall start).
-    if (initialHDR10Answer === null || maxDecodeResolutionAnswer === null) {
+    const hdr10Answer = initialHDR10Answer;
+    const resolutionAnswer = maxDecodeResolutionAnswer;
+    if (hdr10Answer === null || resolutionAnswer === null) {
       refresh(prewarmCodecDetection(), false);
+    } else {
+      // The answers can land after the state initializer ran but before this
+      // effect, which leaves the state unsettled with nothing left to settle
+      // it; playback start waits on `settled`.
+      setCapabilities((current) =>
+        current.settled
+          ? current
+          : applySettledProbeAnswers(current, hdr10Answer, resolutionAnswer),
+      );
     }
     const refreshForOutputChange = () => refresh(probeHDR10PlaybackSupport(), true);
     for (const query of queries) {

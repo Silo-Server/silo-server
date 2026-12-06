@@ -43,11 +43,15 @@ export function resetPlaybackCapabilitiesV2() {
 /**
  * Seeds the capabilities cache from another caller (such as the post-boot
  * bandwidth probe scheduler) so the first playback start skips a redundant
- * `GET /api/v2/playback/capabilities` round-trip.
+ * `GET /api/v2/playback/capabilities` round-trip. The entry is keyed the way
+ * playbackCapabilitiesV2 looks it up.
  */
-export function seedPlaybackCapabilitiesV2(origin: string, cap: PlaybackCapabilitiesV2) {
+export function seedPlaybackCapabilitiesV2(
+  config: Pick<PlayerConfig, "apiBaseUrl">,
+  cap: PlaybackCapabilitiesV2,
+) {
   if (!Array.isArray(cap.features) || !Array.isArray(cap.protocol_versions)) return;
-  capabilitiesCache.set(origin.replace(/\/+$/, ""), { at: Date.now(), cap });
+  capabilitiesCache.set(playerV2Origin(config), { at: Date.now(), cap });
 }
 
 /**
