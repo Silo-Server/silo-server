@@ -484,7 +484,7 @@ func mediaFileTarget(cleanPath, matchedRoot, folderType string) (string, string,
 // under the library root is not mapped, so one edit in a flat library never
 // becomes a full library scan; the next library scan picks it up.
 func localSidecarScope(cleanPath, matchedRoot, folderType string) (string, bool) {
-	if !scansVideoFiles(folderType) {
+	if !scansVideoFiles(folderType) || scanner.SkippedFileName(cleanPath) {
 		return "", false
 	}
 	dir := filepath.Dir(cleanPath)

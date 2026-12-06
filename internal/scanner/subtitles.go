@@ -249,6 +249,9 @@ func newExternalSubtitleDirListing(dir string, entries []os.DirEntry, movies boo
 			}
 			continue
 		}
+		if SkippedFileName(name) {
+			continue
+		}
 		path := filepath.Join(dir, name)
 		ext := strings.ToLower(filepath.Ext(name))
 		base := stripExtension(name)

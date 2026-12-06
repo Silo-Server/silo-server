@@ -220,6 +220,10 @@ func TestResolverDoesNotRouteRootOrNonVideoSidecars(t *testing.T) {
 		filepath.Join(root, "Film (2020)", "notes.txt"),
 		// Subtitles in a Subs/ folder directly under a flat library's root.
 		filepath.Join(root, "Subs", "English.srt"),
+		// Hidden files, such as the "._" files macOS writes beside each copy.
+		filepath.Join(root, "Film (2020)", "._Film (2020).mkv"),
+		filepath.Join(root, "Film (2020)", "._Film (2020).en.srt"),
+		filepath.Join(root, "Film (2020)", "._poster.jpg"),
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)

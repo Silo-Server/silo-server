@@ -332,3 +332,27 @@ func TestIgnoreFilePatternsAtLibraryRootSkipOnlyMatches(t *testing.T) {
 		t.Fatalf("a root .ignore with patterns must not skip the root: skipped=%v err=%v", skipped, err)
 	}
 }
+
+// Hidden files are skipped like hidden directories: macOS writes an
+// AppleDouble "._" file beside every file it copies to a network share, with
+// the same extension. __MACOSX folders, left by unzipping a macOS archive,
+// are skipped too.
+func TestHiddenFilesAreSkipped(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ libraryType, ext string }{
+		{"movies", ".mkv"},
+		{"series", ".mkv"},
+		{"ebooks", ".epub"},
+	} {
+		root := t.TempDir()
+		writeTestFile(t, filepath.Join(root, "Alpha (2020)", "Alpha (2020)"+tc.ext), "x")
+		writeTestFile(t, filepath.Join(root, "Alpha (2020)", "._Alpha (2020)"+tc.ext), "x")
+		writeTestFile(t, filepath.Join(root, ".Beta (2021)"+tc.ext), "x")
+		writeTestFile(t, filepath.Join(root, "__MACOSX", "Gamma (2022)", "Gamma (2022)"+tc.ext), "x")
+
+		assertFilePaths(t, collectTestFilePaths(t, root, tc.libraryType), root, []string{
+			"Alpha (2020)/Alpha (2020)" + tc.ext,
+		})
+	}
+}
