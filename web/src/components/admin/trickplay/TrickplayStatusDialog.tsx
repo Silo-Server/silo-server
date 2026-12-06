@@ -19,7 +19,12 @@ import { useAdminMessages, useT, type Translate } from "@/i18n";
 import { formatDateTime } from "@/lib/datetime";
 import { buildQualitySummary } from "@/pages/ItemDetail/components/VersionFlyout";
 
-import { trickplayFileSummary, trickplayStateLabel } from "./trickplayStatus";
+import {
+  isListedTrickplayFile,
+  type ListedTrickplayFile,
+  trickplayFileSummary,
+  trickplayStateLabel,
+} from "./trickplayStatus";
 
 interface TrickplayStatusDialogProps {
   open: boolean;
@@ -40,7 +45,7 @@ function fileLabel(
   return version.file_name || buildQualitySummary(version) || fallback;
 }
 
-function FileRow({ file, label }: { file: AdminTrickplayFile; label: string }) {
+function FileRow({ file, label }: { file: ListedTrickplayFile; label: string }) {
   const t = useT();
   const summary = trickplayFileSummary(file);
   // Regeneration keeps serving the previous previews until the new ones publish.
@@ -97,7 +102,9 @@ function TrickplayStatusDialogContent({
   const t = useT();
   const status = useAdminItemTrickplay(itemId, { enabled: open });
   const regenerate = useRegenerateItemTrickplay();
-  const files = status.data ?? [];
+  // A file the last scan did not find has left the item: a replaced file's
+  // old failure must not show next to its replacement.
+  const files = (status.data ?? []).filter(isListedTrickplayFile);
   const loadingLabel = t("web.admin.common.trickplay.dialog.loading");
   const allOff = files.length > 0 && files.every((file) => file.state === "off");
 
@@ -137,7 +144,7 @@ function TrickplayStatusDialogContent({
             {t("web.admin.common.trickplay.dialog.close")}
           </Button>
           <Button
-            disabled={!status.isSuccess || allOff || regenerate.isPending}
+            disabled={!status.isSuccess || files.length === 0 || allOff || regenerate.isPending}
             onClick={() => regenerate.mutate(itemId)}
           >
             <RefreshCw className={`size-4 ${regenerate.isPending ? "animate-spin" : ""}`} />

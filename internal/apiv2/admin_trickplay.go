@@ -24,7 +24,7 @@ type AdminItemTrickplayInput struct {
 // AdminTrickplayFile is one media file's seek-bar previews.
 type AdminTrickplayFile struct {
 	FileID         ID       `json:"file_id" example:"42"`
-	State          string   `json:"state" enum:"off,pending,running,ready,unusable" doc:"off when the file's library does not generate previews; unusable when the file cannot yield them until it changes"`
+	State          string   `json:"state" enum:"off,pending,running,ready,unusable,missing" doc:"off when the file's library does not generate previews; unusable when the file cannot yield them until it changes; missing when the scanner has taken the file out of the library (deleted, moved, or holding no video)"`
 	Servable       bool     `json:"servable" doc:"Players are served previews now; a regeneration keeps serving the previous ones until it publishes"`
 	Failures       int      `json:"failures" doc:"Consecutive failures since the last success" example:"0"`
 	LastError      string   `json:"last_error,omitempty" doc:"Why the last attempt failed"`
@@ -63,7 +63,7 @@ type AdminTrickplayLibrary struct {
 	Pending    int    `json:"pending" doc:"Files waiting for previews, including those backing off after a failure" example:"12"`
 	Running    int    `json:"running" example:"1"`
 	Ready      int    `json:"ready" example:"840"`
-	Unusable   int    `json:"unusable" example:"2"`
+	Unusable   int    `json:"unusable" doc:"Files that cannot yield previews; missing files are not counted in any state" example:"2"`
 	SheetBytes int64  `json:"sheet_bytes" doc:"Storage the library's sheets take" example:"1800000000"`
 }
 
