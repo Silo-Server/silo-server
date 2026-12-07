@@ -337,9 +337,7 @@ describe("direct connection tuning rows", () => {
       screen.getByText(new RegExp(`^⟦Ļåšţ đîŕéçţ çöññéçţîöñ ƒŕöɱ öûţšîđé: ${observedTime}~+⟧$`)),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(
-        /Range:|Invalid value|Run check asks|Last direct connection from outside/,
-      ),
+      screen.queryByText(/Range:|Invalid value|Run check asks|Last direct connection from outside/),
     ).not.toBeInTheDocument();
   });
 });
