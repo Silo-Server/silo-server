@@ -122,6 +122,44 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	if len(first.Items) != 1 || first.Items[0].Name != "Two" || first.TotalRecordCount != 2 {
 		t.Errorf("play all first page = %d items (total %d), want Two (total 2)", len(first.Items), first.TotalRecordCount)
 	}
+
+	// A season member is played once the viewer finished every episode of it
+	// they can play, and counts the ones left until then.
+	watched := &progressUserData{progress: map[string]*upstreamProgress{episode: {MediaItemID: episode, Completed: true}}}
+	h.userData = watched
+	seasonUserData := func() *itemUserDataDTO {
+		t.Helper()
+		for _, item := range performItemsRequest(t, h, "/Items?ParentId="+url.QueryEscape(parentID)).Items {
+			if item.Type == "Season" {
+				return item.UserData
+			}
+		}
+		t.Fatal("no season child")
+		return nil
+	}
+	if got := seasonUserData(); got == nil || got.Played || got.UnplayedItemCount != 1 {
+		t.Fatalf("season with one of two episodes finished = %+v, want unplayed with one left", got)
+	}
+	watched.progress[prefix+"-s1e3"] = &upstreamProgress{MediaItemID: prefix + "-s1e3", Completed: true}
+	if got := seasonUserData(); got == nil || !got.Played || got.UnplayedItemCount != 0 {
+		t.Fatalf("season with both episodes finished = %+v, want played", got)
+	}
+}
+
+// progressUserData answers the progress it holds for the items asked about.
+type progressUserData struct {
+	mockUserDataService
+	progress map[string]*upstreamProgress
+}
+
+func (p *progressUserData) ListProgressByMediaItems(_ context.Context, _ *Session, ids []string) (map[string]*upstreamProgress, error) {
+	out := make(map[string]*upstreamProgress)
+	for _, id := range ids {
+		if progress, ok := p.progress[id]; ok {
+			out[id] = progress
+		}
+	}
+	return out, nil
 }
 
 // boxSetChild is what a BoxSet child shows of itself.

@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -1442,6 +1443,48 @@ func (h *ItemsHandler) hydrateCollectionMembers(ctx context.Context, session *Se
 	return ordered, episodeTargets, nil
 }
 
+// seasonMemberUserData rolls each season among listItems up from the
+// viewer's progress on its episodes they can play, the ones Play all plays.
+// A lookup failure leaves the seasons without watch state.
+func (h *ItemsHandler) seasonMemberUserData(ctx context.Context, session *Session, listItems []upstreamListItem) map[string]*catalog.SeasonUserData {
+	var seasonIDs []string
+	for _, item := range listItems {
+		if item.Type == compatCatalogTypeSeason {
+			seasonIDs = append(seasonIDs, item.ContentID)
+		}
+	}
+	if len(seasonIDs) == 0 {
+		return nil
+	}
+	episodesBySeason, err := h.collectionSeasonEpisodeIDs(ctx, session, seasonIDs)
+	if err != nil {
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "loading collection season episodes", "component", "jellycompat", "error", err)
+		return nil
+	}
+	var episodeIDs []string
+	for _, ids := range episodesBySeason {
+		episodeIDs = append(episodeIDs, ids...)
+	}
+	progress, err := resolveProgressForContentIDs(ctx, session, h.userData, episodeIDs)
+	if err != nil {
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "loading collection season progress", "component", "jellycompat", "error", err)
+		return nil
+	}
+	result := make(map[string]*catalog.SeasonUserData, len(seasonIDs))
+	for _, seasonID := range seasonIDs {
+		counts := userstore.SeriesWatchCounts{TotalEpisodes: len(episodesBySeason[seasonID])}
+		for _, episodeID := range episodesBySeason[seasonID] {
+			if p := progress[episodeID]; p != nil && p.Completed {
+				counts.WatchedCount++
+			} else if p != nil && p.PositionSeconds > 0 {
+				counts.InProgressCount++
+			}
+		}
+		result[seasonID] = catalog.SeasonUserDataFromCounts(counts)
+	}
+	return result
+}
+
 // writeListItemsPage hydrates user state for one page of list items, such as
 // collection members, and writes the /Items result, stamping routeID as each
 // item's ParentId unless it is empty.
@@ -1467,11 +1510,12 @@ func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request
 		// Members may span libraries, so the detail fetch is not library-scoped.
 		detailsByID = h.batchListItemDetails(r.Context(), session, contentIDs, nil, query.requestedFields)
 	}
+	seasonUserData := h.seasonMemberUserData(r.Context(), session, listItems)
 	items := make([]baseItemDTO, 0, len(listItems))
 	for _, item := range listItems {
 		var dto baseItemDTO
 		if item.Type == compatCatalogTypeSeason {
-			dto = h.mapper.seasonListItem(item, favorites[item.ContentID])
+			dto = h.mapper.seasonListItem(item, favorites[item.ContentID], seasonUserData[item.ContentID])
 		} else if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
 			h.rememberDetailImages(*detail)
 			dto = h.mapper.itemFromDetailWithFields(*detail, favorites[item.ContentID], progress[item.ContentID], query.requestedFields)

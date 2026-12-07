@@ -547,8 +547,9 @@ func (m *mapper) seasonFromUpstream(season upstreamSeason, seriesID string, isFa
 // seasonListItem maps a season list item, such as a collection's season
 // member, to the Season DTO the series' season list gives, with its series'
 // name.
-func (m *mapper) seasonListItem(item upstreamListItem, isFavorite bool) baseItemDTO {
+func (m *mapper) seasonListItem(item upstreamListItem, isFavorite bool, userData *catalog.SeasonUserData) baseItemDTO {
 	season := upstreamSeason{
+		UserData:        userData,
 		ContentID:       item.ContentID,
 		Title:           item.Title,
 		PosterURL:       item.PosterURL,
