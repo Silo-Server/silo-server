@@ -1,9 +1,11 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import type { QueryDefinition } from "@/api/types";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import LibraryHeader from "@/components/LibraryHeader";
+import PageUnavailable from "@/components/PageUnavailable";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import { useLibraryLayout } from "@/hooks/queries/sections";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
@@ -431,12 +433,11 @@ export default function LibraryPage() {
 
   if (!library) {
     return (
-      <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-        <p>{t("web.library.page.unavailable")}</p>
-        <Link to="/settings/libraries" className="text-primary text-sm font-medium hover:underline">
-          {t("web.library.page.manageVisibility")}
-        </Link>
-      </div>
+      <PageUnavailable title={t("web.library.page.unavailable")}>
+        <Button asChild variant="outline">
+          <Link to="/settings/libraries">{t("web.library.page.manageVisibility")}</Link>
+        </Button>
+      </PageUnavailable>
     );
   }
 
