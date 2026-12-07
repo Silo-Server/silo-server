@@ -812,7 +812,7 @@ func (f *Filesystem) KeysCaseSensitive(ctx context.Context, dir string) (bool, e
 		return false, err
 	}
 	defer func() { _ = root.Close() }()
-	file, name, err := temporary(root, dir, ".case-probe-")
+	file, name, err := temporary(root, dir, ".probe-case-")
 	if err != nil {
 		return false, err
 	}
