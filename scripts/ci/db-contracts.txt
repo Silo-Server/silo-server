@@ -30,6 +30,8 @@
 ./internal/catalog TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB
 ./internal/catalog TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB
 ./internal/catalog TestLibraryCollectionWatchedFilterJudgesEpisodeAndSeasonMembersDB
+./internal/catalog TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB
+./internal/catalog TestLocalizeSectionItemsLocalizesSeasonCardsDB
 ./internal/jellycompat TestBoxSetChildrenListsEpisodeAndSeasonMembersDB
 ./internal/jellycompat TestCompatSeasonListItemsNeedAnEpisodeTheViewerCanOpenDB
 ./internal/sections TestLibraryCollectionRailShowsEpisodeAndSeasonMembersDB
@@ -787,6 +789,7 @@
 ./internal/metadata TestCanonicalizeMediaItemReferencesMergesNotificationMutesPostgres
 ./internal/catalog/reattribute TestMovePairsMovesNotificationMutesDB
 ./internal/catalog/reattribute TestMovedHistoryKeepsItsCutoffsDB
+./internal/catalog/reattribute TestMovePairsCollectionEpisodeMembersDB
 ./internal/metadata TestRenameContentIDKeepsUnmarkOnLeftoverCutoffDB
 ./internal/requests TestEditorIntegrationsDatabase
 ./internal/requests TestDeleteServerWithLiveTargetsDatabase
@@ -1603,6 +1606,7 @@
 # a restored library whose setup partly failed, or whose provider placement
 # could not be read, reports it so it is retried without a fallback chain.
 ./internal/backup TestBackupRestoreRoundTripDB
+./internal/backup TestManagedSectionRestoresEpisodeAndSeasonMembersDB
 ./internal/backup TestRestorePluginProvisioningDB
 ./internal/backup TestCarryOntoAnOlderKeyDropsSharedRowsDB
 ./internal/backup TestCarryDropsAProfileKeyItCannotBindDB
