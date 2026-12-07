@@ -291,8 +291,21 @@ filters, searches, or sorts, that list is capped at 1,000 rows. Other `/Items`
 browsing retains the 24-row default.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
-the episodes of episode-scoped smart collections) in collection order unless
-`SortBy` is sent. Members get the same detail fields, such as `MediaSources` and
+the episodes of episode-scoped smart collections) in the order the native API
+lists the collection for that viewer, unless the request sends `SortBy` or a
+catalog or user-state filter: the profile's saved sort for the collection, then
+the collection's default sort, then its own order (stored order, or a smart
+query's own sort). A sort by a rating the administrator hides is skipped, and a
+smart collection whose own sort is by a hidden rating lists its members by date
+added, newest first, or by the creator's default sort when that is shown. A
+listing that filters by item type keeps the catalog's sort, except that an
+episode-scoped smart collection lists in its own order, which is date added,
+newest first, when that order is by a hidden rating. A saved sort on
+viewer state (progress, date viewed, plays) applies only on a server whose user
+store runs catalog SQL; otherwise the listing keeps the collection's own order,
+except that a smart collection whose own sort is by a hidden rating still lists
+as described above. The Play all listing below follows the same order. Members
+get the same detail fields, such as `MediaSources` and
 `Path`, as they do when listed from their library. Episode-scoped smart
 collections honor `SortBy` over their own members; catalog and user-state
 filters on them are not supported yet and return no episodes.
@@ -310,8 +323,11 @@ poster and the collage is built in the background for the next request.
 `IncludeItemTypes` that names `Episode` but not `Series` or `Season`, returns the
 collection's playable leaves for Play all and Shuffle: movies and episodes, with
 member series expanded to the episodes that have a live file in a library the
-profile may access. Regular seasons come first, then specials. `SortBy=Random`
-shuffles the leaves; other sorts keep collection order. Other recursive
+profile may access. Regular seasons come first, then specials. Without `SortBy`
+the leaves follow the resolved order described above, on the direct and the
+expanded path alike; `SortBy=Random` shuffles them; any other `SortBy` keeps
+collection order (stored order, or a smart query's own sort, which is date
+added, newest first, when that sort is by a hidden rating). Other recursive
 requests list the members. For members and leaves alike, `Limit=0` returns no
 `Items`, only `TotalRecordCount`.
 

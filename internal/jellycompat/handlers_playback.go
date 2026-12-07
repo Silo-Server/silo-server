@@ -688,7 +688,7 @@ func (h *PlaybackHandler) localToneMapCapabilities(ctx context.Context) (tonemap
 	if h.compatToneMapProbe != nil {
 		probe = h.compatToneMapProbe
 	}
-	return probe(ctx, playback.ResolveFFmpegPath(h.FFmpegPath), backend, hwDevice)
+	return probe(ctx, playback.ResolveFFmpegPath(h.FFmpegPath), backend, playback.ToneMapProbeDevice(hwDevice, backend))
 }
 
 // remoteToneMapCapabilities retrieves one transcode node's authenticated,
@@ -1369,6 +1369,7 @@ func NewPlaybackHandler(
 			TranscodeDir:            h.TranscodeDir,
 			FFmpegPath:              h.FFmpegPath,
 			HWAccel:                 h.HWAccel,
+			HWDevice:                h.localHWDevice(),
 			SegmentRetentionSeconds: h.segmentRetentionSeconds(),
 		}
 	}
@@ -1495,6 +1496,15 @@ func (h *PlaybackHandler) scheduleCompatAdminEndRetry(upstreamSessionID string, 
 			h.scheduleCompatAdminEndRetry(upstreamSessionID, deadline, attempt+1)
 		}
 	})
+}
+
+// localHWDevice is the configured playback.hw_device for transcodes this API
+// host runs itself. Remote dispatch resolves the executor's own device instead.
+func (h *PlaybackHandler) localHWDevice() string {
+	if h.cfg == nil {
+		return ""
+	}
+	return h.cfg.Playback.HWDevice
 }
 
 func (h *PlaybackHandler) segmentRetentionSeconds() int {

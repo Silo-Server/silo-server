@@ -305,6 +305,12 @@
       "value": "Ez az e-mail-cím már használatban van."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "A változásaival együtt csak olyan kézi gyűjtemény engedélyezhető, amelyet Ön hozott létre. Helyette másolja át a benne lévő címeket."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Ez az érték hiányzik."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Ez a profil nem látja azt a könyvtárat, amelyben ez a cím található."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Ennél a profilnál nincs korhatár-besorolási vagy életkori korlátozás, amely alól kivételt lehetne tenni."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Csak filmek és sorozatok engedélyezhetők. Az évadokra és epizódokra kiterjedő engedélyhez a sorozatot engedélyezze."
     }
   ],
   "error.field.out_of_range": [
@@ -47797,6 +47821,306 @@
       "value": ". Irányítópult megnyitása."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Funkciónként"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Modellenként"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Ebben az időszakban nincsenek tokenek"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Bemenet"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "MI-tokenek naponta"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Kimenet"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Bemeneti és kimeneti tokenek az összes MI-szolgáltatónál"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Tokenek naponta"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Összesen"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Gyorsítótárazott"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Funkció"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Bemenet"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Modell"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modellek"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Kimenet"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Kérések"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Arány"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Összesen"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Használat"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Ebben az időszakban nem volt MI-használat."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Ajánlások és keresés"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Metaadat-fordítás"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Feliratfordítás"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Felirat-átírás"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Egyéb"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "Hanganyag: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Funkciónként"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Átírt hanganyag"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "A beszédmodellek a hanganyag hosszát mérik, nem a tokeneket"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Kérések"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Átlagosan napi "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " bemenet · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " kimenet"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Leggyakrabban használt modell"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "Tokenarány: "
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Összes token"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "Hanganyag: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Helyi"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "A gyorsítótárazott bemenet a bemenet része. Az érvelési tokenek a kimenet részei."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Eltávolított szolgáltató"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Modellenként"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " token"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Az MI-használat számlálásának kezdete: "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". A korábbi kérések nem lettek rögzítve."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -49739,6 +50063,12 @@
       "value": "Lejátszás"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "MI-használat"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -50439,6 +50769,30 @@
       "value": "Egy címre szűrve"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nincs elküldve a hibakövetőbe"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "A hibakövető nem erősítette meg"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Küldés a hibakövetőbe…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Elküldve a hibakövetőbe"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -50569,6 +50923,140 @@
       "value": "Problémák"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "A lemezen lévő összes jelenlegi verzió látható."
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "Problémahivatkozás másolva"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "Elemhivatkozás másolva"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "Elérési út másolva"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "Elérési utak másolva"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "Összefoglaló másolva"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült a vágólapra másolni."
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fájl elérési útjának másolása"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fájlok elérési útjának másolása"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mappa elérési útjának másolása"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mappák elérési útjának másolása"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "Problémahivatkozás másolása"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "Elemhivatkozás másolása"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "További másolási lehetőségek"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "Elérési út másolása"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "Elérési út másolása: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "Összefoglaló másolása"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -50597,6 +51085,64 @@
     {
       "type": 0,
       "value": "Elvetés"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "Hiányzik"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fájl"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fájlok"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mappa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mappák"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -50645,6 +51191,28 @@
     {
       "type": 0,
       "value": "Kliensadatok"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "Megnyitás: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -50707,6 +51275,24 @@
     {
       "type": 0,
       "value": "Idővonal"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -50777,6 +51363,226 @@
     {
       "type": 0,
       "value": "Megoldottnak jelöli ezt a hibajelentést?"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "Megjegyzések:"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "Fájl: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "Fájl: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "Fájlok:"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "Mappa: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "Mappák:"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " — "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "Azonosítók: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "Lezárási megjegyzés: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "Kliens: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "Lejátszás: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bejelentés ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bejelentések ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "Állapot: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "Hibakövető: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "Verzió: "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -50945,6 +51751,20 @@
       "value": "Tárolva"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Ez a hibakövető a következő kategóriájú problémákat fogadja: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". A többi probléma ezen a szerveren marad."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51009,6 +51829,18 @@
       "value": "Név"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Megjegyzések megosztása a hibakövetővel"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "A hibakövető a bejelentők megjegyzéseit, a nála már meglévő problémához csatlakozó bejelentések szövegét és a minden bejelentőnek szóló válaszait is megkapja. Az egyetlen bejelentőnek szóló válaszok itt maradnak. A bejelentők tájékoztatást kapnak arról, hová írnak."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51043,6 +51875,18 @@
     {
       "type": 0,
       "value": "Mentés…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "A hibakövető üzeneteinek megjelenítése a bejelentőknek"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "A bejelentők a rendszergazdák válaszaként látják a hibakövető nekik írt üzeneteit. Ön mindig minden üzenetet lát."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -58560,6 +59404,18 @@
       "value": "Tároló eltávolítva"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült tesztelni a tároló kapcsolatát."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Tároló tesztelése előtt válasszon rendszergazdai profilt."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59060,16 +59916,134 @@
       "value": "Tároló hozzáadása"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Bővítménytároló hozzáadása"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Hitelesítve"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Authorization: Bearer fejlécként kerül elküldésre a tároló gazdagépének."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Használjon read:repository hatókörű Forgejo- vagy Gitea-hozzáférési tokent."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Használjon Contents: Read-only hozzáféréssel rendelkező, részletes jogosultságú (fine-grained) személyes GitHub-hozzáférési tokent."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Használjon Reporter szerepkörű és read_api hatókörű GitLab projekt-, csoport- vagy személyes hozzáférési tokent (a telepítési tokenek (Deploy Tokens) nem támogatják a Releases API-t)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Jelszó vagy token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "A tároló gazdagépe megváltozott. A mentéshez adja meg újra a hitelesítő adatot."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "A mentett hitelesítő adat megtartásához hagyja üresen"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Hozzáférési token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Hitelesítés"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Nincs (nyilvános)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Hozzáférési token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Felhasználónév"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Itt keresi a Silo a bővítményeket."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Az automatikus frissítésekhez adjon hozzá egy Silo-katalógusindex URL-t, vagy közvetlenül egy GitHub-, GitLab-, Forgejo- vagy Gitea-bővítménytárolót."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Letiltás"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Szerkesztés"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Szerkesztés: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Bővítménytároló szerkesztése"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59082,6 +60056,12 @@
     {
       "type": 0,
       "value": "Engedélyezés"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "A Silo azokat a kiadásokat olvassa be, amelyek platformonkénti binárisokat (például plugin-linux-amd64), checksums.txt és manifest.json fájlt tartalmaznak (a kiadáshoz csatolva vagy a tárolóban a kiadás címkéjénél)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59118,10 +60098,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalógusindex (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Forrás típusa"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Hozzáadás"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Kapcsolat tesztelése"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Tesztelés…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -64832,6 +65860,12 @@
       "value": "Minden AI-szolgáltatót egyszer csatlakoztasson, majd alább rendeljen szolgáltatókat és modelleket a szöveghez, a beszédátíráshoz és a beágyazásokhoz."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni az AI-beállításokat. Szerkesztés előtt próbálja újra."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -66081,7 +67115,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Ezen az időablakon belül figyelmen kívül hagyja a változatlan fájlról érkező ismételt jelentéseket. A módosított vagy törölt fájlok átvizsgálása továbbra is megtörténik."
+      "value": "Ezen az időablakon belül figyelmen kívül hagyja az ismételt jelentéseket olyan fájl esetén, amelynek mérete és módosítási ideje nem változott. A törölt fájlokat, valamint az új méretű vagy új módosítási idejű fájlokat továbbra is átvizsgálja."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -69466,6 +70500,94 @@
       "value": "Online jelölők szinkronizálása"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": ". bejegyzés"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Eltávolítás"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Minden cím annál a forrásnál jelenik meg, amely elsőként találta meg, így egy saját bejegyzése másik csoportban is megjelenhet, egy megváltozott cím pedig körülbelül öt percig kétszer is szerepelhet."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Saját bejelentett végpontok"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "UDP-portból származtatva: "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Ezen a szerveren észlelve"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Saját bejegyzés"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Gazdagép címe"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Porttovábbítás az útválasztón"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Nyilvános cím STUN-on keresztül"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "STUN és a port alapján becsülve"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "A szerver által az eszközöknek kínált címek"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -69504,10 +70626,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Cím hozzáadása"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "További címek, amelyeken az eszközök megpróbálhatják közvetlenül elérni ezt a szervert: legfeljebb nyolc host:port bejegyzés vesszővel elválasztva, IP-címként vagy DNS-névként. Azt a külső portot adja meg, amelyet az útválasztó vagy a tűzfal továbbít; ez eltérhet a szerver saját UDP-portjától."
+      "value": "Legfeljebb 8 további cím, amelyet az eszközök megpróbálhatnak; mindegyik egy IP-cím vagy DNS-név azzal a külső porttal, amelyet az útválasztó vagy a tűzfal továbbít, és amely eltérhet a szerver UDP-portjától."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -69550,10 +70678,80 @@
       "value": "Ehhez a szerverhez egyetlen eszköz sem csatlakozik közvetlenül."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Nincs egyező eszköz: „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Távoli cím"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Keresés eszköz vagy fiók szerint"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " eszköz megjelenítve"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " eszköz megjelenítve"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -69652,10 +70850,28 @@
       "value": "Socket-küldőpuffer"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Hálózat"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Ez a szerver"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Gazdagép hangolása"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Gazdagép-hangolás és figyelők"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -69760,6 +70976,16 @@
       "value": "Portleképezés"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Nyilvános IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -69785,7 +71011,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "A bekapcsolás megnyit egy UDP-portot a közvetlen kapcsolatokhoz, és ha a Porttovábbítás be van kapcsolva, porttovábbítást kér az útválasztótól. Az Ellenőrzés futtatása csak az aktuális állapotot vizsgálja meg."
+      "value": "Az Ellenőrzés futtatása lekéri a STUN-szerverektől a szerver nyilvános címét, és ha a Porttovábbítás be van kapcsolva, porttovábbításra képes útválasztót keres, anélkül, hogy bármit módosítana."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -70108,16 +71334,56 @@
       "value": "Ismeretlen"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Szerver hozzáadása"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Legfeljebb 8 vesszővel elválasztott host:port bejegyzés. Hagyja üresen az alapértelmezett értékek használatához."
+      "value": "Legfeljebb 8 szerver, amely közli a Silóval a nyilvános címét; ha egy sincs megadva, a Silo az alapértelmezett szervereit használja."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-szerverek"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " eszköz csatlakozik közvetlenül"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " eszköz csatlakozik közvetlenül"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -80928,6 +82194,502 @@
       "value": "Nem sikerült menteni a módosításokat."
     }
   ],
+  "web.admin.settings.signIn.groupMapping.accountsLabel": [
+    {
+      "type": 0,
+      "value": "Fiókok"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsManaged": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók követi ezeket a szabályokat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók követi ezeket a szabályokat."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsPinned": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " összekapcsolt fiók megtartja a rendszergazda által beállított csoportot."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " összekapcsolt fiók megtartja a rendszergazda által beállított csoportot."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.addRule": [
+    {
+      "type": 0,
+      "value": "Szabály hozzáadása"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAccountLine": [
+    {
+      "type": 0,
+      "value": "Jelenleg: "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " · a szabályok szerint: "
+    },
+    {
+      "type": 1,
+      "value": "expected"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAction": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók átadása"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók átadása"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptDescription": [
+    {
+      "type": 0,
+      "value": "Ezek az összekapcsolt fiókok megtartják a rendszergazda által beállított hozzáférési csoportot. A kiválasztott fiókok mostantól a szabályokat követik."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült átadni a fiókokat."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptNone": [
+    {
+      "type": 0,
+      "value": "Már minden összekapcsolt fiók a szabályokat követi."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptTitle": [
+    {
+      "type": 0,
+      "value": "Fiókok átadása a csoportszabályoknak"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseAccounts": [
+    {
+      "type": 0,
+      "value": "Fiókok kiválasztása…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseGroup": [
+    {
+      "type": 0,
+      "value": "Válasszon csoportot"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.description": [
+    {
+      "type": 0,
+      "value": "Helyezze a felhasználókat hozzáférési csoportokba a(z) "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltató által róluk jelentett csoportok alapján."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.discard": [
+    {
+      "type": 0,
+      "value": "Elvetés"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Minden bejelentkezéskor és ütemezett ellenőrzéskor a(z) "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltató csoportjai döntik el az általa kezelt fiókok hozzáférési csoportját. Ha kikapcsolja, ezek a fiókok azonnal a tartalék csoportba kerülnek."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledLabel": [
+    {
+      "type": 0,
+      "value": "Hozzáférési csoportok beállítása csoportok alapján"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackDescription": [
+    {
+      "type": 0,
+      "value": "Azoknak, akik az alábbi csoportok egyikében sincsenek, valamint mindenkinek, akinek a csoportjait a Silo nem tudta megerősíteni a frissítési token élettartamán belül."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackLabel": [
+    {
+      "type": 0,
+      "value": "Tartalék csoport"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.inNoGroups": [
+    {
+      "type": 0,
+      "value": "Egyik csoportban sincs"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a csoportszabályokat. Az újrapróbálkozáshoz töltse újra az oldalt."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadMore": [
+    {
+      "type": 0,
+      "value": "Továbbiak betöltése"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveDown": [
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". szabály mozgatása lejjebb"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveUp": [
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". szabály mozgatása feljebb"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noAccessGroup": [
+    {
+      "type": 0,
+      "value": "nincs csoport"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noGroupsYet": [
+    {
+      "type": 0,
+      "value": "Még nincs jelentett csoport"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noRules": [
+    {
+      "type": 0,
+      "value": "Még nincsenek szabályok, ezért minden fiók, amelyet a szabályok kezelnek, a tartalék csoportba kerül."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmAction": [
+    {
+      "type": 0,
+      "value": "Kikapcsolás"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmDescription": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók most átkerül a(z) "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": " csoportba. A rendszergazda által elhelyezett fiókok megtartják a csoportjukat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók most átkerül a(z) "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": " csoportba. A rendszergazda által elhelyezett fiókok megtartják a csoportjukat."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmTitle": [
+    {
+      "type": 0,
+      "value": "Kikapcsolja a csoportszabályokat?"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupLabel": [
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". szabály szolgáltatói csoportja"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupPlaceholder": [
+    {
+      "type": 0,
+      "value": "Szolgáltatói csoport"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerOff": [
+    {
+      "type": 0,
+      "value": "Előbb kapcsolja be fent a(z) "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltatót."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.releasing": [
+    {
+      "type": 0,
+      "value": "Fiókok áthelyezése a tartalék csoportba…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.removeRule": [
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". szabály eltávolítása"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". szabály hozzáférési csoportja"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesDescription": [
+    {
+      "type": 0,
+      "value": "A felhasználó hozzáférési csoportját az első olyan szabály határozza meg, amelynek csoportjában benne van. A csoportazonosítóknak pontosan egyezniük kell."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesLabel": [
+    {
+      "type": 0,
+      "value": "Szabályok"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni a csoportszabályokat."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saved": [
+    {
+      "type": 0,
+      "value": "Mentve."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.seenGroupOption": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fiók"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.sourceChanged": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltató most más forrásból jelenti a csoportokat, mint amelyhez ezek a szabályok készültek, ezért a fiókok megtartják a hozzáférési csoportjukat. Ellenőrizze a szabályokat, majd válassza az Új forrás használata gombot, és mentse a módosításokat."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.title": [
+    {
+      "type": 0,
+      "value": "Hozzáférési csoportok szolgáltatói csoportokból"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unchanged": [
+    {
+      "type": 0,
+      "value": "még nem ismert"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unsupported": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltató nem jelenti, hogy a felhasználók mely csoportokban vannak. Ahhoz, hogy ezek alapján állíthasson be hozzáférési csoportokat, frissítse a bővítményét egy ezt támogató kiadásra."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.useNewSource": [
+    {
+      "type": 0,
+      "value": "Új forrás használata"
+    }
+  ],
   "web.admin.settings.signIn.network.autoProvisionDescription": [
     {
       "type": 0,
@@ -86048,6 +87810,18 @@
       "value": "Sorozatok adási dátumainak frissítése"
     }
   ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "Megszámolja, hány profil nézte meg az egyes címeket az elmúlt 180 napban; ez határozza meg a „Válassza ki, mit szeret” képernyőn felkínált címek sorrendjét"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "Ízlésválasztó rangsorának frissítése"
+    }
+  ],
   "web.admin.tasks.task.refresh_trending_discover.description": [
     {
       "type": 0,
@@ -87180,6 +88954,136 @@
     {
       "type": 0,
       "value": "A szerver egy kisebb másolatot készít letöltéshez"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.failed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült módosítani, hogy ki állítja be ezt a csoportot."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni, hogy mi állítja be ezt a hozzáférési csoportot."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedByRule": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltató csoportszabályai alapján beállítva: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedFallback": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltató csoportszabályai a tartalék csoportot adják: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.mappingOff": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltató csoportszabályai ki vannak kapcsolva."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pending": [
+    {
+      "type": 0,
+      "value": "A csoportszabályok egyik módosítása sikertelen volt, a rendszer újra megpróbálja."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pin": [
+    {
+      "type": 0,
+      "value": "Csoport megtartása"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pinned": [
+    {
+      "type": 0,
+      "value": "Ezt a csoportot egy rendszergazda állította be, ezért a(z) "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltató csoportszabályai nem módosítják."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Újra"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.sourceChanged": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltató most más forrásból jelenti a csoportokat, ezért ez a csoport megmarad, amíg egy rendszergazda át nem nézi a szabályokat."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.unpin": [
+    {
+      "type": 0,
+      "value": "Döntés átadása a(z) "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " szolgáltató csoportjainak"
     }
   ],
   "web.admin.users.detail.access.inherited.default": [
@@ -109399,6 +111303,30 @@
       "value": "Követi"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-sorrend"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Egyéni sorrend"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Az Egyéni sorrend azt a sorrendet követi, amelyet a lista MDBList-oldalán kézzel állítottak be a Custom Order funkcióval. Olyan listáknál, amelyeket senki nem rendezett át, hagyja meg az MDBList-rangsort. A privát listák mindig MDBList-rangsorban érkeznek. Ha a címeket ebben a sorrendben szeretné megjeleníteni, hagyja a Sorrend mezőt a Lista sorrendje értéken."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-rangsor"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -113707,6 +115635,12 @@
       "value": "Eltávolítás a figyelőlistáról"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Probléma bejelentése"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -114529,6 +116463,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "É"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -114553,6 +116513,20 @@
       "value": "Jelenlegi"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 1,
@@ -114561,6 +116535,92 @@
     {
       "type": 0,
       "value": ". epizód"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ". epizód"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Része a következőnek: "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "Ebben a videóban"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizód"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -114589,6 +116649,62 @@
     {
       "type": 0,
       "value": ". epizód"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". évad, "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ". epizód"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". évad, "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ". epizód, "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -125116,6 +127232,12 @@
       "value": "Megjegyzés küldése"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "A megjegyzések abba a hibakövetőbe is eljutnak, amelyet a szerver rendszergazdái használnak."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -125457,7 +127579,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják."
+      "value": "A bejelentést csak Ön és a rendszergazdák láthatják."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -125469,7 +127591,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják. A bejelentést az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe is elküldjük."
+      "value": "A bejelentést a Silóban csak Ön és a rendszergazdák láthatják. Az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe is elküldjük."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -125549,7 +127671,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "A lejátszás részleteit (verzió és időpont) a rendszergazdák is megkapják."
+      "value": "A lejátszás részleteit (verzió és időpont) is mellékeljük."
     }
   ],
   "web.issues.report.send": [
@@ -125600,6 +127722,12 @@
     {
       "type": 0,
       "value": "Probléma bejelentése"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Ennek az elemnek az adatait is mellékeljük."
     }
   ],
   "web.issues.report.versionLabel": [

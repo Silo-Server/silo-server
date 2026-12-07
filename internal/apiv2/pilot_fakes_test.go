@@ -233,6 +233,9 @@ type fakeProfiles struct {
 	lockedPrimary string
 }
 
+// AvatarUploadEnabled matches UploadAvatar: only noAvatarStore refuses.
+func (f *fakeProfiles) AvatarUploadEnabled() bool { return !f.noAvatarStore }
+
 func (f *fakeProfiles) ListProfiles(_ context.Context, _ int) (handlers.ProfileListView, error) {
 	if f.err != nil {
 		return handlers.ProfileListView{}, f.err
@@ -971,7 +974,7 @@ func (f *fakeProfileSections) ListProfileOverrides(_ context.Context, q handlers
 	return f.rows, nil
 }
 
-func (f *fakeProfileSections) SaveProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery, writes []handlers.SectionOverrideWrite) error {
+func (f *fakeProfileSections) SaveProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery, _ []string, writes []handlers.SectionOverrideWrite) error {
 	f.lastQuery, f.lastWrites = q, writes
 	return f.err
 }

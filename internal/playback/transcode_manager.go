@@ -1479,6 +1479,7 @@ var remoteTranscodeControlClient = func() *http.Client {
 	}
 	transport := base.Clone()
 	transport.DialContext = nodepool.NodeDialContext()
+	transport.MaxIdleConnsPerHost = 32
 	return &http.Client{Transport: transport, CheckRedirect: nodepool.RefuseRedirects}
 }()
 

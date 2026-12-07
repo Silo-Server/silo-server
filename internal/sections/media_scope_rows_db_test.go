@@ -150,6 +150,93 @@ func TestEpisodeScopeRowReadsPastOneCursorPagePostgres(t *testing.T) {
 	}
 }
 
+// A custom filter row whose query sorts by a rating the administrator hides
+// lists the titles its own sort and limit select, newest first, on the row
+// and on its See All page alike. The row's size is below the query's limit, so
+// a row that took its members from its size would show the top title by the
+// hidden score instead of the first card of See All.
+func TestCustomRowHiddenRatingSortMatchesSeeAllPostgres(t *testing.T) {
+	pool, prefix := mediaScopeTestPool(t)
+	ctx := context.Background()
+	library := seedScopeLibrary(t, pool, prefix, "movies")
+	x, y, _ := seedHiddenRatingTitles(t, pool, prefix, library)
+
+	config := json.RawMessage(`{"media_scope":"movie","sort":{"field":"rating_rt_critic","order":"desc"},"limit":2}`)
+	section := ResolvedSection{ID: "hidden-rating", SectionType: SectionCustomFilter, Title: "Row", ItemLimit: 1, Config: config}
+	row, err := NewFetcher(pool).FetchOne(ctx, section, &library, nil, 0, "", catalog.AccessFilter{})
+	if err != nil {
+		t.Fatalf("FetchOne: %v", err)
+	}
+	if got := contentIDs(row.Items); !slices.Equal(got, []string{y}) {
+		t.Errorf("row = %v, want the first card of See All %v", got, []string{y})
+	}
+	// The row holds one card of the two titles its query selects, so it reports
+	// one more than it lists.
+	if row.TotalCount != 2 {
+		t.Errorf("row total = %d, want 2", row.TotalCount)
+	}
+
+	resolver := catalog.NewCatalogResolver(catalog.NewBrowseRepository(pool), catalog.NewItemRepository(pool)).
+		WithSectionResolver(seeAllSection{sectionType: SectionCustomFilter, config: config})
+	page, err := resolver.Resolve(ctx, catalog.CatalogRequest{
+		Source: catalog.CatalogSourceSection, Scope: "library", LibraryID: library, SectionID: "hidden-rating", Limit: 100, CursorPaging: true,
+	}, catalog.AccessFilter{})
+	if err != nil {
+		t.Fatalf("resolve See All: %v", err)
+	}
+	if got := contentIDs(page.Items); !slices.Equal(got, []string{y, x}) {
+		t.Errorf("See All = %v, want %v", got, []string{y, x})
+	}
+	if page.Total != 2 {
+		t.Errorf("See All total = %d, want 2", page.Total)
+	}
+}
+
+// A custom filter row with a query limit and a hidden rating sort lists its
+// titles by the date each entered the row's library, as a row with no sort
+// does, even when the catalog dates them the other way round. The titles are
+// imported ones: X is older in the library and newer in the catalog.
+func TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres(t *testing.T) {
+	pool, prefix := mediaScopeTestPool(t)
+	ctx := context.Background()
+	library := seedScopeLibrary(t, pool, prefix, "movies")
+	x, y, _ := seedHiddenRatingTitles(t, pool, prefix, library)
+	// The library dates are X 2024-01-01 and Y 2024-02-01; the catalog dates
+	// reverse them.
+	exec := seedExec(t, pool)
+	exec(`UPDATE media_items
+		SET created_at = CASE WHEN content_id = $1 THEN '2024-04-01'::timestamptz ELSE '2024-01-01'::timestamptz END
+		WHERE content_id IN ($1, $2)`, x, y)
+
+	config := json.RawMessage(`{"media_scope":"movie","sort":{"field":"rating_rt_critic","order":"desc"},"limit":2}`)
+	section := ResolvedSection{ID: "hidden-rating", SectionType: SectionCustomFilter, Title: "Row", ItemLimit: 1, Config: config}
+	row, err := NewFetcher(pool).FetchOne(ctx, section, &library, nil, 0, "", catalog.AccessFilter{})
+	if err != nil {
+		t.Fatalf("FetchOne: %v", err)
+	}
+	if got := contentIDs(row.Items); !slices.Equal(got, []string{y}) {
+		t.Errorf("row = %v, want the library's newest title %v", got, []string{y})
+	}
+	if row.TotalCount != 2 {
+		t.Errorf("row total = %d, want 2", row.TotalCount)
+	}
+
+	resolver := catalog.NewCatalogResolver(catalog.NewBrowseRepository(pool), catalog.NewItemRepository(pool)).
+		WithSectionResolver(seeAllSection{sectionType: SectionCustomFilter, config: config})
+	page, err := resolver.Resolve(ctx, catalog.CatalogRequest{
+		Source: catalog.CatalogSourceSection, Scope: "library", LibraryID: library, SectionID: "hidden-rating", Limit: 100, CursorPaging: true,
+	}, catalog.AccessFilter{})
+	if err != nil {
+		t.Fatalf("resolve See All: %v", err)
+	}
+	if got := contentIDs(page.Items); !slices.Equal(got, []string{y, x}) {
+		t.Errorf("See All = %v, want library date-added order %v", got, []string{y, x})
+	}
+	if page.Total != 2 {
+		t.Errorf("See All total = %d, want 2", page.Total)
+	}
+}
+
 const scopeMembershipSQL = `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, NOW())`
 
 // mediaScopeTestPool connects to the test database and returns a unique

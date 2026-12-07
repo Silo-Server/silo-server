@@ -43,11 +43,30 @@ for a single item does not take the lock.
    the episode. Other files of the same episode with a matching duration copy
    the result (`episode-version-copy:v1`).
 
+   A title is intro-like when it holds the word `Intro` or `Introduction`,
+   starts with `OP`, or names the opening, with typographic dashes read as
+   hyphens: `Opening` followed by what plays (`Opening Credits`,
+   `Opening & Credits`, `Opening Titles`, `Opening Theme`, `Opening Sequence`,
+   `Opening Song`, `Opening Video`) anywhere in the title except right after a
+   letter, digit or dash; after any chapter number, `Opening` alone or followed
+   by a number, a dash with a space on either side, a spaced straight quote, or
+   a colon, bracket, quote, tilde, slash or bar that starts a song title
+   (`7. Opening`, `Opening: <song>`, `Opening — <song>`, `Opening- <song>`,
+   `Opening (<song>)`, `Opening ‘<song>’`, `Opening 「<song>」`); or `Opening`
+   after a colon or spaced dash at the end (`<show>: Opening`). Scene titles use the word in other senses
+   (`… opening night`, `… opening statement`, `Pre-Opening …`,
+   `Grand Re-Opening`, `Opening! …`), and such a chapter is not the intro. A
+   title holding the word `opening` in any sense is not end credits either.
+
    Many anime releases title the cold open `Intro` and the opening song `OP`.
    So when any file of the season group (below), the file itself included,
    has an opening song chapter (`OP`, `OP2`, `OP: …`, `Opening`, `Opening 2`,
-   or `Opening: …`, but not `Opening Credits`), an `Intro` or `Introduction`
-   chapter there is read as a cold open and is not the intro. A release that
+   `Opening: …`, `Opening - …` or `Opening- …`, the `Opening` forms also after
+   a chapter number as in `3. Opening`, but not `Opening Credits`,
+   `Opening-Night` or `Opening (…)`), an `Intro` or `Introduction` chapter
+   there is read as a cold open and is not the intro.
+   This list is narrower than the intro titles above because one such chapter
+   changes the intro of every file in the season group. A release that
    never names an opening song keeps `Intro` as its intro. Two adjacent
    intro-like chapters, such as `Intro` then `OP`, are still ambiguous and go
    to Chromaprint. Every pass that reads chapters, including playback, admin
@@ -55,12 +74,15 @@ for a single item does not take the lock.
    group, so a file's result does not depend on how its analysis started.
 
    When a file's chapters no longer produce the chapter intro stored for it,
-   because they give no intro or one that doesn't overlap it, as after a change
-   to these rules or a remux, local analysis withdraws it (`chapter:v1`,
-   `chapter:silence:v1`, `chapter:silence:v2`) and places the new one if there
-   is one. It withdraws a version copy (`episode-version-copy:v1`) once no
-   version of the episode it could be copied from (a duration within three
-   seconds) produces an intro that overlaps it. These results
+   because they give no intro or one that starts elsewhere (more than half a
+   second away), as after a change to these rules or a remux, local analysis
+   withdraws it (`chapter:v1`, `chapter:silence:v1`, `chapter:silence:v2`) and
+   places the new one if there is one. Starts are compared rather than ranges
+   because silence refinement moves only a chapter intro's end, which can reach
+   into the next chapter. It withdraws a version copy (`episode-version-copy:v1`)
+   once no version of the episode it could be copied from (a duration within
+   three seconds) produces an intro with its start, and copies again from a
+   version that placed or kept its chapter intro in that run. These results
    outrank every Chromaprint result, so left in place they would keep their
    stale range for good. The file's season group is then compared again even
    when its stored analysis still stands. The silence backfill withdraws
@@ -95,7 +117,10 @@ for a single item does not take the lock.
      open, a silence of 0.8 to 3 seconds that ends within 8 seconds of the
      start moves the start to its end. The first silence that begins within
      15 seconds before the end moves the end to its start. Neither trim
-     leaves less than 9.5 seconds.
+     leaves less than 9.5 seconds. When the file has chapters, each edge
+     then moves onto the nearest chapter start or end within 5 seconds,
+     whatever the chapter is titled. A start at zero stays, and a move that
+     would leave less than 5 seconds or break the bounds below is dropped.
    - **Bounds.** A match lasts 8 seconds to 3 minutes. One shorter than 20
      seconds needs two partner episodes, and one shorter than 9.5 seconds
      also needs a clean pair score.
@@ -348,7 +373,11 @@ tombstone is no marker to clients, as a manual clear is.
   the group is analyzed again and its markers come back, even when the
   invalidation lands while a run is analyzing the group. A file never
   invalidated adds nothing to the signature. Credits season state follows
-  the same rule.
+  the same rule, and its signature also covers the files' chapter titles and
+  bounds, since placed credits start on a nearby chapter boundary. A run
+  without tail passes ignores the chapters when it checks for a group a
+  tail-capable run settled, so changed chapters never let its audio-only
+  result replace audio and video credits.
 - Algorithm identifiers are stored with each marker. Between two scanner
   results, `markers.scannerAlgorithmPriority` decides which may replace the
   other before confidence is compared. A new identifier needs a rank above the
@@ -420,6 +449,11 @@ end within 15 seconds of the end of the file becomes the end of the file.
    differ in length still agree; boundaries do not snap to chapters or to the
    end of the file during matching. The audio match and the
    keyframes are then combined per file (see [Combining](#combining)).
+
+In an episode with chapters, credits placed from audio or video then start on
+the nearest chapter boundary from 5 seconds before the placed start to 2
+seconds after it, whatever the chapter is titled. The move is dropped when
+the credits it leaves fail the checks below.
 
 Before any credits marker other than a chapter's is written, it must start
 inside the tail window and after the file's intro ends, last 15 to 450

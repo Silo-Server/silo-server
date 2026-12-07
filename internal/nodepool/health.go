@@ -168,9 +168,19 @@ func CheckNodeReport(ctx context.Context, n *Node) HealthReport {
 	return report
 }
 
+var healthCheckClient = func() *http.Client {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		base = &http.Transport{}
+	}
+	t := base.Clone()
+	t.DialContext = NodeDialContext()
+	t.MaxIdleConnsPerHost = 32
+	return &http.Client{Transport: t, Timeout: 5 * time.Second, CheckRedirect: RefuseRedirects}
+}()
+
 func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 	unreachable := HealthReport{DrainState: DrainStateNone, Reason: UnhealthyUnreachable}
-	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: RefuseRedirects}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
@@ -179,7 +189,7 @@ func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 		return unreachable
 	}
 
-	resp, err := client.Do(req)
+	resp, err := healthCheckClient.Do(req)
 	if err != nil {
 		return unreachable
 	}

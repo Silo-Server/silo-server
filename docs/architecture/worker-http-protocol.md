@@ -394,8 +394,10 @@ claims must select the committed proxy and recipe family; partial routing return
 method authority only within their token lifetime. Download, remux and transcode
 tokens are not interchangeable with direct-file authority.
 
-Both methods use the existing ServeDirectPlay path and viewer tracking. File
-identity supplies the strong ETag used by conditional resume; local file media
+Both methods use the existing ServeDirectPlay path and viewer tracking. The
+ETag used by conditional resume is a hash of the file's size,
+modification time and sampled bytes, described in
+[direct-stream-resume.md](direct-stream-resume.md); local file media
 comes from the owning extension map. Single/multipart ranges, 304, 412 and 416
 retain standard conditional behavior. HEAD suppresses bytes. Rolling write
 deadlines and stream accounting remain unchanged; a later read failure can
@@ -625,6 +627,18 @@ for a manifest HEAD and answers with the node's status and headers,
 the node with GET; it rewrites a playlist it re-tokenizes and recomputes its
 `Content-Length`. Segment routes take GET only, and remux HEAD is still
 forwarded as HEAD.
+
+Playlists of 1 KiB or more are gzipped when the request's `Accept-Encoding`
+admits gzip (negotiated as the API's response compressor negotiates), with
+`Content-Encoding: gzip`, `Vary: Accept-Encoding`, and a `Content-Length` that
+counts the encoded bytes; otherwise they go out as identity with their exact
+length. Every writer (the API manifest route, the API relay's rewrite, and the
+node) holds the whole playlist, so a playlist never goes out chunked. Relays
+pass the viewer's preference upstream (`gzip` or `identity`) instead of letting
+Go's transport add its own, because a transport that adds `gzip` itself also
+decodes the answer and drops its length. The rewrite asks the node for
+identity, since it reads the body. A proxy or API relay older than its node
+still lets Go's transport add `gzip`, so upgrade relays before nodes.
 
 The proxy `/stream/v3` family remains a separate header-authenticated protocol.
 Each request requires an access JWT, a live login session and a stored grant owned

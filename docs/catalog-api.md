@@ -316,7 +316,9 @@ sorts. An empty `field` pins the profile to list source order.
 Collection kinds also require `collection_id` on DELETE.
 
 When a catalog request has no explicit sort, its saved preference is applied
-before the source default. `GET /api/v2/catalog` reports an applied saved/default
+before the source default, unless the preference sorts by a rating the
+administrator hides, which is skipped (see "Ratings on title pages").
+`GET /api/v2/catalog` reports an applied saved/default
 sort as `effective_sort`; source order omits that field. `effective_sort` is
 reported the same way for `group=work` requests, and `sort_metrics` on each item
 describes the effective sort rather than the (possibly empty) requested one.
@@ -399,13 +401,16 @@ read: one the key's account owns. `mdblist_account_lists` in the
 `getAdminCollectionCapabilities` document is `true` when the server has a key.
 
 - **Sync.** A sync reads the list's public feed first, so a public list costs no API quota.
+  The feed gets the stored link's query, so a link with `?sort=usort` follows the list owner's
+  Custom Order; a link without a `sort` gets the feed's rank order.
   When the feed refuses the list with its error object, as it does for a private list, the
   sync reads the list through the MDBList API with the server's key: it looks up the list's
   IDs from its `/lists/{user}/{slug}` URL (a movie list and a show list sharing one name have
-  two), reads each, and keeps MDBList's rank order. A link by numeric ID (`/lists/{id}`) skips
-  the lookup. Other paths, such as an external list's, keep the feed's refusal. When this read
-  fails, the stored sync message says why and what to change: no key, a key MDBList rejected,
-  a key that can't read the list, or the key's daily limit.
+  two), reads each, and keeps MDBList's rank order, even when the link asks for Custom Order.
+  A link by numeric ID (`/lists/{id}`) skips the lookup. Other paths, such as an external
+  list's, keep the feed's refusal. When this read fails, the stored sync message says why and
+  what to change: no key, a key MDBList rejected, a key that can't read the list, or the key's
+  daily limit.
 - **Picking a list.** `listAdminMDBListLists` (`GET /api/v2/admin/collections/mdblist/lists`)
   returns the lists of the account that owns the key: its own, private ones included, then the
   ones it liked. Each item's `url` is what an import stores; a movie list and a show list that
@@ -598,8 +603,14 @@ unknown), then HDR before SDR, then the larger file. Files that start playback (
 file, or a multipart presentation's first part) all come before any later part, which
 follows in the same order, so `versions[0]` is a later part only when the list holds
 no starting file (for example, when the viewer may access only a later part). `playback_variants`
-keeps its own order: a variant comes before another when its lowest file ID is lower.
-Audiobook and ebook versions keep their part and file order.
+is ordered by the server for the acting viewer so `playback_variants[0]` is the recommended
+default edition: a variant holding an explicitly scoped `file_id` comes first; then the first
+available remembered edition from `effective_version_edition_key`, `user_data.last_edition_key`,
+or the variant holding `user_data.last_file_id`; then standard/unnamed editions before theatrical
+editions before other named cuts; then first-part default version quality (higher resolution,
+then HDR); and finally the variant's lowest file ID on ties. Watch Together room defaults reuse
+this canonical edition ordering without personal watch history, preferring an opening part over
+later-part-only variants. Audiobook and ebook versions keep their part and file order.
 
 For standalone movies and individual episodes, the server can group recognized
 spellings of a named edition. Every present file the profile may access in the
@@ -611,12 +622,12 @@ key, and each file still reports its original `edition_raw`. Resume hints are
 projected to the same edition key. Untagged files and other cuts keep their
 own editions.
 
-Clients choose the edition a detail page opens on in the same way. A picked edition
-wins, then `user_data.last_edition_key`, then the edition holding
-`user_data.last_file_id`. With no history, the edition is chosen by name before
-quality: an unnamed or standard edition first, then a theatrical one, then any other.
-Only editions in the first of those groups present are compared on quality (a file
-within the quality cap, then higher resolution, then HDR), and ties keep server order.
+Clients open a detail page or direct play on the server's order without re-ranking
+editions or versions on the client. An explicit user pick wins; otherwise the client
+opens on `playback_variants[0]` (or its remembered edition key) and chooses the first
+version in that variant's active part that fits the client's local quality cap, falling
+back to the variant's first version when none fits. Clients always send a concrete
+`file_id` to `POST /api/v2/playback/start`.
 
 ## Device-scoped playback answers
 
@@ -667,6 +678,34 @@ is none, it answers the terminal reason `source_unreadable` (see
 replaced and a scan or playback attempt probes it successfully. The web client
 marks an episode only when every one of its files is unreadable, since any
 readable version still plays.
+
+## Multi-episode files
+
+A file that holds several consecutive episodes (named like `S01E04-E05`) links
+to its first episode, and every episode in its range plays it. In
+`listSeasonEpisodes` and `listCatalogItemEpisodes` that file's first episode
+carries `episode_number_end` (the last episode the file plays) and
+`spanned_episodes` (the later episodes, each with `content_id`,
+`episode_number`, `title`, `overview`, and `machine_translated_fields` when AI
+translated its description), and those later episodes are not listed as rows of
+their own. Both fields are absent on a single episode, so their presence is
+the feature check.
+
+An episode folds into the earlier row only when the two always play the same
+video: every present file serving it that the viewer may play is a
+multi-episode file linked to that first episode, and every such file of the
+first episode spans it. Libraries the viewer can't open and versions above
+their quality ceiling don't count, so two viewers can see different rows.
+Folding stops at the first episode in the range that keeps its row, for example
+one with a file of its own, so `episode_number_end` is always the last entry of
+`spanned_episodes`. The folding rule lives in `catalog.FoldSpannedEpisodes`.
+
+Marking the first episode watched or unwatched also marks the episodes folded
+into its row, and finishing playback of the file marks them all watched. The
+folded episodes keep their own detail pages (`GET /api/v2/catalog/items/{id}`),
+which carry no range fields; a client finds the row that plays one by looking
+for its `content_id` in a row's `spanned_episodes`. jellycompat lists every
+episode separately.
 
 ## Episode ratings
 
@@ -846,19 +885,26 @@ answers `403` otherwise.
 - `GET /api/v2/catalog/items/{id}/title-allowances` lists every other profile
   on the account with its `state` for the movie or series: `within_limits`,
   `allowed`, `allowed_by_collection`, `above_limit` (can be allowed), or
-  `no_library_access`.
+  `no_library_access`. An episode or season answers `422` with the field code
+  `not_a_title`.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}` add and
-  remove one allowance; both answer `204` and repeat safely. `PUT` answers `422`
-  for an episode or season (allow the series), for a profile with no limit
-  (`no_maturity_limits`), and for a title in a library the profile cannot see
-  (`no_library_access`). `GET /api/v2/profiles/{id}/allowed-titles` lists the
+  remove one allowance; both answer `204` and repeat safely. `PUT` refuses with
+  `422 validation_failed` and one field error whose `code` names the reason:
+  `not_a_title` at `path.item_id` for an episode or season (allow the series),
+  `no_maturity_limits` at `path.id` for a profile with no limit, and
+  `no_library_access` at `path.item_id` for a title in a library the profile
+  cannot see. `GET /api/v2/profiles/{id}/allowed-titles` lists the
   profile's own allowances as catalog cards, newest first, paged with `limit`
   and `cursor`. Cards for titles the acting profile cannot see are left out, so
   a page can hold fewer cards than its limit while `page.has_more` is true.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-collections/{collection_id}`
   allow a personal collection as it changes: titles added to it later are
   allowed too. Only a manual collection the acting primary profile created can
-  be allowed this way; any other answers `422` (`collection_not_live`).
+  be allowed this way: `PUT` answers `422 validation_failed` with the field code
+  `collection_not_live` at `path.collection_id` for any other, and
+  `no_maturity_limits` at `path.id` for a profile with no limit, as copying
+  below does. `DELETE` runs neither check, so it removes an allowance even
+  after the profile's limits are cleared.
   `GET /api/v2/profiles/{id}/allowed-collections` lists them, with `live: false`
   for a collection that no longer qualifies and so allows nothing.
 - `POST /api/v2/profiles/{id}/allowed-titles/copy-collection` with
@@ -1617,6 +1663,18 @@ Browse follows the choice too. A catalog browse sorted by
 `rating_rt_critic` or `rating_rt_audience` while that source is hidden orders
 as if no sort was given: the saved or default order, reported as
 `effective_sort`.
+
+A hidden rating never orders a list that is not a browse request either. A
+collection skips a saved sort, or a creator default, that is by a hidden
+rating and lists by the next choice. Where no earlier choice applies, a smart
+collection whose own query sorts by a hidden rating lists the members that
+query selects by date added, newest first, and reports that order as
+`effective_sort`; a stored collection keeps its stored order. A watchlist or
+favorites list skips a saved sort by a hidden rating and keeps its list order.
+A custom filter or genre row, its See all page, and a smart collection row on
+the home screen list by date added, newest first, when their own sort is by a
+hidden rating. A query's own limit still picks the same titles; only their
+order changes. The sorts return when the administrator shows the source.
 
 `GET /api/v2/capabilities/ratings` (`getRatingsCapability`) is the feature
 check. It answers `state: available` on a server whose item detail carries

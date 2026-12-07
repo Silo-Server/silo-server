@@ -40,7 +40,7 @@ func insightsTestPool(t *testing.T) *pgxpool.Pool {
 		"users", "media_folders", "media_items", "episodes", "media_item_libraries",
 		"media_files", "stream_nodes", "admin_playback_history", "playback_sessions_sync",
 		"dashboard_metric_samples", "dashboard_node_egress_samples",
-		"dashboard_metric_daily", "dashboard_node_egress_daily",
+		"dashboard_metric_daily", "dashboard_node_egress_daily", "ai_usage_daily",
 	}
 	for _, tbl := range tables {
 		if _, err := admin.Exec(t.Context(), fmt.Sprintf("CREATE TABLE %s.%s (LIKE public.%s INCLUDING ALL)", schema, tbl, tbl)); err != nil {
@@ -191,6 +191,7 @@ func TestAdminInsightsQueriesAndHistoryFiltersDB(t *testing.T) {
 	t.Run("people", func(t *testing.T) { assertInsightsPeopleDB(t, h) })
 	t.Run("devices", func(t *testing.T) { assertInsightsDevicesDB(t, h) })
 	t.Run("bandwidth", func(t *testing.T) { assertInsightsBandwidthDB(t, h) })
+	t.Run("ai_usage_window", func(t *testing.T) { assertInsightsAIWindowDB(t, pool, h) })
 	t.Run("history_filters_and_detail", func(t *testing.T) { assertInsightsHistoryFiltersAndDetailDB(t, h, seed) })
 	t.Run("edge_cases", func(t *testing.T) { assertInsightsEdgeCasesDB(t, pool, h) })
 }
@@ -262,6 +263,36 @@ func assertInsightsBandwidthDB(t *testing.T, h *AdminHandler) {
 		bw.Summary.PeakEgressKbps != 50000 || !bw.HasRemoteNodes || len(bw.Points) != 2 ||
 		bw.Summary.RemoteSessions != 1 || bw.Summary.LocalSessions != 1 || bw.Summary.UnknownLocationSessions != 1 {
 		t.Fatalf("unexpected bandwidth: summary=%+v points=%+v", bw.Summary, bw.Points)
+	}
+}
+
+// assertInsightsAIWindowDB checks that all time reaches back to the first
+// counted UTC day in any timezone, and a preset stops at its own start.
+func assertInsightsAIWindowDB(t *testing.T, pool *pgxpool.Pool, h *AdminHandler) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO ai_usage_daily (day, provider_id, model, feature, requests, input_tokens, output_tokens)
+		VALUES ((now() AT TIME ZONE 'UTC')::date - 60, 'p', 'm', 'other', 1, 10, 5),
+		       ((now() AT TIME ZONE 'UTC')::date, 'p', 'm', 'other', 1, 20, 5)`); err != nil {
+		t.Fatal(err)
+	}
+	var first time.Time
+	if err := pool.QueryRow(t.Context(), `SELECT min(day) FROM ai_usage_daily`).Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	all, err := h.ReadAdminInsightsAI(t.Context(), AdminInsightsAIQuery{Range: "all", TZ: "Asia/Tokyo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !all.From.Equal(first) || all.Report.Summary.Requests != 2 || all.TrackingSince == nil || !all.TrackingSince.Equal(first) {
+		t.Fatalf("all time: from=%s since=%v summary=%+v; want from and since %s with 2 requests", all.From, all.TrackingSince, all.Report.Summary, first)
+	}
+	month, err := h.ReadAdminInsightsAI(t.Context(), AdminInsightsAIQuery{Range: "30d", TZ: "UTC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if month.Report.Summary.Requests != 1 || !month.From.Equal(first.AddDate(0, 0, 31)) {
+		t.Fatalf("30d: from=%s summary=%+v; want from %s with 1 request", month.From, month.Report.Summary, first.AddDate(0, 0, 31))
 	}
 }
 

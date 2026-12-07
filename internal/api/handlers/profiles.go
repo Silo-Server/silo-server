@@ -346,6 +346,10 @@ func (h *ProfileHandler) ListProfiles(ctx context.Context, userID int) (ProfileL
 	}, nil
 }
 
+// AvatarUploadEnabled reports whether an avatar store is configured, so
+// avatar uploads can succeed.
+func (h *ProfileHandler) AvatarUploadEnabled() bool { return h.AvatarStore != nil }
+
 // GetProfile reads one profile of the account: 404 not_found when the
 // account has no profile with that ID, so another account's profile is
 // never found, and 500 when the store fails. v2 getAdminUserProfile calls

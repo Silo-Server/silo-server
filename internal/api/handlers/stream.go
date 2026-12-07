@@ -133,70 +133,35 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setPlaybackSessionLogContext(r, sessionID)
-	if h.StreamDeny.Denied(r.Context(), sessionID) {
-		writeDeniedPlaybackSession(w, r, h.PlanStoreV3, sessionID)
-		return
-	}
 
-	// Look up the session, reconstructing it from the recipe card on a not-found
-	// miss (e.g. after a server restart) so a direct/remux stream resumes instead
-	// of 404-ing. The client re-supplies its position (HTTP Range for direct, the
-	// ?seek= query for remux), so no runtime beyond the Session needs rebuilding.
-	// Without a token (or signing secret) reconstruct is off, collapsing to a
-	// plain GetSession + ownership check.
-	card, claims := verifiedStreamCardFromToken(r.URL.Query().Get(streamTokenParam), sessionID, h.JWTSecret)
-	loadCard := card
-	if _, err := h.sessionMgr.GetSession(sessionID); err == nil {
-		// A live route may have been replanned since this token was issued. Do not
-		// let stale recipe routing override the current session, and do not revive
-		// the stale recipe if the live session disappears during this request.
-		loadCard = nil
-	} else if errors.Is(err, playback.ErrSessionNotFound) {
-		if loadCard == nil {
-			// A header-authenticated session carries no token; its recipe is the
-			// server-side recovery card.
-			var recipeErr error
-			if loadCard, recipeErr = h.storedSessionRecipeV3(r.Context(), sessionID, userID); recipeErr != nil {
-				writeError(w, http.StatusInternalServerError, "internal_error", "Failed to load playback session")
-				return
-			}
-		}
-		if !requireNativeRecipeAPIEgressV3(w, loadCard) {
+	// Fast path for live sessions in memory: check GetSession once and overlap
+	// the Redis deny check with the Postgres media file lookup instead of
+	// running them serially or calling GetSession twice.
+	var (
+		session *playback.Session
+		claims  *streamtoken.Claims
+		file    *models.MediaFile
+		fileErr error
+	)
+	if rawToken := r.URL.Query().Get(streamTokenParam); rawToken != "" && h.JWTSecret != "" {
+		_, claims = verifiedStreamCardFromToken(rawToken, sessionID, h.JWTSecret)
+	}
+	if liveSession, getErr := h.sessionMgr.GetSession(sessionID); getErr == nil {
+		var ok bool
+		session, file, fileErr, ok = h.resolveLiveStreamSession(w, r, liveSession, sessionID, userID)
+		if !ok {
 			return
 		}
 	} else {
-		// Do not turn an inconsistent backend read into authority to reconstruct
-		// from a recipe whose route was never checked against a clean miss.
-		loadCard = nil
-	}
-	session, status, _ := h.TM.LoadOrReconstructSessionDetail(r.Context(), h.sessionMgr.GetSession, sessionID, userID, loadCard)
-	switch status {
-	case playback.SessionMissing:
-		writePlaybackSessionNotFound(w)
-		return
-	case playback.SessionLoadFailed:
-		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to load playback session")
-		return
-	case playback.SessionForbidden:
-		writeError(w, http.StatusForbidden, "forbidden", "Session belongs to another user")
-		return
-	case playback.SessionUnauthorized:
-		// Defensive against invariant drift, not a reachable path: this caller
-		// resolves a non-zero user before loading. Falling through would
-		// dereference the nil session the status carries.
-		writeError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
-		return
-	}
-	if !requireNativeSessionAPIEgressV3(w, session) {
-		return
-	}
-	if !requireOwningProfile(w, r, session) {
-		return
+		var ok bool
+		session, claims, file, fileErr, ok = h.resolveReconstructedStreamSession(w, r, sessionID, userID, getErr, claims)
+		if !ok {
+			return
+		}
 	}
 
-	file, err := h.fileResolver.GetByID(r.Context(), session.MediaFileID)
-	if err != nil {
-		if isPlaybackFileLookupMissing(err) {
+	if fileErr != nil {
+		if isPlaybackFileLookupMissing(fileErr) {
 			h.abortPlaybackSession(r.Context(), session)
 			writeError(w, http.StatusNotFound, "not_found", "Media file not found")
 			return

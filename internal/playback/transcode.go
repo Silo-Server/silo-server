@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1055,7 +1056,7 @@ func ResolveToneMapExecutor(ctx context.Context, opts TranscodeOpts) (TranscodeO
 		return opts, fmt.Errorf("incomplete tone-map recipe")
 	}
 	backend := ResolveHWAccelWithFFmpegContext(ctx, opts.HWAccel, opts.FFmpegPath, opts.HWDevice)
-	capabilities, err := tonemap.Probe(ctx, ResolveFFmpegPath(opts.FFmpegPath), backend, opts.HWDevice)
+	capabilities, err := tonemap.Probe(ctx, ResolveFFmpegPath(opts.FFmpegPath), backend, ToneMapProbeDevice(opts.HWDevice, backend))
 	if err != nil {
 		return opts, fmt.Errorf("%w: probe tone-map executor: %w", ErrToneMapExecutorUnavailable, err)
 	}
@@ -1071,6 +1072,57 @@ func ResolveToneMapExecutor(ctx context.Context, opts TranscodeOpts) (TranscodeO
 	return opts, nil
 }
 
+type primaryVideoProbeCacheKey struct {
+	ffprobePath string
+	inputPath   string
+	fileSize    int64
+	modTimeNS   int64
+	fileHash    string
+}
+
+const maxPrimaryVideoProbeCacheEntries = 2048
+
+var (
+	primaryVideoProbeCacheMu sync.RWMutex
+	primaryVideoProbeCache   = map[primaryVideoProbeCacheKey]models.VideoTrack{}
+)
+
+func probePrimaryVideoTrackCached(ctx context.Context, ffprobePath, inputPath string, rev tonemap.SourceRevision) (models.VideoTrack, error) {
+	info, statErr := fspath.StatContext(ctx, inputPath)
+	var key primaryVideoProbeCacheKey
+	canCache := statErr == nil && info != nil
+	if canCache {
+		key = primaryVideoProbeCacheKey{
+			ffprobePath: ffprobePath,
+			inputPath:   inputPath,
+			fileSize:    info.Size(),
+			modTimeNS:   info.ModTime().UnixNano(),
+			fileHash:    rev.FileHash,
+		}
+		primaryVideoProbeCacheMu.RLock()
+		cached, ok := primaryVideoProbeCache[key]
+		primaryVideoProbeCacheMu.RUnlock()
+		if ok {
+			return cached, nil
+		}
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, ManifestStartupTimeout)
+	defer cancel()
+	liveTrack, err := mediaprobe.ProbePrimaryVideoTrack(probeCtx, ffprobePath, inputPath)
+	if err != nil {
+		return models.VideoTrack{}, err
+	}
+	if canCache {
+		primaryVideoProbeCacheMu.Lock()
+		if len(primaryVideoProbeCache) >= maxPrimaryVideoProbeCacheEntries {
+			clear(primaryVideoProbeCache)
+		}
+		primaryVideoProbeCache[key] = liveTrack
+		primaryVideoProbeCacheMu.Unlock()
+	}
+	return liveTrack, nil
+}
+
 // validateToneMapSource rechecks the source revision and, for ambiguous
 // classifications, runs the selected executor's representative-frame preflight.
 func validateToneMapSource(ctx context.Context, opts TranscodeOpts) error {
@@ -1083,12 +1135,11 @@ func validateToneMapSource(ctx context.Context, opts TranscodeOpts) error {
 		}
 		return fmt.Errorf("%w: %w", ErrToneMapSourceValidationUnavailable, err)
 	}
-	probeCtx, cancel := context.WithTimeout(ctx, ManifestStartupTimeout)
-	defer cancel()
-	liveTrack, err := mediaprobe.ProbePrimaryVideoTrack(
-		probeCtx,
+	liveTrack, err := probePrimaryVideoTrackCached(
+		ctx,
 		mediaprobe.FFprobePathFromFFmpeg(ResolveFFmpegPath(opts.FFmpegPath)),
 		opts.InputPath,
+		opts.ToneMapSourceRevision,
 	)
 	if err != nil {
 		if errors.Is(err, mediaprobe.ErrPrimaryVideoNotFound) {
@@ -1168,11 +1219,22 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	// Limit input probing to speed up startup, especially on network storage.
 	// -fflags +genpts generates PTS for files with missing timestamps;
 	// +fastseek enables faster input seeking (matches Jellyfin).
+	// Keyframe-planned copy keeps the wide probe whatever the container.
+	analyzeDuration, probeSize := inputProbeBudget(opts.InputPath, opts.copyGroupPrefix != "")
 	args = append(args,
 		"-fflags", "+genpts+fastseek",
-		"-analyzeduration", "3000000", // 3 seconds (default 5s)
-		"-probesize", "5000000", // 5 MB (default 5MB, explicit for clarity)
+		"-analyzeduration", analyzeDuration,
+		"-probesize", probeSize,
 	)
+
+	// Bound CPU decoder thread count before -i on live transcodes so FFmpeg
+	// does not spawn 16+ frame-threading decode workers and buffer a dozen
+	// decoded frames before emitting frame 0.
+	if !opts.preparedFileEncode {
+		if decodeThreads := softwareDecodeThreadLimit(opts, isVideoCopy, isAudioCopy); decodeThreads > 0 {
+			args = append(args, "-threads", strconv.Itoa(decodeThreads))
+		}
+	}
 
 	// Seek before input for fast seeking.
 	if opts.SeekSeconds > 0 {
@@ -1604,6 +1666,86 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 // delay its first segments by about 5%.
 const restartX264Params = "mbtree=1:rc-lookahead=10"
 
+// fastStartX264Params removes x264's lookahead and frame-threading delay on
+// fresh live starts so segment 0 flushes sooner. A fresh generation encodes
+// the whole title until a seek restarts it, so only latency settings belong
+// here: B-frames, adaptive quantization, and partition analysis cost bitrate
+// and quality for the entire session while adding no measurable startup time.
+const fastStartX264Params = "sync-lookahead=0:rc-lookahead=0:sliced-threads=1"
+
+// inputProbeBudget returns the -analyzeduration and -probesize for an FFmpeg
+// input. Matroska and MP4 describe their tracks in the container header, so a
+// tight probe avoids scanning megabytes of sparse subtitle packets before
+// frame 0. MPEG transport and program streams describe a track only through
+// its packets, so they keep the wide 3 s / 5 MB probe; so does wide, for
+// callers that need it regardless of the container.
+func inputProbeBudget(path string, wide bool) (analyzeDuration, probeSize string) {
+	if wide || needsWideInputProbe(path) {
+		return "3000000", "5000000"
+	}
+	return "500000", "500000"
+}
+
+// needsWideInputProbe reports whether an input may carry stream parameters
+// only in its packets: an MPEG transport or program stream by its extension,
+// or an input whose container the path cannot tell, such as the relay URL a
+// transcode node reads a source through when it lacks the media mount.
+func needsWideInputProbe(path string) bool {
+	if strings.Contains(path, "://") {
+		return true
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".ts", ".m2ts", ".mts", ".m2t", ".trp", ".mpg", ".mpeg", ".vob", ".m2p", ".evo":
+		return true
+	default:
+		return false
+	}
+}
+
+// softwareDecodeThreadLimit bounds FFmpeg's input decoder thread count for
+// live CPU-decoded starts. On high-core hosts FFmpeg's auto-threading opens up
+// to 16 frame threads that buffer ~16 decoded frames before handing frame 0 to
+// the filter graph.
+func softwareDecodeThreadLimit(opts TranscodeOpts, isVideoCopy, isAudioCopy bool) int {
+	if isVideoCopy {
+		if !isAudioCopy {
+			return 1
+		}
+		return 0
+	}
+	if !opts.SoftwareVideoDecode && isHardwareTranscodeBackend(opts.HWAccel) {
+		return 0
+	}
+	cpus := runtime.NumCPU()
+	capThreads := 4
+	if opts.ToneMapMode == tonemap.ModeSoftware {
+		capThreads = 8
+	} else if h, ok := scaleTargetHeight(opts.TargetResolution); ok && h > 1080 {
+		capThreads = 8
+	}
+	if cpus < capThreads {
+		return cpus
+	}
+	return capThreads
+}
+
+// softwareEncodeThreadLimit bounds FFmpeg's encoder and filter thread pool on
+// high-core servers while giving 4K software tone-mapping enough parallelism
+// for zscale + tonemapx + sliced libx264.
+func softwareEncodeThreadLimit(opts TranscodeOpts) int {
+	cpus := runtime.NumCPU()
+	capThreads := 8
+	if opts.ToneMapMode == tonemap.ModeSoftware {
+		capThreads = 16
+	} else if h, ok := scaleTargetHeight(opts.TargetResolution); ok && h > 1080 {
+		capThreads = 12
+	}
+	if cpus < capThreads {
+		return cpus
+	}
+	return capThreads
+}
+
 // videoPreset returns an encoder-compatible preset. CPU encoders use superfast
 // for a fresh start, and software H.264 for its restarts too (see
 // restartX264Params); software HEVC restarts use veryfast. QSV stays on the
@@ -1647,6 +1789,9 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 	switch {
 	case opts.HWAccel == "qsv" && codec == transcodeCodecH264:
 		args = append(args, "-c:v", "h264_qsv", "-preset", preset)
+		if !opts.preparedFileEncode {
+			args = append(args, "-async_depth", "1", "-bf", "0", "-look_ahead", "0")
+		}
 		if hasBitrateCap {
 			args = appendCappedVBRArgs(args, opts.TargetBitrateKbps)
 		} else {
@@ -1654,6 +1799,9 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 		}
 	case opts.HWAccel == "qsv" && codec == transcodeCodecHEVC:
 		args = append(args, "-c:v", "hevc_qsv", "-preset", preset)
+		if !opts.preparedFileEncode {
+			args = append(args, "-async_depth", "1", "-bf", "0")
+		}
 		if hasBitrateCap {
 			args = appendCappedVBRArgs(args, opts.TargetBitrateKbps)
 		} else {
@@ -1676,6 +1824,9 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 		}
 	case opts.HWAccel == transcodeHWNVENC && codec == transcodeCodecH264:
 		args = append(args, "-c:v", "h264_nvenc", "-rc:v", "vbr")
+		if !opts.preparedFileEncode {
+			args = append(args, "-preset", "p2", "-rc-lookahead", "0")
+		}
 		if hasBitrateCap {
 			args = appendCappedVBRArgs(args, opts.TargetBitrateKbps)
 		} else {
@@ -1683,6 +1834,9 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 		}
 	case opts.HWAccel == transcodeHWNVENC && codec == transcodeCodecHEVC:
 		args = append(args, "-c:v", "hevc_nvenc", "-rc:v", "vbr")
+		if !opts.preparedFileEncode {
+			args = append(args, "-preset", "p2", "-rc-lookahead", "0")
+		}
 		if hasBitrateCap {
 			args = appendCappedVBRArgs(args, opts.TargetBitrateKbps)
 		} else {
@@ -1712,8 +1866,20 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 		// CPU fallback — match Jellyfin's proven browser-compatible settings.
 		// Force yuv420p to ensure 8-bit output (10-bit sources produce High 10
 		// Profile which browsers cannot decode via MSE).
+		if !opts.preparedFileEncode {
+			if t := softwareEncodeThreadLimit(opts); t > 0 {
+				ts := strconv.Itoa(t)
+				args = append(args, "-threads", ts)
+				if opts.ToneMapMode == tonemap.ModeSoftware {
+					args = append(args, "-filter_threads", ts)
+				}
+			}
+		}
 		if codec == transcodeCodecHEVC {
 			args = append(args, "-c:v", "libx265", "-preset", preset, "-crf", "28", "-pix_fmt", "yuv420p")
+			if !opts.preparedFileEncode && opts.FastStart {
+				args = append(args, "-x265-params", "rc-lookahead=5")
+			}
 		} else {
 			args = append(args, "-c:v", "libx264", "-preset", preset, "-crf", "23",
 				"-pix_fmt", "yuv420p", "-profile:v", "high")
@@ -1721,7 +1887,9 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 			// so libx264 picks the level from the actual output instead.
 			if !opts.preparedFileEncode {
 				args = append(args, "-level", "4.1")
-				if !opts.FastStart {
+				if opts.FastStart {
+					args = append(args, "-x264-params", fastStartX264Params)
+				} else {
 					args = append(args, "-x264-params", restartX264Params)
 				}
 			}
@@ -1892,6 +2060,9 @@ func appendToneMapExecutorFilterArgs(args []string, opts TranscodeOpts) []string
 func toneMapScaleFilter(opts TranscodeOpts) string {
 	switch opts.ToneMapMode {
 	case tonemap.ModeSoftware:
+		if height, ok := scaleTargetHeight(opts.TargetResolution); ok && opts.ToneMapSourceKind != tonemap.SourceDolbyVision {
+			return tonemap.SoftwareFilterScaled(opts.ToneMapSourceKind, opts.ToneMapFilter, height)
+		}
 		filter := tonemap.SoftwareFilter(opts.ToneMapSourceKind, opts.ToneMapFilter)
 		if scale := resolutionToScale(opts.TargetResolution); scale != "" {
 			filter += "," + scale
@@ -2207,7 +2378,7 @@ func appendAudioArgs(args []string, opts TranscodeOpts) []string {
 		}
 	default:
 		channels, bitrateKbps := ResolveAACOutputV3(opts.TargetAudioChannels, opts.TargetAudioBitrateKbps)
-		args = append(args, "-c:a", "aac", "-b:a", strconv.Itoa(bitrateKbps)+"k", "-ac", strconv.Itoa(channels))
+		args = append(args, "-c:a", "aac", "-b:a", strconv.Itoa(bitrateKbps)+"k", "-ac", strconv.Itoa(channels), "-aac_coder", "fast")
 		args = appendAACEncodeFilterArgs(args, opts.SourceAudioChannels, opts.TargetCodecAudio, opts.TargetAudioChannels, channels)
 	}
 
@@ -2902,37 +3073,39 @@ func prepareSubtitleFilterInput(ctx context.Context, opts *TranscodeOpts) error 
 	return nil
 }
 
-// minManifestSegments is the standard startup lead for actively encoded HLS.
-// True video transcodes benefit from a larger cushion so playback does not
-// outrun the encoder immediately after the first frame appears.
+// minManifestSegments is the startup lead for reconstructed generations that
+// do not carry FastStart.
 const minManifestSegments = 3
 
 // minCopyManifestSegments is the startup lead for codec-copy sessions.
-// Copying video while transcoding only audio can produce startup files far
-// faster than real-time encoding, so waiting for 3 full segments adds
-// unnecessary latency at playback start.
-const minCopyManifestSegments = 2
+// One complete, atomically renamed segment (plus init.mp4) already proves the
+// demuxer, audio encoder, and HLS muxer are healthy and gives the player a
+// full source GOP while FFmpeg copies ahead at many times real time.
+const minCopyManifestSegments = 1
 
-// minFreshHardwareManifestSegments keeps one complete fragment of headroom
-// after the first playable fragment. A fresh hardware encoder produces that
-// window comfortably ahead of real time, while CPU encodes and reconstructed
-// generations retain the larger three-fragment safety margin below.
-const minFreshHardwareManifestSegments = 2
+// minFreshHardwareStartupSegments is the startup lead for fresh live starts on
+// a hardware encoder. Once one full 2-second segment is flushed and renamed on
+// disk, hardware fallback checks have passed, and the encoder runs far enough
+// ahead of real time that the player does not catch up with it.
+const minFreshHardwareStartupSegments = 1
+
+// minFreshSoftwareStartupSegments keeps one segment of headroom for a fresh
+// CPU encode. A heavy CPU encode (4K tone mapping, bitmap burn-in) runs close
+// to real time, so with a one-segment lead the player would stall on the next
+// segments instead of waiting a little longer for the first frame.
+const minFreshSoftwareStartupSegments = 2
 
 func startupSegmentRequirement(opts TranscodeOpts) int {
 	if strings.EqualFold(opts.TargetCodecVideo, "copy") {
 		return minCopyManifestSegments
 	}
-	if opts.FastStart {
-		switch opts.HWAccel {
-		case transcodeHWQSV, transcodeHWVAAPI, transcodeHWNVENC:
-			if bitmapBurnInActive(opts) {
-				return 1
-			}
-			return minFreshHardwareManifestSegments
-		}
+	if !opts.FastStart {
+		return minManifestSegments
 	}
-	return minManifestSegments
+	if isHardwareTranscodeBackend(opts.EffectiveEncoderHWAccel()) {
+		return minFreshHardwareStartupSegments
+	}
+	return minFreshSoftwareStartupSegments
 }
 
 // GetManifest returns the HLS m3u8 manifest content.
@@ -3048,7 +3221,9 @@ func sameManifestFile(current, inherited os.FileInfo) bool {
 // segment into place or rewrites the playlist, so a finished file can go
 // unnoticed for up to one interval. Every transcoded startup and seek waits on
 // output at least once. A check opens or stats one file, or reads the playlist
-// and stats its startup segments, so a short interval costs little.
+// and stats its startup segments, so a short interval costs little. It drives
+// every segment wait for the life of a session, not only startup, so it stays
+// at 10 ms.
 const outputPollInterval = 10 * time.Millisecond
 
 // WaitForManifest polls until the manifest is ready for playback or the timeout
