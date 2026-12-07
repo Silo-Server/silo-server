@@ -104,11 +104,12 @@ type ArtifactManager struct {
 	owner     string
 	liveCfg   func() *config.Config
 	// nodeKeys signs requests to transcode nodes; see SetNodeKeys.
-	nodeKeys             nodeauth.Keyring
-	settings             SettingsReader
-	notify               ArtifactNotifier
-	remoteRecoveryBudget time.Duration
-	remoteCleanupBudget  time.Duration
+	nodeKeys                nodeauth.Keyring
+	settings                SettingsReader
+	notify                  ArtifactNotifier
+	remoteRecoveryBudget    time.Duration
+	remoteCleanupBudget     time.Duration
+	busyMaintenanceInterval time.Duration
 
 	mu             sync.Mutex
 	kick           func()
@@ -887,9 +888,17 @@ func (m *ArtifactManager) requeueRemoteArtifactWithFence(ctx context.Context, a 
 }
 
 // drain claims and encodes jobs through a bounded worker pool until the queue is
-// empty or the context is canceled.
+// empty or the context is canceled. While the pass stays busy, it runs queue
+// recovery, ready-artifact recovery, storage clean-up, and the storage-full
+// refresh on the same 30-second cadence as an idle task so a long batch never
+// starves maintenance.
 func (m *ArtifactManager) drain(ctx context.Context) error {
-	return drainPool(ctx, m.prepareLimit, prepareLimitRecheck,
+	interval := m.busyMaintenanceInterval
+	if interval <= 0 {
+		interval = defaultBusyMaintenanceInterval
+	}
+	recheck := min(prepareLimitRecheck, interval)
+	return drainPool(ctx, m.prepareLimit, recheck,
 		func(ctx context.Context, running []string) (*Artifact, error) {
 			job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease, running)
 			if err == nil {
@@ -897,12 +906,108 @@ func (m *ArtifactManager) drain(ctx context.Context) error {
 			}
 			return job, err
 		},
-		m.encodeOne)
+		m.encodeOne,
+		interval,
+		m.maintainWhileBusy)
+}
+
+// maintainWhileBusy runs queue recovery, ready-artifact recovery, storage
+// clean-up, and the storage-full refresh while a preparation pass is busy. Each
+// expensive sweep keeps its own interval gate, matching the idle task schedule.
+func (m *ArtifactManager) maintainWhileBusy(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	m.recoverQueueState(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	m.recoverReadyArtifacts(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	m.cleanupRemoteOrphans(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	m.sweepStale(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	if _, refreshed := m.maintainStoragePass(ctx, false, ""); !refreshed && ctx.Err() == nil {
+		m.refreshStorageFull(ctx)
+	}
 }
 
 // prepareLimitRecheck bounds how long a full pool waits before it reads the
 // live download.max_concurrent_prepares again.
 const prepareLimitRecheck = 2 * time.Second
+
+// defaultBusyMaintenanceInterval matches the encode_download_artifacts task's
+// 30-second interval trigger so maintenance keeps its usual cadence during a
+// busy preparation pass.
+const defaultBusyMaintenanceInterval = 30 * time.Second
+
+// busyMaintenance runs periodic maintenance in at most one goroutine while
+// drainPool is busy, without holding an encode slot.
+type busyMaintenance struct {
+	interval time.Duration
+	run      func(context.Context)
+	wg       *sync.WaitGroup
+	onDone   func()
+
+	mu      sync.Mutex
+	running bool
+	next    time.Time
+}
+
+func newBusyMaintenance(interval time.Duration, run func(context.Context), wg *sync.WaitGroup, onDone func()) *busyMaintenance {
+	if run == nil || interval <= 0 {
+		return nil
+	}
+	return &busyMaintenance{
+		interval: interval,
+		run:      run,
+		wg:       wg,
+		onDone:   onDone,
+		next:     time.Now().Add(interval),
+	}
+}
+
+func (b *busyMaintenance) active() bool {
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.running
+}
+
+func (b *busyMaintenance) maybeStart(ctx context.Context) {
+	if b == nil || ctx.Err() != nil {
+		return
+	}
+	b.mu.Lock()
+	if b.running || time.Now().Before(b.next) {
+		b.mu.Unlock()
+		return
+	}
+	b.running = true
+	b.mu.Unlock()
+
+	b.wg.Add(1)
+	go func() {
+		defer b.wg.Done()
+		defer func() {
+			b.mu.Lock()
+			b.running = false
+			b.next = time.Now().Add(b.interval)
+			b.mu.Unlock()
+			b.onDone()
+		}()
+		b.run(ctx)
+	}()
+}
 
 // prepareLimit is this replica's current preparation worker count.
 func (m *ArtifactManager) prepareLimit() int {
@@ -923,12 +1028,19 @@ func (m *ArtifactManager) prepareLimit() int {
 // Nothing else would start it: while this run drains, the task manager turns
 // away the kick that job's create sends.
 //
+// When maintain is set with a positive maintainInterval, the pool also starts
+// at most one non-overlapping maintenance goroutine whenever that interval has
+// elapsed, without taking an encode slot. If the last encode ends while a
+// maintenance pass is still running, the pool waits for it and claims again so
+// any job it requeued starts in the same pass.
+//
 // claim receives the IDs this pool is running and must not return one of
 // them: a running job whose lease lapsed (its heartbeat kept failing through a
 // database outage) is claimable again, and a second run of it would encode the
 // same output path beside the first.
 func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
-	claim func(ctx context.Context, running []string) (*Artifact, error), run func(context.Context, *Artifact)) error {
+	claim func(ctx context.Context, running []string) (*Artifact, error), run func(context.Context, *Artifact),
+	maintainInterval time.Duration, maintain func(context.Context)) error {
 	var (
 		wg     sync.WaitGroup
 		mu     sync.Mutex
@@ -950,9 +1062,17 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 		return ids
 	}
 	freed := make(chan struct{}, 1)
+	notifyFreed := func() {
+		select {
+		case freed <- struct{}{}:
+		default:
+		}
+	}
+	maint := newBusyMaintenance(maintainInterval, maintain, &wg, notifyFreed)
 	ticker := time.NewTicker(recheck)
 	defer ticker.Stop()
-	// wake blocks until a job finishes, the recheck elapses, or ctx ends.
+	// wake blocks until a job or maintenance pass finishes, the recheck
+	// elapses, or ctx ends.
 	wake := func() error {
 		select {
 		case <-freed:
@@ -963,6 +1083,7 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 		return nil
 	}
 	for {
+		maint.maybeStart(ctx)
 		// Wait for a free slot BEFORE claiming. A claimed job is leased but only
 		// heartbeated once encodeOne runs; claiming first and then waiting for a
 		// slot would leave the job leased-but-unattended, so its lease could lapse
@@ -972,6 +1093,7 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 			if err := wake(); err != nil {
 				return err
 			}
+			maint.maybeStart(ctx)
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -981,16 +1103,18 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr // pgx honors ctx, so a canceled claim fails too
 			}
-			if count() == 0 {
-				if errors.Is(err, ErrNoArtifactJob) {
+			noJob := errors.Is(err, ErrNoArtifactJob)
+			if count() == 0 && (!noJob || !maint.active()) {
+				if noJob {
 					return nil
 				}
 				return err
 			}
-			// Jobs still run, so this run stays alive for them anyway: a
-			// failed claim (a database blip) is retried on the same schedule
-			// rather than ending claims until they finish.
-			if !errors.Is(err, ErrNoArtifactJob) {
+			// Jobs still run, or an in-flight maintenance pass may requeue one,
+			// so this run stays alive anyway: a failed claim (a database blip)
+			// is retried on the same schedule rather than ending claims until
+			// they finish.
+			if !noJob {
 				slog.WarnContext(ctx, "claiming a download artifact job failed; retrying", "component", "downloads", "error", err)
 			}
 			if err := wake(); err != nil {
@@ -1008,10 +1132,7 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 				mu.Lock()
 				delete(active, a.ID)
 				mu.Unlock()
-				select {
-				case freed <- struct{}{}:
-				default:
-				}
+				notifyFreed()
 			}()
 			run(ctx, a)
 		}(job)
