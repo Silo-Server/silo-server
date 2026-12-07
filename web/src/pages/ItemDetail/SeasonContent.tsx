@@ -54,7 +54,6 @@ export default function SeasonContent({
   const {
     data: episodesData,
     isLoading: episodesLoading,
-    isError: episodesFailed,
     error: episodesError,
     isFetching: episodesFetching,
     refetch: refetchEpisodes,
@@ -218,7 +217,7 @@ export default function SeasonContent({
 
             {/* A failed list keeps the season on screen; only this section
               says so. A failed refetch keeps the list it already has. */}
-            {episodesFailed && !episodesData ? (
+            {episodesError && !episodesData ? (
               <div
                 role="alert"
                 className="border-border bg-surface flex flex-wrap items-center justify-between gap-3 rounded-lg border p-5"
