@@ -46,6 +46,9 @@ func TestEpisodeCatalogCountsMatchCursorPagesPostgres(t *testing.T) {
 		{name: "watched", rules: []QueryRule{{Field: "watched", Op: "is", Value: true}}, want: 2},
 		{name: "in progress", rules: []QueryRule{{Field: "in_progress", Op: "is", Value: true}}, want: 1},
 		{name: "watched recently", rules: []QueryRule{{Field: "last_watched", Op: "in_last", Value: "30d"}}, want: 2},
+		// Every episode row was just created.
+		{name: "added recently", rules: []QueryRule{{Field: "added_at", Op: "in_last", Value: "14d"}}, want: 8},
+		{name: "not added recently", rules: []QueryRule{{Field: "added_at", Op: "not_in_last", Value: "14d"}}, want: 0},
 		{name: "genre", rules: []QueryRule{{Field: "genre", Op: "is", Value: "Comedy"}}, want: 5},
 		{name: "item limit", limit: &two, want: 2},
 		{name: "unwatched name prefix", rules: unwatched, access: func(a AccessFilter) AccessFilter { a.NamePrefix = "A"; return a }, want: 1},
