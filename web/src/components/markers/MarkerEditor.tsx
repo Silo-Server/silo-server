@@ -201,7 +201,7 @@ function MarkerEditorBody({
   const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
   const setFileMarkers = useSetFileMarkers(itemId);
   const saving = setFileMarkers.isPending;
-  const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
+  const { data, isLoading, isError, isFetching, refetch } = byFile ? fileMarkers : itemMarkers;
   const history = byFile ? fileHistory : itemHistory;
 
   return (
@@ -243,25 +243,45 @@ function MarkerEditorBody({
         <div className="text-muted-foreground flex items-center justify-center py-8">
           <Loader2 className="size-5 animate-spin" />
         </div>
-      ) : isError || !data ? (
+      ) : !data ? (
         <p className="text-destructive py-6 text-center text-sm">
           {t("web.markers.dialog.loadFailed")}
         </p>
       ) : (
-        // Keyed by file id so the form re-initializes from fresh data without
-        // a state-syncing effect.
-        <MarkerEditorForm
-          key={data.file_id}
-          data={data}
-          save={(body, onSaved) =>
-            setFileMarkers.mutate({ fileId: data.file_id, body }, { onSuccess: onSaved })
-          }
-          saving={saving}
-          history={isAdmin ? (history.data ?? []) : []}
-          historyLoading={isAdmin && history.isLoading}
-          showHistory={isAdmin}
-          onClose={onClose}
-        />
+        <>
+          {isError && (
+            <div
+              role="alert"
+              className="border-destructive/30 bg-destructive/10 text-destructive-label flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
+            >
+              <span>{t("web.markers.dialog.loadFailed")}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+                className="h-6 px-2 text-xs"
+              >
+                {t("common.tryAgain")}
+              </Button>
+            </div>
+          )}
+          {/* Keyed by file id so the form re-initializes from fresh data without
+              a state-syncing effect. */}
+          <MarkerEditorForm
+            key={data.file_id}
+            data={data}
+            save={(body, onSaved) =>
+              setFileMarkers.mutate({ fileId: data.file_id, body }, { onSuccess: onSaved })
+            }
+            saving={saving}
+            history={isAdmin ? (history.data ?? []) : []}
+            historyLoading={isAdmin && history.isLoading}
+            showHistory={isAdmin}
+            onClose={onClose}
+          />
+        </>
       )}
     </>
   );
