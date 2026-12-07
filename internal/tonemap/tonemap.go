@@ -724,6 +724,25 @@ func SoftwareConversionFilter(kind SourceKind, filterName string) string {
 	return SoftwareConversionFilterScaled(kind, filterName, 0)
 }
 
+// softwareBT2390Stage returns the tonemapx stage writing BT.709 limited-range
+// YUV 4:2:0 directly so no trailing zscale pass is needed.
+func softwareBT2390Stage(extraOptions string) string {
+	return SoftwareFilterBT2390 + "=tonemap=bt2390" + toneMapPeakOption + ":p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p" + extraOptions
+}
+
+const softwareHableTail = ",format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
+
+// UnclassifiedSoftwareConversionFilter builds the best-effort software
+// HDR-to-SDR conversion graph when no SourceKind is classified (relying on the
+// decoded frames' own color tags), sharing the same conversion stage as
+// SoftwareConversionFilterScaled.
+func UnclassifiedSoftwareConversionFilter(filterName string) string {
+	if filterName == SoftwareFilterBT2390 {
+		return softwareBT2390Stage("")
+	}
+	return "zscale=t=linear:npl=100" + softwareHableTail
+}
+
 // SoftwareConversionFilterScaled builds the software HDR-to-SDR conversion
 // graph, optionally downscaling to height before tone mapping when safe.
 // Scaling in 10-bit HDR space before tonemapx/tonemap avoids running per-pixel
@@ -744,12 +763,10 @@ func SoftwareConversionFilterScaled(kind SourceKind, filterName string, height i
 	if filterName == SoftwareFilterBT2390 {
 		return SourceParameters(kind) +
 			scalePrefix +
-			",tonemapx=tonemap=bt2390" + toneMapPeakOption + softwareDolbyVisionOption(kind) +
-			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
+			"," + softwareBT2390Stage(softwareDolbyVisionOption(kind))
 	}
 	return SourceParameters(kind) +
-		",zscale=t=linear:npl=100" + scaleSuffix + ",format=gbrpf32le,tonemap=hable" +
-		",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
+		",zscale=t=linear:npl=100" + scaleSuffix + softwareHableTail
 }
 
 // SoftwareFilter builds the complete software conversion graph for a source
@@ -851,11 +868,11 @@ func IntelOpenCLReturnFilter() string {
 	return "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi"
 }
 
-// toneMapPeakOption pins the source peak tonemapx and tonemap_opencl map to
-// SDR at 1000 nits (the option counts in tens of nits), so every source
-// converts on the same curve. Left unset, both filters read a Dolby Vision
-// frame's peak from its RPU instead, and a title mastered at 4000 nits comes
-// out about a third darker in the midtones.
+// toneMapPeakOption pins the source peak tonemapx, tonemap_opencl, and
+// tonemap_cuda map to SDR at 1000 nits (the option counts in tens of nits), so
+// every backend converts on the same curve. Left unset, the filters read a
+// title's mastering/RPU peak instead, and a title mastered at 4000 nits comes
+// out noticeably darker in the midtones on backends that omit the pin.
 const toneMapPeakOption = ":peak=100"
 
 // OpenCLToneMapFilter returns Jellyfin's BT.2390 OpenCL GPU tone-map stage for
@@ -882,7 +899,7 @@ func vaapiSDRFilter() string {
 
 // CUDAFilter returns the CUDA HDR-to-SDR conversion stage.
 func CUDAFilter(kind SourceKind) string {
-	return HardwareFilterCUDA + "=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv" + gpuDolbyVisionOption(kind)
+	return HardwareFilterCUDA + "=tonemap=bt2390" + toneMapPeakOption + ":format=nv12:p=bt709:t=bt709:m=bt709:r=tv" + gpuDolbyVisionOption(kind)
 }
 
 // VideoToolboxFilter builds Apple's HDR-to-SDR pixel-transfer conversion.

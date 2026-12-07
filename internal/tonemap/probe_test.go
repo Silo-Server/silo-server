@@ -601,3 +601,26 @@ func TestProbeSkipsInaccessibleDRIDevicesInClusterList(t *testing.T) {
 		t.Fatalf("inaccessible DRI probe advertised hardware capabilities: %#v", noDevCaps)
 	}
 }
+
+func TestProbeFallsBackFromTonemapxToHableWhenSmokeFails(t *testing.T) {
+	resetProbeCache(t)
+	const bothFilters = " .S. zscale V->V\n .S. tonemapx V->V\n .S. tonemap V->V\n .S. sidedata V->V\n"
+	calls := 0
+	runner := listingRunner(&calls, bothFilters, "libx264", func(args string) ([]byte, error) {
+		if strings.Contains(args, "tonemapx=") {
+			return []byte("Option 'format' not found"), errors.New("exit status 1")
+		}
+		return nil, nil
+	})
+
+	got, err := probeCached(t.Context(), "/ffmpeg-legacy-tonemapx", BackendSoftware, "", runner, time.Now)
+	if err != nil {
+		t.Fatalf("probe error = %v", err)
+	}
+	if len(got) != 1 || got[0].Filter != SoftwareFilterHable {
+		t.Fatalf("capabilities = %#v, want software fallback to %q", got, SoftwareFilterHable)
+	}
+	if !got.Supports(ModeSoftware, SourcePQ) || !got.Supports(ModeSoftware, SourceHLG) || got.Supports(ModeSoftware, SourceDolbyVision) {
+		t.Fatalf("fallback capabilities = %#v, want standard kinds without Dolby Vision", got)
+	}
+}

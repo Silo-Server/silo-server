@@ -364,10 +364,11 @@ func capabilityCoversAllSourceKinds(capabilities Capabilities, mode Mode, backen
 
 // ProbeTotalTimeout budgets one bounded deadline for every listing and smoke
 // command the selected backend and device set can execute. The software filter
-// is only known after the listing, so its full-range PQ and Dolby Vision smokes
-// are always counted.
+// is only known after the listing, so both tonemapx (AllSourceKinds) and a
+// potential fallback to tonemap (Hable) are counted.
 func ProbeTotalTimeout(hardwareBackend, hardwareDevice string) time.Duration {
-	total := time.Duration(2+len(AllSourceKinds())) * probeCommandTimeout
+	softwareCommands := len(AllSourceKinds()) + len(smokeKindsForFilter(SoftwareFilterHable))
+	total := time.Duration(2+softwareCommands) * probeCommandTimeout
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
 	switch backend {
 	case BackendQSV, BackendVAAPI, BackendNVENC, BackendVideoToolbox:
@@ -504,6 +505,15 @@ func probeInventory(
 		kinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKindsForFilter(softwareFilter), func(kind SourceKind) []string {
 			return softwareSmokeArgs(fixturePath, kind, softwareFilter)
 		})
+		if softwareFilter == SoftwareFilterBT2390 && !hasHDRSourceKind(kinds) && FilterListingHas(filters, SoftwareFilterHable) {
+			hableKinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKindsForFilter(SoftwareFilterHable), func(kind SourceKind) []string {
+				return softwareSmokeArgs(fixturePath, kind, SoftwareFilterHable)
+			})
+			if hasHDRSourceKind(hableKinds) {
+				softwareFilter = SoftwareFilterHable
+				kinds = hableKinds
+			}
+		}
 		if len(kinds) > 0 {
 			capabilities = append(capabilities, Capability{Mode: ModeSoftware, Backend: BackendSoftware, Filter: softwareFilter, SourceKinds: kinds})
 		}
@@ -519,6 +529,15 @@ func probeInventory(
 		}
 	}
 	return capabilities, verdict
+}
+
+func hasHDRSourceKind(kinds []SourceKind) bool {
+	for _, kind := range kinds {
+		if !IsSDRSource(kind) {
+			return true
+		}
+	}
+	return false
 }
 
 // hardwareSmokeSourceKinds returns only source kinds converted successfully on

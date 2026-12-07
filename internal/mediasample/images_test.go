@@ -250,7 +250,7 @@ func TestRunImageCUDAHardwareToneMap(t *testing.T) {
 			toneMap:        &ToneMap{AllowSoftware: false, Source: tonemap.SourcePQ},
 			width:          300,
 			wantDecoder:    "hardware:nvenc",
-			wantGraphParts: []string{"setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemap_cuda=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,scale_cuda=w=min(iw\\,1200):h=-2:interp_algo=bilinear:format=nv12,hwdownload,format=nv12"},
+			wantGraphParts: []string{"setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,scale_cuda=w=min(iw\\,1200):h=-2:interp_algo=bilinear:format=nv12,hwdownload,format=nv12"},
 			forbidParts:    []string{"tonemapx", "tonemap_vaapi", "procamp_vaapi", "DOVI_RPU_BUFFER"},
 		},
 		{
@@ -259,7 +259,7 @@ func TestRunImageCUDAHardwareToneMap(t *testing.T) {
 			filters:        jellyfinAll,
 			toneMap:        &ToneMap{AllowSoftware: false, Source: tonemap.SourceDolbyVision},
 			wantDecoder:    "hardware:nvenc",
-			wantGraphParts: []string{"tonemap_cuda=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1,hwdownload,format=nv12"},
+			wantGraphParts: []string{"tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1,hwdownload,format=nv12"},
 			forbidParts:    []string{"scale_cuda"},
 		},
 		{
@@ -300,7 +300,7 @@ func TestRunImageCUDAHardwareToneMap(t *testing.T) {
 			filters:        jellyfinAll,
 			toneMap:        &ToneMap{AllowSoftware: false},
 			wantDecoder:    "hardware:nvenc",
-			wantGraphParts: []string{"setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemap_cuda=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,hwdownload,format=nv12"},
+			wantGraphParts: []string{"setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,hwdownload,format=nv12"},
 		},
 	})
 }
@@ -374,7 +374,7 @@ func TestRunImageVAAPIQSVAndVideoToolboxToneMap(t *testing.T) {
 			toneMap:        &ToneMap{AllowSoftware: true, Source: tonemap.SourceDolbyVision},
 			wantDecoder:    "hardware:videotoolbox",
 			wantArgs:       []string{"-hwaccel", "videotoolbox"},
-			wantGraphParts: []string{"tonemapx=tonemap=bt2390:peak=100:apply_dovi=1"},
+			wantGraphParts: []string{"tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p:apply_dovi=1"},
 			forbidParts:    []string{"scale_vt", "videotoolbox_vld"},
 		},
 		{

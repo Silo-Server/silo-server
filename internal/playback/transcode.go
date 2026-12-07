@@ -2055,19 +2055,26 @@ func appendToneMapExecutorFilterArgs(args []string, opts TranscodeOpts) []string
 	}
 }
 
+// softwareToneMapScaledFilter returns the software tone-map graph scaled to
+// opts.TargetResolution when set, pre-scaling non-Dolby-Vision sources before
+// tone mapping and scaling Dolby Vision after RPU reshaping.
+func softwareToneMapScaledFilter(opts TranscodeOpts, filterName string) string {
+	if height, ok := scaleTargetHeight(opts.TargetResolution); ok && opts.ToneMapSourceKind != tonemap.SourceDolbyVision {
+		return tonemap.SoftwareFilterScaled(opts.ToneMapSourceKind, filterName, height)
+	}
+	filter := tonemap.SoftwareFilter(opts.ToneMapSourceKind, filterName)
+	if scale := resolutionToScale(opts.TargetResolution); scale != "" {
+		filter += "," + scale
+	}
+	return filter
+}
+
 // toneMapScaleFilter builds the subtitle-free graph for the frozen software or
 // hardware executor, including output scaling and HDR metadata removal.
 func toneMapScaleFilter(opts TranscodeOpts) string {
 	switch opts.ToneMapMode {
 	case tonemap.ModeSoftware:
-		if height, ok := scaleTargetHeight(opts.TargetResolution); ok && opts.ToneMapSourceKind != tonemap.SourceDolbyVision {
-			return tonemap.SoftwareFilterScaled(opts.ToneMapSourceKind, opts.ToneMapFilter, height)
-		}
-		filter := tonemap.SoftwareFilter(opts.ToneMapSourceKind, opts.ToneMapFilter)
-		if scale := resolutionToScale(opts.TargetResolution); scale != "" {
-			filter += "," + scale
-		}
-		return filter
+		return softwareToneMapScaledFilter(opts, opts.ToneMapFilter)
 	case tonemap.ModeHardware:
 		switch opts.HWAccel {
 		case transcodeHWQSV:
@@ -2081,11 +2088,7 @@ func toneMapScaleFilter(opts TranscodeOpts) string {
 			return softwareToneMapUploadFilter(opts) + tonemap.VAAPIFilter(opts.ToneMapSourceKind) + "," + vaapiScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWNVENC:
 			if tonemap.IsSDRSource(opts.ToneMapSourceKind) {
-				filter := nvencSDRFallbackDownload(opts) + "," + tonemap.SoftwareFilter(opts.ToneMapSourceKind, "")
-				if scale := resolutionToScale(opts.TargetResolution); scale != "" {
-					filter += "," + scale
-				}
-				return filter + ",format=nv12,hwupload_cuda"
+				return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "") + ",format=nv12,hwupload_cuda"
 			}
 			return tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind) + "," + nvencScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWVideoToolbox:
@@ -2095,33 +2098,36 @@ func toneMapScaleFilter(opts TranscodeOpts) string {
 	return ""
 }
 
-// toneMappedTextSubtitleFilter places CPU subtitle rendering after conversion
-// and downloads or uploads frames only where the selected backend requires it.
+// toneMappedTextSubtitleFilter places CPU subtitle rendering after conversion,
+// scaling on the GPU (or ahead of software tone mapping) before downloading to
+// CPU memory so libass and PCIe transfers run at target resolution.
 func toneMappedTextSubtitleFilter(opts TranscodeOpts) string {
 	subFilter := textSubtitleFilter(opts)
-	scale := resolutionToScale(opts.TargetResolution)
-	cpuTail := subFilter
-	if scale != "" {
-		cpuTail = scale + "," + subFilter
-	}
-
 	if opts.ToneMapMode == tonemap.ModeSoftware {
-		return tonemap.SoftwareFilter(opts.ToneMapSourceKind, opts.ToneMapFilter) + "," + cpuTail
+		return softwareToneMapScaledFilter(opts, opts.ToneMapFilter) + "," + subFilter
 	}
 	switch opts.HWAccel {
 	case transcodeHWQSV:
-		return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapSourceKind, 0) + ",hwdownload,format=nv12," + cpuTail + ",format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv," + tonemap.HDRMetadataRemovalFilter()
+		height, _ := scaleTargetHeight(opts.TargetResolution)
+		return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapSourceKind, height) + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWVAAPI:
-		filter := tonemap.VAAPIFilter(opts.ToneMapSourceKind)
+		var filter string
 		if vaapiOpenCLToneMap(opts) {
-			filter = tonemap.IntelFilter(opts.ToneMapSourceKind, 0)
+			height, _ := scaleTargetHeight(opts.TargetResolution)
+			filter = tonemap.IntelFilter(opts.ToneMapSourceKind, height)
+		} else {
+			filter = joinFilters(tonemap.VAAPIFilter(opts.ToneMapSourceKind), vaapiTargetScaleFilter(opts.TargetResolution))
 		}
-		return softwareToneMapUploadFilter(opts) + filter + ",hwdownload,format=nv12," + cpuTail + ",format=nv12,hwupload," + tonemap.HDRMetadataRemovalFilter()
+		return softwareToneMapUploadFilter(opts) + filter + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWNVENC:
 		if tonemap.IsSDRSource(opts.ToneMapSourceKind) {
-			return nvencSDRFallbackDownload(opts) + "," + tonemap.SoftwareFilter(opts.ToneMapSourceKind, "") + "," + cpuTail + ",format=nv12,hwupload_cuda"
+			return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "") + "," + subFilter + ",format=nv12,hwupload_cuda"
 		}
-		return tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind) + ",hwdownload,format=nv12," + cpuTail + ",format=nv12,hwupload_cuda," + tonemap.HDRMetadataRemovalFilter()
+		gpuFilter := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind)
+		if _, scaled := scaleTargetHeight(opts.TargetResolution); scaled {
+			gpuFilter += "," + nvencScaleFilter(opts.TargetResolution)
+		}
+		return gpuFilter + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload_cuda," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWVideoToolbox:
 		return videoToolboxToneMapCPUFilter(opts) + "," + subFilter + "," + tonemap.HDRMetadataRemovalFilter()
 	default:
@@ -2135,9 +2141,15 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 	subInput := fmt.Sprintf("[0:s:%d]", opts.SubtitleTrackIndex)
 	var graph string
 	before, after := bitmapSubtitleScale(opts)
+	scaleBeforeOverlay := before != ""
 	if opts.ToneMapMode == tonemap.ModeSoftware {
-		filters := tonemap.SoftwareFilter(opts.ToneMapSourceKind, opts.ToneMapFilter)
-		graph = bitmapSubtitleGraph(opts, subInput, joinFilters(filters, before), after)
+		var mainFilters string
+		if scaleBeforeOverlay {
+			mainFilters = softwareToneMapScaledFilter(opts, opts.ToneMapFilter)
+		} else {
+			mainFilters = tonemap.SoftwareFilter(opts.ToneMapSourceKind, opts.ToneMapFilter)
+		}
+		graph = bitmapSubtitleGraph(opts, subInput, mainFilters, after)
 		return append(args, "-filter_complex", graph)
 	}
 
@@ -2175,13 +2187,21 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 			graph = cudaToneMappedBitmapSubtitleGraph(opts, subInput)
 			break
 		}
-		var filters string
+		var mainFilters string
 		if tonemap.IsSDRSource(opts.ToneMapSourceKind) {
-			filters = nvencSDRFallbackDownload(opts) + "," + tonemap.SoftwareFilter(opts.ToneMapSourceKind, "")
+			if scaleBeforeOverlay {
+				mainFilters = nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "")
+			} else {
+				mainFilters = nvencSDRFallbackDownload(opts) + "," + tonemap.SoftwareFilter(opts.ToneMapSourceKind, "")
+			}
 		} else {
-			filters = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind) + ",hwdownload,format=nv12"
+			gpuFilter := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind)
+			if scaleBeforeOverlay {
+				gpuFilter += "," + nvencScaleFilter(opts.TargetResolution)
+			}
+			mainFilters = gpuFilter + ",hwdownload,format=nv12"
 		}
-		graph = bitmapSubtitleGraph(opts, subInput, joinFilters(filters, before),
+		graph = bitmapSubtitleGraph(opts, subInput, mainFilters,
 			joinFilters(after, "format=nv12,hwupload_cuda", tonemap.HDRMetadataRemovalFilter()))
 	case transcodeHWVideoToolbox:
 		// The VideoToolbox filter already scales to the target.
