@@ -15,7 +15,7 @@ import type {
 import { v2, type V2Body, type V2Query, problemFieldDetail, V2ProblemError } from "./request";
 import { mediaRequestFromV2 } from "./requests";
 import type { components } from "./schema";
-import { serverText, t } from "@/i18n";
+import { serverText, t, type MessageKey } from "@/i18n";
 
 type Schemas = components["schemas"];
 
@@ -52,7 +52,7 @@ export const isRequestEditorConflict = (error: unknown) =>
  */
 export function requestServerDeleteRefusal(error: unknown): string | null {
   if (!(error instanceof V2ProblemError) || !error.problem.detail) return null;
-  const key =
+  const key: MessageKey | undefined =
     error.status === 409 && error.problemType === "conflict"
       ? "web.admin.settings.requests.serverEditor.deleteInProgress"
       : error.status === 422 && error.problemType === "validation_failed"
