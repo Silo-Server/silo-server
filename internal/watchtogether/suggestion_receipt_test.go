@@ -277,3 +277,51 @@ func TestSuggestionAlreadyInRoomPG(t *testing.T) {
 		t.Fatalf("room rows %d receipts %d %v", rows, receipts, err)
 	}
 }
+
+// A creator that waits on the room lock must see the title the lock holder
+// committed, even when the session default takes a transaction-wide snapshot.
+func TestSuggestionAlreadyInRoomRepeatableReadDefaultPG(t *testing.T) {
+	pool := suggestionReceiptPG(t)
+	cfg := pool.Config()
+	cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = "repeatable read"
+	snapshotPool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(snapshotPool.Close)
+	repo := NewSuggestionRepository(snapshotPool)
+
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err = tx.Exec(t.Context(), `SELECT id FROM watch_together_rooms WHERE id='room' FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(t.Context(), `INSERT INTO watch_together_suggestions(id,room_id,suggester_user_id,suggester_profile_id,content_id,content_type,title,subtitle,poster_url,note,vote_count,created_at) VALUES('holder','room',1,'host','movie','movie','Title','','','',0,now())`); err != nil {
+		t.Fatal(err)
+	}
+	waiter := Suggestion{ID: "waiter", RoomID: "room", SuggesterUserID: 2, SuggesterProfileID: "guest", ContentID: "movie", ContentType: "movie", Title: "Title", CreatedAt: time.Now().UTC()}
+	legacy := waiter
+	legacy.ID = "legacy"
+	refused := make(chan error, 2)
+	go func() { _, _, err := repo.CreateSuggestionOnce(t.Context(), waiter); refused <- err }()
+	go func() { _, err := repo.CreateSuggestion(t.Context(), legacy); refused <- err }()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	waitForLockWaiters(ctx, t, pool, 2)
+	if err = tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		select {
+		case err := <-refused:
+			if !errors.Is(err, ErrSuggestionAlreadyInRoom) {
+				t.Fatalf("waiting creator: %v", err)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+}

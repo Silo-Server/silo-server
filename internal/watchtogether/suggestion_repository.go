@@ -29,10 +29,18 @@ const MaxSuggestionCreateBodyBytes = 32 << 10
 // room's total stored rows. Real rooms hold a handful of suggestions.
 const maxRoomSuggestions = 200
 
+// beginSuggestionCreate starts a create transaction at READ COMMITTED, so the
+// reads admitSuggestion makes after the room lock see rows a preceding creator
+// committed even when the session default takes a transaction-wide snapshot.
+func (r *SuggestionRepository) beginSuggestionCreate(ctx context.Context) (pgx.Tx, error) {
+	return r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+}
+
 // admitSuggestion refuses a title the room already lists, then a full room.
-// The caller must already hold the room row FOR UPDATE: every creator takes
-// that lock, so creators on different API servers see each other's committed
-// rows and two people suggesting one title at once leave a single entry.
+// The caller must already hold the room row FOR UPDATE inside a transaction
+// from beginSuggestionCreate: every creator takes that lock, so creators on
+// different API servers see each other's committed rows and two people
+// suggesting one title at once leave a single entry.
 func admitSuggestion(ctx context.Context, tx pgx.Tx, roomID, contentID string) error {
 	var count int
 	var listed bool
@@ -53,7 +61,7 @@ func (r *SuggestionRepository) CreateSuggestion(ctx context.Context, s Suggestio
 		return nil, fmt.Errorf("suggestion repository unavailable")
 	}
 
-	tx, err := r.pool.Begin(ctx)
+	tx, err := r.beginSuggestionCreate(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin create suggestion tx: %w", err)
 	}

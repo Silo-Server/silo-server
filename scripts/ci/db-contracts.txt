@@ -1446,8 +1446,9 @@
 ./internal/watchtogether TestSuggestionRoomLimitPG
 
 # A Watch Together room lists a title once, also when two API servers create
-# it at the same instant.
+# it at the same instant or the session default takes a transaction snapshot.
 ./internal/watchtogether TestSuggestionAlreadyInRoomPG
+./internal/watchtogether TestSuggestionAlreadyInRoomRepeatableReadDefaultPG
 
 # A stuck settings store does not hold a Watch Party room while the host's
 # playback choice is saved.

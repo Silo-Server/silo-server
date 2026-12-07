@@ -34,7 +34,7 @@ func (r *SuggestionRepository) CreateSuggestionOnce(ctx context.Context, suggest
 		return nil, false, err
 	}
 	digest := sha256.Sum256(payload)
-	tx, err := r.pool.Begin(ctx)
+	tx, err := r.beginSuggestionCreate(ctx)
 	if err != nil {
 		return nil, false, err
 	}
