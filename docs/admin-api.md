@@ -2554,8 +2554,8 @@ arrives on a favorite, an item in progress, or an item played inside the window.
 read of every movie and show that finds the other ratings below 6.5 is skipped; a full
 import brings those in. Silo keeps movie and show ratings only, so no episode rating is
 written, liked or not. A lookback never removes or un-marks anything. Outside the window
-it only adds what those full reads bring (resume positions, favorites, and ratings), and
-leaves played state as it is. Because
+it adds what those full reads bring (resume positions, favorites, and ratings), and it
+marks nothing played there unless it falls back to the full played history (below). Because
 favorites are read in full, an item un-favorited in Silo but still a favorite in
 Jellyfin is favorited again by every run, as a full import already does;
 scheduled lookback runs make that more noticeable. If Jellyfin does not return
