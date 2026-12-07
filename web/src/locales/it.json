@@ -2772,6 +2772,18 @@
       "value": "Aspetto dei sottotitoli"
     }
   ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Imposta una luminosità dei sottotitoli separata per la riproduzione SDR, HDR e Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Luminosità dei sottotitoli"
+    }
+  ],
   "settingsManifest.playback.subtitle_language.description": [
     {
       "type": 0,
@@ -40190,6 +40202,12 @@
     {
       "type": 0,
       "value": " per passare a un’altra pagina di amministrazione."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Luminosità dei sottotitoli"
     }
   ],
   "web.admin.devices.title": [
@@ -156239,6 +156257,12 @@
       "value": "Impossibile verificare la compatibilità delle impostazioni"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Cambia luminosità"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -164022,6 +164046,60 @@
       "value": "Sfondo e posizione"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Imposta una luminosità dei sottotitoli separata per la riproduzione SDR, HDR e Dolby Vision. Attenua i sottotitoli di testo, ASS e PGS senza renderli trasparenti."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Luminosità per la riproduzione Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Luminosità Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Luminosità per la riproduzione HDR10, HDR10+ e HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Luminosità HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Gamma dinamica dell’anteprima"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Luminosità per la riproduzione a gamma dinamica standard."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Luminosità SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Luminosità"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -164502,6 +164580,46 @@
     {
       "type": 0,
       "value": "Opacità sfondo"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Luminosità"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "In riproduzione in "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Attenua i sottotitoli di testo, ASS e PGS senza renderli trasparenti."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

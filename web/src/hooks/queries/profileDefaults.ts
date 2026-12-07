@@ -5,6 +5,7 @@ import {
   useSetSettingValue,
   type EffectiveSettingsMap,
   type SettingIdentity,
+  type SettingSource,
 } from "@/hooks/queries/settingValues";
 import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
 
@@ -24,6 +25,12 @@ import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
  * this is that logic with the key as a parameter.
  */
 
+export class ProfileDefaultOverrideClearError extends Error {
+  constructor(cause: unknown) {
+    super("Couldn't clear this device's override", { cause });
+  }
+}
+
 const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
 const DEVICE_SCOPE: SettingIdentity = { scope: "profile_device" };
 
@@ -37,19 +44,24 @@ export function isDeviceOverridable(key: SettingKey): boolean {
  * device. Pass the effective map the screen already reads so the clear is
  * skipped when the resolved value did not come from a device row — the common
  * case, and a DELETE for a row that does not exist is a wasted round trip.
+ * An editor that resolves the current source when saving can pass it to save.
  */
 export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefined) {
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
 
   const save = useCallback(
-    async (key: SettingKey, value: unknown) => {
+    async (
+      key: SettingKey,
+      value: unknown,
+      source: SettingSource | undefined = effective?.[key]?.source,
+    ) => {
       // The profile value is the durable expression, so it is written first: a
       // failed clear leaves the choice stored rather than losing it.
       await setValue.mutateAsync({ key, value, identity: PROFILE_SCOPE });
 
       if (!isDeviceOverridable(key)) return;
-      if (effective?.[key]?.source !== "profile_device") return;
+      if (source !== "profile_device") return;
       try {
         await clearValue.mutateAsync({ key, identity: DEVICE_SCOPE });
       } catch (error) {
@@ -57,7 +69,7 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
         if (isSettingValueMissing(error)) return;
         // The profile value is already stored, so callers must not read this
         // as a change that wasn't saved; the settings re-read decides.
-        throw new Error("Couldn't clear this device's override", { cause: error });
+        throw new ProfileDefaultOverrideClearError(error);
       }
     },
     [clearValue, effective, setValue],

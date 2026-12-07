@@ -2747,6 +2747,18 @@
       "value": "Weergave van ondertitels"
     }
   ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Stel een aparte ondertitelhelderheid in voor afspelen in SDR, HDR en Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Ondertitelhelderheid"
+    }
+  ],
   "settingsManifest.playback.subtitle_language.description": [
     {
       "type": 0,
@@ -36350,6 +36362,12 @@
     {
       "type": 0,
       "value": " om naar een andere beheerpagina te gaan."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Ondertitelhelderheid"
     }
   ],
   "web.admin.devices.title": [
@@ -143461,6 +143479,12 @@
       "value": "Kan compatibiliteit van instellingen niet controleren"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Helderheid wijzigen"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -150839,6 +150863,60 @@
       "value": "Achtergrond en positie"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Stel een aparte ondertitelhelderheid in voor afspelen in SDR, HDR en Dolby Vision. Maakt tekst-, ASS- en PGS-ondertitels donkerder zonder transparantie."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Helderheid bij afspelen in Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision-helderheid"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Helderheid bij afspelen in HDR10, HDR10+ en HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR-helderheid"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Voorbeeldbereik"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Helderheid bij afspelen met standaard dynamisch bereik."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR-helderheid"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Helderheid"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -151319,6 +151397,46 @@
     {
       "type": 0,
       "value": "Dekking achtergrond"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Helderheid"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Speelt af in "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Maakt tekst-, ASS- en PGS-ondertitels donkerder zonder ze transparant te maken."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

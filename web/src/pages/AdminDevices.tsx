@@ -42,10 +42,13 @@ import {
   type DeviceProfileTabEntry,
   type PlatformKind,
 } from "@/components/admin/deviceOverrides";
+import { useSettingsCapabilities } from "@/hooks/queries/settingValues";
 import { SETTING_KEYS } from "@/lib/settingsContract";
+import { getSettingDefinition } from "@/lib/settingsDisplay";
 import { deviceInheritedValue } from "@/lib/inheritedSettingValue";
 import { SEARCH_SHORTCUT_LABEL } from "@/lib/keyboardShortcut";
 import { AdminSubtitleAppearanceDialog } from "@/components/admin/AdminSubtitleAppearanceDialog";
+import { AdminSubtitleBrightnessDialog } from "@/components/admin/AdminSubtitleBrightnessDialog";
 import { cn } from "@/lib/utils";
 import { numberText, useT, type MessageKey, type Translate } from "@/i18n";
 import { formatDecimal } from "@/lib/numberFormat";
@@ -1563,9 +1566,29 @@ function DeviceDetailPanel({
   // The owner's stored values at every scope, so rows the device doesn't
   // override can show what they inherit. Same cached list the overrides read.
   const { data: storedSettings } = useAdminUserSettings(userId);
+  const { data: capabilities } = useSettingsCapabilities();
+  const manifestRevision = capabilities?.manifest_revision;
+  const supportsSetting = (key: string) => {
+    const definition = getSettingDefinition(key);
+    return !definition || (manifestRevision ?? 0) >= definition.introducedIn;
+  };
   const updateSetting = useUpdateAdminUserDeviceSetting();
   const deleteSetting = useDeleteAdminUserDeviceSetting();
   const deleteProfileOverrides = useDeleteAllAdminUserDeviceSettingsForDevice();
+  const settingTarget = (setting: AdminDeviceSetting) => ({
+    userId,
+    profileId: setting.profile_id,
+    deviceId: setting.device_id,
+    key: setting.key,
+  });
+  const savePanelSetting = async (setting: AdminDeviceSetting, value: string) => {
+    if (!supportsSetting(setting.key)) throw new Error("Setting is unavailable");
+    await updateSetting.mutateAsync({ ...settingTarget(setting), value });
+  };
+  const resetPanelSetting = async (setting: AdminDeviceSetting) => {
+    if (!supportsSetting(setting.key)) throw new Error("Setting is unavailable");
+    await deleteSetting.mutateAsync(settingTarget(setting));
+  };
   const [settingToReset, setSettingToReset] = useState<AdminDeviceSetting | null>(null);
   const [profileToReset, setProfileToReset] = useState<{ id: string; name: string } | null>(null);
   // The row the editor opened on: a real override or a synthesized default
@@ -1602,6 +1625,8 @@ function DeviceDetailPanel({
       });
     }
     for (const setting of overrides) {
+      const definition = getSettingDefinition(setting.key);
+      if (definition && (manifestRevision ?? 0) < definition.introducedIn) continue;
       const profileId = setting.profile_id || UNKNOWN_PROFILE_ID;
       const existing = grouped.get(profileId);
       if (existing) {
@@ -1615,7 +1640,7 @@ function DeviceDetailPanel({
       }
     }
     return Array.from(grouped.values());
-  }, [data, overrides]);
+  }, [data, overrides, manifestRevision]);
 
   if (isLoading || overridesLoading) {
     return (
@@ -1689,13 +1714,8 @@ function DeviceDetailPanel({
         confirmLabel={t("web.admin.devices.resetSetting.confirm")}
         variant="destructive"
         onConfirm={() => {
-          if (settingToReset) {
-            deleteSetting.mutate({
-              userId: data.user_id,
-              profileId: settingToReset.profile_id,
-              deviceId: settingToReset.device_id,
-              key: settingToReset.key,
-            });
+          if (settingToReset && supportsSetting(settingToReset.key)) {
+            deleteSetting.mutate(settingTarget(settingToReset));
           }
           setSettingToReset(null);
         }}
@@ -1724,7 +1744,9 @@ function DeviceDetailPanel({
               // delete per key, so it needs the keys that actually exist.
               keys: overrides
                 .filter(
-                  (setting) => (setting.profile_id || UNKNOWN_PROFILE_ID) === profileToReset.id,
+                  (setting) =>
+                    (setting.profile_id || UNKNOWN_PROFILE_ID) === profileToReset.id &&
+                    supportsSetting(setting.key),
                 )
                 .map((setting) => setting.key),
             });
@@ -1733,42 +1755,35 @@ function DeviceDetailPanel({
         }}
       />
 
-      {/*
-        Subtitle appearance gets the same rich panel that end users see in
-        the player — preview, pill groups, color swatches — so admin
-        overrides land in exactly the shape clients consume. Other JSON
-        settings fall through to the raw textarea editor below.
-      */}
-      {jsonEditor?.setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE && (
-        <AdminSubtitleAppearanceDialog
-          setting={editorOverride ?? jsonEditor.setting}
-          isOverride={editorOverride !== undefined}
-          onClose={closeJsonEditor}
-          onSave={(setting, value) =>
-            updateSetting.mutateAsync({
-              userId: data.user_id,
-              profileId: setting.profile_id,
-              deviceId: setting.device_id,
-              key: setting.key,
-              value,
-            })
-          }
-          onReset={(setting) =>
-            deleteSetting.mutateAsync({
-              userId: data.user_id,
-              profileId: setting.profile_id,
-              deviceId: setting.device_id,
-              key: setting.key,
-            })
-          }
-          inherited={subtitleAppearanceInherited(jsonEditor.setting, storedSettings)}
-        />
-      )}
+      {jsonEditor?.setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE &&
+        supportsSetting(jsonEditor.setting.key) && (
+          <AdminSubtitleAppearanceDialog
+            setting={editorOverride ?? jsonEditor.setting}
+            isOverride={editorOverride !== undefined}
+            onClose={closeJsonEditor}
+            onSave={savePanelSetting}
+            onReset={resetPanelSetting}
+            inherited={subtitleAppearanceInherited(jsonEditor.setting, storedSettings)}
+          />
+        )}
+
+      {jsonEditor?.setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS &&
+        supportsSetting(jsonEditor.setting.key) && (
+          <AdminSubtitleBrightnessDialog
+            setting={editorOverride ?? jsonEditor.setting}
+            isOverride={editorOverride !== undefined}
+            onClose={closeJsonEditor}
+            onSave={savePanelSetting}
+            onReset={resetPanelSetting}
+          />
+        )}
 
       <Dialog
         open={
           jsonEditor !== null &&
-          jsonEditor.setting.key !== SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
+          supportsSetting(jsonEditor.setting.key) &&
+          jsonEditor.setting.key !== SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE &&
+          jsonEditor.setting.key !== SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS
         }
         onOpenChange={(open) => {
           if (!open) closeJsonEditor();
@@ -1797,16 +1812,9 @@ function DeviceDetailPanel({
               <Button
                 size="sm"
                 onClick={() => {
-                  if (!jsonEditor) return;
-                  const target = jsonEditor.setting;
+                  if (!jsonEditor || !supportsSetting(jsonEditor.setting.key)) return;
                   updateSetting.mutate(
-                    {
-                      userId: data.user_id,
-                      profileId: target.profile_id,
-                      deviceId: target.device_id,
-                      key: target.key,
-                      value: jsonValue,
-                    },
+                    { ...settingTarget(jsonEditor.setting), value: jsonValue },
                     {
                       onSuccess: () => closeJsonEditor(),
                     },
@@ -1863,6 +1871,7 @@ function DeviceDetailPanel({
             totalSettings={
               deviceSettingKeysForPlatform(
                 data.device_platform,
+                manifestRevision,
                 overrides.map((setting) => setting.key),
               ).length
             }
@@ -1952,6 +1961,7 @@ function DeviceDetailPanel({
             profiles={profileTabs}
             initialProfileId={initialProfileId}
             showAllSettings={effectiveShowAllSettings}
+            manifestRevision={manifestRevision}
             storedSettings={storedSettings}
             device={{
               userId: data.user_id,
@@ -1964,19 +1974,16 @@ function DeviceDetailPanel({
               setProfileToReset({ id: profileId, name: profileName })
             }
             onEditJson={(setting) => {
+              if (!supportsSetting(setting.key)) return;
               setJsonEditor({ setting });
               setJsonValue(setting.value);
             }}
             onResetSetting={(setting) => setSettingToReset(setting)}
-            onChangeSetting={(setting, value) =>
-              updateSetting.mutate({
-                userId: data.user_id,
-                profileId: setting.profile_id,
-                deviceId: setting.device_id,
-                key: setting.key,
-                value,
-              })
-            }
+            onChangeSetting={(setting, value) => {
+              if (supportsSetting(setting.key)) {
+                updateSetting.mutate({ ...settingTarget(setting), value });
+              }
+            }}
             updatePending={updateSetting.isPending}
             resetPending={deleteProfileOverrides.isPending}
           />

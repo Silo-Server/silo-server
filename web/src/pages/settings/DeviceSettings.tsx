@@ -24,6 +24,8 @@ import {
 import { DeviceList, deviceSelectionKey, lastSeenLabel } from "@/components/settings/DeviceList";
 import { DeviceSettingGroups } from "@/components/settings/DeviceSettingGroups";
 import { ProfileLaunchSettingsGroup } from "@/components/settings/ProfileLaunchSettingsGroup";
+import { SubtitleBrightnessDialog } from "@/components/settings/SubtitleBrightnessDialog";
+import { parseSubtitleBrightness } from "@/lib/subtitleBrightness";
 import { SubtitleAppearancePanelView } from "@/components/settings/SubtitleAppearancePanelView";
 import {
   deviceDisplayName,
@@ -338,6 +340,10 @@ function DeviceDetail({
   // the background; a change the server rejects drops back out of the panel.
   // The server value reasserts itself whenever the panel is (re)opened.
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [brightnessOpen, setBrightnessOpen] = useState(false);
+  const brightnessKey = SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS;
+  const brightnessSupported = supportedKeys.includes(brightnessKey);
+  const brightnessSetting = settings[brightnessKey];
   const appearanceSetting = settings[SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE];
   // Keyed like the admin editor's draft, so a remounted view joins a reset in flight.
   const appearance = useAutosavedDraft(
@@ -569,10 +575,32 @@ function DeviceDetail({
               },
             )
           }
-          onOpenPanel={() => {
-            appearance.reset(parseSubtitleAppearance(appearanceSetting?.value));
-            setAppearanceOpen(true);
+          onOpenPanel={(key) => {
+            if (key === brightnessKey && brightnessSupported) setBrightnessOpen(true);
+            if (key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE) {
+              appearance.reset(parseSubtitleAppearance(appearanceSetting?.value));
+              setAppearanceOpen(true);
+            }
           }}
+        />
+      )}
+
+      {brightnessSupported && brightnessOpen && (
+        <SubtitleBrightnessDialog
+          title={t("settingsManifest.playback.subtitle_brightness.label")}
+          value={parseSubtitleBrightness(brightnessSetting?.value)}
+          onClose={() => setBrightnessOpen(false)}
+          onSave={(value) => setValue.mutateAsync({ key: brightnessKey, value, identity })}
+          onReset={
+            brightnessSetting?.scope === "profile_device"
+              ? () =>
+                  clearValue.mutateAsync({ key: brightnessKey, identity }).catch((error) => {
+                    if (!isSettingValueMissing(error)) throw error;
+                  })
+              : undefined
+          }
+          saveError={t("web.settings.device.saveFailed")}
+          resetError={t("web.settings.device.settingResetFailed")}
         />
       )}
 

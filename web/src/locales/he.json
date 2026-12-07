@@ -2763,6 +2763,18 @@
       "value": "מראה הכתוביות"
     }
   ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "הגדרת בהירות כתוביות נפרדת להפעלה ב-SDR, ב-HDR וב-Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "בהירות הכתוביות"
+    }
+  ],
   "settingsManifest.playback.subtitle_language.description": [
     {
       "type": 0,
@@ -39978,6 +39990,12 @@
     {
       "type": 0,
       "value": " כדי לעבור לדף ניהול אחר."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "בהירות הכתוביות"
     }
   ],
   "web.admin.devices.title": [
@@ -155030,6 +155048,12 @@
       "value": "לא ניתן היה לבדוק את תאימות ההגדרות"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "שינוי הבהירות"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -162762,6 +162786,60 @@
       "value": "רקע ומיקום"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "הגדרת בהירות כתוביות נפרדת להפעלה ב-SDR, ב-HDR וב-Dolby Vision. כתוביות טקסט, ASS ו-PGS מעומעמות בלי שקיפות."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "בהירות להפעלה ב-Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "בהירות ב-Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "בהירות להפעלה ב-HDR10, ב-HDR10+\u200E וב-HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "בהירות ב-HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "טווח לתצוגה מקדימה"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "בהירות להפעלה בטווח דינמי סטנדרטי."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "בהירות ב-SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "בהירות"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -163242,6 +163320,46 @@
     {
       "type": 0,
       "value": "אטימות הרקע"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "בהירות"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "הפעלה ב-"
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "כתוביות טקסט, ASS ו-PGS מעומעמות בלי להפוך לשקופות."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

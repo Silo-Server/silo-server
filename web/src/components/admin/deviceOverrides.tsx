@@ -16,6 +16,7 @@ import {
   ALL_DEVICE_SETTING_KEYS,
   controlKindFor,
   defaultValueToString,
+  deviceSettingKeysForRevision,
   formatSettingValue,
   getSettingDefinition,
   isStructuredSetting,
@@ -409,10 +410,17 @@ export function DeviceOverrideRow({
 
       <div className="flex flex-col items-stretch gap-2 md:min-w-[220px] md:items-end">
         {isJsonOnly || !definition ? (
-          <Button variant="outline" size="sm" onClick={() => onEditJson(setting)}>
-            {setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
-              ? t("web.admin.common.deviceOverrides.edit.customize")
-              : t("web.admin.common.deviceOverrides.edit.json")}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            onClick={() => onEditJson(setting)}
+          >
+            {setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS
+              ? t("web.settings.device.changeBrightness")
+              : setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE
+                ? t("web.admin.common.deviceOverrides.edit.customize")
+                : t("web.admin.common.deviceOverrides.edit.json")}
           </Button>
         ) : (
           <RegistrySettingControl
@@ -486,6 +494,7 @@ export interface DeviceProfileTabsProps {
    * mutation handler has the right (userId, deviceId) keys to call.
    */
   showAllSettings?: boolean;
+  manifestRevision: number | undefined;
   /**
    * Every value the device's owner stores, at any scope. Rows the device does
    * not override show what they resolve to from these — the profile's own
@@ -528,11 +537,12 @@ interface RenderedRow {
  */
 export function deviceSettingKeysForPlatform(
   devicePlatform: string | undefined,
+  manifestRevision: number | undefined,
   storedKeys: Iterable<string> = [],
 ): SettingKey[] {
   const platform = manifestPlatformFor(devicePlatform);
   const stored = new Set(storedKeys);
-  return ALL_DEVICE_SETTING_KEYS.filter(
+  return deviceSettingKeysForRevision(manifestRevision).filter(
     (key) => stored.has(key) || settingAppliesToPlatform(key, platform),
   );
 }
@@ -540,6 +550,7 @@ export function deviceSettingKeysForPlatform(
 function buildRenderedRows(
   profile: DeviceProfileTabEntry,
   showAllSettings: boolean,
+  manifestRevision: number | undefined,
   device?: DeviceProfileTabsProps["device"],
   storedSettings: readonly AdminUserSettingEntry[] = [],
 ): RenderedRow[] {
@@ -551,36 +562,36 @@ function buildRenderedRows(
   if (!showAllSettings || !device) return overridden;
 
   const seen = new Set(overridden.map((r) => r.setting.key));
-  const offered = new Set<string>(deviceSettingKeysForPlatform(device.devicePlatform));
+  const offered = deviceSettingKeysForPlatform(device.devicePlatform, manifestRevision);
   const profileAllEntries = storedSettings.filter(
     (entry) => entry.profile_id === profile.profileId,
   );
   const profileEntries = profileAllEntries.filter((entry) => entry.scope === "profile");
-  const synthetics: RenderedRow[] = ALL_DEVICE_SETTING_KEYS.filter(
-    (key) => !seen.has(key) && offered.has(key),
-  ).map((key) => {
-    const inherited = deviceInheritedValue(
-      key,
-      profile.profileName,
-      profileEntries,
-      profileAllEntries,
-    );
-    return {
-      isOverride: false,
-      inherited,
-      setting: {
-        user_id: device.userId,
-        profile_id: profile.profileId,
-        profile_name: profile.profileName,
-        device_id: device.deviceId,
-        device_name: device.deviceName,
-        device_platform: device.devicePlatform,
-        key: key as string,
-        value: inherited.raw,
-        updated_at: "",
-      },
-    };
-  });
+  const synthetics: RenderedRow[] = offered
+    .filter((key) => !seen.has(key))
+    .map((key) => {
+      const inherited = deviceInheritedValue(
+        key,
+        profile.profileName,
+        profileEntries,
+        profileAllEntries,
+      );
+      return {
+        isOverride: false,
+        inherited,
+        setting: {
+          user_id: device.userId,
+          profile_id: profile.profileId,
+          profile_name: profile.profileName,
+          device_id: device.deviceId,
+          device_name: device.deviceName,
+          device_platform: device.devicePlatform,
+          key: key as string,
+          value: inherited.raw,
+          updated_at: "",
+        },
+      };
+    });
 
   // Render in canonical manifest order so the layout is stable as overrides
   // are added or removed (rather than "overrides bubble to top, defaults
@@ -599,6 +610,7 @@ export function DeviceProfileTabs({
   profiles,
   initialProfileId,
   showAllSettings = false,
+  manifestRevision,
   storedSettings,
   device,
   deviceStaleDays = null,
@@ -617,8 +629,11 @@ export function DeviceProfileTabs({
     [activeId, profiles],
   );
   const rows = useMemo(
-    () => (active ? buildRenderedRows(active, showAllSettings, device, storedSettings) : []),
-    [active, device, showAllSettings, storedSettings],
+    () =>
+      active
+        ? buildRenderedRows(active, showAllSettings, manifestRevision, device, storedSettings)
+        : [],
+    [active, device, showAllSettings, manifestRevision, storedSettings],
   );
   // Conflicts depend on the active profile's settings as a whole. Memoize
   // by the active profile's reference + a content hash via the rendered

@@ -1,14 +1,21 @@
 import { useId, useState, type ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
 import { PageHeader } from "@/components/page/PageHeader";
+import { PercentInput } from "@/components/settings/PercentInput";
+import { SubtitleBrightnessFields } from "@/components/settings/SubtitleBrightnessFields";
+import { useSubtitleBrightnessSetting } from "@/hooks/queries/subtitleBrightness";
+import {
+  type SubtitleBrightness,
+  type SubtitleDynamicRange,
+  subtitleBrightnessFilter,
+} from "@/lib/subtitleBrightness";
+import { ProfileDefaultOverrideClearError } from "@/hooks/queries/profileDefaults";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { LanguageSelect } from "@/components/settings/LanguageSelect";
 import { MetadataLanguageSetting } from "@/components/settings/MetadataLanguageSetting";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { usePercentDraft } from "@/hooks/usePercentDraft";
 import {
   Select,
   SelectContent,
@@ -43,7 +50,6 @@ import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { toast } from "sonner";
 
 import { ResetButton } from "./ResetButton";
-import { isImeComposing } from "@/lib/imeComposition";
 
 /* Languages, subtitle behavior and subtitle appearance are profile preferences. */
 
@@ -101,52 +107,6 @@ function ColorPalette({
   );
 }
 
-/** A typed percentage value (1-100). A slider makes the low end — where a few
- * percent is the difference between legible and invisible — fiddly to hit;
- * typing the number directly doesn't have that problem. */
-function PercentInput({
-  value,
-  onChange,
-  min = 1,
-  disabled,
-  id,
-  descriptionId,
-}: {
-  value: number;
-  onChange: (v: number) => void;
-  min?: number;
-  disabled?: boolean;
-  id?: string;
-  descriptionId?: string;
-}) {
-  const t = useT();
-  const { draft, setDraft, commit } = usePercentDraft(value, min, onChange);
-
-  return (
-    <div className="flex items-center gap-2">
-      <Input
-        id={id}
-        aria-describedby={descriptionId}
-        type="number"
-        inputMode="numeric"
-        min={min}
-        max={100}
-        disabled={disabled}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={(e) => commit(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !isImeComposing(e)) e.currentTarget.blur();
-        }}
-        className="w-20 [appearance:textfield] text-end [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-      />
-      <span className="text-muted-foreground text-sm">
-        {t("web.settings.subtitleAppearance.percentSign")}
-      </span>
-    </div>
-  );
-}
-
 interface SettingRowProps {
   label: string;
   description?: string;
@@ -191,6 +151,15 @@ export default function SubtitleAppearanceSettings() {
     reset: resetAppearance,
     isSaving,
   } = useSubtitleAppearanceSetting();
+  const brightnessSetting = useSubtitleBrightnessSetting();
+  const previewRangeName = useId();
+  const [previewRange, setPreviewRange] = useState<SubtitleDynamicRange>("sdr");
+  const [brightnessPatch, setBrightnessPatch] = useState<Partial<SubtitleBrightness>>({});
+  const hasBrightnessChanges =
+    brightnessSetting.isSupported && Object.keys(brightnessPatch).length > 0;
+  const brightness = { ...brightnessSetting.brightness, ...brightnessPatch };
+  const [pending, setPending] = useState(false);
+  const saving = pending || isSaving || brightnessSetting.isSaving;
   const subtitleSync = useSubtitleSyncSetting();
   const { data: profileValues } = useEffectiveSettings({ keys: PROFILE_KEYS });
   const {
@@ -264,6 +233,7 @@ export default function SubtitleAppearanceSettings() {
   }
 
   function discardLocalChanges() {
+    setBrightnessPatch({});
     setDraftState({
       key: baselineKey,
       settings: effectiveSettings,
@@ -271,23 +241,40 @@ export default function SubtitleAppearanceSettings() {
   }
 
   async function handleSave() {
+    setPending(true);
     try {
-      await saveAppearance(settings);
+      if (hasAppearanceChanges) await saveAppearance(settings);
+      if (hasBrightnessChanges) {
+        await brightnessSetting.save(brightnessPatch);
+        setBrightnessPatch({});
+      }
       toast.success(t("web.settings.subtitleAppearance.saved"));
-    } catch {
-      toast.error(t("web.settings.subtitleAppearance.saveFailed"));
+    } catch (error) {
+      if (error instanceof ProfileDefaultOverrideClearError) {
+        toast.error(t("web.settings.device.settingResetFailed"));
+      } else {
+        toast.error(t("web.settings.subtitleAppearance.saveFailed"));
+      }
+    } finally {
+      setPending(false);
     }
   }
 
   // Clears the profile's look (and this browser's own copy), so the built-in
   // one applies on every device again. Any unsaved edits go with it.
   async function handleResetAppearance() {
+    setPending(true);
     try {
-      await resetAppearance();
+      if (isCustomized) await resetAppearance();
+      if (brightnessSetting.isSupported && brightnessSetting.isCustomized) {
+        await brightnessSetting.reset();
+      }
       discardLocalChanges();
       toast.success(t("web.settings.subtitleAppearance.resetDone"));
     } catch {
       toast.error(t("web.settings.subtitleAppearance.resetFailed"));
+    } finally {
+      setPending(false);
     }
   }
 
@@ -322,7 +309,8 @@ export default function SubtitleAppearanceSettings() {
     });
   }
 
-  const hasUnsavedChanges = JSON.stringify(settings) !== JSON.stringify(effectiveSettings);
+  const hasAppearanceChanges = JSON.stringify(settings) !== JSON.stringify(effectiveSettings);
+  const hasUnsavedChanges = hasAppearanceChanges || hasBrightnessChanges;
   const usesTextOutline = settings.textOutline || settings.backgroundStyle === "outline";
   const isBoxStyle = settings.backgroundStyle === "box";
   const { containerStyle, cueStyle } = computeSubtitleStyles(settings);
@@ -461,10 +449,10 @@ export default function SubtitleAppearanceSettings() {
         title={t("web.settings.subtitleAppearance.preview.title")}
         description={t("web.settings.subtitleAppearance.preview.description")}
         actions={
-          isCustomized ? (
+          isCustomized || brightnessSetting.isCustomized ? (
             <ResetButton
               label={t("web.settings.subtitleAppearance.preview.reset")}
-              disabled={isSaving}
+              disabled={saving}
               onClick={() => void handleResetAppearance()}
             />
           ) : null
@@ -476,7 +464,12 @@ export default function SubtitleAppearanceSettings() {
         >
           <div
             className="absolute inset-x-0 z-10 flex flex-col items-center gap-1"
-            style={containerStyle}
+            style={{
+              ...containerStyle,
+              filter: brightnessSetting.isSupported
+                ? subtitleBrightnessFilter(brightness[previewRange])
+                : undefined,
+            }}
           >
             <span
               className="inline-block rounded px-3 py-1 text-center leading-snug"
@@ -492,19 +485,68 @@ export default function SubtitleAppearanceSettings() {
             </span>
           </div>
         </div>
+        {brightnessSetting.isSupported && (
+          <fieldset className="flex flex-wrap gap-2">
+            <legend className="mb-2 text-sm font-medium">
+              {t("web.settings.subtitleAppearance.brightness.previewRange")}
+            </legend>
+            {(
+              [
+                ["sdr", t("web.settings.subtitlePanel.brightnessSdr")],
+                ["hdr", t("web.settings.subtitlePanel.brightnessHdr")],
+                ["dolbyVision", t("web.settings.subtitlePanel.brightnessDolbyVision")],
+              ] as const
+            ).map(([range, label]) => (
+              <label key={range} className="cursor-pointer">
+                <input
+                  className="peer sr-only"
+                  type="radio"
+                  name={previewRangeName}
+                  checked={previewRange === range}
+                  onChange={() => setPreviewRange(range)}
+                />
+                <span className="border-border peer-checked:bg-accent peer-checked:text-accent-foreground peer-focus-visible:ring-ring block rounded-full border px-3 py-1 text-sm peer-focus-visible:ring-2">
+                  {label}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={handleSave} disabled={!hasUnsavedChanges || isSaving}>
-            {t("web.settings.subtitleAppearance.preview.save")}
+          <Button onClick={handleSave} disabled={!hasUnsavedChanges || saving}>
+            {brightnessSetting.isSupported
+              ? t("common.save")
+              : t("web.settings.subtitleAppearance.preview.save")}
           </Button>
           <Button
             variant="outline"
             onClick={discardLocalChanges}
-            disabled={!hasUnsavedChanges || isSaving}
+            disabled={!hasUnsavedChanges || saving}
           >
             {t("web.settings.subtitleAppearance.preview.discard")}
           </Button>
         </div>
       </SettingsGroup>
+
+      {brightnessSetting.isSupported && (
+        <SettingsGroup
+          title={t("web.settings.subtitleAppearance.brightness.title")}
+          description={t("web.settings.subtitleAppearance.brightness.description")}
+        >
+          <SubtitleBrightnessFields
+            value={brightness}
+            disabled={!brightnessSetting.isReady || saving}
+            onChange={(range, value) =>
+              setBrightnessPatch((previous) => {
+                const next = { ...previous };
+                if (value === brightnessSetting.brightness[range]) delete next[range];
+                else next[range] = value;
+                return next;
+              })
+            }
+          />
+        </SettingsGroup>
+      )}
 
       <SettingsGroup
         title={t("web.settings.subtitleAppearance.text.title")}
