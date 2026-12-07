@@ -98,8 +98,8 @@ var seasonCatalogBaseRelation = func() string {
 // collectionMemberRelation is where a stored collection's episode or season
 // members are read: the relation presenting them as items, the
 // library_collection_items column that holds them, and the relation's
-// column naming their series. onDiskIn tests whether a member has an episode
-// file in a library, given a condition on fl.media_folder_id.
+// column naming their series. onDiskIn tests whether a member has an
+// episode_libraries row fl that meets a given condition on fl.
 type collectionMemberRelation struct {
 	from, memberColumn, seriesColumn, onDiskIn string
 }

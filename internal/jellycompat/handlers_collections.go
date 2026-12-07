@@ -1470,7 +1470,13 @@ func (h *ItemsHandler) seasonMemberUserData(ctx context.Context, session *Sessio
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "checking collection season episodes", "component", "jellycompat", "error", err)
 		return nil
 	}
-	progress, err := resolveProgressForContentIDs(ctx, session, h.userData, episodeIDs)
+	visibleIDs := make([]string, 0, len(visible))
+	for _, episodeID := range episodeIDs {
+		if visible[episodeID] {
+			visibleIDs = append(visibleIDs, episodeID)
+		}
+	}
+	progress, err := resolveProgressForContentIDs(ctx, session, h.userData, visibleIDs)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "loading collection season progress", "component", "jellycompat", "error", err)
 		return nil
@@ -1519,7 +1525,10 @@ func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request
 		// Members may span libraries, so the detail fetch is not library-scoped.
 		detailsByID = h.batchListItemDetails(r.Context(), session, contentIDs, nil, query.requestedFields)
 	}
-	seasonUserData := h.seasonMemberUserData(r.Context(), session, listItems)
+	var seasonUserData map[string]*catalog.SeasonUserData
+	if !query.disableUserData {
+		seasonUserData = h.seasonMemberUserData(r.Context(), session, listItems)
+	}
 	items := make([]baseItemDTO, 0, len(listItems))
 	for _, item := range listItems {
 		var dto baseItemDTO
