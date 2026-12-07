@@ -134683,7 +134683,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Salin riwayat menonton, daftar tonton, favorit, dan rating dari Emby, Plex, atau Jellyfin satu kali."
+      "value": "Salin riwayat menonton satu kali dari Emby, Plex, atau Jellyfin, beserta daftar tonton, favorit, dan rating yang disimpan sumber tersebut."
     }
   ],
   "web.settings.nav.homeScreen.description": [

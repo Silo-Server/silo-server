@@ -146970,7 +146970,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopier seerhistorikk, huskeliste, favoritter og vurderinger fra Emby, Plex eller Jellyfin én gang."
+      "value": "Kopier seerhistorikk fra Emby, Plex eller Jellyfin én gang, med huskelisten, favorittene og vurderingene som kilden har."
     }
   ],
   "web.settings.nav.homeScreen.description": [

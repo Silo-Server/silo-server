@@ -136125,7 +136125,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "從 Emby、Plex 或 Jellyfin 一次性複製觀看記錄、待看清單、最愛和評分。"
+      "value": "從 Emby、Plex 或 Jellyfin 一次性複製觀看記錄，以及來源保留的待看清單、最愛和評分。"
     }
   ],
   "web.settings.nav.homeScreen.description": [

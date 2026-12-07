@@ -147304,7 +147304,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopioi katseluhistoria, katselulista, suosikit ja arviot kerran Embystä, Plexistä tai Jellyfinistä."
+      "value": "Kopioi katseluhistoria kerran Embystä, Plexistä tai Jellyfinistä sekä lähteen tallentamat katselulista, suosikit ja arviot."
     }
   ],
   "web.settings.nav.homeScreen.description": [

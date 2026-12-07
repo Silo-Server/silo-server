@@ -147966,7 +147966,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopeerige vaatamisajalugu, vaatamisloend, lemmikud ja hinnangud ühekordselt Embyst, Plexist või Jellyfinist."
+      "value": "Kopeerige vaatamisajalugu ühekordselt Embyst, Plexist või Jellyfinist koos vaatamisloendi, lemmikute ja hinnangutega, mida allikas säilitab."
     }
   ],
   "web.settings.nav.homeScreen.description": [

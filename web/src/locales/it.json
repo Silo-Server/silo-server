@@ -159138,7 +159138,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copia una sola volta cronologia, Da guardare, preferiti e valutazioni da Emby, Plex o Jellyfin."
+      "value": "Copia una sola volta la cronologia di visione da Emby, Plex o Jellyfin, con la lista Da guardare, i preferiti e le valutazioni conservati nella sorgente."
     }
   ],
   "web.settings.nav.homeScreen.description": [

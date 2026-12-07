@@ -159150,7 +159150,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copie uma única vez o histórico de reprodução, a lista para assistir, os favoritos e as avaliações do Emby, Plex ou Jellyfin."
+      "value": "Copie o histórico de exibição uma única vez do Emby, Plex ou Jellyfin, com a lista para assistir, os favoritos e as avaliações que a origem mantém."
     }
   ],
   "web.settings.nav.homeScreen.description": [

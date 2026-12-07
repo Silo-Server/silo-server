@@ -135267,7 +135267,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex, Jellyfin에서 시청 기록, 보고 싶은 목록, 즐겨찾기, 평점을 한 번 복사해요."
+      "value": "Emby, Plex, Jellyfin에서 시청 기록을 한 번 복사하고, 소스에 있는 보고 싶은 목록, 즐겨찾기, 평점도 함께 가져와요."
     }
   ],
   "web.settings.nav.homeScreen.description": [

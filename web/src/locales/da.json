@@ -146808,7 +146808,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopiér afspilningshistorik, huskeliste, favoritter og bedømmelser fra Emby, Plex eller Jellyfin én gang."
+      "value": "Kopiér afspilningshistorik én gang fra Emby, Plex eller Jellyfin sammen med den huskeliste, de favoritter og bedømmelser, som kilden gemmer."
     }
   ],
   "web.settings.nav.homeScreen.description": [

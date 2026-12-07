@@ -157889,7 +157889,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "העתקה חד-פעמית של היסטוריית הצפייה, רשימת הצפייה, המועדפים והדירוגים מ-Emby, מ-Plex או מ-Jellyfin."
+      "value": "העתקה חד-פעמית של היסטוריית הצפייה מ-Emby, מ-Plex או מ-Jellyfin, יחד עם רשימת הצפייה, המועדפים והדירוגים שנשמרים במקור."
     }
   ],
   "web.settings.nav.homeScreen.description": [

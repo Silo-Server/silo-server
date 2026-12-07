@@ -146150,7 +146150,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopieer eenmalig kijkgeschiedenis, kijklijst, favorieten en beoordelingen uit Emby, Plex of Jellyfin."
+      "value": "Kopieer eenmalig kijkgeschiedenis uit Emby, Plex of Jellyfin, met de kijklijst, favorieten en beoordelingen die de bron bijhoudt."
     }
   ],
   "web.settings.nav.homeScreen.description": [

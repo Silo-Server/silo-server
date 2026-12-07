@@ -146405,7 +146405,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Wiedergabeverlauf, Merkliste, Favoriten und Bewertungen einmalig aus Emby, Plex oder Jellyfin übernehmen."
+      "value": "Wiedergabeverlauf einmalig aus Emby, Plex oder Jellyfin übernehmen, samt Merkliste, Favoriten und Bewertungen, soweit die Quelle sie speichert."
     }
   ],
   "web.settings.nav.homeScreen.description": [

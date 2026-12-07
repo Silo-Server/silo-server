@@ -159816,7 +159816,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copiați o singură dată istoricul vizionărilor, lista de vizionare, favoritele și evaluările din Emby, Plex sau Jellyfin."
+      "value": "Copiați o singură dată istoricul vizionărilor din Emby, Plex sau Jellyfin, împreună cu lista de vizionare, favoritele și evaluările pe care le păstrează sursa."
     }
   ],
   "web.settings.nav.homeScreen.description": [

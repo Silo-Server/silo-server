@@ -172145,7 +172145,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Enkratno kopiranje zgodovine ogledov, seznama za ogled, priljubljenih in ocen iz Embyja, Plexa ali Jellyfina."
+      "value": "Enkrat kopirajte zgodovino ogledov iz Embyja, Plexa ali Jellyfina, skupaj s seznamom za ogled, priljubljenimi in ocenami, ki jih hrani vir."
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -136183,7 +136183,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "คัดลอกประวัติการดู รายการที่อยากดู รายการโปรด และคะแนนจาก Emby Plex หรือ Jellyfin ครั้งเดียว"
+      "value": "คัดลอกประวัติการดูจาก Emby Plex หรือ Jellyfin ครั้งเดียว พร้อมรายการที่อยากดู รายการโปรด และคะแนนที่แหล่งที่มานั้นเก็บไว้"
     }
   ],
   "web.settings.nav.homeScreen.description": [

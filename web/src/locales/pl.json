@@ -172810,7 +172810,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednorazowo skopiuj historię oglądania, listę do obejrzenia, ulubione i oceny z serwera Emby, Plex lub Jellyfin."
+      "value": "Jednorazowo skopiuj historię oglądania z serwera Emby, Plex lub Jellyfin wraz z listą do obejrzenia, ulubionymi i ocenami, które przechowuje to źródło."
     }
   ],
   "web.settings.nav.homeScreen.description": [

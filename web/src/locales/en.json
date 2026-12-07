@@ -147010,7 +147010,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copy watch history, watchlist, favorites, and ratings from Emby, Plex, or Jellyfin once."
+      "value": "Copy watch history once from Emby, Plex, or Jellyfin, with the watchlist, favorites, and ratings the source keeps."
     }
   ],
   "web.settings.nav.homeScreen.description": [

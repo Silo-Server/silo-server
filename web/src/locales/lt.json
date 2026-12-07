@@ -174105,7 +174105,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Vieną kartą nukopijuokite žiūrėjimo istoriją, žiūrėjimo sąrašą, mėgstamiausius ir įvertinimus iš „Emby“, „Plex“ arba „Jellyfin“."
+      "value": "Vieną kartą nukopijuokite žiūrėjimo istoriją iš „Emby“, „Plex“ arba „Jellyfin“ kartu su šaltinyje saugomu žiūrėjimo sąrašu, mėgstamiausiais ir įvertinimais."
     }
   ],
   "web.settings.nav.homeScreen.description": [

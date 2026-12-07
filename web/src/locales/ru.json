@@ -173443,7 +173443,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Однократно скопируйте историю просмотра, список просмотра, избранное и оценки из Emby, Plex или Jellyfin."
+      "value": "Однократно скопируйте историю просмотра из Emby, Plex или Jellyfin вместе со списком просмотра, избранным и оценками, которые хранит источник."
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -145360,7 +145360,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex veya Jellyfin’den izleme geçmişini, izleme listesini, favorileri ve puanları tek seferlik kopyalayın."
+      "value": "İzleme geçmişini Emby, Plex veya Jellyfin’den, kaynağın tuttuğu izleme listesi, favoriler ve puanlarla birlikte tek seferlik kopyalayın."
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -135623,7 +135623,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "从Emby、Plex或Jellyfin一次性复制观看历史、待看清单、收藏和评分。"
+      "value": "从Emby、Plex或Jellyfin一次性复制观看历史，以及来源保存的待看清单、收藏和评分。"
     }
   ],
   "web.settings.nav.homeScreen.description": [

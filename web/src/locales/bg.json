@@ -147508,7 +147508,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Еднократно копиране на историята на гледане, списъка за гледане, любимите и оценките от Emby, Plex или Jellyfin."
+      "value": "Еднократно копиране на историята на гледане от Emby, Plex или Jellyfin заедно със списъка за гледане, любимите и оценките, които източникът съхранява."
     }
   ],
   "web.settings.nav.homeScreen.description": [

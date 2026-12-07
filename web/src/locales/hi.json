@@ -146190,7 +146190,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex या Jellyfin से देखने का इतिहास, वॉचलिस्ट, पसंदीदा और रेटिंग एक बार कॉपी करें।"
+      "value": "Emby, Plex या Jellyfin से देखने का इतिहास एक बार कॉपी करें, साथ ही सोर्स में मौजूद वॉचलिस्ट, पसंदीदा और रेटिंग भी।"
     }
   ],
   "web.settings.nav.homeScreen.description": [

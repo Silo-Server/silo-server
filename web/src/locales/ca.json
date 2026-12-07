@@ -159766,7 +159766,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copia una sola vegada l’historial de visualització, la llista per veure, els preferits i les valoracions des d’Emby, Plex o Jellyfin."
+      "value": "Copia una sola vegada l’historial de visualització des d’Emby, Plex o Jellyfin, amb la llista per veure, els preferits i les valoracions que conservi l’origen."
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -159666,7 +159666,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednokratno kopirajte povijest gledanja, popis za gledanje, favorite i ocjene iz Embyja, Plexa ili Jellyfina."
+      "value": "Jednokratno kopirajte povijest gledanja iz Embyja, Plexa ili Jellyfina, zajedno s popisom za gledanje, favoritima i ocjenama koje izvor čuva."
     }
   ],
   "web.settings.nav.homeScreen.description": [

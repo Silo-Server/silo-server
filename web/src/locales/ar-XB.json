@@ -154294,7 +154294,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ECopy watch history, watchlist, favorites, and ratings from Emby, Plex, or Jellyfin once.\u202C"
+      "value": "\u200F\u202ECopy watch history once from Emby, Plex, or Jellyfin, with the watchlist, favorites, and ratings the source keeps.\u202C"
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -134545,7 +134545,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Salin sejarah tontonan, senarai tontonan, kegemaran dan penarafan daripada Emby, Plex atau Jellyfin sekali sahaja."
+      "value": "Salin sejarah tontonan sekali sahaja daripada Emby, Plex atau Jellyfin, bersama senarai tontonan, kegemaran dan penarafan yang disimpan oleh sumber itu."
     }
   ],
   "web.settings.nav.homeScreen.description": [

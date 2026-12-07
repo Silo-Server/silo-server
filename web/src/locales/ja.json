@@ -134123,7 +134123,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby、Plex、Jellyfinから視聴履歴、ウォッチリスト、お気に入り、評価を一度だけコピーします。"
+      "value": "Emby、Plex、Jellyfinから視聴履歴を、ソースにあるウォッチリスト、お気に入り、評価とともに一度だけコピーします。"
     }
   ],
   "web.settings.nav.homeScreen.description": [

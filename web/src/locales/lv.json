@@ -161720,7 +161720,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Vienreiz kopējiet skatīšanās vēsturi, skatīšanās sarakstu, izlasi un vērtējumus no Emby, Plex vai Jellyfin."
+      "value": "Vienreiz kopējiet skatīšanās vēsturi no Emby, Plex vai Jellyfin kopā ar skatīšanās sarakstu, izlasi un vērtējumiem, ko glabā avots."
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -147376,7 +147376,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Sao chép lịch sử xem, danh sách xem, mục yêu thích và đánh giá từ Emby, Plex hoặc Jellyfin một lần."
+      "value": "Sao chép lịch sử xem một lần từ Emby, Plex hoặc Jellyfin, cùng danh sách xem, mục yêu thích và đánh giá mà nguồn đó lưu giữ."
     }
   ],
   "web.settings.nav.homeScreen.description": [
