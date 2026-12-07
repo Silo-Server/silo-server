@@ -188,7 +188,7 @@ describe("Profiles", () => {
     mocks.useProfiles.mockReturnValue({
       data: [makeProfile(), makeProfile({ id: "profile-2", name: "Guest" })],
       isLoading: false,
-      isSuccess: true,
+      dataUpdatedAt: 1,
       maxProfiles: null,
     });
     mocks.useAvailableUserLibraries.mockReturnValue({
@@ -219,7 +219,7 @@ describe("Profiles", () => {
     mocks.useProfiles.mockReturnValue({
       data: [],
       isLoading: false,
-      isSuccess: true,
+      dataUpdatedAt: 1,
       maxProfiles: null,
     });
 
@@ -243,7 +243,7 @@ describe("Profiles", () => {
     mocks.useProfiles.mockReturnValue({
       data: [],
       isLoading: false,
-      isSuccess: false,
+      dataUpdatedAt: 0,
       refetch,
       maxProfiles: null,
       ...state,
@@ -262,11 +262,47 @@ describe("Profiles", () => {
     expect(logout).toHaveBeenCalled();
   });
 
+  it("keeps the retry state and its exits while Try again is loading", async () => {
+    mocks.useProfiles.mockReturnValue({
+      data: [],
+      isLoading: true,
+      isFetching: true,
+      dataUpdatedAt: 0,
+      errorUpdateCount: 1,
+      error: null,
+      refetch: vi.fn(),
+      maxProfiles: null,
+    });
+
+    await render(<Profiles />);
+
+    expect(container.textContent).toContain("Couldn't load your profiles.");
+    expect(findButton(container, "Try again")?.disabled).toBe(true);
+    expect(findButton(container, "Sign out")).toBeDefined();
+  });
+
+  it("keeps the first-profile form open when a later refresh fails", async () => {
+    mocks.useProfiles.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: true,
+      dataUpdatedAt: 1,
+      error: new Error("500"),
+      refetch: vi.fn(),
+      maxProfiles: null,
+    });
+
+    await render(<Profiles />);
+
+    expect(container.textContent).toContain("Create your first profile");
+    expect(container.textContent).not.toContain("Couldn't load your profiles.");
+  });
+
   it("verifies a newly created locked profile before selecting it", async () => {
     mocks.useProfiles.mockReturnValue({
       data: [],
       isLoading: false,
-      isSuccess: true,
+      dataUpdatedAt: 1,
       maxProfiles: null,
     });
     mocks.editorPin = "1234";

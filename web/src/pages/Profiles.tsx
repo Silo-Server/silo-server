@@ -45,7 +45,8 @@ export default function Profiles() {
   const {
     data: profiles = [],
     isLoading: profilesLoading,
-    isSuccess: profilesLoaded,
+    dataUpdatedAt: profilesLoadedAt,
+    errorUpdateCount: profilesErrorCount,
     error: profilesError,
     isFetching: profilesFetching,
     refetch: refetchProfiles,
@@ -69,7 +70,12 @@ export default function Profiles() {
 
   useDocumentTitle(t("web.profiles.picker.documentTitle"));
 
-  const isLoading = profilesLoading || librariesLoading;
+  // Until one read succeeds (it failed, it is retrying after a failure, or an
+  // offline browser is holding it) an empty list is not an account with no
+  // profiles: offer a retry, not the first profile. A failed refresh after a
+  // successful read keeps the list it has.
+  const profilesUnread = profilesLoadedAt === 0;
+  const isLoading = (profilesLoading && profilesErrorCount === 0) || librariesLoading;
   const pinPurposeDescription = pinRequest
     ? PIN_PURPOSE_DESCRIPTIONS[pinRequest.purpose]
     : undefined;
@@ -196,10 +202,7 @@ export default function Profiles() {
     );
   }
 
-  // Without a successful read (it failed, or an offline browser is holding
-  // it) an empty list is not an account with no profiles: offer a retry, not
-  // the first profile.
-  if (!profilesLoaded && profiles.length === 0) {
+  if (profilesUnread) {
     return (
       <div className="auth-shell flex-col gap-6">
         <div className="relative z-10 flex flex-col items-center gap-6">
