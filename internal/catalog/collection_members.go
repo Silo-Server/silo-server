@@ -119,7 +119,7 @@ var collectionMemberRelations = []collectionMemberRelation{
 func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *[]any, argIdx *int) []string {
 	var conditions []string
 	appendListedLibraryAccessConditions(rel.seriesColumn, access, &conditions, args, argIdx)
-	if file := EpisodeFileLibraryAccessSQL("fl.media_folder_id", access, args, argIdx); file != "" {
+	if file := EpisodeFileLibraryAccessSQL("fl", access, args, argIdx); file != "" {
 		conditions = append(conditions, fmt.Sprintf(rel.onDiskIn, file))
 	}
 	// Maturity limits and excluded types judge the series row, which carries
@@ -133,19 +133,23 @@ func (rel collectionMemberRelation) accessConditions(access AccessFilter, args *
 	return conditions
 }
 
-// EpisodeFileLibraryAccessSQL returns the condition, on column naming an
-// episode_libraries library, under which the viewer may open an episode file
-// there, or "" when access limits no library.
-func EpisodeFileLibraryAccessSQL(column string, access AccessFilter, args *[]any, argIdx *int) string {
+// EpisodeFileLibraryAccessSQL returns the condition, on alias naming an
+// episode_libraries row, under which the viewer may open that episode file:
+// its library is one they may open, and the episode is in no library hidden
+// from them, since membership in a disabled library hides an episode
+// everywhere. It returns "" when access limits no library.
+func EpisodeFileLibraryAccessSQL(alias string, access AccessFilter, args *[]any, argIdx *int) string {
 	var file []string
 	if access.AllowedLibraryIDs != nil {
 		*args = append(*args, access.AllowedLibraryIDs)
-		file = append(file, fmt.Sprintf("%s = ANY($%d)", column, *argIdx))
+		file = append(file, fmt.Sprintf("%s.media_folder_id = ANY($%d)", alias, *argIdx))
 		*argIdx++
 	}
 	if len(access.DisabledLibraryIDs) > 0 {
 		*args = append(*args, access.DisabledLibraryIDs)
-		file = append(file, fmt.Sprintf("NOT %s = ANY($%d)", column, *argIdx))
+		file = append(file, fmt.Sprintf(
+			"NOT EXISTS (SELECT 1 FROM episode_libraries hidden_el WHERE hidden_el.episode_id = %s.episode_id AND hidden_el.media_folder_id = ANY($%d))",
+			alias, *argIdx))
 		*argIdx++
 	}
 	return strings.Join(file, " AND ")

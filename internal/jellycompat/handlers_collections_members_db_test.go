@@ -187,4 +187,24 @@ func TestCompatSeasonListItemsNeedAnEpisodeTheViewerCanOpenDB(t *testing.T) {
 	if len(seasons) != 1 || !ok || item.EpisodeCount == nil || *item.EpisodeCount != 1 {
 		t.Fatalf("seasons = %+v, want only %s with one episode", seasons, open)
 	}
+
+	// An episode that is also in a disabled library is hidden everywhere, as
+	// Play all hides it, so the season doesn't count it.
+	var off int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, TRUE) RETURNING id`, prefix+"-off").Scan(&off); err != nil {
+		t.Fatalf("seed folder: %v", err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, off) })
+	jellyfin12Exec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($1, $3)`, prefix+"-s1e2", tv, off)
+	disabled := func(context.Context, int, string) catalog.AccessFilter {
+		return catalog.AccessFilter{DisabledLibraryIDs: []int{off}}
+	}
+	h.accessFilter = disabled
+	seasons, err = h.fetchCompatSeasonListItems(ctx, &Session{}, []string{open})
+	if err != nil {
+		t.Fatalf("fetchCompatSeasonListItems: %v", err)
+	}
+	if item := seasons[open]; item.EpisodeCount == nil || *item.EpisodeCount != 1 {
+		t.Fatalf("season beside a disabled library = %+v, want one episode", item)
+	}
 }

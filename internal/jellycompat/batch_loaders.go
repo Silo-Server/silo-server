@@ -529,7 +529,7 @@ func (h *ItemsHandler) fetchCompatSeasonListItems(ctx context.Context, session *
 	// A series can span libraries, so the season needs an episode file in
 	// one the viewer may open, and counts only those episodes.
 	onDisk := "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id"
-	if file := catalog.EpisodeFileLibraryAccessSQL("el.media_folder_id", access, &args, &argIdx); file != "" {
+	if file := catalog.EpisodeFileLibraryAccessSQL("el", access, &args, &argIdx); file != "" {
 		onDisk += " AND " + file
 	}
 	onDisk += ")"
