@@ -45801,6 +45801,12 @@
       "value": "Jotta nämäkin siirtyvät, kukin henkilö tuo ne omalta Plex-tililtään kohdassa Asetukset → Historian tuonti."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46119,6 +46125,12 @@
     {
       "type": 0,
       "value": "Täsmätty"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -145843,6 +145855,12 @@
       "value": "Edistyminen"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -147286,7 +147304,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopioi katseluhistoria, katselulista ja suosikit kerran Embystä, Plexistä tai Jellyfinistä."
+      "value": "Kopioi katseluhistoria kerran Embystä, Plexistä tai Jellyfinistä sekä lähteen tallentamat katselulista, suosikit ja arviot."
     }
   ],
   "web.settings.nav.homeScreen.description": [

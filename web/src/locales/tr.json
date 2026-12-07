@@ -45293,6 +45293,12 @@
       "value": "Bunları aktarmak için her kişi, Ayarlar → Geçmişi içe aktarma sayfasından kendi Plex hesabıyla içe aktarma yapmalıdır."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Puanlar"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45615,6 +45621,12 @@
     {
       "type": 0,
       "value": "Eşleşen"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Puanlar"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -143911,6 +143923,12 @@
       "value": "İlerleme"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Puanlar"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -145342,7 +145360,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex veya Jellyfin’den izleme geçmişini, izleme listesini ve favorileri tek seferlik kopyalayın."
+      "value": "İzleme geçmişini Emby, Plex veya Jellyfin’den, kaynağın tuttuğu izleme listesi, favoriler ve puanlarla birlikte tek seferlik kopyalayın."
     }
   ],
   "web.settings.nav.homeScreen.description": [

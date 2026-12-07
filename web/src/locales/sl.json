@@ -56314,6 +56314,12 @@
       "value": "Za prenos teh podatkov vsaka oseba uvozi iz svojega računa Plex v razdelku Nastavitve → Uvoz zgodovine."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Ocene"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -56712,6 +56718,12 @@
     {
       "type": 0,
       "value": "Prepoznano"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Ocene"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -170624,6 +170636,12 @@
       "value": "Napredek"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Ocene"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -172127,7 +172145,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Enkratno kopiranje zgodovine ogledov, seznama za ogled in priljubljenih iz Embyja, Plexa ali Jellyfina."
+      "value": "Enkrat kopirajte zgodovino ogledov iz Embyja, Plexa ali Jellyfina, skupaj s seznamom za ogled, priljubljenimi in ocenami, ki jih hrani vir."
     }
   ],
   "web.settings.nav.homeScreen.description": [

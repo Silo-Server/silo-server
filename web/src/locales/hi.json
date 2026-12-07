@@ -45477,6 +45477,12 @@
       "value": "इन्हें लाने के लिए, हर व्यक्ति को सेटिंग → इतिहास इंपोर्ट में अपने Plex खाते से इंपोर्ट करना होगा।"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "रेटिंग"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45799,6 +45805,12 @@
     {
       "type": 0,
       "value": "मैच हुए"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "रेटिंग"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -144729,6 +144741,12 @@
       "value": "प्रोग्रेस"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "रेटिंग"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -146172,7 +146190,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex या Jellyfin से देखने का इतिहास, वॉचलिस्ट और पसंदीदा एक बार कॉपी करें।"
+      "value": "Emby, Plex या Jellyfin से देखने का इतिहास एक बार कॉपी करें, साथ ही सोर्स में मौजूद वॉचलिस्ट, पसंदीदा और रेटिंग भी।"
     }
   ],
   "web.settings.nav.homeScreen.description": [

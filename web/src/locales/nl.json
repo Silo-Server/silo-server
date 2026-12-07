@@ -45529,6 +45529,12 @@
       "value": "Om die over te zetten, importeert iedereen vanuit het eigen Plex-account via Instellingen → Geschiedenisimport."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Beoordelingen"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45847,6 +45853,12 @@
     {
       "type": 0,
       "value": "Gematcht"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Beoordelingen"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -144697,6 +144709,12 @@
       "value": "Voortgang"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Beoordelingen"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -146132,7 +146150,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopieer eenmalig kijkgeschiedenis, kijklijst en favorieten uit Emby, Plex of Jellyfin."
+      "value": "Kopieer eenmalig kijkgeschiedenis uit Emby, Plex of Jellyfin, met de kijklijst, favorieten en beoordelingen die de bron bijhoudt."
     }
   ],
   "web.settings.nav.homeScreen.description": [

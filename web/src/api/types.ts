@@ -444,6 +444,7 @@ export interface HistoryImportRun {
   history_created: number;
   watchlist_added: number;
   favorites_imported: number;
+  ratings_imported: number;
   skipped: number;
   warnings: string[];
   unmatched_samples: HistoryImportUnmatchedSample[];

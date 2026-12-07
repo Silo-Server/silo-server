@@ -50926,6 +50926,12 @@
       "value": "Per trasferirli, ogni persona importa dal proprio account Plex in Impostazioni → Importazione cronologia."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Valutazioni"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -51284,6 +51290,12 @@
     {
       "type": 0,
       "value": "Con corrispondenza"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Valutazioni"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -157663,6 +157675,12 @@
       "value": "Avanzamento"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Valutazioni"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -159120,7 +159138,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copia una sola volta cronologia, Da guardare e preferiti da Emby, Plex o Jellyfin."
+      "value": "Copia una sola volta la cronologia di visione da Emby, Plex o Jellyfin, con la lista Da guardare, i preferiti e le valutazioni conservati nella sorgente."
     }
   ],
   "web.settings.nav.homeScreen.description": [

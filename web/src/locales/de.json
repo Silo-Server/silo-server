@@ -45629,6 +45629,12 @@
       "value": "Um diese zu übernehmen, importiert jede Person aus ihrem eigenen Plex-Konto unter Einstellungen → Verlaufsimport."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Bewertungen"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45947,6 +45953,12 @@
     {
       "type": 0,
       "value": "Zugeordnet"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Bewertungen"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -144948,6 +144960,12 @@
       "value": "Fortschritt"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Bewertungen"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -146387,7 +146405,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Wiedergabeverlauf, Merkliste und Favoriten einmalig aus Emby, Plex oder Jellyfin übernehmen."
+      "value": "Wiedergabeverlauf einmalig aus Emby, Plex oder Jellyfin übernehmen, samt Merkliste, Favoriten und Bewertungen, soweit die Quelle sie speichert."
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -45953,6 +45953,12 @@
       "value": "Για να μεταφερθούν και αυτά, κάθε χρήστης κάνει εισαγωγή από τον δικό του λογαριασμό Plex στις Ρυθμίσεις → Εισαγωγή ιστορικού."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Βαθμολογίες"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46271,6 +46277,12 @@
     {
       "type": 0,
       "value": "Αντιστοιχίστηκαν"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Βαθμολογίες"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -146245,6 +146257,12 @@
       "value": "Πρόοδος"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Βαθμολογίες"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -147680,7 +147698,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Αντιγραφή ιστορικού παρακολούθησης, λίστας παρακολούθησης και αγαπημένων από το Emby, το Plex ή το Jellyfin, μία φορά."
+      "value": "Αντιγραφή του ιστορικού παρακολούθησης μία φορά από το Emby, το Plex ή το Jellyfin, μαζί με τη λίστα παρακολούθησης, τα αγαπημένα και τις βαθμολογίες που διατηρεί η πηγή."
     }
   ],
   "web.settings.nav.homeScreen.description": [

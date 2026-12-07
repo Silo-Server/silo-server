@@ -41025,6 +41025,12 @@
       "value": "若要匯入這些項目，每個人需在「設定 → 觀看紀錄匯入」中從自己的 Plex 帳號匯入。"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "評分"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -41315,6 +41321,12 @@
     {
       "type": 0,
       "value": "已比對"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "評分"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -134682,6 +134694,12 @@
       "value": "進度"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "評分"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -136107,7 +136125,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "從 Emby、Plex 或 Jellyfin 一次性複製觀看記錄、待看清單和最愛。"
+      "value": "從 Emby、Plex 或 Jellyfin 一次性複製觀看記錄，以及來源保留的待看清單、最愛和評分。"
     }
   ],
   "web.settings.nav.homeScreen.description": [

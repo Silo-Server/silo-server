@@ -51050,6 +51050,12 @@
       "value": "Pentru a le transfera, fiecare persoană importă din propriul cont Plex în Setări → Import istoric."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Evaluări"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -51408,6 +51414,12 @@
     {
       "type": 0,
       "value": "Identificate"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Evaluări"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -158337,6 +158349,12 @@
       "value": "Progres"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Evaluări"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -159798,7 +159816,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copiați o singură dată istoricul vizionărilor, lista de vizionare și favoritele din Emby, Plex sau Jellyfin."
+      "value": "Copiați o singură dată istoricul vizionărilor din Emby, Plex sau Jellyfin, împreună cu lista de vizionare, favoritele și evaluările pe care le păstrează sursa."
     }
   ],
   "web.settings.nav.homeScreen.description": [

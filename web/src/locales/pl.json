@@ -57037,6 +57037,12 @@
       "value": "Aby je przenieść, każda osoba importuje dane z własnego konta Plex w sekcji Ustawienia → Import historii."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Oceny"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -57435,6 +57441,12 @@
     {
       "type": 0,
       "value": "Dopasowano"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Oceny"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -171297,6 +171309,12 @@
       "value": "Postęp"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Oceny"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -172792,7 +172810,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednorazowo skopiuj historię oglądania, listę do obejrzenia i ulubione z serwera Emby, Plex lub Jellyfin."
+      "value": "Jednorazowo skopiuj historię oglądania z serwera Emby, Plex lub Jellyfin wraz z listą do obejrzenia, ulubionymi i ocenami, które przechowuje to źródło."
     }
   ],
   "web.settings.nav.homeScreen.description": [

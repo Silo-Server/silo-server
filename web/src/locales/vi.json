@@ -45901,6 +45901,12 @@
       "value": "Để chuyển những mục đó sang, mỗi người tự nhập từ tài khoản Plex của mình trong Cài đặt → Nhập lịch sử."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Đánh giá"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46219,6 +46225,12 @@
     {
       "type": 0,
       "value": "Đã khớp"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Đánh giá"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -145915,6 +145927,12 @@
       "value": "Tiến độ"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Đánh giá"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -147358,7 +147376,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Sao chép lịch sử xem, danh sách xem và mục yêu thích từ Emby, Plex hoặc Jellyfin một lần."
+      "value": "Sao chép lịch sử xem một lần từ Emby, Plex hoặc Jellyfin, cùng danh sách xem, mục yêu thích và đánh giá mà nguồn đó lưu giữ."
     }
   ],
   "web.settings.nav.homeScreen.description": [

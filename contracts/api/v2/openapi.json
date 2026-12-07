@@ -12473,6 +12473,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "ratings_imported": {
+            "description": "Movie and show ratings the run added; a title the profile had already rated keeps its rating",
+            "examples": [
+              0
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
           "skipped": {
             "examples": [
               0
@@ -12558,6 +12566,7 @@
           "history_created",
           "watchlist_added",
           "favorites_imported",
+          "ratings_imported",
           "skipped",
           "warnings",
           "unmatched_samples",
@@ -44673,6 +44682,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "ratings_imported": {
+            "description": "Movie and show ratings the run added; a title the profile had already rated keeps its rating",
+            "examples": [
+              0
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
           "skipped": {
             "examples": [
               0
@@ -44758,6 +44775,7 @@
           "history_created",
           "watchlist_added",
           "favorites_imported",
+          "ratings_imported",
           "skipped",
           "warnings",
           "unmatched_samples",

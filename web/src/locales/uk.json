@@ -56282,6 +56282,12 @@
       "value": "Щоб перенести ці дані, кожен імпортує їх зі свого облікового запису Plex у розділі «Налаштування → Імпорт історії»."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Оцінки"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -56680,6 +56686,12 @@
     {
       "type": 0,
       "value": "Зіставлено"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Оцінки"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -170512,6 +170524,12 @@
       "value": "Прогрес"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Оцінки"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -172015,7 +172033,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Одноразово скопіюйте історію переглядів, список перегляду й обране з Emby, Plex або Jellyfin."
+      "value": "Одноразово скопіюйте історію переглядів з Emby, Plex або Jellyfin разом зі списком перегляду, обраним і оцінками, які зберігає джерело."
     }
   ],
   "web.settings.nav.homeScreen.description": [

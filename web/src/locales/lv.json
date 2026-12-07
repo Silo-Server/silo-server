@@ -51953,6 +51953,12 @@
       "value": "Lai tos pārnestu, katrs lietotājs importē datus no sava Plex konta sadaļā „Iestatījumi → Vēstures importēšana”."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Vērtējumi"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -52311,6 +52317,12 @@
     {
       "type": 0,
       "value": "Saskaņoti"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Vērtējumi"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -160217,6 +160229,12 @@
       "value": "Progress"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Vērtējumi"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -161702,7 +161720,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Vienreiz kopējiet skatīšanās vēsturi, skatīšanās sarakstu un izlasi no Emby, Plex vai Jellyfin."
+      "value": "Vienreiz kopējiet skatīšanās vēsturi no Emby, Plex vai Jellyfin kopā ar skatīšanās sarakstu, izlasi un vērtējumiem, ko glabā avots."
     }
   ],
   "web.settings.nav.homeScreen.description": [

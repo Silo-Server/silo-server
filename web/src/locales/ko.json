@@ -40955,6 +40955,12 @@
       "value": "이 항목을 가져오려면 각 사용자가 설정 → 기록 가져오기에서 자신의 Plex 계정으로 가져와야 해요."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "평점"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -41237,6 +41243,12 @@
     {
       "type": 0,
       "value": "일치"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "평점"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -133832,6 +133844,12 @@
       "value": "진행 상황"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "평점"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -135249,7 +135267,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex, Jellyfin에서 시청 기록, 보고 싶은 목록, 즐겨찾기를 한 번 복사해요."
+      "value": "Emby, Plex, Jellyfin에서 시청 기록을 한 번 복사하고, 소스에 있는 보고 싶은 목록, 즐겨찾기, 평점도 함께 가져와요."
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -45769,6 +45769,12 @@
       "value": "For at få dem med skal hver person importere fra sin egen Plex-konto under Indstillinger → Historikimport."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Bedømmelser"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46087,6 +46093,12 @@
     {
       "type": 0,
       "value": "Matchet"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Bedømmelser"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -145351,6 +145363,12 @@
       "value": "Fremskridt"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Bedømmelser"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -146790,7 +146808,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopiér afspilningshistorik, huskeliste og favoritter fra Emby, Plex eller Jellyfin én gang."
+      "value": "Kopiér afspilningshistorik én gang fra Emby, Plex eller Jellyfin sammen med den huskeliste, de favoritter og bedømmelser, som kilden gemmer."
     }
   ],
   "web.settings.nav.homeScreen.description": [

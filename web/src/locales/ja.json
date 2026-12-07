@@ -40687,6 +40687,12 @@
       "value": "これらを移行するには、各ユーザーが設定 → 履歴インポートで自分のPlexアカウントからインポートしてください。"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "評価"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -40969,6 +40975,12 @@
     {
       "type": 0,
       "value": "一致"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "評価"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -132700,6 +132712,12 @@
       "value": "進行状況"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "評価"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -134105,7 +134123,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby、Plex、Jellyfinから視聴履歴、ウォッチリスト、お気に入りを一度だけコピーします。"
+      "value": "Emby、Plex、Jellyfinから視聴履歴を、ソースにあるウォッチリスト、お気に入り、評価とともに一度だけコピーします。"
     }
   ],
   "web.settings.nav.homeScreen.description": [

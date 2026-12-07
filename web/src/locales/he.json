@@ -50495,6 +50495,12 @@
       "value": "כדי להעביר אותם, כל משתמש מייבא מחשבון ה-Plex שלו דרך הגדרות ← ייבוא היסטוריה."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "דירוגים"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -50845,6 +50851,12 @@
     {
       "type": 0,
       "value": "הותאמו"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "דירוגים"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -156398,6 +156410,12 @@
       "value": "התקדמות"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "דירוגים"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -157871,7 +157889,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "העתקה חד-פעמית של היסטוריית הצפייה, רשימת הצפייה והמועדפים מ-Emby, מ-Plex או מ-Jellyfin."
+      "value": "העתקה חד-פעמית של היסטוריית הצפייה מ-Emby, מ-Plex או מ-Jellyfin, יחד עם רשימת הצפייה, המועדפים והדירוגים שנשמרים במקור."
     }
   ],
   "web.settings.nav.homeScreen.description": [

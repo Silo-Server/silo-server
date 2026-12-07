@@ -66017,6 +66017,12 @@
       "value": "لنقل هذه العناصر، يستورد كل شخص من حسابه الخاص على Plex في الإعدادات ← استيراد السجل."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "التقييمات"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -66487,6 +66493,12 @@
     {
       "type": 0,
       "value": "مطابق"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "التقييمات"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -191702,6 +191714,12 @@
       "value": "التقدم"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "التقييمات"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -193241,7 +193259,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "نسخ سجل المشاهدة وقائمة المشاهدة والمفضلة من Emby أو Plex أو Jellyfin مرة واحدة."
+      "value": "نسخ سجل المشاهدة مرة واحدة من Emby أو Plex أو Jellyfin، مع قائمة المشاهدة والمفضلة والتقييمات التي يحتفظ بها المصدر."
     }
   ],
   "web.settings.nav.homeScreen.description": [

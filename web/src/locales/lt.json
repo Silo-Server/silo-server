@@ -57006,6 +57006,12 @@
       "value": "Kad juos perkeltų, kiekvienas asmuo importuoja iš savo „Plex“ paskyros skiltyje „Nustatymai → Istorijos importas“."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Įvertinimai"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -57404,6 +57410,12 @@
     {
       "type": 0,
       "value": "Suderinta"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Įvertinimai"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -172560,6 +172572,12 @@
       "value": "Eiga"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Įvertinimai"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -174087,7 +174105,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Vieną kartą nukopijuokite žiūrėjimo istoriją, žiūrėjimo sąrašą ir mėgstamiausius iš „Emby“, „Plex“ arba „Jellyfin“."
+      "value": "Vieną kartą nukopijuokite žiūrėjimo istoriją iš „Emby“, „Plex“ arba „Jellyfin“ kartu su šaltinyje saugomu žiūrėjimo sąrašu, mėgstamiausiais ir įvertinimais."
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -45869,6 +45869,12 @@
       "value": "To bring those over, each person imports from their own Plex account in Settings → History Import."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Ratings"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46187,6 +46193,12 @@
     {
       "type": 0,
       "value": "Matched"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Ratings"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -145549,6 +145561,12 @@
       "value": "Progress"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Ratings"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -146992,7 +147010,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copy watch history, watchlist, and favorites from Emby, Plex, or Jellyfin once."
+      "value": "Copy watch history once from Emby, Plex, or Jellyfin, with the watchlist, favorites, and ratings the source keeps."
     }
   ],
   "web.settings.nav.homeScreen.description": [

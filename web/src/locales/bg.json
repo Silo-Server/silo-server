@@ -45825,6 +45825,12 @@
       "value": "За да ги прехвърли, всеки човек импортира от собствения си акаунт в Plex в „Настройки → Импортиране на история“."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46143,6 +46149,12 @@
     {
       "type": 0,
       "value": "Съпоставени"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -146055,6 +146067,12 @@
       "value": "Напредък"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -147490,7 +147508,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Еднократно копиране на историята на гледане, списъка за гледане и любимите от Emby, Plex или Jellyfin."
+      "value": "Еднократно копиране на историята на гледане от Emby, Plex или Jellyfin заедно със списъка за гледане, любимите и оценките, които източникът съхранява."
     }
   ],
   "web.settings.nav.homeScreen.description": [

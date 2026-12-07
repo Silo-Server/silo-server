@@ -56515,6 +56515,12 @@
       "value": "Ak ich chcete preniesť, každý si ich importuje z vlastného účtu Plex v časti Nastavenia → Import histórie."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnotenia"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -56913,6 +56919,12 @@
     {
       "type": 0,
       "value": "Priradené"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnotenia"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -171249,6 +171261,12 @@
       "value": "Priebeh"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnotenia"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -172752,7 +172770,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednorazovo skopírujte históriu sledovania, zoznam na pozretie a obľúbené zo služieb Emby, Plex alebo Jellyfin."
+      "value": "Jednorazovo skopírujte históriu sledovania zo služieb Emby, Plex alebo Jellyfin spolu so zoznamom na pozretie, obľúbenými a hodnoteniami, ktoré zdroj uchováva."
     }
   ],
   "web.settings.nav.homeScreen.description": [

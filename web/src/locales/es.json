@@ -51098,6 +51098,12 @@
       "value": "Para traer esos datos, cada persona importa desde su propia cuenta de Plex en Configuración → Importación de historial."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Calificaciones"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -51456,6 +51462,12 @@
     {
       "type": 0,
       "value": "Coincidentes"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Calificaciones"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -157850,6 +157862,12 @@
       "value": "Progreso"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Calificaciones"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -159307,7 +159325,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copia una vez el historial de reproducción, la lista para ver y los favoritos desde Emby, Plex o Jellyfin."
+      "value": "Copia una vez el historial de reproducción desde Emby, Plex o Jellyfin, con la lista para ver, los favoritos y las calificaciones que guarde el origen."
     }
   ],
   "web.settings.nav.homeScreen.description": [
