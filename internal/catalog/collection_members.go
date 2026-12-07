@@ -227,6 +227,9 @@ func useLibraryCollectionMembersRelation(executor *QueryExecutor, collectionID s
 	relation.WriteString(") mi")
 	executor.BaseRelationSQL = relation.String()
 	executor.BaseRelationArgs = args
+	// File rules keep the library scope the executor's own filters lose.
+	executor.CollectionMembers = true
+	executor.MemberFileLibraryIDs = branchAccess.AllowedLibraryIDs
 	// The relation applied the scope; left on the executor it would judge
 	// every row as a title of that type, watch state included.
 	executor.Scope = ""

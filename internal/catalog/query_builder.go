@@ -28,6 +28,11 @@ type QueryBuilder struct {
 	profileID   string
 	libraryIDs  []int
 	mediaScope  string
+	// collectionMembers records that alias mixes a stored collection's
+	// titles, episodes and seasons, so file rules and sorts reach each row's
+	// files by its type, in memberFileLibraryIDs (nil: every library).
+	collectionMembers    bool
+	memberFileLibraryIDs []int
 	// titleNotNull records that the relation behind alias is media_items,
 	// whose title and sort_title are NOT NULL, so its title key never is;
 	// nor is its created_at, so an added_at continuation without a join reads
@@ -60,6 +65,25 @@ func (qb *QueryBuilder) WithUserScope(userID int, profileID string) *QueryBuilde
 func (qb *QueryBuilder) WithLibraryScope(libraryIDs []int) *QueryBuilder {
 	qb.libraryIDs = append([]int(nil), libraryIDs...)
 	return qb
+}
+
+// WithCollectionMemberFiles declares that alias is a stored collection's
+// members relation (useLibraryCollectionMembersRelation), whose rows are
+// titles, episodes and seasons. File rules and sorts then read a title's
+// files, an episode's own files and a season's episodes' files, limited to
+// fileLibraryIDs, the libraries the relation was scoped to (nil: any).
+func (qb *QueryBuilder) WithCollectionMemberFiles(fileLibraryIDs []int) *QueryBuilder {
+	qb.collectionMembers = true
+	qb.memberFileLibraryIDs = append([]int(nil), fileLibraryIDs...)
+	return qb
+}
+
+// fileLibraryIDs are the libraries whose files file rules and sorts read.
+func (qb *QueryBuilder) fileLibraryIDs() []int {
+	if qb.collectionMembers {
+		return qb.memberFileLibraryIDs
+	}
+	return qb.libraryIDs
 }
 
 // WithMediaItemsRelation declares that alias is media_items itself rather than
@@ -802,8 +826,8 @@ func (qb *QueryBuilder) buildSameFileTechnicalClause(group QueryGroup) (string, 
 		qb.mediaFileJoinCondition("mf"),
 		"mf.missing_since IS NULL",
 	}
-	if len(qb.libraryIDs) > 0 {
-		placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
+	if libraryIDs := qb.fileLibraryIDs(); len(libraryIDs) > 0 {
+		placeholders, args := qb.consumeIntArgs(libraryIDs)
 		qb.args = append(qb.args, args...)
 		whereParts = append(whereParts, fmt.Sprintf("mf.media_folder_id IN (%s)", strings.Join(placeholders, ", ")))
 	}
@@ -923,16 +947,29 @@ func isSameFileTechnicalRule(rule QueryRule) bool {
 }
 
 func (qb *QueryBuilder) mediaFileLibraryScopeClause(alias string) string {
-	if len(qb.libraryIDs) == 0 {
+	libraryIDs := qb.fileLibraryIDs()
+	if len(libraryIDs) == 0 {
 		return "TRUE"
 	}
-	placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
+	placeholders, args := qb.consumeIntArgs(libraryIDs)
 	qb.args = append(qb.args, args...)
 	return fmt.Sprintf("%s.media_folder_id IN (%s)", alias, strings.Join(placeholders, ", "))
 }
 
 func (qb *QueryBuilder) mediaFileJoinCondition(mediaFileAlias string) string {
+	if qb.collectionMembers {
+		return collectionMemberFileJoinCondition(mediaFileAlias, qb.alias)
+	}
 	return catalogMediaFileJoinConditionForScope(qb.mediaScope, mediaFileAlias, qb.alias)
+}
+
+// collectionMemberFileJoinCondition matches a collection member row's files
+// by its type: an episode's own, a season's episodes', a title's own. Each
+// branch keeps an indexed equality on media_files.
+func collectionMemberFileJoinCondition(mf, item string) string {
+	return fmt.Sprintf(`((%[2]s.type NOT IN ('episode', 'season') AND %[1]s.content_id = %[2]s.content_id)
+		OR (%[2]s.type = 'episode' AND %[1]s.episode_id = %[2]s.content_id)
+		OR (%[2]s.type = 'season' AND %[1]s.episode_id IN (SELECT fe.content_id FROM episodes fe WHERE fe.season_id = %[2]s.content_id)))`, mf, item)
 }
 
 func (qb *QueryBuilder) mediaFileGroupExpr(mediaFileAlias string) string {
@@ -1645,10 +1682,20 @@ func (qb *QueryBuilder) resolutionRankExpr() string {
 func (qb *QueryBuilder) mediaFileSortJoin(columnAlias, aggregateExpr string) (string, []any) {
 	whereParts := []string{"mf.missing_since IS NULL"}
 	var args []any
-	if len(qb.libraryIDs) > 0 {
-		placeholders, scopeArgs := qb.consumeIntArgs(qb.libraryIDs)
+	if libraryIDs := qb.fileLibraryIDs(); len(libraryIDs) > 0 {
+		placeholders, scopeArgs := qb.consumeIntArgs(libraryIDs)
 		whereParts = append(whereParts, fmt.Sprintf("mf.media_folder_id IN (%s)", strings.Join(placeholders, ", ")))
 		args = append(args, scopeArgs...)
+	}
+	if qb.collectionMembers {
+		// A member's files are found by its type, so each row aggregates its
+		// own rather than joining one grouped by a single file column.
+		return fmt.Sprintf(`LEFT JOIN LATERAL (
+			SELECT %s AS %s
+			FROM media_files mf
+			WHERE %s AND %s
+		) sort_files ON TRUE`,
+			aggregateExpr, columnAlias, collectionMemberFileJoinCondition("mf", qb.alias), strings.Join(whereParts, " AND ")), args
 	}
 	groupExpr := qb.mediaFileGroupExpr("mf")
 

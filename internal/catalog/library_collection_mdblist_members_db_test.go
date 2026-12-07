@@ -440,3 +440,88 @@ func TestSyncMDBListWithoutKeyKeepsEpisodeMembersDB(t *testing.T) {
 		t.Fatalf("members = %+v, want the episode kept", items)
 	}
 }
+
+// A file rule judges an episode member by the episode's files, a season
+// member by its episodes' files and a title by its own, and only files in
+// libraries the viewer may open count, as for a collection of titles alone.
+// A file sort orders the members the same way.
+func TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("collection-member-files-%d", time.Now().UnixNano())
+	movie, series := prefix+"-movie", prefix+"-series"
+	season, seasonEpisode, episode := prefix+"-s1", prefix+"-s1e1", prefix+"-s2e1"
+	var movies, other, tv int
+	for name, id := range map[string]*int{prefix + "-movies": &movies, prefix + "-other": &other, prefix: &tv} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE slug = $1`, prefix)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_files WHERE media_folder_id = ANY($1)`, []int{movies, other, tv})
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{movie, series})
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{movies, other, tv})
+	})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', 'A Movie', 'matched', '{}'::text[]), ($2, 'series', 'Show', 'matched', '{}'::text[])`, []any{movie, series}},
+		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($1, $3), ($4, $5)`, []any{movie, movies, other, series, tv}},
+		{`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, 'Season 1'), ($3, $2, 2, 'Season 2')`, []any{season, series, prefix + "-s2"}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 1, 'One'), ($4, $2, $5, 2, 1, 'Two')`, []any{seasonEpisode, series, season, episode, prefix + "-s2"}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, []any{seasonEpisode, episode, tv}},
+		// The movie is 720p where the viewer may watch it and 2160p only in a
+		// library they can't open. The season's episode is 1080p, and the
+		// episode member 2160p.
+		{`INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, resolution) VALUES ($1, $2, 1, $3, '720p'), ($4, $5, 1, $3, '2160p')`,
+			[]any{movies, "/m/" + prefix + "-a.mkv", movie, other, "/o/" + prefix + "-b.mkv"}},
+		{`INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number, resolution)
+		  VALUES ($1, $2, 1, $3, $4, 1, 1, '1080p'), ($1, $5, 1, $3, $6, 2, 1, '2160p')`,
+			[]any{tv, "/tv/" + prefix + "-s1e1.mkv", series, seasonEpisode, "/tv/" + prefix + "-s2e1.mkv", episode}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	repo := NewLibraryCollectionRepository(pool)
+	c, err := repo.Create(ctx, CreateLibraryCollectionInput{LibraryID: tv, LibraryIDs: []int{movies, other, tv},
+		Slug: prefix, Title: "Files", CollectionType: "mdblist", Visibility: "visible"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ReplaceItems(ctx, c.ID, []LibraryCollectionItemInput{
+		{MediaItemID: movie},
+		{MediaItemID: season, Kind: CollectionMemberSeason},
+		{MediaItemID: episode, Kind: CollectionMemberEpisode},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	viewer := AccessFilter{AllowedLibraryIDs: []int{movies, tv}}
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
+	for _, tc := range []struct {
+		op, value string
+		want      []string
+	}{
+		{"is", "2160p", []string{episode}},
+		{"is", "1080p", []string{season}},
+		{"is_not", "2160p", []string{movie, season}},
+	} {
+		req := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: c.ID, CursorPaging: true, UseSourceOrder: true, Limit: 10}
+		req.Query.Match = "all"
+		req.Query.Groups = []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "resolution", Op: tc.op, Value: tc.value}}}}
+		page, err := resolver.Resolve(ctx, req, viewer)
+		if err != nil {
+			t.Fatalf("resolution %s %s: %v", tc.op, tc.value, err)
+		}
+		if got := contentIDsFromMediaItems(page.Items); !slices.Equal(got, tc.want) {
+			t.Errorf("resolution %s %s = %v, want %v", tc.op, tc.value, got, tc.want)
+		}
+	}
+	sorted := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: c.ID, CursorPaging: true, Limit: 1}
+	sorted.Query.Sort = QuerySort{Field: "resolution", Order: "desc"}
+	walkCollectionPages(t, resolver, sorted, viewer, []string{episode, season, movie})
+}
