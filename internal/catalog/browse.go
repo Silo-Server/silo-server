@@ -868,7 +868,7 @@ func listDistinctArrayColumnWithSource(
 		LIMIT %d
 	`, column, fromClause, whereClause, catalogFacetMaxValues)
 
-	rows, err := pool.Query(ctx, query, args...)
+	rows, err := pool.Query(ctx, query, facetPlanArgs(args)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s: %w", column, err)
 	}
@@ -933,7 +933,7 @@ func listDistinctScalarColumnWithSource(
 		`, column, fromClause, column, column, catalogFacetMaxValues)
 	}
 
-	rows, err := pool.Query(ctx, query, args...)
+	rows, err := pool.Query(ctx, query, facetPlanArgs(args)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s: %w", column, err)
 	}
@@ -1392,8 +1392,16 @@ func browseFilterPrefix(whereClause string) string {
 	return whereClause
 }
 
+// facetPlanArgs runs catalog facet queries with client-cached descriptions and
+// unnamed statements so PostgreSQL plans each execution for its bound values
+// (media type, library list, person kind, content ID allowlist) instead of
+// switching to a generic plan after five executions.
+func facetPlanArgs(args []any) []any {
+	return append([]any{pgx.QueryExecModeCacheDescribe}, args...)
+}
+
 func queryDistinctStrings(ctx context.Context, pool *pgxpool.Pool, query string, args []any) ([]string, error) {
-	rows, err := pool.Query(ctx, query, args...)
+	rows, err := pool.Query(ctx, query, facetPlanArgs(args)...)
 	if err != nil {
 		return nil, err
 	}
@@ -1929,7 +1937,7 @@ func (r *BrowseRepository) ListYears(ctx context.Context, filters BrowseFilters)
 	} else {
 		where += " AND mi.year > 0"
 	}
-	rows, err := r.pool.Query(ctx, "SELECT DISTINCT mi.year FROM "+from+" "+where+fmt.Sprintf(" ORDER BY mi.year DESC LIMIT %d", catalogFacetMaxValues), args...)
+	rows, err := r.pool.Query(ctx, "SELECT DISTINCT mi.year FROM "+from+" "+where+fmt.Sprintf(" ORDER BY mi.year DESC LIMIT %d", catalogFacetMaxValues), facetPlanArgs(args)...)
 	if err != nil {
 		return nil, err
 	}
