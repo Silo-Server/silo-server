@@ -2098,6 +2098,21 @@ func toneMapScaleFilter(opts TranscodeOpts) string {
 	return ""
 }
 
+// intelTextSubtitleFilter builds the Intel GPU tone-map and scale prefix ahead
+// of hwdownload for CPU text subtitle rendering. Non-Dolby-Vision sources
+// pre-scale via tonemap.IntelFilter (matching toneMapScaleFilter);
+// SourceDolbyVision stays at source resolution through RPU reshaping in
+// tonemap_opencl and scales on OpenCL before returning to VAAPI.
+func intelTextSubtitleFilter(kind tonemap.SourceKind, targetResolution string) string {
+	height, scaled := scaleTargetHeight(targetResolution)
+	if scaled && kind == tonemap.SourceDolbyVision {
+		return tonemap.IntelOpenCLToneMapFilter(kind, 0) +
+			fmt.Sprintf(",scale_opencl=w=-2:h=%d,", height) +
+			tonemap.IntelOpenCLReturnFilter()
+	}
+	return tonemap.IntelFilter(kind, height)
+}
+
 // toneMappedTextSubtitleFilter places CPU subtitle rendering after conversion,
 // scaling on the GPU (or ahead of software tone mapping) before downloading to
 // CPU memory so libass and PCIe transfers run at target resolution.
@@ -2108,13 +2123,11 @@ func toneMappedTextSubtitleFilter(opts TranscodeOpts) string {
 	}
 	switch opts.HWAccel {
 	case transcodeHWQSV:
-		height, _ := scaleTargetHeight(opts.TargetResolution)
-		return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapSourceKind, height) + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv," + tonemap.HDRMetadataRemovalFilter()
+		return softwareToneMapUploadFilter(opts) + intelTextSubtitleFilter(opts.ToneMapSourceKind, opts.TargetResolution) + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWVAAPI:
 		var filter string
 		if vaapiOpenCLToneMap(opts) {
-			height, _ := scaleTargetHeight(opts.TargetResolution)
-			filter = tonemap.IntelFilter(opts.ToneMapSourceKind, height)
+			filter = intelTextSubtitleFilter(opts.ToneMapSourceKind, opts.TargetResolution)
 		} else {
 			filter = joinFilters(tonemap.VAAPIFilter(opts.ToneMapSourceKind), vaapiTargetScaleFilter(opts.TargetResolution))
 		}
