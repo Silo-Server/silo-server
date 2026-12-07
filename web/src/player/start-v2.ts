@@ -8,7 +8,8 @@
  * idempotent server-side on `playback_attempt_id` plus the body digest, so a
  * retry after a lost reply returns the stored decision instead of a second
  * session. A 4xx is final: nothing is retained and the caller decides what
- * to do. A 500 or 501 is final too: it reports an unexpected server failure.
+ * to do. A start answered with 500 or 501 is final too: repeating it will
+ * not help.
  */
 
 import { problemDisplayText } from "@/api/v2/request";
@@ -221,7 +222,10 @@ async function requestPlaybackStartV2(
       }
     } catch (error) {
       if (options.signal?.aborted) throw error;
-      if (!isRetryableStartError(error) || Date.now() >= deadline) throw error;
+      // A capabilities read that failed leaves `start` unset; only the start's
+      // own answer can be a final server failure.
+      const final = !isTransientPlayerRequestError(error) || (start && isServerFailure(error));
+      if (final || Date.now() >= deadline) throw error;
       await pause(Math.min(5_000, 500 * 2 ** attempt, deadline - Date.now()), options.signal);
       if (Date.now() >= deadline) throw error;
     }
@@ -229,17 +233,14 @@ async function requestPlaybackStartV2(
 }
 
 /**
- * Whether a failed start may succeed when sent again. A 500 or 501 is the
- * server's report of an unexpected failure or a missing implementation, so the
- * player shows the error instead of retrying it for the whole budget. A
- * dependency the server knows is down answers 503, and a node or proxy that
- * lost its upstream answers 502 or 504; those, and requests that got no
- * answer at all, are retried.
+ * Whether the server answered a start with 500 (an unexpected failure) or 501
+ * (an operation it does not support): sending the same start again will not
+ * help, so the player shows the error instead of retrying for the whole
+ * budget. A dependency the server knows is down answers 503, and a node or
+ * proxy that lost its upstream answers 502 or 504; those are retried.
  */
-function isRetryableStartError(error: unknown): boolean {
-  if (error instanceof PlayerFetchError && (error.status === 500 || error.status === 501))
-    return false;
-  return isTransientPlayerRequestError(error);
+function isServerFailure(error: unknown): boolean {
+  return error instanceof PlayerFetchError && (error.status === 500 || error.status === 501);
 }
 
 /** The start body for these capabilities, or a plain Error when they rule v2 playback out. */
