@@ -580,6 +580,26 @@ func checkSpannedEpisodeMemberFiles(t *testing.T, pool *pgxpool.Pool, repo *Libr
 	if got := memberIDsMatching(t, resolver, collectionID, viewer, QueryRule{Field: "resolution", Op: "is", Value: "2160p"}); !slices.Equal(got, []string{spanned, prefix + "-s3"}) {
 		t.Errorf("resolution is 2160p on spanned members = %v, want %v", got, []string{spanned, prefix + "-s3"})
 	}
+
+	// Once the spanned episode is also in a library the viewer turned off,
+	// its file no longer counts for the season, which stays visible through
+	// another 1080p episode.
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 3, 2, 'Three, two')`, []any{prefix + "-s3e2", series, prefix + "-s3"}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($3, $4)`, []any{prefix + "-s3e2", library, prefix + "-s3e1", viewer.DisabledLibraryIDs[0]}},
+		{`INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number, resolution)
+		  VALUES ($1, $2, 1, $3, $4, 3, 2, '1080p')`, []any{library, "/tv/" + prefix + "-s3e2.mkv", series, prefix + "-s3e2"}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed hidden span: %v", err)
+		}
+	}
+	if got := memberIDsMatching(t, resolver, collectionID, viewer, QueryRule{Field: "resolution", Op: "is", Value: "2160p"}); !slices.Equal(got, []string{spanned}) {
+		t.Errorf("resolution is 2160p with the spanned season episode hidden = %v, want %v", got, []string{spanned})
+	}
 }
 
 // memberIDsMatching returns the collection's members, in source order, that
@@ -595,3 +615,4 @@ func memberIDsMatching(t *testing.T, resolver *CatalogResolver, collectionID str
 	}
 	return contentIDsFromMediaItems(page.Items)
 }
+
