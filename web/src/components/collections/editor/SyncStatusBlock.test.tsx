@@ -1,5 +1,4 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AppIntlProvider, createAppIntl, type Messages } from "@/i18n";
@@ -11,32 +10,27 @@ import { SyncFailedCallout } from "./SyncStatusBlock";
 
 afterEach(cleanup);
 
-function inLanguage(tag: string, messages: Messages) {
-  const intl = createAppIntl(tag, messages);
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return <AppIntlProvider intl={intl}>{children}</AppIntlProvider>;
-  };
+const KEY = "web.collections.copy.needsMDBListKey";
+const sync = { status: "warning", message: "", reason: "mdblist_api_key_required", schedule: "" };
+
+function Callout({ intl }: { intl: ReturnType<typeof createAppIntl> }) {
+  return (
+    <AppIntlProvider intl={intl}>
+      <SyncFailedCallout sync={sync} itemCount={0} syncing={false} />
+    </AppIntlProvider>
+  );
 }
 
 describe("SyncFailedCallout", () => {
   it("names the MDBList key in the language shown now, not the one the list loaded in", () => {
-    const sync = {
-      status: "warning",
-      message: "",
-      reason: "mdblist_api_key_required",
-      schedule: "",
-    };
-    const { rerender } = render(<SyncFailedCallout sync={sync} itemCount={0} syncing={false} />, {
-      wrapper: inLanguage("en", english as unknown as Messages),
-    });
-    expect(screen.getByRole("alert").textContent).toMatch(/Add an MDBList API key/);
+    const englishIntl = createAppIntl("en", english as unknown as Messages);
+    const pseudoIntl = createAppIntl("en-XA", pseudo as unknown as Messages);
+    const { rerender } = render(<Callout intl={englishIntl} />);
+    const callout = screen.getByRole("alert");
+    expect(callout.textContent).toContain(englishIntl.formatMessage({ id: KEY }));
 
-    const Pseudo = inLanguage("en-XA", pseudo as unknown as Messages);
-    rerender(
-      <Pseudo>
-        <SyncFailedCallout sync={sync} itemCount={0} syncing={false} />
-      </Pseudo>,
-    );
-    expect(screen.getByRole("alert").textContent).toMatch(/Åđđ åñ ṀĐƁĻîšţ ÅÞÎ ķéý/);
+    rerender(<Callout intl={pseudoIntl} />);
+    expect(screen.getByRole("alert")).toBe(callout);
+    expect(callout.textContent).toContain(pseudoIntl.formatMessage({ id: KEY }));
   });
 });
