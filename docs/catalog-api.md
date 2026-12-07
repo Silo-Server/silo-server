@@ -1113,7 +1113,7 @@ keeps its members; the web editor only stops offering those fields.
 
 The personalized `last_watched` field also takes `not_in_last`. It counts only
 finished plays: a title the profile never finished counts as finished long ago,
-and a show's last watched date is its most recently finished episode.
+and a show's or a season's last watched date is its most recently finished episode.
 
 `GET /api/v2/catalog/search/capabilities` advertises `extended_query_rules: true`
 when the server accepts `title`, `decade`, `runtime`, the TMDB and Rotten
@@ -1477,7 +1477,10 @@ is set, with their series and numbers set as on any other episode or season card
 `item_count` counts them. Shuffle and Play all play a season member as its episodes. A BoxSet
 request with a sort keeps such a collection's curated order, and one with an item-type or member
 filter lists its titles only. A viewer sees one when they can see its series and it has a file
-in a library they may open. Clients that render a collection should
+in a library they may open; an episode that is also in a library hidden from them is hidden, as
+everywhere else. File rules and file sorts judge an episode member by its own files and a season
+member by the files of its episodes the viewer can play, in the libraries the request covers.
+Clients that render a collection should
 handle both types and open an episode or season the way they open one elsewhere. See
 [collection members](architecture/collection-members.md).
 
