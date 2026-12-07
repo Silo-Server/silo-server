@@ -134,12 +134,28 @@ func TestServerCollectionAuthorityDB(t *testing.T) {
 	}
 	mustExec(`DELETE FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2`, f.maskedMovie, f.libA)
 
-	// 4. Collection moved out of account's libraries on live (libB) was still
+	// 4. A dormant hidden collection already holding maskedMovie must NOT mask
+	// maskedMovie being added to another allowed manual server collection
+	// (movedID is outside account's libA so resolved allowedTitles stays equal).
+	mustExec(`INSERT INTO library_collection_items(collection_id,media_item_id,position) VALUES($1,$2,0)`, f.movedID, f.maskedMovie)
+	if restored := readOne("dormant-masked-manual"); !restored.widerThan(live) {
+		t.Fatal("hidden allowed collection masked a new manual server collection member in backup")
+	}
+	mustExec(`DELETE FROM library_collection_items WHERE collection_id = $1 AND media_item_id = $2`, f.movedID, f.maskedMovie)
+
+	// 5. Collection moved out of account's libraries on live (libB) was still
 	// reachable in the backup (libA).
 	mustExec(`DELETE FROM library_collection_libraries WHERE collection_id = $1`, f.movedID)
 	mustExec(`INSERT INTO library_collection_libraries(collection_id,library_id) VALUES($1,$2)`, f.movedID, f.libA)
 	mustExec(`UPDATE library_collections SET library_id = $2 WHERE id = $1`, f.movedID, f.libA)
 	if restored := readOne("reachable-in-backup"); !restored.widerThan(live) {
 		t.Fatal("restored collection reachable by account (moved away on live) was not flagged widerThan live")
+	}
+
+	// 6. An unevaluable smart rule fails closed even when identical on both sides.
+	mustExec(`UPDATE library_collections SET query_definition = '{"match":"invalid_op","groups":[]}'::jsonb WHERE id = $1`, f.smartID)
+	brokenLive := readOne("broken-smart-live")
+	if brokenRestored := readOne("broken-smart-restored"); !brokenRestored.widerThan(brokenLive) {
+		t.Fatal("identical unevaluable smart collection on both sides was not flagged widerThan")
 	}
 }

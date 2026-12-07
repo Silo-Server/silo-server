@@ -6850,8 +6850,8 @@ export interface paths {
     };
     get?: never;
     /**
-     * Allow one profile every title in a visible server collection, including later updates.
-     * @description As allowServerCollection does for the household: the collection must be visible and accessible to the account (the administrator's own library access does not count), and the profile must have a limit (422 no_maturity_limits). Manual, synced, and smart server collections are all allowed live. The same limits on allowed titles apply. 404 not_found when the profile does not belong to the account or the collection is missing, hidden, or outside the account's libraries. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
+     * Allow one profile every movie and series in a visible server collection within its permitted libraries, including later updates.
+     * @description As allowServerCollection does for the household: the collection must be visible and accessible to the account (the administrator's own library access does not count), library restrictions still apply ahead of allowances, and the profile must have a limit (422 no_maturity_limits). Manual, synced, and smart server collections are all allowed live. The same limits on allowed titles apply. 404 not_found when the profile does not belong to the account or the collection is missing, hidden, or outside the account's libraries. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
      */
     put: operations["allowAdminUserProfileServerCollection"];
     post?: never;
@@ -13053,7 +13053,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Allow a profile every movie and series in a visible server collection the account can access, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only. */
+    /** Allow a profile every movie and series in a visible server collection the account can access, within the profile's permitted libraries, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). Library restrictions still apply ahead of allowances. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only. */
     put: operations["allowServerCollection"];
     post?: never;
     /** Stop allowing a profile a server collection. An absent allowance succeeds and changes nothing. Household managers only. */

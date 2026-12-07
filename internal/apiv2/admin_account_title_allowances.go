@@ -158,8 +158,8 @@ func registerAdminTitleAllowances(reg *Registry) {
 	})
 
 	allowServerCollection := adminAccountOperation(http.MethodPut, adminAllowedServerCollectionsPath+"/{collection_id}", "allowAdminUserProfileServerCollection", false)
-	allowServerCollection.Summary = "Allow one profile every title in a visible server collection, including later updates."
-	allowServerCollection.Description = "As allowServerCollection does for the household: the collection must be visible and accessible to the account (the administrator's own library access does not count), and the profile must have a limit (422 no_maturity_limits). Manual, synced, and smart server collections are all allowed live. The same limits on allowed titles apply. 404 not_found when the profile does not belong to the account or the collection is missing, hidden, or outside the account's libraries." + adminAllowanceOwnerRule
+	allowServerCollection.Summary = "Allow one profile every movie and series in a visible server collection within its permitted libraries, including later updates."
+	allowServerCollection.Description = "As allowServerCollection does for the household: the collection must be visible and accessible to the account (the administrator's own library access does not count), library restrictions still apply ahead of allowances, and the profile must have a limit (422 no_maturity_limits). Manual, synced, and smart server collections are all allowed live. The same limits on allowed titles apply. 404 not_found when the profile does not belong to the account or the collection is missing, hidden, or outside the account's libraries." + adminAllowanceOwnerRule
 	registerAdminAllowanceWrite(reg, allowServerCollection, "", adminAllowedServerCollectionTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedServerCollectionInput) error {
 		return svc.SetServerCollectionAllowance(ctx, actor, profileID, string(in.CollectionID), true)
 	})

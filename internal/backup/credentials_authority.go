@@ -85,6 +85,11 @@ type profileLimits struct {
 	// titleID), kept separate from collectionTitles so a dormant or hidden
 	// collection holding the same title cannot mask a new smart match.
 	evaluatedSmartTitles []string
+	// smartEvalFailed records that at least one allowed smart server
+	// collection could not be evaluated in this snapshot. A restored profile
+	// with smartEvalFailed is always treated as looser so credentials never
+	// carry onto an unevaluated smart allowance, even if live also failed.
+	smartEvalFailed bool
 }
 
 // readAuthority reads the authority of the accounts ids in tx's database;
@@ -229,18 +234,27 @@ func appendEvaluatedSmartMembers(ctx context.Context, tx pgx.Tx, userID int, pro
 	}
 
 	executor := &catalog.QueryExecutor{}
-	evaluated := make(map[string][]string)
+	type evalResult struct {
+		entries []string
+		failed  bool
+	}
+	evaluated := make(map[string]evalResult)
 	for _, l := range links {
-		entries, ok := evaluated[l.collectionID]
+		res, ok := evaluated[l.collectionID]
 		if !ok {
-			entries = evaluateSmartCollectionInTx(ctx, tx, executor, l.collectionID, l.defJSON)
-			evaluated[l.collectionID] = entries
+			entries, failed := evaluateSmartCollectionInTx(ctx, tx, executor, l.collectionID, l.defJSON)
+			res = evalResult{entries: entries, failed: failed}
+			evaluated[l.collectionID] = res
 		}
 		p, exists := profiles[l.profileID]
-		if !exists || len(entries) == 0 {
+		if !exists {
 			continue
 		}
-		p.evaluatedSmartTitles = append(p.evaluatedSmartTitles, entries...)
+		if res.failed {
+			p.smartEvalFailed = true
+		} else if len(res.entries) > 0 {
+			p.evaluatedSmartTitles = append(p.evaluatedSmartTitles, res.entries...)
+		}
 		profiles[l.profileID] = p
 	}
 	return nil
@@ -250,32 +264,30 @@ func appendEvaluatedSmartMembers(ctx context.Context, tx pgx.Tx, userID int, pro
 // a savepoint so a corrupt or schema-mismatched rule cannot abort the outer
 // restore transaction. Each match is tagged with collectionID so a hidden
 // allowed collection holding the same title cannot mask a new smart match. On
-// evaluation failure it returns a sentinel so a backup that breaks evaluation
-// where live succeeded is flagged wider (when both sides share an identical
-// broken rule, allowedServerDefs still detects any rule change).
-func evaluateSmartCollectionInTx(ctx context.Context, tx pgx.Tx, executor *catalog.QueryExecutor, collectionID string, defJSON []byte) []string {
-	failClosed := []string{"smart-eval-error:" + collectionID}
+// evaluation failure it returns failed=true so looserThan fails closed and
+// never carries credentials onto an unevaluated smart allowance.
+func evaluateSmartCollectionInTx(ctx context.Context, tx pgx.Tx, executor *catalog.QueryExecutor, collectionID string, defJSON []byte) ([]string, bool) {
 	def, err := catalog.ParseCatalogCollectionQueryDefinition(defJSON)
 	if err != nil {
-		return failClosed
+		return nil, true
 	}
 	subTx, err := tx.Begin(ctx)
 	if err != nil {
-		return failClosed
+		return nil, true
 	}
 	ids, err := executor.MatchTitleIDsWith(ctx, subTx, def, catalog.AccessFilter{}, userstore.LiveEntryScanLimit)
 	if err != nil {
 		_ = subTx.Rollback(ctx)
-		return failClosed
+		return nil, true
 	}
 	if err := subTx.Commit(ctx); err != nil {
-		return failClosed
+		return nil, true
 	}
 	out := make([]string, len(ids))
 	for i, id := range ids {
 		out[i] = collectionID + ":" + id
 	}
-	return out
+	return out, false
 }
 
 type allowanceSQLExprs struct {
@@ -355,17 +367,17 @@ func allowanceSQL(ctx context.Context, q queryer) (allowanceSQLExprs, error) {
 			JOIN library_collections lc ON lc.id = sca.collection_id
 			WHERE sca.user_id = p.user_id AND sca.profile_id = p.id ORDER BY 1)`
 		out.members = `ARRAY(
-			SELECT DISTINCT media_item_id FROM (
-				SELECT ci.media_item_id FROM profile_collection_allowances ca
+			SELECT DISTINCT member_key FROM (
+				SELECT ci.media_item_id AS member_key FROM profile_collection_allowances ca
 				JOIN user_personal_collection_items ci ON ci.user_id = ca.user_id AND ci.collection_id = ca.collection_id
 				WHERE ca.user_id = p.user_id AND ca.profile_id = p.id
 				UNION ALL
-				SELECT lci.media_item_id FROM profile_server_collection_allowances sca
+				SELECT 'server:' || sca.collection_id || ':' || lci.media_item_id AS member_key FROM profile_server_collection_allowances sca
 				JOIN library_collections lc ON lc.id = sca.collection_id
 				JOIN library_collection_items lci ON lci.collection_id = sca.collection_id
 				WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.collection_type <> 'smart'
 				UNION ALL
-				SELECT sm.media_item_id FROM profile_server_collection_allowances sca
+				SELECT 'server:' || sca.collection_id || ':' || sm.media_item_id AS member_key FROM profile_server_collection_allowances sca
 				JOIN library_collections lc ON lc.id = sca.collection_id
 				JOIN library_collection_smart_members sm
 				  ON sm.collection_id = sca.collection_id
@@ -417,6 +429,9 @@ func (a accountAuthority) openManager() bool {
 }
 
 func (p profileLimits) looserThan(live profileLimits) bool {
+	if p.smartEvalFailed {
+		return true
+	}
 	if live.pin && !p.pin || p.primary && !live.primary || live.child && !p.child || live.requireAdvisoryAge && !p.requireAdvisoryAge ||
 		live.requestsBlocked && !p.requestsBlocked {
 		return true

@@ -206,7 +206,7 @@ func registerTitleAllowances(reg *Registry) {
 		"List the server collections allowed for a profile, newest first. Household managers only.")),
 		reg.listAllowedServerCollections)
 	Register(reg, allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-server-collections/{collection_id}", "allowServerCollection", "profiles",
-		"Allow a profile every movie and series in a visible server collection the account can access, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only.")),
+		"Allow a profile every movie and series in a visible server collection the account can access, within the profile's permitted libraries, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). Library restrictions still apply ahead of allowances. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only.")),
 		func(ctx context.Context, in *AllowedServerCollectionInput) (*struct{}, error) {
 			return reg.setServerCollectionAllowance(ctx, in, true)
 		})

@@ -101,11 +101,11 @@ that access now. Each copied title must also be in a library the target
 profile can reach; that check runs separately, because a title can sit in
 several libraries.
 
-When titles merge (provider-ID duplicate merges), title allowances and
-materialized smart-collection members move to the surviving title like
-favorites and ratings do; catalog reattribution (Identify rebinds and file
-splits) moves editorial title allowances but leaves query-derived smart
-members to rule refresh.
+When titles merge (provider-ID duplicate merges) or reattribute (Identify
+rebinds and file splits), editorial title allowances move to the surviving
+title like favorites and ratings do, while query-derived smart-collection
+members are left to rule refresh (and merged duplicate rows cascade away when
+the source item is deleted).
 
 ## Shared personal collections
 
@@ -151,13 +151,15 @@ lifted ceiling. That read is bounded, so the check also compares the raw rows
 uncapped: every title allowance, every allowed personal and server collection,
 whether each allowed server collection is visible and reachable by the account,
 every allowed server collection's type, query definition, and sync source and
-schedule, every stored/materialized member of those collections, and every
-allowed smart collection's live-evaluated matches keyed by collection ID
-(so a dormant hidden collection holding the same title cannot mask a new
-smart match). A row past the bound, a modified smart rule, a stale
-smart-member cache, or a wider sync source could otherwise become effective
-later without having been compared. A single-account restore and a profile
-export leave allowances out; the household manager grants them again.
+schedule, every stored/materialized member of those collections (keyed by
+collection ID for server collections), and every allowed smart collection's
+live-evaluated matches keyed by collection ID (failing closed whenever a
+restored smart rule cannot be evaluated, even if live also fails, and keeping
+each collection's members distinct so a dormant hidden collection holding the
+same title cannot mask a new match). A row past the bound, a modified smart
+rule, a stale smart-member cache, or a wider sync source could otherwise become
+effective later without having been compared. A single-account restore and a
+profile export leave allowances out; the household manager grants them again.
 
 ## Playback and downloads
 

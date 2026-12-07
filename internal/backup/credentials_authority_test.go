@@ -122,6 +122,7 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	compared["directTitles"] = true
 	compared["collectionTitles"] = true
 	compared["evaluatedSmartTitles"] = true
+	compared["smartEvalFailed"] = true
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		if !compared[f.Name] {
 			t.Errorf("profileLimits field %s maps to no profile field", f.Name)
@@ -152,6 +153,7 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 		"directTitles":         func(p *profileLimits) { p.directTitles = []string{"movie-r"} },
 		"collectionTitles":     func(p *profileLimits) { p.collectionTitles = []string{"movie-r"} },
 		"evaluatedSmartTitles": func(p *profileLimits) { p.evaluatedSmartTitles = []string{"server-smart:movie-r"} },
+		"smartEvalFailed":      func(p *profileLimits) { p.smartEvalFailed = true },
 	}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		widen, ok := profileWidenings[f.Name]
@@ -164,6 +166,13 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 		if !loose.looserThan(strict) {
 			t.Errorf("looserThan misses a looser %s", f.Name)
 		}
+	}
+	// An unevaluable smart collection on the restored side must fail closed
+	// even when live also failed to evaluate the same smart collection.
+	bothFailed := strict
+	bothFailed.smartEvalFailed = true
+	if !bothFailed.looserThan(bothFailed) {
+		t.Error("looserThan carried credentials when both sides had unevaluable smart collections")
 	}
 	// A household manager without a PIN, where the live one has one, under
 	// another profile id too.

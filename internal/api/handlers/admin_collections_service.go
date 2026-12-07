@@ -308,12 +308,15 @@ func (h *LibraryCollectionHandler) updateAdminCollection(ctx context.Context, co
 		// LibraryCollectionRepository.Update advanced smart_rule_generation in
 		// its transaction so older smart-member rows stopped matching
 		// immediately; refresh members synchronously before answering, then
-		// update the cached count and collage off-request.
+		// update the cached count off-request (or schedule a full count+member
+		// retry if the synchronous refresh failed).
 		if h.SmartCountRefresher != nil {
 			if err := h.SmartCountRefresher.RefreshSmartMembers(ctx, collectionID); err != nil {
 				slog.WarnContext(ctx, "smart member refresh failed after collection update", "collection_id", collectionID, "error", err)
+				h.refreshSmartCountAsync(collectionID)
+			} else {
+				h.refreshSmartCountOnlyAsync(collectionID)
 			}
-			h.refreshSmartCountOnlyAsync(collectionID)
 		} else {
 			h.refreshSmartCountAsync(collectionID)
 		}

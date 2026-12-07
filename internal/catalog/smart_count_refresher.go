@@ -261,6 +261,17 @@ func (r *SmartCountRefresher) RefreshSmartMembersInTx(ctx context.Context, tx pg
 }
 
 func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON []byte, includeMembers bool) error {
+	countErr := r.refreshCount(ctx, id, defJSON)
+	var memberErr error
+	if includeMembers {
+		if err := r.RefreshSmartMembers(ctx, id); err != nil {
+			memberErr = fmt.Errorf("refresh smart members: %w", err)
+		}
+	}
+	return errors.Join(countErr, memberErr)
+}
+
+func (r *SmartCountRefresher) refreshCount(ctx context.Context, id string, defJSON []byte) error {
 	def, err := ParseCatalogCollectionQueryDefinition(defJSON)
 	if err != nil {
 		return fmt.Errorf("parse query_definition: %w", err)
@@ -281,11 +292,6 @@ func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON
 		WHERE id = $2 AND item_count_cached IS DISTINCT FROM $1
 	`, total, id); err != nil {
 		return fmt.Errorf("update cache: %w", err)
-	}
-	if includeMembers {
-		if err := r.RefreshSmartMembers(ctx, id); err != nil {
-			return fmt.Errorf("refresh smart members: %w", err)
-		}
 	}
 	return nil
 }
