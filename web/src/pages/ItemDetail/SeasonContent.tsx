@@ -53,7 +53,9 @@ export default function SeasonContent({
 
   const {
     data: episodesData,
-    isLoading: episodesLoading,
+    // Pending, not isLoading: a retry queued while offline is pending but
+    // not fetching, and must not read as a season with no episodes.
+    isPending: episodesLoading,
     error: episodesError,
     isFetching: episodesFetching,
     refetch: refetchEpisodes,
