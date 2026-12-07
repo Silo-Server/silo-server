@@ -137349,6 +137349,12 @@
       "value": "Ingen anden profil har en grænse for aldersmærkning eller anbefalet alder."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Markerede profiler kan se alle titler i denne samling, selv om de ligger over profilens grænse. Titler, der tilføjes, når samlingen opdateres, bliver også tilladt."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137539,6 +137545,90 @@
     {
       "type": 0,
       "value": "Søger…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titler"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titel · Sat på pause: denne serversamling er skjult"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titler · Sat på pause: denne serversamling er skjult"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

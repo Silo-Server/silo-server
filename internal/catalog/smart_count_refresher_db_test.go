@@ -39,10 +39,16 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,password_hash,role) VALUES($1,'hash','user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO user_profiles(user_id,id,name,is_primary) VALUES($1,'parent','Parent',true),($1,'kid','Kid',false)`, userID)
 	repo := NewLibraryCollectionRepository(pool)
 	ids := map[string]string{}
 	defer func() {
 		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM users WHERE id=$1`, userID)
 		for _, id := range ids {
 			_ = repo.Delete(cleanup, id)
 			_, _ = pool.Exec(cleanup, `DELETE FROM library_collection_revisions WHERE collection_id=$1`, id)
@@ -61,6 +67,9 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 		}
 		ids[name] = c.ID
 	}
+	// Allow only "scanned" for a profile so refresh materializes its members and
+	// leaves unallowed smart collections out of library_collection_smart_members.
+	exec(`INSERT INTO profile_server_collection_allowances(user_id,profile_id,collection_id) VALUES($1,'kid',$2)`, userID, ids["scanned"])
 	// -1 marks a count the refresh has not written.
 	for _, id := range ids {
 		exec(`UPDATE library_collections SET item_count_cached=-1 WHERE id=$1`, id)
@@ -89,11 +98,26 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 	if got := counts(); got["scanned"] != 1 || got["every"] < 1 || got["other"] != -1 {
 		t.Fatalf("after adding a title, counts are %v; want scanned 1, every at least 1, other untouched (-1)", got)
 	}
+	smartMemberCount := func(collectionID string) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM library_collection_smart_members WHERE collection_id=$1`, collectionID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if smartMemberCount(ids["scanned"]) != 1 || smartMemberCount(ids["every"]) != 0 || smartMemberCount(ids["other"]) != 0 {
+		t.Fatalf("smart member counts = scanned:%d every:%d other:%d, want 1/0/0",
+			smartMemberCount(ids["scanned"]), smartMemberCount(ids["every"]), smartMemberCount(ids["other"]))
+	}
 
 	exec(`DELETE FROM media_item_libraries WHERE content_id=$1`, added)
 	refresher.RefreshLibraries(ctx, []int{scanned})
 	if got := counts(); got["scanned"] != 0 || got["other"] != -1 {
 		t.Fatalf("after removing the title, counts are %v; want scanned 0, other untouched (-1)", got)
+	}
+	if smartMemberCount(ids["scanned"]) != 0 {
+		t.Fatalf("smart member count after removal = %d, want 0", smartMemberCount(ids["scanned"]))
 	}
 
 	// A recount that finds the same number leaves the revision, and so open

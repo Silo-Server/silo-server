@@ -138427,6 +138427,12 @@
       "value": "Ühelgi teisel profiilil pole vanusepiirangut ega soovitusliku vanuse piirangut."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Märgitud profiilid saavad vaadata kõiki selle kollektsiooni pealkirju, isegi kui need ületavad nende piirangut. Ka kollektsiooni värskendamisel lisatud pealkirjad on lubatud."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -138617,6 +138623,90 @@
     {
       "type": 0,
       "value": "Otsimine…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkiri"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkirja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkiri · Peatatud: see serveri kollektsioon on peidetud"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkirja · Peatatud: see serveri kollektsioon on peidetud"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

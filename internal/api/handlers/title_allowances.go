@@ -40,6 +40,14 @@ type titleAllowanceStore interface {
 	// SetCollectionAllowance adds or removes one collection allowance and
 	// reports whether a row changed.
 	SetCollectionAllowance(ctx context.Context, m userstore.AllowanceManager, profileID, collectionID string, allowed bool) (bool, error)
+	// ListServerCollectionAllowances lists the profile's server collection
+	// allowances, newest first.
+	ListServerCollectionAllowances(ctx context.Context, userID int, profileID string) ([]userstore.CollectionAllowance, error)
+	// SetServerCollectionAllowance adds or removes one server collection
+	// allowance and reports whether a row changed. A non-nil smartMemberIDs
+	// syncs the collection's materialized smart members in the same
+	// transaction.
+	SetServerCollectionAllowance(ctx context.Context, m userstore.AllowanceManager, profileID, collectionID string, allowed bool, smartMemberIDs []string) (bool, error)
 	// UnallowedCollectionTitles lists one page, in the collection's order and
 	// after the given position, of the movies and series a personal
 	// collection stores that the profile is not yet allowed.
@@ -53,15 +61,17 @@ type titleAllowanceStore interface {
 // (*catalog.QueryExecutor); smart collections store no items.
 type smartCollectionQuery interface {
 	Preview(ctx context.Context, def catalog.QueryDefinition, access catalog.AccessFilter, limit int) ([]*models.MediaItem, int, error)
+	MatchTitleIDs(ctx context.Context, def catalog.QueryDefinition, access catalog.AccessFilter, limit int) ([]string, error)
 }
 
 // TitleAllowanceHandler serves the title-allowance operations.
 type TitleAllowanceHandler struct {
-	personal   *PersonalDataHandler
-	scopes     apimw.ViewerResolver
-	allowances titleAllowanceStore
-	smart      smartCollectionQuery
-	owners     catalog.PersonalCollectionAccess
+	personal          *PersonalDataHandler
+	scopes            apimw.ViewerResolver
+	allowances        titleAllowanceStore
+	smart             smartCollectionQuery
+	owners            catalog.PersonalCollectionAccess
+	serverCollections collectionPreferenceLibraryReader
 }
 
 // NewTitleAllowanceHandler builds the service from the personal-data handler,
@@ -86,6 +96,15 @@ func (h *TitleAllowanceHandler) WithSmartCollections(query *catalog.QueryExecuto
 func (h *TitleAllowanceHandler) WithCollectionOwners(owners catalog.PersonalCollectionAccess) *TitleAllowanceHandler {
 	if h != nil {
 		h.owners = owners
+	}
+	return h
+}
+
+// WithServerCollections lets a household allow visible server collections for
+// its limited profiles, and returns the handler.
+func (h *TitleAllowanceHandler) WithServerCollections(repo collectionPreferenceLibraryReader) *TitleAllowanceHandler {
+	if h != nil {
+		h.serverCollections = repo
 	}
 	return h
 }
@@ -517,6 +536,122 @@ func createdByManager(ctx context.Context, store userstore.UserStore, actor Allo
 		return false, apiError(http.StatusInternalServerError, "internal_error", "Failed to load the collection's creator")
 	}
 	return creator != nil && creator.IsPrimary, nil
+}
+
+// ListAllowedServerCollections lists a profile's server collection allowances,
+// newest first.
+func (h *TitleAllowanceHandler) ListAllowedServerCollections(ctx context.Context, actor AllowanceActor, profileID string) ([]userstore.CollectionAllowance, error) {
+	store, _, err := h.manage(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := targetProfile(ctx, store, profileID); err != nil {
+		return nil, err
+	}
+	out, err := h.allowances.ListServerCollectionAllowances(ctx, actor.UserID, profileID)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list allowed server collections")
+	}
+	return out, nil
+}
+
+// SetServerCollectionAllowance allows or stops allowing a visible server
+// collection for a profile. Allowing needs a profile with maturity limits and
+// a visible server collection the actor can access. Stored collections
+// (manual, mdblist, tmdb, trakt) resolve live from library_collection_items;
+// smart collections evaluate their query and sync
+// library_collection_smart_members in the same write transaction.
+func (h *TitleAllowanceHandler) SetServerCollectionAllowance(ctx context.Context, actor AllowanceActor, profileID, collectionID string, allowed bool) error {
+	store, manager, err := h.manage(ctx, actor)
+	if err != nil {
+		return err
+	}
+	profile, err := targetProfile(ctx, store, profileID)
+	if err != nil {
+		return err
+	}
+	var smartMemberIDs []string
+	if allowed {
+		smartMemberIDs, err = h.prepareServerCollectionAllowance(ctx, actor, profile, collectionID)
+		if err != nil {
+			return err
+		}
+	}
+	changed, err := h.allowances.SetServerCollectionAllowance(ctx, manager, profileID, collectionID, allowed, smartMemberIDs)
+	if err != nil {
+		return allowanceWriteError(err, "Failed to change the allowed server collection")
+	}
+	h.scopeChanged(ctx, actor.UserID, profileID, changed)
+	return nil
+}
+
+// prepareServerCollectionAllowance verifies that collectionID can be allowed
+// for profile and, for a smart server collection, evaluates its query so its
+// materialized membership can be synced in the same transaction.
+func (h *TitleAllowanceHandler) prepareServerCollectionAllowance(ctx context.Context, actor AllowanceActor, profile *userstore.Profile, collectionID string) ([]string, error) {
+	collection, err := h.checkLiveServerCollection(ctx, actor, profile, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	if !catalog.IsLiveQueryType(collection.CollectionType) {
+		return nil, nil
+	}
+	return h.smartServerCollectionTitles(ctx, collection)
+}
+
+// checkLiveServerCollection requires a profile with maturity limits and a
+// visible server collection the actor can access.
+func (h *TitleAllowanceHandler) checkLiveServerCollection(ctx context.Context, actor AllowanceActor, profile *userstore.Profile, collectionID string) (*models.LibraryCollection, error) {
+	if err := requireMaturityLimits(profile); err != nil {
+		return nil, err
+	}
+	if h.serverCollections == nil {
+		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Server collections are unavailable")
+	}
+	if !auth.ValidTextKey(collectionID) {
+		return nil, apiError(http.StatusNotFound, "not_found", "Collection not found")
+	}
+	collection, err := h.serverCollections.GetByID(ctx, collectionID)
+	if errors.Is(err, catalog.ErrLibraryCollectionNotFound) || collection == nil {
+		return nil, apiError(http.StatusNotFound, "not_found", "Collection not found")
+	}
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to load collection")
+	}
+	seen, err := h.actorAccess(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if !catalog.CanAccessLibraryCollection(collection, seen) {
+		return nil, apiError(http.StatusNotFound, "not_found", "Collection not found")
+	}
+	return collection, nil
+}
+
+// smartServerCollectionTitles evaluates a smart server collection's query
+// definition (non-personalized) to populate library_collection_smart_members
+// when the collection is allowed. Returns a non-nil slice even when empty so
+// the store knows to sync the smart-member table.
+func (h *TitleAllowanceHandler) smartServerCollectionTitles(ctx context.Context, collection *models.LibraryCollection) ([]string, error) {
+	if h.smart == nil {
+		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog queries are unavailable")
+	}
+	var def catalog.QueryDefinition
+	if err := json.Unmarshal(collection.QueryDefinition, &def); err != nil {
+		return nil, apiError(http.StatusUnprocessableEntity, "invalid_query", "The smart collection's query cannot be read")
+	}
+	def = catalog.ApplySmartCollectionItemLimit(def.Normalize())
+	if err := def.ValidateWithOptions(false, false); err != nil {
+		return nil, apiError(http.StatusUnprocessableEntity, "invalid_query", err.Error())
+	}
+	ids, err := h.smart.MatchTitleIDs(ctx, def, catalog.AccessFilter{}, userstore.LiveEntryScanLimit)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to evaluate the smart collection")
+	}
+	if ids == nil {
+		return []string{}, nil
+	}
+	return ids, nil
 }
 
 // AllowCollectionTitles allows a profile every movie and series a personal

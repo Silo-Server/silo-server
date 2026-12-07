@@ -806,6 +806,14 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    source_rank = LEAST(library_collection_items.source_rank, EXCLUDED.source_rank),
 			    updated_at = NOW()`},
 	{"delete source collection items", `DELETE FROM library_collection_items WHERE media_item_id = $1`},
+	{"merge smart collection members", `
+			INSERT INTO library_collection_smart_members (collection_id, media_item_id)
+			SELECT collection_id, $2
+			FROM library_collection_smart_members
+			WHERE media_item_id = $1
+			GROUP BY collection_id
+			ON CONFLICT (collection_id, media_item_id) DO NOTHING`},
+	{"delete source smart collection members", `DELETE FROM library_collection_smart_members WHERE media_item_id = $1`},
 	{"merge personal collection items", `
 			INSERT INTO user_personal_collection_items (user_id, collection_id, media_item_id, sub_item_id, position, added_at)
 			SELECT user_id, collection_id, $2, sub_item_id, MIN(position), MIN(added_at)

@@ -3467,7 +3467,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if shared, ok := deps.UserStoreProvider.(interface{ StoresAccountsIn(*pgxpool.Pool) bool }); ok && shared.StoresAccountsIn(deps.DB) {
 				v2deps.TitleAllowances = handlers.NewTitleAllowanceHandler(personalDataHandler, viewerResolver, pgstore.NewTitleAllowances(deps.DB)).
 					WithSmartCollections(&catalog.QueryExecutor{Pool: deps.DB}).
-					WithCollectionOwners(collectionOwners)
+					WithCollectionOwners(collectionOwners).
+					WithServerCollections(catalog.NewLibraryCollectionRepository(deps.DB))
 			}
 		}
 	}

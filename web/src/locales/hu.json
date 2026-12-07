@@ -137105,6 +137105,12 @@
       "value": "Más profilnak nincs korhatár-besorolási vagy életkori korlátja."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "A bejelölt profilok a gyűjtemény minden címét megnézhetik, akkor is, ha az a korlátjuk felett van. A gyűjtemény frissülésekor hozzáadott címek is engedélyezve lesznek."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137291,6 +137297,90 @@
     {
       "type": 0,
       "value": "Keresés…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím · Szüneteltetve: ez a szervergyűjtemény rejtett"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím · Szüneteltetve: ez a szervergyűjtemény rejtett"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

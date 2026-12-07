@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 const (
@@ -57,6 +59,60 @@ type QueryExecutor struct {
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
 	items, total, _, err := e.PreviewPage(ctx, def, access, limit, 0, true)
 	return items, total, err
+}
+
+// MatchTitleIDs returns up to limit movie and series content IDs matching def
+// under access (honoring def.Limit when smaller). Scopes that cannot hold
+// movies or series (episode, audiobook, ebook, manga) still validate def and
+// return an empty slice without querying.
+func (e *QueryExecutor) MatchTitleIDs(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]string, error) {
+	if e == nil || e.Pool == nil {
+		return nil, errors.New("query executor requires a database pool")
+	}
+	def = ApplySmartCollectionItemLimit(def.Normalize())
+	effectiveScope := e.Scope
+	if effectiveScope == "" {
+		effectiveScope = def.MediaScope
+	}
+	if effectiveScope != "" && effectiveScope != MediaScopeVideo && !userstore.AllowableTitleType(effectiveScope) {
+		allowPersonalized := strings.TrimSpace(access.ProfileID) != ""
+		if err := def.ValidateWithOptions(allowPersonalized, allowPersonalized); err != nil {
+			return nil, err
+		}
+		return []string{}, nil
+	}
+	if limit <= 0 {
+		return []string{}, nil
+	}
+	effectiveLimit := limit
+	if def.Limit != nil && *def.Limit > 0 && *def.Limit < effectiveLimit {
+		effectiveLimit = *def.Limit
+	}
+	plan, err := e.buildPreviewPagePlan(def, access, effectiveLimit, 0)
+	if err != nil {
+		return nil, err
+	}
+	sql, args := plan.titleIDsSQL()
+	rows, err := e.Pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("querying matched title ids: %w", err)
+	}
+	defer rows.Close()
+
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id, itemType string
+		if err := rows.Scan(&id, &itemType); err != nil {
+			return nil, fmt.Errorf("scanning matched title id: %w", err)
+		}
+		if userstore.AllowableTitleType(itemType) {
+			ids = append(ids, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating matched title ids: %w", err)
+	}
+	return ids, nil
 }
 
 // Count answers how many items def matches for the viewer, capped at def.Limit,
@@ -255,6 +311,26 @@ func (p previewPagePlan) countSQL() (string, []any) {
 	sql := fmt.Sprintf(
 		"%sSELECT COUNT(*) FROM (SELECT 1 %s %s) sub",
 		withClause, p.fromClauseCount, p.whereClause,
+	)
+	return sql, args
+}
+
+func (p previewPagePlan) titleIDsSQL() (string, []any) {
+	args := append([]any{}, p.cteArgs...)
+	args = append(args, p.args...)
+	args = append(args, p.sortArgs...)
+	args = append(args, p.limit)
+	withClause := ""
+	if len(p.ctes) > 0 {
+		withClause = "WITH " + strings.Join(p.ctes, ",\n") + "\n"
+	}
+	sql := fmt.Sprintf(
+		`%sSELECT mi.content_id, mi.type %s %s %s LIMIT $%d`,
+		withClause,
+		p.fromClausePaged,
+		p.whereClause,
+		p.orderBy,
+		p.limitArgIdx,
 	)
 	return sql, args
 }

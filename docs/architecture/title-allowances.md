@@ -2,9 +2,9 @@
 
 A title allowance lets a limited profile watch a specific movie or series above
 its maturity limits (content-rating ceiling and advisory-age limit). The
-household's primary profile grants it, one title at a time or through a
-personal collection. The API is described in
-[catalog-api.md](../catalog-api.md#allowed-titles).
+household's primary profile grants it, one title at a time, through a
+personal collection, or through a visible server collection. The API is
+described in [catalog-api.md](../catalog-api.md#allowed-titles).
 
 ## Rule
 
@@ -73,6 +73,17 @@ The list is the union of:
   primary profile. Only the household manager can then change what it holds.
   A collection that stops meeting either condition allows nothing until it
   does again.
+- The titles of each server collection in
+  `profile_server_collection_allowances`, read while the collection's
+  `visibility` is `visible`. Stored and synced server collections (`manual`,
+  `mdblist`, `tmdb`, `trakt`) read `library_collection_items` directly; smart
+  server collections (`smart`) read `library_collection_smart_members`, a
+  materialized set of up to `userstore.LiveEntryScanLimit` matching movies and
+  series populated when the collection is allowed and refreshed on rule edits,
+  library scans (`SmartCountScheduler`), and the hourly `SmartCountRefresher`
+  pass (and pruned once no profile allows the collection). When an
+  administrator hides a server collection, it pauses (`live: false`) and allows
+  nothing until shown again.
 
 Copying a collection (`AllowCollectionTitles`) writes individual title
 allowances and does not follow later changes. It copies what the household
@@ -85,7 +96,8 @@ profile can reach; that check runs separately, because a title can sit in
 several libraries.
 
 When titles merge (provider-ID merges and catalog reattribution), title
-allowances move to the surviving title like favorites and ratings do.
+allowances and materialized smart-collection members move to the surviving
+title like favorites and ratings do.
 
 ## Shared personal collections
 
@@ -121,15 +133,19 @@ allowance can apply.
 
 ## Backups
 
-A full restore carries both tables like the rest of the server's data. The
+A full restore carries the allowance tables (`profile_title_allowances`,
+`profile_collection_allowances`, `profile_server_collection_allowances`) and
+`library_collection_smart_members` like the rest of the server's data. The
 restore authority check (`backup.profileLimits.looserThan`) reads each
 profile's allowed titles with the same SQL as the access scope and counts a
 title allowed in the backup but not on the live server as a loosening, like a
 lifted ceiling. That read is bounded, so the check also compares the raw rows
-uncapped: every title allowance, every allowed collection, and every member
-of those collections. A row past the bound could otherwise become effective
-later without having been compared. A single-account restore and a profile export leave
-allowances out; the household manager grants them again.
+uncapped: every title allowance, every allowed personal and server collection,
+whether each allowed server collection is visible, every allowed smart server
+collection's `query_definition`, and every member of those collections. A row
+past the bound or a modified smart rule could otherwise become effective later
+without having been compared. A single-account restore and a profile export
+leave allowances out; the household manager grants them again.
 
 ## Playback and downloads
 

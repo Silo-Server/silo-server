@@ -57,14 +57,23 @@ type profileLimits struct {
 	// stops at userstore.MaxAllowedTitles, so a row past it would be
 	// invisible to the comparison yet could become effective later.
 	directTitles []string
-	// allowedCollections are the collections it is allowed live. They are
-	// compared on their own: a collection empty today resolves no title, yet
-	// allows whatever is added to it later.
+	// allowedCollections are the personal collections it is allowed live. They
+	// are compared on their own: a collection empty today resolves no title,
+	// yet allows whatever is added to it later.
 	allowedCollections []string
-	// collectionTitles are every member of those collections, uncapped:
-	// allowedTitles reads only a bounded number of live-collection entries,
-	// so a member past that bound would be invisible to the comparison yet
-	// could become effective later.
+	// allowedServerCollections are the server collections it is allowed live.
+	allowedServerCollections []string
+	// allowedLiveServerCollections are the visible server collections it is
+	// allowed live: a backup that restores a collection as visible while live
+	// hid it widens what the profile may see.
+	allowedLiveServerCollections []string
+	// allowedSmartServerDefs pair each allowed smart server collection with its
+	// query_definition: a changed rule can admit titles not yet materialized.
+	allowedSmartServerDefs []string
+	// collectionTitles are every member of those personal and server
+	// collections, uncapped: allowedTitles reads only a bounded number of
+	// live-collection entries, so a member past that bound would be invisible
+	// to the comparison yet could become effective later.
 	collectionTitles []string
 }
 
@@ -121,7 +130,7 @@ func roleRank(user *models.User) int {
 }
 
 func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]profileLimits, error) {
-	allowedTitles, directTitles, allowedCollections, collectionTitles, err := allowanceSQL(ctx, tx)
+	a, err := allowanceSQL(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +147,7 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]p
 			p.require_advisory_age, `+requestsBlocked+`, p.library_restrictions_enabled,
 			coalesce((SELECT array_agg(a.library_id ORDER BY a.library_id) FROM user_profile_allowed_libraries a WHERE a.user_id = p.user_id AND a.profile_id = p.id), '{}'),
 			coalesce(p.max_playback_quality, ''),
-			`+allowedTitles+`, `+directTitles+`, `+allowedCollections+`, `+collectionTitles+`
+			`+a.resolved+`, `+a.direct+`, `+a.collections+`, `+a.serverCollections+`, `+a.liveServerCollections+`, `+a.smartServerDefs+`, `+a.members+`
 		FROM user_profiles p WHERE p.user_id = $1`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("reading account %d's profiles: %w", userID, err)
@@ -149,7 +158,7 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]p
 		var id string
 		var p profileLimits
 		if err := rows.Scan(&id, &p.pin, &p.primary, &p.child, &p.ceiling, &p.advisoryAge, &p.requireAdvisoryAge, &p.requestsBlocked, &p.restricted, &p.libraries,
-			&p.quality, &p.allowedTitles, &p.directTitles, &p.allowedCollections, &p.collectionTitles); err != nil {
+			&p.quality, &p.allowedTitles, &p.directTitles, &p.allowedCollections, &p.allowedServerCollections, &p.allowedLiveServerCollections, &p.allowedSmartServerDefs, &p.collectionTitles); err != nil {
 			return nil, err
 		}
 		if p.primary {
@@ -162,28 +171,86 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]p
 	return out, rows.Err()
 }
 
+type allowanceSQLExprs struct {
+	resolved              string
+	direct                string
+	collections           string
+	serverCollections     string
+	liveServerCollections string
+	smartServerDefs       string
+	members               string
+}
+
 // allowanceSQL is the select expressions for a profile row p's resolved
-// allowed titles, its own title allowances, its allowed collections, and
-// every member of those collections. A backup taken before title allowances
-// existed has neither table, and its profiles allow nothing above their
-// limits.
-func allowanceSQL(ctx context.Context, q queryer) (resolved, direct, collections, members string, err error) {
+// allowed titles, its own title allowances, its allowed personal and server
+// collections, and every member of those collections. A backup taken before
+// title allowances existed has neither table, and its profiles allow nothing
+// above their limits; a backup before server collection allowances existed
+// evaluates only the personal tables.
+func allowanceSQL(ctx context.Context, q queryer) (allowanceSQLExprs, error) {
 	const none = "'{}'::text[]"
+	empty := allowanceSQLExprs{
+		resolved: none, direct: none, collections: none,
+		serverCollections: none, liveServerCollections: none, smartServerDefs: none,
+		members: none,
+	}
 	for _, table := range []string{"profile_title_allowances", "profile_collection_allowances"} {
 		present, err := tableExists(ctx, q, table)
 		if err != nil {
-			return "", "", "", "", err
+			return allowanceSQLExprs{}, err
 		}
 		if !present {
-			return none, none, none, none, nil
+			return empty, nil
 		}
 	}
-	return "ARRAY(" + pgstore.ProfileAllowedTitleIDsSQL("p.user_id", "p.id") + ")",
-		"ARRAY(SELECT ta.content_id FROM profile_title_allowances ta WHERE ta.user_id = p.user_id AND ta.profile_id = p.id ORDER BY 1)",
-		"ARRAY(SELECT ca.collection_id FROM profile_collection_allowances ca WHERE ca.user_id = p.user_id AND ca.profile_id = p.id ORDER BY 1)",
-		`ARRAY(SELECT DISTINCT ci.media_item_id FROM profile_collection_allowances ca
+	hasServer := true
+	for _, table := range []string{"profile_server_collection_allowances", "library_collection_smart_members"} {
+		present, err := tableExists(ctx, q, table)
+		if err != nil {
+			return allowanceSQLExprs{}, err
+		}
+		if !present {
+			hasServer = false
+			break
+		}
+	}
+	out := allowanceSQLExprs{
+		resolved:              "ARRAY(" + pgstore.ProfileAllowedTitleIDsSQLWithServer("p.user_id", "p.id", hasServer) + ")",
+		direct:                "ARRAY(SELECT ta.content_id FROM profile_title_allowances ta WHERE ta.user_id = p.user_id AND ta.profile_id = p.id ORDER BY 1)",
+		collections:           "ARRAY(SELECT ca.collection_id FROM profile_collection_allowances ca WHERE ca.user_id = p.user_id AND ca.profile_id = p.id ORDER BY 1)",
+		serverCollections:     none,
+		liveServerCollections: none,
+		smartServerDefs:       none,
+		members: `ARRAY(SELECT DISTINCT ci.media_item_id FROM profile_collection_allowances ca
 			JOIN user_personal_collection_items ci ON ci.user_id = ca.user_id AND ci.collection_id = ca.collection_id
-			WHERE ca.user_id = p.user_id AND ca.profile_id = p.id ORDER BY 1)`, nil
+			WHERE ca.user_id = p.user_id AND ca.profile_id = p.id ORDER BY 1)`,
+	}
+	if hasServer {
+		out.serverCollections = "ARRAY(SELECT sca.collection_id FROM profile_server_collection_allowances sca WHERE sca.user_id = p.user_id AND sca.profile_id = p.id ORDER BY 1)"
+		out.liveServerCollections = `ARRAY(SELECT sca.collection_id FROM profile_server_collection_allowances sca
+			JOIN library_collections lc ON lc.id = sca.collection_id
+			WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.visibility = 'visible' ORDER BY 1)`
+		out.smartServerDefs = `ARRAY(SELECT sca.collection_id || ':' || coalesce(lc.query_definition::text, '') FROM profile_server_collection_allowances sca
+			JOIN library_collections lc ON lc.id = sca.collection_id
+			WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.collection_type = 'smart' ORDER BY 1)`
+		out.members = `ARRAY(
+			SELECT DISTINCT media_item_id FROM (
+				SELECT ci.media_item_id FROM profile_collection_allowances ca
+				JOIN user_personal_collection_items ci ON ci.user_id = ca.user_id AND ci.collection_id = ca.collection_id
+				WHERE ca.user_id = p.user_id AND ca.profile_id = p.id
+				UNION ALL
+				SELECT lci.media_item_id FROM profile_server_collection_allowances sca
+				JOIN library_collections lc ON lc.id = sca.collection_id
+				JOIN library_collection_items lci ON lci.collection_id = sca.collection_id
+				WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.collection_type <> 'smart'
+				UNION ALL
+				SELECT sm.media_item_id FROM profile_server_collection_allowances sca
+				JOIN library_collections lc ON lc.id = sca.collection_id
+				JOIN library_collection_smart_members sm ON sm.collection_id = sca.collection_id
+				WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.collection_type = 'smart'
+			) m ORDER BY 1)`
+	}
+	return out, nil
 }
 
 // widerThan reports whether restored grants anything live does not: a
@@ -257,7 +324,11 @@ func (p profileLimits) looserThan(live profileLimits) bool {
 		}
 	}
 	return hasOther(p.allowedTitles, live.allowedTitles) || hasOther(p.directTitles, live.directTitles) ||
-		hasOther(p.allowedCollections, live.allowedCollections) || hasOther(p.collectionTitles, live.collectionTitles)
+		hasOther(p.allowedCollections, live.allowedCollections) ||
+		hasOther(p.allowedServerCollections, live.allowedServerCollections) ||
+		hasOther(p.allowedLiveServerCollections, live.allowedLiveServerCollections) ||
+		hasOther(p.allowedSmartServerDefs, live.allowedSmartServerDefs) ||
+		hasOther(p.collectionTitles, live.collectionTitles)
 }
 
 // hasOther reports whether restored holds an ID live does not. The lists can

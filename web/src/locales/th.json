@@ -127188,6 +127188,12 @@
       "value": "ไม่มีโปรไฟล์อื่นที่มีขีดจำกัดเรตหรืออายุที่แนะนำ"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่เลือกไว้ดูได้ทุกเรื่องในคอลเลกชันนี้แม้จะเกินขีดจำกัดของโปรไฟล์ เรื่องที่เพิ่มเข้ามาเมื่อคอลเลกชันอัปเดตจะได้รับอนุญาตด้วย"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -127378,6 +127384,58 @@
     {
       "type": 0,
       "value": "กำลังค้นหา…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คอลเลกชันของเซิร์ฟเวอร์ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คอลเลกชันของเซิร์ฟเวอร์ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง · หยุดชั่วคราว: คอลเลกชันของเซิร์ฟเวอร์นี้ถูกซ่อนอยู่"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

@@ -138155,6 +138155,12 @@
       "value": "Κανένα άλλο προφίλ δεν έχει όριο καταλληλότητας ή ηλικίας."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Τα επιλεγμένα προφίλ μπορούν να παρακολουθούν κάθε τίτλο αυτής της συλλογής, ακόμη κι αν ξεπερνά το όριό τους. Επιτρέπονται και οι τίτλοι που προστίθενται όταν ενημερώνεται η συλλογή."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -138345,6 +138351,90 @@
     {
       "type": 0,
       "value": "Αναζήτηση…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Συλλογή διακομιστή · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " τίτλος"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Συλλογή διακομιστή · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " τίτλοι"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Συλλογή διακομιστή · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " τίτλος · Σε παύση: αυτή η συλλογή διακομιστή είναι κρυφή"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Συλλογή διακομιστή · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " τίτλοι · Σε παύση: αυτή η συλλογή διακομιστή είναι κρυφή"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

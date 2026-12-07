@@ -144,21 +144,51 @@ var profileByIDQuery = `
 
 // ProfileAllowedTitleIDsSQL renders the content IDs a profile is allowed
 // above its maturity limits: its own title allowances plus the titles of each
-// live-allowed collection. A collection allows its titles only while it is a
-// manual collection created by the account's current primary profile, so the
-// household manager alone decides what it holds, and only its movies and
-// series, as a title allowance may name (userstore.AllowanceTitleTypes).
+// live-allowed personal or server collection. A personal collection allows its
+// titles only while it is a manual collection created by the account's current
+// primary profile, so the household manager alone decides what it holds; a
+// server collection allows its titles while its visibility is visible (reading
+// library_collection_items for stored collections and
+// library_collection_smart_members for smart collections). Only movies and
+// series pass, as a title allowance may name (userstore.AllowanceTitleTypes).
 //
 // Every request the profile makes reads this, so both its result and its
 // work are bounded. It returns at most userstore.MaxAllowedTitles distinct
 // IDs: UNION ALL with no ORDER BY lets PostgreSQL stop once it has them. It
-// reads at most liveEntryScanLimit whole-title entries (an empty sub_item_id) of
-// the live collections, and deduplicates within them, leaving out titles
-// the profile is allowed directly. Past that many entries the rest stay
-// hidden, so heavily overlapping or very large live collections fail closed
-// rather than costing every request more. userIDExpr and profileIDExpr are
-// SQL expressions for the profile's key.
+// reads at most userstore.LiveEntryScanLimit entries across the live
+// collections (an empty sub_item_id for personal collections), and deduplicates
+// within them, leaving out titles the profile is allowed directly. Past that
+// many entries the rest stay hidden, so heavily overlapping or very large live
+// collections fail closed rather than costing every request more. userIDExpr
+// and profileIDExpr are SQL expressions for the profile's key.
 func ProfileAllowedTitleIDsSQL(userIDExpr, profileIDExpr string) string {
+	return ProfileAllowedTitleIDsSQLWithServer(userIDExpr, profileIDExpr, true)
+}
+
+// ProfileAllowedTitleIDsSQLWithServer is ProfileAllowedTitleIDsSQL with the
+// server-collection tables included only when includeServer is true, so backup
+// authority checks can read older backups that predate those tables.
+func ProfileAllowedTitleIDsSQLWithServer(userIDExpr, profileIDExpr string, includeServer bool) string {
+	serverCTE := ""
+	serverEntries := ""
+	if includeServer {
+		serverCTE = `,
+	           live_server AS (
+	               SELECT lc.id, lc.collection_type FROM profile_server_collection_allowances sca
+	               JOIN library_collections lc ON lc.id = sca.collection_id
+	               WHERE sca.user_id = ` + userIDExpr + ` AND sca.profile_id = ` + profileIDExpr + `
+	                 AND lc.visibility = 'visible'
+	           )`
+		serverEntries = `
+	               UNION ALL
+	               SELECT lci.media_item_id FROM live_server
+	               JOIN library_collection_items lci ON lci.collection_id = live_server.id
+	               WHERE live_server.collection_type <> 'smart'
+	               UNION ALL
+	               SELECT sm.media_item_id FROM live_server
+	               JOIN library_collection_smart_members sm ON sm.collection_id = live_server.id
+	               WHERE live_server.collection_type = 'smart'`
+	}
 	return `
 	           WITH live AS (
 	               SELECT c.id FROM profile_collection_allowances ca
@@ -166,14 +196,14 @@ func ProfileAllowedTitleIDsSQL(userIDExpr, profileIDExpr string) string {
 	               JOIN user_profiles creator ON creator.user_id = c.user_id AND creator.id = c.creator_profile_id
 	               WHERE ca.user_id = ` + userIDExpr + ` AND ca.profile_id = ` + profileIDExpr + `
 	                 AND c.collection_type = 'manual' AND creator.is_primary
-	           )
+	           )` + serverCTE + `
 	           SELECT content_id FROM profile_title_allowances ta
 	           WHERE ta.user_id = ` + userIDExpr + ` AND ta.profile_id = ` + profileIDExpr + `
 	           UNION ALL
 	           SELECT DISTINCT entry.media_item_id FROM (
 	               SELECT ci.media_item_id FROM live
-	               JOIN user_personal_collection_items ci ON ci.user_id = ` + userIDExpr + ` AND ci.collection_id = live.id AND ci.sub_item_id = ''
-	               LIMIT ` + strconv.Itoa(liveEntryScanLimit) + `
+	               JOIN user_personal_collection_items ci ON ci.user_id = ` + userIDExpr + ` AND ci.collection_id = live.id AND ci.sub_item_id = ''` + serverEntries + `
+	               LIMIT ` + strconv.Itoa(userstore.LiveEntryScanLimit) + `
 	           ) entry
 	           JOIN media_items mi ON mi.content_id = entry.media_item_id
 	           WHERE mi.type IN ('movie', 'series')
@@ -181,11 +211,6 @@ func ProfileAllowedTitleIDsSQL(userIDExpr, profileIDExpr string) string {
 	                 WHERE dup.user_id = ` + userIDExpr + ` AND dup.profile_id = ` + profileIDExpr + ` AND dup.content_id = entry.media_item_id)
 	           LIMIT ` + strconv.Itoa(userstore.MaxAllowedTitles)
 }
-
-// liveEntryScanLimit bounds the live-collection entries one profile read
-// takes: five times the titles it keeps, so collections that overlap up to
-// five times over still yield every distinct title.
-const liveEntryScanLimit = 5 * userstore.MaxAllowedTitles
 
 func profileFromRow(row pgx.Row, id string) (*userstore.Profile, error) {
 	var libraryIDs []int

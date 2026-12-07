@@ -8,6 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CollectionPosterCard } from "@/components/collections/CollectionPosterCard";
+import {
+  ServerCollectionAllowMenu,
+  useAllowServerCollectionDialog,
+  type ServerCollectionTarget,
+} from "@/components/profiles/useAllowCollectionDialog";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
@@ -24,6 +29,7 @@ export default function LibraryCollections({ libraryId }: LibraryCollectionsProp
   const t = useT();
   const { data, isLoading } = useLibraryCollections(libraryId);
   const actingAdmin = useIsActingAdmin();
+  const allowServer = useAllowServerCollectionDialog();
   const { cardPresentation } = useUICustomization();
   const gridClasses = cardGridClasses(cardPresentation.poster_size);
 
@@ -98,6 +104,7 @@ export default function LibraryCollections({ libraryId }: LibraryCollectionsProp
               collections={item.collections}
               libraryId={libraryId}
               gridClasses={gridClasses}
+              onAllowServer={allowServer.openFor}
             />
           ) : (
             <GroupSection
@@ -105,10 +112,12 @@ export default function LibraryCollections({ libraryId }: LibraryCollectionsProp
               group={item.group}
               libraryId={libraryId}
               gridClasses={gridClasses}
+              onAllowServer={allowServer.openFor}
             />
           ),
         )}
       </div>
+      {allowServer.dialog}
     </div>
   );
 }
@@ -142,16 +151,28 @@ function UngroupedGroupSection({
   collections,
   libraryId,
   gridClasses,
+  onAllowServer,
 }: {
   collections: LibraryTabCollection[];
   libraryId: number;
   gridClasses: string;
+  onAllowServer?: (collection: ServerCollectionTarget) => void;
 }) {
   return (
     <section>
       <div className={gridClasses}>
         {collections.map((c) => (
-          <CollectionPosterCard key={c.id} collection={c} kind="regular" libraryId={libraryId} />
+          <CollectionPosterCard
+            key={c.id}
+            collection={c}
+            kind="regular"
+            libraryId={libraryId}
+            menu={
+              onAllowServer ? (
+                <ServerCollectionAllowMenu name={c.title} onAllow={() => onAllowServer(c)} />
+              ) : undefined
+            }
+          />
         ))}
       </div>
     </section>
@@ -162,10 +183,12 @@ function GroupSection({
   group,
   libraryId,
   gridClasses,
+  onAllowServer,
 }: {
   group: LibraryTabGroup;
   libraryId: number;
   gridClasses: string;
+  onAllowServer?: (collection: ServerCollectionTarget) => void;
 }) {
   useAppLanguage();
   const { data: profiles = [] } = useProfiles();
@@ -189,6 +212,11 @@ function GroupSection({
             kind={group.kind}
             libraryId={libraryId}
             ownerName={byline(c)}
+            menu={
+              group.kind === "regular" && onAllowServer ? (
+                <ServerCollectionAllowMenu name={c.title} onAllow={() => onAllowServer(c)} />
+              ) : undefined
+            }
           />
         ))}
       </div>

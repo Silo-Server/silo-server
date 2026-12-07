@@ -147942,6 +147942,12 @@
       "value": "לאף פרופיל אחר אין מגבלת סיווג גיל או גיל מומלץ."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "פרופילים מסומנים יכולים לצפות בכל כותר באוסף הזה גם אם הוא מעל המגבלה שלהם. גם כותרים שיתווספו כשהאוסף יתעדכן יותרו."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -148132,6 +148138,110 @@
     {
       "type": 0,
       "value": "מתבצע חיפוש…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "אוסף שרת · כותרים: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "אוסף שרת · כותרים: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "אוסף שרת · כותרים: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "אוסף שרת · כותרים: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · מושהה: אוסף השרת הזה מוסתר"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "אוסף שרת · כותרים: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · מושהה: אוסף השרת הזה מוסתר"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "אוסף שרת · כותרים: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · מושהה: אוסף השרת הזה מוסתר"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

@@ -1,7 +1,14 @@
 import { useState, type ReactNode } from "react";
+import { ShieldCheck } from "lucide-react";
 import type { Collection } from "@/api/types";
+import { ActionMenu } from "@/components/calm/ActionMenu";
+import { POSTER_CHIP_SIZE } from "@/components/collections/posterChip";
 import AllowCollectionDialog from "@/components/profiles/AllowCollectionDialog";
-import { useCanManageTitleAllowances } from "@/hooks/queries/titleAllowances";
+import {
+  useCanManageServerCollectionAllowances,
+  useCanManageTitleAllowances,
+} from "@/hooks/queries/titleAllowances";
+import { useT } from "@/i18n";
 
 /**
  * The "Allow for…" action for the profile's own collections: `openFor` is
@@ -28,4 +35,67 @@ export function useAllowCollectionDialog(enabled: boolean): {
     openFor: canAllow ? (collection) => setState({ open: true, collection }) : undefined,
     dialog,
   };
+}
+
+export interface ServerCollectionTarget {
+  id: string;
+  title: string;
+}
+
+/**
+ * The "Allow for…" action for visible server collections: `openFor` is
+ * undefined when the acting profile cannot allow server collections for
+ * limited profiles, and `dialog` renders the live allowance dialog.
+ */
+export function useAllowServerCollectionDialog(): {
+  openFor?: (collection: ServerCollectionTarget) => void;
+  dialog: ReactNode;
+} {
+  const canAllow = useCanManageServerCollectionAllowances();
+  const [state, setState] = useState<{ open: boolean; collection?: ServerCollectionTarget }>({
+    open: false,
+  });
+  const dialog = state.collection ? (
+    <AllowCollectionDialog
+      open={state.open}
+      onOpenChange={(open) => setState((current) => ({ ...current, open }))}
+      collectionId={state.collection.id}
+      collectionName={state.collection.title}
+      live
+      scope="server"
+    />
+  ) : null;
+  return {
+    openFor: canAllow ? (collection) => setState({ open: true, collection }) : undefined,
+    dialog,
+  };
+}
+
+/**
+ * Poster-corner ⋯ menu for a server collection card when the household's
+ * primary profile can allow it for limited profiles.
+ */
+export function ServerCollectionAllowMenu({
+  name,
+  onAllow,
+}: {
+  name: string;
+  onAllow: () => void;
+}) {
+  const t = useT();
+  return (
+    <ActionMenu
+      label={t("web.collections.admin.moreFor", { name })}
+      items={[
+        {
+          key: "allow-for-profiles",
+          label: t("web.collections.actions.allowFor"),
+          help: t("web.collections.actions.allowForHelp"),
+          icon: ShieldCheck,
+          onSelect: onAllow,
+        },
+      ]}
+      triggerClassName={`${POSTER_CHIP_SIZE} bg-black/55 text-white backdrop-blur-sm hover:bg-black/70 hover:text-white data-[state=open]:bg-black/80 data-[state=open]:text-white`}
+    />
+  );
 }

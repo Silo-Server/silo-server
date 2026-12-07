@@ -190,5 +190,6 @@ func (reg *Registry) adminProfileCapabilities(out *AdminAccountCapabilitiesOutpu
 	out.ProfileSectionValidation = sections
 	out.ProfileAvatarWrites = account && avatars != nil && avatars.AvatarUploadEnabled()
 	out.TitleAllowances = target && d.TitleAllowances != nil
+	out.ServerCollectionAllowances = out.TitleAllowances
 	out.HomeDismissals = target && dismissals
 }

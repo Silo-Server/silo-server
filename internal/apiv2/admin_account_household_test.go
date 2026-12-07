@@ -83,6 +83,14 @@ func (f *recordingAllowances) SetCollectionAllowance(_ context.Context, actor ha
 	f.seen(actor, profileID, allowed)
 	return nil
 }
+func (f *recordingAllowances) ListAllowedServerCollections(_ context.Context, actor handlers.AllowanceActor, profileID string) ([]userstore.CollectionAllowance, error) {
+	f.seen(actor, profileID, false)
+	return nil, nil
+}
+func (f *recordingAllowances) SetServerCollectionAllowance(_ context.Context, actor handlers.AllowanceActor, profileID, _ string, allowed bool) error {
+	f.seen(actor, profileID, allowed)
+	return nil
+}
 func (f *recordingAllowances) AllowCollectionTitles(_ context.Context, actor handlers.AllowanceActor, profileID, _ string) (int, error) {
 	f.seen(actor, profileID, true)
 	return 0, nil
@@ -124,6 +132,7 @@ func TestAdminHouseholdOpsRequireAnAdministrator(t *testing.T) {
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodDelete, "/profiles/p-owner/avatar", ""},
 		{http.MethodPut, "/profiles/p-kid/allowed-titles/movie:heat-1995", ""},
+		{http.MethodPut, "/profiles/p-kid/allowed-server-collections/srv-1", ""},
 		{http.MethodGet, "/catalog/items/movie:heat-1995/title-allowances", ""},
 		{http.MethodPut, "/profiles/p-kid/home/dismissals/next_up/episode:x-1x1", `{"series_id":"series:x"}`},
 	} {
@@ -168,6 +177,18 @@ func TestAdminHouseholdOpsActOnTheTarget(t *testing.T) {
 		t.Fatalf("list: %d %s", rec.Code, rec.Body)
 	}
 	targetFilter(t, allowances.actor.Viewer.Access)
+	if rec := do(t, h, http.MethodPut, adminHouseholdBase+"/profiles/p-kid/allowed-server-collections/srv-1", "", actingRequestAdmin); rec.Code != http.StatusNoContent {
+		t.Fatalf("allow server collection: %d %s", rec.Code, rec.Body)
+	}
+	if allowances.profileID != "p-kid" || !allowances.allowed || allowances.actor.UserID != 7 || !allowances.actor.AccountAdmin {
+		t.Fatalf("allow server collection reached %s with actor %+v", allowances.profileID, allowances.actor)
+	}
+	if rec := do(t, h, http.MethodGet, adminHouseholdBase+"/profiles/p-kid/allowed-server-collections", "", actingRequestAdmin); rec.Code != http.StatusOK {
+		t.Fatalf("list server collections: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(t, h, http.MethodDelete, adminHouseholdBase+"/profiles/p-kid/allowed-server-collections/srv-1", "", actingRequestAdmin); rec.Code != http.StatusNoContent || allowances.allowed {
+		t.Fatalf("disallow server collection: %d %s", rec.Code, rec.Body)
+	}
 	if rec := do(t, h, http.MethodGet, adminHouseholdBase+"/catalog/items/movie:heat-1995/title-allowances", "", actingRequestAdmin); rec.Code != http.StatusOK || allowances.actor.UserID != 7 || !allowances.actor.AccountAdmin {
 		t.Fatalf("states: %d %s, actor %+v", rec.Code, rec.Body, allowances.actor)
 	}
