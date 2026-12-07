@@ -616,3 +616,61 @@ func memberIDsMatching(t *testing.T, resolver *CatalogResolver, collectionID str
 	return contentIDsFromMediaItems(page.Items)
 }
 
+// TestSeasonMemberKeepsASpanLinkedFromAHiddenEpisodeDB: a multi-episode file
+// in a library the viewer may open, linked to an episode that is also in a
+// library they turned off (a 4K copy, say), still serves the season's other
+// episode it spans, so file rules judge both that episode and its season by it.
+func TestSeasonMemberKeepsASpanLinkedFromAHiddenEpisodeDB(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("collection-member-hidden-span-%d", time.Now().UnixNano())
+	series, season, linked, later := prefix+"-series", prefix+"-s1", prefix+"-s1e1", prefix+"-s1e2"
+	var tv, off int
+	for name, id := range map[string]*int{prefix: &tv, prefix + "-off": &off} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE slug = $1`, prefix)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_files WHERE media_folder_id = ANY($1)`, []int{tv, off})
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, series)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{tv, off})
+	})
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'Show', 'matched', '{}'::text[])`, []any{series}},
+		{`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, []any{series, tv}},
+		{`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, 'Season 1')`, []any{season, series}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 1, 'One'), ($4, $2, $3, 1, 2, 'Two')`, []any{linked, series, season, later}},
+		// The linked episode is also in a library the viewer turned off; the
+		// later one only in the library they may open.
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $3), ($1, $4), ($2, $3)`, []any{linked, later, tv, off}},
+		{`INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number, multi_episode_start, multi_episode_end, resolution)
+		  VALUES ($1, $2, 1, $3, $4, 1, 1, 1, 2, '2160p')`, []any{tv, "/tv/" + prefix + "-s1e1-e2.mkv", series, linked}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	repo := NewLibraryCollectionRepository(pool)
+	c, err := repo.Create(ctx, CreateLibraryCollectionInput{LibraryID: tv, LibraryIDs: []int{tv},
+		Slug: prefix, Title: "Hidden span", CollectionType: "mdblist", Visibility: "visible"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ReplaceItems(ctx, c.ID, []LibraryCollectionItemInput{
+		{MediaItemID: later, Kind: CollectionMemberEpisode},
+		{MediaItemID: season, Kind: CollectionMemberSeason},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	viewer := AccessFilter{AllowedLibraryIDs: []int{tv}, DisabledLibraryIDs: []int{off}}
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
+	if got := memberIDsMatching(t, resolver, c.ID, viewer, QueryRule{Field: "resolution", Op: "is", Value: "2160p"}); !slices.Equal(got, []string{later, season}) {
+		t.Errorf("resolution is 2160p = %v, want %v", got, []string{later, season})
+	}
+}

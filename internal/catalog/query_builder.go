@@ -981,21 +981,27 @@ func (qb *QueryBuilder) mediaFilesFrom(mediaFileAlias string) string {
 	}
 	// hidden(episode) leaves out a file serving an episode that is also in a
 	// library the viewer turned off, as the season's episode count does.
+	// elsewhere is when a season reads a multi-episode file through an
+	// episode it spans: the file is linked from another season, or from an
+	// episode hidden leaves out, so the season's own-episode branch didn't.
 	hidden := func(string) string { return "" }
+	elsewhere := "first.season_id IS DISTINCT FROM covered.season_id"
 	if len(qb.memberDisabledLibraryIDs) > 0 {
 		ids := make([]string, len(qb.memberDisabledLibraryIDs))
 		for i, id := range qb.memberDisabledLibraryIDs {
 			ids[i] = strconv.Itoa(id)
 		}
-		hidden = func(episode string) string {
-			return fmt.Sprintf(`
-			  AND NOT EXISTS (SELECT 1 FROM episode_libraries hel
+		inDisabled := func(episode string) string {
+			return fmt.Sprintf(`EXISTS (SELECT 1 FROM episode_libraries hel
 				WHERE hel.episode_id = %s AND hel.media_folder_id IN (%s))`, episode, strings.Join(ids, ", "))
 		}
+		hidden = func(episode string) string { return "\n\t\t\t  AND NOT " + inDisabled(episode) }
+		elsewhere = "(" + elsewhere + " OR " + inDisabled("first.content_id") + ")"
 	}
 	// A season also reads the multi-episode files serving its episodes from
 	// an episode in another season, as an alternate order can show them; a
-	// file linked within the season already comes through its own episode.
+	// file linked within the season already comes through its own episode,
+	// unless that episode is hidden.
 	return fmt.Sprintf(`(
 			SELECT tf.* FROM media_files tf
 			WHERE %[1]s.type NOT IN ('episode', 'season') AND tf.content_id = %[1]s.content_id
@@ -1011,8 +1017,8 @@ func (qb *QueryBuilder) mediaFilesFrom(mediaFileAlias string) string {
 			UNION ALL
 			SELECT mf.* FROM episodes covered%[4]s
 			WHERE %[1]s.type = 'season' AND covered.season_id = %[1]s.content_id
-			  AND first.season_id IS DISTINCT FROM covered.season_id%[5]s
-		) %[3]s`, qb.alias, hidden("sf.episode_id"), mediaFileAlias, spannedEpisodeJoinSQL, hidden("covered.content_id"))
+			  AND %[6]s%[5]s
+		) %[3]s`, qb.alias, hidden("sf.episode_id"), mediaFileAlias, spannedEpisodeJoinSQL, hidden("covered.content_id"), elsewhere)
 }
 
 func (qb *QueryBuilder) mediaFileGroupExpr(mediaFileAlias string) string {
