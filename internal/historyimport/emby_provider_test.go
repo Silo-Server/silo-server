@@ -183,7 +183,7 @@ func TestEmbyProviderKeepsRangeRuntimeWhenFileIsFavorite(t *testing.T) {
 	fake := &fakeEmby{played: []embyItem{file}, favorites: []embyItem{file}}
 	records, _ := fetchEmbyRecords(t, fake.provider(t))
 	first := records["ep-1"]
-	if !first.Favorite || first.FavoriteOnly || first.DurationSeconds != 1800 {
+	if !first.Favorite || first.NoWatchState || first.DurationSeconds != 1800 {
 		t.Fatalf("favorited range start = %+v, want a favorite keeping half the runtime", first)
 	}
 	if second := records["ep-1#E2"]; second.DurationSeconds != 1800 || !second.Played {

@@ -151,7 +151,7 @@ func (p *JellyfinProvider) streamFavorites(ctx context.Context, from *StreamPosi
 		for _, item := range page {
 			record := normalizeJellyfinItem(item, meta[item.SeriesID])
 			record.Favorite = true
-			record.FavoriteOnly = true
+			record.NoWatchState = true
 			if item.IndexNumberEnd > item.IndexNumber {
 				// The watch records own a multi-episode file's runtime: its full
 				// runtime must not replace the first episode's share.

@@ -674,7 +674,7 @@ func (a *runApplier) applyRecord(ctx context.Context, record Record, match *Matc
 		}
 		return
 	}
-	if record.FavoriteOnly {
+	if record.NoWatchState {
 		return
 	}
 
