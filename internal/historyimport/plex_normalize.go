@@ -59,13 +59,20 @@ func NormalizePlexItem(item PlexItem, series *PlexItem) Record {
 // plexRatingRecord is a rated movie or show as a record that carries only its
 // rating. A movie the watch listings already delivered is a repeat, so it
 // counts once in the run's totals; its watch record carried the rating too.
-func plexRatingRecord(item PlexItem) (Record, bool) {
+// watchedRead and inProgressRead say whether the section's watched and
+// in-progress listings were read: a movie only a failed one holds was never
+// delivered, so it is not a repeat.
+func plexRatingRecord(item PlexItem, watchedRead, inProgressRead bool) (Record, bool) {
 	record := NormalizePlexItem(item, nil)
 	if record.Rating == 0 {
 		return Record{}, false
 	}
 	record.NoWatchState = true
-	record.RepeatOfWatch = repeatsWatch(record, record.Played, item.ViewOffset)
+	var position int64
+	if inProgressRead {
+		position = item.ViewOffset
+	}
+	record.RepeatOfWatch = repeatsWatch(record, record.Played && watchedRead, position)
 	return record, true
 }
 

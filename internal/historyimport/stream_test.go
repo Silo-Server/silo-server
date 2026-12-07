@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -214,22 +215,26 @@ func TestPlexAdminResumeKeepsOlderPlaysOut(t *testing.T) {
 
 // A Plex import carries the account's ratings on its watch records and then
 // lists the rated movies and shows, so a title rated without being watched
-// still arrives. A resume at the watchlist goes on into that listing, and a
-// resume inside it skips the stages before it.
+// still arrives. A rated movie a watch listing delivered is a repeat, unless
+// that listing failed in this run. A resume at the watchlist goes on into the
+// rated listing, and a resume inside it skips the stages before it.
 func TestPlexStreamDeliversRatings(t *testing.T) {
 	t.Parallel()
 	listings := map[string]string{
-		"watched/1": `{"ratingKey":"a","type":"movie","title":"Watched","viewCount":1,"lastViewedAt":1700000000,"userRating":7.6,"lastRatedAt":1690000000,"Guid":[{"id":"tmdb://1"}]}`,
-		"watched/4": `{"ratingKey":"e","type":"episode","title":"Pilot","grandparentRatingKey":"s","parentIndex":1,"index":1,"viewCount":1,"lastViewedAt":1700000000,"userRating":6,"Guid":[{"id":"tvdb://5"}]}`,
+		"watched/1":     `{"ratingKey":"a","type":"movie","title":"Watched","viewCount":1,"lastViewedAt":1700000000,"userRating":7.6,"lastRatedAt":1690000000,"Guid":[{"id":"tmdb://1"}]}`,
+		"watched/4":     `{"ratingKey":"e","type":"episode","title":"Pilot","grandparentRatingKey":"s","parentIndex":1,"index":1,"viewCount":1,"lastViewedAt":1700000000,"userRating":6,"Guid":[{"id":"tvdb://5"}]}`,
+		"in-progress/1": `{"ratingKey":"d","type":"movie","title":"Started","viewOffset":60000,"duration":120000,"lastViewedAt":1700000000,"userRating":5,"Guid":[{"id":"tmdb://4"}]}`,
 		"rated/1": `{"ratingKey":"a","type":"movie","title":"Watched","viewCount":1,"userRating":7.6,"lastRatedAt":1690000000,"Guid":[{"id":"tmdb://1"}]},` +
 			`{"ratingKey":"b","type":"movie","title":"Unwatched","userRating":4,"Guid":[{"id":"tmdb://2"}]},` +
-			`{"ratingKey":"c","type":"movie","title":"Unrated","Guid":[{"id":"tmdb://3"}]}`,
+			`{"ratingKey":"c","type":"movie","title":"Unrated","Guid":[{"id":"tmdb://3"}]},` +
+			`{"ratingKey":"d","type":"movie","title":"Started","viewOffset":60000,"userRating":5,"Guid":[{"id":"tmdb://4"}]}`,
 		"rated/2": `{"ratingKey":"s","type":"show","title":"Show","userRating":9,"lastRatedAt":1690000000,"Guid":[{"id":"tvdb://4"}]}`,
 	}
+	// failing names the listing that answers HTTP 500, such as "watched/1".
+	var failing atomic.Value
+	failing.Store("")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		q := r.URL.Query()
-		var listing string
 		switch {
 		case r.URL.Path == "/library/sections":
 			_, _ = io.WriteString(w, `{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies"},{"key":"2","type":"show","title":"TV"}]}}`)
@@ -237,11 +242,22 @@ func TestPlexStreamDeliversRatings(t *testing.T) {
 		case strings.HasPrefix(r.URL.Path, "/library/metadata/"):
 			_, _ = io.WriteString(w, `{"MediaContainer":{"Metadata":[{"ratingKey":"s","type":"show","title":"Show","Guid":[{"id":"tvdb://4"}]}]}}`)
 			return
-		case q.Get("unwatched") == "0":
-			listing = listings["watched/"+q.Get("type")]
-		case q.Get(plexFilterRated) == "0":
-			listing = listings["rated/"+q.Get("type")]
 		}
+		q := r.URL.Query()
+		var name string
+		switch {
+		case q.Get(plexFilterWatched) == "0":
+			name = "watched/" + q.Get("type")
+		case q.Get(plexFilterInProgress) == "1":
+			name = "in-progress/" + q.Get("type")
+		case q.Get(plexFilterRated) == "0":
+			name = "rated/" + q.Get("type")
+		}
+		if name == failing.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		listing := listings[name]
 		_, _ = fmt.Fprintf(w, `{"MediaContainer":{"totalSize":%d,"Metadata":[%s]}}`, strings.Count(listing, "ratingKey"), listing)
 	}))
 	t.Cleanup(server.Close)
@@ -277,22 +293,37 @@ func TestPlexStreamDeliversRatings(t *testing.T) {
 		}
 		return out
 	}
+	watchedA := rating{"a", KindMovie, 8, 1690000000, false, false}
+	startedD := rating{"d", KindMovie, 5, 0, false, false}
+	episode := rating{"e", KindEpisode, 6, 0, false, false}
+	unwatchedB := rating{"b", KindMovie, 4, 0, true, false}
 	show := rating{"s", KindSeries, 9, 1690000000, true, false}
-	want := []rating{
-		{"a", KindMovie, 8, 1690000000, false, false},
-		{"e", KindEpisode, 6, 0, false, false},
-		{"a", KindMovie, 8, 1690000000, true, true},
-		{"b", KindMovie, 4, 0, true, false},
-		show,
-	}
+	ratedA := func(repeating bool) rating { return rating{"a", KindMovie, 8, 1690000000, true, repeating} }
+	ratedD := func(repeating bool) rating { return rating{"d", KindMovie, 5, 0, true, repeating} }
+	want := []rating{watchedA, startedD, episode, ratedA(true), unwatchedB, ratedD(true), show}
 	if got := ratingsOf(stream(nil)); !slices.Equal(got, want) {
 		t.Fatalf("records = %+v, want %+v", got, want)
 	}
-	// A checkpoint saved before the rated stage existed continues into it.
-	if got := ratingsOf(stream(&StreamPosition{Stage: plexStageWatchlist})); !slices.Equal(got, want[2:]) {
+	// A checkpoint saved before the rated stage existed continues into it. The
+	// resumed run did not read the watch listings, so it takes them as read.
+	if got := ratingsOf(stream(&StreamPosition{Stage: plexStageWatchlist})); !slices.Equal(got, want[3:]) {
 		t.Fatalf("records resumed at the watchlist = %+v, want the rated stage's", got)
 	}
 	if got := ratingsOf(stream(&StreamPosition{Stage: plexStageRated, Section: "2"})); !slices.Equal(got, []rating{show}) {
 		t.Fatalf("resumed records = %+v, want only the rated show", got)
+	}
+	// A watch listing that failed delivered nothing, so a rated movie it holds
+	// arrives first in the rated stage and counts as new.
+	for _, tc := range []struct {
+		failing string
+		want    []rating
+	}{
+		{"watched/1", []rating{startedD, episode, ratedA(false), unwatchedB, ratedD(true), show}},
+		{"in-progress/1", []rating{watchedA, episode, ratedA(true), unwatchedB, ratedD(false), show}},
+	} {
+		failing.Store(tc.failing)
+		if got := ratingsOf(stream(nil)); !slices.Equal(got, tc.want) {
+			t.Fatalf("records with %s failing = %+v, want %+v", tc.failing, got, tc.want)
+		}
 	}
 }
