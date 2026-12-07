@@ -343,6 +343,32 @@ describe("startPlaybackV2", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("does not retry a 500, which reports an unexpected server failure", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(json(capabilities))
+      .mockResolvedValueOnce(problem(500, "internal_error"));
+    vi.stubGlobal("fetch", fetcher);
+    const error = await startPlaybackV2(config, fixtureStartRequestV3()).catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 500, code: "internal_error" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a gateway's 502 and 504, which a dying node or proxy answers", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(json(capabilities))
+      .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
+      .mockResolvedValueOnce(new Response("gateway timeout", { status: 504 }))
+      .mockResolvedValueOnce(json(wireDecision(), 201));
+    vi.stubGlobal("fetch", fetcher);
+    const pending = startPlaybackV2(config, fixtureStartRequestV3());
+    await vi.advanceTimersByTimeAsync(1500);
+    expect((await pending).playback_plan).toBeDefined();
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+
   it("does not retry a 4xx and reports the problem code", async () => {
     const fetcher = vi
       .fn()
