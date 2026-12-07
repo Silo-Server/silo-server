@@ -95,7 +95,7 @@ export function ServerCollectionAllowMenu({
           onSelect: onAllow,
         },
       ]}
-      triggerClassName={`${POSTER_CHIP_SIZE} bg-black/55 text-white backdrop-blur-sm hover:bg-black/70 hover:text-white data-[state=open]:bg-black/80 data-[state=open]:text-white`}
+      triggerClassName={`${POSTER_CHIP_SIZE} pointer-reveal bg-black/55 text-white backdrop-blur-sm group-focus-within/card:opacity-100 group-hover/card:opacity-100 hover:bg-black/70 hover:text-white data-[state=open]:bg-black/80 data-[state=open]:text-white data-[state=open]:opacity-100`}
     />
   );
 }
