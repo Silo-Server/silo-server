@@ -188,6 +188,7 @@ describe("Profiles", () => {
     mocks.useProfiles.mockReturnValue({
       data: [makeProfile(), makeProfile({ id: "profile-2", name: "Guest" })],
       isLoading: false,
+      isSuccess: true,
       maxProfiles: null,
     });
     mocks.useAvailableUserLibraries.mockReturnValue({
@@ -218,6 +219,7 @@ describe("Profiles", () => {
     mocks.useProfiles.mockReturnValue({
       data: [],
       isLoading: false,
+      isSuccess: true,
       maxProfiles: null,
     });
 
@@ -232,15 +234,19 @@ describe("Profiles", () => {
     expect(mocks.navigate).toHaveBeenCalledWith("/");
   });
 
-  it("offers a retry instead of the first-profile screen when profiles fail to load", async () => {
+  it.each([
+    ["the request fails", { isLoadingError: true, error: new Error("500") }],
+    // A browser that starts offline holds the first request until it reconnects.
+    ["the browser is offline", { isPending: true, isPaused: true, error: null }],
+  ])("offers a retry instead of the first-profile screen when %s", async (_, state) => {
     const refetch = vi.fn();
     mocks.useProfiles.mockReturnValue({
       data: [],
       isLoading: false,
-      isLoadingError: true,
-      error: new Error("500"),
+      isSuccess: false,
       refetch,
       maxProfiles: null,
+      ...state,
     });
 
     await render(<Profiles />);
@@ -260,6 +266,7 @@ describe("Profiles", () => {
     mocks.useProfiles.mockReturnValue({
       data: [],
       isLoading: false,
+      isSuccess: true,
       maxProfiles: null,
     });
     mocks.editorPin = "1234";

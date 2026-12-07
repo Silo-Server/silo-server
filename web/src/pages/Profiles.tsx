@@ -45,7 +45,7 @@ export default function Profiles() {
   const {
     data: profiles = [],
     isLoading: profilesLoading,
-    isLoadingError: profilesLoadFailed,
+    isSuccess: profilesLoaded,
     error: profilesError,
     isFetching: profilesFetching,
     refetch: refetchProfiles,
@@ -196,9 +196,10 @@ export default function Profiles() {
     );
   }
 
-  // A failed first load has no list to show; without this it would look like
-  // an account with no profiles and offer to create the first one.
-  if (profilesLoadFailed) {
+  // Without a successful read (it failed, or an offline browser is holding
+  // it) an empty list is not an account with no profiles: offer a retry, not
+  // the first profile.
+  if (!profilesLoaded && profiles.length === 0) {
     return (
       <div className="auth-shell flex-col gap-6">
         <div className="relative z-10 flex flex-col items-center gap-6">
