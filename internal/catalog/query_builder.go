@@ -1183,6 +1183,11 @@ func (qb *QueryBuilder) buildReleaseDateClause(rule QueryRule) (string, error) {
 		return strings.ReplaceAll(clause, column, qb.alias+".episode_air_date"), nil
 	}
 	releaseDate := qb.alias + ".release_date"
+	if qb.collectionMembers {
+		// The member relation projects release_date as text from date
+		// columns (a title's release date, an episode's or season's air date).
+		releaseDate = "(" + releaseDate + ")::date"
+	}
 	firstAirDate := textDateSQL(fmt.Sprintf("NULLIF(BTRIM(%s.first_air_date), '')", qb.alias))
 	return fmt.Sprintf("((%[1]s IS NOT NULL AND %[2]s) OR (%[1]s IS NULL AND %[3]s))",
 		releaseDate,

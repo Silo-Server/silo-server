@@ -530,4 +530,23 @@ func TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB(t *testing.T) 
 	sorted := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: c.ID, CursorPaging: true, Limit: 1}
 	sorted.Query.Sort = QuerySort{Field: "resolution", Order: "desc"}
 	walkCollectionPages(t, resolver, sorted, viewer, []string{episode, season, movie})
+
+	// Date rules compare each member's own date: the movie's release date and
+	// the episode's air date.
+	if _, err := pool.Exec(ctx, `UPDATE media_items SET release_date = '1999-05-01' WHERE content_id = $1`, movie); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET air_date = '2021-12-24' WHERE content_id = $1`, episode); err != nil {
+		t.Fatal(err)
+	}
+	dated := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: c.ID, CursorPaging: true, UseSourceOrder: true, Limit: 10}
+	dated.Query.Match = "all"
+	dated.Query.Groups = []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "release_date", Op: "gt", Value: "2020-01-01"}}}}
+	page, err := resolver.Resolve(ctx, dated, viewer)
+	if err != nil {
+		t.Fatalf("release_date gt: %v", err)
+	}
+	if got := contentIDsFromMediaItems(page.Items); !slices.Equal(got, []string{episode}) {
+		t.Errorf("release_date gt 2020-01-01 = %v, want %v", got, []string{episode})
+	}
 }
