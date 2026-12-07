@@ -301,6 +301,19 @@ func TestRequesterOptionsRefuseABlockedAccount(t *testing.T) {
 	}
 }
 
+// A profile may not read the server's choices, which can be folder paths, for
+// a title above its rating limit: it could not request that title either.
+func TestRequesterOptionsRefuseATitleAboveTheCeiling(t *testing.T) {
+	service, _, router := optionsService(map[string]any{"profile_chosen_by": "requester", "radarr_profile_id": "default"})
+	service.tmdb = &certTMDBClient{certs: map[int]string{550: "R"}}
+	service.SetEntitlementResolver(ratedCeiling{rating: "PG"})
+	service.SetUserRepository(requestUserRepo{})
+	router.optionsErr = errors.New("must not be called")
+	if _, err := service.RequesterOptions(context.Background(), testViewer(1), MediaTypeMovie, 550); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("err = %v, want ErrForbidden", err)
+	}
+}
+
 func TestApproveWithOptionsStoresAConfirmedPickAsTheAdmins(t *testing.T) {
 	config := map[string]any{"profile_chosen_by": "requester", "radarr_profile_id": "default"}
 	service, store, router := optionsService(config)

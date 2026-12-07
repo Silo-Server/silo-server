@@ -314,6 +314,9 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, mediaType
 	if err := validateCreateAccess(policy); err != nil {
 		return RequesterOffer{}, err
 	}
+	if err := s.ensureCreateAllowedByCeiling(ctx, viewer, CreateRequestInput{MediaType: mediaType, TMDBID: tmdbID}); err != nil {
+		return RequesterOffer{}, err
+	}
 	facts := s.routingFacts(ctx, s.requestDetail(ctx, mediaType, tmdbID))
 	integrationID, options, err := s.requesterOffer(ctx, requestProbe(viewer, mediaType, tmdbID, facts), false)
 	if err != nil {
