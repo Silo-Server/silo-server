@@ -51138,6 +51138,12 @@
       "value": "Da bi se i to prenijelo, svaka osoba uvozi iz vlastitog Plex računa u odjeljku Postavke → Uvoz povijesti."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Ocjene"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -51496,6 +51502,12 @@
     {
       "type": 0,
       "value": "Upareno"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Ocjene"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -149549,6 +149561,12 @@
       "value": "Nijedan drugi profil nema ograničenje dobne oznake ili preporučene dobi."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Označeni profili mogu gledati svaki naslov u ovoj kolekciji čak i ako je iznad njihova ograničenja. Naslovi dodani pri ažuriranju kolekcije također su dopušteni."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -149739,6 +149757,122 @@
     {
       "type": 0,
       "value": "Pretraživanje…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslov"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslov · Pauzirano: ova kolekcija poslužitelja je skrivena"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova · Pauzirano: ova kolekcija poslužitelja je skrivena"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova · Pauzirano: ova kolekcija poslužitelja je skrivena"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -158053,6 +158187,12 @@
       "value": "Napredak"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Ocjene"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -159526,7 +159666,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednokratno kopirajte povijest gledanja, popis za gledanje i favorite iz Embyja, Plexa ili Jellyfina."
+      "value": "Jednokratno kopirajte povijest gledanja, popis za gledanje, favorite i ocjene iz Embyja, Plexa ili Jellyfina."
     }
   ],
   "web.settings.nav.homeScreen.description": [

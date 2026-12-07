@@ -56314,6 +56314,12 @@
       "value": "Za prenos teh podatkov vsaka oseba uvozi iz svojega računa Plex v razdelku Nastavitve → Uvoz zgodovine."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Ocene"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -56712,6 +56718,12 @@
     {
       "type": 0,
       "value": "Prepoznano"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Ocene"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -161408,6 +161420,12 @@
       "value": "Noben drug profil nima omejitve po oceni vsebine ali priporočeni starosti."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Označeni profili lahko gledajo vse naslove v tej zbirki, tudi če presegajo njihovo omejitev. Dovoljeni so tudi naslovi, dodani ob posodobitvah zbirke."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -161598,6 +161616,154 @@
     {
       "type": 0,
       "value": "Iskanje …"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zbirka strežnika · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslov"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zbirka strežnika · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zbirka strežnika · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslovi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zbirka strežnika · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslovov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zbirka strežnika · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslov · Začasno ustavljeno: ta zbirka strežnika je skrita"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zbirka strežnika · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova · Začasno ustavljeno: ta zbirka strežnika je skrita"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zbirka strežnika · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslovi · Začasno ustavljeno: ta zbirka strežnika je skrita"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zbirka strežnika · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslovov · Začasno ustavljeno: ta zbirka strežnika je skrita"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -170470,6 +170636,12 @@
       "value": "Napredek"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Ocene"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -171973,7 +172145,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Enkratno kopiranje zgodovine ogledov, seznama za ogled in priljubljenih iz Embyja, Plexa ali Jellyfina."
+      "value": "Enkratno kopiranje zgodovine ogledov, seznama za ogled, priljubljenih in ocen iz Embyja, Plexa ali Jellyfina."
     }
   ],
   "web.settings.nav.homeScreen.description": [

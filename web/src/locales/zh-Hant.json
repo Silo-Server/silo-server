@@ -41025,6 +41025,12 @@
       "value": "若要匯入這些項目，每個人需在「設定 → 觀看紀錄匯入」中從自己的 Plex 帳號匯入。"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "評分"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -41315,6 +41321,12 @@
     {
       "type": 0,
       "value": "已比對"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "評分"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -127130,6 +127142,12 @@
       "value": "沒有其他個人檔案設有分級或建議年齡限制。"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "勾選的個人檔案可觀看此合輯中的所有作品，即使超出其限制。合輯更新時新增的作品也會被允許。"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -127316,6 +127334,58 @@
     {
       "type": 0,
       "value": "正在搜尋……"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "伺服器合輯 · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " 部作品"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "伺服器合輯 · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " 部作品 · 已暫停：此伺服器合輯已隱藏"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -134624,6 +134694,12 @@
       "value": "進度"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "評分"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -136049,7 +136125,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "從 Emby、Plex 或 Jellyfin 一次性複製觀看記錄、待看清單和最愛。"
+      "value": "從 Emby、Plex 或 Jellyfin 一次性複製觀看記錄、待看清單、最愛和評分。"
     }
   ],
   "web.settings.nav.homeScreen.description": [

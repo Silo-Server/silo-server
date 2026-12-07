@@ -56515,6 +56515,12 @@
       "value": "Ak ich chcete preniesť, každý si ich importuje z vlastného účtu Plex v časti Nastavenia → Import histórie."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnotenia"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -56913,6 +56919,12 @@
     {
       "type": 0,
       "value": "Priradené"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnotenia"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -162009,6 +162021,12 @@
       "value": "Žiadny iný profil nemá obmedzenie podľa klasifikácie ani veku."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Označené profily môžu pozerať každý titul v tejto kolekcii, aj keď prekračuje ich limit. Povolené budú aj tituly pridané pri aktualizácii kolekcie."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -162199,6 +162217,154 @@
     {
       "type": 0,
       "value": "Hľadá sa…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titul"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tituly"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titul · Pozastavené: táto serverová kolekcia je skrytá"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tituly · Pozastavené: táto serverová kolekcia je skrytá"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulu · Pozastavené: táto serverová kolekcia je skrytá"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverová kolekcia · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulov · Pozastavené: táto serverová kolekcia je skrytá"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -171095,6 +171261,12 @@
       "value": "Priebeh"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnotenia"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -172598,7 +172770,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednorazovo skopírujte históriu sledovania, zoznam na pozretie a obľúbené zo služieb Emby, Plex alebo Jellyfin."
+      "value": "Jednorazovo skopírujte históriu sledovania, zoznam na pozretie, obľúbené a hodnotenia zo služieb Emby, Plex alebo Jellyfin."
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -56511,6 +56511,12 @@
       "value": "Chcete-li je přenést, musí každý importovat ze svého účtu Plex v Nastavení → Import historie."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnocení"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -56909,6 +56915,12 @@
     {
       "type": 0,
       "value": "Rozpoznáno"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnocení"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -161703,6 +161715,12 @@
       "value": "Žádný jiný profil nemá limit věkového hodnocení ani doporučeného věku."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Zaškrtnuté profily mohou sledovat každý titul v této kolekci, i když přesahuje jejich limit. Povoleny budou i tituly přidané při aktualizaci kolekce."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -161893,6 +161911,154 @@
     {
       "type": 0,
       "value": "Hledání…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekce serveru · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titul"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekce serveru · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tituly"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekce serveru · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekce serveru · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekce serveru · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titul · Pozastaveno: tato kolekce serveru je skrytá"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekce serveru · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tituly · Pozastaveno: tato kolekce serveru je skrytá"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekce serveru · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulu · Pozastaveno: tato kolekce serveru je skrytá"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekce serveru · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titulů · Pozastaveno: tato kolekce serveru je skrytá"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -170809,6 +170975,12 @@
       "value": "Průběh"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Hodnocení"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -172312,7 +172484,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednorázově zkopírujte historii sledování, seznam ke zhlédnutí a oblíbené ze služeb Emby, Plex nebo Jellyfin."
+      "value": "Jednorázově zkopírujte historii sledování, seznam ke zhlédnutí, oblíbené a hodnocení ze služeb Emby, Plex nebo Jellyfin."
     }
   ],
   "web.settings.nav.homeScreen.description": [

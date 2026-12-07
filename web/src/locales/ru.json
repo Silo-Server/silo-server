@@ -57196,6 +57196,12 @@
       "value": "Чтобы перенести эти данные, каждый пользователь выполняет импорт из своего аккаунта Plex в разделе «Настройки → Импорт истории»."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -57594,6 +57600,12 @@
     {
       "type": 0,
       "value": "Сопоставлено"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -162762,6 +162774,12 @@
       "value": "Ни у одного другого профиля нет ограничения по рейтингу или возрасту."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Отмеченные профили могут смотреть все фильмы и сериалы из этой коллекции, даже если они выше их ограничения. Фильмы и сериалы, добавленные при обновлении коллекции, тоже будут разрешены."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -162952,6 +162970,138 @@
     {
       "type": 0,
       "value": "Поиск…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -171784,6 +171934,12 @@
       "value": "Прогресс"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -173287,7 +173443,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Однократно скопируйте историю просмотра, список просмотра и избранное из Emby, Plex или Jellyfin."
+      "value": "Однократно скопируйте историю просмотра, список просмотра, избранное и оценки из Emby, Plex или Jellyfin."
     }
   ],
   "web.settings.nav.homeScreen.description": [

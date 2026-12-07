@@ -57006,6 +57006,12 @@
       "value": "Kad juos perkeltų, kiekvienas asmuo importuoja iš savo „Plex“ paskyros skiltyje „Nustatymai → Istorijos importas“."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Įvertinimai"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -57404,6 +57410,12 @@
     {
       "type": 0,
       "value": "Suderinta"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Įvertinimai"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -163228,6 +163240,12 @@
       "value": "Jokiam kitam profiliui nenustatyta amžiaus cenzo ar rekomenduojamo amžiaus riba."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Pažymėti profiliai gali žiūrėti visus šios kolekcijos kūrinius, net jei jie viršija jų ribą. Kūriniai, pridėti atnaujinant kolekciją, taip pat leidžiami."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -163418,6 +163436,154 @@
     {
       "type": 0,
       "value": "Ieškoma…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinys"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūriniai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinio"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinių"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinys · Pristabdyta: ši serverio kolekcija paslėpta"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūriniai · Pristabdyta: ši serverio kolekcija paslėpta"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinio · Pristabdyta: ši serverio kolekcija paslėpta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinių · Pristabdyta: ši serverio kolekcija paslėpta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -172406,6 +172572,12 @@
       "value": "Eiga"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Įvertinimai"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -173933,7 +174105,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Vieną kartą nukopijuokite žiūrėjimo istoriją, žiūrėjimo sąrašą ir mėgstamiausius iš „Emby“, „Plex“ arba „Jellyfin“."
+      "value": "Vieną kartą nukopijuokite žiūrėjimo istoriją, žiūrėjimo sąrašą, mėgstamiausius ir įvertinimus iš „Emby“, „Plex“ arba „Jellyfin“."
     }
   ],
   "web.settings.nav.homeScreen.description": [

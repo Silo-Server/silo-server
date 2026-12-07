@@ -45741,6 +45741,12 @@
       "value": "För att få med dem importerar varje person från sitt eget Plex-konto i Inställningar → Historikimport."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Betyg"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46059,6 +46065,12 @@
     {
       "type": 0,
       "value": "Matchade"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Betyg"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -137419,6 +137431,12 @@
       "value": "Ingen annan profil har någon åldersgräns eller åldersrekommendation."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Markerade profiler kan se alla titlar i den här samlingen även om de ligger över profilens gräns. Titlar som läggs till när samlingen uppdateras tillåts också."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137609,6 +137627,90 @@
     {
       "type": 0,
       "value": "Söker…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titlar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titel · Pausad: den här serversamlingen är dold"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titlar · Pausad: den här serversamlingen är dold"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -145351,6 +145453,12 @@
       "value": "Förlopp"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Betyg"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -146782,7 +146890,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopiera tittarhistorik, bevakningslista och favoriter från Emby, Plex eller Jellyfin en gång."
+      "value": "Kopiera visningshistorik, bevakningslista, favoriter och betyg från Emby, Plex eller Jellyfin en gång."
     }
   ],
   "web.settings.nav.homeScreen.description": [

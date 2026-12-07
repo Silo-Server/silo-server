@@ -45613,6 +45613,12 @@
       "value": "Ezek átviteléhez mindenki a saját Plex-fiókjából importáljon itt: Beállítások → Előzmények importálása."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Értékelések"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45931,6 +45937,12 @@
     {
       "type": 0,
       "value": "Egyeztetve"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Értékelések"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -137105,6 +137117,12 @@
       "value": "Más profilnak nincs korhatár-besorolási vagy életkori korlátja."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "A bejelölt profilok a gyűjtemény minden címét megnézhetik, akkor is, ha az a korlátjuk felett van. A gyűjtemény frissülésekor hozzáadott címek is engedélyezve lesznek."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137291,6 +137309,90 @@
     {
       "type": 0,
       "value": "Keresés…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím · Szüneteltetve: ez a szervergyűjtemény rejtett"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím · Szüneteltetve: ez a szervergyűjtemény rejtett"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -145021,6 +145123,12 @@
       "value": "Haladás"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Értékelések"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -146448,7 +146556,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Megtekintési előzmények, figyelőlista és kedvencek egyszeri átmásolása Embyből, Plexből vagy Jellyfinből."
+      "value": "Megtekintési előzmények, figyelőlista, kedvencek és értékelések egyszeri átmásolása Embyből, Plexből vagy Jellyfinből."
     }
   ],
   "web.settings.nav.homeScreen.description": [

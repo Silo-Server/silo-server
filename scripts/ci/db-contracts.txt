@@ -1324,6 +1324,11 @@
 ./internal/historyimport TestStaleSweepRequeuesOnlyRunsThatCanContinue
 ./internal/historyimport TestOnlyOneLargeImportSlot
 
+# A history import adds the source's movie and series ratings only where the
+# profile has none, persists their count on the run, and reports episode
+# ratings in one warning.
+./internal/historyimport TestImportedRatingsKeepSiloRatingsPostgres
+
 # Buffering quality: a learned limit expires after seven days, a reset keeps the
 # probe and plan summary, rows go with the device's last registration (in either
 # user store, also when two deletions race) and after 30 days without an

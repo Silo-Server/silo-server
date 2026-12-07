@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func (s syntheticSource) plexHandler(w http.ResponseWriter, r *http.Request) {
 			items = append(items, fmt.Sprintf(`{"ratingKey":%q,"type":"show","title":"Show","year":2001,"Guid":[{"id":"tvdb://%s"}]}`, key, key))
 		}
 		_, _ = fmt.Fprintf(w, `{"MediaContainer":{"Metadata":[%s]}}`, strings.Join(items, ","))
-	case q.Get("inProgress") == "1":
+	case q.Get("inProgress") == "1", q.Get(plexFilterRated) != "":
 		_, _ = io.WriteString(w, `{"MediaContainer":{"totalSize":0,"Metadata":[]}}`)
 	default:
 		offset, _ := strconv.Atoi(q.Get("X-Plex-Container-Start"))
@@ -208,5 +209,90 @@ func TestPlexAdminResumeKeepsOlderPlaysOut(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != "2" {
 		t.Fatalf("records = %v, want only the item first seen past the checkpoint", got)
+	}
+}
+
+// A Plex import carries the account's ratings on its watch records and then
+// lists the rated movies and shows, so a title rated without being watched
+// still arrives. A resume at the watchlist goes on into that listing, and a
+// resume inside it skips the stages before it.
+func TestPlexStreamDeliversRatings(t *testing.T) {
+	t.Parallel()
+	listings := map[string]string{
+		"watched/1": `{"ratingKey":"a","type":"movie","title":"Watched","viewCount":1,"lastViewedAt":1700000000,"userRating":7.6,"lastRatedAt":1690000000,"Guid":[{"id":"tmdb://1"}]}`,
+		"watched/4": `{"ratingKey":"e","type":"episode","title":"Pilot","grandparentRatingKey":"s","parentIndex":1,"index":1,"viewCount":1,"lastViewedAt":1700000000,"userRating":6,"Guid":[{"id":"tvdb://5"}]}`,
+		"rated/1": `{"ratingKey":"a","type":"movie","title":"Watched","viewCount":1,"userRating":7.6,"lastRatedAt":1690000000,"Guid":[{"id":"tmdb://1"}]},` +
+			`{"ratingKey":"b","type":"movie","title":"Unwatched","userRating":4,"Guid":[{"id":"tmdb://2"}]},` +
+			`{"ratingKey":"c","type":"movie","title":"Unrated","Guid":[{"id":"tmdb://3"}]}`,
+		"rated/2": `{"ratingKey":"s","type":"show","title":"Show","userRating":9,"lastRatedAt":1690000000,"Guid":[{"id":"tvdb://4"}]}`,
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		q := r.URL.Query()
+		var listing string
+		switch {
+		case r.URL.Path == "/library/sections":
+			_, _ = io.WriteString(w, `{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies"},{"key":"2","type":"show","title":"TV"}]}}`)
+			return
+		case strings.HasPrefix(r.URL.Path, "/library/metadata/"):
+			_, _ = io.WriteString(w, `{"MediaContainer":{"Metadata":[{"ratingKey":"s","type":"show","title":"Show","Guid":[{"id":"tvdb://4"}]}]}}`)
+			return
+		case q.Get("unwatched") == "0":
+			listing = listings["watched/"+q.Get("type")]
+		case q.Get(plexFilterRated) == "0":
+			listing = listings["rated/"+q.Get("type")]
+		}
+		_, _ = fmt.Fprintf(w, `{"MediaContainer":{"totalSize":%d,"Metadata":[%s]}}`, strings.Count(listing, "ratingKey"), listing)
+	}))
+	t.Cleanup(server.Close)
+	stream := func(from *StreamPosition) []Record {
+		t.Helper()
+		var records []Record
+		provider := NewPlexServerProvider(newUnthrottledPlexClient(), []string{server.URL}, "t")
+		err := provider.Stream(trustLoopback(context.Background()), from, func(batch RecordBatch) error {
+			records = append(records, batch.Records...)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return records
+	}
+	// rating is what a record says about its rating; ratedAt is in Unix
+	// seconds, 0 when the source gave no time.
+	type rating struct {
+		id, kind                string
+		score                   int
+		ratedAt                 int64
+		noWatchState, repeating bool
+	}
+	ratingsOf := func(records []Record) []rating {
+		out := make([]rating, 0, len(records))
+		for _, r := range records {
+			var ratedAt int64
+			if r.RatedAt != nil {
+				ratedAt = r.RatedAt.Unix()
+			}
+			out = append(out, rating{r.ExternalID, r.Kind, r.Rating, ratedAt, r.NoWatchState, r.RepeatOfWatch})
+		}
+		return out
+	}
+	show := rating{"s", KindSeries, 9, 1690000000, true, false}
+	want := []rating{
+		{"a", KindMovie, 8, 1690000000, false, false},
+		{"e", KindEpisode, 6, 0, false, false},
+		{"a", KindMovie, 8, 1690000000, true, true},
+		{"b", KindMovie, 4, 0, true, false},
+		show,
+	}
+	if got := ratingsOf(stream(nil)); !slices.Equal(got, want) {
+		t.Fatalf("records = %+v, want %+v", got, want)
+	}
+	// A checkpoint saved before the rated stage existed continues into it.
+	if got := ratingsOf(stream(&StreamPosition{Stage: plexStageWatchlist})); !slices.Equal(got, want[2:]) {
+		t.Fatalf("records resumed at the watchlist = %+v, want the rated stage's", got)
+	}
+	if got := ratingsOf(stream(&StreamPosition{Stage: plexStageRated, Section: "2"})); !slices.Equal(got, []rating{show}) {
+		t.Fatalf("resumed records = %+v, want only the rated show", got)
 	}
 }

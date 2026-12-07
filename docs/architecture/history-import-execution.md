@@ -35,7 +35,8 @@ establish media identity. Watch provider sync and webhook sync use the same matc
   Continue Watching dismissal tied to that position. A show between episodes has no such
   episode; see [Continue Watching row](#continue-watching-row).
 - Plex: watched movies and episodes and On Deck progress; personal imports also add the
-  account watchlist, and administrator imports read the account's play history.
+  account watchlist and the account's ratings, and administrator imports read the account's
+  play history. See [Ratings](#ratings).
 
 ### Continue Watching row
 
@@ -91,6 +92,38 @@ split.
 A Jellyfin or Emby record without a last-played time carries an unknown timestamp, which
 sorts before any local activity: it can create missing progress but never replaces newer
 Silo progress. Favorite-only records add the favorite without creating progress.
+
+### Ratings
+
+A record carries the source account's own rating as a Silo score from 1 to 10; a source's
+0-to-10 rating rounds to the nearest score, and a value that does not round into that range
+counts as unrated. Silo rates only movies and series, so only those ratings are written.
+The write adds a rating only where the profile has none (`RatingsRepo.SetIfUnchanged` with
+no observed rating): a rating made in Silo always wins, and re-running an import adds
+nothing. The rating keeps the source's rating time when the source gives one, and is dated
+at the write otherwise. `ratings_imported` counts the ratings a run added, and a run that
+added any refreshes the profile's recommendation signals like other imported state.
+
+A matched episode's rating is not written. The run counts them in one warning, kept current
+as the run goes; a `RepeatOfWatch` record is left out of the count, because its item's
+watch record already carried the rating. A record that carries only a rating (or a
+favorite) is `NoWatchState`, and `RepeatOfWatch` when its item already came as a watch
+record, so the item counts once in the run's totals while its rating is still written.
+
+Imported ratings are not sent to watch providers as local rating events. A provider with
+rating export turned on picks them up in its scheduled rating merge: an imported rating has
+no agreed rating, so the merge sees a local change and sends it, as the scheduled list sync
+does for imported favorites. A conflict with a rating the provider already holds goes to
+the newer one, which is why the source's rating time is kept.
+
+The personal Plex import reads `userRating` and `lastRatedAt` from its watched and
+in-progress listings, then, after the watchlist, lists each section's rated movies and
+shows (`userRating>>=0`). That last stage is what brings in a title rated without being
+watched and a rated show; a movie the watch listings already delivered comes again as a
+repeat. Rated episodes are seen only on the watch listings. The administrator import reads
+no ratings: session history carries none, and Plex reports `userRating` only for the
+account whose token reads the library, so the admin token would return the
+administrator's own ratings, not the mapped account's.
 
 ## Streaming and resume
 

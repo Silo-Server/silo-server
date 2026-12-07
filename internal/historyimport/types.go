@@ -160,6 +160,7 @@ type Run struct {
 	HistoryCreated    int               `json:"history_created"`
 	WatchlistAdded    int               `json:"watchlist_added"`
 	FavoritesImported int               `json:"favorites_imported"`
+	RatingsImported   int               `json:"ratings_imported"`
 	Skipped           int               `json:"skipped"`
 	Warnings          []string          `json:"warnings"`
 	UnmatchedSamples  []UnmatchedSample `json:"unmatched_samples"`
@@ -337,6 +338,7 @@ type ExecutionSummary struct {
 	HistoryCreated        int
 	WatchlistAdded        int
 	FavoritesImported     int
+	RatingsImported       int
 	Skipped               int
 	Warnings              []string
 	UnmatchedSamples      []UnmatchedSample
@@ -344,6 +346,9 @@ type ExecutionSummary struct {
 	// HiddenSuppressed counts records refused because the profile removed
 	// them from its history.
 	HiddenSuppressed int
+	// EpisodeRatingsSkipped counts matched episode ratings the run left out,
+	// because Silo rates only movies and series.
+	EpisodeRatingsSkipped int
 }
 
 // --- Admin types ---

@@ -41351,6 +41351,12 @@
       "value": "หากต้องการนำข้อมูลเหล่านั้นมา ผู้ใช้แต่ละคนต้องนำเข้าจากบัญชี Plex ของตนเองใน การตั้งค่า → การนำเข้าประวัติ"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "คะแนน"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -41637,6 +41643,12 @@
     {
       "type": 0,
       "value": "ตรงกัน"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "คะแนน"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -127188,6 +127200,12 @@
       "value": "ไม่มีโปรไฟล์อื่นที่มีขีดจำกัดเรตหรืออายุที่แนะนำ"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่เลือกไว้ดูได้ทุกเรื่องในคอลเลกชันนี้แม้จะเกินขีดจำกัดของโปรไฟล์ เรื่องที่เพิ่มเข้ามาเมื่อคอลเลกชันอัปเดตจะได้รับอนุญาตด้วย"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -127378,6 +127396,58 @@
     {
       "type": 0,
       "value": "กำลังค้นหา…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คอลเลกชันของเซิร์ฟเวอร์ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คอลเลกชันของเซิร์ฟเวอร์ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง · หยุดชั่วคราว: คอลเลกชันของเซิร์ฟเวอร์นี้ถูกซ่อนอยู่"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -134678,6 +134748,12 @@
       "value": "ความคืบหน้า"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "คะแนน"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -136107,7 +136183,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "คัดลอกประวัติการดู รายการที่อยากดู และรายการโปรดจาก Emby Plex หรือ Jellyfin ครั้งเดียว"
+      "value": "คัดลอกประวัติการดู รายการที่อยากดู รายการโปรด และคะแนนจาก Emby Plex หรือ Jellyfin ครั้งเดียว"
     }
   ],
   "web.settings.nav.homeScreen.description": [

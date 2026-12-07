@@ -51050,6 +51050,12 @@
       "value": "Pentru a le transfera, fiecare persoană importă din propriul cont Plex în Setări → Import istoric."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Evaluări"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -51408,6 +51414,12 @@
     {
       "type": 0,
       "value": "Identificate"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Evaluări"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -149723,6 +149735,12 @@
       "value": "Niciun alt profil nu are o limită de clasificare sau de vârstă recomandată."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Profilurile bifate pot viziona orice titlu din această colecție, chiar dacă depășește limita lor. Titlurile adăugate pe măsură ce colecția se actualizează sunt permise și ele."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -149913,6 +149931,122 @@
     {
       "type": 0,
       "value": "Se caută…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Colecție de server · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titlu"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Colecție de server · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titluri"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Colecție de server · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de titluri"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Colecție de server · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titlu · În pauză: această colecție de server este ascunsă"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Colecție de server · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titluri · În pauză: această colecție de server este ascunsă"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Colecție de server · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de titluri · În pauză: această colecție de server este ascunsă"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -158215,6 +158349,12 @@
       "value": "Progres"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Evaluări"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -159676,7 +159816,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copiați o singură dată istoricul vizionărilor, lista de vizionare și favoritele din Emby, Plex sau Jellyfin."
+      "value": "Copiați o singură dată istoricul vizionărilor, lista de vizionare, favoritele și evaluările din Emby, Plex sau Jellyfin."
     }
   ],
   "web.settings.nav.homeScreen.description": [

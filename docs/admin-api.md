@@ -2573,7 +2573,8 @@ captured execution configuration rather than retargeting its run. A stale or int
 execution with a checkpoint returns to `queued` and resumes near where it stopped, with its
 counts so far; one without a checkpoint, or past five restarts without progress, fails.
 While a run is active, `fetched` counts the source items read so far, not the listing's
-total. See [History import execution](architecture/history-import-execution.md)
+total. `ratings_imported` counts the movie and show ratings a run added; a title the
+profile had already rated keeps its rating (see [Ratings](architecture/history-import-execution.md#ratings)). See [History import execution](architecture/history-import-execution.md)
 for the persistence and cancellation boundaries. Run monitor errors and warnings use safe summaries; stored source
 credentials are never returned. The explicit Plex login exchange returns its newly
 issued token so the administrator can assign it to a source.

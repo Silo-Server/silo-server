@@ -45529,6 +45529,12 @@
       "value": "Om die over te zetten, importeert iedereen vanuit het eigen Plex-account via Instellingen → Geschiedenisimport."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Beoordelingen"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45847,6 +45853,12 @@
     {
       "type": 0,
       "value": "Gematcht"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Beoordelingen"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -136731,6 +136743,12 @@
       "value": "Geen ander profiel heeft een limiet voor leeftijdsclassificatie of adviesleeftijd."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Aangevinkte profielen kunnen elke titel in deze collectie bekijken, ook als die boven hun limiet ligt. Titels die worden toegevoegd wanneer de collectie wordt bijgewerkt, worden ook toegestaan."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -136921,6 +136939,90 @@
     {
       "type": 0,
       "value": "Zoeken…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servercollectie · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servercollectie · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titels"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servercollectie · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titel · Gepauzeerd: deze servercollectie is verborgen"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servercollectie · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titels · Gepauzeerd: deze servercollectie is verborgen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -144607,6 +144709,12 @@
       "value": "Voortgang"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Beoordelingen"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -146042,7 +146150,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopieer eenmalig kijkgeschiedenis, kijklijst en favorieten uit Emby, Plex of Jellyfin."
+      "value": "Kopieer eenmalig kijkgeschiedenis, kijklijst, favorieten en beoordelingen uit Emby, Plex of Jellyfin."
     }
   ],
   "web.settings.nav.homeScreen.description": [

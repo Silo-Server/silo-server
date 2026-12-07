@@ -45801,6 +45801,12 @@
       "value": "Jotta nämäkin siirtyvät, kukin henkilö tuo ne omalta Plex-tililtään kohdassa Asetukset → Historian tuonti."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46119,6 +46125,12 @@
     {
       "type": 0,
       "value": "Täsmätty"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -137765,6 +137777,12 @@
       "value": "Muilla profiileilla ei ole ikäraja- tai ikäsuositusrajoitusta."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Valitut profiilit voivat katsoa kaikkia tämän kokoelman nimikkeitä, vaikka ne ylittäisivät profiilin rajan. Myös kokoelman päivittyessä lisätyt nimikkeet sallitaan."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137955,6 +137973,90 @@
     {
       "type": 0,
       "value": "Haetaan…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimike"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimikettä"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimike · Keskeytetty: tämä palvelimen kokoelma on piilotettu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimikettä · Keskeytetty: tämä palvelimen kokoelma on piilotettu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -145753,6 +145855,12 @@
       "value": "Edistyminen"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -147196,7 +147304,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopioi katseluhistoria, katselulista ja suosikit kerran Embystä, Plexistä tai Jellyfinistä."
+      "value": "Kopioi katseluhistoria, katselulista, suosikit ja arviot kerran Embystä, Plexistä tai Jellyfinistä."
     }
   ],
   "web.settings.nav.homeScreen.description": [

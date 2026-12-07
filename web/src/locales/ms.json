@@ -40587,6 +40587,12 @@
       "value": "Untuk membawanya masuk, setiap orang mengimport daripada akaun Plex mereka sendiri dalam Tetapan → Import Sejarah."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Penarafan"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -40865,6 +40871,12 @@
     {
       "type": 0,
       "value": "Sepadan"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Penarafan"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -125638,6 +125650,12 @@
       "value": "Tiada profil lain yang mempunyai had penarafan atau had umur nasihat."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Profil yang ditandakan boleh menonton setiap tajuk dalam koleksi ini walaupun melebihi had profil itu. Tajuk yang ditambah apabila koleksi ini dikemas kini juga dibenarkan."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -125828,6 +125846,58 @@
     {
       "type": 0,
       "value": "Mencari…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Koleksi pelayan · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tajuk"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Koleksi pelayan · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tajuk · Dijeda: koleksi pelayan ini tersembunyi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -133056,6 +133126,12 @@
       "value": "Kemajuan"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Penarafan"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -134469,7 +134545,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Salin sejarah tontonan, senarai tontonan dan kegemaran daripada Emby, Plex atau Jellyfin sekali sahaja."
+      "value": "Salin sejarah tontonan, senarai tontonan, kegemaran dan penarafan daripada Emby, Plex atau Jellyfin sekali sahaja."
     }
   ],
   "web.settings.nav.homeScreen.description": [

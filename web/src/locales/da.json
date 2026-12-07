@@ -45769,6 +45769,12 @@
       "value": "For at få dem med skal hver person importere fra sin egen Plex-konto under Indstillinger → Historikimport."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Bedømmelser"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46087,6 +46093,12 @@
     {
       "type": 0,
       "value": "Matchet"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Bedømmelser"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -137349,6 +137361,12 @@
       "value": "Ingen anden profil har en grænse for aldersmærkning eller anbefalet alder."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Markerede profiler kan se alle titler i denne samling, selv om de ligger over profilens grænse. Titler, der tilføjes, når samlingen opdateres, bliver også tilladt."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137539,6 +137557,90 @@
     {
       "type": 0,
       "value": "Søger…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titler"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titel · Sat på pause: denne serversamling er skjult"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serversamling · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " titler · Sat på pause: denne serversamling er skjult"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -145261,6 +145363,12 @@
       "value": "Fremskridt"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Bedømmelser"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -146700,7 +146808,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopiér afspilningshistorik, huskeliste og favoritter fra Emby, Plex eller Jellyfin én gang."
+      "value": "Kopiér afspilningshistorik, huskeliste, favoritter og bedømmelser fra Emby, Plex eller Jellyfin én gang."
     }
   ],
   "web.settings.nav.homeScreen.description": [

@@ -45477,6 +45477,12 @@
       "value": "इन्हें लाने के लिए, हर व्यक्ति को सेटिंग → इतिहास इंपोर्ट में अपने Plex खाते से इंपोर्ट करना होगा।"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "रेटिंग"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45799,6 +45805,12 @@
     {
       "type": 0,
       "value": "मैच हुए"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "रेटिंग"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -136743,6 +136755,12 @@
       "value": "किसी दूसरी प्रोफ़ाइल पर रेटिंग या आयु की कोई सीमा नहीं है।"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "चुनी गई प्रोफ़ाइलें इस कलेक्शन का हर टाइटल देख सकती हैं, भले ही वह उनकी सीमा से ऊपर हो। कलेक्शन के अपडेट होने पर जोड़े गए टाइटल की भी अनुमति होगी।"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -136933,6 +136951,90 @@
     {
       "type": 0,
       "value": "खोज हो रही है…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल · रुका हुआ: यह सर्वर कलेक्शन छिपा हुआ है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल · रुका हुआ: यह सर्वर कलेक्शन छिपा हुआ है"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -144639,6 +144741,12 @@
       "value": "प्रोग्रेस"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "रेटिंग"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -146082,7 +146190,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex या Jellyfin से देखने का इतिहास, वॉचलिस्ट और पसंदीदा एक बार कॉपी करें।"
+      "value": "Emby, Plex या Jellyfin से देखने का इतिहास, वॉचलिस्ट, पसंदीदा और रेटिंग एक बार कॉपी करें।"
     }
   ],
   "web.settings.nav.homeScreen.description": [

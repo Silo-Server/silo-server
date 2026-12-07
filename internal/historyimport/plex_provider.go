@@ -87,27 +87,48 @@ const (
 	plexSectionShow  = "show"
 )
 
+// Plex item nouns, as run warnings name what a section listing held.
+const (
+	plexNounMovies   = "movies"
+	plexNounEpisodes = "episodes"
+	plexNounShows    = "shows"
+)
+
 // plexSectionMediaTypes maps a library section type to the PMS media type
 // whose items carry watch state: movies, and episodes rather than shows.
 var plexSectionMediaTypes = map[string]struct {
 	mediaType int
 	noun      string
 }{
-	plexSectionMovie: {mediaType: 1, noun: "movies"},
-	plexSectionShow:  {mediaType: 4, noun: "episodes"},
+	plexSectionMovie: {mediaType: 1, noun: plexNounMovies},
+	plexSectionShow:  {mediaType: 4, noun: plexNounEpisodes},
 }
 
 // Stages of a Plex server listing: each section's watched pages, then what is
-// only in progress in that section, and last the account watchlist.
+// only in progress in that section, then the account watchlist, and last each
+// section's rated movies and shows.
 const (
 	plexStageWatched   = "watched"
 	plexStageRemainder = "in-progress"
 	plexStageWatchlist = "watchlist"
+	plexStageRated     = "rated"
 )
+
+// plexRatedMediaTypes maps a library section type to the PMS media types whose
+// ratings Silo imports: movies, and shows rather than their episodes.
+var plexRatedMediaTypes = map[string]struct {
+	mediaType int
+	noun      string
+}{
+	plexSectionMovie: {mediaType: 1, noun: plexNounMovies},
+	plexSectionShow:  {mediaType: 2, noun: plexNounShows},
+}
 
 // Stream reads every section's watched pages, merging each section's held
 // in-progress list into them, then emits what was only in progress. A rewatch
-// appears in both listings and imports as played.
+// appears in both listings and imports as played. The watchlist follows, and
+// then the rated movies and shows, which also reach the titles the account
+// rated without watching.
 func (p *PlexServerProvider) Stream(ctx context.Context, from *StreamPosition, sink RecordSink) error {
 	sink = markSinkErrors(sink)
 	sections, err := p.fetchLibrarySections(ctx)
@@ -115,7 +136,7 @@ func (p *PlexServerProvider) Stream(ctx context.Context, from *StreamPosition, s
 		return err
 	}
 	series := newPlexSeriesLookup(p.client, p.baseURL, p.token)
-	if from == nil || from.Stage != plexStageWatchlist {
+	if from == nil || (from.Stage != plexStageWatchlist && from.Stage != plexStageRated) {
 		if err := p.streamSections(ctx, sections, series, from, sink); err != nil {
 			return err
 		}
@@ -125,21 +146,32 @@ func (p *PlexServerProvider) Stream(ctx context.Context, from *StreamPosition, s
 			return err
 		}
 	}
-	return p.streamWatchlist(ctx, sink)
+	if from != nil && from.Stage == plexStageRated {
+		return p.streamRated(ctx, sections, from, sink)
+	}
+	if err := p.streamWatchlist(ctx, sink); err != nil {
+		return err
+	}
+	return p.streamRated(ctx, sections, nil, sink)
+}
+
+// sectionsFrom orders sections by key and starts at from's section. Walking
+// in key order, not the server's listing order, means a resume that continues
+// from its section never skips one listed earlier this time. Plex gives new
+// sections higher keys, so one added since lands after. A section that is gone
+// restarts the listing; re-applying is safe.
+func sectionsFrom(sections []struct{ Key, Type, Title string }, from *StreamPosition) []struct{ Key, Type, Title string } {
+	sections = slices.Clone(sections)
+	slices.SortStableFunc(sections, func(a, b struct{ Key, Type, Title string }) int { return comparePlexKeys(a.Key, b.Key) })
+	if from == nil {
+		return sections
+	}
+	first := max(0, slices.IndexFunc(sections, func(s struct{ Key, Type, Title string }) bool { return s.Key == from.Section }))
+	return sections[first:]
 }
 
 func (p *PlexServerProvider) streamSections(ctx context.Context, sections []struct{ Key, Type, Title string }, series *plexSeriesLookup, from *StreamPosition, sink RecordSink) error {
-	// Walk sections in key order, not the server's listing order, so a resume
-	// that continues from its section never skips one listed earlier this
-	// time. Plex gives new sections higher keys, so one added since lands after.
-	sections = slices.Clone(sections)
-	slices.SortStableFunc(sections, func(a, b struct{ Key, Type, Title string }) int { return comparePlexKeys(a.Key, b.Key) })
-	first := 0
-	if from != nil {
-		// A section that is gone restarts the listing; re-applying is safe.
-		first = max(0, slices.IndexFunc(sections, func(s struct{ Key, Type, Title string }) bool { return s.Key == from.Section }))
-	}
-	for i, section := range sections[first:] {
+	for i, section := range sectionsFrom(sections, from) {
 		kind, ok := plexSectionMediaTypes[section.Type]
 		if !ok {
 			continue
@@ -149,6 +181,43 @@ func (p *PlexServerProvider) streamSections(ctx context.Context, sections []stru
 			resume = from
 		}
 		if err := p.streamSection(ctx, section.Key, section.Title, kind.mediaType, kind.noun, series, resume, sink); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// streamRated delivers each section's rated movies and shows as records that
+// carry only their rating. Episodes are left out: Silo rates only movies and
+// series, and a watched episode's record already carries its rating. A section
+// that cannot be read adds a warning, as in the watch listings.
+func (p *PlexServerProvider) streamRated(ctx context.Context, sections []struct{ Key, Type, Title string }, from *StreamPosition, sink RecordSink) error {
+	for i, section := range sectionsFrom(sections, from) {
+		kind, ok := plexRatedMediaTypes[section.Type]
+		if !ok {
+			continue
+		}
+		offset := 0
+		if i == 0 && from != nil && from.Section == section.Key {
+			offset = from.Offset
+		}
+		err := p.client.forEachSectionPage(ctx, p.baseURL, p.token, section.Key, kind.mediaType, plexFilterRated, offset, func(page []PlexItem, start int) error {
+			records := make([]Record, 0, len(page))
+			for _, item := range page {
+				// Plex may ignore the filter; only rated items are delivered either way.
+				if record, ok := plexRatingRecord(item); ok {
+					records = append(records, record)
+				}
+			}
+			return sink(RecordBatch{Records: records, Resume: StreamPosition{Stage: plexStageRated, Section: section.Key, Offset: start}})
+		})
+		if err == nil {
+			continue
+		}
+		if isFatalListingError(ctx, err) {
+			return err
+		}
+		if err := sink(RecordBatch{Warnings: []string{fmt.Sprintf(warnPlexSectionUnavailable, "rated", kind.noun, section.Title, err)}}); err != nil {
 			return err
 		}
 	}
