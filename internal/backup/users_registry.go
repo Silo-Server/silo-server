@@ -100,8 +100,9 @@ var excludedUserTables = map[string]string{
 	// grants them again rather than a single-account restore or a profile
 	// import bringing them in. A full restore carries them, checked by
 	// profileLimits.looserThan.
-	"profile_title_allowances":      excludedAllowances,
-	"profile_collection_allowances": excludedAllowances,
+	"profile_title_allowances":             excludedAllowances,
+	"profile_collection_allowances":        excludedAllowances,
+	"profile_server_collection_allowances": excludedAllowances,
 	// Downloads, playback, and logs.
 	tableDownloads:                       excludedDownloads,
 	"user_downloads":                     excludedDownloads,

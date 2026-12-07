@@ -1012,15 +1012,126 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		forbid: []string{"-filter_complex ", "overlay"},
 	},
 	{
-		name:  "tone map orders text subtitles after color conversion",
-		opts:  withSubtitle(toneMapSubtitleBase, "subrip"),
-		order: []string{"tonemapx=tonemap=bt2390", "scale=-2:1080", "subtitles="},
+		name:   "tone map orders text subtitles after pre-scaled software color conversion",
+		opts:   withSubtitle(toneMapSubtitleBase, "subrip"),
+		order:  []string{"zscale=w=-2:h=1080:f=bilinear", "tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p", "sidedata=mode=delete", "subtitles="},
+		forbid: []string{"scale=-2:1080", "zscale=p=bt709"},
 	},
 	{
-		name:  "tone map orders bitmap subtitles after color conversion",
-		opts:  withSubtitle(toneMapSubtitleBase, "hdmv_pgs_subtitle"),
-		want:  []string{"scale=-2:1080[vmain];" + pgsComposite(0) + "[vout]"},
-		order: []string{"tonemapx=tonemap=bt2390", "scale=-2:1080", "split[bsmain][bsref]"},
+		name:   "tone map orders fitted bitmap subtitles after pre-scaled software color conversion",
+		opts:   withSubtitle(toneMapSubtitleBase, "hdmv_pgs_subtitle"),
+		want:   []string{"[vmain];" + pgsComposite(0) + "[vout]"},
+		order:  []string{"zscale=w=-2:h=1080:f=bilinear", "tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p", "split[bsmain][bsref]"},
+		forbid: []string{"scale=-2:1080", "zscale=p=bt709"},
+	},
+	{
+		name: "tone map software Dolby Vision keeps full resolution ahead of RPU before text subtitles",
+		opts: func() TranscodeOpts {
+			opts := withSubtitle(toneMapSubtitleBase, "subrip")
+			opts.ToneMapSourceKind = tonemap.SourceDolbyVision
+			return opts
+		}(),
+		order:  []string{"tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p:apply_dovi=1", "scale=-2:1080", "subtitles="},
+		forbid: []string{"zscale=w=-2:h=1080"},
+	},
+	{
+		name: "tone map software unfitted bitmap subtitle scales after overlay",
+		opts: withSubtitle(toneMapSubtitleBase, "dvd_subtitle"),
+		order: []string{
+			"tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p",
+			"[vmain][0:s:0]overlay=eof_action=pass,scale=-2:1080[vout]",
+		},
+		forbid: []string{"zscale=w=-2:h=1080"},
+	},
+	{
+		name: "tone map NVENC text subtitles scale on CUDA before hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "session-hdr-srt-nvenc",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TargetResolution: "720p",
+			HWAccel:       transcodeHWNVENC,
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterCUDA,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0", "scale_cuda=w=-2:h=720:format=nv12", "hwdownload,format=nv12", "subtitles=", "format=nv12,hwupload_cuda", "sidedata=mode=delete"},
+		forbid: []string{"scale=-2:720"},
+	},
+	{
+		name: "tone map NVENC unscaled text subtitles omit extra scale_cuda before hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "session-hdr-srt-nvenc-unscaled",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+			HWAccel:       transcodeHWNVENC,
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterCUDA,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,hwdownload,format=nv12,subtitles=", "format=nv12,hwupload_cuda", "sidedata=mode=delete"},
+		forbid: []string{"scale_cuda"},
+	},
+	{
+		name: "tone map QSV text subtitles scale before OpenCL and hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "session-hdr-srt-qsv",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TargetResolution: "720p",
+			HWAccel: transcodeHWQSV, HWDevice: "/dev/dri/renderD128",
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterOpenCL,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"scale_vaapi=w=-2:h=720:format=p010", "tonemap_opencl=", "hwdownload,format=nv12,subtitles=", "format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv", "sidedata=mode=delete"},
+		forbid: []string{"scale=-2:720"},
+	},
+	{
+		name: "tone map QSV Dolby Vision text subtitles scale on OpenCL after RPU reshaping and before hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/dv.mkv", OutputDir: "/tmp/out", SessionID: "session-dv-srt-qsv",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TargetResolution: "720p",
+			HWAccel: transcodeHWQSV, HWDevice: "/dev/dri/renderD128",
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourceDolbyVision, ToneMapFilter: tonemap.HardwareFilterOpenCL,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"scale_vaapi=format=p010", "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:apply_dovi=1", "scale_opencl=w=-2:h=720", "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi", "hwdownload,format=nv12,subtitles=", "format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv", "sidedata=mode=delete"},
+		forbid: []string{"scale_vaapi=w=-2:h=720", "scale=-2:720"},
+	},
+	{
+		name: "tone map VAAPI OpenCL Dolby Vision text subtitles scale on OpenCL after RPU reshaping and before hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/dv.mkv", OutputDir: "/tmp/out", SessionID: "session-dv-srt-vaapi-opencl",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TargetResolution: "720p",
+			HWAccel: transcodeHWVAAPI, HWDevice: "/dev/dri/renderD128",
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourceDolbyVision, ToneMapFilter: tonemap.HardwareFilterOpenCL,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"scale_vaapi=format=p010", "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:apply_dovi=1", "scale_opencl=w=-2:h=720", "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi", "hwdownload,format=nv12,subtitles=", "format=nv12,hwupload", "sidedata=mode=delete"},
+		forbid: []string{"scale_vaapi=w=-2:h=720", "scale=-2:720"},
+	},
+	{
+		name: "tone map VAAPI non-OpenCL text subtitles scale on VAAPI before hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "session-hdr-srt-vaapi",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TargetResolution: "720p",
+			HWAccel: transcodeHWVAAPI, HWDevice: "/dev/dri/renderD128",
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterVAAPI,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"tonemap_vaapi=", "scale_vaapi=w=-2:h=720:format=nv12", "hwdownload,format=nv12,subtitles=", "format=nv12,hwupload", "sidedata=mode=delete"},
+		forbid: []string{"scale=-2:720"},
 	},
 	{
 		// VideoToolbox SDR decode outputs software frames, so CPU bwdif and
@@ -1305,7 +1416,7 @@ func TestNVENCBitmapBurnInFallsBackToCPUWhenOverlayCUDAUnavailable(t *testing.T)
 	}
 	hdrJoined := strings.Join(buildFFmpegArgs(hdrOpts), " ")
 	wantHDR := "-filter_complex [0:v:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + "," +
-		tonemap.CUDAFilter(tonemap.SourcePQ) + ",hwdownload,format=nv12,scale=-2:1080[vmain];" +
+		tonemap.CUDAFilter(tonemap.SourcePQ) + ",scale_cuda=w=-2:h=1080:format=nv12,hwdownload,format=nv12[vmain];" +
 		pgsComposite(0) + ",format=nv12,hwupload_cuda," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
 	if !strings.Contains(hdrJoined, wantHDR) {
 		t.Fatalf("NVENC HDR fallback missing CPU roundtrip %q:\n%s", wantHDR, hdrJoined)

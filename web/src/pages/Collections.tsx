@@ -1,4 +1,8 @@
-import { useAllowCollectionDialog } from "@/components/profiles/useAllowCollectionDialog";
+import {
+  CollectionAllowMenu,
+  useAllowCollectionDialog,
+  useAllowServerCollectionDialog,
+} from "@/components/profiles/useAllowCollectionDialog";
 import {
   fetchCollectionEditSnapshot,
   fetchCollectionOrderSnapshot,
@@ -627,6 +631,7 @@ function Wall({
   loadOnScroll: boolean;
 }) {
   const t = useT();
+  const allowServer = useAllowServerCollectionDialog();
   const { cards, loading, next, failed, refreshFailed, loadNext } = useServerCollectionCards(
     libraries,
     loadOnScroll,
@@ -644,6 +649,7 @@ function Wall({
   };
   return (
     <section aria-label={label} className="grid gap-4">
+      {allowServer.dialog}
       {refreshFailed.map(({ library, error, retry, retrying }) => (
         <RefreshFailedNotice
           key={library.library_id}
@@ -662,6 +668,14 @@ function Wall({
               kind="regular"
               libraryId={libraryId}
               meta={<CollectionMetaLine className="text-xs" itemCount={collection.item_count} />}
+              menu={
+                allowServer.openFor ? (
+                  <CollectionAllowMenu
+                    name={collection.title}
+                    onAllow={() => allowServer.openFor?.(collection)}
+                  />
+                ) : undefined
+              }
             />
           </li>
         ))}

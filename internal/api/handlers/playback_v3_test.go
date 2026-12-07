@@ -2771,7 +2771,8 @@ func TestRefreshNodeCapabilitiesDropsReportFetchedBeforeInvalidation(t *testing.
 }
 
 func TestRemoteToneMapProbeTimeoutUsesTargetNodeBudget(t *testing.T) {
-	probeTimeoutMillis := int64(161000)
+	advertised := playback.CapabilityRequestTimeout(tonemap.BackendQSV, "/central/device/one") + 15*time.Second
+	probeTimeoutMillis := advertised.Milliseconds()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(playback.HWAccelInfo{ProbeRequestTimeoutMillis: probeTimeoutMillis})
 	}))
@@ -2787,14 +2788,14 @@ func TestRemoteToneMapProbeTimeoutUsesTargetNodeBudget(t *testing.T) {
 	// The node's own figure is what this path exists to use. It has to exceed
 	// what the cluster setting prices, or the floor below it would be answering
 	// and this would pass without the target node being consulted at all.
-	if cluster := playback.CapabilityRequestTimeout(tonemap.BackendQSV, "/central/device/one"); cluster >= 161*time.Second {
-		t.Fatalf("fixture is inert: the cluster price %s must stay under the node's 161s", cluster)
+	if cluster := playback.CapabilityRequestTimeout(tonemap.BackendQSV, "/central/device/one"); cluster >= advertised {
+		t.Fatalf("fixture is inert: the cluster price %s must stay under the node's %s", cluster, advertised)
 	}
-	if got, want := handler.remoteToneMapProbeTimeoutV3(remote.URL), 161*time.Second; got != want {
+	if got, want := handler.remoteToneMapProbeTimeoutV3(remote.URL), advertised; got != want {
 		t.Fatalf("remote probe timeout = %s, want target node budget %s", got, want)
 	}
 	request := transcodenode.TranscodeStartRequest{ToneMapMode: tonemap.ModeHardware}
-	if got, want := handler.remotePlaybackTransportTimeout(remote.URL, request), 161*time.Second+playback.ManifestStartupTimeout; got != want {
+	if got, want := handler.remotePlaybackTransportTimeout(remote.URL, request), advertised+playback.ManifestStartupTimeout; got != want {
 		t.Fatalf("remote start timeout = %s, want target node budget %s", got, want)
 	}
 
@@ -2837,19 +2838,20 @@ func (p *v3NodeLookupPlanner) TranscodeNodeByURL(nodeURL string) (*nodepool.Node
 // durable report the node last advertised is what prices it.
 func TestPlaybackV3ColdNodeProbeBudgetComesFromTheStoredReport(t *testing.T) {
 	const nodeURL = "https://gpu-1.example"
+	advertised := playback.CapabilityRequestTimeout(tonemap.BackendQSV, "/dev/dri/renderD128") + 15*time.Second
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: tonemap.BackendQSV, HWDevice: "/dev/dri/renderD128"}
 	}
 	handler.NodePlanner = &v3NodeLookupPlanner{node: &nodepool.Node{
 		ID: 1, URL: nodeURL,
-		Capabilities: json.RawMessage(`{"resolved":"qsv","probe_request_timeout_ms":163000}`),
+		Capabilities: json.RawMessage(fmt.Sprintf(`{"resolved":"qsv","probe_request_timeout_ms":%d}`, advertised.Milliseconds())),
 	}}
 
-	if got, want := handler.remoteToneMapProbeTimeoutV3(nodeURL), 163*time.Second; got != want {
+	if got, want := handler.remoteToneMapProbeTimeoutV3(nodeURL), advertised; got != want {
 		t.Fatalf("cold probe timeout = %s, want the node's advertised %s", got, want)
 	}
-	if remoteNodeProbeFallbackTimeout >= 163*time.Second {
+	if remoteNodeProbeFallbackTimeout >= advertised {
 		t.Fatal("fixture is inert: the advertised budget must exceed the flat fallback")
 	}
 }
