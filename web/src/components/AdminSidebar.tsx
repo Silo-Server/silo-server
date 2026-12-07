@@ -90,15 +90,30 @@ export default function AdminSidebar({
   // Falls back to "dev build" when the binary carries no VCS/ldflags revision
   // (e.g. `go run` or an image built without BUILD_REVISION) rather than a stark
   // "unavailable".
-  let buildDisplay = t("web.admin.shell.sidebar.build.dev");
+  let buildDisplay: ReactNode = t("web.admin.shell.sidebar.build.dev");
   if (buildInfo.isPending && !buildInfo.data) {
     buildDisplay = t("web.admin.shell.sidebar.build.loading");
   } else if (buildInfo.isError) {
     buildDisplay = t("web.admin.shell.sidebar.build.loadFailed");
   } else if (buildInfo.data?.available) {
-    const buildNumber = buildInfo.data.build_number ?? 0;
-    buildDisplay =
-      buildNumber > 0 ? `${buildNumber} · ${buildInfo.data.display}` : buildInfo.data.display;
+    const { build_number: buildNumber = 0, display, revision } = buildInfo.data;
+    buildDisplay = (
+      <>
+        {buildNumber > 0 ? `${buildNumber} · ` : null}
+        {revision && /^[0-9a-f]{7,40}$/i.test(revision) ? (
+          <a
+            href={`https://github.com/Silo-Server/silo-server/commit/${revision}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-current/50 underline-offset-2 hover:decoration-current"
+          >
+            {display}
+          </a>
+        ) : (
+          display
+        )}
+      </>
+    );
   }
 
   const activityBadge =
