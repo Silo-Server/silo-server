@@ -651,9 +651,18 @@ export function serverTimeLabel(zone?: { utc_offset: string; name?: string }): s
 /** The server's reason for a sync that read nothing because the list needs its MDBList API key. */
 export const MDBLIST_KEY_REQUIRED = "mdblist_api_key_required";
 
-/** Why a sync read nothing, in the viewer's words, when the server gave a reason code for it. */
+/** The message for a reason code the server gave for a sync that read nothing. */
+export function syncReasonKey(reason?: string): MessageKey | undefined {
+  return reason === MDBLIST_KEY_REQUIRED ? "web.collections.copy.needsMDBListKey" : undefined;
+}
+
+/**
+ * Why a sync read nothing, in the viewer's words, when the server gave a reason
+ * code for it. Translate it when it is shown, so it follows a language change.
+ */
 export function syncReasonText(reason?: string): string | undefined {
-  return reason === MDBLIST_KEY_REQUIRED ? t("web.collections.copy.needsMDBListKey") : undefined;
+  const key = syncReasonKey(reason);
+  return key && t(key);
 }
 
 /** The toast after a synced list is created: how its first sync went. */

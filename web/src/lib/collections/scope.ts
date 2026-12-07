@@ -57,7 +57,6 @@ import {
   buildUserCollectionCatalogHref,
 } from "@/pages/catalogSearchParams";
 
-import { syncReasonText } from "./copy";
 import { changedFields, draftRules } from "./draft";
 import { isOwnCollection } from "./personalOwnership";
 import {
@@ -349,7 +348,7 @@ function syncView(collection: WireCollection): CollectionView["sync"] {
   const reason = "last_sync_reason" in collection ? collection.last_sync_reason : undefined;
   return {
     status: collection.last_sync_status ?? "",
-    message: syncReasonText(reason) ?? collection.last_sync_message ?? "",
+    message: collection.last_sync_message ?? "",
     reason,
     lastAt: collection.last_sync_at || undefined,
     nextAt: collection.next_sync_at || undefined,
@@ -410,7 +409,7 @@ function syncOutcome(run: {
 }): SyncOutcome {
   return {
     status: run.status,
-    message: syncReasonText(run.reason) ?? run.message,
+    message: run.message,
     reason: run.reason,
     itemsMatched: run.items_matched,
     itemsUnmatched: run.items_unmatched,

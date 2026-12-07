@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SERVER_SCOPE, type CollectionScope } from "@/lib/collections/scope";
-import { firstSyncMessage } from "@/lib/collections/copy";
+import { firstSyncMessage, syncReasonText } from "@/lib/collections/copy";
 import { adminCollectionList, adminSyncedCollection } from "@/test/fixtures/collectionAnswers";
 import { installV2Recorder, v2Recorder } from "@/test/v2Recorder";
 import { useScopeEditor, useScopeSync } from "./collectionScope";
@@ -100,7 +100,7 @@ describe("MDBList API key notice", () => {
     await waitFor(() => expect(result.current.snapshot).toBeDefined());
     const sync = result.current.snapshot!.view.sync!;
     expect(sync.reason).toBe("mdblist_api_key_required");
-    expect(sync.message).toMatch(KEY_TEXT);
+    expect(syncReasonText(sync.reason)).toMatch(KEY_TEXT);
   });
 
   it("names the key after Sync now and after the first sync", async () => {

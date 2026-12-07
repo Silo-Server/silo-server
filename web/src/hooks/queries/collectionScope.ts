@@ -5,7 +5,12 @@ import { toast } from "sonner";
 import { normalizeQueryDefinition, type QueryDefinition } from "@/api/types";
 import { isNotFoundProblem, problemFieldDetail, v2, V2ProblemError } from "@/api/v2/request";
 import { useDebounce } from "@/hooks/useDebounce";
-import { artworkSlotLabel, draftFieldLabel, saveFailed } from "@/lib/collections/copy";
+import {
+  artworkSlotLabel,
+  draftFieldLabel,
+  saveFailed,
+  syncReasonText,
+} from "@/lib/collections/copy";
 import { changedFields, mergeDraft, takeFields, type DraftField } from "@/lib/collections/draft";
 import type {
   ArtworkDraft,
@@ -213,7 +218,7 @@ export function useScopeSync<Raw extends WireCollection>(scope: CollectionScope<
         count: result.itemsMatched,
         count_text: result.itemsMatched,
       };
-      if (result.reason) toast.warning(result.message);
+      if (result.reason) toast.warning(syncReasonText(result.reason) ?? result.message);
       else
         toast.success(
           result.status === "warning"
