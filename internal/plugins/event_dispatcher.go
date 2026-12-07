@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -116,10 +117,11 @@ type EventDispatcher struct {
 	intake chan producedEvent
 	// wake asks the delivery loop to claim now rather than at its next poll.
 	wake chan struct{}
-	// retryMu guards nextRetryAt so locally scheduled retries are not delayed
-	// past their backoff delay when the idle poll has backed off.
-	retryMu     sync.Mutex
-	nextRetryAt time.Time
+	// retryMu guards retryDeadlines (sorted ascending) so locally scheduled
+	// retries are not delayed past their backoff delay when the idle poll has
+	// backed off, even when multiple deliveries schedule different retry delays.
+	retryMu        sync.Mutex
+	retryDeadlines []time.Time
 
 	hubUnsubscribe func()
 	// cancel ends the goroutines Start runs, and loops waits for them.
@@ -610,23 +612,40 @@ func (d *EventDispatcher) wakeDeliveries() {
 
 func (d *EventDispatcher) noteRetryDue(due time.Time) {
 	d.retryMu.Lock()
-	if d.nextRetryAt.IsZero() || due.Before(d.nextRetryAt) {
-		d.nextRetryAt = due
+	defer d.retryMu.Unlock()
+	now := d.now()
+	d.pruneRetryDeadlinesLocked(now)
+	if !due.After(now) {
+		return
 	}
-	d.retryMu.Unlock()
+	i, found := slices.BinarySearchFunc(d.retryDeadlines, due, time.Time.Compare)
+	if !found {
+		d.retryDeadlines = slices.Insert(d.retryDeadlines, i, due)
+	}
 }
 
 func (d *EventDispatcher) nextRetryWait(now time.Time) (time.Duration, bool) {
 	d.retryMu.Lock()
 	defer d.retryMu.Unlock()
-	if d.nextRetryAt.IsZero() {
+	d.pruneRetryDeadlinesLocked(now)
+	if len(d.retryDeadlines) == 0 {
 		return 0, false
 	}
-	if !d.nextRetryAt.After(now) {
-		d.nextRetryAt = time.Time{}
-		return 0, false
+	return d.retryDeadlines[0].Sub(now), true
+}
+
+func (d *EventDispatcher) pruneRetryDeadlinesLocked(now time.Time) {
+	drop := 0
+	for drop < len(d.retryDeadlines) && !d.retryDeadlines[drop].After(now) {
+		drop++
 	}
-	return d.nextRetryAt.Sub(now), true
+	if drop == 0 {
+		return
+	}
+	d.retryDeadlines = slices.Delete(d.retryDeadlines, 0, drop)
+	if len(d.retryDeadlines) == 0 && cap(d.retryDeadlines) > 64 {
+		d.retryDeadlines = nil
+	}
 }
 
 // deliverEvents claims and delivers due events until ctx ends: when woken by

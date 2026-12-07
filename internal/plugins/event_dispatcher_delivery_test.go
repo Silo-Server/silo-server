@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
@@ -448,5 +449,38 @@ func TestDeliveryErrorIsSanitized(t *testing.T) {
 	pending := deliveries.pending()
 	if len(pending) != 1 || strings.Contains(pending[0].lastError, "SECRET") || !strings.Contains(pending[0].lastError, "api_key=") {
 		t.Fatalf("stored error = %+v, want the message with the key's value masked", pending)
+	}
+}
+
+// TestEventDispatcherPreservesLaterRetryDeadlines ensures scheduling a shorter
+// retry alongside longer ones does not discard the later wakeup deadlines once
+// the earliest retry fires.
+func TestEventDispatcherPreservesLaterRetryDeadlines(t *testing.T) {
+	now := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	d := NewEventDispatcher(newFakeBus(), nil, &fakeInstallationStore{}, staticResolver{}, newMemoryDeliveryStore(), 4)
+	d.now = func() time.Time { return now }
+
+	d.noteRetryDue(now.Add(10 * time.Second))
+	d.noteRetryDue(now.Add(60 * time.Second))
+	d.noteRetryDue(now.Add(30 * time.Second))
+	d.noteRetryDue(now.Add(30 * time.Second)) // duplicate
+
+	if got, ok := d.nextRetryWait(now); !ok || got != 10*time.Second {
+		t.Fatalf("nextRetryWait(t0) = (%v, %v), want (10s, true)", got, ok)
+	}
+
+	now = now.Add(10 * time.Second)
+	if got, ok := d.nextRetryWait(now); !ok || got != 20*time.Second {
+		t.Fatalf("nextRetryWait(t0+10s) = (%v, %v), want (20s, true)", got, ok)
+	}
+
+	now = now.Add(20 * time.Second)
+	if got, ok := d.nextRetryWait(now); !ok || got != 30*time.Second {
+		t.Fatalf("nextRetryWait(t0+30s) = (%v, %v), want (30s, true)", got, ok)
+	}
+
+	now = now.Add(30 * time.Second)
+	if got, ok := d.nextRetryWait(now); ok || got != 0 {
+		t.Fatalf("nextRetryWait(t0+60s) = (%v, %v), want (0s, false)", got, ok)
 	}
 }
