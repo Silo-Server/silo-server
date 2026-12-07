@@ -14,32 +14,49 @@ import { LOCALES } from "../locales/keys.ts";
 
 /**
  * Languages the web client ships, with each one's name in itself for the
- * language pickers. A fixed table rather than `Intl.DisplayNames`, so the
+ * language pickers and its writing direction. A fixed table rather than `Intl.DisplayNames`, so the
  * signed-out screens load no CLDR data and every browser shows the same names.
  */
 export const SHIPPED_LANGUAGES = [
-  { tag: "en", endonym: "English" },
-  { tag: "es", endonym: "Español" },
-  { tag: "de", endonym: "Deutsch" },
-  { tag: "fr", endonym: "Français" },
-  { tag: "pt-BR", endonym: "Português (Brasil)" },
-  { tag: "nl", endonym: "Nederlands" },
-  { tag: "it", endonym: "Italiano" },
-  { tag: "pl", endonym: "Polski" },
-  { tag: "tr", endonym: "Türkçe" },
-  { tag: "sv", endonym: "Svenska" },
-  { tag: "da", endonym: "Dansk" },
-  { tag: "nb", endonym: "Norsk bokmål" },
-  { tag: "fi", endonym: "Suomi" },
-  { tag: "cs", endonym: "Čeština" },
-  { tag: "hr", endonym: "Hrvatski" },
-  { tag: "ru", endonym: "Русский" },
-  { tag: "uk", endonym: "Українська" },
-  { tag: "ja", endonym: "日本語" },
-  { tag: "ko", endonym: "한국어" },
-  { tag: "zh-Hans", endonym: "简体中文" },
-  { tag: "zh-Hant", endonym: "繁體中文" },
-  { tag: "ar", endonym: "العربية" },
+  { tag: "en", endonym: "English", dir: "ltr" },
+  { tag: "es", endonym: "Español", dir: "ltr" },
+  { tag: "de", endonym: "Deutsch", dir: "ltr" },
+  { tag: "fr", endonym: "Français", dir: "ltr" },
+  { tag: "pt-BR", endonym: "Português (Brasil)", dir: "ltr" },
+  { tag: "pt-PT", endonym: "Português (Portugal)", dir: "ltr" },
+  { tag: "nl", endonym: "Nederlands", dir: "ltr" },
+  { tag: "it", endonym: "Italiano", dir: "ltr" },
+  { tag: "pl", endonym: "Polski", dir: "ltr" },
+  { tag: "tr", endonym: "Türkçe", dir: "ltr" },
+  { tag: "sv", endonym: "Svenska", dir: "ltr" },
+  { tag: "da", endonym: "Dansk", dir: "ltr" },
+  { tag: "nb", endonym: "Norsk bokmål", dir: "ltr" },
+  { tag: "fi", endonym: "Suomi", dir: "ltr" },
+  { tag: "cs", endonym: "Čeština", dir: "ltr" },
+  { tag: "hr", endonym: "Hrvatski", dir: "ltr" },
+  { tag: "hu", endonym: "Magyar", dir: "ltr" },
+  { tag: "ro", endonym: "Română", dir: "ltr" },
+  { tag: "sk", endonym: "Slovenčina", dir: "ltr" },
+  { tag: "sl", endonym: "Slovenščina", dir: "ltr" },
+  { tag: "ca", endonym: "Català", dir: "ltr" },
+  { tag: "lt", endonym: "Lietuvių", dir: "ltr" },
+  { tag: "lv", endonym: "Latviešu", dir: "ltr" },
+  { tag: "et", endonym: "Eesti", dir: "ltr" },
+  { tag: "id", endonym: "Bahasa Indonesia", dir: "ltr" },
+  { tag: "ms", endonym: "Bahasa Melayu", dir: "ltr" },
+  { tag: "vi", endonym: "Tiếng Việt", dir: "ltr" },
+  { tag: "el", endonym: "Ελληνικά", dir: "ltr" },
+  { tag: "bg", endonym: "Български", dir: "ltr" },
+  { tag: "ru", endonym: "Русский", dir: "ltr" },
+  { tag: "uk", endonym: "Українська", dir: "ltr" },
+  { tag: "hi", endonym: "हिन्दी", dir: "ltr" },
+  { tag: "th", endonym: "ไทย", dir: "ltr" },
+  { tag: "ja", endonym: "日本語", dir: "ltr" },
+  { tag: "ko", endonym: "한국어", dir: "ltr" },
+  { tag: "zh-Hans", endonym: "简体中文", dir: "ltr" },
+  { tag: "zh-Hant", endonym: "繁體中文", dir: "ltr" },
+  { tag: "ar", endonym: "العربية", dir: "rtl" },
+  { tag: "he", endonym: "עברית", dir: "rtl" },
 ] as const;
 
 export type AppLanguage = (typeof SHIPPED_LANGUAGES)[number]["tag"];
@@ -78,7 +95,11 @@ const directions = new Map<string, "ltr" | "rtl">();
 export function interfaceDirection(tag: string): "ltr" | "rtl" {
   let dir = directions.get(tag);
   if (!dir) {
-    dir = pseudoLanguage(tag)?.dir ?? (matchShippedLanguage(tag) === "ar" ? "rtl" : "ltr");
+    const shipped = matchShippedLanguage(tag);
+    dir =
+      pseudoLanguage(tag)?.dir ??
+      SHIPPED_LANGUAGES.find((language) => language.tag === shipped)?.dir ??
+      "ltr";
     directions.set(tag, dir);
   }
   return dir;
@@ -136,8 +157,10 @@ const SHIPPED_MAXIMIZED = SHIPPED_LANGUAGES.map((shipped) => ({
 
 /**
  * The shipped language a tag selects, or null. A tag matches the shipped
- * language with the same language and script once both are maximized, so a
- * regional tag gets its language (`es-MX` → `es`, `pt-PT` → `pt-BR`) and
+ * language with the same language and script once both are maximized,
+ * preferring one for the same region: a regional tag gets its own variant when
+ * one ships (`pt-PT` → `pt-PT`, while `pt` maximizes to Brazil and gets
+ * `pt-BR`) and its language otherwise (`es-MX` → `es`, `pt-AO` → `pt-BR`).
  * Chinese follows its script (`zh-CN`, `zh-SG` → `zh-Hans`; `zh-TW`, `zh-HK` →
  * `zh-Hant`). Norwegian reported as the macrolanguage `no` is Bokmål; Nynorsk
  * (`nn`) selects nothing.
@@ -148,9 +171,10 @@ export function matchShippedLanguage(tag: string | null | undefined): AppLanguag
   if (!locale) return null;
   // CLDR keeps `no` and `nb` apart when maximizing, and browsers send either.
   const language = locale.language === "no" ? "nb" : locale.language;
-  const match = SHIPPED_MAXIMIZED.find(
+  const matches = SHIPPED_MAXIMIZED.filter(
     (shipped) => shipped.locale.language === language && shipped.locale.script === locale.script,
   );
+  const match = matches.find((shipped) => shipped.locale.region === locale.region) ?? matches[0];
   return match?.tag ?? null;
 }
 
