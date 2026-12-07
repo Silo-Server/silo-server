@@ -1,11 +1,12 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import type { QueryDefinition } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import LibraryHeader from "@/components/LibraryHeader";
 import PageUnavailable from "@/components/PageUnavailable";
+import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import { useLibraryLayout } from "@/hooks/queries/sections";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
@@ -434,8 +435,11 @@ export default function LibraryPage() {
   if (!library) {
     return (
       <PageUnavailable title={t("web.library.page.unavailable")}>
-        <Button asChild variant="outline">
-          <Link to="/settings/libraries">{t("web.library.page.manageVisibility")}</Link>
+        {/* Some translations of this label are wider than a phone. */}
+        <Button asChild variant="outline" className="h-auto max-w-full whitespace-normal">
+          <ViewTransitionLink to="/settings/libraries">
+            {t("web.library.page.manageVisibility")}
+          </ViewTransitionLink>
         </Button>
       </PageUnavailable>
     );
