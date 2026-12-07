@@ -823,3 +823,66 @@ func TestProbeMultiDeviceNVENCFallbackStaysWithinBudget(t *testing.T) {
 		t.Fatalf("ProbeTotalTimeout(nvenc, 0,1) = %s, want >= worst-case %s", budget, worstCaseDuration)
 	}
 }
+
+func TestProbePartialHDRNotReplacedByLegacySDRFallback(t *testing.T) {
+	resetProbeCache(t)
+	const cudaFilters = " .S. zscale V->V\n" +
+		" .S. sidedata V->V\n" +
+		" .S. scale_cuda V->V\n" +
+		" .S. silo_tonemap V->V\n" +
+		" .S. silo_tonemap_cuda V->V\n" +
+		" .S. tonemap_cuda V->V\n"
+
+	// silo_tonemap_cuda passes PQ alone; legacy tonemap_cuda fails all HDR
+	// conversions and only passes the two SDR software-fallback kinds.
+	runner := listingRunner(nil, cudaFilters, "libx264 h264_nvenc", func(args string) ([]byte, error) {
+		if strings.Contains(args, "silo_tonemap_cuda=") {
+			if strings.Contains(args, "color_trc=smpte2084") && strings.Contains(args, "range=tv:") && strings.Contains(args, "apply_dovi=0") {
+				return nil, nil
+			}
+			return []byte("unsupported kind"), errors.New("exit status 1")
+		}
+		if strings.Contains(args, "tonemap_cuda=") {
+			return []byte("tonemap_cuda failed"), errors.New("exit status 1")
+		}
+		return nil, nil
+	})
+
+	got := ProbeWithRunner(context.Background(), "/silo-partial-hdr-vs-sdr", BackendNVENC, "", runner)
+	if got.FilterFor(ModeHardware, SourcePQ) != HardwareFilterSiloCUDA || !got.Supports(ModeHardware, SourcePQ) {
+		t.Fatalf("capabilities = %#v, want %s keeping hardware PQ over SDR-only legacy fallback", got, HardwareFilterSiloCUDA)
+	}
+}
+
+func TestProbeSkipsFallbackThatCannotBeatCurrentCandidate(t *testing.T) {
+	resetProbeCache(t)
+	const vtFilters = " .S. zscale V->V\n" +
+		" .S. sidedata V->V\n" +
+		" .S. hwdownload V->V\n" +
+		" .S. silo_tonemap V->V\n" +
+		" .S. silo_tonemap_vt V->V\n" +
+		" .S. scale_vt V->V\n"
+
+	scaleVTCalls := 0
+	runner := listingRunner(nil, vtFilters, "libx264 h264_videotoolbox", func(args string) ([]byte, error) {
+		if strings.Contains(args, "silo_tonemap_vt=") && strings.Contains(args, "apply_dovi=1") {
+			return []byte("Option 'apply_dovi' not found"), errors.New("exit status 1")
+		}
+		if strings.Contains(args, "scale_vt=") {
+			scaleVTCalls++
+			return nil, context.DeadlineExceeded
+		}
+		return nil, nil
+	})
+
+	got, err := probeCached(t.Context(), "/silo-vt-skip-scale-vt", BackendVideoToolbox, "", runner, time.Now)
+	if err != nil {
+		t.Fatalf("probe error = %v", err)
+	}
+	if scaleVTCalls != 0 {
+		t.Fatalf("scale_vt ran %d smoke commands, want 0 (cannot beat silo_tonemap_vt covering all 6 required kinds)", scaleVTCalls)
+	}
+	if got.FilterFor(ModeHardware, SourcePQ) != HardwareFilterSiloVideoToolbox || !got.Supports(ModeHardware, SourcePQFullRange) {
+		t.Fatalf("capabilities = %#v, want %s with PQ and PQFullRange", got, HardwareFilterSiloVideoToolbox)
+	}
+}

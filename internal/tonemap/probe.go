@@ -489,59 +489,96 @@ func probeInventory(
 	defer cleanupFixture()
 
 	capabilities := make(Capabilities, 0, 2)
-	if softwareCandidates := softwareFilterCandidates(filters); len(softwareCandidates) > 0 && hasToken(encoders, "libx264") {
-		selectedFilter := ""
-		var selectedKinds []SourceKind
-		for i, candidate := range softwareCandidates {
-			hasFallback := i+1 < len(softwareCandidates)
-			smokeKinds := smokeKindsForFilter(candidate)
-			kinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKinds, hasFallback, func(kind SourceKind) []string {
-				return softwareSmokeArgs(fixturePath, kind, candidate)
-			})
-			if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
-				selectedFilter = candidate
-				selectedKinds = kinds
-			}
-			if len(kinds) == len(smokeKinds) {
-				break
-			}
-		}
-		if len(selectedKinds) > 0 {
-			capabilities = append(capabilities, Capability{Mode: ModeSoftware, Backend: BackendSoftware, Filter: selectedFilter, SourceKinds: selectedKinds})
-		}
+	if swCap, ok := probeSoftwareCapability(ctx, run, ffmpegPath, fixturePath, filters, encoders); ok {
+		capabilities = append(capabilities, swCap)
 	}
-
-	var listedHardware []string
-	for _, candidate := range hardwareFilterCandidates(backend, devices) {
-		if hardwareProbeAvailable(backend, candidate, filters, encoders) {
-			listedHardware = append(listedHardware, candidate)
-		}
-	}
-	if len(listedHardware) > 0 {
-		verdict.listed = true
-		selectedFilter := ""
-		var selectedKinds []SourceKind
-		selectedFailure := ""
-		for i, candidate := range listedHardware {
-			hasFallback := i+1 < len(listedHardware)
-			smokeKinds := smokeKindsForFilter(candidate)
-			kinds, failure := hardwareSmokeSourceKinds(ctx, run, ffmpegPath, fixturePath, backend, candidate, devices, hasFallback)
-			if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
-				selectedFilter = candidate
-				selectedKinds = kinds
-				selectedFailure = failure
-			}
-			if len(kinds) == len(smokeKinds) {
-				break
-			}
-		}
-		verdict.filter = selectedFilter
-		verdict.failure = selectedFailure
-		if len(selectedKinds) > 0 {
-			capabilities = append(capabilities, Capability{Mode: ModeHardware, Backend: backend, Filter: selectedFilter, SourceKinds: selectedKinds})
-		}
+	var hwCap Capability
+	var hwOK bool
+	hwCap, verdict, hwOK = probeHardwareCapability(ctx, run, ffmpegPath, fixturePath, backend, devices, filters, encoders, verdict)
+	if hwOK {
+		capabilities = append(capabilities, hwCap)
 	}
 	return capabilities, verdict
+}
+
+func probeSoftwareCapability(
+	ctx context.Context,
+	run CommandRunner,
+	ffmpegPath, fixturePath string,
+	filters, encoders []byte,
+) (Capability, bool) {
+	candidates := softwareFilterCandidates(filters)
+	if len(candidates) == 0 || !hasToken(encoders, "libx264") {
+		return Capability{}, false
+	}
+	selectedFilter := ""
+	var selectedKinds []SourceKind
+	for i, candidate := range candidates {
+		smokeKinds := smokeKindsForFilter(candidate)
+		if selectedFilter != "" && !betterProbeCandidate(selectedFilter, selectedKinds, candidate, smokeKinds) {
+			continue
+		}
+		hasFallback := i+1 < len(candidates)
+		kinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKinds, hasFallback, func(kind SourceKind) []string {
+			return softwareSmokeArgs(fixturePath, kind, candidate)
+		})
+		if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
+			selectedFilter = candidate
+			selectedKinds = kinds
+		}
+		if len(kinds) == len(smokeKinds) {
+			break
+		}
+	}
+	if len(selectedKinds) == 0 {
+		return Capability{}, false
+	}
+	return Capability{Mode: ModeSoftware, Backend: BackendSoftware, Filter: selectedFilter, SourceKinds: selectedKinds}, true
+}
+
+func probeHardwareCapability(
+	ctx context.Context,
+	run CommandRunner,
+	ffmpegPath, fixturePath, backend string,
+	devices []string,
+	filters, encoders []byte,
+	verdict hardwareProbeVerdict,
+) (Capability, hardwareProbeVerdict, bool) {
+	var listed []string
+	for _, candidate := range hardwareFilterCandidates(backend, devices) {
+		if hardwareProbeAvailable(backend, candidate, filters, encoders) {
+			listed = append(listed, candidate)
+		}
+	}
+	if len(listed) == 0 {
+		return Capability{}, verdict, false
+	}
+	verdict.listed = true
+	selectedFilter := ""
+	var selectedKinds []SourceKind
+	selectedFailure := ""
+	for i, candidate := range listed {
+		smokeKinds := smokeKindsForFilter(candidate)
+		if selectedFilter != "" && !betterProbeCandidate(selectedFilter, selectedKinds, candidate, smokeKinds) {
+			continue
+		}
+		hasFallback := i+1 < len(listed)
+		kinds, failure := hardwareSmokeSourceKinds(ctx, run, ffmpegPath, fixturePath, backend, candidate, devices, hasFallback)
+		if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
+			selectedFilter = candidate
+			selectedKinds = kinds
+			selectedFailure = failure
+		}
+		if len(kinds) == len(smokeKinds) {
+			break
+		}
+	}
+	verdict.filter = selectedFilter
+	verdict.failure = selectedFailure
+	if len(selectedKinds) == 0 {
+		return Capability{}, verdict, false
+	}
+	return Capability{Mode: ModeHardware, Backend: backend, Filter: selectedFilter, SourceKinds: selectedKinds}, verdict, true
 }
 
 // softwareFilterCandidates returns the listed software tone-map filters in
@@ -587,13 +624,17 @@ func hardwareFilterCandidates(backend string, devices []string) []string {
 }
 
 // betterProbeCandidate reports whether candidate's passing kinds beat the best
-// filter found so far. Candidates are ranked by standard-kind coverage first,
-// then Dolby Vision support, then total source-kind count, then completeness
-// against their own required source kinds; ties keep the earlier (preferred)
-// filter.
+// filter found so far. Candidates are ranked by standard HDR coverage first
+// (so software-fallback SDR smokes on legacy NVENC can never displace working
+// hardware HDR), then total standard-kind coverage, then Dolby Vision support,
+// then total source-kind count, then completeness against their own required
+// source kinds; ties keep the earlier (preferred) filter.
 func betterProbeCandidate(bestFilter string, bestKinds []SourceKind, candFilter string, candKinds []SourceKind) bool {
 	if bestFilter == "" {
 		return true
+	}
+	if candHDR, bestHDR := countStandardHDRSourceKinds(candKinds), countStandardHDRSourceKinds(bestKinds); candHDR != bestHDR {
+		return candHDR > bestHDR
 	}
 	if candStd, bestStd := countStandardSourceKinds(candKinds), countStandardSourceKinds(bestKinds); candStd != bestStd {
 		return candStd > bestStd
@@ -607,6 +648,16 @@ func betterProbeCandidate(bestFilter string, bestKinds []SourceKind, candFilter 
 	candComplete := coversAllRequiredKinds(candFilter, candKinds)
 	bestComplete := coversAllRequiredKinds(bestFilter, bestKinds)
 	return candComplete && !bestComplete
+}
+
+func countStandardHDRSourceKinds(kinds []SourceKind) int {
+	count := 0
+	for _, standard := range StandardSourceKinds() {
+		if !IsSDRSource(standard) && slices.Contains(kinds, standard) {
+			count++
+		}
+	}
+	return count
 }
 
 func countStandardSourceKinds(kinds []SourceKind) int {

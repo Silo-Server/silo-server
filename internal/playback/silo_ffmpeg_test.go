@@ -327,7 +327,7 @@ func TestSiloFFmpegSoftwareQSVAndRetryGraphs(t *testing.T) {
 		SubtitleCodec:        "subrip",
 		gpuTextSubtitleState: gpuTextSubtitleEnabled,
 	}
-	setupStderr := "[Parsed_silo_subtitles_cuda_1 @ 0x1] Unable to open subtitle input '/tmp/sub.mks'\n" + ffmpegSimpleFilterInitFailure + "\n"
+	setupStderr := "[Parsed_silo_subtitles_cuda_1 @ 0x1] Unable to open subtitle input '/tmp/sub.mks'\nError initializing a simple filtergraph\n"
 	err := classifyGenerationFailure(errors.New("exit status 1"), failed, setupStderr)
 	if !errors.Is(err, ErrGPUCompositeFailed) {
 		t.Fatalf("classifyGenerationFailure() = %v, want ErrGPUCompositeFailed", err)
@@ -337,8 +337,9 @@ func TestSiloFFmpegSoftwareQSVAndRetryGraphs(t *testing.T) {
 		t.Fatalf("retry pipeline = enabled:%t opts:%+v, want GPU decode with gpuCompositeFailed=true", pipeline.Enabled(), pipeline.Current())
 	}
 
-	// An unrelated tone-map filter failure must not trigger a wasted CPU-subtitle retry,
-	// even if silo_subtitles_vt logged a benign subtitle decode warning earlier.
+	// Unrelated silo_tonemap_vt failures—including shared Metal texture-cache
+	// diagnostics—must not trigger a wasted CPU-subtitle retry when
+	// silo_subtitles_vt is active.
 	vtFailed := TranscodeOpts{
 		InputPath:              "/media/hdr.mkv",
 		TargetCodecVideo:       transcodeCodecH264,
@@ -350,19 +351,24 @@ func TestSiloFFmpegSoftwareQSVAndRetryGraphs(t *testing.T) {
 		SubtitleCodec:          "ass",
 		gpuTextSubtitleState:   gpuTextSubtitleEnabled,
 	}
-	unrelatedStderr := "[Parsed_silo_subtitles_vt_1 @ 0x1] Subtitle decode error (ignored): Invalid data\n" +
-		"[Parsed_silo_tonemap_vt_0 @ 0x1] Failed to create Metal device\n" +
-		ffmpegSimpleFilterInitFailure + "\n"
-	if errors.Is(classifyGenerationFailure(errors.New("exit status 1"), vtFailed, unrelatedStderr), ErrGPUCompositeFailed) {
-		t.Fatal("unrelated silo_tonemap_vt failure was misclassified as ErrGPUCompositeFailed")
+	for _, unrelatedStderr := range []string{
+		"[Parsed_silo_tonemap_vt_0 @ 0x1] Failed to create Metal device\nError initializing a simple filtergraph\n",
+		"[Parsed_silo_tonemap_vt_0 @ 0x1] Failed to create CVMetalTextureCache: -6661\n",
+		"[Parsed_silo_tonemap_vt_0 @ 0x1] CVMetalTextureCacheCreateTextureFromImage failed (plane 0): -6661\n",
+	} {
+		if errors.Is(classifyGenerationFailure(errors.New("exit status 1"), vtFailed, unrelatedStderr), ErrGPUCompositeFailed) {
+			t.Fatalf("unrelated silo_tonemap_vt failure %q was misclassified as ErrGPUCompositeFailed", unrelatedStderr)
+		}
 	}
 
-	// Runtime frame-processing failures from silo_subtitles_vt (Metal texture wrap
-	// or command buffer errors after graph setup succeeded) must classify as
+	// Runtime frame-processing failures from silo_subtitles_vt and
+	// silo_subtitles_cuda (Metal texture wrap, nil/failed command buffer, or
+	// subtitle safety limits after graph setup succeeded) must classify as
 	// ErrGPUCompositeFailed so startup retries and mid-stream restarts fall back
 	// to CPU libass subtitles.
 	for _, runtimeStderr := range []string{
 		"[Parsed_silo_subtitles_vt_1 @ 0x1] CVMetalTextureCacheCreateTextureFromImage failed (plane 0): -6661\n",
+		"[Parsed_silo_subtitles_vt_1 @ 0x1] silo_subtitles_vt failed to create Metal command buffer\n",
 		"[Parsed_silo_subtitles_vt_1 @ 0x1] silo_subtitles_vt Metal command buffer failed: GPU hang\n",
 		"[Parsed_silo_subtitles_cuda_1 @ 0x1] Subtitle rect count exceeds safety limit (4096)\n",
 	} {

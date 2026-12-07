@@ -299,38 +299,17 @@ func classifyFFmpegFailure(err error, stderr string) error {
 // first.
 var ErrGPUCompositeFailed = errors.New("GPU subtitle composite failed")
 
-// ffmpegSimpleFilterInitFailure is the line FFmpeg prints when a -vf graph
-// cannot be initialized.
-const ffmpegSimpleFilterInitFailure = "Error initializing a simple filtergraph"
-
-// ffmpegFilterRuntimeFailure is the line FFmpeg prints when a filter fails
-// while processing frames after graph setup succeeded.
-const ffmpegFilterRuntimeFailure = "Error while filtering"
-
-// gpuTextSubtitleRuntimeErrorMarkers identify diagnostics emitted by Silo
-// FFmpeg's GPU text-subtitle filters (silo_subtitles_cuda, silo_subtitles_vt)
-// during setup or per-frame rendering (Metal texture wrapping, Metal command
-// buffer failures, unsupported surface formats, or subtitle safety limits).
-var gpuTextSubtitleRuntimeErrorMarkers = []string{
-	"silo_subtitles_vt Metal command buffer failed",
-	"CVMetalTextureCacheCreateTextureFromImage failed",
-	"Failed to create CVMetalTextureCache",
-	"Failed to load silo_subtitles_vt Metal library",
-	"Failed to build silo_sub_blend_tiles_",
-	"silo_subtitles_vt requires VideoToolbox hardware frames",
-	"Unsupported VideoToolbox sw_format",
-	"silo_subtitles_cuda requires",
-	"Unsupported CUDA sw format for silo_subtitles_cuda",
-	"Subtitle rect count exceeds safety limit",
-	"Subtitle alpha atlas exceeds safety limit",
-	"Subtitle tile index count exceeds safety limit",
-}
-
 // gpuCompositeFailure reports whether a generation that ran with opts
 // composited subtitles on the GPU (overlay_cuda, silo_subtitles_cuda, or
 // silo_subtitles_vt) and its stderr shows a GPU subtitle setup or frame
 // processing failure. The one-frame probe cannot prove every source's graph or
 // subtitle track, so this is how a real failure falls back to CPU compositing.
+//
+// Silo runs FFmpeg at -loglevel error, so every error emitted by a GPU text
+// subtitle filter carries its parsed filter context ("Parsed_<filter>_"), its
+// filter name prefix ("[<filter> @"), or its quoted filter name ("'<filter>'").
+// Matching that directly catches both graph-setup and per-frame Metal/CUDA
+// failures without misattributing shared Metal errors from silo_tonemap_vt.
 func gpuCompositeFailure(opts TranscodeOpts, stderr string) bool {
 	if nvencGPUOverlayActive(opts) {
 		return strings.Contains(stderr, ffmpegFilterSetupFailure) ||
@@ -339,32 +318,17 @@ func gpuCompositeFailure(opts TranscodeOpts, stderr string) bool {
 	if !gpuTextSubtitleActive(opts) {
 		return false
 	}
-	for _, marker := range gpuTextSubtitleRuntimeErrorMarkers {
-		if strings.Contains(stderr, marker) {
-			return true
-		}
-	}
 	activeFilter := siloSubtitlesCUDAFilterName
 	if vtGPUTextSubtitleActive(opts) {
 		activeFilter = siloSubtitlesVTFilterName
 	}
-	hasFilterFailure := strings.Contains(stderr, ffmpegFilterSetupFailure) ||
-		strings.Contains(stderr, ffmpegFormatNegotiationFailure) ||
-		strings.Contains(stderr, ffmpegSimpleFilterInitFailure) ||
-		strings.Contains(stderr, ffmpegFilterRuntimeFailure)
-	return hasFilterFailure && stderrMentionsFilterError(stderr, activeFilter)
+	return stderrMentionsFilter(stderr, activeFilter)
 }
 
-// stderrMentionsFilterError reports whether stderr carries a non-warning line
-// naming filterName (such as a "[Parsed_silo_subtitles_vt_...]" error),
-// ignoring benign decode warnings that could precede an unrelated later crash.
-func stderrMentionsFilterError(stderr, filterName string) bool {
-	for _, line := range strings.Split(stderr, "\n") {
-		if strings.Contains(line, filterName) && !strings.Contains(line, "Subtitle decode error (ignored)") {
-			return true
-		}
-	}
-	return false
+func stderrMentionsFilter(stderr, filterName string) bool {
+	return strings.Contains(stderr, "Parsed_"+filterName+"_") ||
+		strings.Contains(stderr, "["+filterName+" @") ||
+		strings.Contains(stderr, "'"+filterName+"'")
 }
 
 // classifyGenerationFailure classifies an FFmpeg failure like
