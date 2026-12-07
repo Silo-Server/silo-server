@@ -444,6 +444,14 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 	for _, col := range keyCols {
 		join += fmt.Sprintf(" AND dest.%s = src.%s", col, col)
 	}
+	// A collection's episode member references a real episode, so a pair
+	// onto an ID the target series has not created yet leaves the member
+	// where it is: it goes with the source episode, and the list's next sync
+	// adds the target's episode once it exists.
+	existingTarget := ""
+	if table == "library_collection_items" && idColumn == "episode_id" {
+		existingTarget = "\n\t\t  AND EXISTS (SELECT 1 FROM episodes e WHERE e.content_id = p.to_id)"
+	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM `+table+` src
 		USING `+pairsCTE+`, `+table+` dest
@@ -454,7 +462,7 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE `+table+` t SET `+idColumn+` = p.to_id
-		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id
+		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id`+existingTarget+`
 	`, fromIDs, toIDs)
 	if err != nil {
 		return 0, fmt.Errorf("reattribute: %s move: %w", table, err)
