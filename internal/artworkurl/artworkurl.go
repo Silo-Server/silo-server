@@ -148,10 +148,11 @@ func (s *Signer) SignFor(key string, now time.Time, ttl time.Duration) (string, 
 		return "", time.Time{}
 	}
 	ttl = clampTTL(ttl, s.ttl)
-	// Keep URLs stable within an issuance bucket and valid for at least ttl.
-	// Short TTLs use shorter buckets, bounding the extra lifetime to ttl. A
-	// key whose bytes never change, at the default lifetime, holds for the
-	// 72-hour window.
+	// Keep URLs stable within an issuance bucket and valid for at least ttl,
+	// except that a link held for the 72-hour window is valid for at least
+	// the capped Grace (artworkkey.WindowGrace). Short TTLs use shorter
+	// buckets, bounding the extra lifetime to ttl. A key whose bytes never
+	// change, at the default lifetime, holds for the 72-hour window.
 	bucket := min(shortURLBucket, ttl)
 	if s.dayWindows {
 		bucket = max(bucket, revisionedWindow(key, ttl, s.ttl))

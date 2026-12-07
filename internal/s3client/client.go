@@ -464,8 +464,10 @@ func (c *Client) PresignGetURL(ctx context.Context, bucket, key string, expiry t
 // keep hitting. A zero window issues a fresh URL, as PresignGetURL does.
 //
 // A presigned URL is signed at the window start and stays valid for window
-// plus expiry, so it outlives now by at least expiry; SigV4's seven-day limit
-// shortens the window, never the expiry. The WAF rule fixes a Cloudflare
+// plus expiry, so it outlives now by at least expiry; for a window that holds
+// a link for the 72-hour Window, expiry is first capped by
+// artworkkey.WindowGrace. SigV4's seven-day limit shortens the window, never
+// the expiry. The WAF rule fixes a Cloudflare
 // token's lifetime from its timestamp, so the window is capped to the larger
 // of the token TTL minus expiry and a quarter of the token TTL, so a token URL
 // stays valid for at least the smaller of expiry and three quarters of the

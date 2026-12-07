@@ -219,8 +219,9 @@ func thumbFor(key, thumb string) string {
 
 // ErrCollectionArtHeld fails the restore of a collection's uploaded image
 // while the artwork revision collector holds its path: the collector may be
-// deleting objects the restore would write. Nothing was written; restoring the
-// collection again later succeeds.
+// deleting objects the restore would write. Nothing of the held image was
+// written, but an image of the same collection copied before it stays;
+// restoring the collection again later succeeds and reuses its keys.
 var ErrCollectionArtHeld = errors.New("the storage cleanup is working on this collection's image; restore it again in a few minutes")
 
 // copyCollectionArt copies a collection's uploaded image, with its stored
