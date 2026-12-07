@@ -1445,6 +1445,10 @@
 # race on the v1 and v2 create paths.
 ./internal/watchtogether TestSuggestionRoomLimitPG
 
+# A Watch Together room lists a title once, also when two API servers create
+# it at the same instant.
+./internal/watchtogether TestSuggestionAlreadyInRoomPG
+
 # A stuck settings store does not hold a Watch Party room while the host's
 # playback choice is saved.
 ./internal/watchtogether TestSlowGuestControlSaveDoesNotHoldTheRoomPG

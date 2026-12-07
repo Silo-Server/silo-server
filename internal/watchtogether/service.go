@@ -33,6 +33,9 @@ var (
 	// ErrSuggestionLimitReached refuses a new suggestion in a room that
 	// already holds maxRoomSuggestions.
 	ErrSuggestionLimitReached = errors.New("watch together room suggestion limit reached")
+	// ErrSuggestionAlreadyInRoom refuses a new suggestion for a title the
+	// room's list already holds, so its votes are not split across copies.
+	ErrSuggestionAlreadyInRoom = errors.New("watch together room already has this suggestion")
 	// ErrNotVoteWinner preserves the v1 winner-only promotion contract.
 	ErrNotVoteWinner = errors.New("watch together suggestion is not the vote winner")
 	// ErrNoVotesCast is returned by VoteWinner when nobody has voted yet, so

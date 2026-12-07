@@ -272750,7 +272750,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create a suggestion with a stable caller-selected identity. Exact live replay returns the identity; changed or deleted identities conflict without resurrection or repeat broadcast.",
+        "summary": "Create a suggestion with a stable caller-selected identity. Exact live replay returns the identity; changed or deleted identities, and a title the room already lists, conflict without resurrection or repeat broadcast.",
         "tags": [
           "realtime"
         ],
