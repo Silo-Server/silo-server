@@ -39,6 +39,36 @@ func TestFilesystemHidesTemporaryFiles(t *testing.T) {
 		t.Fatalf("list: %v %q %v", objects, next, err)
 	}
 }
+
+func TestFilesystemReportsProbedKeyCaseSensitivityThroughWrappers(t *testing.T) {
+	dir := t.TempDir()
+	s, err := NewFilesystem(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.KeysCaseSensitive() {
+		t.Fatal("unprobed filesystem reported case-sensitive keys")
+	}
+	if err = s.Probe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	name := filepath.Join(dir, "case-sensitivity-check")
+	if err = os.WriteFile(name, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, variantErr := os.Stat(filepath.Join(dir, "CASE-SENSITIVITY-CHECK"))
+	want := os.IsNotExist(variantErr)
+	if variantErr != nil && !want {
+		t.Fatal(variantErr)
+	}
+
+	wrapped := WithMutationFence(&recordingStore{Store: s})
+	if got := wrapped.(CaseSensitivityReporter).KeysCaseSensitive(); got != want {
+		t.Fatalf("case-sensitive keys = %t, want %t", got, want)
+	}
+}
+
 func TestFilesystemRejectsSymlinkParents(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()

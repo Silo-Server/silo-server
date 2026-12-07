@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
 
@@ -56,6 +58,17 @@ type fakeArtworkStorage struct {
 	deleted   []string
 	calls     int
 	deleteErr error
+}
+
+type caseInsensitiveArtworkStorage struct{ fakeArtworkStorage }
+
+func (*caseInsensitiveArtworkStorage) KeysCaseSensitive() bool { return false }
+
+func TestNewArtworkStorageSweeperRefusesCaseInsensitiveStorage(t *testing.T) {
+	t.Parallel()
+	if sweeper := NewArtworkStorageSweeper(&pgxpool.Pool{}, &caseInsensitiveArtworkStorage{}); sweeper != nil {
+		t.Fatal("constructed a destructive artwork sweep for case-insensitive storage")
+	}
 }
 
 func (f *fakeArtworkStorage) Delete(_ context.Context, keys []string) (int, error) {

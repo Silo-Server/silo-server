@@ -119,6 +119,9 @@ func NewArtworkStorageSweeper(pool *pgxpool.Pool, store ArtworkStorageLister) *A
 	if pool == nil || store == nil {
 		return nil
 	}
+	if reporter, ok := store.(blobstore.CaseSensitivityReporter); ok && !reporter.KeysCaseSensitive() {
+		return nil
+	}
 	sweeper := &ArtworkStorageSweeper{pool: pool, store: store, now: time.Now}
 	sweeper.lookup = sweeper.referencedOriginals
 	sweeper.scheduled = sweeper.scheduledOriginals

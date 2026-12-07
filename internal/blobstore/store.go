@@ -88,6 +88,20 @@ type ObjectInfo struct {
 	ModTime time.Time
 	ETag    string
 }
+
+// CaseSensitivityReporter is an optional Store capability. A filesystem
+// reports false until a successful probe has established that differently
+// cased keys name different objects. Stores that do not implement it keep the
+// historical assumption that keys are case-sensitive.
+type CaseSensitivityReporter interface {
+	KeysCaseSensitive() bool
+}
+
+func keysCaseSensitive(store Store) bool {
+	reporter, ok := store.(CaseSensitivityReporter)
+	return !ok || reporter.KeysCaseSensitive()
+}
+
 type Store interface {
 	// Put idempotently overwrites an object. Content matching is not required.
 	Put(ctx context.Context, key string, data []byte) error

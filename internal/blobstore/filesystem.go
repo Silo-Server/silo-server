@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -21,6 +22,9 @@ import (
 
 type Filesystem struct {
 	root string
+	// keysCaseSensitive stays false until Probe verifies the root. Unknown
+	// storage must fail closed for destructive key comparisons.
+	keysCaseSensitive atomic.Bool
 	// space tracks whether writes are paused for the free-space reserve.
 	space lowSpaceState
 	// identity, when set, is the recorded identity of a root that resolves to
@@ -750,14 +754,42 @@ func (f *Filesystem) Probe(ctx context.Context) error {
 	if err == nil {
 		err = file.Sync()
 	}
+	caseSensitive := false
+	if err == nil {
+		caseSensitive, err = probeKeysCaseSensitive(root, file, name)
+	}
 	if e := file.Close(); err == nil {
 		err = e
 	}
 	if err == nil {
+		f.keysCaseSensitive.Store(caseSensitive)
 		cleanupRootTemporary(ctx, root)
 	}
 	return err
 }
+
+// probeKeysCaseSensitive reads the probe through a casing variant. The exact
+// file was just created exclusively, so the variant names the same object only
+// when the root compares names without case.
+func probeKeysCaseSensitive(root *os.Root, file *os.File, name string) (bool, error) {
+	exact, err := file.Stat()
+	if err != nil {
+		return false, err
+	}
+	variant, err := root.Lstat(strings.ToUpper(name))
+	if os.IsNotExist(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !os.SameFile(exact, variant), nil
+}
+
+// KeysCaseSensitive reports only a result established by a successful Probe.
+// False also covers an unavailable root, keeping destructive comparisons off
+// storage whose behavior was not verified.
+func (f *Filesystem) KeysCaseSensitive() bool { return f.keysCaseSensitive.Load() }
 
 // Identity is the absolute root, so two mounts of different directories never
 // share a catalog by accident. A store opened on a directory the catalog
