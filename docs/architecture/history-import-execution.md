@@ -125,6 +125,9 @@ no ratings: session history carries none, and Plex reports `userRating` only for
 account whose token reads the library, so the admin token would return the
 administrator's own ratings, not the mapped account's.
 
+Emby imports bring no ratings. Current Emby servers do not keep user ratings: the rating
+and like endpoints answer success and store nothing, and item listings never return one.
+
 ## Streaming and resume
 
 Providers stream: each page is matched and written before the next is requested, so a
