@@ -122,9 +122,14 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	if len(first.Items) != 1 || first.Items[0].Name != "Two" || first.TotalRecordCount != 2 {
 		t.Errorf("play all first page = %d items (total %d), want Two (total 2)", len(first.Items), first.TotalRecordCount)
 	}
+	checkSeasonMemberWatchState(t, h, parentID, episode, prefix+"-s1e3")
+}
 
-	// A season member is played once the viewer finished every episode of it
-	// they can play, and counts the ones left until then.
+// checkSeasonMemberWatchState: a season member is played once the viewer
+// finished every episode of it they can play, and counts the ones left until
+// then.
+func checkSeasonMemberWatchState(t *testing.T, h *ItemsHandler, parentID, episode, other string) {
+	t.Helper()
 	watched := &progressUserData{progress: map[string]*upstreamProgress{episode: {MediaItemID: episode, Completed: true}}}
 	h.userData = watched
 	seasonUserData := func() *itemUserDataDTO {
@@ -140,7 +145,7 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 	if got := seasonUserData(); got == nil || got.Played || got.UnplayedItemCount != 1 {
 		t.Fatalf("season with one of two episodes finished = %+v, want unplayed with one left", got)
 	}
-	watched.progress[prefix+"-s1e3"] = &upstreamProgress{MediaItemID: prefix + "-s1e3", Completed: true}
+	watched.progress[other] = &upstreamProgress{MediaItemID: other, Completed: true}
 	if got := seasonUserData(); got == nil || !got.Played || got.UnplayedItemCount != 0 {
 		t.Fatalf("season with both episodes finished = %+v, want played", got)
 	}
