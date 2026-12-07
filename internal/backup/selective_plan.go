@@ -601,26 +601,6 @@ func ungroupedMemberships(ctx context.Context, q queryer, collectionID string, c
 	return n, nil
 }
 
-func existingItems(ctx context.Context, q queryer, ids []string) (map[string]bool, error) {
-	out := map[string]bool{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	rows, err := q.Query(ctx, `SELECT content_id FROM media_items WHERE content_id = ANY($1)`, ids)
-	if err != nil {
-		return nil, fmt.Errorf("reading catalog items: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out[id] = true
-	}
-	return out, rows.Err()
-}
-
 // existingCollectionMembers reports which of ids name a title, episode or
 // season on this server, the members a library collection can hold.
 func existingCollectionMembers(ctx context.Context, q queryer, ids []string) (map[string]bool, error) {
