@@ -132269,6 +132269,30 @@
       "value": "Sleduje"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Pořadí z MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Vlastní pořadí"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Vlastní pořadí odpovídá pořadí, které bylo ručně nastaveno pomocí Custom Order na stránce seznamu na MDBList. U seznamů, které nikdo nepřeřadil, ponechte žebříček MDBList. Soukromé seznamy mají vždy pořadí podle žebříčku MDBList. Chcete-li tituly zobrazit v tomto pořadí, ponechte u pole Řazení možnost Pořadí seznamu."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Žebříček MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

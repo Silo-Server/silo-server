@@ -122038,6 +122038,30 @@
       "value": "Urmărește"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Ordine MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Ordine personalizată"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Ordinea personalizată urmează ordinea stabilită manual cu Custom Order pe pagina MDBList a listei. Păstrați Clasament MDBList pentru listele pe care nu le-a reordonat nimeni. Listele private vin întotdeauna în ordinea din clasamentul MDBList. Pentru a afișa titlurile în această ordine, lăsați câmpul Ordine setat la Ordinea listei."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Clasament MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

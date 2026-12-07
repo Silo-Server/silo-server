@@ -111599,6 +111599,30 @@
       "value": "Följer"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-ordning"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Anpassad ordning"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Anpassad ordning följer ordningen som ställts in för hand med Custom Order på listans MDBList-sida. Behåll MDBList-rankning för listor som ingen har ändrat ordning på. Privata listor kommer alltid i MDBList-rankning. Låt Ordning vara inställt på Listans ordning för att visa titlarna i den här ordningen."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-rankning"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

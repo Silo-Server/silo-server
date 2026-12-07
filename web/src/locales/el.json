@@ -112177,6 +112177,30 @@
       "value": "Ακολουθεί"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Σειρά MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένη σειρά"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Η επιλογή «Προσαρμοσμένη σειρά» ακολουθεί τη σειρά που ορίστηκε χειροκίνητα με το Custom Order στη σελίδα της λίστας στο MDBList. Διατηρήστε την επιλογή «Κατάταξη MDBList» για λίστες που δεν έχει αναδιατάξει κανείς. Οι ιδιωτικές λίστες έρχονται πάντα με την κατάταξη MDBList. Για να εμφανίζονται οι τίτλοι με αυτή τη σειρά, αφήστε το πεδίο «Σειρά» στην επιλογή «Σειρά λίστας»."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Κατάταξη MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

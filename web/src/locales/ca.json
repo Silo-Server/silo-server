@@ -121978,6 +121978,30 @@
       "value": "Segueix"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Ordre a MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Ordre personalitzat"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "L’opció Ordre personalitzat segueix l’ordre definit a mà amb Custom Order a la pàgina de la llista a MDBList. Mantén Rànquing a MDBList per a les llistes que ningú no ha reordenat. Les llistes privades sempre arriben amb el rànquing a MDBList. Per mostrar els títols en aquest ordre, deixa Ordre establert a Ordre de la llista."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Rànquing a MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

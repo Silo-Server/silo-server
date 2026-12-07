@@ -102094,6 +102094,30 @@
       "value": "연동 대상"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList 순서"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "사용자 지정 순서"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "사용자 지정 순서는 목록의 MDBList 페이지에서 Custom Order로 직접 정한 순서를 따라요. 아무도 순서를 바꾸지 않은 목록은 MDBList 순위를 유지하세요. 비공개 목록은 항상 MDBList 순위로 가져와요. 이 순서대로 작품을 표시하려면 순서를 목록 순서로 유지하세요."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList 순위"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

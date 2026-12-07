@@ -121688,6 +121688,30 @@
       "value": "Sigue"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Orden de MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Orden personalizado"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "El orden personalizado sigue el orden fijado a mano con Custom Order en la página de la lista en MDBList. Mantén Ranking de MDBList para las listas que nadie reordenó. Las listas privadas siempre llegan con el ranking de MDBList. Para mostrar los títulos en este orden, deja Orden en Orden de la lista."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Ranking de MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

@@ -120719,6 +120719,30 @@
       "value": "עוקבת אחרי"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "סדר ב-MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "סדר מותאם אישית"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "האפשרות ”סדר מותאם אישית” שומרת על הסדר שנקבע ידנית באמצעות Custom Order בדף הרשימה ב-MDBList. לרשימות שאיש לא שינה את הסדר שלהן, אפשר להשאיר את ”דירוג ב-MDBList”. רשימות פרטיות תמיד מגיעות לפי הדירוג ב-MDBList. כדי להציג את הפריטים בסדר הזה, יש להשאיר את השדה ”סדר” על ”סדר הרשימה”."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "דירוג ב-MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

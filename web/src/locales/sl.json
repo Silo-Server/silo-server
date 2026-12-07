@@ -132055,6 +132055,30 @@
       "value": "Sledi"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Vrstni red MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Ročni vrstni red"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Ročni vrstni red sledi vrstnemu redu, ki je bil ročno nastavljen z možnostjo Custom Order na strani seznama v storitvi MDBList. Za sezname, ki jih ni nihče preuredil, ohranite razvrstitev MDBList. Zasebni seznami so vedno v razvrstitvi MDBList. Če želite naslove prikazati v tem vrstnem redu, naj bo možnost Vrstni red nastavljena na Vrstni red seznama."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Razvrstitev MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

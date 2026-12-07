@@ -112021,6 +112021,30 @@
       "value": "Theo dõi"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Thứ tự MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Thứ tự tùy chỉnh"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Thứ tự tùy chỉnh theo thứ tự được sắp xếp thủ công bằng Custom Order trên trang MDBList của danh sách. Giữ Xếp hạng MDBList cho các danh sách chưa ai sắp xếp lại. Danh sách riêng tư luôn theo xếp hạng MDBList. Để hiển thị các mục theo thứ tự này, giữ Thứ tự ở Thứ tự danh sách."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Xếp hạng MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

@@ -112383,6 +112383,30 @@
       "value": "Jälgib"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBListi järjestus"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Kohandatud järjestus"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Kohandatud järjestus järgib järjekorda, mis on loendi MDBListi lehel käsitsi määratud valikuga Custom Order. Loendite puhul, mida keegi pole ümber järjestanud, jätke valituks MDBListi pingerida. Privaatsed loendid tulevad alati MDBListi pingereas. Kui soovite pealkirju selles järjekorras näidata, jätke välja „Järjestus“ väärtuseks „Loendi järjestus“."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBListi pingerida"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

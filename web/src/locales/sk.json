@@ -132419,6 +132419,30 @@
       "value": "Sleduje"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Poradie v službe MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Vlastné poradie"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Vlastné poradie sa riadi poradím, ktoré sa ručne nastavilo pomocou funkcie Custom Order na stránke zoznamu v službe MDBList. Pre zoznamy, ktoré nikto nepreusporiadal, ponechajte rebríček služby MDBList. Súkromné zoznamy majú vždy poradie podľa rebríčka služby MDBList. Ak chcete tituly zobraziť v tomto poradí, ponechajte v poli Poradie možnosť Poradie zoznamu."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Rebríček služby MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

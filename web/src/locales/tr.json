@@ -110509,6 +110509,30 @@
       "value": "Takip ettiği"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList sırası"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Özel sıra"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Özel sıra, listenin MDBList sayfasında Custom Order ile elle belirlenen sırayı izler. Kimsenin yeniden sıralamadığı listeler için MDBList sıralamasını koruyun. Gizli listeler her zaman MDBList sıralamasıyla gelir. İçerikleri bu sırayla göstermek için “Sıralama” ayarını “Liste sırası” olarak bırakın."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList sıralaması"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

@@ -112029,6 +112029,30 @@
       "value": "Следва"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Подредба в MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Персонализирана подредба"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Опцията „Персонализирана подредба“ следва реда, зададен ръчно с Custom Order на страницата на списъка в MDBList. Оставете „Класиране в MDBList“ за списъци, които никой не е пренареждал. Частните списъци винаги идват по класирането в MDBList. За да се показват заглавията в този ред, оставете за „Подредба“ стойността „Ред в списъка“."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Класиране в MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

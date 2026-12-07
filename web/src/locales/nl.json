@@ -110999,6 +110999,30 @@
       "value": "Volgt"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-volgorde"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Eigen volgorde"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Eigen volgorde volgt de volgorde die met Custom Order met de hand is ingesteld op de MDBList-pagina van de lijst. Houd MDBList-rangschikking aan voor lijsten die niemand opnieuw heeft geordend. Privélijsten komen altijd in MDBList-rangschikking. Laat Volgorde op Lijstvolgorde staan om titels in deze volgorde te tonen."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-rangschikking"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

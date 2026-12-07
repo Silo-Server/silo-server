@@ -149571,6 +149571,30 @@
       "value": "تتبع"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "ترتيب MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "ترتيب مخصص"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "يتبع الترتيب المخصص الترتيب الذي حُدِّد يدويًا باستخدام Custom Order في صفحة القائمة على MDBList. أبقِ على تصنيف MDBList للقوائم التي لم يُعِد أحد ترتيبها. تأتي القوائم الخاصة دائمًا بتصنيف MDBList. لعرض العناوين بهذا الترتيب، اترك «الترتيب» على «ترتيب القائمة»."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "تصنيف MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

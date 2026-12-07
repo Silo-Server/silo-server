@@ -102444,6 +102444,30 @@
       "value": "关注"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList顺序"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "自定义顺序"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "自定义顺序沿用在该列表的MDBList页面上用Custom Order手动设置的顺序。没有人重新排序过的列表请保留MDBList排名。私有列表始终按MDBList排名。要按此顺序显示作品，请将排序保持为列表顺序。"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList排名"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

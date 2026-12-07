@@ -102696,6 +102696,30 @@
       "value": "追蹤"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList 排序"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "自訂順序"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "自訂順序會依照清單擁有者在 MDBList 清單頁面上以 Custom Order 手動排列的順序。沒有人重新排列過的清單，請保留 MDBList 排名。私人清單一律使用 MDBList 排名。若要依此順序顯示作品，請將「排序」保持設為「清單順序」。"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList 排名"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

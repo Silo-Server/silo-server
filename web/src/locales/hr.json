@@ -121990,6 +121990,30 @@
       "value": "Prati"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Redoslijed na MDBListu"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Prilagođeni redoslijed"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Prilagođeni redoslijed prati redoslijed koji je ručno postavljen opcijom Custom Order na stranici popisa na MDBListu. Za popise koje nitko nije preuredio zadržite rangiranje MDBLista. Privatni popisi uvijek dolaze prema rangiranju MDBLista. Da bi se naslovi prikazivali ovim redoslijedom, ostavite Redoslijed postavljen na Redoslijed popisa."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Rangiranje MDBLista"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

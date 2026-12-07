@@ -111831,6 +111831,30 @@
       "value": "Seuraa"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-järjestys"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Mukautettu järjestys"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Mukautettu järjestys noudattaa järjestystä, joka on asetettu käsin Custom Order -toiminnolla listan MDBList-sivulla. Valitse MDBList-sijoitus listoille, joita kukaan ei ole järjestänyt uudelleen. Yksityiset listat tulevat aina MDBList-sijoituksen mukaisessa järjestyksessä. Jos haluat näyttää kohteet tässä järjestyksessä, pidä kentän Järjestys arvona Listan järjestys."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-sijoitus"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

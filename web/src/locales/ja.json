@@ -101452,6 +101452,30 @@
       "value": "フォロー対象"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBListの並び順"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "カスタム順"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "カスタム順は、リストのMDBListページでCustom Orderを使って手動で設定した順序に従います。誰も並べ替えていないリストでは、MDBListランキングのままにしてください。非公開リストは常にMDBListランキング順になります。この順序でタイトルを表示するには、「並び順」を「リストの順序」のままにしてください。"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBListランキング"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

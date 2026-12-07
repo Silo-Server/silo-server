@@ -132795,6 +132795,30 @@
       "value": "Śledzi"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Kolejność MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Kolejność własna"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Kolejność własna odpowiada kolejności ustawionej ręcznie opcją Custom Order na stronie listy w serwisie MDBList. Dla list, których nikt nie uporządkował, zostaw ranking MDBList. Listy prywatne zawsze mają kolejność według rankingu MDBList. Aby wyświetlać tytuły w tej kolejności, zostaw w polu Kolejność wartość Kolejność listy."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Ranking MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

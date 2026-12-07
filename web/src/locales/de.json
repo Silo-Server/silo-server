@@ -111135,6 +111135,30 @@
       "value": "Folgt"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-Reihenfolge"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Eigene Reihenfolge"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Eigene Reihenfolge übernimmt die Reihenfolge, die auf der MDBList-Seite der Liste von Hand mit Custom Order festgelegt wurde. Behalte die MDBList-Rangfolge für Listen, die niemand umsortiert hat. Private Listen kommen immer in MDBList-Rangfolge. Damit Titel in dieser Reihenfolge angezeigt werden, lass Reihenfolge auf Listenreihenfolge eingestellt."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-Rangfolge"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

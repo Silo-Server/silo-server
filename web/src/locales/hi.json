@@ -111067,6 +111067,30 @@
       "value": "फ़ॉलो करती है"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList क्रम"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "कस्टम क्रम"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "कस्टम क्रम वही क्रम अपनाता है जो सूची के MDBList पेज पर Custom Order से हाथ से सेट किया गया है। जिन सूचियों का क्रम किसी ने नहीं बदला, उनके लिए MDBList रैंकिंग रखें। निजी सूचियाँ हमेशा MDBList रैंकिंग में आती हैं। टाइटल इस क्रम में दिखाने के लिए “क्रम” को “सूची का क्रम” पर ही रहने दें।"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList रैंकिंग"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

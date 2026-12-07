@@ -133477,6 +133477,30 @@
       "value": "Seka"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "„MDBList“ tvarka"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Pasirinktinė tvarka"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Pasirinktinė tvarka atitinka tvarką, rankiniu būdu nustatytą funkcija „Custom Order“ sąrašo „MDBList“ puslapyje. Sąrašams, kurių niekas neperrikiavo, palikite „MDBList“ reitingą. Privatūs sąrašai visada pateikiami pagal „MDBList“ reitingą. Kad pavadinimai būtų rodomi šia tvarka, lauke „Tvarka“ palikite parinktį „Sąrašo tvarka“."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "„MDBList“ reitingas"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

@@ -133355,6 +133355,30 @@
       "value": "Отслеживает"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Порядок MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Свой порядок"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "«Свой порядок» повторяет порядок, заданный вручную через Custom Order на странице списка в MDBList. Для списков, которые никто не переупорядочивал, оставьте «Рейтинг MDBList». Приватные списки всегда приходят в порядке рейтинга MDBList. Чтобы названия показывались в этом порядке, оставьте в поле «Порядок» значение «Порядок списка»."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Рейтинг MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

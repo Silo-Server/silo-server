@@ -111303,6 +111303,30 @@
       "value": "Követi"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-sorrend"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Egyéni sorrend"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Az Egyéni sorrend azt a sorrendet követi, amelyet a lista MDBList-oldalán kézzel állítottak be a Custom Order funkcióval. Olyan listáknál, amelyeket senki nem rendezett át, hagyja meg az MDBList-rangsort. A privát listák mindig MDBList-rangsorban érkeznek. Ha a címeket ebben a sorrendben szeretné megjeleníteni, hagyja a Sorrend mezőt a Lista sorrendje értéken."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-rangsor"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

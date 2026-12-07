@@ -101680,6 +101680,30 @@
       "value": "Mengikuti"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Urutan MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Urutan kustom"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Urutan kustom mengikuti urutan yang diatur secara manual dengan Custom Order di halaman MDBList daftar ini. Gunakan peringkat MDBList untuk daftar yang tidak pernah diurutkan ulang. Daftar privat selalu menggunakan peringkat MDBList. Untuk menampilkan judul dalam urutan ini, biarkan Urutan disetel ke Urutan daftar."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Peringkat MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

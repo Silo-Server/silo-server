@@ -123458,6 +123458,30 @@
       "value": "Seko"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList secība"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Pielāgota secība"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Opcija „Pielāgota secība” ievēro secību, kas manuāli iestatīta ar Custom Order saraksta MDBList lapā. Sarakstiem, kurus neviens nav pārkārtojis, saglabājiet MDBList ranžējumu. Privātie saraksti vienmēr tiek iegūti MDBList ranžējumā. Lai vienumus rādītu šādā secībā, laukā „Secība” atstājiet opciju „Saraksta secība”."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList ranžējums"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

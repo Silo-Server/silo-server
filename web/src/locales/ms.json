@@ -101558,6 +101558,30 @@
       "value": "Mengikuti"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Susunan MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Susunan tersuai"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Susunan tersuai mengikut susunan yang ditetapkan secara manual dengan Custom Order di halaman MDBList senarai ini. Kekalkan kedudukan MDBList untuk senarai yang tidak pernah disusun semula. Senarai peribadi sentiasa menggunakan kedudukan MDBList. Untuk memaparkan judul mengikut susunan ini, kekalkan Susunan pada Susunan senarai."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Kedudukan MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

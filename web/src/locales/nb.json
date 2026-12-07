@@ -111731,6 +111731,30 @@
       "value": "Følger"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-rekkefølge"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Egendefinert rekkefølge"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Egendefinert rekkefølge følger rekkefølgen som er satt for hånd med Custom Order på listens MDBList-side. Behold MDBList-rangering for lister som ingen har endret rekkefølgen på. Private lister kommer alltid i MDBList-rangering. For å vise titlene i denne rekkefølgen må Rekkefølge fortsatt være satt til Listens rekkefølge."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-rangering"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

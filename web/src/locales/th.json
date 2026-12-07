@@ -102884,6 +102884,30 @@
       "value": "ติดตาม"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "ลำดับของ MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "ลำดับที่กำหนดเอง"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "“ลำดับที่กำหนดเอง” เป็นไปตามลำดับที่จัดเองด้วย Custom Order ในหน้า MDBList ของรายการ ใช้ “การจัดอันดับของ MDBList” สำหรับรายการที่ไม่มีใครจัดลำดับใหม่ รายการส่วนตัวใช้การจัดอันดับของ MDBList เสมอ หากต้องการแสดงชื่อเรื่องตามลำดับนี้ ให้ตั้ง “ลำดับ” เป็น “ลำดับในรายการ” ไว้"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "การจัดอันดับของ MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,

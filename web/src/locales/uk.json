@@ -132037,6 +132037,30 @@
       "value": "Відстежує"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Порядок MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Власний порядок"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "«Власний порядок» відповідає порядку, який вручну задали через Custom Order на сторінці списку в MDBList. Для списків, які ніхто не впорядковував, залиште «Рейтинг MDBList». Приватні списки завжди надходять у порядку рейтингу MDBList. Щоб показувати назви в цьому порядку, залиште для поля «Порядок» значення «Порядок списку»."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Рейтинг MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
