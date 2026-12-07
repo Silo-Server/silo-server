@@ -83,8 +83,8 @@ var TypeBackupUnauthenticated = ProblemType{"backup_unauthenticated", http.Statu
 var TypeNodeDeploymentManaged = ProblemType{"node_deployment_managed", http.StatusConflict, "Node managed by deployment configuration"}
 
 // TypeSuggestionAlreadyListed: a Watch Party room already lists the suggested
-// title. The client points the person at the listed entry to vote on instead
-// of offering a retry, and tells it apart from the room's other conflicts.
+// title, so the client can say so instead of showing the room's generic
+// conflict.
 var TypeSuggestionAlreadyListed = ProblemType{"suggestion_already_listed", http.StatusConflict, "Suggestion already listed"}
 
 // The two enrollment refusals that need their own client behavior: show the

@@ -698,7 +698,7 @@
   "error.suggestion_already_listed": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis title is already suggested in this room. Vote for it on the list.\u202C"
+      "value": "\u200F\u202EThis title is already suggested in this room.\u202C"
     }
   ],
   "error.sync_reset_required": [
