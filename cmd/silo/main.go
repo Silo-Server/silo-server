@@ -29,7 +29,7 @@ import (
 	"time"
 
 	"github.com/darthShadow/shunpike/engine"
-	"github.com/darthShadow/shunpike/engine/n4"
+	"github.com/darthShadow/shunpike/engine/peerhttp3"
 	"github.com/google/uuid"
 	"github.com/hashicorp/go-hclog"
 	"github.com/jackc/pgx/v5"
@@ -3318,7 +3318,7 @@ func main() {
 			// The router depends on directConn: no engine starts before
 			// HandlerReady, after rootHandler exists.
 			AwaitHandler: true,
-			ServerFactory: func(e *engine.Engine, policy n4.Policy) *http3.Server {
+			ServerFactory: func(e *engine.Engine, policy peerhttp3.Policy) *http3.Server {
 				return directConn.NewHTTP3Server(e, lanTLS.HTTP3Config(), policy, rootHandler)
 			},
 		})

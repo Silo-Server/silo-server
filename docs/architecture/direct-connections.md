@@ -258,7 +258,7 @@ error, with no deadline, even when the QUIC listener has stopped reading. Silo
 therefore calls it without a timeout wrapper and only after the HTTP/3 server has
 drained.
 
-The server uses `n4.DefaultServerPolicy()` with the configured BBR loss policy.
+The server uses `peerhttp3.DefaultServerPolicy()` with the configured BBR loss policy.
 Its receive windows keep the quic-go defaults and ACK decimation stays off.
 The receive-window and ACK-decimation knobs do not change the server policy.
 The engine config sets no `RelayedDataAllowed`, so relayed sends and receives
@@ -283,7 +283,7 @@ name.
 
 The replica that runs the engine owns one announcer per engine
 (`internal/directconn/announce.go`), the only caller of the engine's
-`SetStaticEndpoints`. A list change reaches the running engine without a restart and
+`SetAdvertisedEndpoints`. A list change reaches the running engine without a restart and
 starts no readiness check. The engine adds the announced endpoints to the endpoints it
 discovers. When the combined list reaches its 64-endpoint cap, the announced endpoints
 share the first priority group with the STUN, router-mapped and guessed addresses.
@@ -357,7 +357,7 @@ while the replica that does may answer `on`; the response does not identify the 
 
 ## HTTP/3 Request Path
 
-`internal/directconn/http3.go` builds an N4 HTTP/3 server on the engine's
+`internal/directconn/http3.go` builds a peerhttp3 HTTP/3 server on the engine's
 `PacketConn`. It uses a clone of the LAN TLS configuration with ALPN `h3`,
 preserving its certificate and SPKI pin. This server does not enable WebTransport.
 
@@ -366,7 +366,7 @@ in `internal/directconn/wrapper.go` performs these steps:
 
 1. Delete `Forwarded`, every `X-Forwarded-*`, `X-Real-IP`, and both network access
    ingress headers.
-2. Read the admitted peer from `n4.PeerFromContext` and its observed UDP endpoint
+2. Read the admitted peer from `peerhttp3.PeerFromContext` and its observed UDP endpoint
    from `Engine.Path(peer).Endpoint`. A missing peer or endpoint returns
    `421 Misdirected Request` without calling the router.
 3. Look the peer up in the peer cache. A peer that the cache does not hold, or
