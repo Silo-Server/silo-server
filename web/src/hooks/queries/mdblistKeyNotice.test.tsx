@@ -72,6 +72,20 @@ describe("MDBList API key notice", () => {
     await waitFor(() => expect(second.result.current).toBe(false));
   });
 
+  it("stops warning when a later check of the link fails", async () => {
+    v2Recorder.answer("GET /api/v2/admin/collections/mdblist/link", { needs_api_key: true });
+    const { result } = renderHook(() => useMDBListLinkNeedsKey(LINK, true), {
+      wrapper: wrapper(client),
+    });
+    await waitFor(() => expect(result.current).toBe(true));
+
+    v2Recorder.answer("GET /api/v2/admin/collections/mdblist/link", () => {
+      throw new Error("server unavailable");
+    });
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(result.current).toBe(false));
+  });
+
   it("names the key on a saved list whose sync read nothing", async () => {
     const saved = {
       ...keyless,

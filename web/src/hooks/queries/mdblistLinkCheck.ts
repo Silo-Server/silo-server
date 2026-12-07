@@ -12,7 +12,8 @@ const SETTLE_MS = 400;
  * Whether a server collection following a pasted MDBList link syncs only with
  * an MDBList API key the server lacks (a private list, or a list of episodes
  * or seasons). It asks once the link stops changing, only for a list link and
- * only while `enabled`; until the answer, and on an error, it says no.
+ * only while `enabled`; until the answer, and while its latest check failed,
+ * it says no.
  */
 export function useMDBListLinkNeedsKey(link: string, enabled: boolean): boolean {
   const cleaned = cleanMDBListLink(link);
@@ -34,5 +35,7 @@ export function useMDBListLinkNeedsKey(link: string, enabled: boolean): boolean 
     gcTime: 0,
     retry: false,
   });
-  return settled !== "" && settled === checkable && query.data?.needs_api_key === true;
+  return (
+    settled !== "" && settled === checkable && query.isSuccess && query.data.needs_api_key === true
+  );
 }
