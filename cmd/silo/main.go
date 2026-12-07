@@ -4416,6 +4416,7 @@ func main() {
 				nil,
 			)
 			collectionHandler.ArtworkStore = deps.Blobs.Assets
+			collectionHandler.ArtworkReservations = catalog.NewArtworkReservations(deps.DB)
 			collectionHandler.ArtworkResolver = deps.ArtworkResolver
 			collectionHandler.FrontendFS = deps.FrontendFS
 			collectionHandler.SectionRepo = sectionRepo

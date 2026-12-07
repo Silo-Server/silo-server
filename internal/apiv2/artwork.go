@@ -86,8 +86,12 @@ func (reg *Registry) serveArtwork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveStoredArtwork(w, r, reg.deps.ArtworkStore, reg.deps.ArtworkRepair, key, func() string {
-		// A revisioned key never changes content, so it may be cached for the
-		// URL's remaining lifetime. A mutable key (an avatar, library poster,
+		// A key the caching policy classifies carries its class header.
+		if cacheControl := artworkkey.CacheControl(key); cacheControl != "" {
+			return cacheControl
+		}
+		// Any other revisioned key never changes content, so it may be cached
+		// for the URL's remaining lifetime. A mutable key (an avatar, library poster,
 		// or collection image replaced in place) keeps its URL within the
 		// issuance bucket, so clients must revalidate; the ETag turns that
 		// into a 304.

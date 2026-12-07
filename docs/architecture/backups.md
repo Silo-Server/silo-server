@@ -273,10 +273,11 @@ blob a backup carries.
 Blobs are copied after the snapshot closes, so the copy is not frozen with it.
 A key replaced in place (library posters, some collection images) may carry
 bytes newer than the snapshot. A referenced key can be deleted during the
-backup: superseded collection image revisions and replaced downloaded
-subtitles are deleted immediately, and only derived media images go through
-the delayed `blob_gc_queue`. No delay is guaranteed for the blobs a backup
-copies. A key missing at copy time is recorded in `missing_blobs` and the
+backup: replaced downloaded subtitles are deleted immediately, and derived
+media images go through the delayed `blob_gc_queue`. Superseded collection
+image revisions are queued for the artwork revision collector and kept for the
+retention period (76 hours), not deleted at once. No delay is guaranteed for
+the blobs a backup copies. A key missing at copy time is recorded in `missing_blobs` and the
 backup completes with warnings: the database and every other blob are still a
 valid recovery point. Any other read error fails the backup.
 
@@ -1229,6 +1230,15 @@ are content-addressed revisions, and library posters and collection images
 are written under ids the restore just took, so a legitimate restore finds
 them absent or equal; an archive naming a live asset's key cannot replace
 it, whether or not the item's transaction later commits.
+
+A collection's uploaded poster or backdrop is also reserved with the artwork
+revision collector before the restore copies it (`catalog.ReserveArtworkInTx`,
+in the item's transaction), so the collector cannot delete the copied objects
+between the copy and the commit of the row that names them. While a collector
+worker holds the copied path, the item fails with `ErrCollectionArtHeld` and
+restores when run again. The reservation commits with the item: an
+item that never commits leaves no reservation, and the objects it wrote stay
+until an operator removes them.
 
 A restored blob meets the checks an upload of its kind meets, before it
 reaches storage (`checkRestoredBlob`): a branding asset its kind's size limit,
