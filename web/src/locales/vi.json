@@ -70944,6 +70944,90 @@
       "value": "Đồng bộ điểm đánh dấu trực tuyến"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", mục "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Gỡ"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Mỗi địa chỉ được liệt kê dưới nguồn đầu tiên tìm thấy nó, nên một mục bạn nhập có thể hiển thị ở nhóm khác, và một địa chỉ đã thay đổi có thể hiển thị hai lần trong khoảng năm phút."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Endpoint công bố của bạn"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Suy ra từ cổng UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Phát hiện trên máy chủ này"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Mục bạn nhập"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Địa chỉ máy chủ"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Ánh xạ cổng của bộ định tuyến"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Địa chỉ công khai qua STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Đoán từ STUN và cổng"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Địa chỉ máy chủ này cung cấp cho thiết bị"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70982,10 +71066,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Thêm địa chỉ"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Các địa chỉ bổ sung mà thiết bị có thể thử để kết nối trực tiếp đến máy chủ này: tối đa tám mục host:port, phân tách bằng dấu phẩy, dưới dạng địa chỉ IP hoặc tên DNS. Dùng cổng bên ngoài mà bộ định tuyến hoặc tường lửa của bạn chuyển tiếp; cổng này có thể khác với cổng UDP của chính máy chủ."
+      "value": "Tối đa 8 địa chỉ bổ sung mà thiết bị có thể thử, mỗi mục là một địa chỉ IP hoặc tên DNS kèm cổng bên ngoài mà bộ định tuyến hoặc tường lửa của bạn chuyển tiếp; cổng này có thể khác với cổng UDP của máy chủ."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -71028,10 +71118,88 @@
       "value": "Không có thiết bị nào kết nối trực tiếp với máy chủ này."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Không có thiết bị nào khớp với “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Địa chỉ từ xa"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Tìm theo thiết bị hoặc tài khoản"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Đang hiển thị "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " trên "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thiết bị"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Đang hiển thị "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " trên "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thiết bị"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -71130,10 +71298,28 @@
       "value": "Bộ đệm gửi của socket"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Mạng"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Máy chủ này"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Tinh chỉnh máy chủ"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Tinh chỉnh máy chủ và trình lắng nghe"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -71238,6 +71424,16 @@
       "value": "Ánh xạ cổng"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "IP công khai: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -71259,7 +71455,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Bật tùy chọn này sẽ mở một cổng UDP cho kết nối trực tiếp và yêu cầu bộ định tuyến chuyển tiếp cổng đó khi Ánh xạ cổng đang bật. Chạy kiểm tra chỉ xem trạng thái hiện tại."
+      "value": "Chạy kiểm tra sẽ hỏi các máy chủ STUN về địa chỉ công khai của máy chủ này và, khi Ánh xạ cổng đang bật, tìm bộ định tuyến có thể ánh xạ cổng, mà không thay đổi gì."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71582,16 +71778,56 @@
       "value": "Không rõ"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Thêm máy chủ"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Tối đa 8 mục host:port, phân tách bằng dấu phẩy. Để trống để dùng giá trị mặc định."
+      "value": "Tối đa 8 máy chủ cho Silo biết địa chỉ công khai của mình; nếu không có máy chủ nào, Silo dùng máy chủ mặc định."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Máy chủ STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " thiết bị đang kết nối trực tiếp"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " thiết bị đang kết nối trực tiếp"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -111783,6 +112019,30 @@
     {
       "type": 0,
       "value": "Theo dõi"
+    }
+  ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Thứ tự MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Thứ tự tùy chỉnh"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Thứ tự tùy chỉnh theo thứ tự được sắp xếp thủ công bằng Custom Order trên trang MDBList của danh sách. Giữ Xếp hạng MDBList cho các danh sách chưa ai sắp xếp lại. Danh sách riêng tư luôn theo xếp hạng MDBList. Để hiển thị các mục theo thứ tự này, giữ Thứ tự ở Thứ tự danh sách."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Xếp hạng MDBList"
     }
   ],
   "web.collections.syncedList.matchInto": [

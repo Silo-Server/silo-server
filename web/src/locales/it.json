@@ -77850,6 +77850,90 @@
       "value": "Sincronizza marcatori online"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", voce "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Rimuovi"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Ogni indirizzo è elencato sotto la sorgente che lo ha trovato per prima, quindi una delle tue voci può comparire in un altro gruppo e un indirizzo cambiato può comparire due volte per circa cinque minuti."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "I tuoi endpoint annunciati"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Derivati dalla porta UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Rilevati su questo server"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Inserito da te"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Indirizzo dell’host"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Mappatura delle porte del router"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Indirizzo pubblico tramite STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Stimato da STUN e dalla porta"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Indirizzi che questo server offre ai dispositivi"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -77888,10 +77972,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Aggiungi indirizzo"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Indirizzi aggiuntivi che i dispositivi possono provare per raggiungere direttamente questo server: fino a otto voci host:port, separate da virgole, come indirizzi IP o nomi DNS. Usa la porta esterna inoltrata dal router o dal firewall; può essere diversa dalla porta UDP del server stesso."
+      "value": "Fino a 8 indirizzi aggiuntivi che i dispositivi possono provare, ciascuno un indirizzo IP o un nome DNS con la porta esterna inoltrata dal router o dal firewall, che può essere diversa dalla porta UDP del server."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -77934,10 +78024,100 @@
       "value": "Nessun dispositivo è connesso direttamente a questo server."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Nessun dispositivo corrisponde a “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Indirizzo remoto"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Cerca per dispositivo o account"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dispositivi mostrati: "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " su "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dispositivi mostrati: "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " su "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dispositivi mostrati: "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " su "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -78036,10 +78216,28 @@
       "value": "Buffer di invio del socket"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Rete"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Questo server"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Ottimizzazione dell’host"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Ottimizzazione dell’host e listener"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -78144,6 +78342,16 @@
       "value": "Mappatura delle porte"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "IP pubblico: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -78165,7 +78373,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Attivando questa opzione si apre una porta UDP per le connessioni dirette e, quando Mappatura delle porte è attivo, si chiede al router di inoltrarla. Esegui verifica controlla solo lo stato attuale."
+      "value": "Esegui verifica chiede ai server STUN l’indirizzo pubblico di questo server e, quando Mappatura delle porte è attivo, cerca un router in grado di mappare le porte, senza modificare nulla."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -78488,16 +78696,68 @@
       "value": "Sconosciuto"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Aggiungi server"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Fino a 8 voci host:port separate da virgole. Lascia vuoto per usare i valori predefiniti."
+      "value": "Fino a 8 server che comunicano a Silo il suo indirizzo pubblico; se non ce ne sono, Silo usa i valori predefiniti."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Server STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " dispositivo connesso direttamente"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " di dispositivi connessi direttamente"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " dispositivi connessi direttamente"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -121344,6 +121604,30 @@
     {
       "type": 0,
       "value": "Segue"
+    }
+  ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Ordine MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Ordine personalizzato"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Ordine personalizzato segue l’ordine impostato a mano con Custom Order nella pagina MDBList della lista. Mantieni Classifica MDBList per le liste che nessuno ha riordinato. Le liste private usano sempre la classifica MDBList. Per mostrare i titoli in quest’ordine, lascia Ordine impostato su Ordine dell’elenco."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Classifica MDBList"
     }
   ],
   "web.collections.syncedList.matchInto": [

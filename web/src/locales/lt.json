@@ -86287,6 +86287,90 @@
       "value": "Sinchronizuoti internetines žymes"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", įrašas "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Pašalinti"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Kiekvienas adresas pateikiamas prie šaltinio, kuris jį rado pirmas, todėl vienas jūsų įrašų gali būti rodomas kitoje grupėje, o pasikeitęs adresas apie penkias minutes gali būti rodomas du kartus."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Jūsų skelbiami galiniai taškai"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Nustatyti pagal UDP prievadą "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Aptikti šiame serveryje"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Jūsų įrašas"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Serverio adresas"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Maršruto parinktuvo prievadų susiejimas"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Viešasis adresas per STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Spėta pagal STUN ir prievadą"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adresai, kuriuos šis serveris siūlo įrenginiams"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -86325,10 +86409,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Pridėti adresą"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Papildomi adresai, kuriais įrenginiai gali bandyti tiesiogiai pasiekti šį serverį: iki aštuonių host:port įrašų, atskirtų kableliais, nurodytų kaip IP adresai arba DNS vardai. Naudokite išorinį prievadą, kurį persiunčia jūsų maršruto parinktuvas arba ugniasienė; jis gali skirtis nuo paties serverio UDP prievado."
+      "value": "Iki 8 papildomų adresų, kuriuos gali bandyti įrenginiai: kiekvienas – IP adresas arba DNS vardas su išoriniu prievadu, kurį persiunčia jūsų maršruto parinktuvas arba ugniasienė; jis gali skirtis nuo serverio UDP prievado."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -86371,10 +86461,136 @@
       "value": "Prie šio serverio tiesiogiai neprijungtas joks įrenginys."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Joks įrenginys neatitinka „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Nuotolinis adresas"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Ieškoti pagal įrenginį arba paskyrą"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " įrenginio"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " įrenginių"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " įrenginio"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " įrenginių"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -86473,10 +86689,28 @@
       "value": "Lizdo siuntimo buferis"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Tinklas"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Šis serveris"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Pagrindinio kompiuterio derinimas"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Serverio derinimas ir klausytuvai"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -86581,6 +86815,16 @@
       "value": "Prievadų susiejimas"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Viešasis IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -86602,7 +86846,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Įjungus šią parinktį, atidaromas UDP prievadas tiesioginiams ryšiams, o kai įjungta parinktis „Prievadų susiejimas“, maršruto parinktuvo paprašoma jį peradresuoti. Mygtukas „Paleisti patikrą“ tik patikrina esamą būseną."
+      "value": "Mygtukas „Paleisti patikrą“ paklausia STUN serverių šio serverio viešojo adreso, o kai įjungta parinktis „Prievadų susiejimas“, ieško maršruto parinktuvo, galinčio susieti prievadus, nieko nekeisdamas."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -86925,16 +87169,80 @@
       "value": "Nežinoma"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Pridėti serverį"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Iki 8 kableliais atskirtų host:port įrašų. Palikite tuščią, kad būtų naudojami numatytieji."
+      "value": "Iki 8 serverių, kurie praneša „Silo“ jo viešąjį adresą; jei jų nėra, „Silo“ naudoja numatytuosius."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN serveriai"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " įrenginys prijungtas tiesiogiai"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " įrenginiai prijungti tiesiogiai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " įrenginio prijungta tiesiogiai"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " įrenginių prijungta tiesiogiai"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -133167,6 +133475,30 @@
     {
       "type": 0,
       "value": "Seka"
+    }
+  ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "„MDBList“ tvarka"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Pasirinktinė tvarka"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Pasirinktinė tvarka atitinka tvarką, rankiniu būdu nustatytą funkcija „Custom Order“ sąrašo „MDBList“ puslapyje. Sąrašams, kurių niekas neperrikiavo, palikite „MDBList“ reitingą. Privatūs sąrašai visada pateikiami pagal „MDBList“ reitingą. Kad pavadinimai būtų rodomi šia tvarka, lauke „Tvarka“ palikite parinktį „Sąrašo tvarka“."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "„MDBList“ reitingas"
     }
   ],
   "web.collections.syncedList.matchInto": [

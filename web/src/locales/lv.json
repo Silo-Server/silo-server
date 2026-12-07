@@ -79169,6 +79169,90 @@
       "value": "Sinhronizēt tiešsaistes atzīmes"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", ieraksts "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Noņemt"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Katra adrese ir norādīta pie avota, kas to atrada pirmais, tāpēc kāds no jūsu ierakstiem var tikt parādīts citā grupā, un mainīta adrese aptuveni piecas minūtes var tikt parādīta divreiz."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Jūsu paziņotie galapunkti"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Iegūtas no UDP porta "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Noteiktas šajā serverī"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Jūsu ieraksts"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Resursdatora adrese"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Maršrutētāja portu kartēšana"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Publiskā adrese, izmantojot STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Uzminēta no STUN un porta"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adreses, ko šis serveris piedāvā ierīcēm"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -79207,10 +79291,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Pievienot adresi"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Papildu adreses, kuras ierīces var izmantot, lai mēģinātu tieši sasniegt šo serveri: līdz astoņiem host:port ierakstiem, atdalītiem ar komatiem, kā IP adreses vai DNS nosaukumi. Izmantojiet ārējo portu, ko pāradresē jūsu maršrutētājs vai ugunsmūris; tas var atšķirties no paša servera UDP porta."
+      "value": "Līdz 8 papildu adresēm, kuras ierīces var izmēģināt; katra ir IP adrese vai DNS nosaukums ar ārējo portu, ko pāradresē jūsu maršrutētājs vai ugunsmūris un kas var atšķirties no servera UDP porta."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -79253,10 +79343,112 @@
       "value": "Ar šo serveri nav tieši savienota neviena ierīce."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Neviena ierīce neatbilst vaicājumam „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Attālā adrese"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Meklēt pēc ierīces vai konta"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tiek rādītas "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ierīcēm"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tiek rādītas "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ierīces"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tiek rādītas "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ierīcēm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -79355,10 +79547,28 @@
       "value": "Ligzdas sūtīšanas buferis"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Tīkls"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Šis serveris"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Resursdatora noskaņošana"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Resursdatora pielāgošana un klausītāji"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -79463,6 +79673,16 @@
       "value": "Portu kartēšana"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Publiskā IP adrese: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -79484,7 +79704,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Ieslēdzot šo iestatījumu, tiek atvērts UDP ports tiešajiem savienojumiem, un, ja ir ieslēgts iestatījums „Portu kartēšana”, maršrutētājam tiek pieprasīta tā pāradresācija. Poga „Palaist pārbaudi” tikai nolasa pašreizējo statusu."
+      "value": "Poga „Palaist pārbaudi” vaicā STUN serveriem šī servera publisko adresi un, ja ir ieslēgts iestatījums „Portu kartēšana”, meklē maršrutētāju, kas var kartēt portus, neko nemainot."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -79807,16 +80027,68 @@
       "value": "Nezināms"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Pievienot serveri"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Līdz 8 ar komatiem atdalītiem host:port ierakstiem. Atstājiet tukšu, lai izmantotu noklusējuma vērtības."
+      "value": "Līdz 8 serveriem, kas paziņo Silo tā publisko adresi; ja to nav, Silo izmanto noklusējuma serverus."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN serveri"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " ierīces savienotas tieši"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " ierīce savienota tieši"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " ierīces savienotas tieši"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -123184,6 +123456,30 @@
     {
       "type": 0,
       "value": "Seko"
+    }
+  ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList secība"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Pielāgota secība"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Opcija „Pielāgota secība” ievēro secību, kas manuāli iestatīta ar Custom Order saraksta MDBList lapā. Sarakstiem, kurus neviens nav pārkārtojis, saglabājiet MDBList ranžējumu. Privātie saraksti vienmēr tiek iegūti MDBList ranžējumā. Lai vienumus rādītu šādā secībā, laukā „Secība” atstājiet opciju „Saraksta secība”."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList ranžējums"
     }
   ],
   "web.collections.syncedList.matchInto": [

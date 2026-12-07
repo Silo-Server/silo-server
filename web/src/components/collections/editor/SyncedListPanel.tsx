@@ -43,6 +43,7 @@ import {
   eligibleLibraryKinds,
   isMDBListLink,
   linkPick,
+  orderAfterLinkChange,
   popularPicks,
   savedListMediaKind,
   shownLink,
@@ -60,6 +61,7 @@ import { syncedSourceLabel } from "@/lib/collections/types";
 
 import { FranchiseIdField } from "../fields/FranchiseIdField";
 import { LibrariesLine } from "../fields/LibrariesLine";
+import { MDBListOrderField } from "../fields/MDBListOrderField";
 import { OrderBlock } from "../fields/OrderBlock";
 import { ScheduleField } from "../fields/ScheduleField";
 import { SourceCard } from "../fields/SourceCard";
@@ -157,7 +159,7 @@ function NewListContents({
   /** Follows `pick`; libraries that can't hold its titles are unticked. */
   function follow(
     pick: SyncedPick,
-    links: Partial<Pick<SyncedDraft, "mdblistLink" | "tmdbListLink">>,
+    links: Partial<Pick<SyncedDraft, "mdblistLink" | "tmdbListLink" | "mdblistOrder">>,
   ) {
     const pickKinds = eligibleLibraryKinds(pick.list?.mediaKind);
     onChange((current) => {
@@ -175,7 +177,15 @@ function NewListContents({
     const next: SyncedList | null = isMDBListLink(url)
       ? { source: "mdblist", url, mediaKind: "mixed" }
       : null;
-    follow(linkPick(next), { mdblistLink: raw });
+    follow(linkPick(next), {
+      mdblistLink: raw,
+      mdblistOrder: orderAfterLinkChange(followedMDBList(), raw, synced.mdblistOrder),
+    });
+  }
+
+  /** The MDBList link followed now: as typed, which keeps its query, or the picked list's. */
+  function followedMDBList() {
+    return synced.mdblistLink || (list?.source === "mdblist" ? list.url : "");
   }
 
   function onTMDBListLink(raw: string) {
@@ -211,10 +221,29 @@ function NewListContents({
               accountListsEnabled={capabilities?.mdblist_account_lists ?? false}
               connectForAccountLists={capabilities?.mdblist_account_lists_connectable ?? false}
               selectedId={list?.pickId}
-              onPick={(pick) => follow(pick, { mdblistLink: "", tmdbListLink: "" })}
+              onPick={(pick) =>
+                follow(pick, {
+                  mdblistLink: "",
+                  tmdbListLink: "",
+                  // A picked list keeps the order chosen for the same list, else starts on
+                  // the order its link asks for, ranking by default.
+                  mdblistOrder:
+                    pick.list?.source === "mdblist"
+                      ? orderAfterLinkChange(followedMDBList(), pick.list.url, synced.mdblistOrder)
+                      : "rank",
+                })
+              }
               link={synced.mdblistLink}
               onLinkChange={onMDBListLink}
             />
+            {list?.source === "mdblist" ? (
+              <div className="mt-4">
+                <MDBListOrderField
+                  value={synced.mdblistOrder}
+                  onChange={(mdblistOrder) => updateSynced({ mdblistOrder })}
+                />
+              </div>
+            ) : null}
           </TabsContent>
           <TabsContent value="tmdb_chart" className="mt-3">
             <TMDBChartField
@@ -530,7 +559,27 @@ function SavedSource({
   switch (list.source) {
     case "mdblist":
       return (
-        <LinkSource source="mdblist" link={list.link} onChange={(link) => onChange({ link })} />
+        <>
+          <LinkSource
+            source="mdblist"
+            link={list.link}
+            onChange={(link) =>
+              onChange({
+                link,
+                mdblistOrder: orderAfterLinkChange(
+                  list.link,
+                  link,
+                  list.mdblistOrder,
+                  list.storedLink,
+                ),
+              })
+            }
+          />
+          <MDBListOrderField
+            value={list.mdblistOrder}
+            onChange={(mdblistOrder) => onChange({ mdblistOrder })}
+          />
+        </>
       );
     case "tmdb_list":
     case "tmdb_chart":

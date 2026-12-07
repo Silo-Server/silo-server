@@ -307,7 +307,7 @@ describe("direct connection tuning rows", () => {
     show({});
 
     expect(
-      screen.getByText(/^Turning this on opens a UDP port for direct connections/),
+      screen.getByText(/^Run check asks the STUN servers for this server’s public address/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/do not start direct playback/)).not.toBeInTheDocument();
   });
@@ -327,7 +327,7 @@ describe("direct connection tuning rows", () => {
 
     expect(screen.getByText(/^⟦Ŕåñĝé: /)).toBeInTheDocument();
     expect(screen.getByText(/^⟦Îñṽåļîđ ṽåļûé; ûšîñĝ ţĥé đéƒåûļţ/)).toBeInTheDocument();
-    expect(screen.getByText(/^⟦Ţûŕñîñĝ ţĥîš öñ öþéñš/)).toBeInTheDocument();
+    expect(screen.getByText(/^⟦Ŕûñ çĥéçķ åšķš /)).toBeInTheDocument();
     // The pseudo form pads the message with tildes. The time is the one formatDateTime gives here,
     // with the whitespace collapsed the way Testing Library collapses the text it matches.
     const observedTime = formatDateTime(observedAt, { seconds: false })
@@ -337,9 +337,7 @@ describe("direct connection tuning rows", () => {
       screen.getByText(new RegExp(`^⟦Ļåšţ đîŕéçţ çöññéçţîöñ ƒŕöɱ öûţšîđé: ${observedTime}~+⟧$`)),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(
-        /Range:|Invalid value|Turning this on opens|Last direct connection from outside/,
-      ),
+      screen.queryByText(/Range:|Invalid value|Run check asks|Last direct connection from outside/),
     ).not.toBeInTheDocument();
   });
 });
