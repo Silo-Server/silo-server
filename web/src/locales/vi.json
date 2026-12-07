@@ -137901,6 +137901,12 @@
       "value": "Không có hồ sơ nào khác có giới hạn phân loại hoặc độ tuổi khuyến nghị."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Các hồ sơ được chọn có thể xem mọi nội dung trong bộ sưu tập này, kể cả khi nội dung vượt quá giới hạn của hồ sơ. Nội dung được thêm khi bộ sưu tập cập nhật cũng được cho phép."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -138091,6 +138097,90 @@
     {
       "type": 0,
       "value": "Đang tìm kiếm…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bộ sưu tập máy chủ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nội dung"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bộ sưu tập máy chủ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nội dung"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bộ sưu tập máy chủ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nội dung · Đã tạm dừng: bộ sưu tập máy chủ này đang bị ẩn"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bộ sưu tập máy chủ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nội dung · Đã tạm dừng: bộ sưu tập máy chủ này đang bị ẩn"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

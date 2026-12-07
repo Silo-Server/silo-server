@@ -1604,6 +1604,7 @@
 ./internal/backup TestCustomPoliciesComeFromTheLiveServerDB
 ./internal/backup TestCarryMatchesAProfileWithinItsAccountDB
 ./internal/backup TestFullRestoreCarriesCredentialsOnlyOntoTheSameAccountDB
+./internal/backup TestServerCollectionAuthorityDB
 ./internal/backup TestFullRestoreKeepsTheLiveAccountIDSequenceDB
 ./internal/backup TestFullRestoreLeavingOutCredentialsKeepsTheLiveAccountIDSequenceDB
 ./internal/backup TestFullRestoreOfAnotherDeploymentKeepsItsAccountIDSequenceDB

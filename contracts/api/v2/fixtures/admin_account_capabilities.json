@@ -1,5 +1,5 @@
 {
-  "revision": "9bbced9baa09b5ad44e2d02f5cb46f8c4418591acddb996fedc5a18865ecac44",
+  "revision": "5c92b9b880fbc784d734927b3223f3119358f6a761bbf38f91cada0616ca69b6",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -34,5 +34,6 @@
   "profile_section_validation": true,
   "profile_avatar_writes": true,
   "title_allowances": false,
+  "server_collection_allowances": false,
   "home_dismissals": false
 }

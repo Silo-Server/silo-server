@@ -569,6 +569,9 @@ PATCH /api/v2/admin/users/{id}/profiles/{profile_id}	non-media
 GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections	non-media
 DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections/{collection_id}	non-media
 PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections/{collection_id}	non-media
+GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections	non-media
+DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections/{collection_id}	non-media
+PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections/{collection_id}	non-media
 GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles	non-media
 POST /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/copy-collection	non-media
 DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/{item_id}	non-media
@@ -1018,6 +1021,9 @@ PATCH /api/v2/profiles/{id}	non-media
 GET /api/v2/profiles/{id}/allowed-collections	non-media
 DELETE /api/v2/profiles/{id}/allowed-collections/{collection_id}	non-media
 PUT /api/v2/profiles/{id}/allowed-collections/{collection_id}	non-media
+GET /api/v2/profiles/{id}/allowed-server-collections	non-media
+DELETE /api/v2/profiles/{id}/allowed-server-collections/{collection_id}	non-media
+PUT /api/v2/profiles/{id}/allowed-server-collections/{collection_id}	non-media
 GET /api/v2/profiles/{id}/allowed-titles	non-media
 POST /api/v2/profiles/{id}/allowed-titles/copy-collection	non-media
 DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}	non-media
@@ -1760,6 +1766,9 @@ PATCH /api/v2/admin/users/{id}/profiles/{profile_id}	non-media
 GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections	non-media
 DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections/{collection_id}	non-media
 PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections/{collection_id}	non-media
+GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections	non-media
+DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections/{collection_id}	non-media
+PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections/{collection_id}	non-media
 GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles	non-media
 POST /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/copy-collection	non-media
 DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/{item_id}	non-media
@@ -2209,6 +2218,9 @@ PATCH /api/v2/profiles/{id}	non-media
 GET /api/v2/profiles/{id}/allowed-collections	non-media
 DELETE /api/v2/profiles/{id}/allowed-collections/{collection_id}	non-media
 PUT /api/v2/profiles/{id}/allowed-collections/{collection_id}	non-media
+GET /api/v2/profiles/{id}/allowed-server-collections	non-media
+DELETE /api/v2/profiles/{id}/allowed-server-collections/{collection_id}	non-media
+PUT /api/v2/profiles/{id}/allowed-server-collections/{collection_id}	non-media
 GET /api/v2/profiles/{id}/allowed-titles	non-media
 POST /api/v2/profiles/{id}/allowed-titles/copy-collection	non-media
 DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}	non-media

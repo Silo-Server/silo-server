@@ -136013,6 +136013,12 @@
       "value": "Başka hiçbir profilin içerik derecelendirmesi veya önerilen yaş sınırı yok."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "İşaretli profiller, sınırlarının üzerinde olsa bile bu koleksiyondaki her içeriği izleyebilir. Koleksiyon güncellendikçe eklenen içeriklere de izin verilir."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -136199,6 +136205,90 @@
     {
       "type": 0,
       "value": "Aranıyor…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sunucu koleksiyonu · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " içerik"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sunucu koleksiyonu · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " içerik"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sunucu koleksiyonu · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " içerik · Duraklatıldı: bu sunucu koleksiyonu gizli"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sunucu koleksiyonu · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " içerik · Duraklatıldı: bu sunucu koleksiyonu gizli"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

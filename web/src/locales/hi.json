@@ -136743,6 +136743,12 @@
       "value": "किसी दूसरी प्रोफ़ाइल पर रेटिंग या आयु की कोई सीमा नहीं है।"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "चुनी गई प्रोफ़ाइलें इस कलेक्शन का हर टाइटल देख सकती हैं, भले ही वह उनकी सीमा से ऊपर हो। कलेक्शन के अपडेट होने पर जोड़े गए टाइटल की भी अनुमति होगी।"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -136933,6 +136939,90 @@
     {
       "type": 0,
       "value": "खोज हो रही है…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल · रुका हुआ: यह सर्वर कलेक्शन छिपा हुआ है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल · रुका हुआ: यह सर्वर कलेक्शन छिपा हुआ है"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

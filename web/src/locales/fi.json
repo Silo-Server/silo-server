@@ -137765,6 +137765,12 @@
       "value": "Muilla profiileilla ei ole ikäraja- tai ikäsuositusrajoitusta."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Valitut profiilit voivat katsoa kaikkia tämän kokoelman nimikkeitä, vaikka ne ylittäisivät profiilin rajan. Myös kokoelman päivittyessä lisätyt nimikkeet sallitaan."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137955,6 +137961,90 @@
     {
       "type": 0,
       "value": "Haetaan…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimike"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimikettä"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimike · Keskeytetty: tämä palvelimen kokoelma on piilotettu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimikettä · Keskeytetty: tämä palvelimen kokoelma on piilotettu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

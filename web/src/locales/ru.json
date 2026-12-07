@@ -162762,6 +162762,12 @@
       "value": "Ни у одного другого профиля нет ограничения по рейтингу или возрасту."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Отмеченные профили могут смотреть все фильмы и сериалы из этой коллекции, даже если они выше их ограничения. Фильмы и сериалы, добавленные при обновлении коллекции, тоже будут разрешены."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -162952,6 +162958,138 @@
     {
       "type": 0,
       "value": "Поиск…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

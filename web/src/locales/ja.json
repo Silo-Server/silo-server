@@ -125308,6 +125308,12 @@
       "value": "年齢制限が設定されているプロフィールは他にありません。"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "チェックしたプロフィールは、制限を超えていてもこのコレクションのすべてのタイトルを視聴できます。コレクションの更新で追加されたタイトルも許可されます。"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -125494,6 +125500,58 @@
     {
       "type": 0,
       "value": "検索中…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "サーバーのコレクション · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "タイトル"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "サーバーのコレクション · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "タイトル · 一時停止中：このサーバーのコレクションは非表示です"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [

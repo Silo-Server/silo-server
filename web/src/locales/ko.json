@@ -126388,6 +126388,12 @@
       "value": "관람 등급이나 권장 연령 제한이 있는 다른 프로필이 없어요."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "선택한 프로필은 제한을 넘는 작품이라도 이 컬렉션의 모든 작품을 볼 수 있어요. 컬렉션이 업데이트되면서 추가되는 작품도 허용돼요."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -126574,6 +126580,58 @@
     {
       "type": 0,
       "value": "검색 중…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서버 컬렉션 · 작품 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서버 컬렉션 · 작품 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개 · 일시정지됨: 이 서버 컬렉션이 숨겨져 있어요"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
