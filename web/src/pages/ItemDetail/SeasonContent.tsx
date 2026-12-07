@@ -27,7 +27,7 @@ import { buildItemHref } from "@/lib/mediaNavigation";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useEpisodePlaybackList } from "./useEpisodePlaybackList";
-import { useT } from "@/i18n";
+import { useAppLanguage, useT } from "@/i18n";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 export default function SeasonContent({
@@ -39,6 +39,8 @@ export default function SeasonContent({
   libraryId?: number;
 }) {
   const t = useT();
+  // The episode error text comes from a plain helper (loadErrorDescription).
+  useAppLanguage();
   const { translating: overviewTranslating, onTranslate: onTranslateOverview } =
     useOnViewTranslation(item);
   const navigate = useNavigate();
@@ -57,7 +59,6 @@ export default function SeasonContent({
     // not fetching, and must not read as a season with no episodes.
     isPending: episodesLoading,
     error: episodesError,
-    isFetching: episodesFetching,
     refetch: refetchEpisodes,
   } = useItemEpisodes(item.content_id, libraryId);
 
@@ -232,7 +233,6 @@ export default function SeasonContent({
                   variant="outline"
                   size="sm"
                   onClick={() => void refetchEpisodes()}
-                  disabled={episodesFetching}
                 >
                   {t("common.tryAgain")}
                 </Button>
