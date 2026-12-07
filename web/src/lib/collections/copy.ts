@@ -656,10 +656,7 @@ export function syncReasonKey(reason?: string): MessageKey | undefined {
   return reason === MDBLIST_KEY_REQUIRED ? "web.collections.copy.needsMDBListKey" : undefined;
 }
 
-/**
- * Why a sync read nothing, in the viewer's words, when the server gave a reason
- * code for it. Translate it when it is shown, so it follows a language change.
- */
+/** Why a sync read nothing, in the viewer's words; call it when shown, so it follows a language change. */
 export function syncReasonText(reason?: string): string | undefined {
   const key = syncReasonKey(reason);
   return key && t(key);
