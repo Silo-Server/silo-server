@@ -420,30 +420,13 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 	}
 
 	cutoff := s.now().Add(-artworkSweepMinAge)
+	checkedDirs := make(map[string]struct{})
 
 	for page := 0; page < maxPages; page++ {
 		infos, next, err := s.store.List(ctx, prefix, stats.NextToken, artworkSweepPageSize)
 		if err != nil {
 			return stats, fmt.Errorf("artwork storage sweep: list %s: %w", prefix, err)
 		}
-		checkedDirs := make(map[string]struct{})
-		for _, info := range infos {
-			dir := path.Dir(info.Key)
-			if _, checked := checkedDirs[dir]; checked {
-				continue
-			}
-			checkedDirs[dir] = struct{}{}
-			caseSensitive, err := s.keysCaseSensitive(ctx, dir)
-			if err != nil {
-				return stats, fmt.Errorf("artwork storage sweep: checking key semantics for %q: %w", dir, err)
-			}
-			if !caseSensitive {
-				stats.Skipped = true
-				stats.SkipReason = "Storage key casing is not safe for exact-path sweeping"
-				return stats, nil
-			}
-		}
-		stats.Pages++
 
 		parsed := make([]artworkObjectKey, 0, len(infos))
 		offShape := 0
@@ -517,6 +500,27 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 			stats.LeftToGC += len(doomed)
 			doomed = nil
 		}
+
+		// Only paths that survived shape, age, reference and anomaly guards
+		// can be deleted, so only their directories need a native semantics
+		// check. Reuse successful checks across pages in this bounded run.
+		for _, key := range doomed {
+			dir := path.Dir(key)
+			if _, checked := checkedDirs[dir]; checked {
+				continue
+			}
+			caseSensitive, err := s.keysCaseSensitive(ctx, dir)
+			if err != nil {
+				return stats, fmt.Errorf("artwork storage sweep: checking key semantics for %q: %w", dir, err)
+			}
+			if !caseSensitive {
+				stats.Skipped = true
+				stats.SkipReason = "Storage key casing is not safe for exact-path sweeping"
+				return stats, nil
+			}
+			checkedDirs[dir] = struct{}{}
+		}
+		stats.Pages++
 
 		if len(doomed) > 0 {
 			deleted, delErr := s.store.Delete(ctx, doomed)

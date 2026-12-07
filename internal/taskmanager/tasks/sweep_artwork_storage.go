@@ -204,8 +204,10 @@ func (t *SweepArtworkStorageTask) Execute(ctx context.Context, progress taskmana
 	// Persist whatever progress was made before reporting an error: the work
 	// already done is real, and re-walking it on the next run is pure waste.
 	//
-	// A skipped run did none, and another node is mid-sweep holding the lock:
-	// writing our stale cursor back would drag that node's progress backwards.
+	// A skipped run with no completed page did none, and another node may be
+	// mid-sweep holding the lock: writing our stale cursor back would drag that
+	// node's progress backwards. A later unsafe page still leaves the cursor at
+	// the last completed page, which is real progress and must be persisted.
 	//
 	// A page the anomaly guard refused moves the sweep on to the next prefix.
 	// Resuming at that page would refuse it again on every run, and since the
@@ -213,7 +215,9 @@ func (t *SweepArtworkStorageTask) Execute(ctx context.Context, progress taskmana
 	// refused prefix is walked again from its start when the cycle comes back
 	// to it, by which time the GC may have caught up with what stopped it.
 	switch {
+	case stats.Skipped && stats.Pages == 0:
 	case stats.Skipped:
+		t.saveCheckpoint(ctx, artworkSweepCheckpoint{Identity: t.identity, Prefix: cp.Prefix, Token: stats.NextToken})
 	case stats.PrefixDone, stats.StoppedOnAnomaly:
 		// Without the tracked prefixes there is no telling which comes next.
 		// Leave the cursor where this run found it and fail; the next run walks

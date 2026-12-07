@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -64,9 +65,11 @@ type caseAwareArtworkStorage struct {
 	fakeArtworkStorage
 	rootSensitive bool
 	unsafeDir     string
+	checkedDirs   []string
 }
 
 func (s *caseAwareArtworkStorage) KeysCaseSensitive(_ context.Context, dir string) (bool, error) {
+	s.checkedDirs = append(s.checkedDirs, dir)
 	return s.rootSensitive && (s.unsafeDir == "" || dir != s.unsafeDir), nil
 }
 
@@ -98,6 +101,62 @@ func TestSweepSkipsAPageFromACaseInsensitiveSubdirectory(t *testing.T) {
 	}
 	if len(storage.deleted) != 0 {
 		t.Fatalf("deleted %v from a case-insensitive subdirectory", storage.deleted)
+	}
+}
+
+func TestSweepPreservesEarlierPageProgressWhenALaterDirectoryIsUnsafe(t *testing.T) {
+	t.Parallel()
+	storage := &caseAwareArtworkStorage{
+		fakeArtworkStorage: fakeArtworkStorage{
+			pages: [][]blobstore.ObjectInfo{
+				ageingObjects("local", 1, 72*time.Hour),
+				ageingObjects("local/second", 1, 72*time.Hour),
+			},
+			tokens: []string{"page-2", ""},
+		},
+		rootSensitive: true,
+		unsafeDir:     "local/second/item0/poster",
+	}
+	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now, lookup: pathSetLookup(nil)}
+	stats, err := sweeper.SweepPrefix(context.Background(), "local/", "start", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stats.Skipped || stats.Pages != 1 || stats.NextToken != "page-2" {
+		t.Fatalf("stats = %+v; the completed page must remain checkpointable", stats)
+	}
+	if len(storage.deleted) != 1 {
+		t.Fatalf("deleted = %v; want only the safe first-page object", storage.deleted)
+	}
+}
+
+func TestSweepChecksOnlyDeletionCandidateDirectoriesAndReusesResults(t *testing.T) {
+	t.Parallel()
+	first := ageingObjects("local", 3, 72*time.Hour)
+	first[0].ModTime = time.Now()
+	second := ageingObjects("local", 3, 72*time.Hour)[2]
+	second.Key = "local/item2/poster/w600.hash2.webp"
+	storage := &caseAwareArtworkStorage{
+		fakeArtworkStorage: fakeArtworkStorage{
+			pages:  [][]blobstore.ObjectInfo{first, {second}},
+			tokens: []string{"page-2", ""},
+		},
+		rootSensitive: true,
+	}
+	sweeper := &ArtworkStorageSweeper{
+		store:  storage,
+		now:    time.Now,
+		lookup: pathSetLookup(map[string]struct{}{"local/item1/poster/original.hash1.webp": {}}),
+	}
+	stats, err := sweeper.SweepPrefix(context.Background(), "local/", "", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Deleted != 2 {
+		t.Fatalf("stats = %+v; want both unreferenced candidates deleted", stats)
+	}
+	if want := []string{"", "local/item2/poster"}; !slices.Equal(storage.checkedDirs, want) {
+		t.Fatalf("checked directories = %v, want only root and reusable deletion directory %v", storage.checkedDirs, want)
 	}
 }
 
