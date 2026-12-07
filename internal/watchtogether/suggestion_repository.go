@@ -37,7 +37,7 @@ func admitSuggestion(ctx context.Context, tx pgx.Tx, roomID, contentID string) e
 	var count int
 	var listed bool
 	if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(bool_or(content_id = $2), false) FROM watch_together_suggestions WHERE room_id = $1`, roomID, contentID).Scan(&count, &listed); err != nil {
-		return fmt.Errorf("count suggestions: %w", err)
+		return fmt.Errorf("check room suggestions: %w", err)
 	}
 	if listed {
 		return ErrSuggestionAlreadyInRoom
