@@ -2548,9 +2548,13 @@ omitted or `null`, a run imports the full history; any other body must be
 imports only items last played in the N hours before the run was queued: the
 cutoff is fixed at admission and stored with the run, so a run that waits in the
 queue still reads its window, and a bulk start gives every run one cutoff.
-Resume positions, favorites, and ratings of 6.5 or more (Jellyfin likes) are still
-read in full; ratings below 6.5 come only with a full import. A lookback never removes
-or un-marks anything: items outside the window are left as they are. Because
+Resume positions, favorites, and liked items (Jellyfin likes, rated 6.5 or more) are
+still read in full, and every item read brings its rating, so a rating below 6.5 still
+arrives on a favorite, an item in progress, or an item played inside the window. Only the
+read of every movie and show that finds the other ratings below 6.5 is skipped; a full
+import brings those in. Silo keeps movie and show ratings only, so no episode rating is
+written, liked or not. A lookback never removes or un-marks anything: items outside the
+window are left as they are. Because
 favorites are read in full, an item un-favorited in Silo but still a favorite in
 Jellyfin is favorited again by every run, as a full import already does;
 scheduled lookback runs make that more noticeable. If Jellyfin does not return
