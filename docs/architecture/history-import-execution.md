@@ -33,7 +33,9 @@ establish media identity. Watch provider sync and webhook sync use the same matc
   lists those lower ratings on every supported version (`Dislikes` also lists every unrated
   item on 10.9, 10.10, and 12, and lists liked items on 10.11). A lookback skips that read,
   and the read leaves out episodes, whose ratings Silo does not keep. A rated favorite keeps
-  its rating on its favorite record.
+  its rating on its favorite record; if the favorites listing fails, the rating listings
+  deliver rated favorites themselves, favorite included. If the resume list fails, a rated
+  item in progress came as no watch record, so its rating record counts on its own.
 - Emby: played and resumable movies and episodes, plus favorite movies, shows, and episodes.
   Hiding an item from Emby's Continue Watching leaves its user data unchanged; only
   `GET /Users/{id}/Items/Resume` leaves it out. That list shows at most one episode per show,

@@ -205,16 +205,15 @@ type countedRating struct {
 }
 
 // streamCountedRatings streams provider from the start and checks that the
-// run counts exactly the items in want, each once as described. It returns
-// the IDs of the records that repeat a watch record. A warning fails the test.
-func streamCountedRatings(t *testing.T, provider *JellyfinProvider, want map[string]countedRating) []string {
+// run counts exactly the items in want, each once as described, and warns
+// exactly wantWarnings. It returns the IDs of the records that repeat a watch
+// record.
+func streamCountedRatings(t *testing.T, provider *JellyfinProvider, want map[string]countedRating, wantWarnings ...string) []string {
 	t.Helper()
 	counted := map[string][]Record{}
-	var repeats []string
+	var repeats, warnings []string
 	err := provider.Stream(trustLoopback(t.Context()), nil, func(batch RecordBatch) error {
-		if len(batch.Warnings) > 0 {
-			t.Errorf("warnings = %v", batch.Warnings)
-		}
+		warnings = append(warnings, batch.Warnings...)
 		for _, record := range batch.Records {
 			if record.RepeatOfWatch {
 				repeats = append(repeats, record.ExternalID)
@@ -226,6 +225,9 @@ func streamCountedRatings(t *testing.T, provider *JellyfinProvider, want map[str
 	})
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
+	}
+	if !slices.Equal(warnings, wantWarnings) {
+		t.Errorf("warnings = %v, want %v", warnings, wantWarnings)
 	}
 	if len(counted) != len(want) {
 		t.Errorf("counted items = %v, want %d items", counted, len(want))
@@ -307,6 +309,39 @@ func TestJellyfinProviderLookbackCountsRatedItemsOnce(t *testing.T) {
 	})
 	if !slices.Equal(repeats, []string{"recent", "resuming"}) {
 		t.Errorf("repeats = %v, want the ratings of the items the lookback delivered", repeats)
+	}
+}
+
+// When the resume or favorites listing fails, every rated item still counts
+// once: an unplayed item in progress came as no watch record, so its rating
+// record counts on its own, and a rated favorite arrives with its rating from
+// the rating listings.
+func TestJellyfinProviderRatingsSurviveFailedResumeAndFavorites(t *testing.T) {
+	t.Parallel()
+
+	inProgress := jellyfinItem{ID: "in-progress", Type: "Movie", ProviderIDs: map[string]string{"Tmdb": "1"}, UserData: ratedJellyfin(8, jellyfinUserData{PlaybackPositionTicks: 600_000_000})}
+	favorite := jellyfinItem{ID: "favorite", Type: "Movie", ProviderIDs: map[string]string{"Tmdb": "2"}, UserData: ratedJellyfin(10, jellyfinUserData{IsFavorite: true})}
+	// No IsFavorite listing: requesting one answers 500.
+	fetch := newJellyfinFetchHandler(t, map[string][]jellyfinItem{
+		"IsPlayed": nil,
+		"Likes":    {inProgress, favorite},
+		"":         {inProgress, favorite},
+	}, map[string]jellyfinItem{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/UserItems/Resume" {
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		}
+		fetch.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+
+	provider := NewJellyfinProvider(newUnthrottledJellyfinClient(), jellyfinLocalAuth{BaseURL: server.URL, UserID: "user-1", AccessToken: "token-1"})
+	repeats := streamCountedRatings(t, provider, map[string]countedRating{
+		"in-progress": {8, true}, "favorite": {10, true},
+	}, warnJellyfinResumeUnavailable, warnJellyfinFavoritesUnavailable)
+	if len(repeats) != 0 {
+		t.Errorf("repeats = %v, want none: no watch record was delivered", repeats)
 	}
 }
 

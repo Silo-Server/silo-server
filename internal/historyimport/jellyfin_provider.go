@@ -50,8 +50,8 @@ var jellyfinStages = []string{jellyfinStageLookback, jellyfinStagePlayed, jellyf
 // their watch state, favorites or ratings, so its records carry no watch state.
 type jellyfinSideListing struct {
 	name, stage, filter, types string
-	// favorite marks each record a favorite. keep, when set, picks the items
-	// the listing delivers.
+	// favorite marks each record a favorite. keep, set on the rating
+	// listings, picks the rated items the listing delivers.
 	favorite bool
 	keep     func(jellyfinUserData) bool
 	// unavailable and seriesUnavailable are the run warnings for a failed
@@ -60,13 +60,13 @@ type jellyfinSideListing struct {
 }
 
 // The listings that follow the watch history. Every record carries the item's
-// rating, so a rating listing leaves out favorites, which the favorites
-// listing already delivered with theirs: one item counts once and keeps both.
-// Jellyfin's Likes filter lists ratings of 6.5 and up (a thumbs up stores 10).
-// No filter lists the rest on every version: Dislikes also lists every unrated
-// item on 10.9, 10.10, and 12, and lists liked items on 10.11. So ratings below
-// a like come from a read of every movie and show, keeping the rated ones the
-// Likes filter would not have listed.
+// rating, so a rating listing leaves out favorites once the favorites listing
+// delivered them with theirs: one item counts once and keeps both (see
+// streamSide). Jellyfin's Likes filter lists ratings of 6.5 and up (a thumbs up
+// stores 10). No filter lists the rest on every version: Dislikes also lists
+// every unrated item on 10.9, 10.10, and 12, and lists liked items on 10.11. So
+// ratings below a like come from a read of every movie and show, keeping the
+// rated ones the Likes filter would not have listed.
 var (
 	jellyfinFavorites = jellyfinSideListing{
 		name: "favorites", stage: jellyfinStageFavorites, filter: "IsFavorite", types: jellyfinFavoriteItemTypes, favorite: true,
@@ -74,18 +74,32 @@ var (
 	}
 	jellyfinLiked = jellyfinSideListing{
 		name: "liked items", stage: jellyfinStageLiked, filter: "Likes", types: jellyfinLikedItemTypes,
-		keep:        func(data jellyfinUserData) bool { return ratedNotFavorite(data) && data.liked() },
+		keep:        func(data jellyfinUserData) bool { return data.score() > 0 && data.liked() },
 		unavailable: warnJellyfinRatingsUnavailable, seriesUnavailable: warnJellyfinRatingSeriesUnavailable,
 	}
 	jellyfinDisliked = jellyfinSideListing{
 		name: "ratings below a like", stage: jellyfinStageDisliked, types: jellyfinDislikedItemTypes,
-		keep:        func(data jellyfinUserData) bool { return ratedNotFavorite(data) && !data.liked() },
+		keep:        func(data jellyfinUserData) bool { return data.score() > 0 && !data.liked() },
 		unavailable: warnJellyfinRatingsUnavailable, seriesUnavailable: warnJellyfinRatingSeriesUnavailable,
 	}
 )
 
-func ratedNotFavorite(data jellyfinUserData) bool {
-	return data.score() > 0 && !data.IsFavorite
+// jellyfinDelivered records which earlier listings of one Stream call reached
+// the run, so a favorite or rating record counts once: it repeats a watch
+// record only when one was delivered (see deliveredAsWatch), and a rating
+// listing leaves out a favorite only when the favorites listing delivered it.
+// A failed listing clears its flag. A run resumed past a listing cannot tell
+// whether it failed before the restart, so the flag stays set there, as after
+// a successful read.
+type jellyfinDelivered struct {
+	// inProgress: every unplayed item in progress came as a watch record. Only
+	// the resume list delivers those, and it is read whole or not at all.
+	inProgress bool
+	// favorites: the favorites listing delivered every favorite. When it
+	// fails, the rating listings deliver rated favorites, favorite included; a
+	// favorite delivered before the failure then counts twice rather than
+	// losing its rating.
+	favorites bool
 }
 
 // sideListings are the listings Stream reads after the watch history. A
@@ -112,6 +126,10 @@ func (p *JellyfinProvider) Stream(ctx context.Context, from *StreamPosition, sin
 	// does a source over the size limits. Warnings store fixed text: v1 returns
 	// them verbatim, and upstream errors can carry the server's response body.
 	resumable, err := p.client.FetchResumableItems(ctx, p.auth)
+	delivered := jellyfinDelivered{
+		inProgress: err == nil || !stageReached(from, jellyfinStages, jellyfinStageRemainder),
+		favorites:  true,
+	}
 	if err != nil {
 		if isFatalListingError(ctx, err) {
 			return err
@@ -148,7 +166,7 @@ func (p *JellyfinProvider) Stream(ctx context.Context, from *StreamPosition, sin
 		}
 	}
 	for _, listing := range p.sideListings() {
-		if err := p.streamSide(ctx, from, listing, series, sink); err != nil {
+		if err := p.streamSide(ctx, from, listing, series, &delivered, sink); err != nil {
 			return err
 		}
 	}
@@ -189,14 +207,16 @@ func (p *JellyfinProvider) emitWatched(ctx context.Context, page []jellyfinItem,
 
 // streamSide reads one side listing. Like the resume list, it is secondary to
 // the watch history: a failed read leaves a warning, and the run goes on.
-func (p *JellyfinProvider) streamSide(ctx context.Context, from *StreamPosition, listing jellyfinSideListing, series *lookupCache[jellyfinItem], sink RecordSink) error {
+func (p *JellyfinProvider) streamSide(ctx context.Context, from *StreamPosition, listing jellyfinSideListing, series *lookupCache[jellyfinItem], delivered *jellyfinDelivered, sink RecordSink) error {
 	if !stageReached(from, jellyfinStages, listing.stage) {
 		return nil
 	}
 	seriesFailed := false
 	err := p.client.forEachItemsPage(ctx, p.auth, listing.filter, listing.types, stageOffset(from, listing.stage), func(page []jellyfinItem, start int) error {
 		if listing.keep != nil {
-			page = slices.DeleteFunc(page, func(item jellyfinItem) bool { return !listing.keep(item.UserData) })
+			page = slices.DeleteFunc(page, func(item jellyfinItem) bool {
+				return !listing.keep(item.UserData) || (item.UserData.IsFavorite && delivered.favorites)
+			})
 		}
 		meta, warnings, err := p.resolveSideSeries(ctx, page, series, listing, &seriesFailed)
 		if err != nil {
@@ -212,7 +232,7 @@ func (p *JellyfinProvider) streamSide(ctx context.Context, from *StreamPosition,
 				// runtime must not replace the first episode's share.
 				record.DurationSeconds = 0
 			}
-			record.RepeatOfWatch = p.deliveredAsWatch(record, item.UserData)
+			record.RepeatOfWatch = p.deliveredAsWatch(record, item.UserData, delivered.inProgress)
 			records = append(records, record)
 		}
 		return sink(RecordBatch{Records: records, Warnings: warnings, Resume: StreamPosition{Stage: listing.stage, Offset: start}})
@@ -222,23 +242,31 @@ func (p *JellyfinProvider) streamSide(ctx context.Context, from *StreamPosition,
 			return err
 		}
 		slog.WarnContext(ctx, "jellyfin history import: side listing unavailable", "component", "historyimport", "listing", listing.name, "error", jellyfinWarningLogError(err))
+		if listing.favorite {
+			delivered.favorites = false
+		}
 		return sink(RecordBatch{Warnings: []string{listing.unavailable}})
 	}
 	return nil
 }
 
 // deliveredAsWatch reports whether a favorite or rated item was already
-// delivered as a watch record, so it counts once. Every item in progress was:
-// the resume list is read in full. A played one was when the played read
-// covered its last play, which a lookback does only inside its window. A
+// delivered as a watch record, so it counts once. An item in progress was when
+// the resume list was read (see jellyfinDelivered). A played one was when the
+// played read covered its last play, which a lookback does only inside its
+// window; a failed played read ends the run, so none gets here unread. A
 // lookback that fell back to the full read delivered older plays too; those
 // count twice rather than not at all.
-func (p *JellyfinProvider) deliveredAsWatch(record Record, data jellyfinUserData) bool {
+func (p *JellyfinProvider) deliveredAsWatch(record Record, data jellyfinUserData, inProgress bool) bool {
 	played := data.Played
 	if p.playedSince != nil {
 		played = played && data.LastPlayedDate != nil && !data.LastPlayedDate.Before(*p.playedSince)
 	}
-	return repeatsWatch(record, played, data.PlaybackPositionTicks)
+	position := data.PlaybackPositionTicks
+	if !inProgress {
+		position = 0
+	}
+	return repeatsWatch(record, played, position)
 }
 
 // resolveSideSeries resolves the series of a side listing page. Like the
