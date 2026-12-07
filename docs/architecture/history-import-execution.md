@@ -112,9 +112,12 @@ record, so the item counts once in the run's totals while its rating is still wr
 
 Imported ratings are not sent to watch providers as local rating events. A provider with
 rating export turned on picks them up in its scheduled rating merge: an imported rating has
-no agreed rating, so the merge sees a local change and sends it, as the scheduled list sync
-does for imported favorites. A conflict with a rating the provider already holds goes to
-the newer one, which is why the source's rating time is kept.
+no agreed rating, so the merge sees a local change and sends it like a rating made in Silo,
+as the scheduled list sync does for imported favorites. When the provider already holds a
+different rating, the merge compares rating times, which is why the source's rating time is
+kept. An older or undated provider rating is replaced. A newer one replaces the imported
+rating when rating import is also on; with rating import off, neither side changes and the
+imported rating is not sent.
 
 The personal Plex import reads `userRating` and `lastRatedAt` from its watched and
 in-progress listings, then, after the watchlist, lists each section's rated movies and
