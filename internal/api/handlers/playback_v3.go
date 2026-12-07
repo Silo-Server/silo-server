@@ -2332,6 +2332,9 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	if !errors.Is(lookupErr, playback.ErrSessionNotFound) {
 		cancelSpeculative()
+		if isPlaybackDependencyUnavailable(lookupErr) {
+			return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3("Failed to check playback attempt idempotency")
+		}
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
 	}
 	wave1.Wait()
@@ -2829,12 +2832,28 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 // because a concurrent duplicate saved it first: the duplicate's decision when
 // it is the same request on a live session, otherwise the matching error.
 func (h *PlaybackHandler) replayDuplicateStartV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, saveErr error) (playback.DecisionResponseV3, *transportErrorV3) {
-	persistFailed := &transportErrorV3{reason: "internal_error", message: "Failed to persist the playback plan.", cause: saveErr}
+	saveUnavailable := isPlaybackDependencyUnavailable(saveErr)
+	persistFailed := &transportErrorV3{
+		reason:                "internal_error",
+		message:               "Failed to persist the playback plan.",
+		retryable:             saveUnavailable,
+		dependencyUnavailable: saveUnavailable,
+		cause:                 saveErr,
+	}
 	reused := errors.Is(saveErr, playback.ErrIdempotencyKeyReusedV3)
 	if !reused && !errors.Is(saveErr, playback.ErrPlaybackAttemptExistsV3) {
 		return playback.DecisionResponseV3{}, persistFailed
 	}
 	existing, lookupErr := h.PlanStoreV3.GetAttemptByPlaybackAttemptID(ctx, req.PlaybackAttemptID)
+	if lookupErr != nil && isPlaybackDependencyUnavailable(lookupErr) {
+		return playback.DecisionResponseV3{}, &transportErrorV3{
+			reason:                "internal_error",
+			message:               "Failed to check playback attempt idempotency.",
+			retryable:             true,
+			dependencyUnavailable: true,
+			cause:                 lookupErr,
+		}
+	}
 	if lookupErr != nil || existing.UserID != userID || existing.ProfileID != profileID || existing.RequestedMediaFileID != req.FileID || !requestDigests.matches(existing.RequestDigest) {
 		if reused {
 			return playback.DecisionResponseV3{}, &transportErrorV3{reason: "playback_attempt_reused", message: "The playback attempt ID was reused with different input."}
