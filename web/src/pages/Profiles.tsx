@@ -75,7 +75,8 @@ export default function Profiles() {
   // profiles: offer a retry, not the first profile. A failed refresh after a
   // successful read keeps the list it has.
   const profilesUnread = profilesLoadedAt === 0;
-  const isLoading = (profilesLoading && profilesErrorCount === 0) || librariesLoading;
+  const isLoading =
+    (profilesLoading && profilesErrorCount === 0) || (librariesLoading && !profilesUnread);
   const pinPurposeDescription = pinRequest
     ? PIN_PURPOSE_DESCRIPTIONS[pinRequest.purpose]
     : undefined;

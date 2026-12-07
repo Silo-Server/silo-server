@@ -282,20 +282,39 @@ describe("Profiles", () => {
   });
 
   it("keeps the first-profile form open when a later refresh fails", async () => {
+    const loadedEmpty = { data: [], isLoading: false, dataUpdatedAt: 1, maxProfiles: null };
+    mocks.useProfiles.mockReturnValue(loadedEmpty);
+    await render(<Profiles />);
+    await click(findButton(container, "Create profile"));
+
+    mocks.useProfiles.mockReturnValue({
+      ...loadedEmpty,
+      isError: true,
+      error: new Error("500"),
+      refetch: vi.fn(),
+    });
+    await render(<Profiles />);
+
+    expect(findButton(container, "save-editor")).toBeDefined();
+    expect(container.textContent).not.toContain("Couldn't load your profiles.");
+  });
+
+  it("shows a failed profile load while libraries are still loading", async () => {
     mocks.useProfiles.mockReturnValue({
       data: [],
       isLoading: false,
       isError: true,
-      dataUpdatedAt: 1,
+      dataUpdatedAt: 0,
+      errorUpdateCount: 1,
       error: new Error("500"),
       refetch: vi.fn(),
       maxProfiles: null,
     });
+    mocks.useAvailableUserLibraries.mockReturnValue({ data: [], isLoading: true });
 
     await render(<Profiles />);
 
-    expect(container.textContent).toContain("Create your first profile");
-    expect(container.textContent).not.toContain("Couldn't load your profiles.");
+    expect(container.textContent).toContain("Couldn't load your profiles.");
   });
 
   it("verifies a newly created locked profile before selecting it", async () => {
