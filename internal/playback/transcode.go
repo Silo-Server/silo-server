@@ -2086,9 +2086,11 @@ func appendToneMapExecutorFilterArgs(args []string, opts TranscodeOpts) []string
 
 // softwareToneMapScaledFilter returns the software tone-map graph scaled to
 // opts.TargetResolution when set, pre-scaling non-Dolby-Vision sources before
-// tone mapping and scaling Dolby Vision after RPU reshaping.
+// tone mapping, fusing scaling inside silo_tonemap for all source kinds
+// including Dolby Vision, and scaling legacy Dolby Vision after RPU reshaping.
 func softwareToneMapScaledFilter(opts TranscodeOpts, filterName string) string {
-	if height, ok := scaleTargetHeight(opts.TargetResolution); ok && opts.ToneMapSourceKind != tonemap.SourceDolbyVision {
+	if height, ok := scaleTargetHeight(opts.TargetResolution); ok &&
+		(opts.ToneMapSourceKind != tonemap.SourceDolbyVision || filterName == tonemap.SoftwareFilterSilo) {
 		return tonemap.SoftwareFilterScaled(opts.ToneMapSourceKind, filterName, height)
 	}
 	filter := tonemap.SoftwareFilter(opts.ToneMapSourceKind, filterName)
@@ -2136,13 +2138,14 @@ func toneMapScaleFilter(opts TranscodeOpts) string {
 }
 
 // intelTextSubtitleFilter builds the Intel GPU tone-map and scale prefix ahead
-// of hwdownload for CPU text subtitle rendering. Non-Dolby-Vision sources
-// pre-scale via tonemap.IntelFilter (matching toneMapScaleFilter);
-// SourceDolbyVision stays at source resolution through RPU reshaping in the
-// OpenCL tone mapper and scales on OpenCL before returning to VAAPI.
+// of hwdownload for CPU text subtitle rendering. Non-Dolby-Vision sources and
+// silo_tonemap_opencl (which fuses scaling after RPU reshaping internally) use
+// tonemap.IntelFilter directly; legacy tonemap_opencl keeps SourceDolbyVision
+// at source resolution through RPU reshaping and scales on OpenCL before
+// returning to VAAPI.
 func intelTextSubtitleFilter(filter string, kind tonemap.SourceKind, targetResolution string) string {
 	height, scaled := scaleTargetHeight(targetResolution)
-	if scaled && kind == tonemap.SourceDolbyVision {
+	if scaled && kind == tonemap.SourceDolbyVision && filter != tonemap.HardwareFilterSiloOpenCL {
 		return tonemap.IntelOpenCLToneMapFilter(filter, kind, 0) +
 			fmt.Sprintf(",scale_opencl=w=-2:h=%d,", height) +
 			tonemap.IntelOpenCLReturnFilter()

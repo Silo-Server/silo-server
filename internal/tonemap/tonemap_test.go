@@ -265,8 +265,8 @@ func TestSiloFFmpegToneMapGraphs(t *testing.T) {
 	if got := SoftwareConversionFilterScaled(SourcePQ, SoftwareFilterSilo, 720); got != "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,silo_tonemap=tonemap=bt2390:format=yuv420p:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0:w=-2:h=720" {
 		t.Fatalf("SoftwareConversionFilterScaled(pq, silo_tonemap, 720) = %q", got)
 	}
-	if got := SoftwareConversionFilterScaled(SourceDolbyVision, SoftwareFilterSilo, 720); strings.Contains(got, ":w=-2:h=720") || !strings.Contains(got, ":apply_dovi=1") {
-		t.Fatalf("SoftwareConversionFilterScaled(dv, silo_tonemap, 720) = %q, want apply_dovi=1 without pre-scale", got)
+	if got := SoftwareConversionFilterScaled(SourceDolbyVision, SoftwareFilterSilo, 720); got != "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,silo_tonemap=tonemap=bt2390:format=yuv420p:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1:w=-2:h=720" {
+		t.Fatalf("SoftwareConversionFilterScaled(dv, silo_tonemap, 720) = %q, want fused apply_dovi=1:w=-2:h=720", got)
 	}
 	if got := UnclassifiedSoftwareConversionFilter(SoftwareFilterSilo); got != "silo_tonemap=tonemap=bt2390:format=yuv420p:p=bt709:t=bt709:m=bt709:r=tv" {
 		t.Fatalf("UnclassifiedSoftwareConversionFilter(silo_tonemap) = %q", got)
@@ -280,8 +280,11 @@ func TestSiloFFmpegToneMapGraphs(t *testing.T) {
 	if got := VideoToolboxToneMapFilter(HardwareFilterSiloVideoToolbox, SourceDolbyVision, 1080); got != "silo_tonemap_vt=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1:w=-2:h=1080" {
 		t.Fatalf("VideoToolboxToneMapFilter(silo_tonemap_vt, dv, 1080) = %q", got)
 	}
-	if got := IntelFilter(HardwareFilterSiloOpenCL, SourcePQ, 720); !strings.Contains(got, "scale_vaapi=w=-2:h=720:format=p010,hwmap=derive_device=opencl:mode=read,silo_tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,hwmap=derive_device=vaapi") {
+	if got := IntelFilter(HardwareFilterSiloOpenCL, SourcePQ, 720); !strings.Contains(got, "scale_vaapi=format=p010,hwmap=derive_device=opencl:mode=read,silo_tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0:w=-2:h=720,hwmap=derive_device=vaapi") {
 		t.Fatalf("IntelFilter(silo_tonemap_opencl, pq, 720) = %q", got)
+	}
+	if got := IntelFilter(HardwareFilterSiloOpenCL, SourceDolbyVision, 720); !strings.Contains(got, "scale_vaapi=format=p010,hwmap=derive_device=opencl:mode=read,silo_tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1:w=-2:h=720,hwmap=derive_device=vaapi") {
+		t.Fatalf("IntelFilter(silo_tonemap_opencl, dv, 720) = %q", got)
 	}
 	for _, filter := range []string{SoftwareFilterSilo, HardwareFilterSiloCUDA, HardwareFilterSiloOpenCL, HardwareFilterSiloVideoToolbox} {
 		if !FilterAppliesDolbyVision(filter) {

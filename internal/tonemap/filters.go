@@ -65,16 +65,14 @@ func UnclassifiedSoftwareConversionFilter(filterName string) string {
 // graph, optionally downscaling to height before tone mapping when safe.
 // Scaling in 10-bit HDR space before tonemapx/tonemap (or fused inside
 // silo_tonemap) avoids running per-pixel tone-mapping math across 4K pixels
-// only to discard 75-89% of them afterward. SourceDolbyVision keeps
-// full-resolution frames ahead of RPU reshaping so L5 active-area coordinates
-// remain aligned with the source frame.
+// only to discard 75-89% of them afterward. Legacy tonemapx/tonemap keeps
+// SourceDolbyVision at full resolution ahead of RPU reshaping so L5 active-area
+// coordinates stay aligned with the source frame; silo_tonemap reshapes at
+// source resolution internally before scaling in PQ BT.2020 space, so it fuses
+// w=-2:h=<height> directly for every source kind including Dolby Vision.
 func SoftwareConversionFilterScaled(kind SourceKind, filterName string, height int) string {
 	if filterName == SoftwareFilterSilo {
-		fusedHeight := 0
-		if height > 0 && kind != SourceDolbyVision {
-			fusedHeight = height
-		}
-		return SourceParameters(kind) + "," + siloTonemapStage(SoftwareFilterSilo, "yuv420p", kind, fusedHeight)
+		return SourceParameters(kind) + "," + siloTonemapStage(SoftwareFilterSilo, "yuv420p", kind, height)
 	}
 	scaleSuffix := ""
 	scalePrefix := ""
@@ -158,7 +156,18 @@ func IntelFilter(filter string, kind SourceKind, height int) string {
 // tone-mapped frame still on the OpenCL device using the selected OpenCL
 // tone-map filter (silo_tonemap_opencl or tonemap_opencl), for graphs that
 // composite onto it there. IntelOpenCLReturnFilter then hands it back to VAAPI.
+//
+// When using silo_tonemap_opencl, scaling is fused directly inside the OpenCL
+// filter (separable Mitchell-Netravali 4:4:4 scaling + 7x8 Mitchell 4:2:0
+// chroma, with Dolby Vision Profile 5 RPU reshaping at source resolution before
+// downscaling) while keeping zero VAAPI filters after OpenCL.
 func IntelOpenCLToneMapFilter(filter string, kind SourceKind, height int) string {
+	if filter == HardwareFilterSiloOpenCL {
+		return SourceParameters(kind) +
+			",scale_vaapi=format=p010" +
+			",hwmap=derive_device=opencl:mode=read" +
+			"," + siloTonemapStage(HardwareFilterSiloOpenCL, pixelFormatNV12, kind, height)
+	}
 	size := ""
 	if height > 0 {
 		size = "w=-2:h=" + strconv.Itoa(height) + ":"

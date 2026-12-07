@@ -314,7 +314,7 @@ func TestSiloFFmpegSoftwareQSVAndRetryGraphs(t *testing.T) {
 		SubtitleTrackIndex:    -1,
 	}), " ")
 	if !strings.Contains(qsvArgs, "-init_hw_device opencl=ocl@va") ||
-		!strings.Contains(qsvArgs, "scale_vaapi=w=-2:h=720:format=p010,hwmap=derive_device=opencl:mode=read,silo_tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,hwmap=derive_device=vaapi") {
+		!strings.Contains(qsvArgs, "scale_vaapi=format=p010,hwmap=derive_device=opencl:mode=read,silo_tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0:w=-2:h=720,hwmap=derive_device=vaapi") {
 		t.Fatalf("unexpected QSV silo_tonemap_opencl args: %s", qsvArgs)
 	}
 
@@ -475,5 +475,51 @@ func TestSiloSubtitlesProbeChecksExactListingAndSmoke(t *testing.T) {
 	}
 	if supportsSiloSubtitlesVT(t.Context(), jellyfin) {
 		t.Fatal("supportsSiloSubtitlesVT(jellyfin) = true, want false")
+	}
+}
+
+func TestSiloFFmpegFusedDolbyVisionGraphs(t *testing.T) {
+	rev := tonemap.SourceRevision{MediaFileID: 1, FileSize: 100}
+
+	swDVArgs := strings.Join(buildFFmpegArgs(TranscodeOpts{
+		InputPath:             "/media/dv.mkv",
+		OutputDir:             t.TempDir(),
+		TargetCodecVideo:      transcodeCodecH264,
+		TargetResolution:      "720p",
+		HWAccel:               HWAccelNone,
+		ToneMapPolicy:         tonemap.PolicySoftwareOnly,
+		ToneMapMode:           tonemap.ModeSoftware,
+		ToneMapSourceKind:     tonemap.SourceDolbyVision,
+		ToneMapFilter:         tonemap.SoftwareFilterSilo,
+		ToneMapRecipeVersion:  TransformationHDRToSDRToneMapRecipeVersionV3,
+		ToneMapSourceRevision: rev,
+		SubtitleTrackIndex:    -1,
+	}), " ")
+	if !strings.Contains(swDVArgs, "silo_tonemap=tonemap=bt2390:format=yuv420p:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1:w=-2:h=720,sidedata=") || strings.Contains(swDVArgs, ",scale=") {
+		t.Fatalf("unexpected software DV silo_tonemap args: %s", swDVArgs)
+	}
+
+	qsvDVSubArgs := strings.Join(buildFFmpegArgs(TranscodeOpts{
+		InputPath:               "/media/dv.mkv",
+		OutputDir:               t.TempDir(),
+		TargetCodecVideo:        transcodeCodecH264,
+		TargetResolution:        "720p",
+		HWAccel:                 transcodeHWQSV,
+		HWDevice:                "/dev/dri/renderD128",
+		ToneMapPolicy:           tonemap.PolicyHardwareOnly,
+		ToneMapMode:             tonemap.ModeHardware,
+		ToneMapSourceKind:       tonemap.SourceDolbyVision,
+		ToneMapFilter:           tonemap.HardwareFilterSiloOpenCL,
+		ToneMapRecipeVersion:    TransformationHDRToSDRToneMapRecipeVersionV3,
+		ToneMapSourceRevision:   rev,
+		SubtitleBurnIn:          true,
+		SubtitleTrackIndex:      0,
+		SubtitleCodec:           "subrip",
+		subtitleFilterInputPath: "/tmp/track.mks",
+		subtitleFilterFontsDir:  "/tmp/fonts",
+	}), " ")
+	if !strings.Contains(qsvDVSubArgs, "scale_vaapi=format=p010,hwmap=derive_device=opencl:mode=read,silo_tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1:w=-2:h=720,hwmap=derive_device=vaapi") ||
+		strings.Contains(qsvDVSubArgs, "scale_opencl=") {
+		t.Fatalf("unexpected QSV DV subtitle silo_tonemap_opencl args: %s", qsvDVSubArgs)
 	}
 }
