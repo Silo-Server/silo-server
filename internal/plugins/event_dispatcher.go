@@ -674,7 +674,12 @@ func (d *EventDispatcher) clearRetryDue(claimed []EventDelivery) {
 	d.retryMu.Unlock()
 }
 
-func (d *EventDispatcher) nextRetryWait(now time.Time) (time.Duration, bool) {
+// nextRetryWait prunes retry buckets that were already due by claimedBefore
+// (so the claim pass that started at claimedBefore already covered them) and
+// returns the remaining wait until the earliest still-pending bucket as of now.
+// A bucket that crossed its due time after claimedBefore returns (0, true) so
+// the loop claims it immediately rather than sleeping the idle interval.
+func (d *EventDispatcher) nextRetryWait(claimedBefore, now time.Time) (time.Duration, bool) {
 	d.retryMu.Lock()
 	defer d.retryMu.Unlock()
 	if len(d.retryBuckets) == 0 {
@@ -686,7 +691,7 @@ func (d *EventDispatcher) nextRetryWait(now time.Time) (time.Duration, bool) {
 	)
 	for bucket := range d.retryBuckets {
 		due := time.Unix(bucket, 0)
-		if !due.After(now) {
+		if !due.After(claimedBefore) {
 			delete(d.retryBuckets, bucket)
 			expired = true
 			continue
@@ -705,6 +710,9 @@ func (d *EventDispatcher) nextRetryWait(now time.Time) (time.Duration, bool) {
 	if earliest.IsZero() {
 		return 0, false
 	}
+	if !earliest.After(now) {
+		return 0, true
+	}
 	return earliest.Sub(now), true
 }
 
@@ -719,20 +727,25 @@ func (d *EventDispatcher) deliverEvents(ctx context.Context) {
 	defer timer.Stop()
 
 	for ctx.Err() == nil {
-		claimed := d.claimAndDeliver(ctx)
+		claimStartedAt := d.now()
+		claimed, claimErr := d.claimAndDeliver(ctx)
 		if ctx.Err() != nil {
 			return
 		}
-		if claimed || woken || len(d.sem) > 0 {
+		wait := eventDeliveryPoll
+		if claimErr || claimed || woken || len(d.sem) > 0 {
 			interval = eventDeliveryPoll
 		} else {
 			interval = min(interval*2, eventDeliveryMaxIdlePoll)
 		}
 		woken = false
-
-		wait := interval
-		if retryWait, ok := d.nextRetryWait(d.now()); ok && retryWait < wait {
-			wait = retryWait
+		if !claimErr {
+			// Preserve pending retry buckets when a claim fails; otherwise
+			// prune buckets covered by claimStartedAt and clamp to the next due.
+			wait = interval
+			if retryWait, ok := d.nextRetryWait(claimStartedAt, d.now()); ok && retryWait < wait {
+				wait = retryWait
+			}
 		}
 		timer.Reset(wait)
 		select {
@@ -750,20 +763,19 @@ func (d *EventDispatcher) deliverEvents(ctx context.Context) {
 // claimAndDeliver claims as many due deliveries as this server has free
 // slots and starts each one. A finished delivery frees its slot and wakes
 // the loop to claim again.
-func (d *EventDispatcher) claimAndDeliver(ctx context.Context) bool {
-	claimedAny := false
+func (d *EventDispatcher) claimAndDeliver(ctx context.Context) (claimedAny bool, hadErr bool) {
 	for ctx.Err() == nil {
 		// Only this loop takes slots, so free can only grow before it does.
 		free := cap(d.sem) - len(d.sem)
 		if free == 0 {
-			return claimedAny
+			return claimedAny, false
 		}
 		claimed, err := d.deliveries.Claim(ctx, free, eventDeliveryLease)
 		if err != nil {
 			if ctx.Err() == nil {
 				slog.WarnContext(ctx, "plugin event dispatcher: claim deliveries failed", "component", "plugins", "error", err)
 			}
-			return claimedAny
+			return claimedAny, true
 		}
 		if len(claimed) > 0 {
 			claimedAny = true
@@ -782,10 +794,10 @@ func (d *EventDispatcher) claimAndDeliver(ctx context.Context) bool {
 			}()
 		}
 		if len(claimed) < free {
-			return claimedAny
+			return claimedAny, false
 		}
 	}
-	return claimedAny
+	return claimedAny, false
 }
 
 // deliver makes one attempt at a claimed delivery and records the outcome.

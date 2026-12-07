@@ -471,20 +471,29 @@ func TestEventDispatcherPreservesLaterRetryDeadlines(t *testing.T) {
 		t.Fatalf("retryBuckets = %d, want 3 (11s burst bucket, 30s, 60s)", got)
 	}
 
-	if got, ok := d.nextRetryWait(now); !ok || got != 11*time.Second {
+	if got, ok := d.nextRetryWait(now, now); !ok || got != 11*time.Second {
 		t.Fatalf("nextRetryWait(t0) = (%v, %v), want (11s, true)", got, ok)
 	}
 
-	// Once the 11s coalesced bucket passes, all 20 burst deliveries clear at
-	// once and the next wakeup advances straight to the 30s deadline.
+	// A slow claim that started before the 11s bucket became due and finished
+	// after it must return (0, true) so the loop immediately claims the bucket
+	// instead of discarding it and sleeping the idle interval.
+	claimStarted := now.Add(10*time.Second + 900*time.Millisecond)
+	claimFinished := now.Add(11*time.Second + 100*time.Millisecond)
+	if got, ok := d.nextRetryWait(claimStarted, claimFinished); !ok || got != 0 {
+		t.Fatalf("nextRetryWait(before due, after due) = (%v, %v), want (0s, true)", got, ok)
+	}
+
+	// Once a claim pass starts at or after the 11s coalesced bucket, all 20
+	// burst deliveries clear at once and the next wakeup advances to 30s.
 	now = now.Add(11 * time.Second)
-	if got, ok := d.nextRetryWait(now); !ok || got != 19*time.Second {
+	if got, ok := d.nextRetryWait(now, now); !ok || got != 19*time.Second {
 		t.Fatalf("nextRetryWait(t0+11s) = (%v, %v), want (19s, true)", got, ok)
 	}
 
 	// Claiming delivery 101 cancels its 30s wakeup immediately while keeping 100's 60s wakeup.
 	d.clearRetryDue([]EventDelivery{{ID: 101}})
-	if got, ok := d.nextRetryWait(now); !ok || got != 49*time.Second {
+	if got, ok := d.nextRetryWait(now, now); !ok || got != 49*time.Second {
 		t.Fatalf("nextRetryWait after clearing ID 101 = (%v, %v), want (49s, true)", got, ok)
 	}
 
@@ -493,15 +502,33 @@ func TestEventDispatcherPreservesLaterRetryDeadlines(t *testing.T) {
 	if got := len(d.retryBuckets); got != 1 {
 		t.Fatalf("retryBuckets after rescheduling ID 100 = %d, want 1", got)
 	}
-	if got, ok := d.nextRetryWait(now); !ok || got != 40*time.Second {
+	if got, ok := d.nextRetryWait(now, now); !ok || got != 40*time.Second {
 		t.Fatalf("nextRetryWait after rescheduling ID 100 = (%v, %v), want (40s, true)", got, ok)
 	}
 
 	now = now.Add(40 * time.Second)
-	if got, ok := d.nextRetryWait(now); ok || got != 0 {
+	if got, ok := d.nextRetryWait(now, now); ok || got != 0 {
 		t.Fatalf("nextRetryWait(t0+51s) = (%v, %v), want (0s, false)", got, ok)
 	}
 	if len(d.retryDeadlines) != 0 || len(d.retryBuckets) != 0 {
 		t.Fatalf("leftover retry state: deadlines=%d buckets=%d", len(d.retryDeadlines), len(d.retryBuckets))
 	}
+
+	// Claim errors are reported separately so deliverEvents keeps error recovery
+	// at the base interval instead of pruning retry buckets and backing off.
+	errStore := &claimErrorStore{memoryDeliveryStore: newMemoryDeliveryStore(), claimErr: errors.New("db unavailable")}
+	dErr := NewEventDispatcher(newFakeBus(), nil, &fakeInstallationStore{}, staticResolver{}, errStore, 4)
+	claimed, hadErr := dErr.claimAndDeliver(t.Context())
+	if claimed || !hadErr {
+		t.Fatalf("claimAndDeliver on error = (%v, %v), want (false, true)", claimed, hadErr)
+	}
+}
+
+type claimErrorStore struct {
+	*memoryDeliveryStore
+	claimErr error
+}
+
+func (s *claimErrorStore) Claim(context.Context, int, time.Duration) ([]EventDelivery, error) {
+	return nil, s.claimErr
 }
