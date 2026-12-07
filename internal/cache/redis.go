@@ -201,14 +201,67 @@ const eventDropLogInterval = 5 * time.Second
 
 // eventSubscriber receives decoded events for one Subscribe caller on its own
 // goroutine so a slow handler cannot stall another subscriber on the same
-// channel.
+// channel. Its bounded ring buffer drops the oldest queued event when full so
+// the shared reader never blocks and a transient burst never loses the final
+// invalidation (such as settings_changed).
 type eventSubscriber struct {
-	ch      chan Event
 	handler EventHandler
+	notify  chan struct{}
 
-	// dropped and lastDropLog are updated only on the channelSub reader goroutine.
+	mu          sync.Mutex
+	ring        []Event
+	head        int
+	count       int
 	dropped     uint64
 	lastDropLog time.Time
+}
+
+func newEventSubscriber(handler EventHandler) *eventSubscriber {
+	return &eventSubscriber{
+		handler: handler,
+		notify:  make(chan struct{}, 1),
+	}
+}
+
+func (s *eventSubscriber) enqueue(evt Event) (dropped uint64, shouldLog bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ring == nil {
+		s.ring = make([]Event, eventDispatchBuffer)
+	}
+	if s.count == len(s.ring) {
+		s.ring[s.head] = evt
+		s.head = (s.head + 1) % len(s.ring)
+		s.dropped++
+		now := time.Now()
+		if s.lastDropLog.IsZero() || now.Sub(s.lastDropLog) >= eventDropLogInterval {
+			s.lastDropLog = now
+			dropped = s.dropped
+			shouldLog = true
+		}
+	} else {
+		tail := (s.head + s.count) % len(s.ring)
+		s.ring[tail] = evt
+		s.count++
+	}
+	select {
+	case s.notify <- struct{}{}:
+	default:
+	}
+	return dropped, shouldLog
+}
+
+func (s *eventSubscriber) dequeue() (Event, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.count == 0 {
+		return Event{}, false
+	}
+	evt := s.ring[s.head]
+	s.ring[s.head] = Event{}
+	s.head = (s.head + 1) % len(s.ring)
+	s.count--
+	return evt, true
 }
 
 // channelSub owns the single Redis pub/sub connection shared by every
@@ -443,10 +496,7 @@ func (r *RedisEventBus) initChannelSub(subCtx context.Context, cancel context.Ca
 	// open, which can be long after the caller's context has ended.
 	listenCtx, stopListening := context.WithCancel(context.Background())
 
-	sub := &eventSubscriber{
-		ch:      make(chan Event, eventDispatchBuffer),
-		handler: handler,
-	}
+	sub := newEventSubscriber(handler)
 
 	r.mu.Lock()
 	if r.isClosed() {
@@ -487,10 +537,7 @@ func (r *RedisEventBus) failChannelInit(scoped string, cs *channelSub, err error
 }
 
 func (r *RedisEventBus) attachSubscriber(cs *channelSub, handler EventHandler) error {
-	sub := &eventSubscriber{
-		ch:      make(chan Event, eventDispatchBuffer),
-		handler: handler,
-	}
+	sub := newEventSubscriber(handler)
 	r.mu.Lock()
 	if r.isClosed() {
 		r.mu.Unlock()
@@ -516,9 +563,18 @@ func (r *RedisEventBus) isClosed() bool {
 
 func (r *RedisEventBus) deliver(sub *eventSubscriber) {
 	for {
-		select {
-		case evt := <-sub.ch:
+		for {
+			if r.isClosed() {
+				return
+			}
+			evt, ok := sub.dequeue()
+			if !ok {
+				break
+			}
 			sub.handler(evt)
+		}
+		select {
+		case <-sub.notify:
 		case <-r.done:
 			return
 		}
@@ -536,20 +592,13 @@ func (r *RedisEventBus) dispatch(cs *channelSub, payload string) {
 	cs.mu.Unlock()
 
 	for _, sub := range subs {
-		select {
-		case sub.ch <- evt:
-		default:
-			sub.dropped++
-			now := time.Now()
-			if sub.lastDropLog.IsZero() || now.Sub(sub.lastDropLog) >= eventDropLogInterval {
-				slog.Warn("redis event bus: subscriber queue full, dropping event",
-					"component", "cache",
-					"channel", cs.channel,
-					"event_type", evt.Type,
-					"dropped", sub.dropped,
-				)
-				sub.lastDropLog = now
-			}
+		if dropped, shouldLog := sub.enqueue(evt); shouldLog {
+			slog.Warn("redis event bus: subscriber queue full, dropped oldest event",
+				"component", "cache",
+				"channel", cs.channel,
+				"event_type", evt.Type,
+				"dropped", dropped,
+			)
 		}
 	}
 }
