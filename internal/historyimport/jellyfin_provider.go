@@ -89,16 +89,18 @@ var (
 // record only when one was delivered (see deliveredAsWatch), and a rating
 // listing leaves out a favorite only when the favorites listing delivered it.
 // A failed listing clears its flag. A run resumed past a listing cannot tell
-// whether it failed before the restart, so the flag stays set there, as after
-// a successful read.
+// whether it failed before the restart. Past the resume list the flag stays
+// set, as after a successful read: it only decides what counts as a repeat.
+// Past the favorites listing it is cleared, because leaving out a favorite
+// that listing never delivered would lose the favorite's rating.
 type jellyfinDelivered struct {
 	// inProgress: every unplayed item in progress came as a watch record. Only
 	// the resume list delivers those, and it is read whole or not at all.
 	inProgress bool
 	// favorites: the favorites listing delivered every favorite. When it
-	// fails, the rating listings deliver rated favorites, favorite included; a
-	// favorite delivered before the failure then counts twice rather than
-	// losing its rating.
+	// fails, or the run resumed past it, the rating listings deliver rated
+	// favorites, favorite included; a favorite delivered before then counts
+	// twice rather than losing its rating.
 	favorites bool
 }
 
@@ -128,7 +130,7 @@ func (p *JellyfinProvider) Stream(ctx context.Context, from *StreamPosition, sin
 	resumable, err := p.client.FetchResumableItems(ctx, p.auth)
 	delivered := jellyfinDelivered{
 		inProgress: err == nil || !stageReached(from, jellyfinStages, jellyfinStageRemainder),
-		favorites:  true,
+		favorites:  stageReached(from, jellyfinStages, jellyfinStageFavorites),
 	}
 	if err != nil {
 		if isFatalListingError(ctx, err) {

@@ -345,6 +345,32 @@ func TestJellyfinProviderRatingsSurviveFailedResumeAndFavorites(t *testing.T) {
 	}
 }
 
+// A run resumed past the favorites listing cannot tell whether it failed
+// before the restart, so a rated favorite still arrives with its rating and
+// favorite from the rating listings.
+func TestJellyfinProviderResumePastFavoritesKeepsRatedFavorites(t *testing.T) {
+	t.Parallel()
+
+	favorite := jellyfinItem{ID: "favorite", Type: "Movie", ProviderIDs: map[string]string{"Tmdb": "1"}, UserData: ratedJellyfin(10, jellyfinUserData{IsFavorite: true})}
+	server := newJellyfinFetchServer(t, map[string][]jellyfinItem{
+		"Likes": {favorite},
+		"":      {favorite},
+	}, map[string]jellyfinItem{})
+
+	provider := NewJellyfinProvider(newUnthrottledJellyfinClient(), jellyfinLocalAuth{BaseURL: server.URL, UserID: "user-1", AccessToken: "token-1"})
+	var got []Record
+	err := provider.Stream(trustLoopback(t.Context()), &StreamPosition{Stage: jellyfinStageLiked}, func(batch RecordBatch) error {
+		got = append(got, batch.Records...)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if len(got) != 1 || got[0].ExternalID != "favorite" || got[0].Rating != 10 || !got[0].Favorite {
+		t.Errorf("records = %+v, want the favorite once, rated 10 and still a favorite", got)
+	}
+}
+
 // Rating stages follow the older ones, so a checkpoint saved before they
 // existed reads on through them, and a resume inside one reads on from its
 // offset without reading the listings before it again.
