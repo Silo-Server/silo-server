@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -194,5 +195,90 @@ func TestRedisEventBusFansOutWithHandlerIsolation(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("timed out waiting for catalog handler")
+	}
+}
+
+func TestRedisEventBusFullQueueDoesNotBlockHealthySubscribers(t *testing.T) {
+	mr := miniredis.RunT(t)
+	bus := newRedisEventBus(config.RedisConfig{URL: "redis://" + mr.Addr()})
+	t.Cleanup(func() { _ = bus.Close() })
+
+	const totalEvents = eventDispatchBuffer + 15
+
+	blockSlow := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseSlow := func() { releaseOnce.Do(func() { close(blockSlow) }) }
+	t.Cleanup(releaseSlow)
+
+	slowStarted := make(chan struct{}, 1)
+	slowGot := make(chan string, totalEvents)
+	fastGot := make(chan string, totalEvents)
+
+	if err := bus.Subscribe(t.Context(), ChannelAdmin, func(e Event) {
+		if e.Payload == "0" {
+			slowStarted <- struct{}{}
+			<-blockSlow
+		}
+		slowGot <- e.Payload
+	}); err != nil {
+		t.Fatalf("subscribe slow handler: %v", err)
+	}
+	if err := bus.Subscribe(t.Context(), ChannelAdmin, func(e Event) {
+		fastGot <- e.Payload
+	}); err != nil {
+		t.Fatalf("subscribe fast handler: %v", err)
+	}
+
+	// Publish event 0 and wait until the slow handler is blocked inside its
+	// callback so its buffered channel is empty before the burst starts.
+	if err := bus.Publish(t.Context(), ChannelAdmin, Event{Type: EventSettingsChanged, Payload: "0"}); err != nil {
+		t.Fatalf("publish event 0: %v", err)
+	}
+	select {
+	case <-slowStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for slow handler to start")
+	}
+
+	// Overflow the slow subscriber's queue while it stays blocked.
+	for i := 1; i < totalEvents; i++ {
+		if err := bus.Publish(t.Context(), ChannelAdmin, Event{
+			Type:    EventSettingsChanged,
+			Payload: strconv.Itoa(i),
+		}); err != nil {
+			t.Fatalf("publish event %d: %v", i, err)
+		}
+	}
+
+	// Healthy subscriber must receive every event in order without waiting on
+	// the full slow queue.
+	deadline := time.After(2 * time.Second)
+	for i := range totalEvents {
+		select {
+		case got := <-fastGot:
+			want := strconv.Itoa(i)
+			if got != want {
+				t.Fatalf("fast handler event %d = %q, want %q", i, got, want)
+			}
+		case <-deadline:
+			t.Fatalf("fast handler stalled after %d/%d events behind full slow subscriber queue", i, totalEvents)
+		}
+	}
+
+	// Release the slow subscriber and verify it retained its bounded FIFO prefix
+	// (event 0 in flight + eventDispatchBuffer queued events).
+	releaseSlow()
+	wantSlow := 1 + eventDispatchBuffer
+	slowDeadline := time.After(2 * time.Second)
+	for i := range wantSlow {
+		select {
+		case got := <-slowGot:
+			want := strconv.Itoa(i)
+			if got != want {
+				t.Fatalf("slow handler event %d = %q, want %q", i, got, want)
+			}
+		case <-slowDeadline:
+			t.Fatalf("slow handler drained only %d/%d events after unblock", i, wantSlow)
+		}
 	}
 }

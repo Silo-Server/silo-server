@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"slices"
 	"strconv"
@@ -195,9 +196,8 @@ func (n *NoopEventBus) Close() error { return nil }
 // matching go-redis's default PubSub channel buffer.
 const eventDispatchBuffer = 100
 
-// eventDispatchTimeout bounds how long a full subscriber queue can delay
-// dispatch to other handlers on the same channel.
-const eventDispatchTimeout = 5 * time.Second
+// eventDropLogInterval throttles per-subscriber full-queue drop warnings.
+const eventDropLogInterval = 5 * time.Second
 
 // eventSubscriber receives decoded events for one Subscribe caller on its own
 // goroutine so a slow handler cannot stall another subscriber on the same
@@ -205,11 +205,17 @@ const eventDispatchTimeout = 5 * time.Second
 type eventSubscriber struct {
 	ch      chan Event
 	handler EventHandler
+
+	// dropped and lastDropLog are updated only on the channelSub reader goroutine.
+	dropped     uint64
+	lastDropLog time.Time
 }
 
 // channelSub owns the single Redis pub/sub connection shared by every
 // subscriber to one scoped Redis channel.
 type channelSub struct {
+	channel string
+
 	// ready closes once the initial SUBSCRIBE completes (or fails). While open,
 	// concurrent Subscribe calls for the same channel wait on ready instead of
 	// dialing a second connection.
@@ -414,7 +420,7 @@ func (r *RedisEventBus) Subscribe(ctx context.Context, channel string, handler E
 		// Claim initialization for this channel so concurrent Subscribe calls
 		// wait on cs.ready instead of opening duplicate Redis connections.
 		subCtx, cancel := context.WithCancel(ctx)
-		cs := &channelSub{ready: make(chan struct{}), cancel: cancel}
+		cs := &channelSub{channel: scoped, ready: make(chan struct{}), cancel: cancel}
 		r.channels[scoped] = cs
 		r.mu.Unlock()
 
@@ -533,14 +539,16 @@ func (r *RedisEventBus) dispatch(cs *channelSub, payload string) {
 		select {
 		case sub.ch <- evt:
 		default:
-			timer := time.NewTimer(eventDispatchTimeout)
-			select {
-			case sub.ch <- evt:
-				timer.Stop()
-			case <-timer.C:
-			case <-r.done:
-				timer.Stop()
-				return
+			sub.dropped++
+			now := time.Now()
+			if sub.lastDropLog.IsZero() || now.Sub(sub.lastDropLog) >= eventDropLogInterval {
+				slog.Warn("redis event bus: subscriber queue full, dropping event",
+					"component", "cache",
+					"channel", cs.channel,
+					"event_type", evt.Type,
+					"dropped", sub.dropped,
+				)
+				sub.lastDropLog = now
 			}
 		}
 	}
