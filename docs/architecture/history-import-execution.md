@@ -117,7 +117,10 @@ as the scheduled list sync does for imported favorites. When the provider alread
 different rating, the merge compares rating times, which is why the source's rating time is
 kept. An older or undated provider rating is replaced. A newer one replaces the imported
 rating when rating import is also on; with rating import off, neither side changes and the
-imported rating is not sent.
+imported rating is not sent. A provider that sends a rating of some kind only for a watched
+title (`rating_export_requires_watched`; the Simkl plugin lists movies) holds an imported
+rating of that kind until the profile has a completed play of it, as it does any new
+rating; see [provider-specific rules](watch-provider-rating-sync.md#provider-specific-rules).
 
 The personal Plex import reads `userRating` and `lastRatedAt` from its watched and
 in-progress listings, then, after the watchlist, lists each section's rated movies and
