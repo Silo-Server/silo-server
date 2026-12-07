@@ -1,5 +1,5 @@
 import {
-  ServerCollectionAllowMenu,
+  CollectionAllowMenu,
   useAllowCollectionDialog,
   useAllowServerCollectionDialog,
 } from "@/components/profiles/useAllowCollectionDialog";
@@ -670,7 +670,7 @@ function Wall({
               meta={<CollectionMetaLine className="text-xs" itemCount={collection.item_count} />}
               menu={
                 allowServer.openFor ? (
-                  <ServerCollectionAllowMenu
+                  <CollectionAllowMenu
                     name={collection.title}
                     onAllow={() => allowServer.openFor?.(collection)}
                   />

@@ -4,10 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Profile } from "@/api/types";
+import type { Collection, Profile } from "@/api/types";
 
 import AllowCollectionDialog from "./AllowCollectionDialog";
 import { AllowedTitlesSection } from "./AllowedTitlesSection";
+import { useAllowCollectionDialog } from "./useAllowCollectionDialog";
 
 const mocks = vi.hoisted(() => ({
   v2: vi.fn(),
@@ -242,5 +243,64 @@ describe("AllowedTitlesSection (server collections)", () => {
     failCap = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Studio Ghibli")).toBeTruthy();
+  });
+});
+
+describe("useAllowCollectionDialog (personal collections)", () => {
+  function Harness({ collection }: { collection: Collection }) {
+    const allow = useAllowCollectionDialog(true);
+    return (
+      <>
+        {allow.openFor ? (
+          <button type="button" onClick={() => allow.openFor?.(collection)}>
+            Open
+          </button>
+        ) : null}
+        {allow.dialog}
+      </>
+    );
+  }
+
+  it("offers copy-only for another profile's shared manual collection and live checkboxes for own manual collection", async () => {
+    mocks.v2.mockImplementation(async (endpoint: string) => {
+      switch (endpoint) {
+        case "GET /api/v2/capabilities/title-allowances":
+          return { state: "available", server_collections: true };
+        case "GET /api/v2/profiles/{id}/allowed-collections":
+          return { items: [] };
+        default:
+          return undefined;
+      }
+    });
+
+    const sharedManual = {
+      id: "shared-manual",
+      profile_id: "teen",
+      creator_profile_id: "teen",
+      name: "Teen Picks",
+      collection_type: "manual",
+      is_shared: true,
+    } as Collection;
+
+    renderWithQuery(<Harness collection={sharedManual} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByRole("button", { name: "Allow current titles" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /Kid/ })).toBeNull();
+
+    cleanup();
+
+    const ownManual = {
+      id: "own-manual",
+      profile_id: "parent",
+      creator_profile_id: "parent",
+      name: "Family Night",
+      collection_type: "manual",
+      is_shared: false,
+    } as Collection;
+
+    renderWithQuery(<Harness collection={ownManual} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByRole("checkbox", { name: /Kid/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Allow current titles" })).toBeNull();
   });
 });
