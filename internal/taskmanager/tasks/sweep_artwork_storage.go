@@ -240,7 +240,11 @@ func (t *SweepArtworkStorageTask) Execute(ctx context.Context, progress taskmana
 	}
 
 	if stats.Skipped {
-		progress.Report(100, "Another node is already sweeping artwork storage")
+		message := stats.SkipReason
+		if message == "" {
+			message = "Artwork storage sweep skipped"
+		}
+		progress.Report(100, message)
 		return nil
 	}
 

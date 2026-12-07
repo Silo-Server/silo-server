@@ -106,7 +106,9 @@ func (s *S3) List(ctx context.Context, prefix, cursor string, limit int) ([]Obje
 	}
 }
 func (s *S3) Probe(ctx context.Context) error { return s.client.HeadBucket(ctx, s.client.Bucket()) }
-func (s *S3) KeysCaseSensitive() bool         { return true }
+func (s *S3) KeysCaseSensitive(context.Context, string) (bool, error) {
+	return true, nil
+}
 func (s *S3) DirectURL(ctx context.Context, key string, ttl, window time.Duration) (string, time.Time, error) {
 	if err := ValidateKey(key); err != nil {
 		return "", time.Time{}, err

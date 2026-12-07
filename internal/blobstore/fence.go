@@ -25,7 +25,9 @@ type fencedStore struct {
 
 func (s *fencedStore) unwrapStore() Store { return s.Store }
 
-func (s *fencedStore) KeysCaseSensitive() bool { return keysCaseSensitive(s.Store) }
+func (s *fencedStore) KeysCaseSensitive(ctx context.Context, dir string) (bool, error) {
+	return keysCaseSensitive(ctx, s.Store, dir)
+}
 
 func (s *fencedStore) Put(ctx context.Context, key string, data []byte) error {
 	if err := s.mutations.Acquire(ctx, 1); err != nil {

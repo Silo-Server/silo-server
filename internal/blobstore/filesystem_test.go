@@ -46,7 +46,11 @@ func TestFilesystemReportsProbedKeyCaseSensitivityThroughWrappers(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.KeysCaseSensitive() {
+	caseSensitive, err := s.KeysCaseSensitive(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if caseSensitive {
 		t.Fatal("unprobed filesystem reported case-sensitive keys")
 	}
 	if err = s.Probe(context.Background()); err != nil {
@@ -62,10 +66,21 @@ func TestFilesystemReportsProbedKeyCaseSensitivityThroughWrappers(t *testing.T) 
 	if variantErr != nil && !want {
 		t.Fatal(variantErr)
 	}
+	caseSensitive, err = s.KeysCaseSensitive(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if caseSensitive && !want {
+		t.Fatal("filesystem reported case-sensitive keys where casing variants name the same object")
+	}
 
 	wrapped := WithMutationFence(&recordingStore{Store: s})
-	if got := wrapped.(CaseSensitivityReporter).KeysCaseSensitive(); got != want {
-		t.Fatalf("case-sensitive keys = %t, want %t", got, want)
+	got, err := wrapped.(CaseSensitivityReporter).KeysCaseSensitive(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != caseSensitive {
+		t.Fatalf("wrapped case-sensitive keys = %t, want underlying result %t", got, caseSensitive)
 	}
 }
 

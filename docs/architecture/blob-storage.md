@@ -85,10 +85,13 @@ source to fetch again. Only lowercase prefixes are swept
 also tracked under another spelling (`ArtworkStorageSweeper.Prefixes`): a local
 backend on a case-insensitive filesystem lists every spelling as one directory,
 while the reference check matches catalog paths exactly. The local startup
-probe also checks whether differently cased names resolve to the same object.
-On such a root the storage sweep is not registered; the revision GC still
-collects every displacement it was told about, but sweep-only historical
-orphans remain rather than risking referenced artwork. `parseArtworkObjectKey`
+probe checks whether differently cased names resolve to the same object, and
+each listed page verifies the filesystem semantics of its object directories
+to cover case-folded subdirectories and nested mounts. The task stays
+registered so a temporary probe failure can recover, but it does not advance
+its cursor while any checked directory is unsafe. The revision GC still
+collects every displacement it was told about; sweep-only historical orphans
+remain rather than risking referenced artwork. `parseArtworkObjectKey`
 accepts only a three-part filename in an image-type directory
 (`.../poster/w300.<hash>.webp`), so a diagnostic bundle or other file that
 shares a prefix is never read as a revisioned variant. Within those prefixes it

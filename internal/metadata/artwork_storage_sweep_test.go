@@ -60,14 +60,68 @@ type fakeArtworkStorage struct {
 	deleteErr error
 }
 
-type caseInsensitiveArtworkStorage struct{ fakeArtworkStorage }
+type caseAwareArtworkStorage struct {
+	fakeArtworkStorage
+	rootSensitive bool
+	unsafeDir     string
+}
 
-func (*caseInsensitiveArtworkStorage) KeysCaseSensitive() bool { return false }
+func (s *caseAwareArtworkStorage) KeysCaseSensitive(_ context.Context, dir string) (bool, error) {
+	return s.rootSensitive && (s.unsafeDir == "" || dir != s.unsafeDir), nil
+}
 
-func TestNewArtworkStorageSweeperRefusesCaseInsensitiveStorage(t *testing.T) {
+func TestNewArtworkStorageSweeperKeepsCaseSensitivityRecoveryAvailable(t *testing.T) {
 	t.Parallel()
-	if sweeper := NewArtworkStorageSweeper(&pgxpool.Pool{}, &caseInsensitiveArtworkStorage{}); sweeper != nil {
-		t.Fatal("constructed a destructive artwork sweep for case-insensitive storage")
+	storage := &caseAwareArtworkStorage{}
+	if sweeper := NewArtworkStorageSweeper(&pgxpool.Pool{}, storage); sweeper == nil {
+		t.Fatal("case sensitivity must be checked at execution so a recovered store can sweep without a restart")
+	}
+}
+
+func TestSweepSkipsAPageFromACaseInsensitiveSubdirectory(t *testing.T) {
+	t.Parallel()
+	storage := &caseAwareArtworkStorage{
+		fakeArtworkStorage: fakeArtworkStorage{
+			pages:  [][]blobstore.ObjectInfo{ageingObjects("local", 1, 72*time.Hour)},
+			tokens: []string{"next"},
+		},
+		rootSensitive: true,
+		unsafeDir:     "local/item0/poster",
+	}
+	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now, lookup: pathSetLookup(nil)}
+	stats, err := sweeper.SweepPrefix(context.Background(), "local/", "start", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stats.Skipped || stats.NextToken != "start" {
+		t.Fatalf("stats = %+v; unsafe page must be skipped without advancing its cursor", stats)
+	}
+	if len(storage.deleted) != 0 {
+		t.Fatalf("deleted %v from a case-insensitive subdirectory", storage.deleted)
+	}
+}
+
+func TestSweepResumesAfterCaseSensitivityProbeRecovers(t *testing.T) {
+	t.Parallel()
+	storage := &caseAwareArtworkStorage{
+		fakeArtworkStorage: fakeArtworkStorage{
+			pages:  [][]blobstore.ObjectInfo{ageingObjects("local", 1, 72*time.Hour)},
+			tokens: []string{""},
+		},
+	}
+	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now, lookup: pathSetLookup(nil)}
+	stats, err := sweeper.SweepPrefix(context.Background(), "local/", "", 1)
+	if err != nil || !stats.Skipped || storage.calls != 0 {
+		t.Fatalf("before recovery: stats = %+v, list calls = %d, err = %v", stats, storage.calls, err)
+	}
+
+	storage.rootSensitive = true
+	stats, err = sweeper.SweepPrefix(context.Background(), "local/", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Skipped || len(storage.deleted) != 1 {
+		t.Fatalf("after recovery: stats = %+v, deleted = %v", stats, storage.deleted)
 	}
 }
 

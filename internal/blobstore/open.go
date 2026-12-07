@@ -247,7 +247,9 @@ type recordingStore struct {
 
 func (s *recordingStore) unwrapStore() Store { return s.Store }
 
-func (s *recordingStore) KeysCaseSensitive() bool { return keysCaseSensitive(s.Store) }
+func (s *recordingStore) KeysCaseSensitive(ctx context.Context, dir string) (bool, error) {
+	return keysCaseSensitive(ctx, s.Store, dir)
+}
 
 type recordingDirectStore struct {
 	*recordingStore

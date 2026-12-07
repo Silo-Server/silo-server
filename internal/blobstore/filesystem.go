@@ -737,6 +737,9 @@ func (f *Filesystem) Probe(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// A failed re-probe must pause destructive key comparisons until storage
+	// has been verified again. The root may have been remounted meanwhile.
+	f.keysCaseSensitive.Store(false)
 	if err := ensureRoot(f.root); err != nil {
 		return err
 	}
@@ -786,10 +789,40 @@ func probeKeysCaseSensitive(root *os.Root, file *os.File, name string) (bool, er
 	return !os.SameFile(exact, variant), nil
 }
 
-// KeysCaseSensitive reports only a result established by a successful Probe.
-// False also covers an unavailable root, keeping destructive comparisons off
-// storage whose behavior was not verified.
-func (f *Filesystem) KeysCaseSensitive() bool { return f.keysCaseSensitive.Load() }
+// KeysCaseSensitive reports only a result established by a successful Probe,
+// then checks the filesystem semantics of dir itself. The second check covers
+// case-folded subdirectories and nested mounts under a case-sensitive root.
+func (f *Filesystem) KeysCaseSensitive(ctx context.Context, dir string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if !f.keysCaseSensitive.Load() {
+		return false, nil
+	}
+	if dir == "" {
+		dir = "."
+	} else if err := ValidateKey(dir); err != nil {
+		return false, err
+	}
+	root, err := os.OpenRoot(f.root)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(dir)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return false, err
+	}
+	if !info.IsDir() {
+		return false, fmt.Errorf("blob storage case-sensitivity check: %q is not a directory", dir)
+	}
+	return directoryKeysCaseSensitive(file)
+}
 
 // Identity is the absolute root, so two mounts of different directories never
 // share a catalog by accident. A store opened on a directory the catalog

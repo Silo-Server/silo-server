@@ -92,6 +92,7 @@ type ArtworkStorageSweepStats struct {
 	Deleted          int    `json:"deleted"`
 	Pages            int    `json:"pages"`
 	Skipped          bool   `json:"skipped"`
+	SkipReason       string `json:"skip_reason,omitempty"`
 	NextToken        string `json:"next_token"`
 	PrefixDone       bool   `json:"prefix_done"`
 	StoppedOnAnomaly bool   `json:"stopped_on_anomaly"`
@@ -119,13 +120,18 @@ func NewArtworkStorageSweeper(pool *pgxpool.Pool, store ArtworkStorageLister) *A
 	if pool == nil || store == nil {
 		return nil
 	}
-	if reporter, ok := store.(blobstore.CaseSensitivityReporter); ok && !reporter.KeysCaseSensitive() {
-		return nil
-	}
 	sweeper := &ArtworkStorageSweeper{pool: pool, store: store, now: time.Now}
 	sweeper.lookup = sweeper.referencedOriginals
 	sweeper.scheduled = sweeper.scheduledOriginals
 	return sweeper
+}
+
+func (s *ArtworkStorageSweeper) keysCaseSensitive(ctx context.Context, dir string) (bool, error) {
+	reporter, ok := s.store.(blobstore.CaseSensitivityReporter)
+	if !ok {
+		return true, nil
+	}
+	return reporter.KeysCaseSensitive(ctx, dir)
 }
 
 // artworkObjectKey is a stored object decomposed into the parts that decide
@@ -382,6 +388,15 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 	if maxPages < 1 {
 		maxPages = 1
 	}
+	caseSensitive, err := s.keysCaseSensitive(ctx, "")
+	if err != nil {
+		return stats, fmt.Errorf("artwork storage sweep: checking root key semantics: %w", err)
+	}
+	if !caseSensitive {
+		stats.Skipped = true
+		stats.SkipReason = "Storage key casing is not safe for exact-path sweeping"
+		return stats, nil
+	}
 
 	// Only one node sweeps at a time. Another node holding the lock is the
 	// normal case in a cluster, not an error: skip this run and leave its
@@ -393,6 +408,7 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 		}
 		if !acquired {
 			stats.Skipped = true
+			stats.SkipReason = "Another node is already sweeping artwork storage"
 			return stats, nil
 		}
 		defer func() {
@@ -409,6 +425,23 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 		infos, next, err := s.store.List(ctx, prefix, stats.NextToken, artworkSweepPageSize)
 		if err != nil {
 			return stats, fmt.Errorf("artwork storage sweep: list %s: %w", prefix, err)
+		}
+		checkedDirs := make(map[string]struct{})
+		for _, info := range infos {
+			dir := path.Dir(info.Key)
+			if _, checked := checkedDirs[dir]; checked {
+				continue
+			}
+			checkedDirs[dir] = struct{}{}
+			caseSensitive, err := s.keysCaseSensitive(ctx, dir)
+			if err != nil {
+				return stats, fmt.Errorf("artwork storage sweep: checking key semantics for %q: %w", dir, err)
+			}
+			if !caseSensitive {
+				stats.Skipped = true
+				stats.SkipReason = "Storage key casing is not safe for exact-path sweeping"
+				return stats, nil
+			}
 		}
 		stats.Pages++
 
