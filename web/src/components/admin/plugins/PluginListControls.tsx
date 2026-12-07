@@ -27,7 +27,8 @@ export function PluginSearchField({
         onChange={(event) => onQueryChange(event.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="ps-9 pe-9"
+        // The browser's own clear button would sit beside ours.
+        className="ps-9 pe-9 [&::-webkit-search-cancel-button]:appearance-none"
       />
       {query ? (
         <Button

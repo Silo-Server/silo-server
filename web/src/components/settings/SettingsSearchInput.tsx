@@ -87,7 +87,8 @@ export function SettingsSearchInput({
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
           className={cn(
-            "h-11 rounded-xl ps-9",
+            // The browser's own clear button would sit beside ours.
+            "h-11 rounded-xl ps-9 [&::-webkit-search-cancel-button]:appearance-none",
             // Only the clear button needs the end padding; an empty field
             // gives it to the placeholder, which runs longer in translation.
             hasQuery ? "pe-10" : "pe-3",
