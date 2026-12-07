@@ -78840,6 +78840,18 @@
       "value": "Delete failed."
     }
   ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Requests are still in progress on this server. Let them finish, or disable the server first: deleting a disabled server marks them failed so they can be retried."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Routing rules still send requests to this server. Send them elsewhere before deleting it. Under Standard routing these rules are paused: switch to Advanced routing to change them."
+    }
+  ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
     {
       "type": 0,
