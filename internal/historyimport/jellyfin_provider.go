@@ -15,8 +15,9 @@ type JellyfinProvider struct {
 	client *JellyfinClient
 	auth   jellyfinLocalAuth
 	// playedSince, when set, limits the played-history read to items last
-	// played at or after it. Resume positions and favorites are still read in
-	// full: both are short lists, and neither carries a play date to filter on.
+	// played at or after it. Resume positions, favorites, and liked items are
+	// still read in full: they are short lists, and none carries a play date to
+	// filter on. Ratings below a like are not read at all (see sideListings).
 	playedSince *time.Time
 }
 
@@ -32,21 +33,78 @@ func (p *JellyfinProvider) WithPlayedSince(since *time.Time) *JellyfinProvider {
 }
 
 // Stages of a Jellyfin listing, in order. A lookback restarts from its first
-// page on resume: it is short, and its order checks need the whole read.
+// page on resume: it is short, and its order checks need the whole read. New
+// stages go last, so a checkpoint saved before they existed still resumes.
 const (
 	jellyfinStageLookback  = "played-since"
 	jellyfinStagePlayed    = "played"
 	jellyfinStageRemainder = "resumable"
 	jellyfinStageFavorites = "favorites"
+	jellyfinStageLiked     = "liked"
+	jellyfinStageDisliked  = "disliked"
 )
 
-var jellyfinStages = []string{jellyfinStageLookback, jellyfinStagePlayed, jellyfinStageRemainder, jellyfinStageFavorites}
+var jellyfinStages = []string{jellyfinStageLookback, jellyfinStagePlayed, jellyfinStageRemainder, jellyfinStageFavorites, jellyfinStageLiked, jellyfinStageDisliked}
 
-// Stream reads played and resumable movies and episodes plus favorite movies,
-// shows, and episodes. Jellyfin records a whole-show or whole-season "mark
-// played" on each episode, so episode leaves carry those markers too. The
-// resumable list is held and merged into the played pages; favorites follow on
-// their own, because a favorite only adds to favorites.
+// jellyfinSideListing is a listing read for what it adds to items besides
+// their watch state, favorites or ratings, so its records carry no watch state.
+type jellyfinSideListing struct {
+	name, stage, filter, types string
+	// favorite marks each record a favorite. keep, when set, picks the items
+	// the listing delivers.
+	favorite bool
+	keep     func(jellyfinUserData) bool
+	// unavailable and seriesUnavailable are the run warnings for a failed
+	// listing and a failed series lookup.
+	unavailable, seriesUnavailable string
+}
+
+// The listings that follow the watch history. Every record carries the item's
+// rating, so a rating listing leaves out favorites, which the favorites
+// listing already delivered with theirs: one item counts once and keeps both.
+// Jellyfin's Likes filter lists ratings of 6.5 and up (a thumbs up stores 10).
+// No filter lists the rest on every version: Dislikes also lists every unrated
+// item on 10.9, 10.10, and 12, and lists liked items on 10.11. So ratings below
+// a like come from a read of every movie and show, keeping the rated ones the
+// Likes filter would not have listed.
+var (
+	jellyfinFavorites = jellyfinSideListing{
+		name: "favorites", stage: jellyfinStageFavorites, filter: "IsFavorite", types: jellyfinFavoriteItemTypes, favorite: true,
+		unavailable: warnJellyfinFavoritesUnavailable, seriesUnavailable: warnJellyfinFavoriteSeriesUnavailable,
+	}
+	jellyfinLiked = jellyfinSideListing{
+		name: "liked items", stage: jellyfinStageLiked, filter: "Likes", types: jellyfinLikedItemTypes,
+		keep:        func(data jellyfinUserData) bool { return ratedNotFavorite(data) && data.liked() },
+		unavailable: warnJellyfinRatingsUnavailable, seriesUnavailable: warnJellyfinRatingSeriesUnavailable,
+	}
+	jellyfinDisliked = jellyfinSideListing{
+		name: "ratings below a like", stage: jellyfinStageDisliked, types: jellyfinDislikedItemTypes,
+		keep:        func(data jellyfinUserData) bool { return ratedNotFavorite(data) && !data.liked() },
+		unavailable: warnJellyfinRatingsUnavailable, seriesUnavailable: warnJellyfinRatingSeriesUnavailable,
+	}
+)
+
+func ratedNotFavorite(data jellyfinUserData) bool {
+	return data.score() > 0 && !data.IsFavorite
+}
+
+// sideListings are the listings Stream reads after the watch history. A
+// lookback skips ratings below a like: they need a read of every movie and
+// show, which would make a short lookback as long as a full import. A full
+// import brings them in.
+func (p *JellyfinProvider) sideListings() []jellyfinSideListing {
+	if p.playedSince != nil {
+		return []jellyfinSideListing{jellyfinFavorites, jellyfinLiked}
+	}
+	return []jellyfinSideListing{jellyfinFavorites, jellyfinLiked, jellyfinDisliked}
+}
+
+// Stream reads played and resumable movies and episodes, then favorite and
+// rated movies, shows, and episodes. Jellyfin records a whole-show or
+// whole-season "mark played" on each episode, so episode leaves carry those
+// markers too. The resumable list is held and merged into the played pages;
+// favorites and ratings follow on their own, because they only add a favorite
+// or a rating to the item.
 func (p *JellyfinProvider) Stream(ctx context.Context, from *StreamPosition, sink RecordSink) error {
 	sink = markSinkErrors(sink)
 	// Resume positions are secondary to the played history: a slow or failing
@@ -89,7 +147,12 @@ func (p *JellyfinProvider) Stream(ctx context.Context, from *StreamPosition, sin
 			}
 		}
 	}
-	return p.streamFavorites(ctx, from, series, sink)
+	for _, listing := range p.sideListings() {
+		if err := p.streamSide(ctx, from, listing, series, sink); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // streamLookback reads the played-since window and reports whether the full
@@ -124,54 +187,77 @@ func (p *JellyfinProvider) emitWatched(ctx context.Context, page []jellyfinItem,
 	return sink(RecordBatch{Records: records, Resume: resume})
 }
 
-func (p *JellyfinProvider) streamFavorites(ctx context.Context, from *StreamPosition, series *lookupCache[jellyfinItem], sink RecordSink) error {
-	if !stageReached(from, jellyfinStages, jellyfinStageFavorites) {
+// streamSide reads one side listing. Like the resume list, it is secondary to
+// the watch history: a failed read leaves a warning, and the run goes on.
+func (p *JellyfinProvider) streamSide(ctx context.Context, from *StreamPosition, listing jellyfinSideListing, series *lookupCache[jellyfinItem], sink RecordSink) error {
+	if !stageReached(from, jellyfinStages, listing.stage) {
 		return nil
 	}
 	seriesFailed := false
-	err := p.client.forEachItemsPage(ctx, p.auth, "IsFavorite", jellyfinFavoriteItemTypes, stageOffset(from, jellyfinStageFavorites), func(page []jellyfinItem, start int) error {
-		var warnings []string
-		meta := map[string]jellyfinItem{}
-		if !seriesFailed {
-			var err error
-			meta, err = p.resolveSeries(ctx, page, series)
-			switch {
-			case err != nil && isFatalListingError(ctx, err):
-				return err
-			case err != nil:
-				// Like the favorites query, a failure here cannot discard the
-				// watch history. Favorite episodes keep only their own IDs.
-				slog.WarnContext(ctx, "jellyfin history import: favorite series metadata unavailable", "component", "historyimport", "error", jellyfinWarningLogError(err))
-				warnings = append(warnings, warnJellyfinFavoriteSeriesUnavailable)
-				seriesFailed = true
-				meta = map[string]jellyfinItem{}
-			}
+	err := p.client.forEachItemsPage(ctx, p.auth, listing.filter, listing.types, stageOffset(from, listing.stage), func(page []jellyfinItem, start int) error {
+		if listing.keep != nil {
+			page = slices.DeleteFunc(page, func(item jellyfinItem) bool { return !listing.keep(item.UserData) })
+		}
+		meta, warnings, err := p.resolveSideSeries(ctx, page, series, listing, &seriesFailed)
+		if err != nil {
+			return err
 		}
 		records := make([]Record, 0, len(page))
 		for _, item := range page {
 			record := normalizeJellyfinItem(item, meta[item.SeriesID])
-			record.Favorite = true
+			record.Favorite = record.Favorite || listing.favorite
 			record.NoWatchState = true
 			if item.IndexNumberEnd > item.IndexNumber {
 				// The watch records own a multi-episode file's runtime: its full
 				// runtime must not replace the first episode's share.
 				record.DurationSeconds = 0
 			}
-			// A lookback may have skipped this item's play, so only a full read
-			// has already counted it.
-			record.RepeatOfWatch = p.playedSince == nil && repeatsWatch(record, item.UserData.Played, item.UserData.PlaybackPositionTicks)
+			record.RepeatOfWatch = p.deliveredAsWatch(record, item.UserData)
 			records = append(records, record)
 		}
-		return sink(RecordBatch{Records: records, Warnings: warnings, Resume: StreamPosition{Stage: jellyfinStageFavorites, Offset: start}})
+		return sink(RecordBatch{Records: records, Warnings: warnings, Resume: StreamPosition{Stage: listing.stage, Offset: start}})
 	})
 	if err != nil {
 		if isFatalListingError(ctx, err) {
 			return err
 		}
-		slog.WarnContext(ctx, "jellyfin history import: favorites unavailable", "component", "historyimport", "error", jellyfinWarningLogError(err))
-		return sink(RecordBatch{Warnings: []string{warnJellyfinFavoritesUnavailable}})
+		slog.WarnContext(ctx, "jellyfin history import: side listing unavailable", "component", "historyimport", "listing", listing.name, "error", jellyfinWarningLogError(err))
+		return sink(RecordBatch{Warnings: []string{listing.unavailable}})
 	}
 	return nil
+}
+
+// deliveredAsWatch reports whether a favorite or rated item was already
+// delivered as a watch record, so it counts once. Every item in progress was:
+// the resume list is read in full. A played one was when the played read
+// covered its last play, which a lookback does only inside its window. A
+// lookback that fell back to the full read delivered older plays too; those
+// count twice rather than not at all.
+func (p *JellyfinProvider) deliveredAsWatch(record Record, data jellyfinUserData) bool {
+	played := data.Played
+	if p.playedSince != nil {
+		played = played && data.LastPlayedDate != nil && !data.LastPlayedDate.Before(*p.playedSince)
+	}
+	return repeatsWatch(record, played, data.PlaybackPositionTicks)
+}
+
+// resolveSideSeries resolves the series of a side listing page. Like the
+// listing, a failed lookup cannot discard the watch history: it leaves a
+// warning, and the listing's episodes keep only their own IDs from then on.
+func (p *JellyfinProvider) resolveSideSeries(ctx context.Context, page []jellyfinItem, series *lookupCache[jellyfinItem], listing jellyfinSideListing, failed *bool) (map[string]jellyfinItem, []string, error) {
+	if *failed {
+		return nil, nil, nil
+	}
+	meta, err := p.resolveSeries(ctx, page, series)
+	switch {
+	case err == nil:
+		return meta, nil, nil
+	case isFatalListingError(ctx, err):
+		return nil, nil, err
+	}
+	slog.WarnContext(ctx, "jellyfin history import: series metadata unavailable", "component", "historyimport", "listing", listing.name, "error", jellyfinWarningLogError(err))
+	*failed = true
+	return nil, []string{listing.seriesUnavailable}, nil
 }
 
 func jellyfinWarningLogError(err error) string {
@@ -221,7 +307,8 @@ func jellyfinWatchedRecords(item jellyfinItem, series jellyfinItem) []Record {
 func normalizeJellyfinItem(item jellyfinItem, series jellyfinItem) Record {
 	// A missing LastPlayedDate leaves UpdatedAt zero, which the import treats
 	// as older than any local activity instead of as "now".
-	record := Record{ExternalID: item.ID, Title: item.Name, Year: item.ProductionYear, Played: item.UserData.Played, PlayCount: item.UserData.PlayCount, PositionSeconds: ticksToSeconds(item.UserData.PlaybackPositionTicks), DurationSeconds: ticksToSeconds(item.RunTimeTicks), Favorite: item.UserData.IsFavorite}
+	// Jellyfin keeps no rating time, so RatedAt stays nil.
+	record := Record{ExternalID: item.ID, Title: item.Name, Year: item.ProductionYear, Played: item.UserData.Played, PlayCount: item.UserData.PlayCount, PositionSeconds: ticksToSeconds(item.UserData.PlaybackPositionTicks), DurationSeconds: ticksToSeconds(item.RunTimeTicks), Favorite: item.UserData.IsFavorite, Rating: item.UserData.score()}
 	if item.UserData.LastPlayedDate != nil {
 		record.LastPlayedAt = item.UserData.LastPlayedDate
 		record.UpdatedAt = item.UserData.LastPlayedDate.UTC()
