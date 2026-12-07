@@ -85411,6 +85411,90 @@
       "value": "Sinhroniziraj spletne oznake"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", vnos "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Odstrani"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Vsak naslov je naveden pod virom, ki ga je prvi našel, zato se lahko kateri od vaših vnosov prikaže v drugi skupini, spremenjen naslov pa se lahko približno pet minut prikazuje dvakrat."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Vaše objavljene končne točke"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Izpeljano iz vrat UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Zaznano na tem strežniku"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Vaš vnos"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Naslov gostitelja"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Preslikava vrat usmerjevalnika"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Javni naslov prek STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Predvideno iz STUN in vrat"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Naslovi, ki jih ta strežnik ponuja napravam"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -85449,10 +85533,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Dodaj naslov"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Dodatni naslovi, prek katerih lahko naprave poskusijo neposredno doseči ta strežnik: največ osem vnosov host:port, ločenih z vejicami, kot naslovi IP ali imena DNS. Uporabite zunanja vrata, ki jih posreduje vaš usmerjevalnik ali požarni zid; lahko se razlikujejo od lastnih vrat UDP strežnika."
+      "value": "Največ 8 dodatnih naslovov, ki jih lahko naprave poskusijo; vsak je naslov IP ali ime DNS z zunanjimi vrati, ki jih posreduje vaš usmerjevalnik ali požarni zid in se lahko razlikujejo od vrat UDP strežnika."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -85495,10 +85585,136 @@
       "value": "Na ta strežnik ni neposredno povezana nobena naprava."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Nobena naprava se ne ujema z „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Oddaljeni naslov"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Iskanje po napravi ali računu"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano: "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naprave"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano: "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naprav"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano: "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naprav"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano: "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naprav"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -85597,10 +85813,28 @@
       "value": "Oddajni medpomnilnik vtičnice"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Omrežje"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Ta strežnik"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Uglaševanje gostitelja"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Prilagoditev gostitelja in poslušalci"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -85705,6 +85939,16 @@
       "value": "Preslikava vrat"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Javni IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -85726,7 +85970,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Vklop te možnosti odpre vrata UDP za neposredne povezave in zaprosi usmerjevalnik za njihovo posredovanje, kadar je vklopljena Preslikava vrat. Zaženi preverjanje samo preveri trenutno stanje."
+      "value": "„Zaženi preverjanje“ pri strežnikih STUN poizve po javnem naslovu tega strežnika in, kadar je vklopljena Preslikava vrat, poišče usmerjevalnik, ki lahko preslika vrata, ne da bi kar koli spremenil."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -86049,16 +86293,80 @@
       "value": "Neznano"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Dodaj strežnik"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Največ 8 vnosov host:port, ločenih z vejicami. Pustite prazno, če želite uporabiti privzete vrednosti."
+      "value": "Največ 8 strežnikov, ki strežniku Silo sporočijo njegov javni naslov; brez njih Silo uporabi privzete strežnike."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Strežniki STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " naprava je neposredno povezana"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " napravi sta neposredno povezani"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " naprave so neposredno povezane"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " naprav je neposredno povezanih"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -131745,6 +132053,30 @@
     {
       "type": 0,
       "value": "Sledi"
+    }
+  ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Vrstni red MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Ročni vrstni red"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Ročni vrstni red sledi vrstnemu redu, ki je bil ročno nastavljen z možnostjo Custom Order na strani seznama v storitvi MDBList. Za sezname, ki jih ni nihče preuredil, ohranite razvrstitev MDBList. Zasebni seznami so vedno v razvrstitvi MDBList. Če želite naslove prikazati v tem vrstnem redu, naj bo možnost Vrstni red nastavljena na Vrstni red seznama."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Razvrstitev MDBList"
     }
   ],
   "web.collections.syncedList.matchInto": [

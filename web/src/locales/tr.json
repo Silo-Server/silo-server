@@ -70120,6 +70120,98 @@
       "value": "Çevrimiçi işaretçileri eşitle"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": ". giriş"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Kaldır"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Her adres, onu ilk bulan kaynağın altında listelenir; bu nedenle girişlerinizden biri başka bir grupta görünebilir ve değişen bir adres yaklaşık beş dakika boyunca iki kez görünebilir."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Duyurduğunuz uç noktalar"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": " bağlantı noktasından türetildi"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Bu sunucuda algılandı"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Girişiniz"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Ana makine adresi"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Yönlendirici bağlantı noktası eşleme"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "STUN ile genel adres"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "STUN ve bağlantı noktasından tahmin edildi"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Bu sunucunun cihazlara sunduğu adresler"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70158,10 +70250,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Adres ekle"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Cihazların bu sunucuya doğrudan ulaşmayı deneyebileceği ek adresler: virgülle ayrılmış, IP adresi veya DNS adı biçiminde en fazla sekiz host:port girişi. Yönlendiricinizin veya güvenlik duvarınızın yönlendirdiği dış bağlantı noktasını kullanın; bu, sunucunun kendi UDP bağlantı noktasından farklı olabilir."
+      "value": "Cihazların deneyebileceği en fazla 8 ek adres. Her biri, bir IP adresi veya DNS adı ile yönlendiricinizin ya da güvenlik duvarınızın yönlendirdiği dış bağlantı noktasından oluşur; bu bağlantı noktası sunucunun UDP bağlantı noktasından farklı olabilir."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -70204,10 +70302,80 @@
       "value": "Bu sunucuya doğrudan bağlı cihaz yok."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "” ile eşleşen cihaz yok."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Uzak adres"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Cihaza veya hesaba göre ara"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cihazdan "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " tanesi gösteriliyor"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cihazdan "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " tanesi gösteriliyor"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -70306,10 +70474,28 @@
       "value": "Soket gönderme arabelleği"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Ağ"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Bu sunucu"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Ana makine ince ayarları"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Ana makine ayarları ve dinleyiciler"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -70414,6 +70600,16 @@
       "value": "Bağlantı noktası eşleme"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Genel IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -70439,7 +70635,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Bunu açmak doğrudan bağlantılar için bir UDP bağlantı noktası açar ve “Bağlantı noktası eşleme” açıkken yönlendiricinizden bu bağlantı noktasını yönlendirmesini ister. “Kontrolü çalıştır” yalnızca geçerli durumu inceler."
+      "value": "“Kontrolü çalıştır”, hiçbir şeyi değiştirmeden STUN sunucularından bu sunucunun genel adresini ister ve “Bağlantı noktası eşleme” açıksa bağlantı noktalarını eşleyebilen bir yönlendirici arar."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -70762,16 +70958,56 @@
       "value": "Bilinmiyor"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Sunucu ekle"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Virgülle ayrılmış en fazla 8 host:port girdisi. Varsayılanları kullanmak için boş bırakın."
+      "value": "Silo’ya genel adresini bildiren en fazla 8 sunucu; hiç sunucu yoksa Silo varsayılanlarını kullanır."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN sunucuları"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " cihaz doğrudan bağlı"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " cihaz doğrudan bağlı"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -110271,6 +110507,30 @@
     {
       "type": 0,
       "value": "Takip ettiği"
+    }
+  ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList sırası"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Özel sıra"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Özel sıra, listenin MDBList sayfasında Custom Order ile elle belirlenen sırayı izler. Kimsenin yeniden sıralamadığı listeler için MDBList sıralamasını koruyun. Gizli listeler her zaman MDBList sıralamasıyla gelir. İçerikleri bu sırayla göstermek için “Sıralama” ayarını “Liste sırası” olarak bırakın."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList sıralaması"
     }
   ],
   "web.collections.syncedList.matchInto": [

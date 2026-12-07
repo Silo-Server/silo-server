@@ -98067,6 +98067,90 @@
       "value": "مزامنة العلامات عبر الإنترنت"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": "، الإدخال "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "إزالة"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "يُدرج كل عنوان ضمن المصدر الذي اكتشفه أولًا، لذا قد يظهر أحد إدخالاتك في مجموعة أخرى، وقد يظهر العنوان الذي تغيّر مرتين لمدة خمس دقائق تقريبًا."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "نقاط النهاية المُعلنة الخاصة بك"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "مشتقة من منفذ UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "مكتشفة على هذا الخادم"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "إدخالك"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "عنوان المضيف"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "تعيين المنافذ في الموجّه"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "عنوان عام عبر STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "مُخمَّن من STUN والمنفذ"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "العناوين التي يقدمها هذا الخادم للأجهزة"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -98105,10 +98189,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "إضافة عنوان"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "عناوين إضافية يمكن للأجهزة أن تحاول الوصول عبرها إلى هذا الخادم مباشرةً: حتى ثمانية إدخالات host:port، مفصولة بفواصل، في صورة عناوين IP أو أسماء DNS. استخدم المنفذ الخارجي الذي يعيد الموجّه أو جدار الحماية توجيهه؛ فقد يختلف عن منفذ UDP الخاص بالخادم نفسه."
+      "value": "حتى 8 عناوين إضافية يمكن للأجهزة تجربتها، كل منها عنوان IP أو اسم DNS مع المنفذ الخارجي الذي يعيد الموجّه أو جدار الحماية توجيهه، وقد يختلف عن منفذ UDP الخاص بالخادم."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -98151,10 +98241,168 @@
       "value": "لا يوجد جهاز متصل مباشرةً بهذا الخادم."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "لا يوجد جهاز يطابق «"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "العنوان البعيد"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "البحث حسب الجهاز أو الحساب"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عرض "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " جهاز"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عرض "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " من جهاز واحد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عرض "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " من جهازين"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عرض "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " أجهزة"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عرض "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " جهازًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عرض "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " جهاز"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -98253,10 +98501,28 @@
       "value": "مخزن الإرسال المؤقت للمقبس"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "الشبكة"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "هذا الخادم"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "ضبط المضيف"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "ضبط المضيف وأدوات الاستماع"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -98361,6 +98627,16 @@
       "value": "تعيين المنافذ"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "عنوان IP العام: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -98382,7 +98658,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "يفتح تفعيل هذا الخيار منفذ UDP للاتصالات المباشرة، ويطلب من الموجّه إعادة توجيهه عندما يكون «تعيين المنافذ» مفعّلًا. أما «إجراء الفحص» فيفحص الحالة الحالية فقط."
+      "value": "يطلب «إجراء الفحص» من خوادم STUN العنوان العام لهذا الخادم، ويبحث عن موجّه يمكنه تعيين المنافذ عندما يكون «تعيين المنافذ» مفعّلًا، دون تغيير أي شيء."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -98705,16 +98981,92 @@
       "value": "غير معروف"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "إضافة خادم"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "حتى 8 إدخالات host:port مفصولة بفواصل. اتركه فارغًا لاستخدام القيم الافتراضية."
+      "value": "حتى 8 خوادم تُعلم Silo بعنوانه العام؛ وإن لم يوجد أي منها، يستخدم Silo خوادمه الافتراضية."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "خوادم STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا أجهزة متصلة مباشرةً"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "جهاز واحد متصل مباشرةً"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "جهازان متصلان مباشرةً"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " أجهزة متصلة مباشرةً"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " جهازًا متصلًا مباشرةً"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " جهاز متصل مباشرةً"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -149217,6 +149569,30 @@
     {
       "type": 0,
       "value": "تتبع"
+    }
+  ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "ترتيب MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "ترتيب مخصص"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "يتبع الترتيب المخصص الترتيب الذي حُدِّد يدويًا باستخدام Custom Order في صفحة القائمة على MDBList. أبقِ على تصنيف MDBList للقوائم التي لم يُعِد أحد ترتيبها. تأتي القوائم الخاصة دائمًا بتصنيف MDBList. لعرض العناوين بهذا الترتيب، اترك «الترتيب» على «ترتيب القائمة»."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "تصنيف MDBList"
     }
   ],
   "web.collections.syncedList.matchInto": [
