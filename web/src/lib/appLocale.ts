@@ -14,8 +14,9 @@ import { LOCALES } from "../locales/keys.ts";
 
 /**
  * Languages the web client ships, with each one's name in itself for the
- * language pickers and its writing direction. A fixed table rather than `Intl.DisplayNames`, so the
- * signed-out screens load no CLDR data and every browser shows the same names.
+ * language pickers and its writing direction. A fixed table rather than
+ * `Intl.DisplayNames`, so the signed-out screens load no CLDR data and every
+ * browser shows the same names.
  */
 export const SHIPPED_LANGUAGES = [
   { tag: "en", endonym: "English", dir: "ltr" },
