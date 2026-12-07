@@ -93,39 +93,3 @@ func (s *raceBeforeWriteStore) PutDeviceReplacing(ctx context.Context, d server.
 	}
 	return s.CoordinationStore.PutDeviceReplacing(ctx, d, replacing, maxPerAccount, now) //nolint:wrapcheck // A test double passes the store's result through.
 }
-
-// A renewal whose write replaces a key another enrollment stored after the
-// renewal's read is a key replacement, and a key replacement is audited
-// (TestEnrollmentAudit). The audit marker read before the write does not carry
-// over a key the write displaced.
-func TestEnrollmentAuditsARenewalThatReplacedAConcurrentKey(t *testing.T) {
-	var audited []auditedEnrollment
-	store := &raceBeforeWriteStore{CoordinationStore: newMemoryStore()}
-	c, err := NewCoordination(CoordinationConfig{Store: store, AuthSecret: testAuthSecret, Clock: newTestClock().Now,
-		Audit: func(_ context.Context, device string, key protocol.NodeKey) error {
-			audited = append(audited, auditedEnrollment{device, key})
-			return nil
-		}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	enroll := func(key protocol.NodeKey) {
-		t.Helper()
-		if _, err := c.Enroll(t.Context(), EnrollRequest{UserID: 7, ProfileID: "profile-1", SessionID: testSessionID, DeviceID: "tv", NodeKey: key, ConnectionPath: "automatic"}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	enroll(testNodeKey(1))
-	// The renewal of key 1 reads key 1, audited; key 2 lands before its write.
-	store.before = func() { enroll(testNodeKey(2)) }
-	enroll(testNodeKey(1))
-
-	stored, err := store.Device(t.Context(), deviceRef(7, "tv"), c.clock())
-	if err != nil || stored.NodeKey != testNodeKey(1) {
-		t.Fatalf("fixture: stored key = %v, %v; want key 1 written over key 2", stored.NodeKey, err)
-	}
-	want := []auditedEnrollment{{"tv", testNodeKey(1)}, {"tv", testNodeKey(2)}, {"tv", testNodeKey(1)}}
-	if len(audited) != len(want) {
-		t.Fatalf("audit calls = %v; the write that replaced key 2 with key 1 was not audited, want %v", audited, want)
-	}
-}

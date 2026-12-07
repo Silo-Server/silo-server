@@ -280,12 +280,6 @@ func (c *upperChat) fn(_ context.Context, _ string, user string) (string, error)
 	return string(b), nil
 }
 
-func (c *upperChat) callCount() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.calls
-}
-
 // --- helpers ---
 
 func testService(t *testing.T, repo *fakeRepo, content *fakeContent, locs *fakeLocs, chat *upperChat) *Service {

@@ -365,32 +365,6 @@ func TestProcessReleasesWhenSettingsAreUnreadable(t *testing.T) {
 	}
 }
 
-// lockedSettings is a settings reader a test can change while the service
-// reads it.
-type lockedSettings struct {
-	mu     sync.Mutex
-	values map[string]string
-	reads  chan string
-}
-
-func (l *lockedSettings) Get(_ context.Context, key string) (string, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.reads != nil {
-		select {
-		case l.reads <- key:
-		default:
-		}
-	}
-	return l.values[key], nil
-}
-
-func (l *lockedSettings) set(key, value string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.values[key] = value
-}
-
 // TestRequestedReconcileRetriesAfterLockContention keeps a requested pass
 // that another server's lock skipped: the server tries again.
 func TestRequestedReconcileRetriesAfterLockContention(t *testing.T) {
@@ -426,17 +400,6 @@ func TestRequestedReconcileRetriesAfterLockContention(t *testing.T) {
 			t.Fatal("a pass skipped by lock contention was not retried")
 		}
 	}
-}
-
-// settingExtractor changes a setting while a run is in progress.
-type settingExtractor struct {
-	fakeExtractor
-	settings *lockedSettings
-}
-
-func (e *settingExtractor) Extract(ctx context.Context, job *Job, req mediasample.Request) (mediasample.Result, error) {
-	e.settings.set(WidthSetting, "320")
-	return e.fakeExtractor.Extract(ctx, job, req)
 }
 
 // TestSheetsToneMapNamesTheSourceSignal hands sheets the base signal playback

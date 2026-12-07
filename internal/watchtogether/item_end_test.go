@@ -143,14 +143,3 @@ func TestAnotherServerFinishesTheItemForEveryonePG(t *testing.T) {
 		}
 	}
 }
-
-// deadlineFiles records whether a lookup could be abandoned.
-type deadlineFiles struct {
-	filesByID
-	hadDeadline *bool
-}
-
-func (f deadlineFiles) GetByID(ctx context.Context, id int) (*models.MediaFile, error) {
-	_, *f.hadDeadline = ctx.Deadline()
-	return f.filesByID.GetByID(ctx, id)
-}

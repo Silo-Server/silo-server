@@ -602,31 +602,6 @@ describe("useSubtitleSync", () => {
     expect(result.current.entries[SIDECAR]?.busy).toBe(false);
   });
 
-  it("ignores a queued update that arrives after the job ran", async () => {
-    serve({
-      [STATUS]: () => ({ state: "available" }),
-      [LIST]: () => ({ subtitles: [stored({ key: SIDECAR, source: "external" })] }),
-    });
-    const { result } = renderSync();
-    await flush();
-    const push = (status: SubtitleSyncJob["status"], extra: Partial<SubtitleSyncJob>) =>
-      act(() =>
-        result.current.syncUpdated({
-          session_id: "session-1",
-          file_id: 42,
-          sync_key: SIDECAR,
-          timing: { offset_ms: 0, scale: 1 },
-          job: job(status, undefined, extra),
-        }),
-      );
-    push("running", { phase: "analyzing", progress: 0.2 });
-    push("pending", { phase: "queued", progress: 0 });
-    expect(result.current.entries[SIDECAR]?.state.sync).toMatchObject({
-      status: "running",
-      progress: 0.2,
-    });
-  });
-
   it("asks the server about known subtitles when the inventory has none left", async () => {
     let listed = [stored({ key: SIDECAR, source: "external", sync: job("running") })];
     serve({

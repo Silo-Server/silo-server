@@ -2,7 +2,6 @@
 package config
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -28,10 +27,6 @@ func TestEffectiveAdminSettingsEmptyCanonicalS3ValuesUseLegacyFallbacks(t *testi
 		t.Fatalf("s3.public_token_ttl = %q, want legacy 3600", got)
 	}
 }
-
-type mapSettings map[string]string
-
-func (m mapSettings) Get(_ context.Context, key string) (string, error) { return m[key], nil }
 
 // TestNormalizeAdminSettingRejectsInvalidValues verifies invalid admin settings are rejected.
 func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {

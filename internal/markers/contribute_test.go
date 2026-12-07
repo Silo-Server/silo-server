@@ -64,13 +64,6 @@ type fakeConfig map[string]ProviderConfig
 
 func (f fakeConfig) Load(context.Context) (map[string]ProviderConfig, error) { return f, nil }
 
-// unreadableConfig is provider config whose stored rows cannot be read.
-type unreadableConfig struct{}
-
-func (unreadableConfig) Load(context.Context) (map[string]ProviderConfig, error) {
-	return nil, errors.New("database unavailable")
-}
-
 type fakeRecorder struct {
 	mu       sync.Mutex
 	recorded []ContributionRow

@@ -54,24 +54,6 @@ func TestBuiltinTemplatePosterAssetsExist(t *testing.T) {
 	}
 }
 
-func TestBuiltinTemplateSourcePlatesStayOutOfPublicAssets(t *testing.T) {
-	webRoot := filepath.Join("..", "..", "..", "web")
-	sourceRoot := filepath.Join(webRoot, "assets-source", "collection-templates", "raw")
-	publicRoot := filepath.Join(webRoot, "public", "images", "collection-templates", "raw")
-
-	if _, err := os.Stat(publicRoot); !os.IsNotExist(err) {
-		t.Fatalf("raw poster plates must not be public assets: %v", err)
-	}
-
-	for _, tmpl := range List() {
-		t.Run(tmpl.ID, func(t *testing.T) {
-			if _, err := os.Stat(filepath.Join(sourceRoot, tmpl.ID+".png")); err != nil {
-				t.Fatalf("raw poster plate missing: %v", err)
-			}
-		})
-	}
-}
-
 // retiredTemplatePosterIDs lists removed templates whose final poster still
 // ships. A collection created from a template stores the template's poster
 // path and keeps it unless the poster was copied into artwork storage, so

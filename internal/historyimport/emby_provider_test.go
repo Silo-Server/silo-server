@@ -129,18 +129,6 @@ func (f *fakeEmby) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (f *fakeEmby) requestsFor(key string) []url.Values {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var matched []url.Values
-	for _, query := range f.requests {
-		if query.Get("Filters") == key || (key == "Ids" && query.Get("Ids") != "") {
-			matched = append(matched, query)
-		}
-	}
-	return matched
-}
-
 func (f *fakeEmby) provider(t *testing.T) *EmbyProvider {
 	t.Helper()
 	f.t = t
@@ -170,8 +158,6 @@ func fetchEmbyRecords(t *testing.T, provider *EmbyProvider) (map[string]Record, 
 	}
 	return byID, warnings
 }
-
-var embySeverance = embyItem{ID: "series-1", Name: "Severance", Type: "Series", ProductionYear: 2022, ProviderIDs: map[string]string{"Tvdb": "371980", "Tmdb": "95396"}}
 
 func TestEmbyProviderKeepsRangeRuntimeWhenFileIsFavorite(t *testing.T) {
 	t.Parallel()

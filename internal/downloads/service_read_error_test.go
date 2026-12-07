@@ -36,20 +36,6 @@ func (w *interruptedResponseWriter) Write([]byte) (int, error) {
 	return 0, io.ErrClosedPipe
 }
 
-type truncatedResponseWriter struct {
-	*httptest.ResponseRecorder
-	path string
-	t    *testing.T
-}
-
-func (w *truncatedResponseWriter) WriteHeader(status int) {
-	if status == http.StatusOK {
-		if err := os.Truncate(w.path, 16); err != nil {
-			w.t.Fatal(err)
-		}
-	}
-	w.ResponseRecorder.WriteHeader(status)
-}
 func TestLocalDownloadCanceledWritePersistsFailureDB(t *testing.T) {
 	for _, terminal := range []string{"", StatusCompleted, StatusCancelled} {
 		t.Run("newer-status-"+terminal, func(t *testing.T) {

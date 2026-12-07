@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"testing"
 	"time"
@@ -26,16 +25,6 @@ func TestItemsQueryCombinedCatalogFilters(t *testing.T) {
 	if !q.hasIntersectingFilters() {
 		t.Fatal("combined request must use shared catalog predicates")
 	}
-}
-
-type composedBrowseContent struct {
-	countingContentService
-	params url.Values
-}
-
-func (s *composedBrowseContent) BrowseItems(_ context.Context, _ *Session, params url.Values) (*upstreamBrowseResponse, error) {
-	s.params = params
-	return &upstreamBrowseResponse{Items: []upstreamListItem{}}, nil
 }
 
 type upcomingContractRepo struct {
@@ -299,10 +288,4 @@ func TestParentEpisodesWithoutLimitReturnWholeSeries(t *testing.T) {
 			})
 		}
 	}
-}
-
-type presentationViewsContent struct{ countingContentService }
-
-func (*presentationViewsContent) ListUserLibraries(context.Context, *Session) ([]upstreamUserLibrary, error) {
-	return []upstreamUserLibrary{{ID: 3, Name: "Movies", Type: "movies", PosterPath: "poster.jpg", PosterURL: "https://example.com/poster.jpg"}}, nil
 }
