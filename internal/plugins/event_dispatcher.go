@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -117,11 +116,13 @@ type EventDispatcher struct {
 	intake chan producedEvent
 	// wake asks the delivery loop to claim now rather than at its next poll.
 	wake chan struct{}
-	// retryMu guards retryDeadlines (sorted ascending) so locally scheduled
-	// retries are not delayed past their backoff delay when the idle poll has
-	// backed off, even when multiple deliveries schedule different retry delays.
+	// retryMu guards retryDeadlines (keyed by delivery ID, aligned to 1s
+	// wakeup buckets) so locally scheduled retries are not delayed past their
+	// backoff delay when the idle poll has backed off, claimed deliveries clear
+	// their pending wake, and bursts of failures coalesce into one poll per
+	// second instead of one per delivery.
 	retryMu        sync.Mutex
-	retryDeadlines []time.Time
+	retryDeadlines map[int64]time.Time
 
 	hubUnsubscribe func()
 	// cancel ends the goroutines Start runs, and loops waits for them.
@@ -610,41 +611,67 @@ func (d *EventDispatcher) wakeDeliveries() {
 	}
 }
 
-func (d *EventDispatcher) noteRetryDue(due time.Time) {
+// retryWakeGranularity coalesces nearby local retry deadlines onto one-second
+// wakeup boundaries so a burst of N failures within a second triggers one
+// claim pass rather than N separate polls.
+const retryWakeGranularity = time.Second
+
+func alignRetryWake(due time.Time) time.Time {
+	// Round up to the next whole second so the timer never fires before
+	// PostgreSQL's next_attempt_at <= NOW() holds.
+	if ns := due.Nanosecond(); ns > 0 {
+		return due.Add(retryWakeGranularity - time.Duration(ns))
+	}
+	return due
+}
+
+func (d *EventDispatcher) noteRetryDue(deliveryID int64, due time.Time) {
 	d.retryMu.Lock()
 	defer d.retryMu.Unlock()
 	now := d.now()
 	d.pruneRetryDeadlinesLocked(now)
+	due = alignRetryWake(due)
 	if !due.After(now) {
 		return
 	}
-	i, found := slices.BinarySearchFunc(d.retryDeadlines, due, time.Time.Compare)
-	if !found {
-		d.retryDeadlines = slices.Insert(d.retryDeadlines, i, due)
+	if d.retryDeadlines == nil {
+		d.retryDeadlines = make(map[int64]time.Time)
 	}
+	d.retryDeadlines[deliveryID] = due
+}
+
+func (d *EventDispatcher) clearRetryDue(claimed []EventDelivery) {
+	if len(claimed) == 0 {
+		return
+	}
+	d.retryMu.Lock()
+	for _, delivery := range claimed {
+		delete(d.retryDeadlines, delivery.ID)
+	}
+	d.retryMu.Unlock()
 }
 
 func (d *EventDispatcher) nextRetryWait(now time.Time) (time.Duration, bool) {
 	d.retryMu.Lock()
 	defer d.retryMu.Unlock()
 	d.pruneRetryDeadlinesLocked(now)
-	if len(d.retryDeadlines) == 0 {
+	var earliest time.Time
+	for _, due := range d.retryDeadlines {
+		if earliest.IsZero() || due.Before(earliest) {
+			earliest = due
+		}
+	}
+	if earliest.IsZero() {
 		return 0, false
 	}
-	return d.retryDeadlines[0].Sub(now), true
+	return earliest.Sub(now), true
 }
 
 func (d *EventDispatcher) pruneRetryDeadlinesLocked(now time.Time) {
-	drop := 0
-	for drop < len(d.retryDeadlines) && !d.retryDeadlines[drop].After(now) {
-		drop++
-	}
-	if drop == 0 {
-		return
-	}
-	d.retryDeadlines = slices.Delete(d.retryDeadlines, 0, drop)
-	if len(d.retryDeadlines) == 0 && cap(d.retryDeadlines) > 64 {
-		d.retryDeadlines = nil
+	for id, due := range d.retryDeadlines {
+		if !due.After(now) {
+			delete(d.retryDeadlines, id)
+		}
 	}
 }
 
@@ -707,6 +734,7 @@ func (d *EventDispatcher) claimAndDeliver(ctx context.Context) bool {
 		}
 		if len(claimed) > 0 {
 			claimedAny = true
+			d.clearRetryDue(claimed)
 		}
 		for _, delivery := range claimed {
 			d.sem <- struct{}{}
@@ -775,7 +803,7 @@ func (d *EventDispatcher) deliver(ctx context.Context, delivery EventDelivery) {
 		if recordErr == nil {
 			// Cushion slightly past delay so Postgres's next_attempt_at <= NOW()
 			// holds when the timer fires.
-			d.noteRetryDue(d.now().Add(delay + 100*time.Millisecond))
+			d.noteRetryDue(delivery.ID, d.now().Add(delay+100*time.Millisecond))
 		}
 	}
 	if recordErr != nil {

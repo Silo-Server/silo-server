@@ -453,33 +453,39 @@ func TestDeliveryErrorIsSanitized(t *testing.T) {
 }
 
 // TestEventDispatcherPreservesLaterRetryDeadlines ensures scheduling a shorter
-// retry alongside longer ones does not discard the later wakeup deadlines once
-// the earliest retry fires.
+// retry alongside longer ones keeps later wakeup deadlines, coalesces bursts
+// within a second onto one wakeup, and drops deadlines once deliveries are
+// claimed.
 func TestEventDispatcherPreservesLaterRetryDeadlines(t *testing.T) {
 	now := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
 	d := NewEventDispatcher(newFakeBus(), nil, &fakeInstallationStore{}, staticResolver{}, newMemoryDeliveryStore(), 4)
 	d.now = func() time.Time { return now }
 
-	d.noteRetryDue(now.Add(10 * time.Second))
-	d.noteRetryDue(now.Add(60 * time.Second))
-	d.noteRetryDue(now.Add(30 * time.Second))
-	d.noteRetryDue(now.Add(30 * time.Second)) // duplicate
+	// A burst of failures within one second coalesces onto a single 1s wakeup.
+	for i := int64(1); i <= 20; i++ {
+		d.noteRetryDue(i, now.Add(10*time.Second+time.Duration(i)*25*time.Millisecond))
+	}
+	d.noteRetryDue(100, now.Add(60*time.Second))
+	d.noteRetryDue(101, now.Add(30*time.Second))
 
-	if got, ok := d.nextRetryWait(now); !ok || got != 10*time.Second {
-		t.Fatalf("nextRetryWait(t0) = (%v, %v), want (10s, true)", got, ok)
+	if got, ok := d.nextRetryWait(now); !ok || got != 11*time.Second {
+		t.Fatalf("nextRetryWait(t0) = (%v, %v), want (11s, true)", got, ok)
 	}
 
-	now = now.Add(10 * time.Second)
-	if got, ok := d.nextRetryWait(now); !ok || got != 20*time.Second {
-		t.Fatalf("nextRetryWait(t0+10s) = (%v, %v), want (20s, true)", got, ok)
+	// Once the 11s coalesced bucket passes, all 20 burst deliveries clear at
+	// once and the next wakeup advances straight to the 30s deadline.
+	now = now.Add(11 * time.Second)
+	if got, ok := d.nextRetryWait(now); !ok || got != 19*time.Second {
+		t.Fatalf("nextRetryWait(t0+11s) = (%v, %v), want (19s, true)", got, ok)
 	}
 
-	now = now.Add(20 * time.Second)
-	if got, ok := d.nextRetryWait(now); !ok || got != 30*time.Second {
-		t.Fatalf("nextRetryWait(t0+30s) = (%v, %v), want (30s, true)", got, ok)
+	// Claiming delivery 101 cancels its 30s wakeup immediately while keeping 100's 60s wakeup.
+	d.clearRetryDue([]EventDelivery{{ID: 101}})
+	if got, ok := d.nextRetryWait(now); !ok || got != 49*time.Second {
+		t.Fatalf("nextRetryWait after clearing ID 101 = (%v, %v), want (49s, true)", got, ok)
 	}
 
-	now = now.Add(30 * time.Second)
+	now = now.Add(49 * time.Second)
 	if got, ok := d.nextRetryWait(now); ok || got != 0 {
 		t.Fatalf("nextRetryWait(t0+60s) = (%v, %v), want (0s, false)", got, ok)
 	}
