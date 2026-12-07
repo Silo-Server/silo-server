@@ -56,9 +56,14 @@ export function ConnectedDevices() {
       {list.isLoading ? (
         <Skeleton className="h-12 w-full" aria-busy="true" />
       ) : list.error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {readableErrorText(list.error, t("web.common.ui.loadError.generic"))}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-destructive text-sm" role="alert">
+            {readableErrorText(list.error, t("web.common.ui.loadError.generic"))}
+          </p>
+          <Button variant="outline" size="sm" disabled={list.isRetrying} onClick={list.retry}>
+            {t("common.tryAgain")}
+          </Button>
+        </div>
       ) : list.rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           {searching

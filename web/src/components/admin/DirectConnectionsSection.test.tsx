@@ -78,6 +78,8 @@ vi.mock("@/hooks/queries/admin/directConnections", () => ({
     isLoading: false,
     error: null,
     loadMore: vi.fn(),
+    retry: vi.fn(),
+    isRetrying: false,
     isLoadingMore: false,
     loadMoreError: null,
   }),

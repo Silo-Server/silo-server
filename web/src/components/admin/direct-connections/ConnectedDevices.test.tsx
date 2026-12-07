@@ -143,6 +143,28 @@ describe("ConnectedDevices", () => {
     expect(screen.getByRole("searchbox")).toBeInTheDocument();
   });
 
+  it("reads a failed search again with Try again", async () => {
+    let failing = true;
+    handler = (url) => {
+      if (!url.searchParams.has("q")) return page([1, 2], 51, "c1");
+      return failing ? new Response(null, { status: 503 }) : page([2], 1);
+    };
+    mount();
+    await advance();
+    fireEvent.change(searchBox(), { target: { value: "alice" } });
+    await advance(250);
+    await advance();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("Device 002")).not.toBeInTheDocument();
+
+    failing = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await advance();
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("Device 002")).toBeInTheDocument();
+  });
+
   it("searches after a pause, does not poll the search, and returns to the first page", async () => {
     handler = (url) => {
       switch (url.searchParams.get("q")) {

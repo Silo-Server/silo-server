@@ -212,6 +212,11 @@ export function useDirectConnectionPeerList(search: string) {
       setOfflineClick(null);
       void list.fetchNextPage();
     },
+    /** Reads the list shown again from its first page: a search never refetches on its own. */
+    retry: () => {
+      if (!list.isFetching) void list.refetch();
+    },
+    isRetrying: list.isFetching && !list.isFetchingNextPage,
     isLoadingMore: list.isFetchingNextPage,
     loadMoreError:
       offlineClick?.list === shown ? offlineClick.error : loadMoreFailed ? list.error : null,
