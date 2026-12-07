@@ -361,6 +361,11 @@ describe("the peers list", () => {
     });
   }
 
+  /** Moves the fake clock on in short steps, so a retry's delayed read and its result both land. */
+  async function settleInSteps(ms: number) {
+    for (let elapsed = 0; elapsed < ms; elapsed += 100) await settle(100);
+  }
+
   /**
    * Reads the live first page again, as each interval poll does, and waits for the result. React
    * Query tells the hook about a new result with a zero-delay timer, so the fake clock moves on
@@ -484,6 +489,41 @@ describe("the peers list", () => {
       engine = true;
       await pollLive();
       expect(cursorReads(), "continuation reads in all, after the next poll").toBe(2);
+    });
+
+    it("asks a search again when it answers the search's first page", async () => {
+      let searchReadsLeft = 1;
+      stubPeers((url) => {
+        if (url.searchParams.get("q") !== "al") return peerPage([1, 2], 60, "c1");
+        if (searchReadsLeft > 0) {
+          searchReadsLeft -= 1;
+          return noEnginePage();
+        }
+        return peerPage([1], 1);
+      });
+      const view = renderList();
+      await settle();
+      view.rerender({ q: "al" });
+      await settleInSteps(3_000);
+
+      expect(searchReads("al"), "search reads in all").toBe(2);
+      expect(ids(view), "search rows").toEqual(["dev-001"]);
+      expect(view.result.current.error, "search error").toBeNull();
+    });
+
+    it("shows an error, not an empty search, when it answers every search read", async () => {
+      stubPeers((url) =>
+        url.searchParams.get("q") === "al" ? noEnginePage() : peerPage([1, 2], 60, "c1"),
+      );
+      const view = renderList();
+      await settle();
+      view.rerender({ q: "al" });
+      await settleInSteps(10_000);
+
+      expect(searchReads("al"), "search reads in all").toBe(3);
+      expect(view.result.current.error?.message, "search error").toBe(
+        "Something went wrong while loading it. Try again in a moment.",
+      );
     });
 
     it("adds no page when it answers Load more", async () => {

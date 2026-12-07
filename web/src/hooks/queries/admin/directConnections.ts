@@ -134,21 +134,37 @@ export function useAdminDirectConnectionPeers() {
 }
 
 /**
+ * A search's first page came from a replica that does not run the engine. That replica has no
+ * devices, which says nothing about the matches, so the search asks again and, after its retries,
+ * shows this error rather than "No device matches". Its answer reads no names, so a retry is free.
+ */
+class SearchWithoutEngineError extends Error {
+  constructor() {
+    super(t("web.common.ui.loadError.generic"));
+    this.name = "SearchWithoutEngineError";
+  }
+}
+
+/**
  * The pages of a search. Only the search text and Load more read them: no interval, reconnect,
  * window focus or remount refetch, and a term that was left is dropped from the cache, so typing it
  * again reads a fresh first page. A failed read is not retried, and a read started while offline
  * fails at once instead of waiting for the connection to return, so each read the admin asks for
- * costs one read of every name.
+ * costs one read of every name. Only a first page from a replica without the engine is retried.
  */
 function useSearchedDirectConnectionPeers(search: string) {
   const profileContext = captureProfileRequestContext();
   return useInfiniteQuery({
-    queryKey: peersKey(profileContext, search),
+    // Its own key, even for an empty search, so it never shares the live list's query and options.
+    queryKey: [...peersKey(profileContext, search), "search"],
     enabled: search !== "" && profileContext !== null,
-    queryFn: ({ pageParam, signal }) =>
-      readPeersPage(profileContext, { search, cursor: pageParam }, signal),
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await readPeersPage(profileContext, { search, cursor: pageParam }, signal);
+      if (pageParam === undefined && !page.engine_running) throw new SearchWithoutEngineError();
+      return page;
+    },
     ...peerPaging,
-    retry: false,
+    retry: (failures, error) => error instanceof SearchWithoutEngineError && failures < 2,
     retryOnMount: false,
     networkMode: "always",
     staleTime: Infinity,
