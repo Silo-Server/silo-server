@@ -46,9 +46,11 @@ type QueryExecutor struct {
 	BaseRelationArgs []any
 	// CollectionMembers marks BaseRelationSQL as a stored collection's
 	// titles, episodes and seasons, whose file rules and sorts read each
-	// row's files by its type, in MemberFileLibraryIDs (nil: any library).
-	CollectionMembers    bool
-	MemberFileLibraryIDs []int
+	// row's files by its type, in MemberFileLibraryIDs (nil: any library),
+	// leaving out a season's episodes in MemberDisabledLibraryIDs.
+	CollectionMembers        bool
+	MemberFileLibraryIDs     []int
+	MemberDisabledLibraryIDs []int
 	// SnapshotAt, when set, restricts results to items created at or before
 	// this timestamp.  This prevents offset-based pagination drift when new
 	// items are inserted between page fetches (e.g. during a scan).
@@ -376,7 +378,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		builder.WithMediaItemsRelation()
 	}
 	if e.CollectionMembers {
-		builder.WithCollectionMemberFiles(e.MemberFileLibraryIDs)
+		builder.WithCollectionMemberFiles(e.MemberFileLibraryIDs, e.MemberDisabledLibraryIDs)
 	}
 	filterWhere, filterArgs, err := builder.Build(def)
 	if err != nil {

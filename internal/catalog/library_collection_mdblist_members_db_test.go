@@ -451,8 +451,8 @@ func TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB(t *testing.T) 
 	prefix := fmt.Sprintf("collection-member-files-%d", time.Now().UnixNano())
 	movie, series := prefix+"-movie", prefix+"-series"
 	season, seasonEpisode, episode := prefix+"-s1", prefix+"-s1e1", prefix+"-s2e1"
-	var movies, other, tv int
-	for name, id := range map[string]*int{prefix + "-movies": &movies, prefix + "-other": &other, prefix: &tv} {
+	var movies, other, tv, off int
+	for name, id := range map[string]*int{prefix + "-movies": &movies, prefix + "-other": &other, prefix: &tv, prefix + "-off": &off} {
 		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, name).Scan(id); err != nil {
 			t.Fatal(err)
 		}
@@ -460,9 +460,9 @@ func TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB(t *testing.T) 
 	t.Cleanup(func() {
 		cleanup := context.Background()
 		_, _ = pool.Exec(cleanup, `DELETE FROM library_collections WHERE slug = $1`, prefix)
-		_, _ = pool.Exec(cleanup, `DELETE FROM media_files WHERE media_folder_id = ANY($1)`, []int{movies, other, tv})
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_files WHERE media_folder_id = ANY($1)`, []int{movies, other, tv, off})
 		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{movie, series})
-		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{movies, other, tv})
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{movies, other, tv, off})
 	})
 	for _, q := range []struct {
 		sql  string
@@ -481,6 +481,12 @@ func TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB(t *testing.T) 
 		{`INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number, resolution)
 		  VALUES ($1, $2, 1, $3, $4, 1, 1, '1080p'), ($1, $5, 1, $3, $6, 2, 1, '2160p')`,
 			[]any{tv, "/tv/" + prefix + "-s1e1.mkv", series, seasonEpisode, "/tv/" + prefix + "-s2e1.mkv", episode}},
+		// Season 1 also has a 2160p episode that is in a library disabled for
+		// the viewer too, which hides it everywhere.
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 2, 'Hidden')`, []any{prefix + "-s1e2", series, season}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2), ($1, $3)`, []any{prefix + "-s1e2", tv, off}},
+		{`INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number, resolution)
+		  VALUES ($1, $2, 1, $3, $4, 1, 2, '2160p')`, []any{tv, "/tv/" + prefix + "-s1e2.mkv", series, prefix + "-s1e2"}},
 	} {
 		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -500,7 +506,7 @@ func TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	viewer := AccessFilter{AllowedLibraryIDs: []int{movies, tv}}
+	viewer := AccessFilter{AllowedLibraryIDs: []int{movies, tv}, DisabledLibraryIDs: []int{off}}
 	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
 	for _, tc := range []struct {
 		op, value string
