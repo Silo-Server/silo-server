@@ -232,6 +232,30 @@ describe("Profiles", () => {
     expect(mocks.navigate).toHaveBeenCalledWith("/");
   });
 
+  it("offers a retry instead of the first-profile screen when profiles fail to load", async () => {
+    const refetch = vi.fn();
+    mocks.useProfiles.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isLoadingError: true,
+      error: new Error("500"),
+      refetch,
+      maxProfiles: null,
+    });
+
+    await render(<Profiles />);
+
+    expect(container.textContent).toContain("Couldn't load your profiles.");
+    expect(container.textContent).not.toContain("Create your first profile");
+    expect(findButton(container, "Create profile")).toBeUndefined();
+
+    await click(findButton(container, "Try again"));
+    expect(refetch).toHaveBeenCalled();
+
+    await click(findButton(container, "Sign out"));
+    expect(logout).toHaveBeenCalled();
+  });
+
   it("verifies a newly created locked profile before selecting it", async () => {
     mocks.useProfiles.mockReturnValue({
       data: [],
