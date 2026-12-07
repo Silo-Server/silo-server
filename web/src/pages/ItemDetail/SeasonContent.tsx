@@ -13,7 +13,8 @@ import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import CastCarousel from "@/components/CastCarousel";
 import CrewList from "@/components/CrewList";
 import PageBack from "@/components/PageBack";
-import ViewTransitionLink from "@/components/ViewTransitionLink";
+import { loadErrorDescription } from "@/components/loadErrorDescription";
+import { Button } from "@/components/ui/button";
 import DetailHero from "./DetailHero";
 import { useDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
 import MetadataBadges from "./components/MetadataBadges";
@@ -53,7 +54,10 @@ export default function SeasonContent({
   const {
     data: episodesData,
     isLoading: episodesLoading,
+    isError: episodesFailed,
     error: episodesError,
+    isFetching: episodesFetching,
+    refetch: refetchEpisodes,
   } = useItemEpisodes(item.content_id, libraryId);
 
   const episodes = episodesData?.episodes ?? [];
@@ -127,26 +131,6 @@ export default function SeasonContent({
   );
 
   const yearStr = item.air_date?.slice(0, 4);
-
-  if (episodesError) {
-    return (
-      <div className="px-4 py-6 sm:px-6 sm:py-10 lg:px-12">
-        <ViewTransitionLink
-          to={seriesHref}
-          itemType="series"
-          up
-          className="text-muted-foreground hover:text-foreground text-sm"
-        >
-          {t("web.detail.seasons.backToSeries", { title: seriesTitle })}
-        </ViewTransitionLink>
-        <p className="text-muted-foreground mt-6 text-sm">
-          {episodesError instanceof Error
-            ? episodesError.message
-            : t("web.detail.seasons.notFound")}
-        </p>
-      </div>
-    );
-  }
 
   return (
     <div>
@@ -232,14 +216,36 @@ export default function SeasonContent({
               </div>
             </div>
 
-            <SeasonEpisodeGrid
-              episodes={episodes}
-              playbackEpisodes={playbackEpisodes}
-              isLoading={episodesLoading}
-              episodeLinkState={episodeLinkState}
-              libraryId={libraryId}
-              episodeLabels={item.episode_labels}
-            />
+            {/* A failed list keeps the season on screen; only this section
+              says so. A failed refetch keeps the list it already has. */}
+            {episodesFailed && !episodesData ? (
+              <div
+                role="alert"
+                className="border-border bg-surface flex flex-wrap items-center justify-between gap-3 rounded-lg border p-5"
+              >
+                <p className="text-muted-foreground text-sm">
+                  {loadErrorDescription(episodesError)}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void refetchEpisodes()}
+                  disabled={episodesFetching}
+                >
+                  {t("common.tryAgain")}
+                </Button>
+              </div>
+            ) : (
+              <SeasonEpisodeGrid
+                episodes={episodes}
+                playbackEpisodes={playbackEpisodes}
+                isLoading={episodesLoading}
+                episodeLinkState={episodeLinkState}
+                libraryId={libraryId}
+                episodeLabels={item.episode_labels}
+              />
+            )}
           </section>
         </div>
       </div>
