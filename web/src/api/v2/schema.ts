@@ -20701,7 +20701,7 @@ export interface components {
     AdminHistoryImportRunCreate: {
       /**
        * Format: int64
-       * @description Import only items last played within this many hours before the run is queued. Resume positions and favorites are still read in full. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import.
+       * @description Import only items last played within this many hours before the run is queued. Resume positions, favorites, and ratings of 6.5 or more (likes) are still read in full; lower ratings come only with a full import. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import.
        * @example 72
        */
       lookback_hours?: number | null;

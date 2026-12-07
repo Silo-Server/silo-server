@@ -25,7 +25,7 @@ const adminHistoryMaxLookbackHours = 8760
 
 // AdminHistoryImportRunCreate is the optional body of run and bulk-run.
 type AdminHistoryImportRunCreate struct {
-	LookbackHours *int `json:"lookback_hours,omitempty" nullable:"true" minimum:"1" maximum:"8760" doc:"Import only items last played within this many hours before the run is queued. Resume positions and favorites are still read in full. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import." example:"72"`
+	LookbackHours *int `json:"lookback_hours,omitempty" nullable:"true" minimum:"1" maximum:"8760" doc:"Import only items last played within this many hours before the run is queued. Resume positions, favorites, and ratings of 6.5 or more (likes) are still read in full; lower ratings come only with a full import. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import." example:"72"`
 }
 type AdminHistoryImportRunCreateInput struct {
 	AdminHistoryImportIDInput
