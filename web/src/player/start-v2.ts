@@ -8,7 +8,7 @@
  * idempotent server-side on `playback_attempt_id` plus the body digest, so a
  * retry after a lost reply returns the stored decision instead of a second
  * session. A 4xx is final: nothing is retained and the caller decides what
- * to do. A 500 is final too: it reports an unexpected server failure.
+ * to do. A 500 or 501 is final too: it reports an unexpected server failure.
  */
 
 import { problemDisplayText } from "@/api/v2/request";
