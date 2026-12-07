@@ -32,7 +32,7 @@ type WatchTogetherSuggestionCreateOutput struct {
 }
 
 func registerWatchTogetherSuggestionCreate(reg *Registry) {
-	op := Operation{Operation: humaOp(http.MethodPost, Prefix+"/watch-together/rooms/{room_id}/suggestions", "createWatchTogetherSuggestion", "realtime", "Create a suggestion with a stable caller-selected identity. Exact live replay returns the identity; changed or deleted identities, and a title the room already lists, conflict without resurrection or repeat broadcast."), Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyUniqueConstraint}
+	op := Operation{Operation: humaOp(http.MethodPost, Prefix+"/watch-together/rooms/{room_id}/suggestions", "createWatchTogetherSuggestion", "realtime", "Create a suggestion with a stable caller-selected identity. Exact live replay returns the identity; changed or deleted identities conflict without resurrection or repeat broadcast. 409 suggestion_already_listed means the room already lists the title; vote for that entry instead."), Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyUniqueConstraint}
 	op.DefaultStatus = http.StatusCreated
 	op.MaxBodyBytes = watchtogether.MaxSuggestionCreateBodyBytes
 	op.Errors = []int{409}
@@ -55,7 +55,7 @@ func registerWatchTogetherSuggestionCreate(reg *Registry) {
 			case errors.Is(err, watchtogether.ErrSuggestionIdentityConflict):
 				return nil, NewProblem(TypeConflict, "Suggestion identity was already used or deleted.")
 			case errors.Is(err, watchtogether.ErrSuggestionAlreadyInRoom):
-				return nil, NewProblem(TypeConflict, "This title is already suggested in this room.")
+				return nil, NewProblem(TypeSuggestionAlreadyListed, "This title is already suggested in this room.")
 			case errors.Is(err, watchtogether.ErrSuggestionLimitReached):
 				return nil, NewProblem(TypeConflict, "This room has reached its suggestion limit.")
 			case errors.Is(err, watchtogether.ErrSuggestionCreateUnavailable):

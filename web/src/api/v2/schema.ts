@@ -15192,7 +15192,7 @@ export interface paths {
     /** List room suggestions in bounded creation order. Vote changes do not reorder the live traversal; this is not a snapshot. */
     get: operations["listWatchTogetherSuggestions"];
     put?: never;
-    /** Create a suggestion with a stable caller-selected identity. Exact live replay returns the identity; changed or deleted identities, and a title the room already lists, conflict without resurrection or repeat broadcast. */
+    /** Create a suggestion with a stable caller-selected identity. Exact live replay returns the identity; changed or deleted identities conflict without resurrection or repeat broadcast. 409 suggestion_already_listed means the room already lists the title; vote for that entry instead. */
     post: operations["createWatchTogetherSuggestion"];
     delete?: never;
     options?: never;

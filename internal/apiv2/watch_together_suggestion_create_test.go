@@ -16,15 +16,25 @@ func (f fakeSuggestionCreate) CreateRoomSuggestion(_ context.Context, _, id stri
 	return id, f.err
 }
 
-// A title the room already lists is a documented 409 that says why, not a
-// server error.
-func TestWatchTogetherSuggestionCreateAlreadyInRoom(t *testing.T) {
-	deps := pilotDeps(nil, nil)
-	deps.WatchTogetherSuggestionCreate = fakeSuggestionCreate{err: watchtogether.ErrSuggestionAlreadyInRoom}
-	rec := do(t, NewHandler(deps), http.MethodPost, Prefix+"/watch-together/rooms/room/suggestions",
-		`{"suggestion_id":"0b9f8a4e-6f43-4d55-9d0c-4f3c1d2b7a10","content_id":"movie","content_type":"movie","title":"Title"}`, profileOwner())
-	requireProblem(t, rec, TypeConflict)
-	if !strings.Contains(rec.Body.String(), "already suggested") {
-		t.Fatalf("detail: %s", rec.Body.String())
+// A title the room already lists is its own 409 type, so a translated client
+// can say why; the room's other refusals stay generic conflicts.
+func TestWatchTogetherSuggestionCreateConflicts(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		want   ProblemType
+		detail string
+	}{
+		{watchtogether.ErrSuggestionAlreadyInRoom, TypeSuggestionAlreadyListed, "already suggested"},
+		{watchtogether.ErrSuggestionLimitReached, TypeConflict, "suggestion limit"},
+		{watchtogether.ErrSuggestionIdentityConflict, TypeConflict, "identity"},
+	} {
+		deps := pilotDeps(nil, nil)
+		deps.WatchTogetherSuggestionCreate = fakeSuggestionCreate{err: tc.err}
+		rec := do(t, NewHandler(deps), http.MethodPost, Prefix+"/watch-together/rooms/room/suggestions",
+			`{"suggestion_id":"0b9f8a4e-6f43-4d55-9d0c-4f3c1d2b7a10","content_id":"movie","content_type":"movie","title":"Title"}`, profileOwner())
+		requireProblem(t, rec, tc.want)
+		if !strings.Contains(rec.Body.String(), tc.detail) {
+			t.Fatalf("%v detail: %s", tc.err, rec.Body.String())
+		}
 	}
 }
