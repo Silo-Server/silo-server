@@ -40123,15 +40123,31 @@
       "DirectConnectionPeerCollection": {
         "additionalProperties": false,
         "properties": {
+          "engine_running": {
+            "description": "Whether the replica that answered runs the direct connection engine, with its coordination service attached, now. When false the page is empty and says nothing about the devices on other replicas. When true, an empty page means no device past the cursor or matching the search has a direct path to that engine now",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/DirectConnectionPeer"
             },
             "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "total": {
+            "description": "Separate live count; not a snapshot of the page.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
-          "items"
+          "items",
+          "page",
+          "total",
+          "engine_running"
         ],
         "type": "object"
       },
@@ -40309,6 +40325,47 @@
         ],
         "type": "object"
       },
+      "DirectConnectionsEndpointCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "description": "The address as host:port; not validated as a URI",
+            "type": "string"
+          },
+          "source": {
+            "description": "The first source that found the address: announced is an entry of the announced endpoints setting; a changed address can show twice for about five minutes. A client treats an unknown value as unknown",
+            "enum": [
+              "announced",
+              "stun",
+              "port_mapping",
+              "stun_local_port",
+              "local",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint",
+          "source"
+        ],
+        "type": "object"
+      },
+      "DirectConnectionsEndpointCandidates": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DirectConnectionsEndpointCandidate"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "DirectConnectionsFeature": {
         "additionalProperties": false,
         "properties": {
@@ -40441,6 +40498,9 @@
             "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
+          },
+          "endpoint_candidates": {
+            "$ref": "#/components/schemas/DirectConnectionsEndpointCandidates"
           },
           "features": {
             "items": {
@@ -92794,6 +92854,45 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "Page size; default 50, maximum 200",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Page size; default 50, maximum 200",
+              "examples": [
+                50
+              ],
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from page.next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Opaque cursor from page.next_cursor",
+              "maxLength": 8192,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Matches the account's username, the device's name or the device ID as a case-insensitive substring; empty after trimming means no search",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Matches the account's username, the device's name or the device ID as a case-insensitive substring; empty after trimming means no search",
+              "maxLength": 200,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -92903,7 +93002,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List the devices that have a direct path to the API host now, with their observed addresses and ports. Needs the acting administrator; no other caller sees an endpoint.",
+        "summary": "List the devices that have a direct path to the API host now, with their observed addresses and ports, as keyset pages ordered by account and device with a separate count. A search reads every account's names and answers 503 when they cannot be read. Needs the acting administrator; no other caller sees an endpoint.",
         "tags": [
           "direct-connections"
         ],

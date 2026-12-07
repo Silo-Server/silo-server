@@ -40,6 +40,7 @@ type engineHandle interface {
 	Path(protocol.NodeKey) engine.PathStatus
 	SetStaticEndpoints([]netip.AddrPort) error
 	STUNEndpoints() []netip.AddrPort
+	Endpoints() ([]engine.Endpoint, error)
 	LiveConfirmations() []engine.LiveConfirmation
 	Close() error
 }
@@ -620,10 +621,12 @@ func (s *Service) engineEvents(ctx context.Context, e engineHandle, host *hostPu
 		case <-ticker.C:
 			renew = true
 		}
-		// STUN endpoints are read before the coordination check, so the row detail
-		// shows them without coordination.
+		// STUN endpoints and the endpoint list are read before the coordination
+		// check, so the row detail and the status's address list show them without
+		// coordination.
 		if host.outside != nil {
 			host.outside.setSTUN(e.STUNEndpoints())
+			host.outside.setEndpoints(e)
 		}
 		if coord == nil {
 			continue

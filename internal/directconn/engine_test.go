@@ -41,8 +41,8 @@ type lifecycleEngine struct {
 	id           int
 	closeStarted chan struct{}
 	closeRelease <-chan struct{}
-	// stateMu guards reg, paths, peersErr, static, stun and live, which tests
-	// change while the engine runs.
+	// stateMu guards reg, paths, peersErr, static, stun, live, endpoints and onPath,
+	// which tests change while the engine runs.
 	stateMu  sync.Mutex
 	reg      protocol.Registration
 	paths    map[protocol.NodeKey]engine.PathStatus
@@ -53,6 +53,35 @@ type lifecycleEngine struct {
 	// stun and live are what STUNEndpoints and LiveConfirmations report.
 	stun []netip.AddrPort
 	live []engine.LiveConfirmation
+	// endpoints is what Endpoints reports; it fails until setEndpoints is called,
+	// as an engine that has no list to give.
+	endpoints    []engine.Endpoint
+	haveEndpoint bool
+	// onPath runs once, at the start of the next Path call and outside stateMu.
+	onPath func()
+}
+
+var errNoEndpoints = errors.New("no endpoint list")
+
+func (e *lifecycleEngine) Endpoints() ([]engine.Endpoint, error) {
+	e.stateMu.Lock()
+	defer e.stateMu.Unlock()
+	if !e.haveEndpoint {
+		return nil, errNoEndpoints
+	}
+	return slices.Clone(e.endpoints), nil
+}
+
+// setEndpoints replaces the list the engine reports and fires Changed, as the
+// real engine does when its endpoints change.
+func (e *lifecycleEngine) setEndpoints(endpoints []engine.Endpoint) {
+	e.stateMu.Lock()
+	e.endpoints, e.haveEndpoint = endpoints, true
+	e.stateMu.Unlock()
+	select {
+	case e.changed <- struct{}{}:
+	default:
+	}
 }
 
 func (e *lifecycleEngine) SetStaticEndpoints(endpoints []netip.AddrPort) error {
@@ -110,6 +139,13 @@ func (e *lifecycleEngine) Registration() (protocol.Registration, error) {
 }
 
 func (e *lifecycleEngine) Path(k protocol.NodeKey) engine.PathStatus {
+	e.stateMu.Lock()
+	hook := e.onPath
+	e.onPath = nil
+	e.stateMu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	e.stateMu.Lock()
 	defer e.stateMu.Unlock()
 	if status, ok := e.paths[k]; ok {

@@ -1772,7 +1772,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the devices that have a direct path to the API host now, with their observed addresses and ports. Needs the acting administrator; no other caller sees an endpoint. */
+    /** List the devices that have a direct path to the API host now, with their observed addresses and ports, as keyset pages ordered by account and device with a separate count. A search reads every account's names and answers 503 when they cannot be read. Needs the acting administrator; no other caller sees an endpoint. */
     get: operations["listAdminDirectConnectionPeers"];
     put?: never;
     post?: never;
@@ -31603,7 +31603,15 @@ export interface components {
       username: string;
     };
     DirectConnectionPeerCollection: {
+      /** @description Whether the replica that answered runs the direct connection engine, with its coordination service attached, now. When false the page is empty and says nothing about the devices on other replicas. When true, an empty page means no device past the cursor or matching the search has a direct path to that engine now */
+      engine_running: boolean;
       items: components["schemas"]["DirectConnectionPeer"][];
+      page: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Separate live count; not a snapshot of the page.
+       */
+      total: number;
     };
     DirectConnectionRegion: {
       code: string;
@@ -31669,6 +31677,18 @@ export interface components {
       stun_servers: string[];
       /** @description Base64 SHA-256 of the SubjectPublicKeyInfo the direct path and the local route present. It authenticates those two only, never coordination_url */
       tls_pin: string;
+    };
+    DirectConnectionsEndpointCandidate: {
+      /** @description The address as host:port; not validated as a URI */
+      endpoint: string;
+      /**
+       * @description The first source that found the address: announced is an entry of the announced endpoints setting; a changed address can show twice for about five minutes. A client treats an unknown value as unknown
+       * @enum {string}
+       */
+      source: "announced" | "stun" | "port_mapping" | "stun_local_port" | "local" | "unknown";
+    };
+    DirectConnectionsEndpointCandidates: {
+      items: components["schemas"]["DirectConnectionsEndpointCandidate"][];
     };
     DirectConnectionsFeature: {
       detail?: string;
@@ -31742,6 +31762,7 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       checked_at: string;
+      endpoint_candidates?: components["schemas"]["DirectConnectionsEndpointCandidates"];
       features: components["schemas"]["DirectConnectionsFeature"][];
       host: components["schemas"]["NetworkAccessHostRef"];
       knobs: components["schemas"]["DirectConnectionsKnob"][];
@@ -60363,7 +60384,14 @@ export interface operations {
   };
   listAdminDirectConnectionPeers: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Matches the account's username, the device's name or the device ID as a case-insensitive substring; empty after trimming means no search */
+        q?: string;
+      };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
