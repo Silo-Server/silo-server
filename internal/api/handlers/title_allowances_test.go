@@ -629,8 +629,10 @@ func TestServerCollectionAllowanceAuthority(t *testing.T) {
 			t.Fatalf("%s was not recorded in store", id)
 		}
 	}
-	if want := []string{"srv-smart", "srv-smart-legacy"}; !slices.Equal(refresher.refreshed, want) {
-		t.Fatalf("refreshed smart collections = %v, want %v", refresher.refreshed, want)
+	// Every allow installs the in-tx hook when a refresher is wired so a
+	// concurrent stored -> smart conversion before commit still materializes.
+	if want := []string{"srv-manual", "srv-mdblist", "srv-smart", "srv-smart-legacy"}; !slices.Equal(refresher.refreshed, want) {
+		t.Fatalf("refreshed collections = %v, want %v", refresher.refreshed, want)
 	}
 
 	// Removing works even on a hidden collection or an unlimited target profile.

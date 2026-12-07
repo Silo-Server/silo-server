@@ -219,10 +219,7 @@ func (r *SmartCountRefresher) RefreshSmartMembersInTx(ctx context.Context, tx pg
 		FROM library_collections lc
 		WHERE lc.id = $1`, collectionID).Scan(&isSmart, &defJSON, &generation, &hasAllowance)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!isSmart || !hasAllowance)) {
-		if _, err := tx.Exec(ctx, `DELETE FROM library_collection_smart_members WHERE collection_id = $1`, collectionID); err != nil {
-			return fmt.Errorf("clearing smart collection members: %w", err)
-		}
-		return nil
+		return deleteSmartMembersIfAnyInTx(ctx, tx, collectionID)
 	}
 	if err != nil {
 		return fmt.Errorf("loading smart collection state: %w", err)
@@ -256,6 +253,20 @@ func (r *SmartCountRefresher) RefreshSmartMembersInTx(ctx context.Context, tx pg
 		ON CONFLICT (collection_id, media_item_id) DO UPDATE
 		SET rule_generation = EXCLUDED.rule_generation`, collectionID, generation, ids, userstore.AllowanceTitleTypes); err != nil {
 		return fmt.Errorf("inserting smart collection members: %w", err)
+	}
+	return nil
+}
+
+func deleteSmartMembersIfAnyInTx(ctx context.Context, tx pgx.Tx, collectionID string) error {
+	var hasRows bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM library_collection_smart_members WHERE collection_id = $1)`, collectionID).Scan(&hasRows); err != nil {
+		return fmt.Errorf("checking smart collection members: %w", err)
+	}
+	if !hasRows {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM library_collection_smart_members WHERE collection_id = $1`, collectionID); err != nil {
+		return fmt.Errorf("clearing smart collection members: %w", err)
 	}
 	return nil
 }

@@ -597,11 +597,15 @@ func (h *TitleAllowanceHandler) SetServerCollectionAllowance(ctx context.Context
 	}
 	var onAllow func(context.Context, pgx.Tx) error
 	if allowed {
-		isSmart, err := h.prepareServerCollectionAllowance(ctx, actor, profile, collectionID)
-		if err != nil {
+		if err := h.prepareServerCollectionAllowance(ctx, actor, profile, collectionID); err != nil {
 			return err
 		}
-		if isSmart {
+		if h.smartMembers != nil {
+			// Always install the in-tx hook when smartMembers is wired so a
+			// concurrent stored -> smart conversion before commit still
+			// serializes under the smart-members advisory lock and populates
+			// smart members atomically. RefreshSmartMembersInTx returns early
+			// on non-smart collections.
 			onAllow = func(txCtx context.Context, tx pgx.Tx) error {
 				return h.smartMembers.RefreshSmartMembersInTx(txCtx, tx, collectionID)
 			}
@@ -616,20 +620,16 @@ func (h *TitleAllowanceHandler) SetServerCollectionAllowance(ctx context.Context
 }
 
 // prepareServerCollectionAllowance verifies that collectionID can be allowed
-// for profile, validates any smart query before the write commits, and reports
-// whether collectionID is a smart server collection.
-func (h *TitleAllowanceHandler) prepareServerCollectionAllowance(ctx context.Context, actor AllowanceActor, profile *userstore.Profile, collectionID string) (bool, error) {
+// for profile and validates any smart query before the write commits.
+func (h *TitleAllowanceHandler) prepareServerCollectionAllowance(ctx context.Context, actor AllowanceActor, profile *userstore.Profile, collectionID string) error {
 	collection, err := h.checkLiveServerCollection(ctx, actor, profile, collectionID)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if !catalog.IsLiveQueryType(collection.CollectionType) {
-		return false, nil
+		return nil
 	}
-	if err := h.checkSmartServerCollection(collection); err != nil {
-		return false, err
-	}
-	return true, nil
+	return h.checkSmartServerCollection(collection)
 }
 
 // checkLiveServerCollection requires a profile with maturity limits and a

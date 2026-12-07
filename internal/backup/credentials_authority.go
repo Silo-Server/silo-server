@@ -92,6 +92,11 @@ type profileLimits struct {
 	smartEvalFailed bool
 }
 
+type smartEvalResult struct {
+	entries []string
+	failed  bool
+}
+
 // readAuthority reads the authority of the accounts ids in tx's database;
 // an account that is not there is left out.
 func readAuthority(ctx context.Context, tx pgx.Tx, ids []int) (map[int]accountAuthority, error) {
@@ -103,6 +108,22 @@ func readAuthority(ctx context.Context, tx pgx.Tx, ids []int) (map[int]accountAu
 	if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM media_folders WHERE enabled`).Scan(&enabled); err != nil {
 		return nil, fmt.Errorf("reading libraries: %w", err)
 	}
+	allowSQL, err := allowanceSQL(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	// A backup taken before profiles could be blocked from requests has no
+	// block, so its profiles read as unblocked.
+	requestsBlocked := "FALSE"
+	if has, err := columnExists(ctx, tx, tableUserProfiles, "requests_blocked"); err != nil {
+		return nil, err
+	} else if has {
+		requestsBlocked = "p.requests_blocked"
+	}
+	// Reuse smart-collection query evaluations across all accounts read from
+	// this snapshot so a shared smart rule runs once per snapshot, not once
+	// per credential-owning account.
+	evaluatedSmart := make(map[string]smartEvalResult)
 	for _, id := range ids {
 		user, err := auth.UserInTransaction(ctx, tx, id)
 		if auth.IsNotFound(err) {
@@ -126,7 +147,7 @@ func readAuthority(ctx context.Context, tx pgx.Tx, ids []int) (map[int]accountAu
 		if a.requests, err = requestPolicy(ctx, tx, user, a.policy.RequestsAllowed); err != nil {
 			return nil, fmt.Errorf("reading account %d's request policy: %w", id, err)
 		}
-		if a.profiles, err = readProfileLimits(ctx, tx, id); err != nil {
+		if a.profiles, err = readProfileLimits(ctx, tx, id, allowSQL, requestsBlocked, evaluatedSmart); err != nil {
 			return nil, err
 		}
 		out[id] = a
@@ -144,19 +165,7 @@ func roleRank(user *models.User) int {
 	return 0
 }
 
-func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]profileLimits, error) {
-	a, err := allowanceSQL(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
-	// A backup taken before profiles could be blocked from requests has no
-	// block, so its profiles read as unblocked.
-	requestsBlocked := "FALSE"
-	if has, err := columnExists(ctx, tx, tableUserProfiles, "requests_blocked"); err != nil {
-		return nil, err
-	} else if has {
-		requestsBlocked = "p.requests_blocked"
-	}
+func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int, a allowanceSQLExprs, requestsBlocked string, evaluatedSmart map[string]smartEvalResult) (map[string]profileLimits, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT p.id, coalesce(p.pin_hash, '') <> '', p.is_primary, p.is_child, coalesce(p.max_content_rating, ''), p.max_advisory_age::int,
 			p.require_advisory_age, `+requestsBlocked+`, p.library_restrictions_enabled,
@@ -187,7 +196,7 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]p
 		return nil, err
 	}
 	if a.hasServer {
-		if err := appendEvaluatedSmartMembers(ctx, tx, userID, out); err != nil {
+		if err := appendEvaluatedSmartMembers(ctx, tx, userID, out, evaluatedSmart); err != nil {
 			return nil, err
 		}
 	}
@@ -199,8 +208,9 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]p
 // collectionID:titleID entries to that profile's evaluatedSmartTitles. That
 // catches catalog changes captured in a backup before SmartCountRefresher
 // updated library_collection_smart_members without letting another dormant
-// collection mask a new smart match.
-func appendEvaluatedSmartMembers(ctx context.Context, tx pgx.Tx, userID int, profiles map[string]profileLimits) error {
+// collection mask a new smart match. Results are cached in evaluated across
+// all accounts read from the same snapshot.
+func appendEvaluatedSmartMembers(ctx context.Context, tx pgx.Tx, userID int, profiles map[string]profileLimits, evaluated map[string]smartEvalResult) error {
 	rows, err := tx.Query(ctx, `
 		SELECT DISTINCT sca.profile_id, lc.id, lc.query_definition
 		FROM profile_server_collection_allowances sca
@@ -234,16 +244,11 @@ func appendEvaluatedSmartMembers(ctx context.Context, tx pgx.Tx, userID int, pro
 	}
 
 	executor := &catalog.QueryExecutor{}
-	type evalResult struct {
-		entries []string
-		failed  bool
-	}
-	evaluated := make(map[string]evalResult)
 	for _, l := range links {
 		res, ok := evaluated[l.collectionID]
 		if !ok {
 			entries, failed := evaluateSmartCollectionInTx(ctx, tx, executor, l.collectionID, l.defJSON)
-			res = evalResult{entries: entries, failed: failed}
+			res = smartEvalResult{entries: entries, failed: failed}
 			evaluated[l.collectionID] = res
 		}
 		p, exists := profiles[l.profileID]
