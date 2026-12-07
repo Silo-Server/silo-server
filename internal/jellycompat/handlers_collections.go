@@ -1373,6 +1373,12 @@ func (h *ItemsHandler) collectionSeasonEpisodeIDs(ctx context.Context, session *
 	if err != nil || len(seasons) == 0 {
 		return nil, err
 	}
+	return h.seasonEpisodeIDs(ctx, session, seasons)
+}
+
+// seasonEpisodeIDs lists each of seasons' episodes the viewer can play, in
+// order, keyed by season.
+func (h *ItemsHandler) seasonEpisodeIDs(ctx context.Context, session *Session, seasons map[string]upstreamListItem) (map[string][]string, error) {
 	var seriesIDs []string
 	for _, season := range seasons {
 		seriesIDs = append(seriesIDs, season.SeriesID)
@@ -1447,16 +1453,16 @@ func (h *ItemsHandler) hydrateCollectionMembers(ctx context.Context, session *Se
 // viewer's progress on its episodes they can play, the ones Play all plays.
 // A lookup failure leaves the seasons without watch state.
 func (h *ItemsHandler) seasonMemberUserData(ctx context.Context, session *Session, listItems []upstreamListItem) map[string]*catalog.SeasonUserData {
-	var seasonIDs []string
+	seasons := make(map[string]upstreamListItem)
 	for _, item := range listItems {
 		if item.Type == compatCatalogTypeSeason {
-			seasonIDs = append(seasonIDs, item.ContentID)
+			seasons[item.ContentID] = item
 		}
 	}
-	if len(seasonIDs) == 0 {
+	if len(seasons) == 0 {
 		return nil
 	}
-	episodesBySeason, err := h.collectionSeasonEpisodeIDs(ctx, session, seasonIDs)
+	episodesBySeason, err := h.seasonEpisodeIDs(ctx, session, seasons)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "loading collection season episodes", "component", "jellycompat", "error", err)
 		return nil
@@ -1470,8 +1476,8 @@ func (h *ItemsHandler) seasonMemberUserData(ctx context.Context, session *Sessio
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "loading collection season progress", "component", "jellycompat", "error", err)
 		return nil
 	}
-	result := make(map[string]*catalog.SeasonUserData, len(seasonIDs))
-	for _, seasonID := range seasonIDs {
+	result := make(map[string]*catalog.SeasonUserData, len(seasons))
+	for seasonID := range seasons {
 		counts := userstore.SeriesWatchCounts{TotalEpisodes: len(episodesBySeason[seasonID])}
 		for _, episodeID := range episodesBySeason[seasonID] {
 			if p := progress[episodeID]; p != nil && p.Completed {
