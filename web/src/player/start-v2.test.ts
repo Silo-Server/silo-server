@@ -345,12 +345,16 @@ describe("startPlaybackV2", () => {
   });
 
   it("does not retry a 500, which reports an unexpected server failure", async () => {
+    vi.useFakeTimers();
     const fetcher = vi
       .fn()
       .mockResolvedValueOnce(json(capabilities))
-      .mockResolvedValueOnce(problem(500, "internal_error"));
+      .mockResolvedValueOnce(problem(500, "internal_error"))
+      .mockResolvedValue(json(wireDecision(), 201));
     vi.stubGlobal("fetch", fetcher);
-    const error = await startPlaybackV2(config, fixtureStartRequestV3()).catch((e: unknown) => e);
+    const pending = startPlaybackV2(config, fixtureStartRequestV3()).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const error = await pending;
     expect(error).toMatchObject({ status: 500, code: "internal_error" });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
