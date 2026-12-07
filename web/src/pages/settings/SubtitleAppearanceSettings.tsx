@@ -42,6 +42,7 @@ import {
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { toast } from "sonner";
 
+import { ColorPalette } from "./ColorPalette";
 import { ResetButton } from "./ResetButton";
 import { isImeComposing } from "@/lib/imeComposition";
 
@@ -56,50 +57,6 @@ const PROFILE_KEYS: SettingKey[] = [
   SETTING_KEYS.PLAYBACK_SUBTITLE_MODE,
   SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES,
 ];
-
-interface ColorPaletteProps {
-  colors: { hex: string; label: string }[];
-  selected: string;
-  onChange: (hex: string) => void;
-  disabled?: boolean;
-  labelId?: string;
-  descriptionId?: string;
-}
-
-function ColorPalette({
-  colors,
-  selected,
-  onChange,
-  disabled,
-  labelId,
-  descriptionId,
-}: ColorPaletteProps) {
-  return (
-    <div
-      role="group"
-      aria-labelledby={labelId}
-      aria-describedby={descriptionId}
-      className={`flex flex-wrap gap-2 ${disabled ? "opacity-40" : ""}`}
-    >
-      {colors.map((color) => (
-        <button
-          key={color.hex}
-          type="button"
-          title={color.label}
-          aria-label={color.label}
-          onClick={() => onChange(color.hex)}
-          disabled={disabled}
-          // The selected mark sits on the page, past a gap, so it stays
-          // visible whatever the swatch's own color is.
-          className={`h-7 w-7 rounded-full transition-transform hover:scale-110 ${
-            selected === color.hex ? "ring-primary ring-offset-background ring-2 ring-offset-2" : ""
-          } ${color.hex === "#000000" ? "inset-ring inset-ring-white/20" : ""}`}
-          style={{ backgroundColor: color.hex }}
-        />
-      ))}
-    </div>
-  );
-}
 
 /** A typed percentage value (1-100). A slider makes the low end — where a few
  * percent is the difference between legible and invisible — fiddly to hit;

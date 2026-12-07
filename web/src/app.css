@@ -538,7 +538,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      and set a system colour on everything inside them. */
   nav :is(a, button):is([aria-current="page"], [aria-current="true"]),
   [role="tab"][aria-selected="true"],
-  [role="radio"][aria-checked="true"]:not([data-slot^="radio"]) {
+  [role="radio"][aria-checked="true"]:not([data-slot^="radio"], [data-slot="color-swatch"]) {
     forced-color-adjust: none;
     border-color: Highlight;
     background-color: Highlight;
@@ -546,10 +546,27 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
   nav :is(a, button):is([aria-current="page"], [aria-current="true"]) *,
   [role="tab"][aria-selected="true"] *,
-  [role="radio"][aria-checked="true"]:not([data-slot^="radio"]) * {
+  [role="radio"][aria-checked="true"]:not([data-slot^="radio"], [data-slot="color-swatch"]) * {
     border-color: currentColor;
     background-color: transparent;
     color: inherit;
+  }
+
+  /* Color swatches keep their own colour in forced colors so the palette
+     still shows each choice. A CanvasText border frames every swatch on the
+     page, and a thicker Highlight border with an inner Canvas gap marks the
+     selected one without colliding with the outer focus-visible outline. */
+  [data-slot="color-swatch"] {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  [data-slot="color-swatch"][aria-checked="true"] {
+    border: 3px solid Highlight;
+    box-shadow: inset 0 0 0 2px Canvas;
+  }
+  [data-slot="color-swatch"]:disabled {
+    border-color: GrayText;
   }
 }
 
