@@ -65,12 +65,19 @@ type caseAwareArtworkStorage struct {
 	fakeArtworkStorage
 	rootSensitive bool
 	unsafeDir     string
+	unsafeOnCheck int
 	checkedDirs   []string
+	checkCounts   map[string]int
 }
 
 func (s *caseAwareArtworkStorage) KeysCaseSensitive(_ context.Context, dir string) (bool, error) {
 	s.checkedDirs = append(s.checkedDirs, dir)
-	return s.rootSensitive && (s.unsafeDir == "" || dir != s.unsafeDir), nil
+	if s.checkCounts == nil {
+		s.checkCounts = make(map[string]int)
+	}
+	s.checkCounts[dir]++
+	unsafe := s.unsafeDir != "" && dir == s.unsafeDir && (s.unsafeOnCheck == 0 || s.checkCounts[dir] >= s.unsafeOnCheck)
+	return s.rootSensitive && !unsafe, nil
 }
 
 func TestNewArtworkStorageSweeperKeepsCaseSensitivityRecoveryAvailable(t *testing.T) {
@@ -104,6 +111,46 @@ func TestSweepSkipsAPageFromACaseInsensitiveSubdirectory(t *testing.T) {
 	}
 }
 
+func TestSweepSkipsWhenAnAncestorDirectoryIsCaseInsensitive(t *testing.T) {
+	t.Parallel()
+	storage := &caseAwareArtworkStorage{
+		fakeArtworkStorage: fakeArtworkStorage{
+			pages:  [][]blobstore.ObjectInfo{ageingObjects("local", 1, 72*time.Hour)},
+			tokens: []string{"next"},
+		},
+		rootSensitive: true,
+		unsafeDir:     "local",
+	}
+	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now, lookup: pathSetLookup(nil)}
+	stats, err := sweeper.SweepPrefix(context.Background(), "local/", "start", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stats.Skipped || stats.NextToken != "start" || len(storage.deleted) != 0 {
+		t.Fatalf("stats = %+v, deleted = %v; unsafe ancestor must stop the page", stats, storage.deleted)
+	}
+}
+
+func TestSweepChecksDirectorySafetyBeforeTheAnomalyGuard(t *testing.T) {
+	t.Parallel()
+	storage := &caseAwareArtworkStorage{
+		fakeArtworkStorage: fakeArtworkStorage{
+			pages:  [][]blobstore.ObjectInfo{ageingObjects("local", artworkSweepAnomalyFloor, 72*time.Hour)},
+			tokens: []string{"next"},
+		},
+		rootSensitive: true,
+		unsafeDir:     "local/item0/poster",
+	}
+	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now, lookup: pathSetLookup(nil)}
+	stats, err := sweeper.SweepPrefix(context.Background(), "local/", "start", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stats.Skipped || stats.StoppedOnAnomaly || stats.NextToken != "start" {
+		t.Fatalf("stats = %+v; unsafe directory must preserve the page before anomaly cycling", stats)
+	}
+}
+
 func TestSweepPreservesEarlierPageProgressWhenALaterDirectoryIsUnsafe(t *testing.T) {
 	t.Parallel()
 	storage := &caseAwareArtworkStorage{
@@ -130,7 +177,7 @@ func TestSweepPreservesEarlierPageProgressWhenALaterDirectoryIsUnsafe(t *testing
 	}
 }
 
-func TestSweepChecksOnlyDeletionCandidateDirectoriesAndReusesResults(t *testing.T) {
+func TestSweepChecksOnlyDeletionCandidateDirectoriesOnEveryPage(t *testing.T) {
 	t.Parallel()
 	first := ageingObjects("local", 3, 72*time.Hour)
 	first[0].ModTime = time.Now()
@@ -142,6 +189,8 @@ func TestSweepChecksOnlyDeletionCandidateDirectoriesAndReusesResults(t *testing.
 			tokens: []string{"page-2", ""},
 		},
 		rootSensitive: true,
+		unsafeDir:     "local/item2/poster",
+		unsafeOnCheck: 2,
 	}
 	sweeper := &ArtworkStorageSweeper{
 		store:  storage,
@@ -152,11 +201,14 @@ func TestSweepChecksOnlyDeletionCandidateDirectoriesAndReusesResults(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stats.Deleted != 2 {
-		t.Fatalf("stats = %+v; want both unreferenced candidates deleted", stats)
+	if stats.Deleted != 1 || !stats.Skipped || stats.NextToken != "page-2" {
+		t.Fatalf("stats = %+v; want the changed directory caught on page two", stats)
 	}
-	if want := []string{"", "local/item2/poster"}; !slices.Equal(storage.checkedDirs, want) {
-		t.Fatalf("checked directories = %v, want only root and reusable deletion directory %v", storage.checkedDirs, want)
+	if slices.Contains(storage.checkedDirs, "local/item0/poster") || slices.Contains(storage.checkedDirs, "local/item1/poster") {
+		t.Fatalf("checked non-deletion candidate directories: %v", storage.checkedDirs)
+	}
+	if storage.checkCounts["local/item2/poster"] != 2 {
+		t.Fatalf("checked directories = %v; deletion directory must be rechecked on each page", storage.checkedDirs)
 	}
 }
 

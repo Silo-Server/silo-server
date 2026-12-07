@@ -84,6 +84,30 @@ func TestFilesystemReportsProbedKeyCaseSensitivityThroughWrappers(t *testing.T) 
 	}
 }
 
+func TestFilesystemFailedReprobeInvalidatesKeyCaseSensitivity(t *testing.T) {
+	t.Parallel()
+	s, err := NewFilesystem(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.keysCaseSensitive.Store(true)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err = s.Probe(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Probe error = %v, want context canceled", err)
+	}
+	if s.keysCaseSensitive.Load() {
+		t.Fatal("a failed re-probe left its verified result cached")
+	}
+	caseSensitive, err := s.KeysCaseSensitive(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if caseSensitive {
+		t.Fatal("a failed re-probe left destructive key comparisons enabled")
+	}
+}
+
 func TestFilesystemRejectsSymlinkParents(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()

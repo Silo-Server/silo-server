@@ -734,12 +734,13 @@ func (f *Filesystem) List(ctx context.Context, prefix, cursor string, limit int)
 	return out, next, nil
 }
 func (f *Filesystem) Probe(ctx context.Context) error {
+	// A failed re-probe must pause destructive key comparisons until storage
+	// has been verified again. Reset before cancellation because even an
+	// attempted readiness cycle may coincide with a remount.
+	f.keysCaseSensitive.Store(false)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	// A failed re-probe must pause destructive key comparisons until storage
-	// has been verified again. The root may have been remounted meanwhile.
-	f.keysCaseSensitive.Store(false)
 	if err := ensureRoot(f.root); err != nil {
 		return err
 	}
@@ -779,7 +780,8 @@ func probeKeysCaseSensitive(root *os.Root, file *os.File, name string) (bool, er
 	if err != nil {
 		return false, err
 	}
-	variant, err := root.Lstat(strings.ToUpper(name))
+	variantName := path.Join(path.Dir(name), strings.ToUpper(path.Base(name)))
+	variant, err := root.Lstat(variantName)
 	if os.IsNotExist(err) {
 		return true, nil
 	}
@@ -790,8 +792,9 @@ func probeKeysCaseSensitive(root *os.Root, file *os.File, name string) (bool, er
 }
 
 // KeysCaseSensitive reports only a result established by a successful Probe,
-// then checks the filesystem semantics of dir itself. The second check covers
-// case-folded subdirectories and nested mounts under a case-sensitive root.
+// then verifies dir's actual lookup behavior with an exclusive temporary file.
+// Probing names rather than filesystem flags covers mount options such as
+// NTFS3 nocase as well as native per-directory case folding.
 func (f *Filesystem) KeysCaseSensitive(ctx context.Context, dir string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -809,19 +812,16 @@ func (f *Filesystem) KeysCaseSensitive(ctx context.Context, dir string) (bool, e
 		return false, err
 	}
 	defer func() { _ = root.Close() }()
-	file, err := root.Open(dir)
+	file, name, err := temporary(root, dir, ".case-probe-")
 	if err != nil {
 		return false, err
 	}
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil {
-		return false, err
+	defer func() { _ = root.Remove(name) }()
+	caseSensitive, err := probeKeysCaseSensitive(root, file, name)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
 	}
-	if !info.IsDir() {
-		return false, fmt.Errorf("blob storage case-sensitivity check: %q is not a directory", dir)
-	}
-	return directoryKeysCaseSensitive(file)
+	return caseSensitive, err
 }
 
 // Identity is the absolute root, so two mounts of different directories never

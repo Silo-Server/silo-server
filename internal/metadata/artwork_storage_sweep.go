@@ -142,6 +142,23 @@ type artworkObjectKey struct {
 	modified time.Time
 }
 
+// artworkObjectDirectories returns the store root followed by every directory
+// component that participates in resolving key. A case-folded ancestor can
+// alias a catalog path even when the immediate image-type directory is safe.
+func artworkObjectDirectories(key string) []string {
+	dir := path.Dir(key)
+	dirs := make([]string, 1, strings.Count(dir, "/")+2)
+	if dir == "." {
+		return dirs
+	}
+	current := ""
+	for _, component := range strings.Split(dir, "/") {
+		current = path.Join(current, component)
+		dirs = append(dirs, current)
+	}
+	return dirs
+}
+
 // parseArtworkObjectKey rebuilds the path the catalog would hold for an object.
 //
 // Every cached artwork column stores the "original" variant of its ladder --
@@ -420,9 +437,9 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 	}
 
 	cutoff := s.now().Add(-artworkSweepMinAge)
-	checkedDirs := make(map[string]struct{})
 
 	for page := 0; page < maxPages; page++ {
+		checkedDirs := make(map[string]struct{})
 		infos, next, err := s.store.List(ctx, prefix, stats.NextToken, artworkSweepPageSize)
 		if err != nil {
 			return stats, fmt.Errorf("artwork storage sweep: list %s: %w", prefix, err)
@@ -480,6 +497,29 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 			doomedOriginals = append(doomedOriginals, object.original)
 		}
 
+		// Check every path component of deletion candidates before the anomaly
+		// guard. An unsafe path must preserve this page's continuation token,
+		// while a safe anomalous page keeps the existing prefix-cycling policy.
+		// Results are reused only within this page so a remount between pages is
+		// observed before another deletion.
+		for _, key := range doomed {
+			for _, dir := range artworkObjectDirectories(key) {
+				if _, checked := checkedDirs[dir]; checked {
+					continue
+				}
+				caseSensitive, err := s.keysCaseSensitive(ctx, dir)
+				if err != nil {
+					return stats, fmt.Errorf("artwork storage sweep: checking key semantics for %q: %w", dir, err)
+				}
+				if !caseSensitive {
+					stats.Skipped = true
+					stats.SkipReason = "Storage key casing is not safe for exact-path sweeping"
+					return stats, nil
+				}
+				checkedDirs[dir] = struct{}{}
+			}
+		}
+
 		// Fail closed on an implausible page rather than deleting on what is
 		// more likely a broken reference check than a genuinely empty catalog.
 		// A lopsided page is first checked against the GC's schedule. If that
@@ -501,25 +541,6 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 			doomed = nil
 		}
 
-		// Only paths that survived shape, age, reference and anomaly guards
-		// can be deleted, so only their directories need a native semantics
-		// check. Reuse successful checks across pages in this bounded run.
-		for _, key := range doomed {
-			dir := path.Dir(key)
-			if _, checked := checkedDirs[dir]; checked {
-				continue
-			}
-			caseSensitive, err := s.keysCaseSensitive(ctx, dir)
-			if err != nil {
-				return stats, fmt.Errorf("artwork storage sweep: checking key semantics for %q: %w", dir, err)
-			}
-			if !caseSensitive {
-				stats.Skipped = true
-				stats.SkipReason = "Storage key casing is not safe for exact-path sweeping"
-				return stats, nil
-			}
-			checkedDirs[dir] = struct{}{}
-		}
 		stats.Pages++
 
 		if len(doomed) > 0 {
