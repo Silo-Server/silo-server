@@ -94,6 +94,47 @@ describe("AllowCollectionDialog (server scope)", () => {
       ),
     );
   });
+
+  it("keeps the checkbox disabled and offers retry when loading allowances fails", async () => {
+    let fail = true;
+    mocks.v2.mockImplementation(async (endpoint: string) => {
+      if (endpoint === "GET /api/v2/profiles/{id}/allowed-server-collections") {
+        if (fail) throw new Error("network error");
+        return {
+          items: [
+            {
+              collection_id: "srv-1",
+              name: "Studio Ghibli",
+              item_count: 4,
+              live: true,
+              allowed_at: "2026-12-03T00:00:00Z",
+            },
+          ],
+        };
+      }
+      return undefined;
+    });
+
+    renderWithQuery(
+      <AllowCollectionDialog
+        open
+        onOpenChange={() => {}}
+        collectionId="srv-1"
+        collectionName="Studio Ghibli"
+        live
+        scope="server"
+      />,
+    );
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    const checkbox = screen.getByRole("checkbox", { name: /Kid/ }) as HTMLButtonElement;
+    expect(checkbox.disabled).toBe(true);
+
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(checkbox.disabled).toBe(false));
+    expect(checkbox.getAttribute("data-state")).toBe("checked");
+  });
 });
 
 describe("AllowedTitlesSection (server collections)", () => {
@@ -112,7 +153,7 @@ describe("AllowedTitlesSection (server collections)", () => {
                 name: "Family night",
                 item_count: 5,
                 live: true,
-                allowed_at: "2026-12-01T00:00:00Z",
+                allowed_at: "2026-12-02T01:00:00+02:00",
               },
             ],
           };
@@ -148,6 +189,12 @@ describe("AllowedTitlesSection (server collections)", () => {
     expect(
       screen.getByText("Server collection · 3 titles · Paused: this server collection is hidden"),
     ).toBeTruthy();
+    // 2026-12-02T01:00:00+02:00 equals 2026-12-01T23:00:00Z, which is older than
+    // 2026-12-02T00:00:00Z even though its raw string sorts after it.
+    const rows = screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
+    expect(rows[0]).toContain("Studio Ghibli");
+    expect(rows[1]).toContain("Hidden Picks");
+    expect(rows[2]).toContain("Family night");
     expect(screen.getByText("Family night")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Stop allowing Studio Ghibli" }));
@@ -157,5 +204,43 @@ describe("AllowedTitlesSection (server collections)", () => {
         { path: { id: "kid", collection_id: "srv-live" } },
       ),
     );
+  });
+
+  it("shows an error with retry instead of hiding server collections when capability loading fails", async () => {
+    let failCap = true;
+    mocks.v2.mockImplementation(async (endpoint: string) => {
+      switch (endpoint) {
+        case "GET /api/v2/capabilities/title-allowances":
+          if (failCap) throw new Error("capability failed");
+          return { state: "available", server_collections: true };
+        case "GET /api/v2/profiles/{id}/allowed-titles":
+          return { items: [], page: { has_more: false } };
+        case "GET /api/v2/profiles/{id}/allowed-collections":
+          return { items: [] };
+        case "GET /api/v2/profiles/{id}/allowed-server-collections":
+          return {
+            items: [
+              {
+                collection_id: "srv-live",
+                name: "Studio Ghibli",
+                item_count: 12,
+                live: true,
+                allowed_at: "2026-12-03T00:00:00Z",
+              },
+            ],
+          };
+        default:
+          return undefined;
+      }
+    });
+
+    renderWithQuery(<AllowedTitlesSection profileId="kid" />);
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("Studio Ghibli")).toBeNull();
+
+    failCap = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Studio Ghibli")).toBeTruthy();
   });
 });

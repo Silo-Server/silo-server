@@ -13053,7 +13053,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Allow a profile every movie and series in a visible server collection the acting profile can access, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only. */
+    /** Allow a profile every movie and series in a visible server collection the account can access, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only. */
     put: operations["allowServerCollection"];
     post?: never;
     /** Stop allowing a profile a server collection. An absent allowance succeeds and changes nothing. Household managers only. */
@@ -28292,7 +28292,7 @@ export interface components {
        */
       item_count: number;
       /**
-       * @description Whether the collection allows its titles now: for a personal collection, true while it is a manual collection the primary profile created; for a server collection, true while its visibility is visible. A collection that stops meeting that allows nothing until it does again
+       * @description Whether the collection allows its titles now: for a personal collection, true while it is a manual collection the primary profile created; for a server collection, true while its visibility is visible and the account can reach at least one of its libraries. A collection that stops meeting that allows nothing until it does again
        * @example true
        */
       live: boolean;

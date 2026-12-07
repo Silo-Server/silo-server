@@ -133,18 +133,21 @@ func (s *TitleAllowances) SetCollectionAllowance(ctx context.Context, m userstor
 
 // ListServerCollectionAllowances lists the profile's allowed server
 // collections, newest first. Live is true while the collection's visibility is
-// visible.
+// visible and the account can still reach at least one of its libraries.
 func (s *TitleAllowances) ListServerCollectionAllowances(ctx context.Context, userID int, profileID string) ([]userstore.CollectionAllowance, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT lc.id, lc.title,
 		       CASE WHEN lc.collection_type = 'smart'
-		            THEN (SELECT count(*) FROM library_collection_smart_members sm WHERE sm.collection_id = lc.id)
+		            THEN (SELECT count(*) FROM library_collection_smart_members sm
+		                  WHERE sm.collection_id = lc.id AND sm.rule_generation = lc.smart_rule_generation)
 		            ELSE (SELECT count(*) FROM library_collection_items lci WHERE lci.collection_id = lc.id)
 		       END,
-		       lc.visibility = 'visible',
+		       lc.visibility = 'visible' AND `+ServerCollectionAccountAccessibleSQL("u", "ag", "lc")+`,
 		       sca.created_at
 		FROM profile_server_collection_allowances sca
 		JOIN library_collections lc ON lc.id = sca.collection_id
+		JOIN users u ON u.id = sca.user_id
+		LEFT JOIN access_groups ag ON ag.id = u.access_group_id
 		WHERE sca.user_id = $1 AND sca.profile_id = $2
 		ORDER BY sca.created_at DESC, lc.id DESC`, userID, profileID)
 	if err != nil {
@@ -162,25 +165,35 @@ func (s *TitleAllowances) ListServerCollectionAllowances(ctx context.Context, us
 }
 
 // SetServerCollectionAllowance adds or removes one server collection allowance
-// and reports whether a row changed. When allowed is true and smartMemberIDs is
-// non-nil, the collection's materialized smart members are synced in the same
-// transaction so the profile sees them immediately. When allowed is false and
-// the last profile stops allowing the collection, any materialized smart
+// and reports whether a row changed. When allowed is true and onAllow is
+// non-nil, onAllow runs inside the same transaction right after the allowance
+// row is inserted so a smart-collection refresh commits atomically with the
+// allowance (and rolls the allowance back on failure). When allowed is false
+// and the last profile stops allowing the collection, any materialized smart
 // members for it are removed in the same transaction.
-func (s *TitleAllowances) SetServerCollectionAllowance(ctx context.Context, m userstore.AllowanceManager, profileID, collectionID string, allowed bool, smartMemberIDs []string) (bool, error) {
+func (s *TitleAllowances) SetServerCollectionAllowance(ctx context.Context, m userstore.AllowanceManager, profileID, collectionID string, allowed bool, onAllow func(context.Context, pgx.Tx) error) (bool, error) {
+	lockCollection := func(ctx context.Context, tx pgx.Tx) error {
+		// Take FOR KEY SHARE on library_collections before touching allowance
+		// rows or the smart-members advisory lock so concurrent collection
+		// deletion (FOR UPDATE -> cascade) and smart refreshes cannot deadlock.
+		var exists int
+		err := tx.QueryRow(ctx, `SELECT 1 FROM library_collections WHERE id = $1 FOR KEY SHARE`, collectionID).Scan(&exists)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("locking server collection: %w", err)
+		}
+		return nil
+	}
 	if allowed {
-		n, err := s.changeAllowancesCountWithHook(ctx, m, toggleAudit(profileID, auditFieldAllowedServerCollection, collectionID, true), func(ctx context.Context, tx pgx.Tx) error {
-			if smartMemberIDs == nil {
-				return nil
-			}
-			return syncSmartCollectionMembersTx(ctx, tx, collectionID, smartMemberIDs)
-		}, `
+		n, err := s.changeAllowancesCountWithHooks(ctx, m, toggleAudit(profileID, auditFieldAllowedServerCollection, collectionID, true), lockCollection, onAllow, `
 			INSERT INTO profile_server_collection_allowances (user_id, profile_id, collection_id)
 			VALUES ($1, $2, $3)
 			ON CONFLICT DO NOTHING`, m.UserID, profileID, collectionID)
 		return n > 0, err
 	}
-	n, err := s.changeAllowancesCountWithHook(ctx, m, toggleAudit(profileID, auditFieldAllowedServerCollection, collectionID, false), func(ctx context.Context, tx pgx.Tx) error {
+	n, err := s.changeAllowancesCountWithHooks(ctx, m, toggleAudit(profileID, auditFieldAllowedServerCollection, collectionID, false), lockCollection, func(ctx context.Context, tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('smart_members:' || $1, 0))`, collectionID); err != nil {
 			return fmt.Errorf("locking smart collection members: %w", err)
 		}
@@ -195,46 +208,6 @@ func (s *TitleAllowances) SetServerCollectionAllowance(ctx context.Context, m us
 		DELETE FROM profile_server_collection_allowances
 		WHERE user_id = $1 AND profile_id = $2 AND collection_id = $3`, m.UserID, profileID, collectionID)
 	return n > 0, err
-}
-
-// syncSmartCollectionMembersTx replaces collectionID's rows in
-// library_collection_smart_members with the movies and series among
-// mediaItemIDs, provided the collection is still smart and allowed by at least
-// one profile. An advisory transaction lock serializes concurrent updates for
-// the same collection.
-func syncSmartCollectionMembersTx(ctx context.Context, tx pgx.Tx, collectionID string, mediaItemIDs []string) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('smart_members:' || $1, 0))`, collectionID); err != nil {
-		return fmt.Errorf("locking smart collection members: %w", err)
-	}
-	var active bool
-	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM library_collections lc
-			WHERE lc.id = $1 AND lc.collection_type = 'smart'
-			  AND EXISTS (SELECT 1 FROM profile_server_collection_allowances sca WHERE sca.collection_id = lc.id)
-		)`, collectionID).Scan(&active); err != nil {
-		return fmt.Errorf("checking smart collection allowance state: %w", err)
-	}
-	if !active || len(mediaItemIDs) == 0 {
-		if _, err := tx.Exec(ctx, `DELETE FROM library_collection_smart_members WHERE collection_id = $1`, collectionID); err != nil {
-			return fmt.Errorf("clearing smart collection members: %w", err)
-		}
-		return nil
-	}
-	if _, err := tx.Exec(ctx, `
-		DELETE FROM library_collection_smart_members
-		WHERE collection_id = $1 AND NOT (media_item_id = ANY($2))`, collectionID, mediaItemIDs); err != nil {
-		return fmt.Errorf("deleting stale smart collection members: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO library_collection_smart_members (collection_id, media_item_id)
-		SELECT $1, mi.content_id
-		FROM media_items mi
-		WHERE mi.content_id = ANY($2) AND mi.type = ANY($3)
-		ON CONFLICT DO NOTHING`, collectionID, mediaItemIDs, userstore.AllowanceTitleTypes); err != nil {
-		return fmt.Errorf("inserting smart collection members: %w", err)
-	}
-	return nil
 }
 
 // UnallowedCollectionTitles lists one page, in the collection's order and
@@ -323,11 +296,11 @@ func (s *TitleAllowances) changeAllowances(ctx context.Context, m userstore.Allo
 // acting manager's profile, and refuses when that PIN changed since
 // authorization.
 func (s *TitleAllowances) changeAllowancesCount(ctx context.Context, m userstore.AllowanceManager, audit allowanceAudit, query string, args ...any) (int64, error) {
-	return s.changeAllowancesCountWithHook(ctx, m, audit, nil, query, args...)
+	return s.changeAllowancesCountWithHooks(ctx, m, audit, nil, nil, query, args...)
 }
 
-func (s *TitleAllowances) changeAllowancesCountWithHook(ctx context.Context, m userstore.AllowanceManager, audit allowanceAudit, afterWrite func(context.Context, pgx.Tx) error, query string, args ...any) (int64, error) {
-	tx, err := s.pool.Begin(ctx)
+func (s *TitleAllowances) changeAllowancesCountWithHooks(ctx context.Context, m userstore.AllowanceManager, audit allowanceAudit, beforeWrite, afterWrite func(context.Context, pgx.Tx) error, query string, args ...any) (int64, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return 0, fmt.Errorf("beginning allowance change: %w", err)
 	}
@@ -339,6 +312,11 @@ func (s *TitleAllowances) changeAllowancesCountWithHook(ctx context.Context, m u
 	}
 	if err := checkAllowanceManager(ctx, tx, m); err != nil {
 		return 0, err
+	}
+	if beforeWrite != nil {
+		if err := beforeWrite(ctx, tx); err != nil {
+			return 0, err
+		}
 	}
 	tag, err := tx.Exec(ctx, query, args...)
 	if err != nil {

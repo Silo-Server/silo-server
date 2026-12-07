@@ -305,7 +305,18 @@ func (h *LibraryCollectionHandler) updateAdminCollection(ctx context.Context, co
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to load collection")
 	}
 	if len(queryDefinition) > 0 || req.CollectionType != nil {
-		h.refreshSmartCountAsync(collectionID)
+		// LibraryCollectionRepository.Update advanced smart_rule_generation in
+		// its transaction so older smart-member rows stopped matching
+		// immediately; refresh members synchronously before answering, then
+		// update the cached count and collage off-request.
+		if h.SmartCountRefresher != nil {
+			if err := h.SmartCountRefresher.RefreshSmartMembers(ctx, collectionID); err != nil {
+				slog.WarnContext(ctx, "smart member refresh failed after collection update", "collection_id", collectionID, "error", err)
+			}
+			h.refreshSmartCountOnlyAsync(collectionID)
+		} else {
+			h.refreshSmartCountAsync(collectionID)
+		}
 	}
 	return h.libraryCollectionResponseOf(ctx, h.withViewerPoster(ctx, updated)), nil
 }

@@ -145,11 +145,11 @@ function ManageActions({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const { data: libraries } = useAvailableUserLibraries();
   const sync = useScopeSync(scope);
-  const allowServer = useAllowServerCollectionDialog();
-  const view = snapshot?.view;
   const isServer = scope.kind === "server";
+  const allowServer = useAllowServerCollectionDialog(isServer);
+  const view = snapshot?.view;
   const canAllowServer =
-    isServer && view?.server?.visibility !== "hidden" && allowServer.openFor !== undefined;
+    isServer && view?.server?.visibility === "visible" && allowServer.openFor !== undefined;
   // Sync answers 501 when the scope's storage can't import, so it needs the capability.
   const { data: personalCapabilities } = useCollectionCapabilities(!isServer);
   const { data: serverCapabilities } = useAdminCollectionCapabilities(isServer);

@@ -23,6 +23,15 @@ CREATE INDEX idx_profile_server_collection_allowances_collection_id
     ON public.profile_server_collection_allowances (collection_id);
 -- +goose StatementEnd
 
+-- Tracks the rule generation for smart server collection allowance
+-- materialization. Any update to query_definition or collection_type advances
+-- smart_rule_generation in the same UPDATE so readers immediately stop seeing
+-- older materialized rows without lock-order conflicts or snapshot races.
+-- +goose StatementBegin
+ALTER TABLE public.library_collections
+    ADD COLUMN smart_rule_generation bigint DEFAULT 0 NOT NULL;
+-- +goose StatementEnd
+
 -- Materialized movie and series content IDs for smart server collections that
 -- at least one profile allows. Populated when a smart server collection is
 -- allowed and refreshed when its rules change, after library scans, and on the
@@ -31,6 +40,7 @@ CREATE INDEX idx_profile_server_collection_allowances_collection_id
 CREATE TABLE public.library_collection_smart_members (
     collection_id text NOT NULL,
     media_item_id text COLLATE "C" NOT NULL,
+    rule_generation bigint DEFAULT 0 NOT NULL,
     CONSTRAINT library_collection_smart_members_pkey PRIMARY KEY (collection_id, media_item_id),
     CONSTRAINT library_collection_smart_members_collection_fkey FOREIGN KEY (collection_id)
         REFERENCES public.library_collections(id) ON DELETE CASCADE,
@@ -51,4 +61,9 @@ DROP TABLE IF EXISTS public.library_collection_smart_members;
 
 -- +goose StatementBegin
 DROP TABLE IF EXISTS public.profile_server_collection_allowances;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+ALTER TABLE public.library_collections
+    DROP COLUMN IF EXISTS smart_rule_generation;
 -- +goose StatementEnd

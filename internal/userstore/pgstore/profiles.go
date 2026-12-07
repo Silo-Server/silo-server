@@ -165,6 +165,28 @@ func ProfileAllowedTitleIDsSQL(userIDExpr, profileIDExpr string) string {
 	return ProfileAllowedTitleIDsSQLWithServer(userIDExpr, profileIDExpr, true)
 }
 
+// ServerCollectionAccountAccessibleSQL renders a boolean SQL predicate
+// reporting whether the account (users alias userAlias, left-joined
+// access_groups alias groupAlias) can access server collection collAlias
+// through at least one library in its effective library scope, matching
+// access.ApplyGroupPolicy and catalog.CanAccessLibraryCollection.
+func ServerCollectionAccountAccessibleSQL(userAlias, groupAlias, collAlias string) string {
+	eff := "CASE WHEN " + userAlias + ".role = 'admin' THEN " + userAlias + ".library_ids ELSE COALESCE(" + userAlias + ".library_ids, " + groupAlias + ".library_ids) END"
+	return `(
+		(` + eff + `) IS NULL
+		OR EXISTS (
+			SELECT 1 FROM library_collection_libraries lcl
+			WHERE lcl.collection_id = ` + collAlias + `.id
+			  AND lcl.library_id = ANY(` + eff + `)
+		)
+		OR (
+			` + collAlias + `.library_id > 0
+			AND NOT EXISTS (SELECT 1 FROM library_collection_libraries lcl WHERE lcl.collection_id = ` + collAlias + `.id)
+			AND ` + collAlias + `.library_id = ANY(` + eff + `)
+		)
+	)`
+}
+
 // ProfileAllowedTitleIDsSQLWithServer is ProfileAllowedTitleIDsSQL with the
 // server-collection tables included only when includeServer is true, so backup
 // authority checks can read older backups that predate those tables.
@@ -174,10 +196,13 @@ func ProfileAllowedTitleIDsSQLWithServer(userIDExpr, profileIDExpr string, inclu
 	if includeServer {
 		serverCTE = `,
 	           live_server AS (
-	               SELECT lc.id, lc.collection_type FROM profile_server_collection_allowances sca
+	               SELECT lc.id, lc.collection_type, lc.smart_rule_generation FROM profile_server_collection_allowances sca
 	               JOIN library_collections lc ON lc.id = sca.collection_id
+	               JOIN users u ON u.id = sca.user_id
+	               LEFT JOIN access_groups ag ON ag.id = u.access_group_id
 	               WHERE sca.user_id = ` + userIDExpr + ` AND sca.profile_id = ` + profileIDExpr + `
 	                 AND lc.visibility = 'visible'
+	                 AND ` + ServerCollectionAccountAccessibleSQL("u", "ag", "lc") + `
 	           )`
 		serverEntries = `
 	               UNION ALL
@@ -186,7 +211,9 @@ func ProfileAllowedTitleIDsSQLWithServer(userIDExpr, profileIDExpr string, inclu
 	               WHERE live_server.collection_type <> 'smart'
 	               UNION ALL
 	               SELECT sm.media_item_id FROM live_server
-	               JOIN library_collection_smart_members sm ON sm.collection_id = live_server.id
+	               JOIN library_collection_smart_members sm
+	                 ON sm.collection_id = live_server.id
+	                AND sm.rule_generation = live_server.smart_rule_generation
 	               WHERE live_server.collection_type = 'smart'`
 	}
 	return `

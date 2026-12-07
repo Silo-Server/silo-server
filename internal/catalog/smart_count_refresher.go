@@ -2,12 +2,13 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -21,17 +22,46 @@ type SmartCountRefresher struct {
 func (r *SmartCountRefresher) RefreshAll(ctx context.Context) (refreshed int, errs int) {
 	refreshed, errs = r.refreshMatching(ctx, nil)
 	if r != nil && r.Pool != nil {
-		if _, err := r.Pool.Exec(ctx, `
-			DELETE FROM library_collection_smart_members sm
-			WHERE NOT EXISTS (
-				SELECT 1 FROM library_collections lc
-				WHERE lc.id = sm.collection_id AND lc.collection_type = 'smart'
-				  AND EXISTS (SELECT 1 FROM profile_server_collection_allowances sca WHERE sca.collection_id = lc.id)
-			)`); err != nil {
+		if err := r.pruneOrphanedSmartMembers(ctx); err != nil {
 			slog.WarnContext(ctx, "smart-count refresher: prune stale smart members failed", "component", "catalog", "error", err)
 		}
 	}
 	return refreshed, errs
+}
+
+func (r *SmartCountRefresher) pruneOrphanedSmartMembers(ctx context.Context) error {
+	rows, err := r.Pool.Query(ctx, `
+		SELECT DISTINCT sm.collection_id
+		FROM library_collection_smart_members sm
+		WHERE NOT EXISTS (
+			SELECT 1 FROM library_collections lc
+			WHERE lc.id = sm.collection_id AND lc.collection_type = 'smart'
+			  AND lc.smart_rule_generation = sm.rule_generation
+			  AND EXISTS (SELECT 1 FROM profile_server_collection_allowances sca WHERE sca.collection_id = lc.id)
+		)`)
+	if err != nil {
+		return fmt.Errorf("listing orphaned smart member collections: %w", err)
+	}
+	var orphaned []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("scanning orphaned smart member collection: %w", err)
+		}
+		orphaned = append(orphaned, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("iterating orphaned smart member collections: %w", err)
+	}
+	rows.Close()
+	for _, id := range orphaned {
+		if err := r.clearSmartMembers(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RefreshLibraries refreshes the smart collections whose rules draw from any
@@ -83,7 +113,7 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 	}
 
 	for _, e := range batch {
-		if err := r.refreshOne(ctx, e.id, e.def); err != nil {
+		if err := r.refreshOne(ctx, e.id, e.def, true); err != nil {
 			slog.WarnContext(ctx, "smart-count refresher: collection failed", "component", "catalog", "collection_id", e.id, "error", err)
 			errs++
 			continue
@@ -94,6 +124,17 @@ func (r *SmartCountRefresher) refreshMatching(ctx context.Context, libraryIDs []
 }
 
 func (r *SmartCountRefresher) RefreshOne(ctx context.Context, collectionID string) error {
+	return r.refreshByID(ctx, collectionID, true)
+}
+
+// RefreshCountOnly updates collectionID's cached item count without re-running
+// smart-member materialization, used when the caller already refreshed members
+// synchronously.
+func (r *SmartCountRefresher) RefreshCountOnly(ctx context.Context, collectionID string) error {
+	return r.refreshByID(ctx, collectionID, false)
+}
+
+func (r *SmartCountRefresher) refreshByID(ctx context.Context, collectionID string, includeMembers bool) error {
 	if r == nil || r.Pool == nil || r.Executor == nil {
 		return nil
 	}
@@ -107,20 +148,127 @@ func (r *SmartCountRefresher) RefreshOne(ctx context.Context, collectionID strin
 		return fmt.Errorf("loading collection: %w", err)
 	}
 	if typ != "smart" {
-		return r.clearSmartMembers(ctx, collectionID)
+		if includeMembers {
+			return r.clearSmartMembersIfAny(ctx, collectionID)
+		}
+		return nil
 	}
-	return r.refreshOne(ctx, collectionID, def)
+	return r.refreshOne(ctx, collectionID, def, includeMembers)
 }
 
-func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON []byte) error {
-	var def QueryDefinition
-	if err := json.Unmarshal(defJSON, &def); err != nil {
-		return fmt.Errorf("unmarshal query_definition: %w", err)
+// RefreshSmartMembers refreshes only collectionID's materialized rows in
+// library_collection_smart_members. Evaluation and write run inside one
+// advisory-locked transaction so concurrent refreshes execute strictly in
+// order and an older catalog snapshot cannot overwrite a newer one.
+func (r *SmartCountRefresher) RefreshSmartMembers(ctx context.Context, collectionID string) error {
+	if r == nil || r.Pool == nil || r.Executor == nil {
+		return nil
 	}
-	def = ApplySmartCollectionItemLimit(def.Normalize())
-	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	_, total, err := r.Executor.Preview(queryCtx, def, AccessFilter{}, 1)
+	var allowed bool
+	if err := r.Pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM profile_server_collection_allowances WHERE collection_id = $1)
+	`, collectionID).Scan(&allowed); err != nil {
+		return fmt.Errorf("checking server collection allowances: %w", err)
+	}
+	if !allowed {
+		return r.clearSmartMembersIfAny(ctx, collectionID)
+	}
+	tx, err := r.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return fmt.Errorf("beginning smart member refresh: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := r.RefreshSmartMembersInTx(ctx, tx, collectionID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// RefreshSmartMembersInTx locks library_collections FOR KEY SHARE before
+// acquiring collectionID's smart-members advisory lock (matching the global
+// lock order: account/profile -> library_collections -> allowance -> advisory
+// -> smart_members), then reads the latest committed rule and
+// smart_rule_generation under READ COMMITTED, evaluates matching titles inside
+// tx, and writes library_collection_smart_members tagged with that generation.
+// Callers must invoke this on a READ COMMITTED transaction and may run it
+// inside the allowance-insert transaction so a failed evaluation rolls back
+// the allowance cleanly.
+func (r *SmartCountRefresher) RefreshSmartMembersInTx(ctx context.Context, tx pgx.Tx, collectionID string) error {
+	if r == nil || r.Executor == nil {
+		return errors.New("smart member refresher requires a query executor")
+	}
+	var exists int
+	err := tx.QueryRow(ctx, `SELECT 1 FROM library_collections WHERE id = $1 FOR KEY SHARE`, collectionID).Scan(&exists)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("locking smart collection: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('smart_members:' || $1, 0))`, collectionID); err != nil {
+		return fmt.Errorf("locking smart collection members: %w", err)
+	}
+	var isSmart, hasAllowance bool
+	var defJSON []byte
+	var generation int64
+	err = tx.QueryRow(ctx, `
+		SELECT lc.collection_type = 'smart',
+		       lc.query_definition,
+		       lc.smart_rule_generation,
+		       EXISTS (SELECT 1 FROM profile_server_collection_allowances sca WHERE sca.collection_id = lc.id)
+		FROM library_collections lc
+		WHERE lc.id = $1`, collectionID).Scan(&isSmart, &defJSON, &generation, &hasAllowance)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!isSmart || !hasAllowance)) {
+		if _, err := tx.Exec(ctx, `DELETE FROM library_collection_smart_members WHERE collection_id = $1`, collectionID); err != nil {
+			return fmt.Errorf("clearing smart collection members: %w", err)
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("loading smart collection state: %w", err)
+	}
+	def, err := ParseCatalogCollectionQueryDefinition(defJSON)
+	if err != nil {
+		return fmt.Errorf("parse query_definition: %w", err)
+	}
+	matchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ids, err := r.Executor.MatchTitleIDsWith(matchCtx, tx, def, AccessFilter{}, userstore.LiveEntryScanLimit)
+	cancel()
+	if err != nil {
+		return fmt.Errorf("matching smart title ids: %w", err)
+	}
+	if len(ids) == 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM library_collection_smart_members WHERE collection_id = $1`, collectionID); err != nil {
+			return fmt.Errorf("clearing smart collection members: %w", err)
+		}
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM library_collection_smart_members
+		WHERE collection_id = $1 AND (rule_generation <> $2 OR NOT (media_item_id = ANY($3)))`, collectionID, generation, ids); err != nil {
+		return fmt.Errorf("deleting stale smart collection members: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO library_collection_smart_members (collection_id, media_item_id, rule_generation)
+		SELECT $1, mi.content_id, $2
+		FROM media_items mi
+		WHERE mi.content_id = ANY($3) AND mi.type = ANY($4)
+		ON CONFLICT (collection_id, media_item_id) DO UPDATE
+		SET rule_generation = EXCLUDED.rule_generation`, collectionID, generation, ids, userstore.AllowanceTitleTypes); err != nil {
+		return fmt.Errorf("inserting smart collection members: %w", err)
+	}
+	return nil
+}
+
+func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON []byte, includeMembers bool) error {
+	def, err := ParseCatalogCollectionQueryDefinition(defJSON)
+	if err != nil {
+		return fmt.Errorf("parse query_definition: %w", err)
+	}
+	previewDef := ApplySmartCollectionItemLimit(def.Normalize())
+	previewCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	_, total, err := r.Executor.Preview(previewCtx, previewDef, AccessFilter{}, 1)
+	cancel()
 	if err != nil {
 		return fmt.Errorf("preview: %w", err)
 	}
@@ -134,87 +282,51 @@ func (r *SmartCountRefresher) refreshOne(ctx context.Context, id string, defJSON
 	`, total, id); err != nil {
 		return fmt.Errorf("update cache: %w", err)
 	}
-	if err := r.refreshSmartMembers(queryCtx, id, def); err != nil {
-		return fmt.Errorf("refresh smart members: %w", err)
+	if includeMembers {
+		if err := r.RefreshSmartMembers(ctx, id); err != nil {
+			return fmt.Errorf("refresh smart members: %w", err)
+		}
 	}
 	return nil
 }
 
-// refreshSmartMembers updates library_collection_smart_members when at least
-// one profile allows this smart server collection, or clears any stale rows
-// when none does.
-func (r *SmartCountRefresher) refreshSmartMembers(ctx context.Context, collectionID string, def QueryDefinition) error {
-	var allowed bool
+func (r *SmartCountRefresher) clearSmartMembersIfAny(ctx context.Context, collectionID string) error {
+	var hasRows bool
 	if err := r.Pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM profile_server_collection_allowances WHERE collection_id = $1)
-	`, collectionID).Scan(&allowed); err != nil {
-		return fmt.Errorf("checking server collection allowances: %w", err)
+		SELECT EXISTS (SELECT 1 FROM library_collection_smart_members WHERE collection_id = $1)
+	`, collectionID).Scan(&hasRows); err != nil {
+		return fmt.Errorf("checking smart collection members: %w", err)
 	}
-	if !allowed {
-		return r.clearSmartMembers(ctx, collectionID)
+	if !hasRows {
+		return nil
 	}
-	ids, err := r.Executor.MatchTitleIDs(ctx, def, AccessFilter{}, userstore.LiveEntryScanLimit)
-	if err != nil {
-		return fmt.Errorf("matching smart title ids: %w", err)
-	}
-	return r.syncSmartMembers(ctx, collectionID, ids)
-}
-
-func (r *SmartCountRefresher) syncSmartMembers(ctx context.Context, collectionID string, mediaItemIDs []string) error {
-	tx, err := r.Pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("beginning smart member sync: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('smart_members:' || $1, 0))`, collectionID); err != nil {
-		return fmt.Errorf("locking smart collection members: %w", err)
-	}
-	var active bool
-	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM library_collections lc
-			WHERE lc.id = $1 AND lc.collection_type = 'smart'
-			  AND EXISTS (SELECT 1 FROM profile_server_collection_allowances sca WHERE sca.collection_id = lc.id)
-		)`, collectionID).Scan(&active); err != nil {
-		return fmt.Errorf("checking smart collection allowance state: %w", err)
-	}
-	if !active || len(mediaItemIDs) == 0 {
-		if _, err := tx.Exec(ctx, `DELETE FROM library_collection_smart_members WHERE collection_id = $1`, collectionID); err != nil {
-			return fmt.Errorf("clearing smart collection members: %w", err)
-		}
-		return tx.Commit(ctx)
-	}
-	if _, err := tx.Exec(ctx, `
-		DELETE FROM library_collection_smart_members
-		WHERE collection_id = $1 AND NOT (media_item_id = ANY($2))`, collectionID, mediaItemIDs); err != nil {
-		return fmt.Errorf("deleting stale smart collection members: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO library_collection_smart_members (collection_id, media_item_id)
-		SELECT $1, mi.content_id
-		FROM media_items mi
-		WHERE mi.content_id = ANY($2) AND mi.type = ANY($3)
-		ON CONFLICT DO NOTHING`, collectionID, mediaItemIDs, userstore.AllowanceTitleTypes); err != nil {
-		return fmt.Errorf("inserting smart collection members: %w", err)
-	}
-	return tx.Commit(ctx)
+	return r.clearSmartMembers(ctx, collectionID)
 }
 
 func (r *SmartCountRefresher) clearSmartMembers(ctx context.Context, collectionID string) error {
-	tx, err := r.Pool.Begin(ctx)
+	tx, err := r.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("beginning smart member cleanup: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	var exists int
+	err = tx.QueryRow(ctx, `SELECT 1 FROM library_collections WHERE id = $1 FOR KEY SHARE`, collectionID).Scan(&exists)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("locking smart collection for cleanup: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('smart_members:' || $1, 0))`, collectionID); err != nil {
 		return fmt.Errorf("locking smart collection members: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-		DELETE FROM library_collection_smart_members
-		WHERE collection_id = $1
+		DELETE FROM library_collection_smart_members sm
+		WHERE sm.collection_id = $1
 		  AND NOT EXISTS (
 			SELECT 1 FROM library_collections lc
 			WHERE lc.id = $1 AND lc.collection_type = 'smart'
+			  AND lc.smart_rule_generation = sm.rule_generation
 			  AND EXISTS (SELECT 1 FROM profile_server_collection_allowances sca WHERE sca.collection_id = lc.id)
 		  )`, collectionID); err != nil {
 		return fmt.Errorf("clearing smart collection members: %w", err)
@@ -226,11 +338,10 @@ func (r *SmartCountRefresher) clearSmartMembers(ctx context.Context, collectionI
 // from one of libraryIDs. A rule naming no library draws from all of them. A
 // rule that does not parse is left to RefreshAll, which logs it.
 func smartDefinitionDrawsFrom(defJSON []byte, libraryIDs []int) bool {
-	var def QueryDefinition
-	if err := json.Unmarshal(defJSON, &def); err != nil {
+	def, err := ParseCatalogCollectionQueryDefinition(defJSON)
+	if err != nil {
 		return false
 	}
-	def = def.Normalize()
 	if len(def.LibraryIDs) == 0 {
 		return true
 	}

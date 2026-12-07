@@ -101,7 +101,10 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 	smartMemberCount := func(collectionID string) int {
 		t.Helper()
 		var n int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM library_collection_smart_members WHERE collection_id=$1`, collectionID).Scan(&n); err != nil {
+		if err := pool.QueryRow(ctx, `
+			SELECT count(*) FROM library_collection_smart_members sm
+			JOIN library_collections lc ON lc.id = sm.collection_id
+			WHERE sm.collection_id = $1 AND sm.rule_generation = lc.smart_rule_generation`, collectionID).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -109,6 +112,46 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 	if smartMemberCount(ids["scanned"]) != 1 || smartMemberCount(ids["every"]) != 0 || smartMemberCount(ids["other"]) != 0 {
 		t.Fatalf("smart member counts = scanned:%d every:%d other:%d, want 1/0/0",
 			smartMemberCount(ids["scanned"]), smartMemberCount(ids["every"]), smartMemberCount(ids["other"]))
+	}
+
+	// A guarded SERIALIZABLE rule edit advances smart_rule_generation so older
+	// materialized rows (even rows from generation 0) immediately stop matching
+	// reads, and RefreshSmartMembers populates only the new generation.
+	var curRev int64
+	if err := pool.QueryRow(ctx, `SELECT revision FROM library_collection_revisions WHERE collection_id=$1`, ids["scanned"]).Scan(&curRev); err != nil {
+		t.Fatal(err)
+	}
+	oldDef := json.RawMessage(fmt.Sprintf(`{"library_ids":[%d],"media_scope":"movie","match":"all","groups":[]}`, scanned))
+	narrowDef := json.RawMessage(fmt.Sprintf(`{"library_ids":[%d],"media_scope":"movie","match":"all","groups":[{"match":"all","rules":[{"field":"content_rating","op":"is","value":"G"}]}]}`, scanned))
+	if err := repo.Update(ctx, UpdateLibraryCollectionInput{ID: ids["scanned"], ExpectedRevision: &curRev, QueryDefinition: narrowDef}); err != nil {
+		t.Fatalf("guarded update of smart rule: %v", err)
+	}
+	if n := smartMemberCount(ids["scanned"]); n != 0 {
+		t.Fatalf("effective smart member count immediately after guarded rule edit = %d, want 0 (fail closed)", n)
+	}
+	// Even if a stale row tagged with generation 0 existed (committed after a
+	// SERIALIZABLE snapshot began), readers matching lc.smart_rule_generation
+	// ignore it, and RefreshSmartMembers cleans it up.
+	exec(`INSERT INTO library_collection_smart_members(collection_id,media_item_id,rule_generation) VALUES($1,$2,0) ON CONFLICT (collection_id,media_item_id) DO UPDATE SET rule_generation=0`, ids["scanned"], added)
+	if n := smartMemberCount(ids["scanned"]); n != 0 {
+		t.Fatalf("stale generation-0 row matched after guarded rule edit: got %d, want 0", n)
+	}
+	if err := refresher.RefreshSmartMembers(ctx, ids["scanned"]); err != nil {
+		t.Fatalf("RefreshSmartMembers on narrowed rule: %v", err)
+	}
+	var rawRows int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM library_collection_smart_members WHERE collection_id=$1`, ids["scanned"]).Scan(&rawRows); err != nil || rawRows != 0 {
+		t.Fatalf("raw smart member rows after RefreshSmartMembers on narrowed rule = %d (%v), want 0", rawRows, err)
+	}
+	// Restore the original rule and refresh so the removal check below runs.
+	if err := repo.Update(ctx, UpdateLibraryCollectionInput{ID: ids["scanned"], QueryDefinition: oldDef}); err != nil {
+		t.Fatalf("restoring smart rule: %v", err)
+	}
+	if err := refresher.RefreshSmartMembers(ctx, ids["scanned"]); err != nil {
+		t.Fatalf("RefreshSmartMembers: %v", err)
+	}
+	if n := smartMemberCount(ids["scanned"]); n != 1 {
+		t.Fatalf("smart member count after RefreshSmartMembers = %d, want 1", n)
 	}
 
 	exec(`DELETE FROM media_item_libraries WHERE content_id=$1`, added)

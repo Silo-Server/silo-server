@@ -909,8 +909,8 @@ answers `403` otherwise.
   `GET /api/v2/profiles/{id}/allowed-collections` lists them, with `live: false`
   for a collection that no longer qualifies and so allows nothing.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-server-collections/{collection_id}`
-  allow a visible server collection the acting profile can access as it changes:
-  manual edits, synced list updates (MDBList, TMDb, Trakt), and smart server
+  allow a visible server collection the account can access as it changes:
+  manual edits, synced list updates (MDBList, TMDb), and smart server
   collection refreshes all update what the profile sees (smart memberships
   refresh on allow, rule edit, after library scans, and hourly). `PUT` refuses
   a profile with no limit with `422 validation_failed` (`no_maturity_limits` at
@@ -918,7 +918,8 @@ answers `403` otherwise.
   out-of-scope server collection. `DELETE` runs neither check, so it removes an
   allowance even after the collection is hidden or the profile's limits are
   cleared. `GET /api/v2/profiles/{id}/allowed-server-collections` lists them
-  newest first, with `live: false` while the collection is hidden.
+  newest first, with `live: false` while the collection is hidden or outside
+  the account's libraries.
 - `POST /api/v2/profiles/{id}/allowed-titles/copy-collection` with
   `{"collection_id": ...}` allows the movies and series a personal collection
   holds now, in libraries the profile can reach (for a smart collection, what its query matches for the acting

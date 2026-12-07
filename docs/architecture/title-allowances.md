@@ -75,15 +75,21 @@ The list is the union of:
   does again.
 - The titles of each server collection in
   `profile_server_collection_allowances`, read while the collection's
-  `visibility` is `visible`. Stored and synced server collections (`manual`,
-  `mdblist`, `tmdb`, `trakt`) read `library_collection_items` directly; smart
-  server collections (`smart`) read `library_collection_smart_members`, a
-  materialized set of up to `userstore.LiveEntryScanLimit` matching movies and
-  series populated when the collection is allowed and refreshed on rule edits,
-  library scans (`SmartCountScheduler`), and the hourly `SmartCountRefresher`
-  pass (and pruned once no profile allows the collection). When an
-  administrator hides a server collection, it pauses (`live: false`) and allows
-  nothing until shown again.
+  `visibility` is `visible` and the account can still reach at least one of
+  its libraries (`pgstore.ServerCollectionAccountAccessibleSQL`). Stored and
+  synced server collections (`manual`, `mdblist`, `tmdb`) read
+  `library_collection_items` directly; smart server collections (`smart`) read
+  `library_collection_smart_members` rows whose `rule_generation` matches
+  `library_collections.smart_rule_generation`, a materialized set of up to
+  `userstore.LiveEntryScanLimit` matching movies and series populated
+  atomically inside the allow transaction, invalidated immediately when
+  `LibraryCollectionRepository.Update` advances `smart_rule_generation` on a
+  rule or type change and refreshed synchronously afterward, and refreshed
+  under the collection's advisory lock on library scans (`SmartCountScheduler`)
+  and the hourly `SmartCountRefresher` pass (and pruned once no profile allows
+  the collection). When an administrator hides a server collection or moves it
+  outside the account's libraries, it pauses (`live: false`) and allows
+  nothing until visible and reachable again.
 
 Copying a collection (`AllowCollectionTitles`) writes individual title
 allowances and does not follow later changes. It copies what the household
@@ -95,9 +101,11 @@ that access now. Each copied title must also be in a library the target
 profile can reach; that check runs separately, because a title can sit in
 several libraries.
 
-When titles merge (provider-ID merges and catalog reattribution), title
-allowances and materialized smart-collection members move to the surviving
-title like favorites and ratings do.
+When titles merge (provider-ID duplicate merges), title allowances and
+materialized smart-collection members move to the surviving title like
+favorites and ratings do; catalog reattribution (Identify rebinds and file
+splits) moves editorial title allowances but leaves query-derived smart
+members to rule refresh.
 
 ## Shared personal collections
 
@@ -141,11 +149,15 @@ profile's allowed titles with the same SQL as the access scope and counts a
 title allowed in the backup but not on the live server as a loosening, like a
 lifted ceiling. That read is bounded, so the check also compares the raw rows
 uncapped: every title allowance, every allowed personal and server collection,
-whether each allowed server collection is visible, every allowed smart server
-collection's `query_definition`, and every member of those collections. A row
-past the bound or a modified smart rule could otherwise become effective later
-without having been compared. A single-account restore and a profile export
-leave allowances out; the household manager grants them again.
+whether each allowed server collection is visible and reachable by the account,
+every allowed server collection's type, query definition, and sync source and
+schedule, every stored/materialized member of those collections, and every
+allowed smart collection's live-evaluated matches keyed by collection ID
+(so a dormant hidden collection holding the same title cannot mask a new
+smart match). A row past the bound, a modified smart rule, a stale
+smart-member cache, or a wider sync source could otherwise become effective
+later without having been compared. A single-account restore and a profile
+export leave allowances out; the household manager grants them again.
 
 ## Playback and downloads
 

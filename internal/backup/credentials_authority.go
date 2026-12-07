@@ -11,8 +11,10 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -63,18 +65,26 @@ type profileLimits struct {
 	allowedCollections []string
 	// allowedServerCollections are the server collections it is allowed live.
 	allowedServerCollections []string
-	// allowedLiveServerCollections are the visible server collections it is
-	// allowed live: a backup that restores a collection as visible while live
-	// hid it widens what the profile may see.
+	// allowedLiveServerCollections are the visible, account-accessible server
+	// collections it is allowed live: a backup that restores a collection as
+	// visible or within the account's libraries while live hid or moved it
+	// widens what the profile may see.
 	allowedLiveServerCollections []string
-	// allowedSmartServerDefs pair each allowed smart server collection with its
-	// query_definition: a changed rule can admit titles not yet materialized.
-	allowedSmartServerDefs []string
-	// collectionTitles are every member of those personal and server
-	// collections, uncapped: allowedTitles reads only a bounded number of
-	// live-collection entries, so a member past that bound would be invisible
-	// to the comparison yet could become effective later.
+	// allowedServerDefs capture the collection_type, query_definition,
+	// source_url, source_config, and sync_schedule of every allowed server
+	// collection: a changed smart rule or external sync source can admit
+	// titles not yet materialized or synced.
+	allowedServerDefs []string
+	// collectionTitles are every stored/materialized member of those personal
+	// and server collections, uncapped: allowedTitles reads only a bounded
+	// number of live-collection entries, so a member past that bound would be
+	// invisible to the comparison yet could become effective later.
 	collectionTitles []string
+	// evaluatedSmartTitles pair each allowed smart server collection ID with
+	// every title its query matches in this snapshot (collectionID + ":" +
+	// titleID), kept separate from collectionTitles so a dormant or hidden
+	// collection holding the same title cannot mask a new smart match.
+	evaluatedSmartTitles []string
 }
 
 // readAuthority reads the authority of the accounts ids in tx's database;
@@ -147,7 +157,7 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]p
 			p.require_advisory_age, `+requestsBlocked+`, p.library_restrictions_enabled,
 			coalesce((SELECT array_agg(a.library_id ORDER BY a.library_id) FROM user_profile_allowed_libraries a WHERE a.user_id = p.user_id AND a.profile_id = p.id), '{}'),
 			coalesce(p.max_playback_quality, ''),
-			`+a.resolved+`, `+a.direct+`, `+a.collections+`, `+a.serverCollections+`, `+a.liveServerCollections+`, `+a.smartServerDefs+`, `+a.members+`
+			`+a.resolved+`, `+a.direct+`, `+a.collections+`, `+a.serverCollections+`, `+a.liveServerCollections+`, `+a.serverDefs+`, `+a.members+`
 		FROM user_profiles p WHERE p.user_id = $1`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("reading account %d's profiles: %w", userID, err)
@@ -158,7 +168,7 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]p
 		var id string
 		var p profileLimits
 		if err := rows.Scan(&id, &p.pin, &p.primary, &p.child, &p.ceiling, &p.advisoryAge, &p.requireAdvisoryAge, &p.requestsBlocked, &p.restricted, &p.libraries,
-			&p.quality, &p.allowedTitles, &p.directTitles, &p.allowedCollections, &p.allowedServerCollections, &p.allowedLiveServerCollections, &p.allowedSmartServerDefs, &p.collectionTitles); err != nil {
+			&p.quality, &p.allowedTitles, &p.directTitles, &p.allowedCollections, &p.allowedServerCollections, &p.allowedLiveServerCollections, &p.allowedServerDefs, &p.collectionTitles); err != nil {
 			return nil, err
 		}
 		if p.primary {
@@ -168,16 +178,114 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]p
 		}
 		out[id] = p
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if a.hasServer {
+		if err := appendEvaluatedSmartMembers(ctx, tx, userID, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// appendEvaluatedSmartMembers evaluates every smart server collection allowed
+// by any profile of userID directly against tx's catalog snapshot and appends
+// collectionID:titleID entries to that profile's evaluatedSmartTitles. That
+// catches catalog changes captured in a backup before SmartCountRefresher
+// updated library_collection_smart_members without letting another dormant
+// collection mask a new smart match.
+func appendEvaluatedSmartMembers(ctx context.Context, tx pgx.Tx, userID int, profiles map[string]profileLimits) error {
+	rows, err := tx.Query(ctx, `
+		SELECT DISTINCT sca.profile_id, lc.id, lc.query_definition
+		FROM profile_server_collection_allowances sca
+		JOIN library_collections lc ON lc.id = sca.collection_id
+		WHERE sca.user_id = $1 AND lc.collection_type = 'smart'
+		ORDER BY lc.id, sca.profile_id`, userID)
+	if err != nil {
+		return fmt.Errorf("reading allowed smart collections for account %d: %w", userID, err)
+	}
+	type link struct {
+		profileID    string
+		collectionID string
+		defJSON      []byte
+	}
+	var links []link
+	for rows.Next() {
+		var l link
+		if err := rows.Scan(&l.profileID, &l.collectionID, &l.defJSON); err != nil {
+			rows.Close()
+			return fmt.Errorf("scanning allowed smart collection: %w", err)
+		}
+		links = append(links, l)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if len(links) == 0 {
+		return nil
+	}
+
+	executor := &catalog.QueryExecutor{}
+	evaluated := make(map[string][]string)
+	for _, l := range links {
+		entries, ok := evaluated[l.collectionID]
+		if !ok {
+			entries = evaluateSmartCollectionInTx(ctx, tx, executor, l.collectionID, l.defJSON)
+			evaluated[l.collectionID] = entries
+		}
+		p, exists := profiles[l.profileID]
+		if !exists || len(entries) == 0 {
+			continue
+		}
+		p.evaluatedSmartTitles = append(p.evaluatedSmartTitles, entries...)
+		profiles[l.profileID] = p
+	}
+	return nil
+}
+
+// evaluateSmartCollectionInTx runs one smart server collection's query inside
+// a savepoint so a corrupt or schema-mismatched rule cannot abort the outer
+// restore transaction. Each match is tagged with collectionID so a hidden
+// allowed collection holding the same title cannot mask a new smart match. On
+// evaluation failure it returns a sentinel so a backup that breaks evaluation
+// where live succeeded is flagged wider (when both sides share an identical
+// broken rule, allowedServerDefs still detects any rule change).
+func evaluateSmartCollectionInTx(ctx context.Context, tx pgx.Tx, executor *catalog.QueryExecutor, collectionID string, defJSON []byte) []string {
+	failClosed := []string{"smart-eval-error:" + collectionID}
+	def, err := catalog.ParseCatalogCollectionQueryDefinition(defJSON)
+	if err != nil {
+		return failClosed
+	}
+	subTx, err := tx.Begin(ctx)
+	if err != nil {
+		return failClosed
+	}
+	ids, err := executor.MatchTitleIDsWith(ctx, subTx, def, catalog.AccessFilter{}, userstore.LiveEntryScanLimit)
+	if err != nil {
+		_ = subTx.Rollback(ctx)
+		return failClosed
+	}
+	if err := subTx.Commit(ctx); err != nil {
+		return failClosed
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = collectionID + ":" + id
+	}
+	return out
 }
 
 type allowanceSQLExprs struct {
+	hasServer             bool
 	resolved              string
 	direct                string
 	collections           string
 	serverCollections     string
 	liveServerCollections string
-	smartServerDefs       string
+	serverDefs            string
 	members               string
 }
 
@@ -191,7 +299,7 @@ func allowanceSQL(ctx context.Context, q queryer) (allowanceSQLExprs, error) {
 	const none = "'{}'::text[]"
 	empty := allowanceSQLExprs{
 		resolved: none, direct: none, collections: none,
-		serverCollections: none, liveServerCollections: none, smartServerDefs: none,
+		serverCollections: none, liveServerCollections: none, serverDefs: none,
 		members: none,
 	}
 	for _, table := range []string{"profile_title_allowances", "profile_collection_allowances"} {
@@ -215,12 +323,13 @@ func allowanceSQL(ctx context.Context, q queryer) (allowanceSQLExprs, error) {
 		}
 	}
 	out := allowanceSQLExprs{
+		hasServer:             hasServer,
 		resolved:              "ARRAY(" + pgstore.ProfileAllowedTitleIDsSQLWithServer("p.user_id", "p.id", hasServer) + ")",
 		direct:                "ARRAY(SELECT ta.content_id FROM profile_title_allowances ta WHERE ta.user_id = p.user_id AND ta.profile_id = p.id ORDER BY 1)",
 		collections:           "ARRAY(SELECT ca.collection_id FROM profile_collection_allowances ca WHERE ca.user_id = p.user_id AND ca.profile_id = p.id ORDER BY 1)",
 		serverCollections:     none,
 		liveServerCollections: none,
-		smartServerDefs:       none,
+		serverDefs:            none,
 		members: `ARRAY(SELECT DISTINCT ci.media_item_id FROM profile_collection_allowances ca
 			JOIN user_personal_collection_items ci ON ci.user_id = ca.user_id AND ci.collection_id = ca.collection_id
 			WHERE ca.user_id = p.user_id AND ca.profile_id = p.id ORDER BY 1)`,
@@ -229,10 +338,22 @@ func allowanceSQL(ctx context.Context, q queryer) (allowanceSQLExprs, error) {
 		out.serverCollections = "ARRAY(SELECT sca.collection_id FROM profile_server_collection_allowances sca WHERE sca.user_id = p.user_id AND sca.profile_id = p.id ORDER BY 1)"
 		out.liveServerCollections = `ARRAY(SELECT sca.collection_id FROM profile_server_collection_allowances sca
 			JOIN library_collections lc ON lc.id = sca.collection_id
-			WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.visibility = 'visible' ORDER BY 1)`
-		out.smartServerDefs = `ARRAY(SELECT sca.collection_id || ':' || coalesce(lc.query_definition::text, '') FROM profile_server_collection_allowances sca
+			JOIN users u ON u.id = sca.user_id
+			LEFT JOIN access_groups ag ON ag.id = u.access_group_id
+			WHERE sca.user_id = p.user_id AND sca.profile_id = p.id
+			  AND lc.visibility = 'visible'
+			  AND ` + pgstore.ServerCollectionAccountAccessibleSQL("u", "ag", "lc") + `
+			ORDER BY 1)`
+		out.serverDefs = `ARRAY(SELECT jsonb_build_array(
+			sca.collection_id,
+			lc.collection_type,
+			coalesce(lc.query_definition, '{}'::jsonb),
+			coalesce(lc.source_url, ''),
+			coalesce(lc.source_config, '{}'::jsonb),
+			coalesce(lc.sync_schedule, '')
+		)::text FROM profile_server_collection_allowances sca
 			JOIN library_collections lc ON lc.id = sca.collection_id
-			WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.collection_type = 'smart' ORDER BY 1)`
+			WHERE sca.user_id = p.user_id AND sca.profile_id = p.id ORDER BY 1)`
 		out.members = `ARRAY(
 			SELECT DISTINCT media_item_id FROM (
 				SELECT ci.media_item_id FROM profile_collection_allowances ca
@@ -246,7 +367,9 @@ func allowanceSQL(ctx context.Context, q queryer) (allowanceSQLExprs, error) {
 				UNION ALL
 				SELECT sm.media_item_id FROM profile_server_collection_allowances sca
 				JOIN library_collections lc ON lc.id = sca.collection_id
-				JOIN library_collection_smart_members sm ON sm.collection_id = sca.collection_id
+				JOIN library_collection_smart_members sm
+				  ON sm.collection_id = sca.collection_id
+				 AND sm.rule_generation = lc.smart_rule_generation
 				WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.collection_type = 'smart'
 			) m ORDER BY 1)`
 	}
@@ -327,8 +450,9 @@ func (p profileLimits) looserThan(live profileLimits) bool {
 		hasOther(p.allowedCollections, live.allowedCollections) ||
 		hasOther(p.allowedServerCollections, live.allowedServerCollections) ||
 		hasOther(p.allowedLiveServerCollections, live.allowedLiveServerCollections) ||
-		hasOther(p.allowedSmartServerDefs, live.allowedSmartServerDefs) ||
-		hasOther(p.collectionTitles, live.collectionTitles)
+		hasOther(p.allowedServerDefs, live.allowedServerDefs) ||
+		hasOther(p.collectionTitles, live.collectionTitles) ||
+		hasOther(p.evaluatedSmartTitles, live.evaluatedSmartTitles)
 }
 
 // hasOther reports whether restored holds an ID live does not. The lists can

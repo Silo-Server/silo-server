@@ -34,7 +34,7 @@ export type TitleAllowanceProfile =
 export type AllowedCollection =
   V2Result<"GET /api/v2/profiles/{id}/allowed-collections">["items"][number];
 
-function useTitleAllowanceCapability(enabled: boolean) {
+export function useTitleAllowanceCapabilityQuery(enabled = true) {
   return useQuery({
     queryKey: titleAllowanceKeys.capability(),
     queryFn: async ({ signal }) => {
@@ -52,20 +52,21 @@ function useTitleAllowanceCapability(enabled: boolean) {
 
 /** Whether the server keeps allowances for this account. */
 export function useTitleAllowancesAvailable(enabled = true): boolean {
-  const { data } = useTitleAllowanceCapability(enabled);
+  const { data } = useTitleAllowanceCapabilityQuery(enabled);
   return enabled && data?.available === true;
 }
 
 /** Whether the server lets a household allow server collections live. */
 export function useServerCollectionAllowancesAvailable(enabled = true): boolean {
-  const { data } = useTitleAllowanceCapability(enabled);
+  const { data } = useTitleAllowanceCapabilityQuery(enabled);
   return enabled && data?.serverCollections === true;
 }
 
-function useHasManageableLimitedProfiles(): boolean {
+function useHasManageableLimitedProfiles(enabled = true): boolean {
   const { profile } = useCurrentProfile();
-  const { data: profiles } = useProfiles({ enabled: profile?.is_primary === true });
+  const { data: profiles } = useProfiles({ enabled: enabled && profile?.is_primary === true });
   return (
+    enabled &&
     profile?.is_primary === true &&
     profiles.some((other) => other.id !== profile.id && profileHasMaturityLimit(other))
   );
@@ -77,13 +78,13 @@ function useHasManageableLimitedProfiles(): boolean {
  * exception to, and the server keeps allowances. The capability is read only
  * once the first two hold, so other households send no extra request.
  */
-export function useCanManageTitleAllowances(): boolean {
-  return useTitleAllowancesAvailable(useHasManageableLimitedProfiles());
+export function useCanManageTitleAllowances(enabled = true): boolean {
+  return useTitleAllowancesAvailable(useHasManageableLimitedProfiles(enabled));
 }
 
 /** Whether the acting profile can allow visible server collections for limited profiles. */
-export function useCanManageServerCollectionAllowances(): boolean {
-  return useServerCollectionAllowancesAvailable(useHasManageableLimitedProfiles());
+export function useCanManageServerCollectionAllowances(enabled = true): boolean {
+  return useServerCollectionAllowancesAvailable(useHasManageableLimitedProfiles(enabled));
 }
 
 /** True when a profile has a rating or advisory-age limit an allowance can lift. */

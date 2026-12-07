@@ -62,7 +62,8 @@ func (f *recordingAllowances) seen(actor handlers.AllowanceActor, profileID stri
 	f.calls++
 	f.actor, f.profileID, f.allowed = actor, profileID, allowed
 }
-func (*recordingAllowances) Supported(context.Context, int) bool { return true }
+func (*recordingAllowances) Supported(context.Context, int) bool                  { return true }
+func (*recordingAllowances) ServerCollectionsSupported(context.Context, int) bool { return true }
 func (f *recordingAllowances) ListAllowedTitles(_ context.Context, actor handlers.AllowanceActor, profileID string, _ *userstore.ListKey, _ int) ([]userstore.TitleAllowance, []handlers.CollectionItemView, error) {
 	f.seen(actor, profileID, false)
 	return nil, nil, nil

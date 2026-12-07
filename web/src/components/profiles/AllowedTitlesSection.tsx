@@ -11,10 +11,10 @@ import {
   useAllowedCollections,
   useAllowedServerCollections,
   useAllowedTitles,
-  useServerCollectionAllowancesAvailable,
   useSetCollectionAllowance,
   useSetServerCollectionAllowance,
   useSetTitleAllowance,
+  useTitleAllowanceCapabilityQuery,
 } from "@/hooks/queries/titleAllowances";
 import { useDebounce } from "@/hooks/useDebounce";
 import { numberText, useT, type MessageKey } from "@/i18n";
@@ -50,6 +50,16 @@ function LoadError({
   );
 }
 
+function parseAllowedAt(value: string): number {
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function compareCodePointsDesc(a: string, b: string): number {
+  if (a === b) return 0;
+  return b > a ? 1 : -1;
+}
+
 /**
  * The profile editor's "Allowed titles" and "Allowed collections": what the
  * household's primary profile lets this limited profile watch above its
@@ -58,7 +68,8 @@ function LoadError({
 export function AllowedTitlesSection({ profileId }: { profileId: string }) {
   const t = useT();
   const titles = useAllowedTitles(profileId, true);
-  const serverCollectionsAvailable = useServerCollectionAllowancesAvailable(true);
+  const capability = useTitleAllowanceCapabilityQuery(true);
+  const serverCollectionsAvailable = capability.data?.serverCollections === true;
   const collections = useAllowedCollections(profileId, true);
   const serverCollections = useAllowedServerCollections(profileId, serverCollectionsAvailable);
   const setTitle = useSetTitleAllowance();
@@ -79,16 +90,19 @@ export function AllowedTitlesSection({ profileId }: { profileId: string }) {
     }));
     return [...personal, ...server].sort(
       (a, b) =>
-        b.collection.allowed_at.localeCompare(a.collection.allowed_at) ||
-        b.collection.collection_id.localeCompare(a.collection.collection_id),
+        parseAllowedAt(b.collection.allowed_at) - parseAllowedAt(a.collection.allowed_at) ||
+        compareCodePointsDesc(a.collection.collection_id, b.collection.collection_id),
     );
   }, [collections.data, serverCollections.data]);
-  const collectionsError = collections.isError || serverCollections.isError;
+  const collectionsError = collections.isError || capability.isError || serverCollections.isError;
   const collectionsStale =
-    (collections.isError && collections.data !== undefined) ||
-    (serverCollections.isError && serverCollections.data !== undefined);
+    collectionsError &&
+    (!collections.isError || collections.data !== undefined) &&
+    (!capability.isError || capability.data !== undefined) &&
+    (!serverCollections.isError || serverCollections.data !== undefined);
   const retryCollections = () => {
     if (collections.isError) void collections.refetch();
+    if (capability.isError) void capability.refetch();
     if (serverCollections.isError) void serverCollections.refetch();
   };
 

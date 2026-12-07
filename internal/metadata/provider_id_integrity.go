@@ -807,12 +807,12 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    updated_at = NOW()`},
 	{"delete source collection items", `DELETE FROM library_collection_items WHERE media_item_id = $1`},
 	{"merge smart collection members", `
-			INSERT INTO library_collection_smart_members (collection_id, media_item_id)
-			SELECT collection_id, $2
+			INSERT INTO library_collection_smart_members (collection_id, media_item_id, rule_generation)
+			SELECT collection_id, $2, rule_generation
 			FROM library_collection_smart_members
 			WHERE media_item_id = $1
-			GROUP BY collection_id
-			ON CONFLICT (collection_id, media_item_id) DO NOTHING`},
+			ON CONFLICT (collection_id, media_item_id) DO UPDATE
+			SET rule_generation = GREATEST(library_collection_smart_members.rule_generation, EXCLUDED.rule_generation)`},
 	{"delete source smart collection members", `DELETE FROM library_collection_smart_members WHERE media_item_id = $1`},
 	{"merge personal collection items", `
 			INSERT INTO user_personal_collection_items (user_id, collection_id, media_item_id, sub_item_id, position, added_at)

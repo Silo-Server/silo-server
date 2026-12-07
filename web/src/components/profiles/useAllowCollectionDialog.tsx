@@ -47,11 +47,11 @@ export interface ServerCollectionTarget {
  * undefined when the acting profile cannot allow server collections for
  * limited profiles, and `dialog` renders the live allowance dialog.
  */
-export function useAllowServerCollectionDialog(): {
+export function useAllowServerCollectionDialog(enabled = true): {
   openFor?: (collection: ServerCollectionTarget) => void;
   dialog: ReactNode;
 } {
-  const canAllow = useCanManageServerCollectionAllowances();
+  const canAllow = useCanManageServerCollectionAllowances(enabled);
   const [state, setState] = useState<{ open: boolean; collection?: ServerCollectionTarget }>({
     open: false,
   });

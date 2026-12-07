@@ -69,16 +69,26 @@ func (e *QueryExecutor) MatchTitleIDs(ctx context.Context, def QueryDefinition, 
 	if e == nil || e.Pool == nil {
 		return nil, errors.New("query executor requires a database pool")
 	}
+	return e.MatchTitleIDsWith(ctx, e.Pool, def, access, limit)
+}
+
+// MatchTitleIDsWith runs MatchTitleIDs against q (for example a *pgxpool.Pool
+// or an open pgx.Tx snapshot).
+func (e *QueryExecutor) MatchTitleIDsWith(ctx context.Context, q rowQuerier, def QueryDefinition, access AccessFilter, limit int) ([]string, error) {
+	if e == nil || q == nil {
+		return nil, errors.New("query executor requires a database queryer")
+	}
+	explicitLimit := def.Limit != nil && *def.Limit > 0 && *def.Limit < DefaultSmartCollectionItemLimit
 	def = ApplySmartCollectionItemLimit(def.Normalize())
+	allowPersonalized := strings.TrimSpace(access.ProfileID) != ""
+	if err := def.ValidateWithOptions(allowPersonalized, allowPersonalized); err != nil {
+		return nil, err
+	}
 	effectiveScope := e.Scope
 	if effectiveScope == "" {
 		effectiveScope = def.MediaScope
 	}
 	if effectiveScope != "" && effectiveScope != MediaScopeVideo && !userstore.AllowableTitleType(effectiveScope) {
-		allowPersonalized := strings.TrimSpace(access.ProfileID) != ""
-		if err := def.ValidateWithOptions(allowPersonalized, allowPersonalized); err != nil {
-			return nil, err
-		}
 		return []string{}, nil
 	}
 	if limit <= 0 {
@@ -92,8 +102,12 @@ func (e *QueryExecutor) MatchTitleIDs(ctx context.Context, def QueryDefinition, 
 	if err != nil {
 		return nil, err
 	}
-	sql, args := plan.titleIDsSQL()
-	rows, err := e.Pool.Query(ctx, sql, args...)
+	// For an uncapped mixed-scope query, narrow to movies and series in SQL so
+	// non-allowable types (ebooks, audiobooks, manga) cannot fill the scan cap
+	// before Go filters them out. An explicit def.Limit keeps exact top-N order.
+	filterTitleTypes := effectiveScope == "" && !explicitLimit
+	sql, args := plan.titleIDsSQL(filterTitleTypes)
+	rows, err := q.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying matched title ids: %w", err)
 	}
@@ -315,11 +329,21 @@ func (p previewPagePlan) countSQL() (string, []any) {
 	return sql, args
 }
 
-func (p previewPagePlan) titleIDsSQL() (string, []any) {
+func (p previewPagePlan) titleIDsSQL(filterTitleTypes bool) (string, []any) {
 	args := append([]any{}, p.cteArgs...)
 	args = append(args, p.args...)
 	args = append(args, p.sortArgs...)
 	args = append(args, p.limit)
+	whereClause := p.whereClause
+	if filterTitleTypes {
+		typeArgIdx := len(args) + 1
+		args = append(args, userstore.AllowanceTitleTypes)
+		if strings.TrimSpace(whereClause) == "" {
+			whereClause = fmt.Sprintf("WHERE mi.type = ANY($%d)", typeArgIdx)
+		} else {
+			whereClause = fmt.Sprintf("%s AND mi.type = ANY($%d)", whereClause, typeArgIdx)
+		}
+	}
 	withClause := ""
 	if len(p.ctes) > 0 {
 		withClause = "WITH " + strings.Join(p.ctes, ",\n") + "\n"
@@ -328,7 +352,7 @@ func (p previewPagePlan) titleIDsSQL() (string, []any) {
 		`%sSELECT mi.content_id, mi.type %s %s %s LIMIT $%d`,
 		withClause,
 		p.fromClausePaged,
-		p.whereClause,
+		whereClause,
 		p.orderBy,
 		p.limitArgIdx,
 	)

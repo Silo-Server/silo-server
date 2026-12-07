@@ -118,9 +118,10 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	compared["allowedCollections"] = true
 	compared["allowedServerCollections"] = true
 	compared["allowedLiveServerCollections"] = true
-	compared["allowedSmartServerDefs"] = true
+	compared["allowedServerDefs"] = true
 	compared["directTitles"] = true
 	compared["collectionTitles"] = true
+	compared["evaluatedSmartTitles"] = true
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		if !compared[f.Name] {
 			t.Errorf("profileLimits field %s maps to no profile field", f.Name)
@@ -145,9 +146,12 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 		"allowedCollections":           func(p *profileLimits) { p.allowedCollections = []string{"family-night"} },
 		"allowedServerCollections":     func(p *profileLimits) { p.allowedServerCollections = []string{"server-family"} },
 		"allowedLiveServerCollections": func(p *profileLimits) { p.allowedLiveServerCollections = []string{"server-family"} },
-		"allowedSmartServerDefs":       func(p *profileLimits) { p.allowedSmartServerDefs = []string{"server-smart:{}"} },
-		"directTitles":                 func(p *profileLimits) { p.directTitles = []string{"movie-r"} },
-		"collectionTitles":             func(p *profileLimits) { p.collectionTitles = []string{"movie-r"} },
+		"allowedServerDefs": func(p *profileLimits) {
+			p.allowedServerDefs = []string{`["server-synced","mdblist",{},"https://mdblist.com/lists/example",{},"daily"]`}
+		},
+		"directTitles":         func(p *profileLimits) { p.directTitles = []string{"movie-r"} },
+		"collectionTitles":     func(p *profileLimits) { p.collectionTitles = []string{"movie-r"} },
+		"evaluatedSmartTitles": func(p *profileLimits) { p.evaluatedSmartTitles = []string{"server-smart:movie-r"} },
 	}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		widen, ok := profileWidenings[f.Name]

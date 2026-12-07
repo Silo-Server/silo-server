@@ -116,11 +116,29 @@ function ProfileLabel({ profile, note }: { profile: Profile; note?: string }) {
   );
 }
 
-function LiveRow({ profile, collectionId }: { profile: Profile; collectionId: string }) {
-  const allowed = useAllowedCollections(profile.id, true);
-  const setAllowance = useSetCollectionAllowance();
+function LiveAllowanceRow({
+  profile,
+  collectionId,
+  allowed,
+  setAllowance,
+}: {
+  profile: Profile;
+  collectionId: string;
+  allowed: {
+    data?: Array<{ collection_id: string }>;
+    isLoading: boolean;
+    isError: boolean;
+    refetch: () => Promise<unknown>;
+  };
+  setAllowance: {
+    isPending: boolean;
+    mutate: (vars: { profileId: string; collectionId: string; allowed: boolean }) => void;
+  };
+}) {
+  const t = useT();
   const checkboxId = useId();
   const checked = (allowed.data ?? []).some((c) => c.collection_id === collectionId);
+  const disabled = allowed.isLoading || allowed.data === undefined || setAllowance.isPending;
   return (
     <li>
       <label
@@ -130,39 +148,48 @@ function LiveRow({ profile, collectionId }: { profile: Profile; collectionId: st
         <Checkbox
           id={checkboxId}
           checked={checked}
-          disabled={allowed.isLoading || setAllowance.isPending}
+          disabled={disabled}
           onCheckedChange={(value) =>
             setAllowance.mutate({ profileId: profile.id, collectionId, allowed: value === true })
           }
         />
         <ProfileLabel profile={profile} />
       </label>
+      {allowed.isError ? (
+        <p role="alert" className="text-muted-foreground flex items-center gap-2 px-2 pb-1 text-xs">
+          {t("web.profiles.allowedTitles.collectionsFailed")}
+          <Button type="button" variant="link" size="sm" onClick={() => void allowed.refetch()}>
+            {t("common.retry")}
+          </Button>
+        </p>
+      ) : null}
     </li>
+  );
+}
+
+function LiveRow({ profile, collectionId }: { profile: Profile; collectionId: string }) {
+  const allowed = useAllowedCollections(profile.id, true);
+  const setAllowance = useSetCollectionAllowance();
+  return (
+    <LiveAllowanceRow
+      profile={profile}
+      collectionId={collectionId}
+      allowed={allowed}
+      setAllowance={setAllowance}
+    />
   );
 }
 
 function LiveServerRow({ profile, collectionId }: { profile: Profile; collectionId: string }) {
   const allowed = useAllowedServerCollections(profile.id, true);
   const setAllowance = useSetServerCollectionAllowance();
-  const checkboxId = useId();
-  const checked = (allowed.data ?? []).some((c) => c.collection_id === collectionId);
   return (
-    <li>
-      <label
-        htmlFor={checkboxId}
-        className="hover:bg-muted/60 flex items-center gap-3 rounded-md px-2 py-2"
-      >
-        <Checkbox
-          id={checkboxId}
-          checked={checked}
-          disabled={allowed.isLoading || setAllowance.isPending}
-          onCheckedChange={(value) =>
-            setAllowance.mutate({ profileId: profile.id, collectionId, allowed: value === true })
-          }
-        />
-        <ProfileLabel profile={profile} />
-      </label>
-    </li>
+    <LiveAllowanceRow
+      profile={profile}
+      collectionId={collectionId}
+      allowed={allowed}
+      setAllowance={setAllowance}
+    />
   );
 }
 
