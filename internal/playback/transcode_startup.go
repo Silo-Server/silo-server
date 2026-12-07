@@ -300,13 +300,15 @@ func classifyFFmpegFailure(err error, stderr string) error {
 var ErrGPUCompositeFailed = errors.New("GPU subtitle composite failed")
 
 // gpuCompositeFailure reports whether a generation that ran with opts
-// composited bitmap subtitles with overlay_cuda and its stderr says FFmpeg
-// could not configure the filter graph. The one-frame probe that enabled
-// overlay_cuda cannot prove every source's graph, so this is how a real
-// graph's failure shows.
+// composited subtitles on the GPU (overlay_cuda, silo_subtitles_cuda, or
+// silo_subtitles_vt) and its stderr says FFmpeg could not configure the filter
+// graph. The one-frame probe cannot prove every source's graph, so this is how
+// a real graph's failure falls back to CPU compositing.
 func gpuCompositeFailure(opts TranscodeOpts, stderr string) bool {
-	return nvencGPUOverlayActive(opts) &&
-		(strings.Contains(stderr, ffmpegFilterSetupFailure) || strings.Contains(stderr, ffmpegFormatNegotiationFailure))
+	return (nvencGPUOverlayActive(opts) || gpuTextSubtitleActive(opts)) &&
+		(strings.Contains(stderr, ffmpegFilterSetupFailure) ||
+			strings.Contains(stderr, ffmpegFormatNegotiationFailure) ||
+			strings.Contains(stderr, "Error initializing a simple filtergraph"))
 }
 
 // classifyGenerationFailure classifies an FFmpeg failure like

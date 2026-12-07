@@ -186,11 +186,13 @@ func (t *toneMapResolver) resolve(ctx context.Context, r Runner) (string, *Attem
 }
 
 // selectSoftwareToneMap picks the best-effort software tone-map chain the
-// binary offers: Jellyfin's tonemapx (BT.2390) when its direct BT.709 output
-// options are advertised, else the standard tonemap filter's Hable curve
-// (which requires zscale).
+// binary offers: Silo FFmpeg's silo_tonemap, then Jellyfin's tonemapx
+// (BT.2390), else the standard tonemap filter's Hable curve (which requires
+// zscale).
 func selectSoftwareToneMap(caps Capabilities) (string, *AttemptError) {
 	switch {
+	case caps.siloSoftwareToneMap:
+		return tonemap.UnclassifiedSoftwareConversionFilter(tonemap.SoftwareFilterSilo), nil
 	case caps.softwareBT2390:
 		return tonemap.UnclassifiedSoftwareConversionFilter(tonemap.SoftwareFilterBT2390), nil
 	case !caps.HasFilter("zscale"):
@@ -198,19 +200,21 @@ func selectSoftwareToneMap(caps Capabilities) (string, *AttemptError) {
 	case caps.HasFilter(tonemap.SoftwareFilterHable):
 		return tonemap.UnclassifiedSoftwareConversionFilter(tonemap.SoftwareFilterHable), nil
 	}
-	return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required tonemapx or tonemap filter", ErrToneMapUnsupported)}
+	return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required silo_tonemap, tonemapx, or tonemap filter", ErrToneMapUnsupported)}
 }
 
 // selectSourceToneMap picks the chain playback converts the base signal kind
 // with in software (tonemap.SoftwareFilter), on a filter the binary lists:
-// Jellyfin's tonemapx, the only one that applies a Dolby Vision RPU, else the
-// standard tonemap filter's Hable curve for the standard signals. A base that
-// is already SDR needs only zscale. Every chain needs sidedata.
+// Silo FFmpeg's silo_tonemap, then Jellyfin's tonemapx (both apply Dolby
+// Vision RPUs), else the standard tonemap filter's Hable curve for standard
+// signals. Every chain needs sidedata.
 func selectSourceToneMap(caps Capabilities, kind tonemap.SourceKind) (string, *AttemptError) {
 	if !caps.HasFilter("sidedata") {
 		return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required sidedata filter", ErrToneMapUnsupported)}
 	}
 	switch {
+	case caps.siloSoftwareToneMap:
+		return tonemap.SoftwareFilter(kind, tonemap.SoftwareFilterSilo), nil
 	case tonemap.IsSDRSource(kind):
 		if !caps.HasFilter("zscale") {
 			return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required zscale filter", ErrToneMapUnsupported)}
@@ -231,6 +235,8 @@ func selectSourceToneMap(caps Capabilities, kind tonemap.SourceKind) (string, *A
 // stock FFmpeg 6.1 lacks DOVI_RPU_BUFFER in sidedata).
 func selectImageSourceToneMap(caps Capabilities, kind tonemap.SourceKind) (string, *AttemptError) {
 	switch {
+	case caps.siloSoftwareToneMap:
+		return tonemap.SoftwareConversionFilter(kind, tonemap.SoftwareFilterSilo), nil
 	case tonemap.IsSDRSource(kind):
 		if !caps.HasFilter("zscale") {
 			return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required zscale filter", ErrToneMapUnsupported)}
@@ -271,6 +277,7 @@ const (
 type imageToneMapPlan struct {
 	mode     imageToneMapMode
 	kind     tonemap.SourceKind
+	filter   string
 	software string
 }
 
@@ -362,42 +369,58 @@ func resolveImageSourcePlan(caps Capabilities, kind tonemap.SourceKind) (imageTo
 // hardwareCannotToneMap reports whether hw has no verified GPU tone mapper for
 // kind regardless of FFmpeg's filter listing, so a hardware-only attempt can be
 // refused before loading capabilities.
-func (r Runner) hardwareCannotToneMap(hw hardwareDecode, kind tonemap.SourceKind) bool {
-	switch {
-	case kind == tonemap.SourcePQFullRange:
-		return true
-	case hw.Accel == hwAccelVAAPI && !r.isIntelVAAPI(hw.Device):
-		return true
-	case hw.Accel == hwAccelVideoToolbox && kind == tonemap.SourceDolbyVision:
-		return true
-	}
-	return false
+func (r Runner) hardwareCannotToneMap(hw hardwareDecode, _ tonemap.SourceKind) bool {
+	return hw.Accel == hwAccelVAAPI && !r.isIntelVAAPI(hw.Device)
 }
 
 // selectHardwareImageToneMap picks a verified GPU tone-mapping mode when hw and
-// caps support kind directly.
+// caps support kind directly. Silo FFmpeg's GPU filters (silo_tonemap_opencl,
+// silo_tonemap_cuda, silo_tonemap_vt) are preferred over Jellyfin/stock filters
+// and additionally support full-range PQ and VideoToolbox Dolby Vision.
 func (r Runner) selectHardwareImageToneMap(caps Capabilities, hw hardwareDecode, kind tonemap.SourceKind, width int) (imageToneMapPlan, bool) {
 	if tonemap.IsSDRSource(kind) {
-		if hw.Accel == hwAccelVideoToolbox && caps.HasFilter(tonemap.HardwareFilterVideoToolbox) && caps.HasFilter("hwdownload") {
-			return imageToneMapPlan{mode: imageToneMapVideoToolbox, kind: kind}, true
+		switch hw.Accel {
+		case hwAccelVideoToolbox:
+			if caps.siloVTToneMap && caps.HasFilter("hwdownload") {
+				return imageToneMapPlan{mode: imageToneMapVideoToolbox, kind: kind, filter: tonemap.HardwareFilterSiloVideoToolbox}, true
+			}
+			if caps.HasFilter(tonemap.HardwareFilterVideoToolbox) && caps.HasFilter("hwdownload") {
+				return imageToneMapPlan{mode: imageToneMapVideoToolbox, kind: kind, filter: tonemap.HardwareFilterVideoToolbox}, true
+			}
+		case hwAccelNVENC:
+			if caps.siloCUDAToneMap && caps.HasFilter("hwdownload") && (width <= 0 || caps.HasFilter("scale_cuda")) {
+				return imageToneMapPlan{mode: imageToneMapCUDA, kind: kind, filter: tonemap.HardwareFilterSiloCUDA}, true
+			}
 		}
-		return imageToneMapPlan{}, false
-	}
-	if kind == tonemap.SourcePQFullRange {
 		return imageToneMapPlan{}, false
 	}
 	switch {
 	case hw.Accel == hwAccelQSV || (hw.Accel == hwAccelVAAPI && r.isIntelVAAPI(hw.Device)):
-		if caps.openCLToneMap && caps.HasFilter("hwmap") && caps.HasFilter("scale_vaapi") && caps.HasFilter("hwdownload") {
-			return imageToneMapPlan{mode: imageToneMapOpenCL, kind: kind}, true
+		if caps.HasFilter("hwmap") && caps.HasFilter("scale_vaapi") && caps.HasFilter("hwdownload") {
+			if caps.siloOpenCLToneMap {
+				return imageToneMapPlan{mode: imageToneMapOpenCL, kind: kind, filter: tonemap.HardwareFilterSiloOpenCL}, true
+			}
+			if kind != tonemap.SourcePQFullRange && caps.openCLToneMap {
+				return imageToneMapPlan{mode: imageToneMapOpenCL, kind: kind, filter: tonemap.HardwareFilterOpenCL}, true
+			}
 		}
 	case hw.Accel == hwAccelNVENC:
-		if caps.cudaToneMap && caps.HasFilter("hwdownload") && (width <= 0 || caps.HasFilter("scale_cuda")) {
-			return imageToneMapPlan{mode: imageToneMapCUDA, kind: kind}, true
+		if caps.HasFilter("hwdownload") && (width <= 0 || caps.HasFilter("scale_cuda")) {
+			if caps.siloCUDAToneMap {
+				return imageToneMapPlan{mode: imageToneMapCUDA, kind: kind, filter: tonemap.HardwareFilterSiloCUDA}, true
+			}
+			if kind != tonemap.SourcePQFullRange && caps.cudaToneMap {
+				return imageToneMapPlan{mode: imageToneMapCUDA, kind: kind, filter: tonemap.HardwareFilterCUDA}, true
+			}
 		}
 	case hw.Accel == hwAccelVideoToolbox:
-		if kind != tonemap.SourceDolbyVision && caps.HasFilter(tonemap.HardwareFilterVideoToolbox) && caps.HasFilter("hwdownload") {
-			return imageToneMapPlan{mode: imageToneMapVideoToolbox, kind: kind}, true
+		if caps.HasFilter("hwdownload") {
+			if caps.siloVTToneMap {
+				return imageToneMapPlan{mode: imageToneMapVideoToolbox, kind: kind, filter: tonemap.HardwareFilterSiloVideoToolbox}, true
+			}
+			if kind != tonemap.SourceDolbyVision && kind != tonemap.SourcePQFullRange && caps.HasFilter(tonemap.HardwareFilterVideoToolbox) {
+				return imageToneMapPlan{mode: imageToneMapVideoToolbox, kind: kind, filter: tonemap.HardwareFilterVideoToolbox}, true
+			}
 		}
 	}
 	return imageToneMapPlan{}, false
@@ -494,23 +517,31 @@ func buildImageArgs(req Request, attempt Attempt, hw hardwareDecode, plan imageT
 			tonemap.SourceParameters(plan.kind),
 			gpuImageScale(hw.Accel, "p010", width),
 			"hwmap=derive_device=opencl:mode=read",
-			tonemap.OpenCLToneMapFilter(plan.kind),
+			tonemap.OpenCLToneMapFilterWith(plan.filter, plan.kind),
 			hwDownloadFilter,
 		)
 		filters = appendImageSDRTail(filters, width)
 	case imageToneMapCUDA:
-		filters = append(filters, tonemap.SourceParameters(plan.kind), tonemap.CUDAFilter(plan.kind))
+		filters = append(filters, tonemap.SourceParameters(plan.kind), tonemap.CUDAFilterWith(plan.filter, plan.kind, 0))
 		if width > 0 {
 			filters = append(filters, gpuImageScale(hwAccelNVENC, "nv12", width))
 		}
 		filters = append(filters, hwDownloadFilter)
 		filters = appendImageSDRTail(filters, width)
 	case imageToneMapVideoToolbox:
-		filters = append(filters,
-			tonemap.SourceParameters(plan.kind),
-			tonemap.VideoToolboxFilter("iw", "ih"),
-			tonemap.VideoToolboxDownloadFilter(req.VideoBitDepth),
-		)
+		if tonemap.VideoToolboxOutputsHardwareNV12(plan.filter) {
+			filters = append(filters,
+				tonemap.SourceParameters(plan.kind),
+				tonemap.VideoToolboxToneMapFilter(plan.filter, plan.kind, 0),
+				hwDownloadFilter,
+			)
+		} else {
+			filters = append(filters,
+				tonemap.SourceParameters(plan.kind),
+				tonemap.VideoToolboxFilter("iw", "ih"),
+				tonemap.VideoToolboxDownloadFilter(req.VideoBitDepth),
+			)
+		}
 		filters = appendImageSDRTail(filters, width)
 	case imageToneMapSoftware:
 		if plan.software == "" {

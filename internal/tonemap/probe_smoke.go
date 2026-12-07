@@ -78,19 +78,22 @@ func hardwareSmokeArgs(fixturePath, backend, filter, hardwareDevice string, kind
 // HDR and already-SDR Dolby Vision base layers.
 func hardwareSmokeFilter(backend, filter string, kind SourceKind, sourceVideoBitDepth int) string {
 	if backend == BackendVideoToolbox {
+		if VideoToolboxOutputsHardwareNV12(filter) {
+			return SourceParameters(kind) + "," + VideoToolboxToneMapFilter(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
+		}
 		return SourceParameters(kind) + "," + VideoToolboxFilter("iw", "ih") + "," + VideoToolboxDownloadFilter(sourceVideoBitDepth) + "," + HDRMetadataRemovalFilter()
 	}
 	if backend == BackendNVENC {
-		if IsSDRSource(kind) {
+		if IsSDRSource(kind) && !CUDASupportsSDR(filter) {
 			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(sourceVideoBitDepth) + "," + SoftwareFilter(kind, "") + ",format=nv12,hwupload_cuda"
 		}
-		return SourceParameters(kind) + "," + CUDAFilter(kind) + "," + HDRMetadataRemovalFilter()
+		return SourceParameters(kind) + "," + CUDAFilterWith(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
 	}
 	switch {
 	case backend == BackendQSV:
-		return IntelFilter(kind, 0) + "," + QSVInteropFilter() + "," + HDRMetadataRemovalFilter()
-	case filter == HardwareFilterOpenCL:
-		return IntelFilter(kind, 0) + "," + HDRMetadataRemovalFilter()
+		return IntelFilterWith(filter, kind, 0) + "," + QSVInteropFilter() + "," + HDRMetadataRemovalFilter()
+	case IsOpenCLFilter(filter):
+		return IntelFilterWith(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
 	default:
 		return VAAPIFilter(kind) + "," + HDRMetadataRemovalFilter()
 	}
