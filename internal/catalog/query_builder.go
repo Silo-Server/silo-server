@@ -974,21 +974,28 @@ func (qb *QueryBuilder) mediaFileJoinCondition(mediaFileAlias string) string {
 // from, aliased mediaFileAlias. For collection members it is one branch per
 // member type, each an indexed lookup that only the row's own type runs: a
 // title's files by content_id, an episode's by episode_id or a multi-episode
-// file spanning it, a season's through its episodes.
+// file spanning it, a season's through its episodes, spans included.
 func (qb *QueryBuilder) mediaFilesFrom(mediaFileAlias string) string {
 	if !qb.collectionMembers {
 		return "media_files " + mediaFileAlias
 	}
-	hidden := ""
+	// hidden(episode) leaves out a file serving an episode that is also in a
+	// library the viewer turned off, as the season's episode count does.
+	hidden := func(string) string { return "" }
 	if len(qb.memberDisabledLibraryIDs) > 0 {
 		ids := make([]string, len(qb.memberDisabledLibraryIDs))
 		for i, id := range qb.memberDisabledLibraryIDs {
 			ids[i] = strconv.Itoa(id)
 		}
-		hidden = fmt.Sprintf(`
+		hidden = func(episode string) string {
+			return fmt.Sprintf(`
 			  AND NOT EXISTS (SELECT 1 FROM episode_libraries hel
-				WHERE hel.episode_id = sf.episode_id AND hel.media_folder_id IN (%s))`, strings.Join(ids, ", "))
+				WHERE hel.episode_id = %s AND hel.media_folder_id IN (%s))`, episode, strings.Join(ids, ", "))
+		}
 	}
+	// A season also reads the multi-episode files serving its episodes from
+	// an episode in another season, as an alternate order can show them; a
+	// file linked within the season already comes through its own episode.
 	return fmt.Sprintf(`(
 			SELECT tf.* FROM media_files tf
 			WHERE %[1]s.type NOT IN ('episode', 'season') AND tf.content_id = %[1]s.content_id
@@ -1001,7 +1008,11 @@ func (qb *QueryBuilder) mediaFilesFrom(mediaFileAlias string) string {
 			UNION ALL
 			SELECT sf.* FROM episodes se JOIN media_files sf ON sf.episode_id = se.content_id
 			WHERE %[1]s.type = 'season' AND se.season_id = %[1]s.content_id%[2]s
-		) %[3]s`, qb.alias, hidden, mediaFileAlias, spannedEpisodeJoinSQL)
+			UNION ALL
+			SELECT mf.* FROM episodes covered%[4]s
+			WHERE %[1]s.type = 'season' AND covered.season_id = %[1]s.content_id
+			  AND first.season_id IS DISTINCT FROM covered.season_id%[5]s
+		) %[3]s`, qb.alias, hidden("sf.episode_id"), mediaFileAlias, spannedEpisodeJoinSQL, hidden("covered.content_id"))
 }
 
 func (qb *QueryBuilder) mediaFileGroupExpr(mediaFileAlias string) string {

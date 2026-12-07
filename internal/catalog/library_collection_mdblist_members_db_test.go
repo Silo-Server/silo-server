@@ -546,10 +546,11 @@ func TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB(t *testing.T) 
 	checkSpannedEpisodeMemberFiles(t, pool, repo, resolver, c.ID, viewer, prefix, series, tv, episode)
 }
 
-// checkSpannedEpisodeMemberFiles makes the collection hold only an episode
-// served by a multi-episode file linked to linkedEpisode, the episode before
-// it, and checks that file rules judge the member by that file, as playback
-// serves it.
+// checkSpannedEpisodeMemberFiles makes the collection hold an episode served
+// by a multi-episode file linked to linkedEpisode, the episode before it, and
+// a season whose only episode that file serves from another season (an
+// alternate order shows it there), and checks that file rules judge both
+// members by that file, as playback serves it.
 func checkSpannedEpisodeMemberFiles(t *testing.T, pool *pgxpool.Pool, repo *LibraryCollectionRepository, resolver *CatalogResolver, collectionID string, viewer AccessFilter, prefix, series string, library int, linkedEpisode string) {
 	t.Helper()
 	ctx := context.Background()
@@ -560,17 +561,24 @@ func checkSpannedEpisodeMemberFiles(t *testing.T, pool *pgxpool.Pool, repo *Libr
 	}{
 		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 2, 2, 'Two, part 2')`, []any{spanned, series, prefix + "-s2"}},
 		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, []any{spanned, library}},
-		{`UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2 WHERE episode_id = $1`, []any{linkedEpisode}},
+		{`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 3, 'Season 3')`, []any{prefix + "-s3", series}},
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, file_season_number, file_episode_number, title)
+		  VALUES ($1, $2, $3, 3, 1, 2, 3, 'Two, part 3')`, []any{prefix + "-s3e1", series, prefix + "-s3"}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, []any{prefix + "-s3e1", library}},
+		{`UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 3 WHERE episode_id = $1`, []any{linkedEpisode}},
 	} {
 		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatalf("seed span: %v", err)
 		}
 	}
-	if err := repo.ReplaceItems(ctx, collectionID, []LibraryCollectionItemInput{{MediaItemID: spanned, Kind: CollectionMemberEpisode}}); err != nil {
+	if err := repo.ReplaceItems(ctx, collectionID, []LibraryCollectionItemInput{
+		{MediaItemID: spanned, Kind: CollectionMemberEpisode},
+		{MediaItemID: prefix + "-s3", Kind: CollectionMemberSeason},
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := memberIDsMatching(t, resolver, collectionID, viewer, QueryRule{Field: "resolution", Op: "is", Value: "2160p"}); !slices.Equal(got, []string{spanned}) {
-		t.Errorf("resolution is 2160p on a spanned episode = %v, want %v", got, []string{spanned})
+	if got := memberIDsMatching(t, resolver, collectionID, viewer, QueryRule{Field: "resolution", Op: "is", Value: "2160p"}); !slices.Equal(got, []string{spanned, prefix + "-s3"}) {
+		t.Errorf("resolution is 2160p on spanned members = %v, want %v", got, []string{spanned, prefix + "-s3"})
 	}
 }
 
