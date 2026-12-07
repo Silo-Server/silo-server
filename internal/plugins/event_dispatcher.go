@@ -116,13 +116,14 @@ type EventDispatcher struct {
 	intake chan producedEvent
 	// wake asks the delivery loop to claim now rather than at its next poll.
 	wake chan struct{}
-	// retryMu guards retryDeadlines (keyed by delivery ID, aligned to 1s
-	// wakeup buckets) so locally scheduled retries are not delayed past their
-	// backoff delay when the idle poll has backed off, claimed deliveries clear
-	// their pending wake, and bursts of failures coalesce into one poll per
-	// second instead of one per delivery.
+	// retryMu guards retryDeadlines (delivery ID -> 1s wakeup bucket Unix sec)
+	// and retryBuckets (bucket Unix sec -> pending delivery count) so locally
+	// scheduled retries are not delayed past their backoff when the idle poll
+	// has backed off, claimed deliveries clear their pending wake in O(1), and
+	// failure bursts coalesce into one poll per second with O(1) insertion.
 	retryMu        sync.Mutex
-	retryDeadlines map[int64]time.Time
+	retryDeadlines map[int64]int64
+	retryBuckets   map[int64]int
 
 	hubUnsubscribe func()
 	// cancel ends the goroutines Start runs, and loops waits for them.
@@ -626,18 +627,31 @@ func alignRetryWake(due time.Time) time.Time {
 }
 
 func (d *EventDispatcher) noteRetryDue(deliveryID int64, due time.Time) {
-	d.retryMu.Lock()
-	defer d.retryMu.Unlock()
 	now := d.now()
-	d.pruneRetryDeadlinesLocked(now)
 	due = alignRetryWake(due)
 	if !due.After(now) {
 		return
 	}
+	bucket := due.Unix()
+
+	d.retryMu.Lock()
+	defer d.retryMu.Unlock()
 	if d.retryDeadlines == nil {
-		d.retryDeadlines = make(map[int64]time.Time)
+		d.retryDeadlines = make(map[int64]int64)
+		d.retryBuckets = make(map[int64]int)
 	}
-	d.retryDeadlines[deliveryID] = due
+	if prev, ok := d.retryDeadlines[deliveryID]; ok {
+		if prev == bucket {
+			return
+		}
+		if d.retryBuckets[prev] <= 1 {
+			delete(d.retryBuckets, prev)
+		} else {
+			d.retryBuckets[prev]--
+		}
+	}
+	d.retryDeadlines[deliveryID] = bucket
+	d.retryBuckets[bucket]++
 }
 
 func (d *EventDispatcher) clearRetryDue(claimed []EventDelivery) {
@@ -646,7 +660,16 @@ func (d *EventDispatcher) clearRetryDue(claimed []EventDelivery) {
 	}
 	d.retryMu.Lock()
 	for _, delivery := range claimed {
+		bucket, ok := d.retryDeadlines[delivery.ID]
+		if !ok {
+			continue
+		}
 		delete(d.retryDeadlines, delivery.ID)
+		if d.retryBuckets[bucket] <= 1 {
+			delete(d.retryBuckets, bucket)
+		} else {
+			d.retryBuckets[bucket]--
+		}
 	}
 	d.retryMu.Unlock()
 }
@@ -654,25 +677,35 @@ func (d *EventDispatcher) clearRetryDue(claimed []EventDelivery) {
 func (d *EventDispatcher) nextRetryWait(now time.Time) (time.Duration, bool) {
 	d.retryMu.Lock()
 	defer d.retryMu.Unlock()
-	d.pruneRetryDeadlinesLocked(now)
-	var earliest time.Time
-	for _, due := range d.retryDeadlines {
+	if len(d.retryBuckets) == 0 {
+		return 0, false
+	}
+	var (
+		earliest time.Time
+		expired  bool
+	)
+	for bucket := range d.retryBuckets {
+		due := time.Unix(bucket, 0)
+		if !due.After(now) {
+			delete(d.retryBuckets, bucket)
+			expired = true
+			continue
+		}
 		if earliest.IsZero() || due.Before(earliest) {
 			earliest = due
+		}
+	}
+	if expired {
+		for id, bucket := range d.retryDeadlines {
+			if _, ok := d.retryBuckets[bucket]; !ok {
+				delete(d.retryDeadlines, id)
+			}
 		}
 	}
 	if earliest.IsZero() {
 		return 0, false
 	}
 	return earliest.Sub(now), true
-}
-
-func (d *EventDispatcher) pruneRetryDeadlinesLocked(now time.Time) {
-	for id, due := range d.retryDeadlines {
-		if !due.After(now) {
-			delete(d.retryDeadlines, id)
-		}
-	}
 }
 
 // deliverEvents claims and delivers due events until ctx ends: when woken by

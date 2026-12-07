@@ -467,6 +467,9 @@ func TestEventDispatcherPreservesLaterRetryDeadlines(t *testing.T) {
 	}
 	d.noteRetryDue(100, now.Add(60*time.Second))
 	d.noteRetryDue(101, now.Add(30*time.Second))
+	if got := len(d.retryBuckets); got != 3 {
+		t.Fatalf("retryBuckets = %d, want 3 (11s burst bucket, 30s, 60s)", got)
+	}
 
 	if got, ok := d.nextRetryWait(now); !ok || got != 11*time.Second {
 		t.Fatalf("nextRetryWait(t0) = (%v, %v), want (11s, true)", got, ok)
@@ -485,8 +488,20 @@ func TestEventDispatcherPreservesLaterRetryDeadlines(t *testing.T) {
 		t.Fatalf("nextRetryWait after clearing ID 101 = (%v, %v), want (49s, true)", got, ok)
 	}
 
-	now = now.Add(49 * time.Second)
+	// Rescheduling an existing delivery moves it to the new bucket without leaving its old bucket behind.
+	d.noteRetryDue(100, now.Add(40*time.Second))
+	if got := len(d.retryBuckets); got != 1 {
+		t.Fatalf("retryBuckets after rescheduling ID 100 = %d, want 1", got)
+	}
+	if got, ok := d.nextRetryWait(now); !ok || got != 40*time.Second {
+		t.Fatalf("nextRetryWait after rescheduling ID 100 = (%v, %v), want (40s, true)", got, ok)
+	}
+
+	now = now.Add(40 * time.Second)
 	if got, ok := d.nextRetryWait(now); ok || got != 0 {
-		t.Fatalf("nextRetryWait(t0+60s) = (%v, %v), want (0s, false)", got, ok)
+		t.Fatalf("nextRetryWait(t0+51s) = (%v, %v), want (0s, false)", got, ok)
+	}
+	if len(d.retryDeadlines) != 0 || len(d.retryBuckets) != 0 {
+		t.Fatalf("leftover retry state: deadlines=%d buckets=%d", len(d.retryDeadlines), len(d.retryBuckets))
 	}
 }
