@@ -201,6 +201,52 @@ describe("MarkerEditor", () => {
     });
   });
 
+  it("keeps unsaved edits when a background refresh fails", async () => {
+    answerMarkers();
+    let reads = 0;
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", () => {
+      reads += 1;
+      if (reads === 2) throw new Error("network down");
+      return fileMarkers("2", 60);
+    });
+    const client = renderEditor({ versions: [hd], defaultFileId: hd.file_id });
+
+    const introStart = await screen.findByLabelText("Intro start");
+    expect(introStart).toHaveValue("1:00");
+
+    await userEvent.clear(introStart);
+    await userEvent.type(introStart, "0:45");
+
+    await act(() => client.refetchQueries());
+    expect(reads).toBe(2);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load markers.");
+    expect(screen.getByLabelText("Intro start")).toHaveValue("0:45");
+
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(reads).toBe(3);
+    expect(screen.getByLabelText("Intro start")).toHaveValue("0:45");
+
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
+    expect(v2Recorder.writes()[0]?.body).toEqual({
+      intro: { start_seconds: 45, end_seconds: 80 },
+    });
+  });
+
+  it("shows the load error when no markers have loaded", async () => {
+    answerMarkers();
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", () => {
+      throw new Error("network down");
+    });
+    renderEditor({ versions: [hd], defaultFileId: hd.file_id });
+
+    expect(await screen.findByText("Failed to load markers.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Intro start")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  });
+
   it("starts on the part the title page resumes", async () => {
     answerMarkers();
     const part1 = version(1, "1080p", "Movie (2020) - cd1.mkv");
