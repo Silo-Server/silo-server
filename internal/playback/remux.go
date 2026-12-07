@@ -110,9 +110,10 @@ func HomebrewFFmpegFull(path string) bool {
 
 // ResolveFFmpegPath returns the ffmpeg binary the playback pipeline executes
 // for the given configured path: the configured path when set, otherwise the
-// process-global discovery (jellyfin-ffmpeg install, then PATH). Capability
-// probes must resolve through this same function so a feature advertised at
-// planning time is guaranteed present in the binary that later runs.
+// process-global discovery (Silo FFmpeg, jellyfin-ffmpeg install, then PATH).
+// Capability probes must resolve through this same function so a feature
+// advertised at planning time is guaranteed present in the binary that later
+// runs.
 func ResolveFFmpegPath(configured string) string {
 	return resolveFFmpegPath(configured, exec.LookPath, ffmpegBinary)
 }

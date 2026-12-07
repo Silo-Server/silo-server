@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -325,7 +327,8 @@ func TestSiloFFmpegSoftwareQSVAndRetryGraphs(t *testing.T) {
 		SubtitleCodec:        "subrip",
 		gpuTextSubtitleState: gpuTextSubtitleEnabled,
 	}
-	err := classifyGenerationFailure(errors.New("exit status 1"), failed, "Error initializing a simple filtergraph")
+	setupStderr := "[Parsed_silo_subtitles_cuda_1 @ 0x1] Unable to open subtitle input '/tmp/sub.mks'\n" + ffmpegSimpleFilterInitFailure + "\n"
+	err := classifyGenerationFailure(errors.New("exit status 1"), failed, setupStderr)
 	if !errors.Is(err, ErrGPUCompositeFailed) {
 		t.Fatalf("classifyGenerationFailure() = %v, want ErrGPUCompositeFailed", err)
 	}
@@ -333,6 +336,102 @@ func TestSiloFFmpegSoftwareQSVAndRetryGraphs(t *testing.T) {
 	if !pipeline.Enabled() || !pipeline.Current().gpuCompositeFailed || pipeline.Current().SoftwareVideoDecode {
 		t.Fatalf("retry pipeline = enabled:%t opts:%+v, want GPU decode with gpuCompositeFailed=true", pipeline.Enabled(), pipeline.Current())
 	}
+
+	// An unrelated tone-map filter failure must not trigger a wasted CPU-subtitle retry,
+	// even if silo_subtitles_vt logged a benign subtitle decode warning earlier.
+	vtFailed := TranscodeOpts{
+		InputPath:              "/media/hdr.mkv",
+		TargetCodecVideo:       transcodeCodecH264,
+		HWAccel:                transcodeHWVideoToolbox,
+		SourceVideoProgressive: true,
+		SourceVideoBitDepth:    8,
+		SubtitleBurnIn:         true,
+		SubtitleTrackIndex:     0,
+		SubtitleCodec:          "ass",
+		gpuTextSubtitleState:   gpuTextSubtitleEnabled,
+	}
+	unrelatedStderr := "[Parsed_silo_subtitles_vt_1 @ 0x1] Subtitle decode error (ignored): Invalid data\n" +
+		"[Parsed_silo_tonemap_vt_0 @ 0x1] Failed to create Metal device\n" +
+		ffmpegSimpleFilterInitFailure + "\n"
+	if errors.Is(classifyGenerationFailure(errors.New("exit status 1"), vtFailed, unrelatedStderr), ErrGPUCompositeFailed) {
+		t.Fatal("unrelated silo_tonemap_vt failure was misclassified as ErrGPUCompositeFailed")
+	}
+
+	// Runtime frame-processing failures from silo_subtitles_vt (Metal texture wrap
+	// or command buffer errors after graph setup succeeded) must classify as
+	// ErrGPUCompositeFailed so startup retries and mid-stream restarts fall back
+	// to CPU libass subtitles.
+	for _, runtimeStderr := range []string{
+		"[Parsed_silo_subtitles_vt_1 @ 0x1] CVMetalTextureCacheCreateTextureFromImage failed (plane 0): -6661\n",
+		"[Parsed_silo_subtitles_vt_1 @ 0x1] silo_subtitles_vt Metal command buffer failed: GPU hang\n",
+		"[Parsed_silo_subtitles_cuda_1 @ 0x1] Subtitle rect count exceeds safety limit (4096)\n",
+	} {
+		opts := vtFailed
+		if strings.Contains(runtimeStderr, "silo_subtitles_cuda") {
+			opts = failed
+		}
+		if !errors.Is(classifyGenerationFailure(errors.New("exit status 1"), opts, runtimeStderr), ErrGPUCompositeFailed) {
+			t.Fatalf("runtime subtitle failure %q was not classified as ErrGPUCompositeFailed", runtimeStderr)
+		}
+	}
+}
+
+func TestMonitorLocalTranscodeExitRestartsFailedVTGPUCompositeOnCPU(t *testing.T) {
+	setupHWAccelTest(t)
+	currentGOOS = darwinGOOS
+	synctest.Test(t, func(t *testing.T) {
+		const sessionID = "vt-sub-runtime-fallback"
+		dir := t.TempDir()
+		argsPath := filepath.Join(dir, "restart-args")
+		ffmpegPath := filepath.Join(dir, "ffmpeg")
+		script := "#!/bin/sh\n" +
+			"case \"$*\" in\n" +
+			"  *-hwaccels*) printf 'Hardware acceleration methods:\\nvideotoolbox\\n'; exit 0 ;;\n" +
+			"  *-encoders*) printf ' V..... h264_videotoolbox\\n'; exit 0 ;;\n" +
+			"  *'-f null'*) exit 0 ;;\n" +
+			"esac\n" +
+			"printf '%s\\n' \"$@\" > \"" + argsPath + "\"\n"
+		if err := os.WriteFile(ffmpegPath, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		exited := make(chan struct{})
+		close(exited)
+		stderr := newBoundedTailBuffer(0)
+		_, _ = stderr.Write([]byte("[Parsed_silo_subtitles_vt_1 @ 0x1] CVMetalTextureCacheCreateTextureFromImage failed (plane 0): -6661\n[vf#0:0 @ 0x2] Error while filtering: Unknown error occurred\n"))
+		s := &TranscodeSession{
+			outputDir: dir, done: exited, waitErr: errors.New("exit status 1"), stderr: stderr,
+			lastRequestedSegment: 5,
+			opts: TranscodeOpts{
+				InputPath: "/nonexistent/input.mkv", OutputDir: dir, SessionID: sessionID,
+				SourceVideoCodec: "h264", SourceVideoProgressive: true, SourceVideoBitDepth: 8,
+				TargetCodecVideo: transcodeCodecH264, TargetCodecAudio: "aac", SegmentDuration: 2,
+				TargetResolution: "720p", FFmpegPath: ffmpegPath, HWAccel: transcodeHWVideoToolbox,
+				SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "ass",
+				subtitleFilterInputPath: "/tmp/track.mks",
+				gpuTextSubtitleState:    gpuTextSubtitleEnabled,
+			},
+		}
+		m := NewTranscodeManager()
+		m.RegisterTranscodeSession(sessionID, s)
+		m.MonitorLocalTranscodeExit(sessionID, s)
+		time.Sleep(3 * time.Second) //nolint:forbidigo // synctest advances virtual time past the monitor's two-second delay
+		synctest.Wait()
+
+		if m.GetTranscodeSession(sessionID) != s {
+			t.Fatal("the exit monitor dropped a VT session it could restart with CPU subtitles")
+		}
+		args, err := os.ReadFile(argsPath)
+		if err != nil {
+			t.Fatalf("the exit monitor did not restart the VT session: %v", err)
+		}
+		restart := "\n" + string(args)
+		if strings.Contains(restart, "silo_subtitles_vt") {
+			t.Fatalf("the restart repeated silo_subtitles_vt after a Metal frame failure:\n%s", restart)
+		}
+		if !strings.Contains(restart, "subtitles=filename='/tmp/track.mks'") || !strings.Contains(restart, "\nh264_videotoolbox\n") {
+			t.Fatalf("the restart did not switch to CPU subtitles with h264_videotoolbox:\n%s", restart)
+		}
+	})
 }
 
 func TestSiloSubtitlesProbeChecksExactListingAndSmoke(t *testing.T) {

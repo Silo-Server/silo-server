@@ -764,7 +764,7 @@ func sourceConversionPreflightFilter(request SourcePreflightRequest) string {
 		return SourceParameters(request.Kind) + "," + CUDAFilterWith(request.Filter, request.Kind, 0) + "," + HDRMetadataRemovalFilter()
 	}
 	if request.Backend == BackendQSV || IsOpenCLFilter(request.Filter) {
-		filter := IntelFilterWith(request.Filter, request.Kind, 0)
+		filter := IntelFilter(request.Filter, request.Kind, 0)
 		if request.Backend == BackendQSV {
 			filter += "," + QSVInteropFilter()
 		}

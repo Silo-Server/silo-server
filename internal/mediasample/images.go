@@ -318,7 +318,7 @@ func (r Runner) resolveImageToneMap(ctx context.Context, req Request, attempt At
 		// HDR10 so hardware-only nodes keep using GPU tone mapping.
 		kind = tonemap.SourcePQ
 	}
-	if !tm.AllowSoftware && !tonemap.IsSDRSource(kind) && r.hardwareCannotToneMap(hw, kind) {
+	if !tm.AllowSoftware && !tonemap.IsSDRSource(kind) && r.hardwareCannotToneMap(hw) {
 		return imageToneMapPlan{}, softwareToneMapDisabledError()
 	}
 	caps, failure := toneMap.loadCaps(ctx, r)
@@ -366,10 +366,10 @@ func resolveImageSourcePlan(caps Capabilities, kind tonemap.SourceKind) (imageTo
 	return imageToneMapPlan{mode: imageToneMapSoftware, kind: kind, software: sw}, nil
 }
 
-// hardwareCannotToneMap reports whether hw has no verified GPU tone mapper for
-// kind regardless of FFmpeg's filter listing, so a hardware-only attempt can be
+// hardwareCannotToneMap reports whether hw has no verified GPU tone mapper
+// regardless of FFmpeg's filter listing, so a hardware-only attempt can be
 // refused before loading capabilities.
-func (r Runner) hardwareCannotToneMap(hw hardwareDecode, _ tonemap.SourceKind) bool {
+func (r Runner) hardwareCannotToneMap(hw hardwareDecode) bool {
 	return hw.Accel == hwAccelVAAPI && !r.isIntelVAAPI(hw.Device)
 }
 
@@ -517,7 +517,7 @@ func buildImageArgs(req Request, attempt Attempt, hw hardwareDecode, plan imageT
 			tonemap.SourceParameters(plan.kind),
 			gpuImageScale(hw.Accel, "p010", width),
 			"hwmap=derive_device=opencl:mode=read",
-			tonemap.OpenCLToneMapFilterWith(plan.filter, plan.kind),
+			tonemap.OpenCLToneMapFilter(plan.filter, plan.kind),
 			hwDownloadFilter,
 		)
 		filters = appendImageSDRTail(filters, width)

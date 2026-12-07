@@ -2108,22 +2108,23 @@ func toneMapScaleFilter(opts TranscodeOpts) string {
 		switch opts.HWAccel {
 		case transcodeHWQSV:
 			height, _ := scaleTargetHeight(opts.TargetResolution)
-			return softwareToneMapUploadFilter(opts) + tonemap.IntelFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter()
+			return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWVAAPI:
 			if vaapiOpenCLToneMap(opts) {
 				height, _ := scaleTargetHeight(opts.TargetResolution)
-				return softwareToneMapUploadFilter(opts) + tonemap.IntelFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
+				return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
 			}
 			return softwareToneMapUploadFilter(opts) + tonemap.VAAPIFilter(opts.ToneMapSourceKind) + "," + vaapiScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWNVENC:
 			if tonemap.IsSDRSource(opts.ToneMapSourceKind) && !tonemap.CUDASupportsSDR(opts.ToneMapFilter) {
 				return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "") + ",format=nv12,hwupload_cuda"
 			}
-			if opts.ToneMapFilter == tonemap.HardwareFilterSiloCUDA {
-				height, _ := scaleTargetHeight(opts.TargetResolution)
-				return tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
+			height, scaled := scaleTargetHeight(opts.TargetResolution)
+			stage := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
+			if !scaled && opts.ToneMapFilter != tonemap.HardwareFilterSiloCUDA {
+				stage += "," + nvencScaleFilter("")
 			}
-			return tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind) + "," + nvencScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
+			return stage + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWVideoToolbox:
 			if tonemap.VideoToolboxOutputsHardwareNV12(opts.ToneMapFilter) {
 				return videoToolboxToneMapHardwareFilter(opts) + "," + tonemap.HDRMetadataRemovalFilter()
@@ -2136,17 +2137,17 @@ func toneMapScaleFilter(opts TranscodeOpts) string {
 
 // intelTextSubtitleFilter builds the Intel GPU tone-map and scale prefix ahead
 // of hwdownload for CPU text subtitle rendering. Non-Dolby-Vision sources
-// pre-scale via tonemap.IntelFilterWith (matching toneMapScaleFilter);
+// pre-scale via tonemap.IntelFilter (matching toneMapScaleFilter);
 // SourceDolbyVision stays at source resolution through RPU reshaping in the
 // OpenCL tone mapper and scales on OpenCL before returning to VAAPI.
 func intelTextSubtitleFilter(filter string, kind tonemap.SourceKind, targetResolution string) string {
 	height, scaled := scaleTargetHeight(targetResolution)
 	if scaled && kind == tonemap.SourceDolbyVision {
-		return tonemap.IntelOpenCLToneMapFilterWith(filter, kind, 0) +
+		return tonemap.IntelOpenCLToneMapFilter(filter, kind, 0) +
 			fmt.Sprintf(",scale_opencl=w=-2:h=%d,", height) +
 			tonemap.IntelOpenCLReturnFilter()
 	}
-	return tonemap.IntelFilterWith(filter, kind, height)
+	return tonemap.IntelFilter(filter, kind, height)
 }
 
 // toneMappedTextSubtitleFilter renders text subtitles after tone mapping,
@@ -2173,16 +2174,8 @@ func toneMappedTextSubtitleFilter(opts TranscodeOpts) string {
 		if tonemap.IsSDRSource(opts.ToneMapSourceKind) && !tonemap.CUDASupportsSDR(opts.ToneMapFilter) {
 			return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "") + "," + subFilter + ",format=nv12,hwupload_cuda"
 		}
-		var gpuFilter string
-		if opts.ToneMapFilter == tonemap.HardwareFilterSiloCUDA {
-			height, _ := scaleTargetHeight(opts.TargetResolution)
-			gpuFilter = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
-		} else {
-			gpuFilter = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind)
-			if _, scaled := scaleTargetHeight(opts.TargetResolution); scaled {
-				gpuFilter += "," + nvencScaleFilter(opts.TargetResolution)
-			}
-		}
+		height, _ := scaleTargetHeight(opts.TargetResolution)
+		gpuFilter := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
 		if nvencGPUTextSubtitleActive(opts) {
 			return gpuFilter + "," + namedTextSubtitleFilter(siloSubtitlesCUDAFilterName, opts) + "," + tonemap.HDRMetadataRemovalFilter()
 		}
@@ -2225,7 +2218,7 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 				height, _ = scaleTargetHeight(opts.TargetResolution)
 				postScale = ""
 			}
-			mainPrefix := softwareToneMapUploadFilter(opts) + tonemap.IntelFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
+			mainPrefix := softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
 			postTail := qsvToneMapScaleFilter(postScale) + "," + tonemap.HDRMetadataRemovalFilter()
 			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit)
 		} else {
@@ -2270,18 +2263,11 @@ func nvencToneMappedCPUBitmapMainFilters(opts TranscodeOpts, cudaHandlesSource, 
 		}
 		return nvencSDRFallbackDownload(opts) + "," + tonemap.SoftwareFilter(opts.ToneMapSourceKind, "")
 	}
-	if opts.ToneMapFilter == tonemap.HardwareFilterSiloCUDA {
-		height := 0
-		if scaleBeforeOverlay {
-			height, _ = scaleTargetHeight(opts.TargetResolution)
-		}
-		return tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + ",hwdownload,format=nv12"
-	}
-	gpuFilter := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind)
+	height := 0
 	if scaleBeforeOverlay {
-		gpuFilter += "," + nvencScaleFilter(opts.TargetResolution)
+		height, _ = scaleTargetHeight(opts.TargetResolution)
 	}
-	return gpuFilter + ",hwdownload,format=nv12"
+	return tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + ",hwdownload,format=nv12"
 }
 
 // cudaToneMappedBitmapSubtitleGraph tone-maps HDR frames on CUDA, composites
@@ -2292,23 +2278,16 @@ func nvencToneMappedCPUBitmapMainFilters(opts TranscodeOpts, cudaHandlesSource, 
 func cudaToneMappedBitmapSubtitleGraph(opts TranscodeOpts, subInput string) string {
 	fit := fitsBitmapSubtitle(opts)
 	var mainPrefix, postTail string
-	if opts.ToneMapFilter == tonemap.HardwareFilterSiloCUDA {
-		if fit {
+	if fit {
+		if opts.ToneMapFilter == tonemap.HardwareFilterSiloCUDA {
 			height, _ := scaleTargetHeight(opts.TargetResolution)
 			mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + nvencOverlayScaleFilter("")
-			postTail = nvencScaleFilter("") + "," + tonemap.HDRMetadataRemovalFilter()
 		} else {
-			mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0) + "," + nvencOverlayScaleFilter("")
-			postTail = nvencScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
+			mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0) + "," + nvencOverlayScaleFilter(opts.TargetResolution)
 		}
-		return gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fit)
-	}
-	toneMapPrefix := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind)
-	if fit {
-		mainPrefix = toneMapPrefix + "," + nvencOverlayScaleFilter(opts.TargetResolution)
 		postTail = nvencScaleFilter("") + "," + tonemap.HDRMetadataRemovalFilter()
 	} else {
-		mainPrefix = toneMapPrefix + "," + nvencOverlayScaleFilter("")
+		mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0) + "," + nvencOverlayScaleFilter("")
 		postTail = nvencScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 	}
 	return gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fit)
@@ -2336,14 +2315,14 @@ func openCLBitmapSubtitleGraph(opts TranscodeOpts, subInput string) string {
 	var mainPrefix, postTail string
 	if fit {
 		height, _ := scaleTargetHeight(opts.TargetResolution)
-		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
+		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
 		postTail = tail + "," + tonemap.HDRMetadataRemovalFilter()
 	} else {
 		scale := ""
 		if height, ok := scaleTargetHeight(opts.TargetResolution); ok {
 			scale = fmt.Sprintf("scale_opencl=w=-2:h=%d", height)
 		}
-		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0)
+		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, 0)
 		postTail = joinFilters(scale, tail, tonemap.HDRMetadataRemovalFilter())
 	}
 	return gpuBitmapSubtitleGraph(mainPrefix, subInput, openCLBitmapSubtitleUploadFilter, overlayOpenCLFilter, postTail, fit)

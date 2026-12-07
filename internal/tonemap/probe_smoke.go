@@ -91,9 +91,9 @@ func hardwareSmokeFilter(backend, filter string, kind SourceKind, sourceVideoBit
 	}
 	switch {
 	case backend == BackendQSV:
-		return IntelFilterWith(filter, kind, 0) + "," + QSVInteropFilter() + "," + HDRMetadataRemovalFilter()
+		return IntelFilter(filter, kind, 0) + "," + QSVInteropFilter() + "," + HDRMetadataRemovalFilter()
 	case IsOpenCLFilter(filter):
-		return IntelFilterWith(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
+		return IntelFilter(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
 	default:
 		return VAAPIFilter(kind) + "," + HDRMetadataRemovalFilter()
 	}
