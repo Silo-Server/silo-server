@@ -573,6 +573,14 @@ func (c *Client) UsesExternalDelivery() bool {
 	return c.publicEndpoint != "" && c.UsesExternalAuth()
 }
 
+// UsesTokenDelivery reports whether generated read URLs are Cloudflare-token
+// URLs: the URL auth mode is the token mode and its public endpoint is set. A
+// token mode without its endpoint falls back to standard S3 presigning, so it
+// reports false.
+func (c *Client) UsesTokenDelivery() bool {
+	return c.publicEndpoint != "" && c.urlAuth == URLAuthCloudflareToken
+}
+
 // PublicURL returns the deterministic public URL for an object based on the
 // configured endpoint and path-style setting. When a public endpoint is set
 // (e.g. an R2 custom domain), it is used instead of the API endpoint and the

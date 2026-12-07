@@ -32,6 +32,18 @@ Library poster uploads allow a file of up to 10 MiB plus 1 MiB of multipart fram
 The file limit is checked separately from the total request size. Accepted library
 deletion and metadata-refresh jobs return their canonical job URI in `Location`.
 
+A library poster upload is stored under a key named for the SHA-256 of its bytes,
+`library-posters/{library_id}/poster/original.{sha256}{ext}`, so each new image gets a
+new `poster_url` and the same bytes keep one key. A replaced or cleared poster with such
+a key stays in storage for 76 hours, so a link already handed out keeps working until it
+expires, which falls within that time at the default link grace; deleting a whole library
+is outside that promise. A poster
+uploaded before this scheme, `library-posters/{library_id}{ext}`, is deleted as soon as an
+upload or clear replaces it, and links already handed out for it stop working. An upload
+answers `503` with `Retry-After: 30` while the artwork collector or another upload holds
+the key, when the collector's queue cannot be read, and on a server with no such queue.
+Change library posters only after every node of a cluster runs a version with this scheme and its storage sweep.
+
 ## Unmatched items
 
 `GET /api/v2/libraries/unmatched-items` (`listUnmatchedItems`) lists the items still

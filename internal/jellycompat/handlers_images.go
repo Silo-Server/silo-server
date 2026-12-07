@@ -2,7 +2,9 @@ package jellycompat
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"mime"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/artworkserve"
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -31,6 +34,7 @@ const (
 	compatImageThumb  = "Thumb"
 	compatImageBanner = "Banner"
 	compatImageArt    = "Art"
+	compatImageLogo   = "Logo"
 	compatImageDisc   = "Disc"
 )
 
@@ -39,7 +43,6 @@ type ImagesHandler struct {
 	codec      *ResourceIDCodec
 	sessions   *SessionStore
 	keyAuth    *AdminAPIKeyAuthenticator
-	images     *ImageCache
 	personRepo imagePersonRepository
 	detailSvc  *catalog.DetailService
 	// backdrops lists the backdrops after an item's primary for
@@ -52,14 +55,14 @@ type ImagesHandler struct {
 	// extraRepo resolves a local extra's image; nil serves none.
 	extraRepo    imageExtraRepository
 	accessFilter AccessFilterResolver
-	posterSigner LibraryPosterPresigner
-	presignTTL   time.Duration
-	imageTags    *imageTagSigner
-	httpClient   *http.Client
+	// libraryArtwork resolves library poster and collection artwork keys.
+	libraryArtwork LibraryArtworkResolver
+	imageTags      *imageTagSigner
+	httpClient     *http.Client
 	// userAvatars serves Jellyfin user avatars; nil answers every user 404.
 	userAvatars *compatUserAvatars
 	// collections is optional; when set, BoxSet (library collection) artwork
-	// resolves durably instead of depending on the in-memory image cache.
+	// resolves durably from the collection store.
 	collections collectionSource
 	// collectionPosters is optional; when set, BoxSet artwork includes each
 	// viewer's collage (see ItemsHandler.collectionPosters).
@@ -70,8 +73,26 @@ type ImagesHandler struct {
 	// have no fetchable origin on the compat surface.
 	frontendFS fs.FS
 	// artworkStore decides which proxied URLs may reach the local network;
-	// see Dependencies.ArtworkStore.
+	// see Dependencies.ArtworkStore. It is also where the route reads the bytes
+	// it streams.
 	artworkStore blobstore.Store
+	// streamStored answers a stored image with its bytes instead of a redirect;
+	// see Dependencies.StreamStoredArtwork.
+	streamStored bool
+	// artworkRepair queues the repair of a missing catalog object a streamed
+	// request finds. Nil queues none.
+	artworkRepair artworkserve.Repairer
+	// localizedSlots lists the paths an item slot can show in other languages;
+	// the detail service in production. Nil matches the base image only.
+	localizedSlots localizedSlotSource
+	// now is the clock for header arithmetic; nil reads time.Now.
+	now func() time.Time
+}
+
+// localizedSlotSource lists every image path a slot can show in any stored
+// language.
+type localizedSlotSource interface {
+	LocalizedSlotPaths(ctx context.Context, base catalog.LocalizedSlotBase, chain []catalog.ImageSlot) ([]catalog.SlotPath, error)
 }
 
 type extraBackdropSource interface {
@@ -105,7 +126,7 @@ type imageFolderRepository interface {
 }
 
 // NewImagesHandler creates a Jellyfin-compatible image route handler.
-func NewImagesHandler(content ContentService, codec *ResourceIDCodec, sessions *SessionStore, images *ImageCache, personRepo *catalog.PersonRepository, detailSvc *catalog.DetailService, itemRepo *catalog.ItemRepository, folderRepo *catalog.FolderRepository, seasonRepo *catalog.SeasonRepository, episodeRepo *catalog.EpisodeRepository, accessFilter AccessFilterResolver, posterSigner LibraryPosterPresigner, presignTTL time.Duration, imageTagSecret string, httpClient *http.Client) *ImagesHandler {
+func NewImagesHandler(content ContentService, codec *ResourceIDCodec, sessions *SessionStore, personRepo *catalog.PersonRepository, detailSvc *catalog.DetailService, itemRepo *catalog.ItemRepository, folderRepo *catalog.FolderRepository, seasonRepo *catalog.SeasonRepository, episodeRepo *catalog.EpisodeRepository, accessFilter AccessFilterResolver, libraryArtwork LibraryArtworkResolver, imageTagSecret string, httpClient *http.Client) *ImagesHandler {
 	if httpClient == nil {
 		httpClient = newCompatImageClient()
 	}
@@ -117,31 +138,37 @@ func NewImagesHandler(content ContentService, codec *ResourceIDCodec, sessions *
 		persons = personRepo
 	}
 	var backdrops extraBackdropSource
+	var localizedSlots localizedSlotSource
 	if detailSvc != nil {
 		backdrops = detailSvc
+		localizedSlots = detailSvc
 	}
 	return &ImagesHandler{
-		content:      content,
-		codec:        codec,
-		sessions:     sessions,
-		images:       images,
-		personRepo:   persons,
-		detailSvc:    detailSvc,
-		backdrops:    backdrops,
-		itemRepo:     itemRepo,
-		folderRepo:   folderRepo,
-		seasonRepo:   seasonRepo,
-		episodeRepo:  episodeRepo,
-		accessFilter: accessFilter,
-		posterSigner: posterSigner,
-		presignTTL:   presignTTL,
-		imageTags:    newImageTagSigner(imageTagSecret),
-		httpClient:   httpClient,
+		content:        content,
+		codec:          codec,
+		sessions:       sessions,
+		personRepo:     persons,
+		detailSvc:      detailSvc,
+		backdrops:      backdrops,
+		localizedSlots: localizedSlots,
+		now:            time.Now,
+		itemRepo:       itemRepo,
+		folderRepo:     folderRepo,
+		seasonRepo:     seasonRepo,
+		episodeRepo:    episodeRepo,
+		accessFilter:   accessFilter,
+		libraryArtwork: libraryArtwork,
+		imageTags:      newImageTagSigner(imageTagSecret),
+		httpClient:     httpClient,
 	}
 }
 
 // HandleItemImage serves item artwork through compat-owned routes.
 func (h *ImagesHandler) HandleItemImage(w http.ResponseWriter, r *http.Request) {
+	// Every response of the route, errors and 304s included, names what it
+	// varies on, so a shared cache never answers a session's request with an
+	// anonymous entry.
+	setCompatImageVary(w.Header(), h.streamStored)
 	session := SessionFromContext(r.Context())
 
 	routeID := chiURLParam(r, "id")
@@ -167,9 +194,9 @@ func (h *ImagesHandler) HandleItemImage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Person IDs, unsigned tags, and the process-wide artwork cache are public
-	// identifiers, not authority. Headshots require a signed tag (minted only
-	// where a visible credit was served) or a session with a visible credit.
+	// Person IDs and unsigned tags are public identifiers, not authority.
+	// Headshots require a signed tag (minted only where a visible credit was
+	// served) or a session with a visible credit.
 	if personID, err := h.codec.DecodeIntID(EncodedIDPerson, routeID); err == nil {
 		if session == nil {
 			if token, ok := ExtractToken(r); ok {
@@ -180,22 +207,8 @@ func (h *ImagesHandler) HandleItemImage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if tag != "" {
-		if libraryID, err := h.codec.DecodeIntID(EncodedIDLibrary, routeID); err == nil {
-			if imageURL, ok := h.resolveLibraryImageURLFromTag(r.Context(), routeID, int(libraryID), imageType, tag); ok {
-				h.images.RememberSizedUntil(routeID, imageType, imageURL.URL, imageSize, imageURL.ExpiresAt)
-				h.serveImageURL(w, r, imageURL.URL)
-				return
-			}
-		}
-		if imageURL, ok := h.images.LookupTag(tag); ok {
-			h.serveImageURL(w, r, imageURL)
-			return
-		}
-		// A tag the client just received may name artwork newer than this
-		// node's route cache, so tagged requests resolve from the catalog.
-	} else if imageURL, ok := h.images.LookupSized(routeID, compatImageCacheType(imageType, backdropIndex), "", imageSize); ok {
-		h.serveImageURL(w, r, imageURL)
+	if libraryID, err := h.codec.DecodeIntID(EncodedIDLibrary, routeID); err == nil {
+		h.serveLibraryImage(w, r, routeID, int(libraryID), imageType, tag)
 		return
 	}
 
@@ -218,23 +231,26 @@ func (h *ImagesHandler) HandleItemImage(w http.ResponseWriter, r *http.Request) 
 	// nor a stale tag may withhold an image that exists. The session's access
 	// filter only narrows what a signed-in viewer is shown; it is not what
 	// protects artwork, which anonymous requests can already fetch.
-	var resolvedImage catalog.ResolvedImageURL
+	var selected imageSelection
 	if session == nil {
-		resolvedImage, _, err = h.resolveCatalogImageURL(r.Context(), contentID, imageType, backdropIndex, imageSize, nil)
+		selected, _, err = h.resolveCatalogImageURL(r.Context(), contentID, imageType, backdropIndex, imageSize, tag, nil)
 	} else {
-		resolvedImage, err = h.resolveItemImageURL(r.Context(), session, contentID, imageType, r)
+		selected, err = h.resolveItemImageURL(r.Context(), session, contentID, imageType, tag, r)
 	}
 	if err != nil {
+		if errors.Is(err, errImageUnavailable) {
+			writeError(w, http.StatusServiceUnavailable, "ServiceUnavailable", "Image unavailable")
+			return
+		}
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	imageURL := resolvedImage.URL
-	if imageURL == "" {
+	if selected.resolved.URL == "" {
 		writeError(w, http.StatusNotFound, "NotFound", "Image not found")
 		return
 	}
-	h.images.RememberSizedUntil(routeID, compatImageCacheType(imageType, backdropIndex), imageURL, imageSize, resolvedImage.ExpiresAt)
-	h.serveImageURL(w, r, imageURL)
+	selected.sessionDecided = session != nil
+	h.deliverImage(w, r, selected)
 }
 
 // handlePersonImage serves person photo images. A signed tag authorizes the
@@ -246,9 +262,11 @@ func (h *ImagesHandler) handlePersonImage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var person *models.Person
+	verified := false
 	if tag != "" && h.imageTags != nil {
-		if p, err := h.personRepo.Get(r.Context(), personID); err == nil && h.imageTags.Equal(personImageTagSeed(routeID, p.PhotoPath, p.PhotoThumbhash), "", tag) {
+		if p, err := h.personRepo.Get(r.Context(), personID); err == nil && h.imageTags.Equal(personImageTagSeed(routeID, p.PhotoPath, p.PhotoThumbhash), tag) {
 			person = p
+			verified = true
 		}
 	}
 	if person == nil {
@@ -277,88 +295,257 @@ func (h *ImagesHandler) handlePersonImage(w http.ResponseWriter, r *http.Request
 		}
 		person = p
 	}
-	// Key the shared cache by the current photo so a replaced photo, which
-	// also rotates the signed tag, never serves the previous photo's URL.
-	cacheRouteID := personImageCacheRouteID(routeID, person.PhotoPath)
 	imageSize := compatRequestImageSize(r, imageType)
-	if imageURL, ok := h.images.LookupSized(cacheRouteID, imageType, "", imageSize); ok {
-		h.serveImageURL(w, r, imageURL)
-		return
-	}
 	// Headshots ride the profile ladder ({500, 300}), not the poster ladder,
 	// which carries wider rungs. Resolving them as posters would name a
 	// profile/w1000 key that is never generated — and the server-side ladder
 	// fallback deliberately skips profile, so nothing would rescue it.
 	resolvedImage := compatPresignImageWithExpiry(h.detailSvc, r.Context(), person.PhotoPath, artworkkey.ImageProfile, imageSize)
-	imageURL := resolvedImage.URL
-	if imageURL == "" {
+	if resolvedImage.URL == "" {
 		writeError(w, http.StatusNotFound, "NotFound", "Image not found")
 		return
 	}
-	h.images.RememberSizedUntil(cacheRouteID, imageType, imageURL, imageSize, resolvedImage.ExpiresAt)
-	h.serveImageURL(w, r, imageURL)
+	h.deliverImage(w, r, imageSelection{resolved: resolvedImage, matched: verified, sessionDecided: !verified})
 }
 
-// personImageCacheRouteID is the ImageCache route key for a person's current
-// photo.
-func personImageCacheRouteID(routeID, photoPath string) string {
-	return routeID + "\x00" + strings.TrimSpace(photoPath)
+// imageSelection is the image a request will be answered with.
+type imageSelection struct {
+	resolved catalog.ResolvedImageURL
+	// matched is true when the request's tag, or a signed capability, named this
+	// image.
+	matched bool
+	// sessionDecided is true when a session, not a tag, granted access: a shared
+	// cache must not keep the response.
+	sessionDecided bool
+	// original is the stored original of an image that resolved to a smaller
+	// rendition. Where the route reads the store, the rendition may be missing
+	// (an image restored without them), and the original answers instead.
+	original catalog.ResolvedImageURL
 }
 
-func (h *ImagesHandler) resolveItemImageURL(ctx context.Context, session *Session, contentID, imageType string, r *http.Request) (catalog.ResolvedImageURL, error) {
-	if imageURL, ok, err := h.resolveItemImageURLFromRepos(ctx, session, contentID, imageType, r); ok || err != nil {
-		return imageURL, err
+// exact reports that the response may carry a long header: the request named
+// the image, the store returned the rung the request maps to, and the stored
+// key never changes its bytes.
+func (s imageSelection) exact() bool {
+	return s.matched && s.resolved.Exact && s.resolved.Key != "" && artworkkey.Immutable(s.resolved.Key)
+}
+
+// Image route kinds, which pick the slot chain of an image type.
+const (
+	imageKindItem    = "item"
+	imageKindSeason  = "season"
+	imageKindEpisode = "episode"
+	imageKindExtra   = "extra"
+)
+
+// imageSlotChain is the one table of the fallback order each image route
+// follows: the slots whose first resolvable image answers the request. The
+// extra backdrops of an item (Backdrop with an index above 0) are not a chain;
+// the route reads them by index. A nil chain serves nothing.
+func imageSlotChain(kind, imageType string, backdropIndex int) []catalog.ImageSlot {
+	self := func(field catalog.ImageSlotField) catalog.ImageSlot {
+		return catalog.ImageSlot{Owner: catalog.SlotSelf, Field: field}
+	}
+	parent := func(field catalog.ImageSlotField) catalog.ImageSlot {
+		return catalog.ImageSlot{Owner: catalog.SlotParent, Field: field}
+	}
+	switch kind {
+	case imageKindItem:
+		switch imageType {
+		case compatImagePrimary:
+			return []catalog.ImageSlot{self(catalog.SlotPoster), self(catalog.SlotBackdrop)}
+		case compatBackdropImageType:
+			if backdropIndex > 0 {
+				return nil
+			}
+			return []catalog.ImageSlot{self(catalog.SlotBackdrop), self(catalog.SlotPoster)}
+		case compatImageThumb:
+			return []catalog.ImageSlot{self(catalog.SlotThumb), self(catalog.SlotBackdrop), self(catalog.SlotPoster)}
+		case compatImageLogo:
+			return []catalog.ImageSlot{self(catalog.SlotLogo)}
+		case compatImageBanner:
+			return []catalog.ImageSlot{self(catalog.SlotBanner)}
+		case compatImageArt:
+			return []catalog.ImageSlot{self(catalog.SlotClearArt)}
+		case compatImageDisc:
+			return []catalog.ImageSlot{self(catalog.SlotDisc)}
+		}
+	case imageKindSeason:
+		// A season's own backdrop wins over the series', as in season detail.
+		backdrop := catalog.ImageSlot{Owner: catalog.SlotSelfThenParent, Field: catalog.SlotBackdrop}
+		switch imageType {
+		case compatImagePrimary:
+			return []catalog.ImageSlot{self(catalog.SlotPoster), backdrop}
+		case compatBackdropImageType, compatImageThumb:
+			return []catalog.ImageSlot{backdrop, self(catalog.SlotPoster)}
+		case compatImageLogo:
+			return []catalog.ImageSlot{parent(catalog.SlotLogo)}
+		}
+	case imageKindEpisode, imageKindExtra:
+		switch imageType {
+		case compatImagePrimary:
+			return []catalog.ImageSlot{self(catalog.SlotStill), parent(catalog.SlotBackdrop)}
+		case compatBackdropImageType, compatImageThumb:
+			return []catalog.ImageSlot{parent(catalog.SlotBackdrop), self(catalog.SlotStill)}
+		case compatImageLogo:
+			return []catalog.ImageSlot{parent(catalog.SlotLogo)}
+		}
+	}
+	return nil
+}
+
+// imageSlotRequest is one item image request, once its rows are loaded.
+type imageSlotRequest struct {
+	kind          string
+	contentID     string
+	base          catalog.LocalizedSlotBase
+	imageType     string
+	backdropIndex int
+	size          string
+	tag           string
+}
+
+// resolveSlotPath resolves one stored path on the ladder of the slot that
+// names it.
+func (h *ImagesHandler) resolveSlotPath(ctx context.Context, path string, slot catalog.ImageSlot, size string) catalog.ResolvedImageURL {
+	return compatPresignImageWithExpiry(h.detailSvc, ctx, path, slot.Field.LadderType(), size)
+}
+
+// tagNamesImage reports whether tag is the tag of the image at path in the
+// route's slot.
+func (h *ImagesHandler) tagNamesImage(contentID, imageType, path, tag string) bool {
+	tag = canonicalCompatImageTag(tag)
+	if h.imageTags == nil || tag == "" {
+		return false
+	}
+	expected := itemImageTag(h.imageTags, contentID, imageType, path)
+	return expected != "" && len(expected) == len(tag) && subtle.ConstantTimeCompare([]byte(expected), []byte(tag)) == 1
+}
+
+// selectSlotImage walks the slot's chain for the image the route shows, then
+// decides whether the request's tag names it. A tag that names another image
+// the slot can show in another language selects that image instead, also when
+// the chain shows none; a tag that names none gets the image the route shows
+// now, which is none when the chain has none.
+func (h *ImagesHandler) selectSlotImage(ctx context.Context, req imageSlotRequest) (imageSelection, error) {
+	typeWithIndex := compatImageCacheType(req.imageType, req.backdropIndex)
+	if req.kind == imageKindItem && req.imageType == compatBackdropImageType && req.backdropIndex > 0 {
+		if h.backdrops == nil {
+			return imageSelection{}, nil
+		}
+		extras, err := h.backdrops.ExtraBackdropPaths(ctx, []string{req.contentID})
+		if err != nil {
+			// An unreadable backdrop list leaves the item with no such backdrop, so
+			// the request is a 404 as it was before the route read tags (spec U11,
+			// Keep: the 404 decisions stay). The failure is logged, not dropped.
+			slog.WarnContext(ctx, "reading extra backdrops for the image route failed", "component", "jellycompat", "content_id", req.contentID, "error", err)
+			return imageSelection{}, nil
+		}
+		if req.backdropIndex > len(extras[req.contentID]) {
+			return imageSelection{}, nil
+		}
+		path := extras[req.contentID][req.backdropIndex-1]
+		resolved := h.resolveSlotPath(ctx, path, catalog.ImageSlot{Owner: catalog.SlotSelf, Field: catalog.SlotBackdrop}, req.size)
+		return imageSelection{resolved: resolved, matched: resolved.URL != "" && h.tagNamesImage(req.contentID, typeWithIndex, path, req.tag)}, nil
 	}
 
+	chain := imageSlotChain(req.kind, req.imageType, req.backdropIndex)
+	var slotPath string
+	var shown catalog.ResolvedImageURL
+	for _, step := range chain {
+		path := req.base.BasePath(step)
+		if path == "" {
+			continue
+		}
+		if resolved := h.resolveSlotPath(ctx, path, step, req.size); resolved.URL != "" {
+			slotPath, shown = path, resolved
+			break
+		}
+	}
+	if shown.URL != "" && h.tagNamesImage(req.contentID, typeWithIndex, slotPath, req.tag) {
+		return imageSelection{resolved: shown, matched: true}, nil
+	}
+	// A tag may name a localized image when the base chain shows none: lists
+	// publish that tag whatever the base chain resolves.
+	if req.tag == "" || req.backdropIndex != 0 || req.kind == imageKindExtra || h.localizedSlots == nil || len(chain) == 0 {
+		return imageSelection{resolved: shown}, nil
+	}
+	candidates, err := h.localizedSlots.LocalizedSlotPaths(ctx, req.base, chain)
+	if err != nil {
+		return imageSelection{}, err
+	}
+	for _, candidate := range candidates {
+		if !h.tagNamesImage(req.contentID, typeWithIndex, candidate.Path, req.tag) {
+			continue
+		}
+		if resolved := h.resolveSlotPath(ctx, candidate.Path, candidate.Slot, req.size); resolved.URL != "" {
+			return imageSelection{resolved: resolved, matched: true}, nil
+		}
+		break
+	}
+	return imageSelection{resolved: shown}, nil
+}
+
+func (h *ImagesHandler) resolveItemImageURL(ctx context.Context, session *Session, contentID, imageType, tag string, r *http.Request) (imageSelection, error) {
+	if selected, ok, err := h.resolveItemImageURLFromRepos(ctx, session, contentID, imageType, tag, r); ok || err != nil {
+		return selected, err
+	}
+
+	// The detail carries presigned URLs and no stored paths, so its image can
+	// never match a tag and keeps today's delivery.
 	detail, err := h.content.GetItemDetail(ctx, session, contentID, nil)
 	if err != nil {
-		return catalog.ResolvedImageURL{}, err
+		return imageSelection{}, err
 	}
 	notFound := &HTTPError{StatusCode: http.StatusNotFound, Message: "Image not found"}
+	urlOnly := func(imageURL string) (imageSelection, error) {
+		return imageSelection{resolved: catalog.ResolvedImageURL{URL: imageURL}}, nil
+	}
 	switch imageType {
-	case "Primary":
-		return catalog.ResolvedImageURL{URL: firstNonEmpty(detail.PosterURL, detail.BackdropURL)}, nil
+	case compatImagePrimary:
+		return urlOnly(firstNonEmpty(detail.PosterURL, detail.BackdropURL))
 	case compatBackdropImageType:
 		if index := compatBackdropIndex(r, imageType); index > 0 {
 			if detail.BackdropURL == "" || index >= len(detail.BackdropURLs) {
-				return catalog.ResolvedImageURL{}, notFound
+				return imageSelection{}, notFound
 			}
-			return catalog.ResolvedImageURL{URL: detail.BackdropURLs[index]}, nil
+			return urlOnly(detail.BackdropURLs[index])
 		}
-		return catalog.ResolvedImageURL{URL: firstNonEmpty(detail.BackdropURL, detail.PosterURL)}, nil
+		return urlOnly(firstNonEmpty(detail.BackdropURL, detail.PosterURL))
 	case compatImageThumb:
-		return catalog.ResolvedImageURL{URL: firstNonEmpty(detail.ThumbURL, detail.BackdropURL, detail.PosterURL)}, nil
-	case "Logo":
-		return catalog.ResolvedImageURL{URL: detail.LogoURL}, nil
+		return urlOnly(firstNonEmpty(detail.ThumbURL, detail.BackdropURL, detail.PosterURL))
+	case compatImageLogo:
+		return urlOnly(detail.LogoURL)
 	case compatImageBanner:
-		return catalog.ResolvedImageURL{URL: detail.BannerURL}, nil
+		return urlOnly(detail.BannerURL)
 	case compatImageArt:
-		return catalog.ResolvedImageURL{URL: detail.ClearArtURL}, nil
+		return urlOnly(detail.ClearArtURL)
 	case compatImageDisc:
-		return catalog.ResolvedImageURL{URL: detail.DiscURL}, nil
+		return urlOnly(detail.DiscURL)
 	default:
-		return catalog.ResolvedImageURL{}, notFound
+		return imageSelection{}, notFound
 	}
 }
 
-func (h *ImagesHandler) resolveItemImageURLFromRepos(ctx context.Context, session *Session, contentID, imageType string, r *http.Request) (catalog.ResolvedImageURL, bool, error) {
+func (h *ImagesHandler) resolveItemImageURLFromRepos(ctx context.Context, session *Session, contentID, imageType, tag string, r *http.Request) (imageSelection, bool, error) {
 	access := catalog.AccessFilter{}
 	if h.accessFilter != nil {
 		access = h.accessFilter(ctx, session.StreamAppUserID, session.ProfileID)
 	}
-	return h.resolveCatalogImageURL(ctx, contentID, imageType, compatBackdropIndex(r, imageType), compatRequestImageSize(r, imageType), &access)
+	return h.resolveCatalogImageURL(ctx, contentID, imageType, compatBackdropIndex(r, imageType), compatRequestImageSize(r, imageType), tag, &access)
 }
 
 // resolveCatalogImageURL resolves a movie, series, episode, season, or local
 // extra image from the catalog. A non-nil access filter limits it to what that
 // viewer may see; nil serves any item, as Jellyfin does for anonymous image
-// GETs.
-func (h *ImagesHandler) resolveCatalogImageURL(ctx context.Context, contentID, imageType string, backdropIndex int, imageSize string, access *catalog.AccessFilter) (catalog.ResolvedImageURL, bool, error) {
+// GETs. The access check runs before any candidate is read or any tag is
+// compared.
+func (h *ImagesHandler) resolveCatalogImageURL(ctx context.Context, contentID, imageType string, backdropIndex int, imageSize, tag string, access *catalog.AccessFilter) (imageSelection, bool, error) {
 	switch imageType {
-	case "Primary", compatBackdropImageType, compatImageThumb, "Logo", compatImageBanner, compatImageArt, compatImageDisc:
+	case compatImagePrimary, compatBackdropImageType, compatImageThumb, compatImageLogo, compatImageBanner, compatImageArt, compatImageDisc:
 	default:
 		// Nothing serves other types (Chapter, Screenshot, ...).
-		return catalog.ResolvedImageURL{}, false, nil
+		return imageSelection{}, false, nil
 	}
 	// ensureAccessible checks the item (or an episode's or season's series)
 	// against the viewer's filter. Without one it still hides the media types
@@ -372,17 +559,24 @@ func (h *ImagesHandler) resolveCatalogImageURL(ctx context.Context, contentID, i
 		}
 		return wrapCatalogError(h.itemRepo.EnsureAccessible(ctx, item.ContentID, *access))
 	}
+	request := func(kind string, base catalog.LocalizedSlotBase) imageSlotRequest {
+		return imageSlotRequest{kind: kind, contentID: contentID, base: base, imageType: imageType, backdropIndex: backdropIndex, size: imageSize, tag: tag}
+	}
 
 	if h.itemRepo != nil {
 		if item, err := h.itemRepo.GetByID(ctx, contentID); err == nil {
 			if err := ensureAccessible(item); err != nil {
-				return catalog.ResolvedImageURL{}, false, err
+				return imageSelection{}, false, err
 			}
-			if imageURL := h.imageURLForCatalogItem(ctx, item, imageType, backdropIndex, imageSize); imageURL.URL != "" {
-				return imageURL, true, nil
+			selected, err := h.selectSlotImage(ctx, request(imageKindItem, catalog.LocalizedSlotBase{Item: item}))
+			if err != nil {
+				return imageSelection{}, false, h.localizedSlotsError(err)
+			}
+			if selected.resolved.URL != "" {
+				return selected, true, nil
 			}
 		} else if !errors.Is(err, catalog.ErrItemNotFound) {
-			return catalog.ResolvedImageURL{}, false, wrapCatalogError(err)
+			return imageSelection{}, false, wrapCatalogError(err)
 		}
 	}
 
@@ -391,18 +585,22 @@ func (h *ImagesHandler) resolveCatalogImageURL(ctx context.Context, contentID, i
 			series, seriesErr := h.itemRepo.GetByID(ctx, episode.SeriesID)
 			if seriesErr != nil {
 				if !errors.Is(seriesErr, catalog.ErrItemNotFound) {
-					return catalog.ResolvedImageURL{}, false, wrapCatalogError(seriesErr)
+					return imageSelection{}, false, wrapCatalogError(seriesErr)
 				}
 			} else {
 				if err := ensureAccessible(series); err != nil {
-					return catalog.ResolvedImageURL{}, false, err
+					return imageSelection{}, false, err
 				}
-				if imageURL := h.imageURLForItem(ctx, episode.StillPath, "still", series.BackdropPath, series.LogoPath, imageType, imageSize); imageURL.URL != "" {
-					return imageURL, true, nil
+				selected, err := h.selectSlotImage(ctx, request(imageKindEpisode, catalog.LocalizedSlotBase{Episode: episode, Parent: series}))
+				if err != nil {
+					return imageSelection{}, false, h.localizedSlotsError(err)
+				}
+				if selected.resolved.URL != "" {
+					return selected, true, nil
 				}
 			}
 		} else if !errors.Is(err, catalog.ErrEpisodeNotFound) {
-			return catalog.ResolvedImageURL{}, false, wrapCatalogError(err)
+			return imageSelection{}, false, wrapCatalogError(err)
 		}
 	}
 
@@ -411,342 +609,119 @@ func (h *ImagesHandler) resolveCatalogImageURL(ctx context.Context, contentID, i
 			series, seriesErr := h.itemRepo.GetByID(ctx, season.SeriesID)
 			if seriesErr != nil {
 				if errors.Is(seriesErr, catalog.ErrItemNotFound) {
-					return catalog.ResolvedImageURL{}, false, nil
+					return imageSelection{}, false, nil
 				}
-				return catalog.ResolvedImageURL{}, false, wrapCatalogError(seriesErr)
+				return imageSelection{}, false, wrapCatalogError(seriesErr)
 			}
 			if err := ensureAccessible(series); err != nil {
-				return catalog.ResolvedImageURL{}, false, err
+				return imageSelection{}, false, err
 			}
-			// A season's own backdrop wins over the series', as in season detail.
-			backdropPath := firstNonEmpty(season.BackdropPath, series.BackdropPath)
-			if imageURL := h.imageURLForItem(ctx, season.PosterPath, "poster", backdropPath, series.LogoPath, imageType, imageSize); imageURL.URL != "" {
-				return imageURL, true, nil
+			selected, err := h.selectSlotImage(ctx, request(imageKindSeason, catalog.LocalizedSlotBase{Season: season, Parent: series}))
+			if err != nil {
+				return imageSelection{}, false, h.localizedSlotsError(err)
+			}
+			if selected.resolved.URL != "" {
+				return selected, true, nil
 			}
 		} else if !errors.Is(err, catalog.ErrSeasonNotFound) {
-			return catalog.ResolvedImageURL{}, false, wrapCatalogError(err)
+			return imageSelection{}, false, wrapCatalogError(err)
 		}
 	}
 
-	return h.resolveExtraImageURL(ctx, contentID, imageType, imageSize, ensureAccessible)
+	return h.resolveExtraImageURL(ctx, request(imageKindExtra, catalog.LocalizedSlotBase{}), ensureAccessible)
+}
+
+// errImageUnavailable marks a failed read that leaves the route unable to say
+// which image a tag names. The route answers it with 503: serving the base image
+// would show the wrong language as if the tag had named it.
+var errImageUnavailable = errors.New("image unavailable")
+
+// localizedSlotsError wraps a failed localization read in errImageUnavailable.
+func (h *ImagesHandler) localizedSlotsError(err error) error {
+	return fmt.Errorf("%w: reading localized image candidates: %w", errImageUnavailable, err)
 }
 
 // resolveExtraImageURL resolves a local extra's image: its still, with its
 // parent's backdrop and logo filling in as for an episode. Access is the
-// parent's.
-func (h *ImagesHandler) resolveExtraImageURL(ctx context.Context, contentID, imageType, imageSize string, ensureAccessible func(*models.MediaItem) error) (catalog.ResolvedImageURL, bool, error) {
+// parent's. An extra's image is never matched to another language's.
+func (h *ImagesHandler) resolveExtraImageURL(ctx context.Context, req imageSlotRequest, ensureAccessible func(*models.MediaItem) error) (imageSelection, bool, error) {
 	if h.extraRepo == nil || h.itemRepo == nil {
-		return catalog.ResolvedImageURL{}, false, nil
+		return imageSelection{}, false, nil
 	}
-	extra, err := h.extraRepo.GetByID(ctx, contentID)
+	extra, err := h.extraRepo.GetByID(ctx, req.contentID)
 	if err != nil {
 		if errors.Is(err, catalog.ErrExtraNotFound) {
-			return catalog.ResolvedImageURL{}, false, nil
+			return imageSelection{}, false, nil
 		}
-		return catalog.ResolvedImageURL{}, false, wrapCatalogError(err)
+		return imageSelection{}, false, wrapCatalogError(err)
 	}
 	parent, err := h.itemRepo.GetByID(ctx, extra.ParentID)
 	if err != nil {
 		if errors.Is(err, catalog.ErrItemNotFound) {
-			return catalog.ResolvedImageURL{}, false, nil
+			return imageSelection{}, false, nil
 		}
-		return catalog.ResolvedImageURL{}, false, wrapCatalogError(err)
+		return imageSelection{}, false, wrapCatalogError(err)
 	}
 	if err := ensureAccessible(parent); err != nil {
-		return catalog.ResolvedImageURL{}, false, err
+		return imageSelection{}, false, err
 	}
-	imageURL := h.imageURLForItem(ctx, extra.StillPath, "still", parent.BackdropPath, parent.LogoPath, imageType, imageSize)
-	return imageURL, imageURL.URL != "", nil
+	req.base = catalog.LocalizedSlotBase{Extra: extra, Parent: parent}
+	selected, err := h.selectSlotImage(ctx, req)
+	if err != nil {
+		return imageSelection{}, false, h.localizedSlotsError(err)
+	}
+	return selected, selected.resolved.URL != "", nil
 }
 
-// collectionArtworkKey returns the stored artwork reference for the requested
-// compat image type ("" when the collection has none of that type).
-func collectionArtworkKey(c *models.LibraryCollection, imageType string) string {
-	switch imageType {
-	case "Primary":
-		poster, _ := catalog.AssignedCollectionPoster(c)
-		return poster.Path
-	case "Backdrop":
-		return c.BackdropURL
+// resolveLibraryArtwork resolves an artwork-store key through the library
+// artwork resolver; an unset resolver or a key without a link gives no URL.
+func (h *ImagesHandler) resolveLibraryArtwork(ctx context.Context, key string) catalog.ResolvedImageURL {
+	if key == "" || h.libraryArtwork == nil {
+		return catalog.ResolvedImageURL{}
 	}
-	return ""
+	return h.libraryArtwork.ResolveLibraryArtwork(ctx, key)
 }
 
-// presignCollectionArtwork resolves a collection artwork reference like the
-// main API's presignGPURL: absolute and app-relative references pass through,
-// bare keys presign against the general-purpose bucket.
-func (h *ImagesHandler) presignCollectionArtwork(ctx context.Context, path string) string {
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return ""
-	}
-	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || strings.HasPrefix(path, "/") {
-		return path
-	}
-	return h.presignLibraryPosterURL(ctx, path)
-}
-
-// collectionImageTagSeed returns the tag seed boxSetFromCollection signs for the
-// given collection and compat image type, plus whether that type is served at
-// all. Primary always resolves (a generated poster backs collections without
-// stored art); Backdrop only when a stored backdrop exists.
-func collectionImageTagSeed(routeID, imageType string, c *models.LibraryCollection) (string, bool) {
-	switch imageType {
-	case "Primary":
-		if key := strings.TrimSpace(collectionArtworkKey(c, "Primary")); key != "" {
-			return imageTagSeed(routeID, "Primary", compatCardImageSize, key, "", time.Time{}), true
-		}
-		return imageTagSeed(routeID, "Primary", compatCardImageSize, generatedPosterSeed(c.Title), "", time.Time{}), true
-	case "Backdrop":
-		if key := strings.TrimSpace(c.BackdropURL); key != "" {
-			return imageTagSeed(routeID, "Backdrop", compatCardImageSize, key, "", time.Time{}), true
-		}
-	}
-	return "", false
-}
-
-// serveCollectionImage serves BoxSet artwork. It authorizes via the signed tag
-// (a capability minted only for visible collections) or, when no tag is given,
-// via an authenticated session whose libraries include the collection. Stored
-// artwork is presigned/served as before. A collage tag serves the collage it
-// names, and an untagged request the collage of the session's viewer.
-// Collections without a usable poster fall back to a generated gradient poster
-// captioned with the title.
-func (h *ImagesHandler) serveCollectionImage(w http.ResponseWriter, r *http.Request, routeID, imageType, tag, collectionID string) {
-	if h.collections == nil {
+// serveLibraryImage serves a library's poster. A tag that names the library's
+// current poster authorizes the request on its own. A stale or missing tag
+// gets the current poster only from a session that sees the library, as list
+// responses show it; anything else is a 404.
+func (h *ImagesHandler) serveLibraryImage(w http.ResponseWriter, r *http.Request, routeID string, libraryID int, imageType, tag string) {
+	if imageType != compatImagePrimary || h.folderRepo == nil || h.libraryArtwork == nil {
 		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
 		return
 	}
-	collection, err := h.collections.GetByID(r.Context(), collectionID)
-	if err != nil {
-		if errors.Is(err, catalog.ErrLibraryCollectionNotFound) {
+	folder, err := h.folderRepo.GetByID(r.Context(), libraryID)
+	if err != nil || folder.PosterPath == "" {
+		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
+		return
+	}
+	matched := tag != "" && h.imageTags != nil && h.imageTags.Equal(
+		imageTagSeed(routeID, compatImagePrimary, compatCardImageSize, folder.PosterPath, "", time.Time{}),
+		tag,
+	)
+	if !matched {
+		session := h.requestSession(r)
+		if session == nil || h.content == nil {
 			writeError(w, http.StatusNotFound, "NotFound", "Item not found")
 			return
 		}
-		writeCompatUpstreamError(w, err)
-		return
-	}
-	if collection == nil || !strings.EqualFold(collection.Visibility, "visible") {
-		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
-		return
-	}
-
-	if imageType == "Primary" {
-		if key, ok := verifiedCollageImageTag(h.imageTags, routeID, tag); ok {
-			// The tag was minted for a viewer this collage belongs to.
-			poster, found, err := h.collectionCollage(r.Context(), collectionID, key)
-			if err != nil {
-				writeCompatUpstreamError(w, err)
-				return
-			}
-			if found {
-				if imageURL := h.presignCollectionArtwork(r.Context(), poster.Path); imageURL != "" {
-					h.serveImageURL(w, r, imageURL)
-					return
-				}
-			}
-			h.serveGeneratedPoster(w, collection.Title)
-			return
-		}
-	}
-
-	seed, served := collectionImageTagSeed(routeID, imageType, collection)
-	if !served {
-		writeError(w, http.StatusNotFound, "NotFound", "Image not found")
-		return
-	}
-
-	authorized := tag != "" && h.imageTags != nil && h.imageTags.Equal(seed, "", tag)
-	var session *Session
-	if !authorized {
-		session = h.requestSession(r)
-		ok, err := h.collectionVisibleToSession(r.Context(), session, collection)
+		visible, err := visibleLibraryIDSet(r.Context(), h.content, session)
 		if err != nil {
 			writeCompatUpstreamError(w, err)
 			return
 		}
-		if !ok {
+		if _, ok := visible[libraryID]; !ok {
 			writeError(w, http.StatusNotFound, "NotFound", "Item not found")
 			return
 		}
 	}
-
-	if key := collectionArtworkKey(collection, imageType); key != "" {
-		if imageURL := h.presignCollectionArtwork(r.Context(), key); imageURL != "" {
-			h.serveImageURL(w, r, imageURL)
-			return
-		}
-	}
-
-	if imageType != "Primary" {
+	resolved := h.resolveLibraryArtwork(r.Context(), folder.PosterPath)
+	if resolved.URL == "" {
 		writeError(w, http.StatusNotFound, "NotFound", "Image not found")
 		return
 	}
-	// An untagged request authorized by its session gets that viewer's collage.
-	// A request carrying the generated poster's tag keeps getting that poster.
-	if session != nil && h.collectionPosters != nil && h.accessFilter != nil {
-		access := withCompatAccessExclusions(h.accessFilter(r.Context(), session.StreamAppUserID, session.ProfileID))
-		poster := h.collectionPosters.CollectionPosters(r.Context(), []*models.LibraryCollection{collection}, access)[collection.ID]
-		if imageURL := h.presignCollectionArtwork(r.Context(), poster.Path); imageURL != "" {
-			h.serveImageURL(w, r, imageURL)
-			return
-		}
-	}
-	h.serveGeneratedPoster(w, collection.Title)
-}
-
-func (h *ImagesHandler) collectionCollage(ctx context.Context, collectionID, key string) (catalog.CollectionPoster, bool, error) {
-	if h.collectionPosters == nil {
-		return catalog.CollectionPoster{}, false, nil
-	}
-	return h.collectionPosters.CollectionCollage(ctx, collectionID, key)
-}
-
-// requestSession returns the request's compat session, if any.
-func (h *ImagesHandler) requestSession(r *http.Request) *Session {
-	session := SessionFromContext(r.Context())
-	if session == nil && h.sessions != nil {
-		if token, ok := ExtractToken(r); ok {
-			session, _ = h.sessions.GetContext(r.Context(), token)
-		}
-	}
-	return session
-}
-
-// collectionVisibleToSession reports whether the session may see the
-// collection. A missing session resolves to not-visible (anonymous image GETs
-// without a valid tag get a clean 404).
-func (h *ImagesHandler) collectionVisibleToSession(ctx context.Context, session *Session, collection *models.LibraryCollection) (bool, error) {
-	if session == nil {
-		return false, nil
-	}
-	visible, err := visibleLibraryIDSet(ctx, h.content, session)
-	if err != nil {
-		return false, err
-	}
-	if !collectionVisible(collection, visible) {
-		return false, nil
-	}
-	if h.collections == nil {
-		return true, nil
-	}
-	// As the BoxSet listing and detail decide: a collection whose members the
-	// viewer can open none of is not served, so neither is its artwork or the
-	// poster generated from its title.
-	access := catalog.AccessFilter{}
-	if h.accessFilter != nil {
-		access = h.accessFilter(ctx, session.StreamAppUserID, session.ProfileID)
-	}
-	collections := []*models.LibraryCollection{collection}
-	counts, err := h.collections.ViewerCollectionCounts(ctx, collections, withCompatAccessExclusions(access))
-	if err != nil {
-		slog.WarnContext(ctx, "counting compat collection for the viewer failed", "component", "jellycompat", "error", err)
-	}
-	return len(catalog.CollectionsShownToViewer(collections, counts)) == 1, nil
-}
-
-// serveCollectionsViewImage serves the synthetic Collections library tile. It is
-// always a generated "Collections" poster, authorized by the signed tag or any
-// authenticated session.
-func (h *ImagesHandler) serveCollectionsViewImage(w http.ResponseWriter, r *http.Request, imageType, tag string) {
-	if imageType != "Primary" {
-		writeError(w, http.StatusNotFound, "NotFound", "Image not found")
-		return
-	}
-	seed := imageTagSeed(collectionsViewID, "Primary", compatCardImageSize, generatedPosterSeed(collectionsViewCaption), "", time.Time{})
-	authorized := tag != "" && h.imageTags != nil && h.imageTags.Equal(seed, "", tag)
-	if !authorized {
-		if h.requestSession(r) == nil {
-			writeError(w, http.StatusNotFound, "NotFound", "Image not found")
-			return
-		}
-	}
-	h.serveGeneratedPoster(w, collectionsViewCaption)
-}
-
-// serveGeneratedPoster renders (or reuses) a gradient poster captioned with text
-// and writes it as a cacheable PNG.
-func (h *ImagesHandler) serveGeneratedPoster(w http.ResponseWriter, caption string) {
-	pngBytes, err := generatedCollectionPoster(caption)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "InternalError", "Failed to render image")
-		return
-	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(pngBytes)
-}
-
-func (h *ImagesHandler) resolveLibraryImageURLFromTag(ctx context.Context, routeID string, libraryID int, imageType, tag string) (catalog.ResolvedImageURL, bool) {
-	if imageType != "Primary" || h.folderRepo == nil || h.posterSigner == nil {
-		return catalog.ResolvedImageURL{}, false
-	}
-	folder, err := h.folderRepo.GetByID(ctx, libraryID)
-	if err != nil {
-		return catalog.ResolvedImageURL{}, false
-	}
-	if folder.PosterPath == "" || !h.imageTags.Equal(
-		imageTagSeed(routeID, "Primary", compatCardImageSize, folder.PosterPath, "", time.Time{}),
-		"",
-		tag,
-	) {
-		return catalog.ResolvedImageURL{}, false
-	}
-	imageURL := h.presignLibraryPosterURL(ctx, folder.PosterPath)
-	if imageURL == "" {
-		return catalog.ResolvedImageURL{}, false
-	}
-	return catalog.ResolvedImageURL{URL: imageURL}, true
-}
-
-func (h *ImagesHandler) presignLibraryPosterURL(ctx context.Context, posterPath string) string {
-	if posterPath == "" || h.posterSigner == nil {
-		return ""
-	}
-	ttl := h.presignTTL
-	if ttl <= 0 {
-		ttl = 4 * time.Hour
-	}
-	imageURL, err := h.posterSigner.PresignGetURL(ctx, h.posterSigner.Bucket(), posterPath, ttl)
-	if err != nil {
-		return ""
-	}
-	return imageURL
-}
-
-// imageURLForCatalogItem presigns a movie's or series' image. Banner, Art
-// (clear art) and Disc have no fallback. A real thumb wins over the backdrop
-// alias Thumb has always been. Backdrop index 0 is the primary backdrop and
-// index i the item's i-th backdrop after it.
-func (h *ImagesHandler) imageURLForCatalogItem(ctx context.Context, item *models.MediaItem, imageType string, backdropIndex int, size string) catalog.ResolvedImageURL {
-	presign := func(path, artType string) catalog.ResolvedImageURL {
-		return compatPresignImageWithExpiry(h.detailSvc, ctx, path, artType, size)
-	}
-	switch imageType {
-	case compatBackdropImageType:
-		if backdropIndex > 0 {
-			if h.backdrops == nil {
-				return catalog.ResolvedImageURL{}
-			}
-			extras, err := h.backdrops.ExtraBackdropPaths(ctx, []string{item.ContentID})
-			if err != nil || backdropIndex > len(extras[item.ContentID]) {
-				return catalog.ResolvedImageURL{}
-			}
-			return presign(extras[item.ContentID][backdropIndex-1], artworkkey.ImageBackdrop)
-		}
-	case compatImageThumb:
-		if thumb := presign(item.ThumbPath, artworkkey.ImageThumb); thumb.URL != "" {
-			return thumb
-		}
-	case compatImageBanner:
-		return presign(item.BannerPath, artworkkey.ImageBanner)
-	case compatImageArt:
-		return presign(item.ClearArtPath, artworkkey.ImageClearArt)
-	case compatImageDisc:
-		return presign(item.DiscPath, artworkkey.ImageDisc)
-	}
-	return h.imageURLForItem(ctx, item.PosterPath, "poster", item.BackdropPath, item.LogoPath, imageType, size)
+	h.deliverImage(w, r, imageSelection{resolved: resolved, matched: matched, sessionDecided: !matched})
 }
 
 // compatBackdropIndex reads /Items/{id}/Images/Backdrop/{index}. Other image
@@ -762,8 +737,8 @@ func compatBackdropIndex(r *http.Request, imageType string) int {
 	return index
 }
 
-// compatImageCacheType keys the route cache by backdrop index, so Backdrop/2
-// never answers from Backdrop/0's entry.
+// compatImageCacheType names a backdrop by its index (Backdrop/<n> for n > 0),
+// so Backdrop/2 never selects or tags Backdrop/0's image.
 func compatImageCacheType(imageType string, backdropIndex int) string {
 	if backdropIndex > 0 {
 		return imageType + "/" + strconv.Itoa(backdropIndex)
@@ -771,37 +746,73 @@ func compatImageCacheType(imageType string, backdropIndex int) string {
 	return imageType
 }
 
-// imageURLForItem presigns the requested image type, and its fallback type
-// only when the requested one yields no URL.
-func (h *ImagesHandler) imageURLForItem(ctx context.Context, primaryPath, primaryImageType, backdropPath, logoPath, imageType, size string) catalog.ResolvedImageURL {
-	primaryURL := func() catalog.ResolvedImageURL {
-		return compatPresignImageWithExpiry(h.detailSvc, ctx, primaryPath, primaryImageType, size)
+// clock reads the handler's clock, time.Now when none is set.
+func (h *ImagesHandler) clock() time.Time {
+	if h.now != nil {
+		return h.now()
 	}
-	backdropURL := func() catalog.ResolvedImageURL {
-		return compatPresignImageWithExpiry(h.detailSvc, ctx, backdropPath, "backdrop", size)
-	}
-
-	switch imageType {
-	case "Primary":
-		return firstResolvedImageURL(primaryURL, backdropURL)
-	case "Backdrop", "Thumb":
-		return firstResolvedImageURL(backdropURL, primaryURL)
-	case "Logo":
-		return compatPresignImageWithExpiry(h.detailSvc, ctx, logoPath, "logo", size)
-	default:
-		return catalog.ResolvedImageURL{}
-	}
+	return time.Now()
 }
 
-// firstResolvedImageURL resolves candidates in order and returns the first
-// URL produced, so later candidates are not presigned needlessly.
-func firstResolvedImageURL(candidates ...func() catalog.ResolvedImageURL) catalog.ResolvedImageURL {
-	for _, resolve := range candidates {
-		if value := resolve(); value.URL != "" {
-			return value
+// redirectMaxAge is the whole seconds a client may keep a redirect to a link
+// that expires at linkExpiresAt: the time left less a margin of the smaller of
+// five minutes and half of it, so the client never follows a dead link. Zero
+// means the link gives no safe lifetime.
+func redirectMaxAge(linkExpiresAt, now time.Time) int {
+	if linkExpiresAt.IsZero() {
+		return 0
+	}
+	remaining := linkExpiresAt.Sub(now)
+	if remaining <= 0 {
+		return 0
+	}
+	margin := min(5*time.Minute, remaining/2)
+	return int((remaining - margin) / time.Second)
+}
+
+// deliverImage answers with the selected image, by what the install can do:
+//
+//   - an image with no store key (a metadata-provider URL, a bundled asset)
+//     goes through serveImageURL;
+//   - a key the artwork routes do not serve is a 404 for every method;
+//   - where the server streams stored artwork, and for a client that cannot
+//     follow a redirect, the bytes come from the store;
+//   - elsewhere the client is redirected, for a fixed time when the request
+//     named the image and the link says how long it lives.
+//
+// A HEAD that would be streamed asks the store whether the object exists, and
+// never reads it. A stored read that the store has not answered in
+// compatStoredImageBudget answers 503. deliverStored does both.
+func (h *ImagesHandler) deliverImage(w http.ResponseWriter, r *http.Request, selected imageSelection) {
+	resolved := selected.resolved
+	if resolved.Key == "" {
+		h.serveImageURL(w, r, resolved.URL)
+		return
+	}
+	if !artworkserve.Servable(resolved.Key) {
+		writeError(w, http.StatusNotFound, "NotFound", "Image not found")
+		return
+	}
+	if h.artworkStore == nil {
+		h.serveImageURL(w, r, resolved.URL)
+		return
+	}
+	if h.streams(r) {
+		h.deliverStored(w, r, selected)
+		return
+	}
+	if selected.exact() && r.Method != http.MethodHead && !strings.HasPrefix(resolved.URL, "/") {
+		if maxAge := redirectMaxAge(resolved.LinkExpiresAt, h.clock()); maxAge >= 1 {
+			if _, err := parseRemoteImageURL(resolved.URL); err != nil {
+				writeError(w, http.StatusBadGateway, "UpstreamError", "Failed to load image")
+				return
+			}
+			w.Header().Set("Cache-Control", "private, max-age="+strconv.Itoa(maxAge))
+			http.Redirect(w, r, resolved.URL, http.StatusFound)
+			return
 		}
 	}
-	return catalog.ResolvedImageURL{}
+	h.serveImageURL(w, r, resolved.URL)
 }
 
 func (h *ImagesHandler) serveImageURL(w http.ResponseWriter, r *http.Request, imageURL string) {
@@ -830,7 +841,7 @@ func (h *ImagesHandler) serveImageURL(w http.ResponseWriter, r *http.Request, im
 		return
 	}
 	if strings.HasPrefix(imageURL, "/") {
-		h.serveBundledAsset(w, imageURL)
+		h.serveBundledAsset(w, r, imageURL)
 		return
 	}
 	if shouldProxyCompatImageRequest(r) {
@@ -842,8 +853,9 @@ func (h *ImagesHandler) serveImageURL(w http.ResponseWriter, r *http.Request, im
 
 // serveBundledAsset serves an app-relative asset (e.g.
 // "/images/collection-templates/x.jpg") straight from the embedded frontend
-// filesystem. A missing FS or file degrades to a clean 404.
-func (h *ImagesHandler) serveBundledAsset(w http.ResponseWriter, assetPath string) {
+// filesystem. A missing FS or file degrades to a clean 404. The bytes change
+// with the build, so they are revalidated on every use.
+func (h *ImagesHandler) serveBundledAsset(w http.ResponseWriter, r *http.Request, assetPath string) {
 	if h.frontendFS == nil {
 		writeError(w, http.StatusNotFound, "NotFound", "Image not found")
 		return
@@ -863,10 +875,7 @@ func (h *ImagesHandler) serveBundledAsset(w http.ResponseWriter, assetPath strin
 	if contentType == "" {
 		contentType = http.DetectContentType(data)
 	}
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	serveRevalidatedBytes(w, r, rel, contentType, data)
 }
 
 func (h *ImagesHandler) redirectImageURL(w http.ResponseWriter, r *http.Request, imageURL string) {

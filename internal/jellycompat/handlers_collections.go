@@ -109,7 +109,6 @@ func (h *ItemsHandler) collectionsView() baseItemDTO {
 	// gradient tile; the seed matches serveCollectionsViewImage.
 	primaryTag := h.mapper.imageTagSigner.Tag(
 		imageTagSeed(collectionsViewID, "Primary", compatCardImageSize, generatedPosterSeed(collectionsViewCaption), "", time.Time{}),
-		generatedPosterSeed(collectionsViewCaption),
 	)
 	posterAspect := 2.0 / 3.0 // portrait tile; match the generated poster so clients don't square-crop
 	return baseItemDTO{
@@ -280,15 +279,10 @@ func (h *ItemsHandler) boxSetFromCollection(ctx context.Context, c *models.Libra
 	posterURL := h.presignCollectionPoster(ctx, poster.Path)
 	switch {
 	case posterURL != "" && poster.CollageKey != "":
-		// Not seeded into the shared image cache: the collage is this viewer's.
 		imgTags["Primary"] = collageImageTag(h.mapper.imageTagSigner, routeID, poster.CollageKey)
 	case posterURL != "":
-		if h.images != nil {
-			h.images.RememberSized(routeID, "Primary", posterURL, compatCardImageSize)
-		}
 		imgTags["Primary"] = h.mapper.imageTagSigner.Tag(
 			imageTagSeed(routeID, "Primary", compatCardImageSize, poster.Path, "", time.Time{}),
-			posterURL,
 		)
 	default:
 		// No stored poster: advertise a Primary tag anyway so clients request the
@@ -296,7 +290,6 @@ func (h *ItemsHandler) boxSetFromCollection(ctx context.Context, c *models.Libra
 		// matches collectionImageTagSeed's generated branch.
 		imgTags["Primary"] = h.mapper.imageTagSigner.Tag(
 			imageTagSeed(routeID, "Primary", compatCardImageSize, generatedPosterSeed(c.Title), "", time.Time{}),
-			generatedPosterSeed(c.Title),
 		)
 	}
 	posterAspect := 2.0 / 3.0 // portrait poster; without it clients square-crop the card
@@ -318,12 +311,8 @@ func (h *ItemsHandler) boxSetFromCollection(ctx context.Context, c *models.Libra
 		},
 	}
 	if backdropURL := h.presignCollectionPoster(ctx, c.BackdropURL); backdropURL != "" {
-		if h.images != nil {
-			h.images.RememberSized(routeID, "Backdrop", backdropURL, compatCardImageSize)
-		}
 		dto.BackdropImageTags = []string{h.mapper.imageTagSigner.Tag(
 			imageTagSeed(routeID, "Backdrop", compatCardImageSize, c.BackdropURL, "", time.Time{}),
-			backdropURL,
 		)}
 	}
 	return dto
@@ -342,18 +331,10 @@ func (h *ItemsHandler) presignCollectionPoster(ctx context.Context, path string)
 	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || strings.HasPrefix(path, "/") {
 		return path
 	}
-	if h.posterPresigner == nil {
+	if h.libraryArtwork == nil {
 		return ""
 	}
-	ttl := h.presignTTL
-	if ttl <= 0 {
-		ttl = 4 * time.Hour
-	}
-	url, err := h.posterPresigner.PresignGetURL(ctx, h.posterPresigner.Bucket(), path, ttl)
-	if err != nil {
-		return ""
-	}
-	return url
+	return h.libraryArtwork.ResolveLibraryArtwork(ctx, path).URL
 }
 
 // boxSetsByIDs maps the given collection IDs to BoxSet DTOs, skipping any the
@@ -1331,7 +1312,6 @@ func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusOK, queryResultDTO{Items: []baseItemDTO{}, TotalRecordCount: total, StartIndex: query.startIndex})
 		return
 	}
-	h.rememberListImages(listItems)
 	contentIDs := contentIDsFromListItems(listItems)
 	favorites, progress, err := resolveUserStateForContentIDs(r.Context(), session, h.userData, contentIDs)
 	if err != nil {
@@ -1347,7 +1327,6 @@ func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request
 	for _, item := range listItems {
 		var dto baseItemDTO
 		if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
-			h.rememberDetailImages(*detail)
 			dto = h.mapper.itemFromDetailWithFields(*detail, favorites[item.ContentID], progress[item.ContentID], query.requestedFields)
 		} else {
 			dto = h.mapper.itemFromList(item, favorites[item.ContentID], progress[item.ContentID], query.requestedFields)

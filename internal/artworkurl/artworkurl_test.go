@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
@@ -28,6 +29,53 @@ func TestSignerRejectsExpiryAndTamper(t *testing.T) {
 	}
 	if err := s.Verify("a.webp", exp.Unix(), sig, exp); !errors.Is(err, ErrExpired) {
 		t.Fatalf("expiry err=%v", err)
+	}
+}
+
+type fakeDirect struct{}
+
+func (fakeDirect) DirectURL(_ context.Context, key string, ttl, _ time.Duration) (string, time.Time, error) {
+	if key == "missing" {
+		return "", time.Time{}, errors.New("unavailable")
+	}
+	return "https://example/" + key, time.Now().Add(ttl), nil
+}
+
+// Both resolvers report the key they signed, that it is the key asked for, and
+// the expiry the issuer gave the link.
+func TestResolversReportKeyAndLinkExpiry(t *testing.T) {
+	key := "tmdb/movies/550/poster/w500." + testHex64 + ".webp"
+	for name, resolver := range map[string]Resolver{
+		"server": NewServerResolver(NewSigner("secret", time.Hour)),
+		"direct": NewDirectResolver(fakeDirect{}, time.Hour),
+	} {
+		t.Run(name, func(t *testing.T) {
+			ttlResolver, ok := resolver.(TTLResolver)
+			if !ok {
+				t.Fatalf("%T does not resolve with a lifetime", resolver)
+			}
+			byLifetime, ok := ttlResolver.ResolveURLFor(t.Context(), key, time.Hour)
+			if !ok {
+				t.Fatal("ResolveURLFor produced no URL")
+			}
+			for how, got := range map[string]catalog.ResolvedImageURL{
+				"ResolveURLs":   resolver.ResolveURLs(t.Context(), []string{key})[key],
+				"ResolveURLFor": byLifetime,
+			} {
+				if got.URL == "" || got.ExpiresAt == nil {
+					t.Fatalf("%s: resolved %+v, want a URL with an expiry", how, got)
+				}
+				if got.Key != key {
+					t.Errorf("%s: Key = %q, want %q", how, got.Key, key)
+				}
+				if !got.Exact {
+					t.Errorf("%s: Exact = false, want true", how)
+				}
+				if !got.LinkExpiresAt.Equal(*got.ExpiresAt) {
+					t.Errorf("%s: LinkExpiresAt = %s, want the issuer's expiry %s", how, got.LinkExpiresAt, *got.ExpiresAt)
+				}
+			}
+		})
 	}
 }
 

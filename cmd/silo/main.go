@@ -4611,7 +4611,14 @@ func main() {
 			if deps.TrickplayReader != nil {
 				compatDeps.Trickplay = deps.TrickplayReader
 			}
-			compatDeps.PosterPresigner = jellycompat.NewResolverPosterPresigner(deps.ArtworkResolver)
+			compatDeps.LibraryArtwork = jellycompat.NewLibraryArtworkResolver(deps.ArtworkResolver)
+			// Stored artwork streams from the store where its links lead back to this
+			// server (a local store) or to a token endpoint; other S3 installs redirect.
+			compatDeps.StreamStoredArtwork = deps.ArtworkBackend == blobstore.BackendLocal ||
+				(deps.S3Public != nil && deps.S3Public.UsesTokenDelivery())
+			if deps.ArtworkRepair != nil {
+				compatDeps.ArtworkRepair = deps.ArtworkRepair
+			}
 
 			if deps.FileRepo != nil {
 				compatDeps.FileResolver = deps.FileRepo

@@ -31,8 +31,8 @@ const (
 	ReplacedRetention = Window + DefaultGrace
 
 	// CacheMonth is the header of art any cache may keep: catalog art, new
-	// admin collection uploads, chapter and marker thumbnails and trickplay
-	// sheets.
+	// admin collection uploads, versioned library posters, chapter and marker
+	// thumbnails and trickplay sheets.
 	CacheMonth = "public, max-age=2592000, immutable"
 	// CacheWeek is the header of art only the requesting client may keep: new
 	// personal collection uploads.
@@ -107,6 +107,13 @@ func CacheControl(key string) string {
 		}
 		return ""
 	case strings.HasPrefix(key, LibraryPosterPrefix):
+		// A versioned poster's name carries the SHA-256 of its bytes, so it is
+		// content-addressed like an admin collection upload. A legacy
+		// library-posters/{id}{ext} key is overwritten in place and gets no
+		// long header.
+		if IsLibraryPosterKey(key) {
+			return CacheMonth
+		}
 		return ""
 	}
 	if isCatalogKey(key) {
@@ -116,20 +123,169 @@ func CacheControl(key string) string {
 }
 
 // URLWindow returns how long a URL for key stays the same: Window for a key
-// whose bytes never change at that name (a dotted revision, or a chapter or
-// marker digest directory), 0 under library-posters/, which a writer
-// overwrites at one key, and Short for every other key.
+// whose bytes never change at that name (see Immutable), 0 for any other key
+// under library-posters/, which a writer overwrites at one key, and Short for
+// every other key.
 func URLWindow(key string) time.Duration {
-	if strings.HasPrefix(key, LibraryPosterPrefix) {
+	switch {
+	case Immutable(key):
+		return Window
+	case strings.HasPrefix(key, LibraryPosterPrefix):
 		return 0
 	}
-	if Revision(key) != "" {
-		return Window
-	}
-	if _, digest, ok := ChapterImageKey(key); ok && digest {
-		return Window
-	}
 	return Short
+}
+
+// Immutable reports whether the bytes at key never change at that name, so a
+// URL for it may be held for a Window and a response for it may carry a long
+// header. The checks run in this order:
+//
+//  1. A key with a scheme is a provider URL, never an object of ours.
+//  2. A key under library-posters/ is immutable only in the versioned shape
+//     (IsLibraryPosterKey). That namespace is decided before the revision test
+//     because Revision returns any text after the first dot of a file name, which
+//     a legacy library key or a stray name under the directory could carry.
+//  3. A dotted revision names its content.
+//  4. A chapter or marker digest directory names its content.
+func Immutable(key string) bool {
+	if strings.Contains(key, "://") {
+		return false
+	}
+	if strings.HasPrefix(key, LibraryPosterPrefix) {
+		return IsLibraryPosterKey(key)
+	}
+	if Revision(key) != "" {
+		return true
+	}
+	_, digest, ok := ChapterImageKey(key)
+	return ok && digest
+}
+
+// ResponseCacheControl returns the Cache-Control value of a response whose
+// bytes come from the object at key, for every route that serves artwork:
+//
+//   - a key CacheControl classifies gets its class header;
+//   - any other revisioned key never changes content, so the response may be
+//     kept for the rest of the link that was issued for it, in whole seconds
+//     (Unix-second differences, as the clock reads them);
+//   - anything else, and a revisioned key whose link expiry is unknown (a zero
+//     linkExpiresAt), must be revalidated: a mutable key keeps its URL within
+//     the issuance bucket, and the ETag turns the revalidation into a 304.
+func ResponseCacheControl(key string, linkExpiresAt, now time.Time) string {
+	if cacheControl := CacheControl(key); cacheControl != "" {
+		return cacheControl
+	}
+	if Revision(key) != "" && !linkExpiresAt.IsZero() {
+		seconds := max(linkExpiresAt.Unix()-now.Unix(), 0)
+		return "private, max-age=" + strconv.FormatInt(seconds, 10) + ", immutable"
+	}
+	return "private, no-cache"
+}
+
+// producerPrefixes are the namespaces of the producers whose keys the policy
+// reads. Each has its own writer and its own rules for replaced objects.
+var producerPrefixes = []string{
+	AvatarPrefix, CollectionImagePrefix, UserCollectionImagePrefix,
+	LibraryPosterPrefix, ChapterImagePrefix, TrickplayPrefix,
+}
+
+// Repairable reports whether the shape of key allows a repair of its revision:
+// it has a dotted revision, no scheme, and a first segment that is none of the
+// producer namespaces. It tests the key's shape only. The repair queue still
+// decides from the row's source whether a fetch is possible, and skips sources
+// with nothing to fetch again, such as admin uploads under local/.
+func Repairable(key string) bool {
+	if strings.Contains(key, "://") || Revision(key) == "" {
+		return false
+	}
+	for _, prefix := range producerPrefixes {
+		if strings.HasPrefix(key, prefix) {
+			return false
+		}
+	}
+	return true
+}
+
+// libraryPosterExtensions are the file extensions of an uploaded library
+// poster, one per accepted image type.
+var libraryPosterExtensions = []string{".jpg", ".png", ".webp"}
+
+// LibraryPosterKey returns the key of a library poster upload:
+// library-posters/{id}/poster/original.{sum}{ext}, where sum is the lowercase
+// hex SHA-256 of the uploaded bytes and ext is one of .jpg, .png and .webp.
+func LibraryPosterKey(libraryID int, sum, ext string) string {
+	return Original(LibraryPosterPrefix+strconv.Itoa(libraryID)+"/"+ImagePoster, sum, ext)
+}
+
+// IsLibraryPosterKey reports whether key has exactly the shape LibraryPosterKey
+// builds: a canonical decimal library id, the poster directory, the original
+// variant, a 64-character lowercase hex sum, and one of the three extensions.
+func IsLibraryPosterKey(key string) bool {
+	rest, ok := strings.CutPrefix(key, LibraryPosterPrefix)
+	if !ok {
+		return false
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) != 3 || !canonicalNumber(parts[0], false) || parts[1] != ImagePoster {
+		return false
+	}
+	sum, ok := strings.CutPrefix(parts[2], OriginalVariant+".")
+	if !ok {
+		return false
+	}
+	for _, ext := range libraryPosterExtensions {
+		if digest, ok := strings.CutSuffix(sum, ext); ok {
+			return lowerHexDigest(digest)
+		}
+	}
+	return false
+}
+
+// collageDirectory is the image-type directory of a collection's generated
+// collages (collectionCollageDir in the collection handlers).
+const collageDirectory = "collage"
+
+// collageKeyHex is the length of the hex key a collage carries as its
+// revision (catalog.CollectionCollageKey).
+const collageKeyHex = 16
+
+// CollectionRenditions returns the variant names of the renditions stored
+// beside a recognized collection original, narrowest last, or nil for any other
+// key. A recognized original is an admin or personal poster upload, an admin
+// backdrop upload (original.{64 hex}.webp), or a collage original under either
+// prefix (original.{16 hex}.webp). A rendition key is Variant(key, name).
+func CollectionRenditions(key string) []string {
+	for _, prefix := range []string{CollectionImagePrefix, UserCollectionImagePrefix} {
+		rest, ok := strings.CutPrefix(key, prefix)
+		if !ok {
+			continue
+		}
+		parts := strings.Split(rest, "/")
+		if len(parts) != 3 || parts[0] == "" {
+			return nil
+		}
+		original := []string{OriginalVariant}
+		switch {
+		case parts[1] == ImagePoster && isContentAddressedName(parts[2], original):
+			return slices.Clone(collectionPosterVariants[1:])
+		case parts[1] == ImageBackdrop && prefix == CollectionImagePrefix && isContentAddressedName(parts[2], original):
+			return slices.Clone(collectionBackdropVariants[1:])
+		case parts[1] == collageDirectory && isCollageOriginalName(parts[2]):
+			return slices.Clone(collectionPosterVariants[1:])
+		}
+		return nil
+	}
+	return nil
+}
+
+// isCollageOriginalName reports whether name is original.{16 hex}.webp.
+func isCollageOriginalName(name string) bool {
+	stem, ok := strings.CutSuffix(name, ".webp")
+	if !ok {
+		return false
+	}
+	variant, revision, ok := strings.Cut(stem, ".")
+	return ok && variant == OriginalVariant && lowerHex(revision, collageKeyHex)
 }
 
 // ChapterImageKey reads a chapter thumbnail key,
@@ -289,7 +445,12 @@ func canonicalNumber(s string, allowZero bool) bool {
 
 // lowerHexDigest reports whether value is a 64-character lowercase hex digest.
 func lowerHexDigest(value string) bool {
-	if len(value) != sha256Hex {
+	return lowerHex(value, sha256Hex)
+}
+
+// lowerHex reports whether value is exactly n lowercase hex characters.
+func lowerHex(value string, n int) bool {
+	if len(value) != n {
 		return false
 	}
 	for _, c := range value {

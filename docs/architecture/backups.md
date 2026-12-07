@@ -271,12 +271,13 @@ can be fetched again and is not copied. Nothing under `backups/` is ever a
 blob a backup carries.
 
 Blobs are copied after the snapshot closes, so the copy is not frozen with it.
-A key replaced in place (library posters, some collection images) may carry
-bytes newer than the snapshot. A referenced key can be deleted during the
+A key replaced in place (a legacy library poster, some collection images) may
+carry bytes newer than the snapshot. A referenced key can be deleted during the
 backup: replaced downloaded subtitles are deleted immediately, and derived
 media images go through the delayed `blob_gc_queue`. Superseded collection
-image revisions are queued for the artwork revision collector and kept for the
-retention period (76 hours), not deleted at once. No delay is guaranteed for
+image revisions and replaced versioned library posters are queued for the
+artwork revision collector and kept for the retention period (76 hours), not
+deleted at once. No delay is guaranteed for
 the blobs a backup copies. A key missing at copy time is recorded in `missing_blobs` and the
 backup completes with warnings: the database and every other blob are still a
 valid recovery point. Any other read error fails the backup.
@@ -1059,8 +1060,9 @@ library sharing a folder with another library here cannot be restored, nor
 can one with a folder this server cannot open (an absolute directory it
 can read, checked by opening it and reading at most one entry). A library
 entry lists at most 64 folders, none twice. A restored library gets a new id, reserved
-before its transaction so its poster is written under
-`library-posters/<new id>` first; after commit the library editor's
+before its transaction so its poster is written first: a versioned poster
+under `library-posters/<new id>/poster/original.<sha256><ext>`, named from the
+restored bytes, and a legacy one under `library-posters/<new id><ext>`; after commit the library editor's
 follow-ups run: sections, provider chain, monitoring, and the first scan
 (see [Follow-ups](#follow-ups)).
 The job records a library map (backup id to local id), matched or restored,

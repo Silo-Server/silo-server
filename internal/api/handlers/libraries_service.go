@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1564,8 +1566,21 @@ func (h *LibraryHandler) RefreshLibraryMetadata(ctx context.Context, id, userID 
 	return job, nil
 }
 
+// libraryPosterBusyRetryAfter is the Retry-After, in seconds, of a library
+// poster upload refused because the artwork collector holds its key.
+const libraryPosterBusyRetryAfter = 30
+
 // UploadLibraryPoster stores a poster image for the library, replacing any
 // previous one, and answers the library with its new presigned poster URL.
+//
+// The poster is stored under a key that carries the SHA-256 of its bytes
+// (artworkkey.LibraryPosterKey), so each upload has a name of its own. The
+// order is: reserve the key with the artwork collector, write the object,
+// point the row at it. The row's trigger queues the key it replaces for the
+// collector, which deletes it after the retention period, so links handed out
+// for the old poster keep working. Only a poster under the legacy
+// library-posters/{id}{ext} name is deleted directly, and only after the row
+// update commits.
 func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, contentType string, data []byte) (LibraryView, error) {
 	if h.ArtworkStore == nil {
 		return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Image storage is not configured")
@@ -1584,24 +1599,44 @@ func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, conten
 	if len(data) > maxLibraryPosterBytes {
 		return LibraryView{}, apiError(http.StatusRequestEntityTooLarge, "too_large", "Poster must be under 10 MB")
 	}
-	s3Key := fmt.Sprintf("%s%d%s", artworkkey.LibraryPosterPrefix, id, ext)
-	if folder.PosterPath != "" && folder.PosterPath != s3Key {
-		_, _ = h.ArtworkStore.Delete(ctx, []string{folder.PosterPath})
+	// An object the collector does not know about would never be removed if
+	// the upload died before the row named it, so no reservation service means
+	// no write.
+	if h.ArtworkReservations == nil {
+		return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Image storage is not configured")
 	}
-	if putErr := h.ArtworkStore.Put(ctx, s3Key, data); putErr != nil {
+	sum := sha256.Sum256(data)
+	key := artworkkey.LibraryPosterKey(id, hex.EncodeToString(sum[:]), ext)
+	held, err := h.ArtworkReservations.Reserve(ctx, key, artworkkey.ImagePoster, []string{key})
+	if err != nil {
+		slog.ErrorContext(ctx, "reserving library poster", "component", "api", "library_id", id, "error", err)
+		return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Failed to upload poster").WithCause(err)
+	}
+	if held {
+		return LibraryView{}, &APIError{
+			Status:     http.StatusServiceUnavailable,
+			Code:       policyErrorUnavailable,
+			Message:    "Library poster is being replaced; try again shortly.",
+			RetryAfter: libraryPosterBusyRetryAfter,
+		}
+	}
+	if putErr := h.ArtworkStore.Put(ctx, key, data); putErr != nil {
 		slog.ErrorContext(ctx, "uploading library poster", "component", "api", "library_id", id, "error", putErr)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to upload poster")
 	}
-	if err := h.folderRepo.SetPosterPath(ctx, id, s3Key); err != nil {
+	if err := h.folderRepo.SetPosterPath(ctx, id, key); err != nil {
 		slog.ErrorContext(ctx, "saving library poster path", "component", "api", "library_id", id, "error", err)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to save poster")
 	}
-	folder.PosterPath = s3Key
+	h.deleteLegacyLibraryPoster(ctx, id, folder.PosterPath)
+	folder.PosterPath = key
 	return h.toLibraryResponseWithPoster(ctx, folder), nil
 }
 
 // DeleteLibraryPoster removes the library's poster; a library without one
-// is left as is.
+// is left as is. The row is cleared first. A versioned poster stays in
+// storage for the retention period, queued by the row's trigger; a poster
+// under the library's legacy name is deleted once the row no longer names it.
 func (h *LibraryHandler) DeleteLibraryPoster(ctx context.Context, id int) error {
 	if h.ArtworkStore == nil {
 		return apiError(http.StatusServiceUnavailable, "unavailable", "Image storage is not configured")
@@ -1614,13 +1649,38 @@ func (h *LibraryHandler) DeleteLibraryPoster(ctx context.Context, id int) error 
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to fetch library")
 	}
 	if folder.PosterPath != "" {
-		_, _ = h.ArtworkStore.Delete(ctx, []string{folder.PosterPath})
 		if err := h.folderRepo.ClearPosterPath(ctx, id); err != nil {
 			slog.ErrorContext(ctx, "clearing library poster path", "component", "api", "library_id", id, "error", err)
 			return apiError(http.StatusInternalServerError, "internal_error", "Failed to clear poster")
 		}
+		h.deleteLegacyLibraryPoster(ctx, id, folder.PosterPath)
 	}
 	return nil
+}
+
+// isLegacyLibraryPosterKey reports whether key is the name the earlier
+// uploader gave library id's poster: library-posters/{id}.jpg, .png or .webp.
+// It is the only kind of key a poster upload or clear deletes directly. Any
+// other key, such as another library's poster or a versioned one, is left
+// alone.
+func isLegacyLibraryPosterKey(id int, key string) bool {
+	for _, ext := range []string{".jpg", ".png", ".webp"} {
+		if key == fmt.Sprintf("%s%d%s", artworkkey.LibraryPosterPrefix, id, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// deleteLegacyLibraryPoster deletes the library's own legacy poster object,
+// once the row no longer names it. A failure is logged and leaves an orphan.
+func (h *LibraryHandler) deleteLegacyLibraryPoster(ctx context.Context, id int, key string) {
+	if !isLegacyLibraryPosterKey(id, key) {
+		return
+	}
+	if _, err := h.ArtworkStore.Delete(ctx, []string{key}); err != nil {
+		slog.WarnContext(ctx, "deleting a replaced legacy library poster", "component", "api", "library_id", id, "key", key, "error", err)
+	}
 }
 
 func (h *LibraryHandler) providerChainLibrary(ctx context.Context, id int, operation string) error {

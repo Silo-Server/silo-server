@@ -839,6 +839,7 @@ func TestSelectiveRestoreDB(t *testing.T) {
 	f := newSelectiveFixture(t)
 	ctx := t.Context()
 	seed := seedSelective(t, f.pool, f.settings, f.store)
+	posters := seedVersionedPosters(t, f.pool, f.store)
 	source, err := backupUnderLock(t, f.svc, KindManual)
 	if err != nil {
 		t.Fatal(err)
@@ -918,6 +919,7 @@ func TestSelectiveRestoreDB(t *testing.T) {
 	if len(f.calls) != calls {
 		t.Fatalf("restoring again ran follow-ups %v", f.calls[calls:])
 	}
+	f.checkVersionedPostersRestored(t, source.ID, preview.Digest, posters)
 }
 
 // pagesSeed is the template collections and page sections

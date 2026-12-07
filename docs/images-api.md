@@ -162,11 +162,12 @@ entries across the window change.
 
 Other artwork URLs change every 15 minutes or sooner at the default lifetime: a catalog
 file without a revision, and a legacy chapter thumbnail. A library
-poster is replaced in place at one key, so on S3 and token links each read at
-least one second after the last gets a new URL, and a local link changes every
-15 minutes and revalidates with its `ETag`. A link requested for less than the
-default lifetime, such as a profile avatar (15 minutes) or a chapter thumbnail
-pushed in a playback event, takes no window: a local link works for that lifetime plus up to one 15-minute
+poster uploaded before posters were versioned is replaced in place at one key, so
+on S3 and token links each read at least one second after the last gets a new URL,
+and a local link changes every 15 minutes and revalidates with its `ETag`. A link
+requested for less than the default lifetime, such as a profile avatar (15 minutes)
+or a chapter thumbnail pushed in a playback event, takes no window: a local link
+works for that lifetime plus up to one 15-minute
 bucket, an S3 link for exactly that lifetime, and a token link for the token
 lifetime. A profile avatar is never a token link.
 
@@ -175,8 +176,9 @@ client or a shared cache already holds, so each response carries its own
 `Cache-Control`:
 
 - `public, max-age=2592000, immutable` for catalog artwork, new admin
-  collection uploads, chapter and marker thumbnails named by a digest, and
-  seek-preview sheets, which a shared cache may keep for 30 days;
+  collection uploads, versioned library posters, chapter and marker thumbnails
+  named by a digest, and seek-preview sheets, which a shared cache may keep for 30
+  days;
 - `private, max-age=604800, immutable` for new personal collection uploads,
   which only the requesting client keeps, for 7 days;
 - no long lifetime for any other key. The local route answers
@@ -457,6 +459,15 @@ Jellyfin image types `Banner`, `Thumb`, `Art` and `Disc` in `ImageTags`, and eve
 backdrop in `BackdropImageTags`. `/Items/{id}/Images/Backdrop/{index}` serves the
 backdrop at that position; see the
 [Jellyfin compatibility API](jellycompat-api.md#extended-artwork).
+
+A request whose tag names the image it is served gets the long cache header
+that image's key earns, and the server streams stored images on a local store
+and on S3 installs with token delivery; see
+[Image delivery](jellycompat-api.md#image-delivery). When the server streams
+a BoxSet's uploaded or collage image, it takes the same four-fifths rule over
+its own renditions (`w500` and `w300` for a poster, `w1280` and `w300` for a
+backdrop) and falls back to the original when that rendition is missing. A
+request the server redirects gets the original.
 
 The shared cached-artwork resolver applies the same persisted availability
 selection to Jellyfin image URL resolution. Its protocol parameters and image
