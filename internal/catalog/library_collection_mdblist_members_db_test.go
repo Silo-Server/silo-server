@@ -366,6 +366,18 @@ func TestLibraryCollectionWatchedFilterJudgesEpisodeAndSeasonMembersDB(t *testin
 				t.Errorf("scope %q watched %v = %v, want %v", scope, watched, got, want)
 			}
 		}
+		// A season is last watched when one of its episodes was finished.
+		req := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: c.ID, CursorPaging: true, UseSourceOrder: true, Limit: 10}
+		req.Query.MediaScope = scope
+		req.Query.Match = "all"
+		req.Query.Groups = []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "last_watched", Op: "in_last", Value: "30d"}}}}
+		page, err := resolver.Resolve(ctx, req, viewer)
+		if err != nil {
+			t.Fatalf("scope %q last watched: %v", scope, err)
+		}
+		if got, want := contentIDsFromMediaItems(page.Items), []string{episode, season}; !slices.Equal(got, want) {
+			t.Errorf("scope %q watched in the last 30 days = %v, want %v", scope, got, want)
+		}
 	}
 }
 

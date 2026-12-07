@@ -196,8 +196,9 @@ func (qb *QueryBuilder) UserHistoryCTEArgs() []any {
 // 2026-05-01 §3.1 Pattern B).
 //
 // Watch history is recorded against episodes, so each episode row also counts
-// for its series: a show's last_watched is its most recently finished
-// episode. The hidden-item check runs on the episode itself, before the
+// for its series and its season: a show's or a season's last_watched is its
+// most recently finished episode (a season stands as an item in a collection
+// synced from an MDBList list of seasons). The hidden-item check runs on the episode itself, before the
 // rollup, because that is the item a history removal names.
 //
 // NULL handling: each UNION ALL branch sets exactly one of (uwh_at, uwp_at);
@@ -229,7 +230,7 @@ func UserHistoryCTESQL(argIdx int) string {
 		WHERE erp.user_id = $%d AND erp.profile_id = $%d AND erp.progress >= %s
 	) src
 	LEFT JOIN episodes ep ON ep.content_id = src.media_item_id
-	CROSS JOIN LATERAL (VALUES (src.media_item_id), (ep.series_id)) AS watched(media_item_id)
+	CROSS JOIN LATERAL (VALUES (src.media_item_id), (ep.series_id), (ep.season_id)) AS watched(media_item_id)
 	WHERE watched.media_item_id IS NOT NULL
 	  AND NOT EXISTS (
 		SELECT 1 FROM user_history_hidden_items hhi
