@@ -1,4 +1,6 @@
+import { useState } from "react";
 import {
+  onlineManager,
   replaceEqualDeep,
   useInfiniteQuery,
   useMutation,
@@ -17,6 +19,7 @@ import {
 import { v2 } from "@/api/v2/request";
 import type { components } from "@/api/v2/schema";
 import { usePageActivity } from "@/hooks/usePageActivity";
+import { t } from "@/i18n";
 
 export type DirectConnectionsHostStatus = components["schemas"]["DirectConnectionsHostStatus"];
 type DirectConnectionsStatus = components["schemas"]["DirectConnectionsStatus"];
@@ -165,10 +168,15 @@ export function useDirectConnectionPeerList(search: string) {
   const live = useAdminDirectConnectionPeers();
   const searched = useSearchedDirectConnectionPeers(query);
   const list = query === "" ? live : searched;
+  const shown = JSON.stringify(peersKey(captureProfileRequestContext(), query));
   const pages = list.data?.pages ?? [];
   // A failed Load more keeps the rows already shown; a failed read of the list hides them until a
   // read succeeds again.
   const loadMoreFailed = list.isFetchNextPageError;
+  // A Load more pressed while the browser is offline fails at once and is not sent later. Through
+  // the query it would pause, showing nothing, and run unasked when the connection returns; polls
+  // still pause while offline.
+  const [offlineClick, setOfflineClick] = useState<{ list: string; error: Error } | null>(null);
 
   return {
     rows: pages.flatMap((page) => page.items),
@@ -180,10 +188,17 @@ export function useDirectConnectionPeerList(search: string) {
     isLoading: list.isLoading,
     error: loadMoreFailed ? null : list.error,
     loadMore: () => {
-      if (!list.isFetchingNextPage) void list.fetchNextPage();
+      if (list.isFetchingNextPage) return;
+      if (!onlineManager.isOnline()) {
+        setOfflineClick({ list: shown, error: new Error(t("web.common.ui.loadError.generic")) });
+        return;
+      }
+      setOfflineClick(null);
+      void list.fetchNextPage();
     },
     isLoadingMore: list.isFetchingNextPage,
-    loadMoreError: loadMoreFailed ? list.error : null,
+    loadMoreError:
+      offlineClick?.list === shown ? offlineClick.error : loadMoreFailed ? list.error : null,
   };
 }
 

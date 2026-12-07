@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { readableErrorText } from "@/api/v2/request";
 import { formatRelative } from "@/components/admin/deviceOverrides";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,7 +57,7 @@ export function ConnectedDevices() {
         <Skeleton className="h-12 w-full" aria-busy="true" />
       ) : list.error ? (
         <p className="text-destructive text-sm" role="alert">
-          {list.error.message}
+          {readableErrorText(list.error, t("web.common.ui.loadError.generic"))}
         </p>
       ) : list.rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">
@@ -100,7 +101,7 @@ export function ConnectedDevices() {
       )}
       {listShown && list.loadMoreError ? (
         <p className="text-destructive text-sm" role="alert">
-          {list.loadMoreError.message}
+          {readableErrorText(list.loadMoreError, t("web.common.ui.loadError.generic"))}
         </p>
       ) : null}
       {listShown && list.hasMore ? (

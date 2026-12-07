@@ -693,6 +693,24 @@ describe("the peers list", () => {
       });
     }
 
+    it("fails a Load more pressed offline at once and does not send it later", async () => {
+      stubOffline();
+      const view = renderList();
+      await settle();
+
+      act(() => onlineManager.setOnline(false));
+      act(() => view.result.current.loadMore());
+      await settle();
+      expect(view.result.current.loadMoreError?.message, "Load more error while offline").toBe(
+        "Something went wrong while loading it. Try again in a moment.",
+      );
+
+      act(() => onlineManager.setOnline(true));
+      await settle();
+      expect(cursorReads(), "Load more reads in all, after the connection returned").toBe(0);
+      expect(ids(view), "rows after the connection returned").toEqual(["dev-001", "dev-002"]);
+    });
+
     it("fails a search started offline at once and does not replay it", async () => {
       stubOffline();
       const view = renderList();
