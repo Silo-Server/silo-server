@@ -1373,12 +1373,6 @@ func (h *ItemsHandler) collectionSeasonEpisodeIDs(ctx context.Context, session *
 	if err != nil || len(seasons) == 0 {
 		return nil, err
 	}
-	return h.seasonEpisodeIDs(ctx, session, seasons)
-}
-
-// seasonEpisodeIDs lists each of seasons' episodes the viewer can play, in
-// order, keyed by season.
-func (h *ItemsHandler) seasonEpisodeIDs(ctx context.Context, session *Session, seasons map[string]upstreamListItem) (map[string][]string, error) {
 	var seriesIDs []string
 	for _, season := range seasons {
 		seriesIDs = append(seriesIDs, season.SeriesID)
@@ -1453,16 +1447,16 @@ func (h *ItemsHandler) hydrateCollectionMembers(ctx context.Context, session *Se
 // viewer's progress on its episodes they can play, the ones Play all plays.
 // A lookup failure leaves the seasons without watch state.
 func (h *ItemsHandler) seasonMemberUserData(ctx context.Context, session *Session, listItems []upstreamListItem) map[string]*catalog.SeasonUserData {
-	seasons := make(map[string]upstreamListItem)
+	var seasonIDs []string
 	for _, item := range listItems {
 		if item.Type == compatCatalogTypeSeason {
-			seasons[item.ContentID] = item
+			seasonIDs = append(seasonIDs, item.ContentID)
 		}
 	}
-	if len(seasons) == 0 {
+	if len(seasonIDs) == 0 || h.episodeRepo == nil {
 		return nil
 	}
-	episodesBySeason, err := h.seasonEpisodeIDs(ctx, session, seasons)
+	episodesBySeason, err := h.episodeRepo.ListIDsBySeasonIDs(ctx, seasonIDs)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "loading collection season episodes", "component", "jellycompat", "error", err)
 		return nil
@@ -1471,15 +1465,24 @@ func (h *ItemsHandler) seasonMemberUserData(ctx context.Context, session *Sessio
 	for _, ids := range episodesBySeason {
 		episodeIDs = append(episodeIDs, ids...)
 	}
+	visible, err := h.visibleEpisodeIDs(ctx, session, episodeIDs)
+	if err != nil {
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "checking collection season episodes", "component", "jellycompat", "error", err)
+		return nil
+	}
 	progress, err := resolveProgressForContentIDs(ctx, session, h.userData, episodeIDs)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "loading collection season progress", "component", "jellycompat", "error", err)
 		return nil
 	}
-	result := make(map[string]*catalog.SeasonUserData, len(seasons))
-	for seasonID := range seasons {
-		counts := userstore.SeriesWatchCounts{TotalEpisodes: len(episodesBySeason[seasonID])}
+	result := make(map[string]*catalog.SeasonUserData, len(seasonIDs))
+	for _, seasonID := range seasonIDs {
+		var counts userstore.SeriesWatchCounts
 		for _, episodeID := range episodesBySeason[seasonID] {
+			if !visible[episodeID] {
+				continue
+			}
+			counts.TotalEpisodes++
 			if p := progress[episodeID]; p != nil && p.Completed {
 				counts.WatchedCount++
 			} else if p != nil && p.PositionSeconds > 0 {
