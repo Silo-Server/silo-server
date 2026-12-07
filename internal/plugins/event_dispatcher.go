@@ -46,8 +46,11 @@ const (
 	eventIntakeSize = 1024
 	// eventDeliveryPoll is how often every server looks for due deliveries
 	// it was not woken for: retries, rows another server produced but could
-	// not deliver yet, and rows whose claimer died.
-	eventDeliveryPoll = 10 * time.Second
+	// not deliver yet, and rows whose claimer died. When idle, the poller
+	// backs off up to eventDeliveryMaxIdlePoll and wakes immediately on
+	// local enqueues.
+	eventDeliveryPoll        = 10 * time.Second
+	eventDeliveryMaxIdlePoll = time.Minute
 	// eventResolveTimeout bounds resolving the plugin client, which may
 	// start the plugin. The HandleEvent call has the host's
 	// pluginhost.DefaultEventTimeout.
@@ -113,6 +116,10 @@ type EventDispatcher struct {
 	intake chan producedEvent
 	// wake asks the delivery loop to claim now rather than at its next poll.
 	wake chan struct{}
+	// retryMu guards nextRetryAt so locally scheduled retries are not delayed
+	// past their backoff delay when the idle poll has backed off.
+	retryMu     sync.Mutex
+	nextRetryAt time.Time
 
 	hubUnsubscribe func()
 	// cancel ends the goroutines Start runs, and loops waits for them.
@@ -601,18 +608,62 @@ func (d *EventDispatcher) wakeDeliveries() {
 	}
 }
 
+func (d *EventDispatcher) noteRetryDue(due time.Time) {
+	d.retryMu.Lock()
+	if d.nextRetryAt.IsZero() || due.Before(d.nextRetryAt) {
+		d.nextRetryAt = due
+	}
+	d.retryMu.Unlock()
+}
+
+func (d *EventDispatcher) nextRetryWait(now time.Time) (time.Duration, bool) {
+	d.retryMu.Lock()
+	defer d.retryMu.Unlock()
+	if d.nextRetryAt.IsZero() {
+		return 0, false
+	}
+	if !d.nextRetryAt.After(now) {
+		d.nextRetryAt = time.Time{}
+		return 0, false
+	}
+	return d.nextRetryAt.Sub(now), true
+}
+
 // deliverEvents claims and delivers due events until ctx ends: when woken by
-// a stored event or a finished delivery, and every eventDeliveryPoll.
+// a stored event or a finished delivery, when a local retry comes due, and on
+// a backed-off idle poll.
 func (d *EventDispatcher) deliverEvents(ctx context.Context) {
-	ticker := time.NewTicker(eventDeliveryPoll)
-	defer ticker.Stop()
-	for {
-		d.claimAndDeliver(ctx)
+	interval := eventDeliveryPoll
+	woken := true
+	timer := time.NewTimer(interval)
+	timer.Stop()
+	defer timer.Stop()
+
+	for ctx.Err() == nil {
+		claimed := d.claimAndDeliver(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if claimed || woken || len(d.sem) > 0 {
+			interval = eventDeliveryPoll
+		} else {
+			interval = min(interval*2, eventDeliveryMaxIdlePoll)
+		}
+		woken = false
+
+		wait := interval
+		if retryWait, ok := d.nextRetryWait(d.now()); ok && retryWait < wait {
+			wait = retryWait
+		}
+		timer.Reset(wait)
 		select {
 		case <-ctx.Done():
 			return
 		case <-d.wake:
-		case <-ticker.C:
+			timer.Stop()
+			interval = eventDeliveryPoll
+			woken = true
+		case <-timer.C:
 		}
 	}
 }
@@ -620,19 +671,23 @@ func (d *EventDispatcher) deliverEvents(ctx context.Context) {
 // claimAndDeliver claims as many due deliveries as this server has free
 // slots and starts each one. A finished delivery frees its slot and wakes
 // the loop to claim again.
-func (d *EventDispatcher) claimAndDeliver(ctx context.Context) {
+func (d *EventDispatcher) claimAndDeliver(ctx context.Context) bool {
+	claimedAny := false
 	for ctx.Err() == nil {
 		// Only this loop takes slots, so free can only grow before it does.
 		free := cap(d.sem) - len(d.sem)
 		if free == 0 {
-			return
+			return claimedAny
 		}
 		claimed, err := d.deliveries.Claim(ctx, free, eventDeliveryLease)
 		if err != nil {
 			if ctx.Err() == nil {
 				slog.WarnContext(ctx, "plugin event dispatcher: claim deliveries failed", "component", "plugins", "error", err)
 			}
-			return
+			return claimedAny
+		}
+		if len(claimed) > 0 {
+			claimedAny = true
 		}
 		for _, delivery := range claimed {
 			d.sem <- struct{}{}
@@ -647,9 +702,10 @@ func (d *EventDispatcher) claimAndDeliver(ctx context.Context) {
 			}()
 		}
 		if len(claimed) < free {
-			return
+			return claimedAny
 		}
 	}
+	return claimedAny
 }
 
 // deliver makes one attempt at a claimed delivery and records the outcome.
@@ -697,6 +753,11 @@ func (d *EventDispatcher) deliver(ctx context.Context, delivery EventDelivery) {
 		}
 		slog.Log(ctx, level, "plugin event dispatcher: delivery failed, will retry", append(logArgs, "retry_in", delay, "error", message)...)
 		recordErr = d.deliveries.Retry(ctx, delivery.ID, delivery.Attempts, delay, message)
+		if recordErr == nil {
+			// Cushion slightly past delay so Postgres's next_attempt_at <= NOW()
+			// holds when the timer fires.
+			d.noteRetryDue(d.now().Add(delay + 100*time.Millisecond))
+		}
 	}
 	if recordErr != nil {
 		// The lease runs out and the delivery is attempted again.
