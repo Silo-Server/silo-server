@@ -156,7 +156,9 @@ one small request costs. Suggestion creation (`CreateSuggestionOnce`) counts
 the room's rows after locking its
 `watch_together_rooms` row `FOR UPDATE`, which keeps the cap exact when
 API servers create concurrently. The same check refuses a `content_id` the
-room already lists, so a title has one entry and its votes are not split;
+room already lists, so a new copy cannot split a title's votes (copies made
+before this rule, or by an API server still on an older version, stay until
+someone removes them);
 there is no unique index, the room lock is what keeps it to one row. Both
 create transactions run at `READ COMMITTED`, so a creator that waited on the
 lock sees the row the previous holder committed.
