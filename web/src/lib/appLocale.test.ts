@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LOCALES } from "../locales/keys";
-import { resolveAppLocale } from "./appLocale";
+import { pickerLanguages, resolveAppLocale } from "./appLocale";
 
 function resolve(stored: string | null, navigatorLanguages: string[] = []) {
   return resolveAppLocale({
@@ -14,8 +14,12 @@ function resolve(stored: string | null, navigatorLanguages: string[] = []) {
 
 describe("resolveAppLocale", () => {
   // A synced catalog the web app can't select is the #5956 regression.
-  it("selects every language whose catalog ships, in its own direction", () => {
-    for (const locale of LOCALES.filter((l) => !l.pseudo)) {
+  it("offers and selects every language whose catalog ships, in its own direction", () => {
+    const catalogs = LOCALES.filter((l) => !l.pseudo);
+    expect(pickerLanguages(false).map((l) => l.tag)).toEqual(
+      expect.arrayContaining(catalogs.map((l) => l.tag)),
+    );
+    for (const locale of catalogs) {
       expect(resolve(locale.tag)).toMatchObject({ language: locale.tag, dir: locale.dir });
     }
   });
