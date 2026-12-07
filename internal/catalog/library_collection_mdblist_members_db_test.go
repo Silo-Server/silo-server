@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
@@ -539,14 +540,50 @@ func TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB(t *testing.T) 
 	if _, err := pool.Exec(ctx, `UPDATE episodes SET air_date = '2021-12-24' WHERE content_id = $1`, episode); err != nil {
 		t.Fatal(err)
 	}
-	dated := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: c.ID, CursorPaging: true, UseSourceOrder: true, Limit: 10}
-	dated.Query.Match = "all"
-	dated.Query.Groups = []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "release_date", Op: "gt", Value: "2020-01-01"}}}}
-	page, err := resolver.Resolve(ctx, dated, viewer)
-	if err != nil {
-		t.Fatalf("release_date gt: %v", err)
-	}
-	if got := contentIDsFromMediaItems(page.Items); !slices.Equal(got, []string{episode}) {
+	if got := memberIDsMatching(t, resolver, c.ID, viewer, QueryRule{Field: "release_date", Op: "gt", Value: "2020-01-01"}); !slices.Equal(got, []string{episode}) {
 		t.Errorf("release_date gt 2020-01-01 = %v, want %v", got, []string{episode})
 	}
+	checkSpannedEpisodeMemberFiles(t, pool, repo, resolver, c.ID, viewer, prefix, series, tv, episode)
+}
+
+// checkSpannedEpisodeMemberFiles makes the collection hold only an episode
+// served by a multi-episode file linked to linkedEpisode, the episode before
+// it, and checks that file rules judge the member by that file, as playback
+// serves it.
+func checkSpannedEpisodeMemberFiles(t *testing.T, pool *pgxpool.Pool, repo *LibraryCollectionRepository, resolver *CatalogResolver, collectionID string, viewer AccessFilter, prefix, series string, library int, linkedEpisode string) {
+	t.Helper()
+	ctx := context.Background()
+	spanned := prefix + "-s2e2"
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 2, 2, 'Two, part 2')`, []any{spanned, series, prefix + "-s2"}},
+		{`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, []any{spanned, library}},
+		{`UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2 WHERE episode_id = $1`, []any{linkedEpisode}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed span: %v", err)
+		}
+	}
+	if err := repo.ReplaceItems(ctx, collectionID, []LibraryCollectionItemInput{{MediaItemID: spanned, Kind: CollectionMemberEpisode}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := memberIDsMatching(t, resolver, collectionID, viewer, QueryRule{Field: "resolution", Op: "is", Value: "2160p"}); !slices.Equal(got, []string{spanned}) {
+		t.Errorf("resolution is 2160p on a spanned episode = %v, want %v", got, []string{spanned})
+	}
+}
+
+// memberIDsMatching returns the collection's members, in source order, that
+// rule keeps for viewer.
+func memberIDsMatching(t *testing.T, resolver *CatalogResolver, collectionID string, viewer AccessFilter, rule QueryRule) []string {
+	t.Helper()
+	req := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: collectionID, CursorPaging: true, UseSourceOrder: true, Limit: 10}
+	req.Query.Match = "all"
+	req.Query.Groups = []QueryGroup{{Match: "all", Rules: []QueryRule{rule}}}
+	page, err := resolver.Resolve(context.Background(), req, viewer)
+	if err != nil {
+		t.Fatalf("%s %s %s: %v", rule.Field, rule.Op, rule.Value, err)
+	}
+	return contentIDsFromMediaItems(page.Items)
 }

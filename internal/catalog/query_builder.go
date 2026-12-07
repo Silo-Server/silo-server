@@ -973,8 +973,8 @@ func (qb *QueryBuilder) mediaFileJoinCondition(mediaFileAlias string) string {
 // mediaFilesFrom is the relation file rules and sorts read the row's files
 // from, aliased mediaFileAlias. For collection members it is one branch per
 // member type, each an indexed lookup that only the row's own type runs: a
-// title's files by content_id, an episode's by episode_id, a season's through
-// its episodes.
+// title's files by content_id, an episode's by episode_id or a multi-episode
+// file spanning it, a season's through its episodes.
 func (qb *QueryBuilder) mediaFilesFrom(mediaFileAlias string) string {
 	if !qb.collectionMembers {
 		return "media_files " + mediaFileAlias
@@ -996,9 +996,12 @@ func (qb *QueryBuilder) mediaFilesFrom(mediaFileAlias string) string {
 			SELECT ef.* FROM media_files ef
 			WHERE %[1]s.type = 'episode' AND ef.episode_id = %[1]s.content_id
 			UNION ALL
+			SELECT mf.* FROM episodes covered%[4]s
+			WHERE %[1]s.type = 'episode' AND covered.content_id = %[1]s.content_id
+			UNION ALL
 			SELECT sf.* FROM episodes se JOIN media_files sf ON sf.episode_id = se.content_id
 			WHERE %[1]s.type = 'season' AND se.season_id = %[1]s.content_id%[2]s
-		) %[3]s`, qb.alias, hidden, mediaFileAlias)
+		) %[3]s`, qb.alias, hidden, mediaFileAlias, spannedEpisodeJoinSQL)
 }
 
 func (qb *QueryBuilder) mediaFileGroupExpr(mediaFileAlias string) string {
