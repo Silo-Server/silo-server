@@ -39,6 +39,7 @@
 ./internal/sections TestMediaScopeRowsMatchSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortMatchesSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres
+./internal/sections TestCustomRowHiddenRatingSortRefusesStoreWithoutCatalogSQLPostgres
 ./internal/sections TestHiddenRatingCollectionOrderDB
 ./internal/sections TestHiddenRatingSmartCollectionKeepsLibraryDateAddedDB
 ./internal/sections TestChosenDateAddedSortKeepsCatalogDatesOnSmartCollectionDB

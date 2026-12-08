@@ -611,6 +611,11 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 		if !def.IsPersonalized() {
 			rowAccess = stripCatalogUserScope(access)
 		}
+		// The plan may move the row's rules into a membership subquery, so the
+		// store check reads the row's own query.
+		if err := r.requireQueryStore(ctx, def, rowAccess); err != nil {
+			return nil, err
+		}
 		plan, err := planCustomRowQuery(r.ratingSelection(ctx, def.Sort), def, rowAccess)
 		if err != nil {
 			return nil, err
