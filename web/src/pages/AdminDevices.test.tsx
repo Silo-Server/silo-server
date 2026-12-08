@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   manifestRevision: 32 as number | undefined,
   capabilitiesError: false,
   refetchCapabilities: vi.fn(),
+  settingsState: "ready" as "loading" | "paused" | "error" | "ready",
+  refetchSettings: vi.fn(),
   overrides: [] as import("@/hooks/queries/admin/users").AdminDeviceSetting[],
   inheritedBrightness: '{"sdr":90,"hdr":40,"dolbyVision":60}',
   resetPending: false,
@@ -47,16 +49,26 @@ vi.mock("@/hooks/queries/admin/users", () => ({
       ],
     },
   }),
-  useAdminDeviceOverrides: () => ({ data: mocks.overrides }),
+  useAdminDeviceOverrides: () => ({
+    data: mocks.overrides,
+    isLoading: mocks.settingsState === "loading",
+    isError: mocks.settingsState === "error",
+  }),
   useAdminUserSettings: () => ({
-    data: [
-      {
-        key: "playback.subtitle_brightness",
-        profile_id: "profile-1",
-        scope: "profile",
-        value: mocks.inheritedBrightness,
-      },
-    ],
+    data:
+      mocks.settingsState === "ready"
+        ? [
+            {
+              key: "playback.subtitle_brightness",
+              profile_id: "profile-1",
+              scope: "profile",
+              value: mocks.inheritedBrightness,
+            },
+          ]
+        : [],
+    isPending: mocks.settingsState === "loading" || mocks.settingsState === "paused",
+    isError: mocks.settingsState === "error",
+    refetch: mocks.refetchSettings,
   }),
   useUpdateAdminUserDeviceSetting: () => ({ mutateAsync: mocks.save }),
   useDeleteAdminUserDeviceSetting: () => ({}),
@@ -90,6 +102,8 @@ describe("Admin device brightness overrides", () => {
     mocks.manifestRevision = 32;
     mocks.capabilitiesError = false;
     mocks.refetchCapabilities.mockReset();
+    mocks.settingsState = "ready";
+    mocks.refetchSettings.mockReset();
     mocks.overrides = [];
     mocks.inheritedBrightness = '{"sdr":90,"hdr":40,"dolbyVision":60}';
     mocks.resetPending = false;
@@ -132,6 +146,26 @@ describe("Admin device brightness overrides", () => {
       key: "playback.subtitle_brightness",
       value: '{"sdr":70,"hdr":35,"dolbyVision":60}',
     });
+  });
+
+  it("waits for the stored settings when their first read pauses or fails", async () => {
+    const user = userEvent.setup();
+    mocks.settingsState = "paused";
+    const { rerender } = render(<DeviceRoute />);
+
+    expect(screen.getByRole("heading", { name: "Living Room TV" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Change brightness" })).not.toBeInTheDocument();
+
+    mocks.settingsState = "error";
+    rerender(<DeviceRoute />);
+    expect(screen.queryByRole("button", { name: "Change brightness" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.refetchSettings).toHaveBeenCalledOnce();
+
+    mocks.settingsState = "ready";
+    rerender(<DeviceRoute />);
+    await user.click(screen.getByRole("button", { name: "Change brightness" }));
+    expect(screen.getByRole("spinbutton", { name: "SDR brightness" })).toHaveValue(90);
   });
 
   it("waits for capabilities, offers a retry on failure, and shows the stored override after retry", async () => {

@@ -64,20 +64,21 @@ export function DeviceDetailPanel({
   // values API, because the detail endpoint's `settings` array still reports
   // the legacy device-settings table that nothing writes to any more.
   const { data, isLoading } = useAdminDeviceDetail(userId, deviceId);
+  const { data: overrides } = useAdminDeviceOverrides(userId, deviceId);
+  // Both hooks read the same cached list. Wait for it even when the initial
+  // request is paused, so an inherited edit never starts from app defaults.
   const {
-    data: overrides,
-    isLoading: overridesLoading,
-    isError: overridesError,
-  } = useAdminDeviceOverrides(userId, deviceId);
-  // The owner's stored values at every scope, so rows the device doesn't
-  // override can show what they inherit. Same cached list the overrides read.
-  const { data: storedSettings } = useAdminUserSettings(userId);
+    data: storedSettings,
+    isPending: storedSettingsPending,
+    isError: storedSettingsError,
+    isFetching: storedSettingsFetching,
+    refetch: refetchStoredSettings,
+  } = useAdminUserSettings(userId);
   const capabilities = useSettingsCapabilities();
   const manifestRevision = capabilities.data?.manifest_revision;
   const capabilitiesError = manifestRevision === undefined && capabilities.isError;
-  const settingsLoading =
-    overridesLoading || (manifestRevision === undefined && !capabilitiesError);
-  const settingsReady = !settingsLoading && !overridesError && manifestRevision !== undefined;
+  const settingsReady =
+    !storedSettingsPending && !storedSettingsError && manifestRevision !== undefined;
   const supportsSetting = (key: string) => {
     const definition = getSettingDefinition(key);
     return settingsReady && (!definition || manifestRevision >= definition.introducedIn);
@@ -494,7 +495,7 @@ export function DeviceDetailPanel({
             )}
           </div>
         </>
-      ) : overridesError || capabilitiesError ? (
+      ) : storedSettingsError || capabilitiesError ? (
         <div
           role="alert"
           className="flex min-h-[320px] flex-col items-center justify-center gap-1 text-center"
@@ -502,22 +503,27 @@ export function DeviceDetailPanel({
           <div className="text-foreground text-sm font-medium">
             {t("web.admin.devices.detail.loadErrorTitle")}
           </div>
-          {overridesError ? (
+          {storedSettingsError && (
             <div className="text-muted-foreground max-w-xs text-xs">
               {t("web.admin.devices.detail.loadErrorBody")}
             </div>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="mt-2"
-              disabled={capabilities.isFetching}
-              onClick={() => void capabilities.refetch()}
-            >
-              {t("common.retry")}
-            </Button>
           )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            disabled={
+              (storedSettingsError && storedSettingsFetching) ||
+              (capabilitiesError && capabilities.isFetching)
+            }
+            onClick={() => {
+              if (storedSettingsError) void refetchStoredSettings();
+              if (capabilitiesError) void capabilities.refetch();
+            }}
+          >
+            {t("common.retry")}
+          </Button>
         </div>
       ) : (
         <div className="space-y-4 p-5">
@@ -581,7 +587,7 @@ function ReadoutCell({
 /** Resolve the editor's fallback from the current profile settings. */
 function inheritedDeviceSettingValue(
   setting: AdminDeviceSetting,
-  storedSettings: readonly AdminUserSettingEntry[] = [],
+  storedSettings: readonly AdminUserSettingEntry[],
 ): string {
   const profileEntries = storedSettings.filter(
     (entry) => entry.profile_id === setting.profile_id && entry.scope === "profile",

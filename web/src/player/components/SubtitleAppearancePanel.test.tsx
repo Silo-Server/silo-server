@@ -66,6 +66,7 @@ it("waits for brightness to load before resetting appearance and brightness", as
 
   const reset = screen.getByRole("button", { name: resetLabel });
   expect(reset).toBeDisabled();
+  expect(reset).toHaveClass("disabled:text-white/55");
   fireEvent.click(reset);
   expect(resetAppearance).not.toHaveBeenCalled();
 

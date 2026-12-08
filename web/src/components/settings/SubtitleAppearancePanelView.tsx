@@ -303,7 +303,7 @@ export function SubtitleAppearancePanelView({
                   type="button"
                   onClick={onReset}
                   disabled={resetDisabled}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8125rem] text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8125rem] text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none disabled:pointer-events-none disabled:text-white/55"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   {resetLabel}
