@@ -242,6 +242,8 @@ func newSelectiveFixtureOn(t *testing.T, pool *pgxpool.Pool, dsn string) *select
 	f.svc.SetRestoreTargets(RestoreTargets{
 		CheckFolder:  func(_ context.Context, path string) error { _, err := os.Stat(path); return err },
 		TrackArtwork: catalog.NewArtworkRevisionTracker(pool).TrackArtworkRevision,
+		// The collector reservation an admin collection's restored images take.
+		ReserveArtwork: catalog.ReserveArtworkInTx,
 		ApplySettings: func(ctx context.Context, tx pgx.Tx, values map[string]string, check func(map[string]string) error) ([]string, func(context.Context), error) {
 			if f.beforeSettings != nil {
 				f.beforeSettings()
@@ -837,6 +839,7 @@ func TestSelectiveRestoreDB(t *testing.T) {
 	f := newSelectiveFixture(t)
 	ctx := t.Context()
 	seed := seedSelective(t, f.pool, f.settings, f.store)
+	posters := seedVersionedPosters(t, f.pool, f.store)
 	source, err := backupUnderLock(t, f.svc, KindManual)
 	if err != nil {
 		t.Fatal(err)
@@ -916,6 +919,7 @@ func TestSelectiveRestoreDB(t *testing.T) {
 	if len(f.calls) != calls {
 		t.Fatalf("restoring again ran follow-ups %v", f.calls[calls:])
 	}
+	f.checkVersionedPostersRestored(t, source.ID, preview.Digest, posters)
 }
 
 // pagesSeed is the template collections and page sections

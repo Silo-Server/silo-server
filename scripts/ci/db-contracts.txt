@@ -683,6 +683,26 @@
 ./internal/metadata TestArtworkRevisionGCDormantSweep
 ./internal/metadata TestArtworkRevisionGCDormantSweepCycles
 ./internal/metadata TestArtworkRevisionGCDormantCycleEndsWhileRowsArrive
+# The artwork storage sweep holds revision rows while it deletes, so a re-cache
+# of the same artwork waits and uploads it again instead of reusing doomed objects.
+./internal/metadata TestArtworkSweepDeletionSerializesWithRecachingDB
+
+# Replaced art, cleared and replaced collection uploads, and the objects an
+# upload reserved stay in storage for the retention period, and only an image in
+# the collection's own directory is queued.
+./internal/metadata TestDisplacedCatalogArtQueuesAtRetentionDB
+./internal/metadata TestReplacedCollectionUploadQueuesOwnPathDB
+./internal/metadata TestCollectionTriggerSkipsBorrowedPathDB
+./internal/metadata TestConcurrentCollectionPosterReplacementsQueueEachDisplacedDB
+./internal/metadata TestClearedCollectionPosterQueuesOldPathDB
+./internal/metadata TestReplacedCollectionBackdropKeepsReservedKeysDB
+./internal/metadata TestReuploadedCollectionImageSurvivesCollectorDB
+./internal/metadata TestCollectionReservationHeldWhileCollectorWorksDB
+./internal/metadata TestCollectionReservationHeldDuringStorageDeleteDB
+./internal/metadata TestCollectionReservationHeldWhileAnotherReservationHoldsRowDB
+./internal/metadata TestCollectionReservationHeldWhileAnotherInsertIsUncommittedDB
+./internal/metadata TestCollectionReservationTakesOverAnExpiredLeaseDB
+./internal/metadata TestUncommittedCollectionUploadIsCollectedDB
 
 # Persisted notification, request, marker and preview contracts.
 ./internal/markers TestPopulationSyncResumesAfterQuotaAcrossRuns
@@ -1534,9 +1554,9 @@
 ./internal/api/handlers TestQueryAdminTimeseriesSplitsEgressBySourceDB
 ./internal/api/handlers TestQueryAdminTimeseriesSplitsStreamsByPeakMinuteDB
 
-# Clearing admin collection artwork commits the cleared reference even when a
-# stored variant fails to delete.
-./internal/api/handlers TestDeleteAdminCollectionArtworkClearsReferenceWhenVariantDeleteFailsDB
+# Deleting an admin collection removes its poster and backdrop uploads at once and
+# leaves its collages to the collector, which keeps them for the retention period.
+./internal/api/handlers TestDeleteAdminCollectionKeepsCollageForCollectorDB
 
 # An admin collection update checks its name only when it renames or adds
 # libraries, and refuses to leave the collection in no library.
@@ -1635,6 +1655,7 @@
 ./internal/backup TestManagedSectionPointedElsewhereIsRestoredDB
 ./internal/backup TestRowOfCollectionsIsRestoredDB
 ./internal/backup TestSelectiveRestoreOnOneConnectionDB
+./internal/backup TestRestoredCollectionImagesAreReservedBeforeTheyAreCopiedDB
 ./internal/backup TestUnverifiedRestoreLeavesCostlyWorkOffDB
 ./internal/backup TestRestoreItemWritesDoNotGrowDB
 ./internal/backup TestUnverifiedSectionCollectionHasNoScheduleDB
@@ -2009,3 +2030,17 @@
 ./internal/api/handlers TestPageLibraryServerCollectionsDB
 ./internal/sections TestWatchlistRowSkipsPromotionWhenTheFetchMustNotWritePostgres
 ./internal/api/handlers TestPreviewAccountProfileSectionLocalizesForTheProfileDB
+
+# Library posters: a replaced or cleared poster stays readable until the
+# collector's deadline, and the folder's legacy object goes only after the row
+# update commits.
+./internal/apiv2 TestLibraryPosterRetentionDB
+./internal/apiv2 TestLibraryPosterUploadWritesNothingWithoutAReservationDB
+
+# Jellyfin item image tags: one image has one tag in every response that offers
+# it, and the tag follows the stored path only.
+./internal/jellycompat TestItemImageTagsAgreeAcrossResponsesDB
+
+# Localized image candidates: every language a slot can show, by the catalog's own
+# lock, sidecar and parent-image rules.
+./internal/catalog TestLocalizedSlotPathsDB

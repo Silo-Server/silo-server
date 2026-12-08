@@ -29,7 +29,7 @@ import (
 	"time"
 
 	"github.com/darthShadow/shunpike/engine"
-	"github.com/darthShadow/shunpike/engine/n4"
+	"github.com/darthShadow/shunpike/engine/peerhttp3"
 	"github.com/google/uuid"
 	"github.com/hashicorp/go-hclog"
 	"github.com/jackc/pgx/v5"
@@ -3318,7 +3318,7 @@ func main() {
 			// The router depends on directConn: no engine starts before
 			// HandlerReady, after rootHandler exists.
 			AwaitHandler: true,
-			ServerFactory: func(e *engine.Engine, policy n4.Policy) *http3.Server {
+			ServerFactory: func(e *engine.Engine, policy peerhttp3.Policy) *http3.Server {
 				return directConn.NewHTTP3Server(e, lanTLS.HTTP3Config(), policy, rootHandler)
 			},
 		})
@@ -4416,6 +4416,7 @@ func main() {
 				nil,
 			)
 			collectionHandler.ArtworkStore = deps.Blobs.Assets
+			collectionHandler.ArtworkReservations = catalog.NewArtworkReservations(deps.DB)
 			collectionHandler.ArtworkResolver = deps.ArtworkResolver
 			collectionHandler.FrontendFS = deps.FrontendFS
 			collectionHandler.SectionRepo = sectionRepo
@@ -4610,7 +4611,14 @@ func main() {
 			if deps.TrickplayReader != nil {
 				compatDeps.Trickplay = deps.TrickplayReader
 			}
-			compatDeps.PosterPresigner = jellycompat.NewResolverPosterPresigner(deps.ArtworkResolver)
+			compatDeps.LibraryArtwork = jellycompat.NewLibraryArtworkResolver(deps.ArtworkResolver)
+			// Stored artwork streams from the store where its links lead back to this
+			// server (a local store) or to a token endpoint; other S3 installs redirect.
+			compatDeps.StreamStoredArtwork = deps.ArtworkBackend == blobstore.BackendLocal ||
+				(deps.S3Public != nil && deps.S3Public.UsesTokenDelivery())
+			if deps.ArtworkRepair != nil {
+				compatDeps.ArtworkRepair = deps.ArtworkRepair
+			}
 
 			if deps.FileRepo != nil {
 				compatDeps.FileResolver = deps.FileRepo

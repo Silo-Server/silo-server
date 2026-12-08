@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/events"
@@ -146,7 +148,9 @@ type testSocket struct {
 	closed chan struct{}
 }
 
-func dial(t *testing.T, base string) *testSocket {
+// openSession runs the Engine.IO handshake and returns the polling URL of the
+// new session.
+func openSession(t *testing.T, base string) string {
 	t.Helper()
 	body := httpDo(t, http.MethodGet, base+"/socket.io/?EIO=4&transport=polling", "")
 	var open struct {
@@ -155,7 +159,12 @@ func dial(t *testing.T, base string) *testSocket {
 	if !strings.HasPrefix(body, "0") || json.Unmarshal([]byte(body[1:]), &open) != nil {
 		t.Fatalf("engine.io handshake = %q", body)
 	}
-	s := &testSocket{t: t, url: base + "/socket.io/?EIO=4&transport=polling&sid=" + open.SID, events: make(chan sockEvent, 64), closed: make(chan struct{})}
+	return base + "/socket.io/?EIO=4&transport=polling&sid=" + open.SID
+}
+
+func dial(t *testing.T, base string) *testSocket {
+	t.Helper()
+	s := &testSocket{t: t, url: openSession(t, base), events: make(chan sockEvent, 64), closed: make(chan struct{})}
 	httpDo(t, http.MethodPost, s.url, "40")
 	if ack := httpDo(t, http.MethodGet, s.url, ""); !strings.HasPrefix(ack, "40") {
 		t.Fatalf("namespace connect = %q", ack)
@@ -198,6 +207,10 @@ func (s *testSocket) poll() {
 				return
 			case packet == "2":
 				go s.pong()
+			case packet == "41":
+				// The server ended the namespace but left the transport open: the
+				// client closes it. Recorded in order with the events.
+				s.events <- sockEvent{name: "41"}
 			case strings.HasPrefix(packet, "42"):
 				var arr []json.RawMessage
 				if json.Unmarshal([]byte(packet[2:]), &arr) != nil || len(arr) == 0 {
@@ -347,9 +360,123 @@ func TestAuthFailedKeepsSocketOpen(t *testing.T) {
 	}
 }
 
+// Once MaxUnauthenticated sockets are open without a sign-in, the next
+// connection is refused with a CONNECT_ERROR packet that names the cap.
+func TestUnauthenticatedCapRefuses(t *testing.T) {
+	const limit = 3
+	// A long deadline keeps the accepted sockets unauthenticated and open.
+	base := serve(t, New(newBackend(), Options{MaxUnauthenticated: limit, AuthDeadline: time.Minute}))
+	connect := func() string {
+		url := openSession(t, base)
+		httpDo(t, http.MethodPost, url, "40")
+		return httpDo(t, http.MethodGet, url, "")
+	}
+	accepted := 0
+	for range limit {
+		if strings.HasPrefix(connect(), "40") {
+			accepted++
+		}
+	}
+	over := connect()
+	if accepted != limit || !strings.HasPrefix(over, "44") || !strings.Contains(over, "too many unauthenticated connections") {
+		t.Fatalf("unauthenticated cap %d: accepted %d of the first %d connections and the next answered %q; want %d accepted, then a CONNECT_ERROR naming the cap", limit, accepted, limit, over, limit)
+	}
+}
+
+// The official Audiobookshelf app opens the WebSocket from a web view whose
+// Origin is not the server's host (capacitor://localhost on iOS), and the real
+// Audiobookshelf server accepts every origin. The upgrade must complete and a
+// valid token must receive init.
+func TestWebSocketUpgradeAcceptsOtherOrigins(t *testing.T) {
+	const origin = "capacitor://localhost"
+	base := serve(t, New(newBackend(), Options{}))
+	wsURL := "ws" + strings.TrimPrefix(base, "http") + "/socket.io/?EIO=4&transport=websocket"
+	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
+	conn, resp, err := dialer.DialContext(t.Context(), wsURL, http.Header{"Origin": {origin}})
+	if err != nil {
+		status := 0
+		if resp != nil {
+			status = resp.StatusCode
+			_ = resp.Body.Close()
+		}
+		t.Fatalf("WebSocket upgrade with Origin %s answered status %d (%v); want 101 Switching Protocols", origin, status, err)
+	}
+	defer func() { _ = conn.Close() }()
+	defer func() { _ = resp.Body.Close() }()
+
+	// readPacket returns the next Engine.IO packet, answering the server's
+	// pings.
+	readPacket := func() string {
+		t.Helper()
+		for {
+			_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+			_, data, err := conn.ReadMessage()
+			if err != nil {
+				t.Fatalf("WebSocket with Origin %s: read: %v", origin, err)
+			}
+			if string(data) != "2" {
+				return string(data)
+			}
+			if err := conn.WriteMessage(websocket.TextMessage, []byte("3")); err != nil {
+				t.Fatalf("WebSocket with Origin %s: pong: %v", origin, err)
+			}
+		}
+	}
+	write := func(packet string) {
+		t.Helper()
+		if err := conn.WriteMessage(websocket.TextMessage, []byte(packet)); err != nil {
+			t.Fatalf("WebSocket with Origin %s: write %q: %v", origin, packet, err)
+		}
+	}
+	if open := readPacket(); !strings.HasPrefix(open, "0") {
+		t.Fatalf("WebSocket with Origin %s: first packet = %q; want an Engine.IO open packet", origin, open)
+	}
+	write("40")
+	if ack := readPacket(); !strings.HasPrefix(ack, "40") {
+		t.Fatalf("WebSocket with Origin %s: namespace connect = %q; want a CONNECT packet", origin, ack)
+	}
+	write(`42["auth","parent-token"]`)
+	if got := readPacket(); !strings.HasPrefix(got, `42["init",`) {
+		t.Fatalf("WebSocket with Origin %s: after auth got %q; want an init event", origin, got)
+	}
+}
+
+// A web view on another origin preflights the polling transport. The answer
+// grants every origin but only the listed methods and headers: it must not
+// echo back a forwarding header such as X-Forwarded-For, which the native API
+// refuses in its own preflight.
+func TestPollingPreflightGrantsOnlyListedHeaders(t *testing.T) {
+	base := serve(t, New(newBackend(), Options{}))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, base+"/socket.io/?EIO=4&transport=polling", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", "capacitor://localhost")
+	req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	req.Header.Set("Access-Control-Request-Headers", "content-type, x-forwarded-for")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("preflight: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Errorf("preflight status = %d; want 204", resp.StatusCode)
+	}
+	for header, want := range map[string]string{
+		"Access-Control-Allow-Origin":  "*",
+		"Access-Control-Allow-Methods": "GET,POST",
+		"Access-Control-Allow-Headers": "Content-Type,Authorization",
+	} {
+		if got := resp.Header.Get(header); got != want {
+			t.Errorf("preflight %s = %q; want %q", header, got, want)
+		}
+	}
+}
+
 // A signed-in socket is checked again: a demoted administrator stops
 // receiving administrators' events and may no longer act as one, and a
-// revoked sign-in gets auth_failed and loses its socket.
+// revoked sign-in gets auth_failed, then the namespace disconnect, and loses
+// its socket.
 func TestRecheckFollowsRoleAndRevocation(t *testing.T) {
 	canceled := make(chan int, 1)
 	b := newBackend()
@@ -387,10 +514,97 @@ func TestRecheckFollowsRoleAndRevocation(t *testing.T) {
 	if got := decode(t, parent.expect("auth_failed")); got["message"] != "Invalid token" {
 		t.Fatalf("auth_failed = %v", got)
 	}
+	// The server ends the namespace with a DISCONNECT packet and leaves the
+	// transport for the client to close: a transport the server closes at once
+	// can lose that packet, and the client then reconnects.
+	parent.expect("41")
+}
+
+// holdingBackend holds the first SocketPayload call until release is closed, so
+// a test can keep a built event in flight across a recheck. It ignores the
+// call's context on purpose: a timed-out build would send nothing and let the
+// test pass for the wrong reason.
+type holdingBackend struct {
+	*fakeBackend
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *holdingBackend) SocketPayload(ctx context.Context, p abs.SocketPrincipal, m abs.SocketMessage) (any, bool) {
+	b.once.Do(func() { close(b.entered) })
+	<-b.release
+	return b.fakeBackend.SocketPayload(ctx, p, m)
+}
+
+// A namespace disconnect leaves the engine connection open, so the library
+// would still write an event emitted after it. A built event whose payload is
+// still being computed when the recheck refuses the socket must not reach it:
+// the revoked sign-in receives auth_failed, the DISCONNECT, and nothing else.
+func TestRevokedSocketGetsNoEventAfterDisconnect(t *testing.T) {
+	b := &holdingBackend{fakeBackend: newBackend(), entered: make(chan struct{}), release: make(chan struct{})}
+	srv := New(b, Options{AuthorityInterval: time.Hour})
+	base := serve(t, srv)
+	// Registered after serve's cleanups, so it runs first: a failing test never
+	// leaves the build worker blocked when the server closes.
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(b.release) }) }
+	t.Cleanup(release)
+
+	admin, parent := dial(t, base), dial(t, base)
+	admin.emit("auth", "admin-token")
+	admin.expectSet("user_online", "init")
+	parent.emit("auth", "parent-token")
+	parent.expect("init")
+	admin.expect("user_online")
+
+	// Record every event the server emits to the parent's socket from here on.
+	var (
+		sentMu sync.Mutex
+		sent   []string
+	)
+	srv.mu.Lock()
+	for _, c := range srv.clients {
+		if c.principal != nil && c.principal.Username == "Parent" {
+			c.sock.OnAnyOutgoing(func(args ...any) {
+				name, _ := args[0].(string)
+				sentMu.Lock()
+				defer sentMu.Unlock()
+				sent = append(sent, name)
+			})
+		}
+	}
+	srv.mu.Unlock()
+
+	// The parent's user_updated is built by the backend: its recipients are
+	// chosen, and its payload is held.
+	srv.PublishSocket(t.Context(), message("user_updated", toProfile("7", "parent"), nil))
 	select {
-	case <-parent.closed:
+	case <-b.entered:
 	case <-time.After(10 * time.Second):
-		t.Fatal("the revoked socket's transport is still open")
+		t.Fatal("SocketPayload was not called")
+	}
+
+	// The recheck refuses the parent and ends its namespace while the payload
+	// is still being built.
+	b.set("parent-token", nil)
+	srv.recheckSockets()
+	parent.expect("auth_failed")
+	parent.expect("41")
+	if got := decode(t, admin.expect("user_offline")); got["id"] != "7" {
+		t.Fatalf("user_offline = %v; want the parent's", got)
+	}
+
+	// Finish the held build. The worker builds one message at a time, so the
+	// admin's event comes after the parent's build is done.
+	release()
+	srv.PublishSocket(t.Context(), message("user_updated", toProfile("1", "owner"), nil))
+	admin.expect("user_updated")
+
+	sentMu.Lock()
+	defer sentMu.Unlock()
+	if want := []string{"auth_failed"}; !slices.Equal(sent, want) {
+		t.Fatalf("events emitted to the revoked socket = %v; want %v: nothing after the disconnect", sent, want)
 	}
 }
 

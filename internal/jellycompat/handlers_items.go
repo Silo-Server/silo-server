@@ -47,7 +47,6 @@ type ItemsHandler struct {
 	userData         UserDataService
 	codec            *ResourceIDCodec
 	mapper           *mapper
-	images           *ImageCache
 	nextUpRepo       *catalog.NextUpRepository
 	browseRepo       *catalog.BrowseRepository
 	personRepo       itemPersonRepository
@@ -61,7 +60,7 @@ type ItemsHandler struct {
 	subtitleRepo     subtitles.Repository
 	recommender      recommendations.Recommender
 	// collections is optional; when set, library collections are exposed as
-	// Jellyfin BoxSets. posterPresigner/presignTTL resolve their artwork keys.
+	// Jellyfin BoxSets. libraryArtwork resolves their artwork keys.
 	collections collectionSource
 	// collectionPosters is optional; when set, BoxSets show each viewer the
 	// collage of the members it can access. Without it, only uploaded and
@@ -73,9 +72,8 @@ type ItemsHandler struct {
 	// resolver resolves a collection's order for a listing without SortBy:
 	// the viewer's saved sort, then the collection's default. Nil keeps the
 	// collection's own order.
-	resolver        *catalog.CatalogResolver
-	posterPresigner LibraryPosterPresigner
-	presignTTL      time.Duration
+	resolver       *catalog.CatalogResolver
+	libraryArtwork LibraryArtworkResolver
 	// FileResolver reloads an authorized version before optional marker population.
 	FileResolver     FilePathResolver
 	MarkerPopulation MarkerPopulationService
@@ -94,13 +92,12 @@ type MarkerPopulationService interface {
 }
 
 // NewItemsHandler creates a new items handler.
-func NewItemsHandler(content ContentService, userData UserDataService, codec *ResourceIDCodec, cfg *config.Config, images *ImageCache, nextUpRepo *catalog.NextUpRepository, browseRepo *catalog.BrowseRepository, personRepo *catalog.PersonRepository, detailSvc *catalog.DetailService, itemRepo *catalog.ItemRepository, episodeRepo *catalog.EpisodeRepository, seasonRepo *catalog.SeasonRepository, accessFilter AccessFilterResolver, subtitleRepo subtitles.Repository) *ItemsHandler {
+func NewItemsHandler(content ContentService, userData UserDataService, codec *ResourceIDCodec, cfg *config.Config, nextUpRepo *catalog.NextUpRepository, browseRepo *catalog.BrowseRepository, personRepo *catalog.PersonRepository, detailSvc *catalog.DetailService, itemRepo *catalog.ItemRepository, episodeRepo *catalog.EpisodeRepository, seasonRepo *catalog.SeasonRepository, accessFilter AccessFilterResolver, subtitleRepo subtitles.Repository) *ItemsHandler {
 	h := &ItemsHandler{
 		content:      content,
 		userData:     userData,
 		codec:        codec,
 		mapper:       newMapper(codec, cfg),
-		images:       images,
 		nextUpRepo:   nextUpRepo,
 		browseRepo:   browseRepo,
 		detailSvc:    detailSvc,
@@ -184,13 +181,11 @@ func (h *ItemsHandler) userViews(ctx context.Context, session *Session) ([]baseI
 	return items, nil
 }
 
-// libraryViews maps libraries to their CollectionFolder items, remembering
-// each library's artwork for the image routes.
+// libraryViews maps libraries to their CollectionFolder items.
 func (h *ItemsHandler) libraryViews(libraries []upstreamUserLibrary) []baseItemDTO {
 	items := make([]baseItemDTO, 0, len(libraries))
 	for _, library := range libraries {
 		dto := h.mapper.viewFromLibrary(library)
-		h.rememberLibraryImages(library, dto.ID)
 		items = append(items, dto)
 	}
 	return items
@@ -424,7 +419,6 @@ func (h *ItemsHandler) HandleItem(w http.ResponseWriter, r *http.Request) {
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	h.rememberDetailImages(*detail)
 
 	favorites, progress, err := resolveUserStateForContentIDs(r.Context(), session, h.userData, []string{detail.ContentID})
 	if err != nil {
@@ -450,13 +444,10 @@ func (h *ItemsHandler) HandleItem(w http.ResponseWriter, r *http.Request) {
 				dto.SeasonID = h.codec.EncodeStringID(EncodedIDSeason, season.ContentID)
 				dto.SeasonName = season.Title
 				dto.ParentID = dto.SeasonID
-				h.rememberSeasonImages([]upstreamSeason{*season}, "")
 				h.mapper.applySeasonPrimaryImage(&dto, seriesImageSet{
-					ContentID:       season.ContentID,
-					PosterURL:       season.PosterURL,
-					PosterPath:      season.PosterPath,
-					PosterThumbhash: season.PosterThumbhash,
-					UpdatedAt:       season.UpdatedAt,
+					ContentID:  season.ContentID,
+					PosterURL:  season.PosterURL,
+					PosterPath: season.PosterPath,
 				})
 			}
 		}
@@ -722,7 +713,6 @@ func (h *ItemsHandler) writeSimilarFromScored(w http.ResponseWriter, r *http.Req
 			break
 		}
 	}
-	h.rememberListImages(listItems)
 
 	if len(items) == 0 {
 		return false
@@ -828,7 +818,6 @@ func (h *ItemsHandler) writeSimilarFromGenre(w http.ResponseWriter, r *http.Requ
 			break
 		}
 	}
-	h.rememberListImages(listItems)
 
 	writeJSON(w, http.StatusOK, queryResultDTO{
 		Items:            items,
@@ -1452,11 +1441,10 @@ func (h *ItemsHandler) extraToBaseItem(extra catalog.ItemExtraInfo, parentEncode
 	if extra.DurationSeconds > 0 {
 		dto.RunTimeTicks = secondsToTicks(float64(extra.DurationSeconds))
 	}
-	if tags := imageTagsWithSeed(h.mapper.imageTagSigner,
-		imageTagSeed(extra.ContentID, "Primary", compatCardImageSize, extra.StillPath, extra.StillThumbhash, time.Time{}),
-		extra.StillURL,
-	); tags != nil {
-		dto.ImageTags = tags
+	if extra.StillURL != "" {
+		if tag := itemImageTag(h.mapper.imageTagSigner, extra.ContentID, "Primary", extra.StillPath); tag != "" {
+			dto.ImageTags["Primary"] = tag
+		}
 	}
 	applyPlayableLocation(&dto, true)
 	return dto
@@ -1569,7 +1557,6 @@ func (h *ItemsHandler) HandleLatest(w http.ResponseWriter, r *http.Request) {
 // field upgrade. It is the shared tail of both the native section fast path and
 // the BrowseItems fallback so the overlay logic lives in exactly one place.
 func (h *ItemsHandler) buildLatestItemDTOs(ctx context.Context, session *Session, query itemsQuery, listItems []upstreamListItem) ([]baseItemDTO, error) {
-	h.rememberListImages(listItems)
 
 	contentIDs := contentIDsFromListItems(listItems)
 	favorites, progress, err := resolveUserStateForContentIDs(ctx, session, h.userData, contentIDs)
@@ -1596,7 +1583,6 @@ func (h *ItemsHandler) buildLatestItemDTOs(ctx context.Context, session *Session
 	for _, item := range listItems {
 		if query.needsDetailFields {
 			if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
-				h.rememberDetailImages(*detail)
 				dto := h.mapper.itemFromDetailWithFields(*detail, favorites[detail.ContentID], progress[detail.ContentID], query.requestedFields)
 				if libraryParentID != "" {
 					dto.ParentID = libraryParentID
@@ -1828,7 +1814,6 @@ func (h *ItemsHandler) HandleSuggestions(w http.ResponseWriter, r *http.Request)
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	h.rememberListImages(result.Items)
 
 	contentIDs := contentIDsFromListItems(result.Items)
 	favorites, progress, err := resolveUserStateForContentIDs(r.Context(), session, h.userData, contentIDs)
@@ -1988,7 +1973,6 @@ func (h *ItemsHandler) handleSeasonChildItems(w http.ResponseWriter, r *http.Req
 
 func (h *ItemsHandler) writeSeasonItemsResponse(w http.ResponseWriter, r *http.Request, session *Session, seriesID string, seasons []upstreamSeason, query itemsQuery, page bool) {
 	seasons = filterBrowsableSeasons(seasons)
-	h.rememberSeasonImages(seasons, seriesID)
 
 	favorites, err := resolveFavoritesForContentIDs(r.Context(), session, h.userData, seasonContentIDs(seasons))
 	if err != nil {
@@ -2055,7 +2039,6 @@ func (h *ItemsHandler) writeSeasonItemsResponse(w http.ResponseWriter, r *http.R
 		if query.needsDetailFields {
 			detail, detailErr := h.content.GetItemDetail(r.Context(), session, season.ContentID, nil)
 			if detailErr == nil {
-				h.rememberDetailImages(*detail)
 				dto := h.mapper.itemFromDetailWithFields(*detail, favorites[season.ContentID], nil, query.requestedFields)
 				dto.ParentID = h.codec.EncodeStringID(EncodedIDItem, seriesID)
 				dto.SeriesID = h.codec.EncodeStringID(EncodedIDItem, seriesID)
@@ -2524,7 +2507,6 @@ func (h *ItemsHandler) mixedEpisodeBrowser(query itemsQuery) (episodeBrowser, bo
 // it only the bounded prev/self/next window. seasons is used solely for season
 // title/ID hydration; episodeModels carries the rows actually rendered.
 func (h *ItemsHandler) writeEpisodeModelsPage(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, seriesID string, seasons []upstreamSeason, episodeModels []*models.Episode, page bool) {
-	h.rememberSeasonImages(seasons, seriesID)
 
 	seasonTitleByID := make(map[string]string, len(seasons))
 	seasonTitleByNumber := make(map[int]string, len(seasons))
@@ -2614,7 +2596,6 @@ func (h *ItemsHandler) writeEpisodeModelsPage(w http.ResponseWriter, r *http.Req
 	for _, episode := range episodeModels {
 		if query.needsDetailFields {
 			if detail, ok := episodeDetails[episode.ContentID]; ok && detail != nil {
-				h.rememberDetailImages(*detail)
 				dto := h.mapper.itemFromDetailWithFields(*detail, favorites[episode.ContentID], progress[episode.ContentID], query.requestedFields)
 				dto.SeasonName = firstNonEmpty(seasonTitleByID[episode.SeasonID], seasonTitleByNumber[episode.SeasonNumber])
 				if dto.SeasonID == "" {
@@ -2866,7 +2847,6 @@ func (h *ItemsHandler) writeNextUpResponse(w http.ResponseWriter, r *http.Reques
 			if detail == nil {
 				continue
 			}
-			h.rememberDetailImages(*detail)
 			dto := h.mapper.itemFromDetailWithFields(*detail, favorites[pageIDs[i]], progress[pageIDs[i]], query.requestedFields)
 			if target, ok := episodeTargets[pageIDs[i]]; ok {
 				h.applyCompatEpisodeTarget(&dto, target)
@@ -2996,11 +2976,17 @@ func (h *ItemsHandler) HandleSearchHints(w http.ResponseWriter, r *http.Request)
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	h.rememberListImages(result.Items)
 
 	hints := make([]searchHintDTO, 0, len(result.Items))
 	for _, item := range result.Items {
-		id := h.mapper.itemFromList(item, false, nil, nil).ID
+		// The tags are the ones the list DTO of the same item carries, so a
+		// hint and a list row name one cached image.
+		dto := h.mapper.itemFromList(item, false, nil, nil)
+		id := dto.ID
+		var backdropTag string
+		if len(dto.BackdropImageTags) > 0 {
+			backdropTag = dto.BackdropImageTags[0]
+		}
 		hints = append(hints, searchHintDTO{
 			ItemID:           id,
 			ID:               id,
@@ -3008,8 +2994,8 @@ func (h *ItemsHandler) HandleSearchHints(w http.ResponseWriter, r *http.Request)
 			Type:             jellyfinItemType(item.Type),
 			ProductionYear:   item.Year,
 			RunTimeTicks:     runtimeTicks(item.DurationSeconds, item.Runtime),
-			PrimaryImageTag:  tagValue(item.PosterURL),
-			BackdropImageTag: tagValue(item.BackdropURL),
+			PrimaryImageTag:  dto.ImageTags["Primary"],
+			BackdropImageTag: backdropTag,
 			Series:           item.SeriesTitle,
 			Genres:           item.Genres,
 		})
@@ -3029,7 +3015,6 @@ func (h *ItemsHandler) handleLibraryItem(w http.ResponseWriter, r *http.Request,
 	for _, library := range libraries {
 		if library.ID == libraryID {
 			dto := h.mapper.viewFromLibrary(library)
-			h.rememberLibraryImages(library, dto.ID)
 			writeJSON(w, http.StatusOK, dto)
 			return
 		}
@@ -3172,7 +3157,6 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 		writeJSON(w, http.StatusOK, queryResultDTO{Items: []baseItemDTO{}, TotalRecordCount: total, StartIndex: query.startIndex})
 		return
 	}
-	h.rememberListImages(result.Items)
 
 	contentIDs := contentIDsFromListItems(result.Items)
 	favorites, progress, err := resolveUserStateForContentIDs(r.Context(), session, h.userData, contentIDs)
@@ -3207,7 +3191,6 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 	for _, item := range result.Items {
 		if query.needsDetailFields {
 			if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
-				h.rememberDetailImages(*detail)
 				dto := h.mapper.itemFromDetailWithFields(*detail, favorites[detail.ContentID], progress[detail.ContentID], query.requestedFields)
 				if _, paged := mixedTargets[detail.ContentID]; libraryParentID != "" && !paged {
 					dto.ParentID = libraryParentID
@@ -3299,7 +3282,6 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 		}
 		presignCompatListItems(r.Context(), h.detailSvc, listItems)
 		fillListItemDurations(r.Context(), h.durationSrc, listItems)
-		h.rememberListImages(listItems)
 
 		progress, progressErr := resolveProgressForContentIDs(r.Context(), session, h.userData, contentIDsFromListItems(listItems))
 		if progressErr != nil {
@@ -3349,7 +3331,6 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 			writeCompatUpstreamError(w, browseErr)
 			return
 		}
-		h.rememberListImages(result.Items)
 
 		progress, progressErr := resolveProgressForContentIDs(r.Context(), session, h.userData, contentIDsFromListItems(result.Items))
 		if progressErr != nil {
@@ -3384,8 +3365,6 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 		favoriteItems = filtered
 	}
 
-	h.rememberListImages(favoriteItems)
-
 	progress, err := resolveProgressForContentIDs(r.Context(), session, h.userData, contentIDsFromListItems(favoriteItems))
 	if err != nil {
 		writeCompatUpstreamError(w, err)
@@ -3419,7 +3398,6 @@ func (h *ItemsHandler) handleSearchItems(w http.ResponseWriter, r *http.Request,
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	h.rememberListImages(result.Items)
 
 	contentIDs := contentIDsFromListItems(result.Items)
 	favorites, progress, err := resolveUserStateForContentIDs(r.Context(), session, h.userData, contentIDs)
@@ -3447,7 +3425,6 @@ func (h *ItemsHandler) handleSearchItems(w http.ResponseWriter, r *http.Request,
 	for _, item := range result.Items {
 		if query.needsDetailFields {
 			if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
-				h.rememberDetailImages(*detail)
 				dto := h.mapper.itemFromDetailWithFields(*detail, favorites[detail.ContentID], progress[detail.ContentID], query.requestedFields)
 				if libraryParentID != "" {
 					dto.ParentID = libraryParentID
@@ -3511,7 +3488,6 @@ func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	for _, detail := range details {
-		h.rememberDetailImages(*detail)
 		dto := h.mapper.itemFromDetailWithFields(*detail, favorites[detail.ContentID], progress[detail.ContentID], query.requestedFields)
 		if query.requestedFields == nil {
 			// Without Fields the mapper fills every list field, as for item
@@ -4155,7 +4131,6 @@ func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session 
 		if !ok || detail == nil {
 			continue
 		}
-		h.rememberDetailImages(*detail)
 		dto := h.mapper.itemFromDetailWithFields(*detail, page[i].isFavorite, &page[i].entry, query.requestedFields)
 		if page[i].target != nil {
 			h.applyCompatEpisodeTarget(&dto, *page[i].target)
@@ -4239,19 +4214,6 @@ func (h *ItemsHandler) resolveAccessFilter(ctx context.Context, session *Session
 	return withCompatAccessExclusions(catalog.AccessFilter{})
 }
 
-func (h *ItemsHandler) rememberCompatEpisodeImages(dto baseItemDTO, stillURL string, series seriesImageSet) {
-	if h.images == nil {
-		return
-	}
-	h.images.RememberSized(dto.ID, "Primary", stillURL, compatCardImageSize)
-	h.images.RememberSized(dto.ID, "Backdrop", series.BackdropURL, compatCardImageSize)
-	if dto.SeriesID != "" {
-		h.images.RememberSized(dto.SeriesID, "Primary", series.PosterURL, compatCardImageSize)
-		h.images.RememberSized(dto.SeriesID, "Backdrop", series.BackdropURL, compatCardImageSize)
-		h.images.RememberSized(dto.SeriesID, "Logo", series.LogoURL, compatCardImageSize)
-	}
-}
-
 func (h *ItemsHandler) applyCompatEpisodeTarget(dto *baseItemDTO, target compatEpisodeTarget) {
 	if target.SeasonID != "" && h.codec != nil {
 		encodedSeasonID := h.codec.EncodeStringID(EncodedIDSeason, target.SeasonID)
@@ -4267,10 +4229,6 @@ func (h *ItemsHandler) applyCompatEpisodeTarget(dto *baseItemDTO, target compatE
 	}
 	h.mapper.applySeriesImages(dto, target.SeriesImages)
 	h.mapper.applySeasonPrimaryImage(dto, target.SeasonImages)
-	h.rememberCompatEpisodeImages(*dto, firstNonEmpty(target.Item.StillURL, target.Item.PosterURL), target.SeriesImages)
-	if h.images != nil && target.SeasonImages.PosterURL != "" && dto.ParentPrimaryImageItemID != "" {
-		h.images.RememberSized(dto.ParentPrimaryImageItemID, "Primary", target.SeasonImages.PosterURL, compatCardImageSize)
-	}
 }
 
 func (h *ItemsHandler) listSeriesEpisodes(ctx context.Context, session *Session, seriesID string, seasons []upstreamSeason, requestedSeasonID string) ([]*models.Episode, error) {
@@ -4488,76 +4446,6 @@ func sliceBaseItems(items []baseItemDTO, startIndex, limit int) []baseItemDTO {
 	return slicePage(items, startIndex, limit)
 }
 
-func (h *ItemsHandler) rememberLibraryImages(library upstreamUserLibrary, routeID string) {
-	if h.images == nil || library.PosterURL == "" {
-		return
-	}
-	h.images.RememberSized(routeID, "Primary", library.PosterURL, compatCardImageSize)
-}
-
-func (h *ItemsHandler) rememberListImages(items []upstreamListItem) {
-	if h.images == nil {
-		return
-	}
-	for _, item := range items {
-		routeID := h.codec.EncodeStringID(EncodedIDItem, item.ContentID)
-		h.images.RememberSized(routeID, "Primary", firstNonEmpty(item.StillURL, item.PosterURL), compatCardImageSize)
-		h.images.RememberSized(routeID, "Backdrop", item.BackdropURL, compatCardImageSize)
-		h.images.RememberSized(routeID, "Logo", item.LogoURL, compatCardImageSize)
-	}
-}
-
-func (h *ItemsHandler) rememberDetailImages(detail upstreamItemDetail) {
-	if h.images == nil {
-		return
-	}
-	// Detail payloads carry featured-sized artwork: catalog/detail.go presigns
-	// at size="" which maps to w500 for poster/logo and w1920 for backdrop in
-	// cachedImageVariantKey. Both match the "medium" compat bucket — seeding at
-	// compatCardImageSize would mislabel the route bucket and pollute card-size
-	// entries learned from list paths; seeding at "original" would shadow the
-	// genuine original asset.
-	const detailImageSize = "medium"
-	routeIDs := []string{h.codec.EncodeStringID(EncodedIDItem, detail.ContentID)}
-	if strings.EqualFold(detail.Type, "season") {
-		routeIDs = append(routeIDs, h.codec.EncodeStringID(EncodedIDSeason, detail.ContentID))
-	}
-	primaryURL := firstNonEmpty(detail.PosterURL, detail.BackdropURL)
-	for _, routeID := range routeIDs {
-		if primaryURL != "" {
-			h.images.RememberSized(routeID, "Primary", primaryURL, detailImageSize)
-		}
-		if detail.BackdropURL != "" {
-			h.images.RememberSized(routeID, "Backdrop", detail.BackdropURL, detailImageSize)
-		}
-		if detail.LogoURL != "" {
-			h.images.RememberSized(routeID, "Logo", detail.LogoURL, detailImageSize)
-		}
-	}
-}
-
-func (h *ItemsHandler) rememberSeasonImages(seasons []upstreamSeason, seriesID string) {
-	if h.images == nil {
-		return
-	}
-	for _, season := range seasons {
-		h.images.RememberSized(h.codec.EncodeStringID(EncodedIDSeason, season.ContentID), "Primary", season.PosterURL, compatCardImageSize)
-		h.images.RememberSized(h.codec.EncodeStringID(EncodedIDItem, season.ContentID), "Primary", season.PosterURL, compatCardImageSize)
-		if seriesID != "" {
-			h.images.RememberSized(h.codec.EncodeStringID(EncodedIDItem, seriesID), "Primary", season.PosterURL, compatCardImageSize)
-		}
-	}
-}
-
-func (h *ItemsHandler) rememberEpisodeImages(episodes []upstreamEpisode) {
-	if h.images == nil {
-		return
-	}
-	for _, episode := range episodes {
-		h.images.RememberSized(h.codec.EncodeStringID(EncodedIDItem, episode.ContentID), "Primary", episode.StillURL, compatCardImageSize)
-	}
-}
-
 // enrichEpisodeSeriesImages looks up the parent series poster/backdrop and
 // applies them to an episode DTO. The cache avoids repeated lookups when
 // multiple episodes belong to the same series.
@@ -4570,18 +4458,15 @@ func (h *ItemsHandler) enrichEpisodeSeriesImages(ctx context.Context, session *S
 		detail, err := h.content.GetItemDetail(ctx, session, seriesContentID, nil)
 		if err == nil {
 			imgs = seriesImageSet{
-				ContentID:         detail.ContentID,
-				PosterURL:         detail.PosterURL,
-				PosterPath:        detail.PosterPath,
-				PosterThumbhash:   detail.PosterThumbhash,
-				BackdropURL:       detail.BackdropURL,
-				BackdropPath:      detail.BackdropPath,
-				BackdropThumbhash: detail.BackdropThumbhash,
-				LogoURL:           detail.LogoURL,
-				LogoPath:          detail.LogoPath,
-				UpdatedAt:         detail.UpdatedAt,
+				ContentID:    detail.ContentID,
+				PosterURL:    detail.PosterURL,
+				PosterPath:   detail.PosterPath,
+				BackdropURL:  detail.BackdropURL,
+				BackdropPath: detail.BackdropPath,
+				LogoURL:      detail.LogoURL,
+				LogoPath:     detail.LogoPath,
+				ThumbPath:    detail.ThumbPath,
 			}
-			h.rememberDetailImages(*detail)
 		}
 		cache[seriesContentID] = imgs
 	}

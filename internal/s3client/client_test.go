@@ -630,3 +630,27 @@ func TestClientRetriesProviderRateLimits(t *testing.T) {
 		})
 	}
 }
+
+// UsesTokenDelivery is true only for a token mode that has its public
+// endpoint: without the endpoint, links fall back to SigV4 presigning.
+func TestUsesTokenDelivery(t *testing.T) {
+	tokenWithoutEndpoint := tokenTestConfig(10800)
+	tokenWithoutEndpoint.PublicEndpoint = ""
+	publicMode := windowTestConfig()
+	publicMode.PublicEndpoint, publicMode.URLAuth = "https://cdn.example.test", URLAuthPublic
+	for name, tc := range map[string]struct {
+		cfg  BucketConfig
+		want bool
+	}{
+		"token mode with its endpoint":    {tokenTestConfig(10800), true},
+		"token mode without its endpoint": {tokenWithoutEndpoint, false},
+		"presigned mode":                  {windowTestConfig(), false},
+		"public mode with its endpoint":   {publicMode, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := NewClient(tc.cfg).UsesTokenDelivery(); got != tc.want {
+				t.Errorf("UsesTokenDelivery() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
