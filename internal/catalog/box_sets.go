@@ -653,7 +653,7 @@ func (e *QueryExecutor) visibleCollectionMovies(def QueryDefinition, access Acce
 	from = fmt.Sprintf(`%s
 		JOIN media_item_tmdb_collections bsm ON bsm.content_id = mi.content_id AND bsm.checked_tmdb_id::text = mi.tmdb_id
 		JOIN tmdb_movie_collections c ON c.tmdb_collection_id = bsm.tmdb_collection_id
-		%s AND bsm.tmdb_collection_id IS NOT NULL`, plan.fromClauseCount, browseFilterPrefix(plan.whereClause))
+		%s AND bsm.tmdb_collection_id IS NOT NULL`, plan.fromClauseCount, browseFilterPrefix(plan.countWhere()))
 	return plan.withClause(), from, args, nil
 }
 

@@ -38,11 +38,16 @@ type QueryBuilder struct {
 	// executor reads this flag to inject the user_last_watched CTE and
 	// the LEFT JOIN aliased as uhist before running the query.
 	requireUserHistoryCTE bool
+	// dateViewedStream is set by WithDateViewedStream.
+	dateViewedStream bool
 }
 
 type QuerySortPlan struct {
-	terms   []queryCursorTerm
-	Joins   []string
+	terms []queryCursorTerm
+	Joins []string
+	// Source, when set, is the relation the page reads its rows from, aliased
+	// sort_viewed; the catalog relation joins it (see dateViewedStreamFrom).
+	Source  string
 	OrderBy string
 	Args    []any
 }
@@ -329,6 +334,9 @@ func (qb *QueryBuilder) BuildSortPlan(sortConfig QuerySort) (result QuerySortPla
 		plan.OrderBy = qb.orderByExpr(expr, dir, true, titleExpr)
 		return plan, nil
 	case "date_viewed":
+		if qb.dateViewedStream {
+			return qb.dateViewedStreamSortPlan(dir, titleExpr), nil
+		}
 		expr, joins, args := qb.dateViewedSortPlan()
 		plan.Joins = joins
 		plan.Args = args
@@ -974,11 +982,10 @@ func (qb *QueryBuilder) buildWatchedClause(rule QueryRule) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("watched requires a boolean value")
 	}
-	clause := qb.userStateCompletionClause()
-	if !value {
-		return "NOT (" + clause + ")", nil
+	if value {
+		return qb.userStateCompletedClause(), nil
 	}
-	return clause, nil
+	return "NOT (" + qb.userStateCompletionClause() + ")", nil
 }
 
 func (qb *QueryBuilder) buildFavoriteClause(rule QueryRule) (string, error) {

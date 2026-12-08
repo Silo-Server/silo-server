@@ -1015,6 +1015,12 @@ query cap, and requested sort. Changing these inputs starts a new traversal.
 cursor retains a resolved saved sort so later pages do not reread a changed
 preference. A nonexact total is an estimate or lower bound, not a verified final result count.
 
+An `episode` query sorted by `date_viewed` whose rules require `watched` to be
+`true` does not count its result, because counting reads the profile's whole
+watch history. Every page except the last answers `total` as the items returned
+so far plus one, with `total_exact: false`. The last page answers the exact
+total with `total_exact: true`.
+
 SQL query continuation retains the complete typed ordering tuple, including the
 unique item identity and explicit null ordering. Page rows and an optional count
 share one PostgreSQL snapshot. Later pages read live data: an insertion cutoff

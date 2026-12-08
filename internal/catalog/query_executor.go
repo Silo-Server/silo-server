@@ -278,6 +278,12 @@ type previewPagePlan struct {
 	// joins, but intentionally excludes sort-only joins.
 	fromClauseCount string
 	whereClause     string
+	// countWhereClause, when set, replaces whereClause in exact totals; see
+	// countWhere.
+	countWhereClause string
+	// streamsDateViewed is true when the page reads the play stream of
+	// dateViewedStreamSource. PreviewCursorPage then skips the exact total.
+	streamsDateViewed bool
 	// typeWheres, when set, are whereClause narrowed to each of the scope's
 	// types, which cursorSQL pages one at a time (see buildPreviewPagePlan).
 	typeWheres            []string
@@ -295,6 +301,17 @@ type previewPagePlan struct {
 	// titleOrder is true when the plan sorts by the scope's title key with no
 	// source ordering. Seek anchors apply only to it.
 	titleOrder bool
+}
+
+// countWhere is the WHERE clause an exact total filters with, over
+// fromClauseCount. A streamed date-viewed page rechecks the watched rule per
+// row, a form that would run for every catalog row here, so its count keeps
+// the array form.
+func (p previewPagePlan) countWhere() string {
+	if p.countWhereClause != "" {
+		return p.countWhereClause
+	}
+	return p.whereClause
 }
 
 // countSQL renders a count-only query that returns the total number of rows
@@ -318,13 +335,13 @@ func (p previewPagePlan) countSQL() (string, []any) {
 		args = append(args, p.maxResults)
 		sql := fmt.Sprintf(
 			"%sSELECT COUNT(*) FROM (SELECT 1 %s %s LIMIT $%d) sub",
-			withClause, p.fromClauseCount, p.whereClause, countLimitArgIdx,
+			withClause, p.fromClauseCount, p.countWhere(), countLimitArgIdx,
 		)
 		return sql, args
 	}
 	sql := fmt.Sprintf(
 		"%sSELECT COUNT(*) FROM (SELECT 1 %s %s) sub",
-		withClause, p.fromClauseCount, p.whereClause,
+		withClause, p.fromClauseCount, p.countWhere(),
 	)
 	return sql, args
 }
@@ -459,13 +476,21 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		baseRelation = mediaItemsBaseRelation
 	}
 
-	builder := NewQueryBuilder("mi").
-		WithArgIdx(len(baseArgs)+1).
-		WithUserScope(access.UserID, access.ProfileID).
-		WithMediaScope(effectiveScope).
-		WithLibraryScope(libraryIDs)
-	if baseRelation == mediaItemsBaseRelation {
-		builder.WithMediaItemsRelation()
+	newBuilder := func() *QueryBuilder {
+		builder := NewQueryBuilder("mi").
+			WithArgIdx(len(baseArgs)+1).
+			WithUserScope(access.UserID, access.ProfileID).
+			WithMediaScope(effectiveScope).
+			WithLibraryScope(libraryIDs)
+		if baseRelation == mediaItemsBaseRelation {
+			builder.WithMediaItemsRelation()
+		}
+		return builder
+	}
+	builder := newBuilder()
+	streamDateViewed := e.streamsDateViewed(def, effectiveScope, access)
+	if streamDateViewed {
+		builder.WithDateViewedStream()
 	}
 	filterWhere, filterArgs, err := builder.Build(def)
 	if err != nil {
@@ -473,6 +498,16 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	}
 	filterArgOffset := len(baseArgs)
 	filterWhere = rebindSQLPlaceholders(filterWhere, filterArgOffset)
+	// A streamed page rechecks the watched rule per row; a count has no
+	// stream, so it takes the array form, which binds the same arguments.
+	countFilterWhere := filterWhere
+	if streamDateViewed {
+		countFilterWhere, _, err = newBuilder().Build(def)
+		if err != nil {
+			return previewPagePlan{}, err
+		}
+		countFilterWhere = rebindSQLPlaceholders(countFilterWhere, filterArgOffset)
+	}
 
 	var conditions []string
 	args := append(append([]any{}, baseArgs...), filterArgs...)
@@ -493,10 +528,12 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		args = append(args, e.SourceArgs...)
 		argIdx += len(e.SourceArgs)
 	}
+	filterPosition := -1
 	if filterWhere != "" {
 		// QueryBuilder.Build returns a parenthesized expression, so AND-ing
 		// access, library, and other outer constraints onto it cannot let a
 		// match-any OR arm escape them.
+		filterPosition = len(conditions)
 		conditions = append(conditions, filterWhere)
 	}
 	var typeTest *scopeTypeTest
@@ -577,6 +614,12 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	if len(conditions) > 0 {
 		whereClause = "WHERE " + strings.Join(conditions, " AND ")
 	}
+	countWhereClause := ""
+	if countFilterWhere != filterWhere && filterPosition >= 0 {
+		countConditions := slices.Clone(conditions)
+		countConditions[filterPosition] = countFilterWhere
+		countWhereClause = "WHERE " + strings.Join(countConditions, " AND ")
+	}
 	fromClauseBase := "FROM " + baseRelation
 	if sourceJoin != "" {
 		fromClauseBase += " " + sourceJoin
@@ -606,6 +649,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		sortPlan = QuerySortPlan{OrderBy: "ORDER BY " + strings.Join(clauses, ", "), terms: terms}
 	}
 	fromClausePaged := fromClauseBase
+	if sortPlan.Source != "" {
+		fromClausePaged = dateViewedStreamFrom(sortPlan.Source, baseRelation)
+	}
 	if len(sortPlan.Joins) > 0 {
 		fromClausePaged += " " + strings.Join(sortPlan.Joins, " ")
 	}
@@ -645,22 +691,24 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	titleOrder := NormalizeQuerySort(def.Sort).Field == querySortTitle && len(e.SourceOrder) == 0
 
 	plan := previewPagePlan{
-		cursorTerms:     sortPlan.terms,
-		ctes:            ctes,
-		cteArgs:         cteArgs,
-		fromClausePaged: fromClausePaged,
-		fromClauseCount: fromClauseCount,
-		whereClause:     whereClause,
-		typeWheres:      typeWheres,
-		args:            args,
-		orderBy:         sortPlan.OrderBy,
-		sortArgs:        sortPlan.Args,
-		limit:           limit,
-		offset:          offset,
-		maxResults:      maxResults,
-		limitArgIdx:     limitArgIdx,
-		titleKey:        builder.normalizedTitleExpr(),
-		titleOrder:      titleOrder,
+		cursorTerms:       sortPlan.terms,
+		ctes:              ctes,
+		cteArgs:           cteArgs,
+		fromClausePaged:   fromClausePaged,
+		fromClauseCount:   fromClauseCount,
+		whereClause:       whereClause,
+		countWhereClause:  countWhereClause,
+		streamsDateViewed: sortPlan.Source != "",
+		typeWheres:        typeWheres,
+		args:              args,
+		orderBy:           sortPlan.OrderBy,
+		sortArgs:          sortPlan.Args,
+		limit:             limit,
+		offset:            offset,
+		maxResults:        maxResults,
+		limitArgIdx:       limitArgIdx,
+		titleKey:          builder.normalizedTitleExpr(),
+		titleOrder:        titleOrder,
 		// Keep non-episode relations, sort joins, history CTEs and source-ordered
 		// plans on their existing paths. Only the built-in episode relation
 		// guarantees the unique IDs and simple, deterministic title sort required

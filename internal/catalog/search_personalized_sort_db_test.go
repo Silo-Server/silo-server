@@ -2,10 +2,13 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -223,6 +226,246 @@ func TestCatalogQuerySortsSeriesByEpisodeDateViewedDB(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("series by date viewed %s = %v, want %v", order, got, want)
+		}
+	}
+}
+
+// TestCatalogStreamsWatchedEpisodesByDateViewedDB checks that watched episodes
+// sorted by date viewed, which page through the play stream, list each
+// watched episode once at its latest visible finished play, in the order the
+// general plan gives, across cursor pages. Pages report a lower-bound total
+// until the last, which reports the exact one.
+func TestCatalogStreamsWatchedEpisodesByDateViewedDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := context.Background()
+	viewer, episodes, id := seedWatchedEpisodePlays(t, pool)
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).
+		WithUserStoreProvider(postgresCatalogStateProvider{})
+	walk := func(def QueryDefinition) []string {
+		t.Helper()
+		var got []string
+		var after *QueryCursor
+		for page := 0; page <= episodes; page++ {
+			result, err := resolver.Resolve(ctx, CatalogRequest{Source: CatalogSourceQuery, Query: def, Limit: 2, CursorPaging: true, After: after}, viewer)
+			if err != nil {
+				t.Fatalf("%s page %d: %v", def.Sort.Order, page, err)
+			}
+			got = append(got, contentIDs(result.Items)...)
+			if result.Next == nil {
+				if !result.TotalExact || result.Total != len(got) {
+					t.Fatalf("%s last page total = %d (exact %v), want %d exact", def.Sort.Order, result.Total, result.TotalExact, len(got))
+				}
+				return got
+			}
+			if result.TotalExact || result.Total != len(got)+1 {
+				t.Fatalf("%s page %d total = %d (exact %v), want lower bound %d", def.Sort.Order, page, result.Total, result.TotalExact, len(got)+1)
+			}
+			after = result.Next
+		}
+		t.Fatalf("%s: cursor did not end", def.Sort.Order)
+		return nil
+	}
+	watched := QueryRule{Field: "watched", Op: "is", Value: true}
+	for order, names := range map[string][]string{
+		"desc": {"tie", "history", "progress", "both", "dup", "partial", "rewatched"},
+		"asc":  {"rewatched", "partial", "dup", "both", "progress", "tie", "history"},
+	} {
+		want := make([]string, len(names))
+		for i, name := range names {
+			want[i] = id(name)
+		}
+		def := QueryDefinition{MediaScope: "episode", Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{watched}}}, Sort: QuerySort{Field: "date_viewed", Order: order}}
+		if got := walk(def); !slices.Equal(got, want) {
+			t.Fatalf("streamed %s = %v, want %v", order, got, want)
+		}
+		// A cursor skips a repeated row at a page boundary; one page shows it.
+		whole, err := resolver.Resolve(ctx, CatalogRequest{Source: CatalogSourceQuery, Query: def, Limit: 20, CursorPaging: true}, viewer)
+		if err != nil {
+			t.Fatalf("streamed %s in one page: %v", order, err)
+		}
+		if got := contentIDs(whole.Items); !slices.Equal(got, want) {
+			t.Fatalf("streamed %s in one page = %v, want %v", order, got, want)
+		}
+		// The same rule twice under "any" keeps the general plan.
+		def.Groups = []QueryGroup{{Match: "any", Rules: []QueryRule{watched, watched}}}
+		general, err := resolver.Resolve(ctx, CatalogRequest{Source: CatalogSourceQuery, Query: def, Limit: 20, CursorPaging: true}, viewer)
+		if err != nil {
+			t.Fatalf("general %s: %v", order, err)
+		}
+		if got := contentIDs(general.Items); !slices.Equal(got, want) || general.Total != len(want) || !general.TotalExact {
+			t.Fatalf("general %s = %v (total %d), want %v", order, got, general.Total, want)
+		}
+	}
+}
+
+// seedWatchedEpisodePlays seeds one show's episodes and a profile's plays of
+// them for TestCatalogStreamsWatchedEpisodesByDateViewedDB. It returns the
+// profile's viewer access, the number of episodes, and the content ID of a
+// named episode.
+func seedWatchedEpisodePlays(t *testing.T, pool *pgxpool.Pool) (AccessFilter, int, func(string) string) {
+	t.Helper()
+	ctx := context.Background()
+	prefix := fmt.Sprintf("watched-stream-%d", time.Now().UnixNano())
+	id := func(name string) string { return prefix + "-" + name }
+
+	var library, userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
+		t.Fatalf("seed folder: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	profile, other := id("profile"), id("other")
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		batchEquivExec(t, pool, `DELETE FROM users WHERE id = $1`, userID)
+		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $3, 'viewer'), ($2, $3, 'other')`, profile, other, userID)
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, genres, year) VALUES ($1, 'series', 'Show', '{}', 2000)`, id("show"))
+	batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id("show"), library)
+	// Titles run against play order, so only the tie at the newest play is
+	// ordered by title.
+	titles := map[string]string{"tie": "Yankee", "history": "Zulu", "progress": "Alpha", "both": "Bravo", "dup": "Charlie",
+		"partial": "Delta", "hidden": "Echo", "rewatched": "Foxtrot", "hidden-progress": "Golf", "unfinished": "Hotel"}
+	number := 0
+	for name, title := range titles {
+		number++
+		batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, $3, $4)`, id(name), id("show"), number, title)
+		batchEquivExec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, id(name), library)
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	hoursAgo := func(h float64) time.Time { return now.Add(-time.Duration(h * float64(time.Hour))) }
+	history := func(key, name, who string, at float64, completed bool) {
+		batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed) VALUES ($1, $2, $3, $4, $5, $6)`,
+			id(key), userID, who, id(name), hoursAgo(at), completed)
+	}
+	progress := func(name string, at float64, completed bool) {
+		batchEquivExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at) VALUES ($1, $2, $3, 1500, 1500, $4, $5)`,
+			userID, profile, id(name), completed, hoursAgo(at))
+	}
+	hide := func(name string, before float64) {
+		batchEquivExec(t, pool, `INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before) VALUES ($1, $2, $3, $4)`,
+			userID, profile, id(name), hoursAgo(before))
+	}
+	history("h-tie", "tie", profile, 1, true)
+	history("h-history", "history", profile, 1, true)
+	progress("progress", 2, true)
+	// A history row and a progress row at the same instant list the episode once.
+	history("h-both", "both", profile, 3, true)
+	progress("both", 3, true)
+	// Duplicate history rows list the episode once, at their shared time.
+	history("h-dup-1", "dup", profile, 4, true)
+	history("h-dup-2", "dup", profile, 4, true)
+	history("h-dup-old", "dup", profile, 10, true)
+	// A newer unfinished play neither dates nor hides the finished one.
+	history("h-partial", "partial", profile, 5, true)
+	history("h-partial-new", "partial", profile, 0.5, false)
+	// Plays before a history removal do not count; a later one does.
+	history("h-hidden", "hidden", profile, 6, true)
+	hide("hidden", 5.5)
+	history("h-rewatched-old", "rewatched", profile, 9, true)
+	history("h-rewatched", "rewatched", profile, 7, true)
+	hide("rewatched", 8)
+	progress("hidden-progress", 11, true)
+	hide("hidden-progress", 10)
+	// Unfinished plays and another profile's plays leave an episode unwatched.
+	progress("unfinished", 0.25, false)
+	history("h-other", "unfinished", other, 0.25, true)
+	return AccessFilter{AllowedLibraryIDs: []int{library}, UserID: userID, ProfileID: profile}, len(titles), id
+}
+
+// explainNode is the part of an EXPLAIN (FORMAT JSON) plan node the plan
+// pins read.
+type explainNode struct {
+	NodeType string        `json:"Node Type"`
+	Relation string        `json:"Relation Name"`
+	Alias    string        `json:"Alias"`
+	Index    string        `json:"Index Name"`
+	Parent   string        `json:"Parent Relationship"`
+	Plans    []explainNode `json:"Plans"`
+}
+
+// TestCatalogDateViewedStreamPlanDB pins the plan of a streamed date-viewed
+// page, first page and continuation: index scans of the history and of the
+// finished progress feed a Merge Append in play order, nothing sorts the
+// plays, the finish, hidden and latest-play checks stay per-play probes, and
+// each play looks up its catalog row on its own.
+// On production a sort over the plays or anti-joins over the history read a
+// profile's whole history, up to 25 s, where the stream reads a page's worth
+// (see dateViewedStreamSource).
+func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The test database's tables are near empty, where reading one whole is
+	// cheapest; production's are not.
+	if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan = off"); err != nil {
+		t.Fatal(err)
+	}
+	def := QueryDefinition{
+		MediaScope: "episode",
+		Groups:     []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "watched", Op: "is", Value: true}}}},
+		Sort:       QuerySort{Field: "date_viewed", Order: "desc"},
+	}
+	access := AccessFilter{UserID: 1, ProfileID: "plan-pin", DisabledLibraryIDs: []int{1}}
+	plan, err := (&QueryExecutor{Scope: "episode"}).buildPreviewPagePlan(def, access, 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !plan.streamsDateViewed {
+		t.Fatal("watched episodes by date viewed do not stream")
+	}
+	at, title, contentID := "2026-01-02T03:04:05Z", "pilot", "episode-1"
+	continuation := &QueryCursor{Keys: []QueryCursorValue{{Kind: cursorKindTimestamp, Value: &at}, {Kind: cursorKindText, Value: &title}, {Kind: cursorKindText, Value: &contentID}}}
+	for _, after := range []*QueryCursor{nil, continuation} {
+		query, args, err := plan.cursorSQL(after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var raw []byte
+		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var explained []struct {
+			Plan explainNode `json:"Plan"`
+		}
+		if err := json.Unmarshal(raw, &explained); err != nil || len(explained) != 1 {
+			t.Fatalf("decode plan: %v: %s", err, raw)
+		}
+		var merged []string
+		fenced := false
+		var walk func(node explainNode, inSubPlan bool)
+		walk = func(node explainNode, inSubPlan bool) {
+			inSubPlan = inSubPlan || node.Parent == "SubPlan"
+			switch {
+			case node.NodeType == "Sort" && !inSubPlan:
+				t.Errorf("continuation %v: plan sorts: %s", after != nil, raw)
+			case node.NodeType == "Subquery Scan" && node.Alias == "mi" && !inSubPlan:
+				fenced = true
+			case node.NodeType == "Merge Append":
+				for _, member := range node.Plans {
+					merged = append(merged, member.NodeType+" on "+member.Relation)
+				}
+				return
+			case !inSubPlan && slices.Contains([]string{"user_watch_history", "user_watch_progress", "user_history_hidden_items"}, node.Relation):
+				t.Errorf("continuation %v: %s read outside the merge and its probes: %s", after != nil, node.Relation, raw)
+			}
+			for _, child := range node.Plans {
+				walk(child, inSubPlan)
+			}
+		}
+		walk(explained[0].Plan, false)
+		if !fenced {
+			t.Errorf("continuation %v: the catalog relation is planned with the plays, not per play: %s", after != nil, raw)
+		}
+		slices.Sort(merged)
+		if want := []string{"Index Scan on user_watch_history", "Index Scan on user_watch_progress"}; !slices.Equal(merged, want) {
+			t.Fatalf("continuation %v: merged = %v, want %v: %s", after != nil, merged, want, raw)
 		}
 	}
 }
