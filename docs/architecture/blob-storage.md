@@ -91,6 +91,10 @@ shares a prefix is never read as a revisioned variant. Within those prefixes it
 keeps an object only while a column listed in `artworkSweepSurfaces()`
 (`internal/metadata/artwork_reconcile.go`) references it, as the revision GC
 does, so a new column or table that holds cached artwork must be listed there.
+The sweep deletes under the collector's row locks (`deleteUnlessRecached`) and
+leaves an unreferenced object alone while its revision's collector row has
+`not_before` in the future, so replaced art inside its retention (see "Replaced
+art outlives its links" below) is the collector's to delete, not the sweep's.
 If its source can be a provider URL, it must also be in the provider-artwork
 backfill and repair queries (`imageCacheDiscoverySourceQuery` and
 `enqueueArtworkRepair` in `internal/metadata/image_cache_job_repo.go`):
@@ -505,32 +509,97 @@ reveal whether a key exists.
 
 For artwork, the path is the identity and the query is the authorization.
 Clients and CDNs cache images by full URL, so a new URL for unchanged bytes
-costs a download the client already has. A revisioned key names immutable bytes,
-so at the default lifetime (`s3.metadata_presign_expiry`) its URL stays the same
-for a UTC day on every replica and is valid for at least the TTL. A leaked
-revisioned URL therefore works for up to a day plus the TTL; lowering the
-setting shortens the TTL but not the day.
+costs a download the client already has. `internal/artworkkey` owns the values
+and the rules that pick them for a key: the Window (72 hours), the Grace (the
+setting `s3.metadata_presign_expiry`, 4 hours by default), the Short bucket
+(15 minutes), and the two long `Cache-Control` values. Every figure below that
+depends on the Grace is for 4 hours.
 
-Every other URL is stable within a 15-minute issuance bucket, or a bucket as
-long as the TTL when that is shorter, and is valid for at least its TTL and at
-most one bucket longer. A mutable key, such as a library poster or collection
-image replaced in place, must get a new URL soon after its bytes change. A
-capability requested for less than the default, such as an avatar or a chapter
-thumbnail, keeps its extra lifetime within its own TTL. Revisioned responses are
-cacheable for the URL's remaining lifetime and marked immutable; mutable keys
-use private caching and revalidate with the ETag.
+A key whose bytes never change at that name (a content revision in its file
+name, or a chapter or marker thumbnail directory named by its digest) keeps one
+URL for the Window on every replica, valid until the Grace after the Window
+ends. A freshly signed link works for between the Grace and Window + Grace
+(3 days 4 hours) after hand-out, and a copied link for at most Window + Grace;
+lowering the setting shortens the Grace, not the Window. The stored-art
+resolver remembers a link for at most 5 minutes, so just after a Window
+boundary it can hand out the previous Window's link for up to about 5 minutes;
+such a link has up to 5 minutes less than the Grace left. A library poster
+(`library-posters/`) is replaced in place at one key, so on S3 and token links
+every read signs a fresh URL (a read at least one second later gets a new one,
+since signing times have one-second precision) and the local route keeps the
+Short bucket and revalidates with the ETag. Every other key (a catalog file
+without a revision, a legacy chapter key) is stable within a Short bucket at the
+default lifetime. Its S3 or local link is valid for at least the Grace and at
+most one bucket longer; a token link works for the token lifetime from the
+start of its bucket, so up to one bucket less. A capability requested for less than the default, such as an avatar or
+a pushed chapter thumbnail, takes no Window and keeps its extra lifetime within
+its own TTL: a local link works between its TTL and one bucket past it, an S3
+link for exactly its TTL, a token link for the token lifetime. An avatar is
+never a token link: it lives in the operational store, which signs with SigV4
+or the local route.
 
-S3 installations use direct presigned or public URLs. A revisioned key's
-presigned URL at the default lifetime is signed at the start of its UTC day and
-expires a day plus the TTL later, so every replica mints the same URL. That
-relies on every replica signing with the same static access key, the only
-credential mode the S3 client uses; rotating session credentials would change
-the URL at each rotation and end it when the credential expires. A TTL
-near the SigV4 seven-day limit shortens that window rather than the TTL. The
+**Replaced art outlives its links.** Artwork a row stops naming waits in the
+revision collector for `artworkkey.ReplacedRetention` (76 hours: the Window plus
+the default Grace) before the collector may delete it, so a link issued before
+the replacement keeps working until it expires. Signing holds this for a link
+held for the Window: a Grace above 4 hours is cut to 4 hours
+(`artworkkey.WindowGrace`). A token lifetime above 3 days 4 hours stays the
+documented limit: such a token link outlives the retention. Database triggers queue the
+displaced path when a catalog row or a collection's poster or backdrop changes,
+and when a collage row is deleted; a collection trigger queues a path only when
+it lies in that collection's own image directory, so a path the row borrowed
+from another surface is never queued. An uploaded collection image reserves its
+exact object keys with the collector before the first object is written
+(`catalog.ArtworkReservations`): an upload that dies before the row names the
+revision is collected after the retention, and a reservation for a path a
+collector worker is processing is refused, which answers the upload
+`503 dependency_unavailable` with `Retry-After: 30`. Deleting a collection removes its uploaded
+poster and backdrop at once and leaves its collages to the collector.
+
+**Origin headers and URL lifetimes are separate.** A link's lifetime decides how
+long a client may fetch it, and `exp` limits cold reads at the origin only. The
+response's `Cache-Control` decides how long a client or shared cache may keep
+the bytes:
+
+- Month, `public, max-age=2592000, immutable`: catalog art, including `local/`
+  and `nfo/` copies, new admin collection uploads, chapter and marker
+  thumbnails named by a digest, and seek-preview sheets.
+- Week, `private, max-age=604800, immutable`: new personal collection uploads.
+  Week responses never go to a shared cache.
+- No long header for any other key (collages, legacy collection uploads,
+  avatars, legacy catalog files, legacy chapter keys, library posters).
+  `artworkkey.CacheControl` returns `""` for a key in a private namespace that
+  is not exactly a Week shape, so a malformed key under `profile-avatars/` or
+  `user-collection-images/` never gets the public value.
+
+The S3 adapter writes the value as object metadata on every upload
+(`Put`, `PutStream`, `PutStreamParts` and `CreateExclusive`) and writes none for
+a key under an unserved namespace (`backups/`, `diagnostics/`,
+`catalog-seeds/`). Re-caching still skips identical bytes, so objects stored
+before this header existed keep none; a header-less object bounds only how long
+a URL is reused, not what a client revalidates. The local artwork route sends
+the same value for a classified key, on 200 and on 304, and otherwise keeps
+`private, max-age=<remaining>, immutable` for a revisioned key and
+`private, no-cache` for the rest. Offline-download artwork sends the Week value.
+Branding assets send the Month value on an exact content-version request, and
+overlay images, whose keys name their content digest, send it on every request.
+
+S3 installations use direct presigned or public URLs. A versioned key's
+presigned URL at the default lifetime is signed at the start of its Window and
+expires Window + Grace later (`X-Amz-Expires` 273,600 s at the default), so
+every replica mints the same URL. That relies on every replica signing with the
+same static access key, the only credential mode the S3 client uses; rotating
+session credentials would change the URL at each rotation and end it when the
+credential expires. The Grace a link held for the Window is signed with never
+exceeds 4 hours, so it stays far from the SigV4 seven-day limit. The
 Cloudflare WAF rule fixes a token's lifetime from its timestamp, so token
-timestamps are truncated to a quarter of the token TTL instead, which leaves
-each URL valid for at least three quarters of it. Other presigned and token
-URLs are issued fresh on every resolve, and public URLs never change.
+timestamps are truncated to the larger of the token lifetime minus the Grace and
+a quarter of the token lifetime, capped at the Window. At the default token
+lifetime of 3 hours that is 45 minutes; at 4 hours it is 1 hour; at 6 hours,
+2 hours; and at 3 days 4 hours (273,600 s), the full 72 hours. A token lifetime
+under 5 hours 20 minutes leaves a link with less than the 4-hour Grace. Other presigned and token URLs for a key in the Short class are stable
+within the bucket, library posters are issued fresh on every resolve, and
+public URLs never change.
 
 Every backend consults the publication manifest for a rung a ladder change
 added: existing revisions lack the new widest rung until the ladder backfill

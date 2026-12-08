@@ -15,6 +15,7 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -1583,7 +1584,7 @@ func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, conten
 	if len(data) > maxLibraryPosterBytes {
 		return LibraryView{}, apiError(http.StatusRequestEntityTooLarge, "too_large", "Poster must be under 10 MB")
 	}
-	s3Key := fmt.Sprintf("library-posters/%d%s", id, ext)
+	s3Key := fmt.Sprintf("%s%d%s", artworkkey.LibraryPosterPrefix, id, ext)
 	if folder.PosterPath != "" && folder.PosterPath != s3Key {
 		_, _ = h.ArtworkStore.Delete(ctx, []string{folder.PosterPath})
 	}

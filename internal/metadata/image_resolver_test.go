@@ -2,6 +2,9 @@ package metadata
 
 import (
 	"context"
+	"fmt"
+	"net/url"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -195,6 +198,86 @@ func TestPluginImageResolverFollowerSurvivesLeaderCancellation(t *testing.T) {
 		}
 		if calls := source.calls.Load(); calls != 1 {
 			t.Fatalf("plugin calls = %d, want 1 shared call", calls)
+		}
+	})
+}
+
+// windowEndLinks hands out a link that works until a fixed instant, as a
+// versioned artwork link does: the end of its 72-hour window plus the 4-hour
+// Grace. The link carries that instant, because the resolver replaces the
+// ExpiresAt it returns with the memo's own bound.
+type windowEndLinks struct {
+	validUntil time.Time
+	calls      atomic.Int32
+}
+
+func (l *windowEndLinks) ResolveURLs(_ context.Context, keys []string) map[string]catalog.ResolvedImageURL {
+	n := l.calls.Add(1)
+	out := make(map[string]catalog.ResolvedImageURL, len(keys))
+	for _, key := range keys {
+		expiresAt := l.validUntil
+		out[key] = catalog.ResolvedImageURL{
+			URL:       fmt.Sprintf("https://s3.test/%s?until=%d&call=%d", key, l.validUntil.Unix(), n),
+			ExpiresAt: &expiresAt,
+		}
+	}
+	return out
+}
+
+// A stored-art link stays in the resolver's memo for at most 5 minutes, so one
+// handed out just after a 72-hour boundary can be the previous window's link,
+// with at least 4 hours less the memo bound left.
+func TestStoredArtworkMemoBoundsWindowOverlap(t *testing.T) {
+	const key = "tmdb/movies/550/poster/w500.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.webp"
+	synctest.Test(t, func(t *testing.T) {
+		// A 72-hour boundary well after the bubble's start.
+		boundary := time.Now().Truncate(72 * time.Hour).Add(2 * 72 * time.Hour)
+		time.Sleep(time.Until(boundary) - 2*time.Minute) //nolint:forbidigo // Inside a synctest bubble this only advances the fake clock.
+
+		links := &windowEndLinks{validUntil: boundary.Add(4 * time.Hour)}
+		resolver := NewPluginImageResolver()
+		defer resolver.Close()
+		resolver.SetArtworkResolver(links)
+		resolve := func() string {
+			t.Helper()
+			return resolver.ResolveImageURLWithExpiry(t.Context(), key, "card").URL
+		}
+		timeLeft := func(link string) time.Duration {
+			t.Helper()
+			parsed, err := url.Parse(link)
+			if err != nil {
+				t.Fatal(err)
+			}
+			until, err := strconv.ParseInt(parsed.Query().Get("until"), 10, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return time.Until(time.Unix(until, 0))
+		}
+
+		first := resolve()
+		if links.calls.Load() != 1 {
+			t.Fatalf("resolver calls after the first resolve = %d, want 1", links.calls.Load())
+		}
+
+		// Past the boundary and inside the memo: the same link, one minute of
+		// the next window gone from a link that was minted for the last one.
+		time.Sleep(4 * time.Minute) //nolint:forbidigo // Inside a synctest bubble this only advances the fake clock.
+		if !time.Now().After(boundary) {
+			t.Fatalf("clock %s is not past the boundary %s", time.Now(), boundary)
+		}
+		second := resolve()
+		if second != first || links.calls.Load() != 1 {
+			t.Fatalf("second resolve = %q after %d calls, want the memoized %q", second, links.calls.Load(), first)
+		}
+		if floor := 4*time.Hour - (5*time.Minute + resolvedURLCacheSafetyMargin); timeLeft(second) < floor {
+			t.Fatalf("memoized link has %s left, want at least %s", timeLeft(second), floor)
+		}
+
+		// The memo holds for 5 minutes, so the next window's link comes soon.
+		time.Sleep(2 * time.Minute) //nolint:forbidigo // Inside a synctest bubble this only advances the fake clock.
+		if third := resolve(); third == first || links.calls.Load() != 2 {
+			t.Fatalf("resolve after the memo expired = %q after %d calls, want a new link", third, links.calls.Load())
 		}
 	})
 }
