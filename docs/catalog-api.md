@@ -986,7 +986,8 @@ Unknown rule fields and unsupported operators return `422`.
 or the title when no sort title is set. "The Hobbit" with sort title
 "Hobbit, The" matches `h`, not `t` or `the`. `name_prefix=#` lists the
 titles the [letter index](#letter-index) files under `#`: those whose
-key starts with a digit, a symbol, or a non-Latin letter. Jellyfin's `NameStartsWith`
+key starts with anything but a letter A to Z after the index folds accents,
+such as a digit, a symbol, or another script. Jellyfin's `NameStartsWith`
 follows the same rule, except in an Episode browse, which matches the
 episode's title. Recently added TV also matches an episode's own title so
 episode cards can be found by name.

@@ -35225,7 +35225,7 @@
             "type": "string"
           },
           "name_prefix": {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those starting with a digit, a symbol, or a non-Latin letter",
+            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those that start with anything but a letter A to Z, such as a digit, a symbol, or another script",
             "type": "string"
           },
           "order": {
@@ -162566,12 +162566,12 @@
             }
           },
           {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those starting with a digit, a symbol, or a non-Latin letter",
+            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those that start with anything but a letter A to Z, such as a digit, a symbol, or another script",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those starting with a digit, a symbol, or a non-Latin letter",
+              "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those that start with anything but a letter A to Z, such as a digit, a symbol, or another script",
               "type": "string"
             }
           },
@@ -183955,12 +183955,12 @@
             }
           },
           {
-            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those starting with a digit, a symbol, or a non-Latin letter",
+            "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those that start with anything but a letter A to Z, such as a digit, a symbol, or another script",
             "explode": false,
             "in": "query",
             "name": "name_prefix",
             "schema": {
-              "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those starting with a digit, a symbol, or a non-Latin letter",
+              "description": "Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those that start with anything but a letter A to Z, such as a digit, a symbol, or another script",
               "type": "string"
             }
           },
