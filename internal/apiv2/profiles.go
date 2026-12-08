@@ -322,7 +322,7 @@ func registerProfiles(reg *Registry) {
 
 	clearAvatar := humaOp(http.MethodDelete, Prefix+"/profiles/{id}/avatar", "deleteProfileAvatar", "profiles",
 		"Remove a profile's uploaded avatar; a preset avatar is left as is.")
-	clearAvatar.Description = "Takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30; that answer is safe to repeat, because nothing changed."
+	clearAvatar.Description = "Takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503."
 	Register(reg, Operation{
 		Operation: clearAvatar,
 		// As v1 DELETE /profiles/{id}/avatar: any signed-in caller on the
