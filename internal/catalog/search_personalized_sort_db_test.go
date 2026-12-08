@@ -405,10 +405,14 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// The test database's tables are near empty, where reading one whole is
-	// cheapest; production's are not.
-	if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan = off"); err != nil {
-		t.Fatal(err)
+	// The test database's tables are near empty, where reading one whole or
+	// sorting a few rows is cheapest; production's are not. With sorts
+	// disabled the planner still sorts when the SQL leaves it no index order,
+	// which is the regression this test catches.
+	for _, setting := range []string{"SET LOCAL enable_seqscan = off", "SET LOCAL enable_sort = off"} {
+		if _, err := tx.Exec(ctx, setting); err != nil {
+			t.Fatal(err)
+		}
 	}
 	def := QueryDefinition{
 		MediaScope: "episode",
