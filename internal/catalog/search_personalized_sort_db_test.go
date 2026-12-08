@@ -233,8 +233,8 @@ func TestCatalogQuerySortsSeriesByEpisodeDateViewedDB(t *testing.T) {
 // TestCatalogStreamsWatchedEpisodesByDateViewedDB checks that watched episodes
 // sorted by date viewed, which page through the play stream, list each
 // watched episode once at its latest visible finished play, in the order the
-// general plan gives, across cursor pages. Pages report a lower-bound total
-// until the last, which reports the exact one.
+// general plan gives, across cursor pages. Pages report an estimated total,
+// exact only when the first page holds the whole result.
 func TestCatalogStreamsWatchedEpisodesByDateViewedDB(t *testing.T) {
 	pool := newBatchEquivTestPool(t)
 	ctx := context.Background()
@@ -252,8 +252,8 @@ func TestCatalogStreamsWatchedEpisodesByDateViewedDB(t *testing.T) {
 			}
 			got = append(got, contentIDs(result.Items)...)
 			if result.Next == nil {
-				if !result.TotalExact || result.Total != len(got) {
-					t.Fatalf("%s last page total = %d (exact %v), want %d exact", def.Sort.Order, result.Total, result.TotalExact, len(got))
+				if result.TotalExact || result.Total != len(got) {
+					t.Fatalf("%s last page total = %d (exact %v), want estimate %d", def.Sort.Order, result.Total, result.TotalExact, len(got))
 				}
 				return got
 			}
@@ -285,6 +285,9 @@ func TestCatalogStreamsWatchedEpisodesByDateViewedDB(t *testing.T) {
 		}
 		if got := contentIDs(whole.Items); !slices.Equal(got, want) {
 			t.Fatalf("streamed %s in one page = %v, want %v", order, got, want)
+		}
+		if whole.Total != len(want) || !whole.TotalExact {
+			t.Fatalf("streamed %s in one page total = %d (exact %v), want %d exact", order, whole.Total, whole.TotalExact, len(want))
 		}
 		// The same rule twice under "any" keeps the general plan.
 		def.Groups = []QueryGroup{{Match: "any", Rules: []QueryRule{watched, watched}}}

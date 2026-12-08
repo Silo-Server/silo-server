@@ -179,9 +179,9 @@ const cursorPageMax = 200
 // PreviewCursorPage uses a SQL keyset, including the identity tie breaker. Its
 // rows intentionally use the general episode relation until optimized
 // projections expose exactly the same typed tuple; its total is Count's,
-// except on a streamed date-viewed page, which reports a lower bound until its
-// last page. Page rows and optional count share one database snapshot; later
-// pages observe live updates, not a retained snapshot.
+// except on a streamed date-viewed page, which reports an estimate, exact only
+// when the first page holds the whole result. Page rows and optional count share
+// one database snapshot; later pages observe live updates, not a retained snapshot.
 func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefinition, access AccessFilter, limit int, after *QueryCursor, includeTotal bool) (QueryCursorPage, error) {
 	if e == nil || e.Pool == nil {
 		return QueryCursorPage{}, fmt.Errorf("query executor requires a database pool")
@@ -218,7 +218,8 @@ func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefiniti
 	}
 	// Counting a streamed date-viewed result reads the profile's whole
 	// history, seconds for a long one, while the page reads a page's worth of
-	// plays; it answers a lower bound instead, exact on the last page.
+	// plays; it answers an estimate instead, exact only when the first page
+	// holds the whole result.
 	estimateTotal := includeTotal && plan.streamsDateViewed
 	if estimateTotal {
 		includeTotal = false
@@ -262,7 +263,7 @@ func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefiniti
 		if result.HasMore {
 			result.Total++
 		}
-		result.TotalExact = !result.HasMore
+		result.TotalExact = after == nil && !result.HasMore
 	}
 	if includeTotal {
 		countSQL, countArgs, err := e.buildCountQuery(def, access)

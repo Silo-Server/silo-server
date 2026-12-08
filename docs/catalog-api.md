@@ -1017,9 +1017,11 @@ preference. A nonexact total is an estimate or lower bound, not a verified final
 
 An `episode` query sorted by `date_viewed` whose rules require `watched` to be
 `true` does not count its result, because counting reads the profile's whole
-watch history. Every page except the last answers `total` as the items returned
-so far plus one, with `total_exact: false`. The last page answers the exact
-total with `total_exact: true`.
+watch history. Its `total` is an estimate: the items returned so far, plus one
+while more remain, with `total_exact: false`. A result whose first page holds
+every item answers its exact total with `total_exact: true`. A later page does
+not see plays recorded after the traversal began ahead of its cursor, so the
+estimate can miss them.
 
 SQL query continuation retains the complete typed ordering tuple, including the
 unique item identity and explicit null ordering. Page rows and an optional count
