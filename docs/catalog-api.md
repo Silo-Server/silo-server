@@ -991,8 +991,8 @@ such as a digit, a symbol, or another script. Jellyfin's `NameStartsWith`
 follows the same rule, except in an Episode browse, which matches the
 episode's title. Recently added TV also matches an episode's own title so
 episode cards can be found by name. Jellyfin item and episode browses take
-`NameStartsWith=#` as the `#` group too; its genre, studio, season, and
-collection lists still match `#` as written.
+`NameStartsWith=#` as the `#` group too; its genre, studio, season,
+person, and collection (BoxSet name) lists still match `#` as written.
 
 Both operations return shared catalog cards, `page.next_cursor`, `page.has_more`,
 `total`, `total_exact`, and `window_cursor`. Send `next_cursor` unchanged as
