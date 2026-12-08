@@ -96,6 +96,10 @@ func TestCatalogItemChangeOutboxDB(t *testing.T) {
 	exec(`UPDATE media_files SET file_size = 42 WHERE file_path = $1`, "/"+p+"e.mkv")
 	drained("file changes", "files_changed "+at("m", movies), "files_changed "+at("e", tv))
 
+	// A span change alone moves the episodes the file badges.
+	exec(`UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2 WHERE file_path = $1`, "/"+p+"e.mkv")
+	drained("span change", "files_changed "+at("e", tv))
+
 	// Re-keying an item cascades to its membership: the old key is removed
 	// and the new one added.
 	exec(`UPDATE media_items SET content_id = $2 WHERE content_id = $1`, p+"m", p+"m2")

@@ -20,16 +20,15 @@ import (
 // is all of them.
 //
 // Every write to a file that changes what a badge shows (insert, delete,
-// missing_since, owner, library, probe values and track lists) queues a
-// catalog.item.changed for the file's movie or episode through the triggers in
-// migrations/sql/20261027195324_catalog_item_change_events.sql, whatever code
-// path or SQL made it. The hard TTL backstops what that misses:
+// missing_since, owner, library, probe values, track lists and multi-episode
+// span) queues a catalog.item.changed for the file's movie or episode through
+// the media_files triggers on catalog_item_change_events, whatever code path or
+// SQL made it. The hard TTL backstops what that misses:
 //
 //   - subtitle-only changes: subtitle_tracks and external_subtitles are not in
 //     the trigger, so the subtitle badge can lag until the entry expires;
-//   - episode renumbering or scan finalization updates limited to
-//     media_files.multi_episode_start/multi_episode_end: both can change which
-//     episodes a multi-episode file covers without queuing an event;
+//   - episode renumbering, which moves the episodes a multi-episode file
+//     covers without touching the file;
 //   - episodes whose content ID names no series (an unanchored series), whose
 //     change cannot reach the series card;
 //   - files of items the outbox skips (books, podcasts);
