@@ -1909,12 +1909,32 @@ type PersonSearchOptions struct {
 // credit on a video item, ordered by name. Visibility is the person-detail
 // rule (GetVisible), narrowed to videoCreditTypes, so an episode credit counts
 // when the viewer can see the parent series.
+//
+// A search term matches anywhere in the name, except that a one- or
+// two-character term matches only the start of the name or of a word after a
+// space. Search pages page through the visible matches in the order the
+// database finds them, each page sorted by name, rather than through all
+// matches in name order: putting every match in name order before the limit
+// reads thousands of people for a common term. The walk has no defined order,
+// so a plan change between requests can make a later page repeat or skip a
+// person; ordering it by ID costs a common term up to 0.3 s. A search never
+// counts its matches: with IncludeTotal the total is Offset plus the page
+// length, plus one more when the page is full so a client asks for the next
+// page.
 func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts PersonSearchOptions) ([]models.Person, int, error) {
 	args := []any{}
 	argIdx := 1
 	scope := personCreditScope{LibraryID: opts.LibraryID, ContentID: opts.ContentID, Listed: true}
-	visible := personCreditVisibleSQL("p.id", videoCreditTypes, scope, opts.Filter, &args, &argIdx)
+	searchPage := opts.Term != "" && !opts.Exact
+	from := "people p"
 	personConditions := []string{}
+	if searchPage {
+		// One visible credit per candidate, so the scan stops at the limit
+		// instead of checking every match's credits.
+		from += " CROSS JOIN LATERAL (SELECT 1 " + personVisibleCreditsSQL("p.id", videoCreditTypes, scope, opts.Filter, &args, &argIdx) + " LIMIT 1) visible_credit"
+	} else {
+		personConditions = append(personConditions, personCreditVisibleSQL("p.id", videoCreditTypes, scope, opts.Filter, &args, &argIdx))
+	}
 	addName := func(clause, value string) {
 		personConditions = append(personConditions, fmt.Sprintf(clause, argIdx))
 		args = append(args, value)
@@ -1923,6 +1943,13 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	switch {
 	case opts.Exact:
 		addName("LOWER(p.name) = LOWER($%d)", opts.Term)
+	case opts.Term != "" && utf8.RuneCountInString(opts.Term) <= 2:
+		// A substring this short matches most names and gives the trigram
+		// index nothing to narrow; the start of the name or of a word after
+		// a space does.
+		personConditions = append(personConditions, fmt.Sprintf("(p.name ILIKE $%d OR p.name ILIKE $%d)", argIdx, argIdx+1))
+		args = append(args, opts.Term+"%", "% "+opts.Term+"%")
+		argIdx += 2
 	case opts.Term != "":
 		addName("p.name ILIKE '%%' || $%d || '%%'", opts.Term)
 	}
@@ -1935,19 +1962,33 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	if opts.NameStartsWithOrGreater != "" {
 		addName("LOWER(p.name) >= LOWER($%d)", opts.NameStartsWithOrGreater)
 	}
-	personConditions = append(personConditions, visible)
 	where := strings.Join(personConditions, " AND ")
-	limit, offset, includeTotal := opts.Limit, opts.Offset, opts.IncludeTotal
+	limit, offset := max(opts.Limit, 0), max(opts.Offset, 0)
 	var total int
-	if includeTotal {
-		if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM people p WHERE "+where, args...).Scan(&total); err != nil {
+	if opts.IncludeTotal && opts.Term == "" {
+		if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM "+from+" WHERE "+where, args...).Scan(&total); err != nil {
 			return nil, 0, err
 		}
 	}
-	args = append(args, max(limit, 0), max(offset, 0))
-	query := `SELECT p.id, p.name, p.sort_name, p.bio, p.birth_date, p.death_date, p.birthplace, p.homepage,
-	p.photo_path, p.photo_source_path, p.photo_thumbhash, p.tmdb_id, p.imdb_id, p.tvdb_id, p.plex_guid, p.created_at, p.updated_at, p.metadata_refresh_attempted_at
-	FROM people p WHERE ` + where + fmt.Sprintf(" ORDER BY p.name, p.id LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
+	const columns = `p.id, p.name, p.sort_name, p.bio, p.birth_date, p.death_date, p.birthplace, p.homepage,
+	p.photo_path, p.photo_source_path, p.photo_thumbhash, p.tmdb_id, p.imdb_id, p.tvdb_id, p.plex_guid, p.created_at, p.updated_at, p.metadata_refresh_attempted_at`
+	var query string
+	if searchPage {
+		// The page is sorted after the limit, in the database's collation
+		// like every other page.
+		args = append(args, limit, offset)
+		query = `SELECT ` + columns + ` FROM (SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where +
+			fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIdx, argIdx+1) + `) p ORDER BY p.name, p.id`
+	} else {
+		args = append(args, limit, offset)
+		query = `SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where +
+			fmt.Sprintf(" ORDER BY p.name, p.id LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
+	}
+	if opts.Term != "" {
+		// A term can match a handful of names or most of the table, so each
+		// search is planned for its own term (searchPlanArgs).
+		args = searchPlanArgs(args)
+	}
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, 0, err
@@ -1961,7 +2002,16 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 		}
 		people = append(people, p)
 	}
-	return people, total, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if opts.IncludeTotal && opts.Term != "" {
+		total = offset + len(people)
+		if limit > 0 && len(people) == limit {
+			total++
+		}
+	}
+	return people, total, nil
 }
 
 // EnsureAccessible requires a credit on a visible video item before serving

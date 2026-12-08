@@ -210,12 +210,40 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 		})
 	}
 
-	t.Run("paging keeps the visible total", func(t *testing.T) {
-		page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, Limit: 2, Offset: 1, Filter: restricted, IncludeTotal: true})
+	// Pages continue one walk while the plan holds, as it does for this
+	// small, unchanged fixture; PostgreSQL does not promise it in general.
+	t.Run("search pages hold every visible match once, each in name order", func(t *testing.T) {
+		seen := []int64{}
+		for offset, wantTotal := range map[int]int{0: 3, 2: 5, 4: 4} {
+			page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, Limit: 2, Offset: offset, Filter: restricted, IncludeTotal: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A full page reports one more than it reached, so a client
+			// asks for the next page; the empty last page is exact.
+			if total != wantTotal || len(page) > 1 && page[0].Name >= page[1].Name {
+				t.Fatalf("offset %d: page %+v, total %d", offset, page, total)
+			}
+			for _, p := range page {
+				seen = append(seen, p.ID)
+			}
+		}
+		slices.Sort(seen)
+		want := people(movieCast, seriesCast, guestStar, visibleAndHidden)
+		slices.Sort(want)
+		if !slices.Equal(seen, want) {
+			t.Fatalf("pages held %v, want %v", seen, want)
+		}
+	})
+	t.Run("a one-letter term matches the start of a word", func(t *testing.T) {
+		// Every fixture name holds an "e" in "person", but only the person
+		// lettered E has a word starting with it.
+		filter := AccessFilter{AllowedLibraryIDs: []int{movies, tv}}
+		page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: "e", Limit: 20, Filter: filter, IncludeTotal: true})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if total != 4 || len(page) != 2 || page[0].ID != ids[seriesCast] || page[1].ID != ids[guestStar] {
+		if total != 1 || len(page) != 1 || page[0].ID != ids[aboveLimitOnly] {
 			t.Fatalf("page %+v, total %d", page, total)
 		}
 	})
