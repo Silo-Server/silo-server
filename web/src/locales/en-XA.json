@@ -156245,6 +156245,12 @@
       "value": " ƀåđĝé îš öñ.~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ļöåđ ţĥîš šéţţîñĝ. Ŕéƒŕéšĥ ţĥé þåĝé ţö ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.settings.connectApps.appType.jellyfin": [
     {
       "type": 0,

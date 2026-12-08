@@ -143733,6 +143733,12 @@
       "value": " badge is on."
     }
   ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load this setting. Refresh the page to try again."
+    }
+  ],
   "web.settings.connectApps.appType.jellyfin": [
     {
       "type": 0,

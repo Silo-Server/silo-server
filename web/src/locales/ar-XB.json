@@ -150865,6 +150865,12 @@
       "value": "\u202E badge is on.\u202C"
     }
   ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't load this setting. Refresh the page to try again.\u202C"
+    }
+  ],
   "web.settings.connectApps.appType.jellyfin": [
     {
       "type": 0,

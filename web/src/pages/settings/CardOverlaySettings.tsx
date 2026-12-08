@@ -311,24 +311,33 @@ function UnstartedEpisodeCountsRow() {
   if (!isSupported) return null;
 
   const definition = SETTING_DEFINITIONS[UNSTARTED_COUNTS_KEY];
-  // The effective endpoint resolves an unset key to the contract default.
-  const checked = (effective?.[UNSTARTED_COUNTS_KEY]?.value ?? definition.defaultValue) === true;
+  // No switch until the saved value is known: a pending or failed read must
+  // not show the default as if it were the profile's choice. The effective
+  // endpoint resolves an unset key to the contract default.
+  const value = isPending || isError ? undefined : effective?.[UNSTARTED_COUNTS_KEY]?.value;
+  const known = typeof value === "boolean";
   return (
     <SettingRow
       label={settingLabel(definition)}
-      description={settingDescription(definition)}
-      control={(id) => (
-        <Switch
-          id={id}
-          checked={checked}
-          disabled={isSaving || isPending || isError}
-          onCheckedChange={(value) =>
-            save(UNSTARTED_COUNTS_KEY, value).catch(() =>
-              toast.error(t("web.settings.cardOverlay.saveFailed")),
-            )
-          }
-        />
-      )}
+      description={
+        isError
+          ? t("web.settings.cardOverlay.unstartedCountsLoadFailed")
+          : settingDescription(definition)
+      }
+      control={(id) =>
+        known ? (
+          <Switch
+            id={id}
+            checked={value}
+            disabled={isSaving}
+            onCheckedChange={(next) =>
+              save(UNSTARTED_COUNTS_KEY, next).catch(() =>
+                toast.error(t("web.settings.cardOverlay.saveFailed")),
+              )
+            }
+          />
+        ) : null
+      }
     />
   );
 }
