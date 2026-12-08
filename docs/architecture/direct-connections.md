@@ -214,7 +214,7 @@ removal succeeds, the engine writes no host entry or confirmation and the
 signaling dial waits; the next event or 30-second tick retries it. A peer list
 the running engine rejects is not stored, so a restart never replays it. Each
 stop shuts down that server before calling `Engine.Close` without a timeout
-wrapper. One goroutine reads `Engine.Changed`, writes the host entry and the
+wrapper. One goroutine reads `Engine.RegistrationChanged`, writes the host entry and the
 confirmations (see [Store Authority](#store-authority)), and ends before that
 engine closes. If the engine reports a different local port after a rebind, Silo
 stops it and tries once on the configured port. A failed start waits for a settings or gate
@@ -781,9 +781,8 @@ outcomes and startup tuning values are separate from UDP probe observations.
 The binary links the quic-go and Tailscale forks through shunpike. Sender selection
 remains opt-in, and the default QUIC sender stays upstream's Reno-mode cubicSender.
 The quic-go fork raises the shared congestion-window ceiling to 42,000 packets,
-including for the default sender. The WebTransport compatibility shim uses the
-pinned WebTransport API and retains the default QUIC sender. Audiobookshelf
-compatibility does not open a WebTransport listener.
+including for the default sender. Audiobookshelf compatibility does not open a
+WebTransport listener.
 
 Go ignores dependency-module replace directives in a consuming main module.
 The server must repeat shunpike's fork replacements; silently dropping them
