@@ -815,7 +815,7 @@ func buildRecentTVConditions(q RecentTVQuery) recentTVConditions {
 
 	if prefix := strings.TrimSpace(q.NamePrefix); prefix != "" {
 		eventSeries, arg := namePrefixCondition(strings.ReplaceAll(sortTitleKeyExpr, "mi.", "si."), prefix, argIdx)
-		eventEpisode, _ := namePrefixCondition("LOWER(aer.episode_title)", prefix, argIdx)
+		eventEpisode, _ := namePrefixCondition(episodeTitleKey("aer.episode_title"), prefix, argIdx)
 		eventConditions = append(eventConditions, "("+eventSeries+" OR "+eventEpisode+")")
 		seriesCondition, _ := sortTitlePrefixCondition(prefix, argIdx)
 		seriesConditions = append(seriesConditions, seriesCondition)

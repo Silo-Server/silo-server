@@ -103,6 +103,7 @@ func TestLetterIndexMatchesCursorPagesPostgres(t *testing.T) {
 		{"Șarada", ""},
 		{"Амели", ""},
 		{"Kilo", "10 Kilo"},
+		{"", ""},
 	} {
 		id := fmt.Sprintf("%s-%02d", prefix, i)
 		if _, err := pool.Exec(ctx, `
@@ -121,7 +122,7 @@ func TestLetterIndexMatchesCursorPagesPostgres(t *testing.T) {
 
 	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
 	access := AccessFilter{AllowedLibraryIDs: []int{libraryID}}
-	wantCounts := map[string]int{"#": 5, "A": 2, "E": 3, "H": 2, "O": 1, "S": 1, "T": 1, "Z": 1}
+	wantCounts := map[string]int{"#": 6, "A": 2, "E": 3, "H": 2, "O": 1, "S": 1, "T": 1, "Z": 1}
 
 	for _, order := range []string{"asc", "desc"} {
 		t.Run(order, func(t *testing.T) {
@@ -233,15 +234,15 @@ func TestLetterIndexMatchesCursorPagesPostgres(t *testing.T) {
 		}
 		got := orderedTitleKeys(t, resolver, req, access)
 		slices.Sort(got)
-		want := []string{"'Allo 'Allo!", "(500) Days of Summer", "10 Kilo", "2001: A Space Odyssey", "Амели"}
+		want := []string{"", "'Allo 'Allo!", "(500) Days of Summer", "10 Kilo", "2001: A Space Odyssey", "Амели"}
 		slices.Sort(want)
 		if !slices.Equal(got, want) {
 			t.Fatalf("name_prefix=# listed %q, want %q", got, want)
 		}
 
-		// Episode titles can be missing; an untitled episode has no
-		// initial and files under no letter.
-		for key, want := range map[string]bool{"NULL::text": false, "''": false, "'1923'": true, "'alpha'": false} {
+		// A title key that is empty files under #, as the index files it,
+		// while an untitled episode's missing key files under no letter.
+		for key, want := range map[string]bool{"NULL::text": false, "''": true, episodeTitleKey("''"): false, episodeTitleKey("NULL::text"): false, "'1923'": true, "'alpha'": false} {
 			condition, arg := namePrefixCondition(key, "#", 1)
 			var matched bool
 			if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 WHERE "+condition+")", arg).Scan(&matched); err != nil {

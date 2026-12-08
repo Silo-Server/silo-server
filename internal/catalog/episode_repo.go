@@ -1664,7 +1664,7 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		index++
 	}
 	if filters.NamePrefix != "" {
-		condition, arg := namePrefixCondition("LOWER(e.title)", filters.NamePrefix, index)
+		condition, arg := namePrefixCondition(episodeTitleKey("e.title"), filters.NamePrefix, index)
 		conditions = append(conditions, condition)
 		args = append(args, arg)
 		index++
