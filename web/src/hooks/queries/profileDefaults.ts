@@ -55,13 +55,16 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
       key: SettingKey,
       value: unknown,
       source: SettingSource | undefined = effective?.[key]?.source,
+      assertActive?: () => void,
     ) => {
       // The profile value is the durable expression, so it is written first: a
       // failed clear leaves the choice stored rather than losing it.
+      assertActive?.();
       await setValue.mutateAsync({ key, value, identity: PROFILE_SCOPE });
 
       if (!isDeviceOverridable(key)) return;
       if (source !== "profile_device") return;
+      assertActive?.();
       try {
         await clearValue.mutateAsync({ key, identity: DEVICE_SCOPE });
       } catch (error) {
@@ -77,8 +80,9 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
 
   /** Clear the profile row, and any device row shadowing it, so the key inherits again. */
   const reset = useCallback(
-    async (key: SettingKey) => {
+    async (key: SettingKey, assertActive?: () => void) => {
       const clearScope = async (identity: SettingIdentity) => {
+        assertActive?.();
         try {
           await clearValue.mutateAsync({ key, identity });
         } catch (error) {

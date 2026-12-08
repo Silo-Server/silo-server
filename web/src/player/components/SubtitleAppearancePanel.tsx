@@ -1,16 +1,13 @@
 import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
-import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
+import { captureProfileRequestContext, StaleApiRequestContextError } from "@/api/client";
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
 import { useSubtitleBrightnessSetting } from "@/hooks/queries/subtitleBrightness";
 import { ProfileDefaultOverrideClearError } from "@/hooks/queries/profileDefaults";
 import { useAutosavedDraft } from "@/hooks/useAutosavedDraft";
+import { useOptionalAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
-import {
-  DEFAULT_SUBTITLE_BRIGHTNESS,
-  type SubtitleBrightness,
-  type SubtitleDynamicRange,
-} from "@/lib/subtitleBrightness";
+import type { SubtitleBrightness, SubtitleDynamicRange } from "@/lib/subtitleBrightness";
 import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { SubtitleAppearancePanelView } from "@/components/settings/SubtitleAppearancePanelView";
@@ -22,16 +19,22 @@ interface SubtitleAppearancePanelProps {
 }
 
 /** Binds the in-player controls to the profile's subtitle appearance and brightness. */
-export function SubtitleAppearancePanel({
+export function SubtitleAppearancePanel(props: SubtitleAppearancePanelProps) {
+  useOptionalAuth();
+  return <ProfileAppearancePanel key={adminAuthorityScope()} {...props} />;
+}
+
+function ProfileAppearancePanel({
   open,
   activeDynamicRange,
   onClose,
 }: SubtitleAppearancePanelProps) {
   const t = useT();
+  const authority = captureProfileRequestContext();
   const brightnessSetting = useSubtitleBrightnessSetting();
   const brightnessDraft = useAutosavedDraft(
     brightnessSetting.brightness,
-    JSON.stringify([adminAuthorityScope(), "profile-subtitle-brightness"]),
+    JSON.stringify([adminAuthorityScope(authority), "profile-subtitle-brightness"]),
   );
   const { reset: syncBrightness } = brightnessDraft;
   useEffect(() => {
@@ -39,14 +42,11 @@ export function SubtitleAppearancePanel({
   }, [brightnessSetting.brightness, syncBrightness]);
 
   function updateBrightness(patch: Partial<SubtitleBrightness>) {
-    const authority = captureProfileRequestContext();
     brightnessDraft.editPatch(patch, async (edits) => {
-      if (authority && !isCapturedProfileAuthorityActive(authority)) {
-        throw new Error("Profile changed before subtitle brightness could be saved");
-      }
       try {
-        return await brightnessSetting.save(edits);
+        return await brightnessSetting.save(edits, authority);
       } catch (error) {
+        if (error instanceof StaleApiRequestContextError) throw error;
         toast.error(
           error instanceof ProfileDefaultOverrideClearError
             ? t("web.settings.device.settingResetFailed")
@@ -72,20 +72,19 @@ export function SubtitleAppearancePanel({
   function resetDefaults() {
     void reset().catch(() => undefined);
     if (!brightnessSetting.isReady) return;
-    const authority = captureProfileRequestContext();
+    let inherited = brightnessSetting.brightness;
     brightnessDraft.clear(
       async () => {
-        if (authority && !isCapturedProfileAuthorityActive(authority)) {
-          throw new Error("Profile changed before subtitle brightness could be reset");
-        }
         try {
-          await brightnessSetting.reset();
+          inherited = await brightnessSetting.reset(authority);
         } catch (error) {
-          toast.error(t("web.settings.subtitleAppearance.resetFailed"));
+          if (!(error instanceof StaleApiRequestContextError)) {
+            toast.error(t("web.settings.subtitleAppearance.resetFailed"));
+          }
           throw error;
         }
       },
-      () => DEFAULT_SUBTITLE_BRIGHTNESS,
+      () => inherited,
     );
   }
 

@@ -10,8 +10,14 @@ import type { UserDevice } from "@/api/types";
 import type { SettingsCapabilities } from "@/hooks/queries/settingValues";
 
 // The page reads the query client for the read after a subtitle reset.
-const render = (ui: ReactElement) =>
-  renderWithoutClient(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+function render(ui: ReactElement) {
+  const client = new QueryClient();
+  return renderWithoutClient(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
 
 function device(overrides: Partial<UserDevice>): UserDevice {
   return {
@@ -302,6 +308,40 @@ describe("DeviceSettings capability discovery", () => {
       identity: { scope: "profile_device", deviceId: "living-room" },
       value: { sdr: 80, hdr: 10, dolbyVision: 60 },
     });
+  });
+
+  it("blocks brightness editing after the first read fails and opens with the retried value", async () => {
+    const user = userEvent.setup();
+    const refetch = vi.fn();
+    mocks.capabilities.data = { ...compatibleCapabilities, manifest_revision: 32 };
+    mocks.showDeviceSettingGroups = true;
+    mocks.useEffectiveSettings.mockReturnValue({
+      data: undefined,
+      isError: true,
+      error: new Error("Read failed"),
+      refetch,
+    });
+    const { rerender } = render(<DeviceSettings />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong while loading it");
+    expect(screen.queryByRole("button", { name: "Change brightness" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Subtitle brightness" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledOnce();
+
+    mocks.useEffectiveSettings.mockReturnValue({
+      data: {
+        "playback.subtitle_brightness": {
+          key: "playback.subtitle_brightness",
+          value: { sdr: 80, hdr: 45, dolbyVision: 60 },
+          source: "profile",
+        },
+      },
+      isError: false,
+    });
+    rerender(<DeviceSettings />);
+    await user.click(screen.getByRole("button", { name: "Change brightness" }));
+    expect(screen.getByRole("spinbutton", { name: "HDR brightness" })).toHaveValue(45);
   });
 
   describe("using profile settings on a device", () => {

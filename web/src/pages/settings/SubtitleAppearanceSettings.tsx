@@ -1,4 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
+import { captureProfileRequestContext, StaleApiRequestContextError } from "@/api/client";
+import { adminAuthorityScope } from "@/api/v2/adminAuthority";
 import { PageHeader } from "@/components/page/PageHeader";
 import { PercentInput } from "@/components/settings/PercentInput";
 import { SubtitleBrightnessFields } from "@/components/settings/SubtitleBrightnessFields";
@@ -26,6 +28,7 @@ import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance
 import { useSubtitleSyncSetting } from "@/hooks/queries/subtitleSync";
 import { useEffectiveSettings } from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
+import { useOptionalAuth } from "@/hooks/useAuth";
 import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useT } from "@/i18n";
 import { optionsFor } from "@/lib/settingsDisplay";
@@ -143,7 +146,13 @@ function SettingRow({ label, description, labelForControl = true, children }: Se
 }
 
 export default function SubtitleAppearanceSettings() {
+  useOptionalAuth();
+  return <ProfileSubtitleAppearanceSettings key={adminAuthorityScope()} />;
+}
+
+function ProfileSubtitleAppearanceSettings() {
   const t = useT();
+  const authority = captureProfileRequestContext();
   const {
     appearance: effectiveSettings,
     isCustomized,
@@ -245,11 +254,12 @@ export default function SubtitleAppearanceSettings() {
     try {
       if (hasAppearanceChanges) await saveAppearance(settings);
       if (hasBrightnessChanges) {
-        await brightnessSetting.save(brightnessPatch);
+        await brightnessSetting.save(brightnessPatch, authority);
         setBrightnessPatch({});
       }
       toast.success(t("web.settings.subtitleAppearance.saved"));
     } catch (error) {
+      if (error instanceof StaleApiRequestContextError) return;
       if (error instanceof ProfileDefaultOverrideClearError) {
         toast.error(t("web.settings.device.settingResetFailed"));
       } else {
@@ -267,12 +277,14 @@ export default function SubtitleAppearanceSettings() {
     try {
       if (isCustomized) await resetAppearance();
       if (brightnessSetting.isSupported && brightnessSetting.isCustomized) {
-        await brightnessSetting.reset();
+        await brightnessSetting.reset(authority);
       }
       discardLocalChanges();
       toast.success(t("web.settings.subtitleAppearance.resetDone"));
-    } catch {
-      toast.error(t("web.settings.subtitleAppearance.resetFailed"));
+    } catch (error) {
+      if (!(error instanceof StaleApiRequestContextError)) {
+        toast.error(t("web.settings.subtitleAppearance.resetFailed"));
+      }
     } finally {
       setPending(false);
     }

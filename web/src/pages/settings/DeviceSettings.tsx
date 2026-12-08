@@ -12,6 +12,7 @@ import { adminAuthorityScope } from "@/api/v2/adminAuthority";
 import { v2ErrorText } from "@/api/v2/request";
 import type { UserDevice } from "@/api/types";
 import { useT } from "@/i18n";
+import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -297,7 +298,7 @@ function DeviceDetail({
   );
   const canUseDeviceSettings = supportedKeys.length > 0;
 
-  const { data: settings = {}, isLoading: settingsLoading } = useEffectiveSettings({
+  const settingsQuery = useEffectiveSettings({
     keys: supportedKeys,
     deviceId: device.device_id,
     profileId: targetProfileId,
@@ -305,7 +306,7 @@ function DeviceDetail({
     // connected server confirms the complete settings capability contract.
     enabled: canUseDeviceSettings,
   });
-  const isLoading = capabilities.isLoading || settingsLoading;
+  const settings = settingsQuery.data;
   const capabilitiesUnavailable = !capabilities.isLoading && !canUseDeviceSettings;
 
   const queryClient = useQueryClient();
@@ -326,7 +327,7 @@ function DeviceDetail({
   const profileWideKeys = supportedKeys.filter(
     (key) =>
       SETTING_DEFINITIONS[key].resolutionOrder[0] === "profile" &&
-      settings[key]?.source === "profile",
+      settings?.[key]?.source === "profile",
   );
   const { data: storedOnDevice } = useStoredSettingValues({
     keys: profileWideKeys,
@@ -341,8 +342,8 @@ function DeviceDetail({
   const [brightnessOpen, setBrightnessOpen] = useState(false);
   const brightnessKey = SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS;
   const brightnessSupported = supportedKeys.includes(brightnessKey);
-  const brightnessSetting = settings[brightnessKey];
-  const appearanceSetting = settings[SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE];
+  const brightnessSetting = settings?.[brightnessKey];
+  const appearanceSetting = settings?.[SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE];
   // Keyed like the admin editor's draft, so a remounted view joins a reset in flight.
   const appearance = useAutosavedDraft(
     parseSubtitleAppearance(appearanceSetting?.value),
@@ -545,7 +546,22 @@ function DeviceDetail({
               : t("web.settings.device.capabilitiesFailed.retry")}
           </Button>
         </div>
-      ) : isLoading ? (
+      ) : !settings && settingsQuery.isError ? (
+        <div
+          role="alert"
+          className="border-border/70 bg-surface space-y-3 rounded-[1.7rem] border p-5"
+        >
+          <p className="text-sm">{loadErrorDescription(settingsQuery.error)}</p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={settingsQuery.isFetching}
+            onClick={() => void settingsQuery.refetch()}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
+      ) : capabilities.isLoading || !settings ? (
         <Skeleton className="h-96 rounded-[1.7rem]" />
       ) : (
         <DeviceSettingGroups
@@ -574,7 +590,9 @@ function DeviceDetail({
             )
           }
           onOpenPanel={(key) => {
-            if (key === brightnessKey && brightnessSupported) setBrightnessOpen(true);
+            if (key === brightnessKey && brightnessSupported && brightnessSetting) {
+              setBrightnessOpen(true);
+            }
             if (key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE) {
               appearance.reset(parseSubtitleAppearance(appearanceSetting?.value));
               setAppearanceOpen(true);
@@ -583,14 +601,14 @@ function DeviceDetail({
         />
       )}
 
-      {brightnessSupported && brightnessOpen && (
+      {brightnessSupported && brightnessOpen && brightnessSetting && (
         <SubtitleBrightnessDialog
           title={t("settingsManifest.playback.subtitle_brightness.label")}
-          value={parseSubtitleBrightness(brightnessSetting?.value)}
+          value={parseSubtitleBrightness(brightnessSetting.value)}
           onClose={() => setBrightnessOpen(false)}
           onSave={(value) => setValue.mutateAsync({ key: brightnessKey, value, identity })}
           onReset={
-            brightnessSetting?.scope === "profile_device"
+            brightnessSetting.scope === "profile_device"
               ? () =>
                   clearValue.mutateAsync({ key: brightnessKey, identity }).catch((error) => {
                     if (!isSettingValueMissing(error)) throw error;
