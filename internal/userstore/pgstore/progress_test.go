@@ -316,10 +316,25 @@ const seriesKeyRangeFixtureSQL = `
 			(1, 'p', 'episode-tvdb-1-1-6', FALSE, '2026-01-01'),
 			(1, 'p', 'generated-1', TRUE, '2026-01-01'),
 			(1, 'p', 'local-abc-3', TRUE, '2026-01-01'),
-			(1, 'other', 'episode-tvdb-1-1-8', TRUE, '2026-01-01');
+			(1, 'other', 'episode-tvdb-1-1-8', TRUE, '2026-01-01'),
+			-- Rewatches: every play at or before the hide cutoff is hidden
+			-- (9, 11); one play after it keeps the episode watched (10, and
+			-- the unanchored local-abc-4).
+			(1, 'p', 'episode-tvdb-1-1-9', TRUE, '2026-01-01'),
+			(1, 'p', 'episode-tvdb-1-1-9', TRUE, '2026-01-15'),
+			(1, 'p', 'episode-tvdb-1-1-10', TRUE, '2026-01-01'),
+			(1, 'p', 'episode-tvdb-1-1-10', TRUE, '2026-03-01'),
+			(1, 'p', 'episode-tvdb-1-1-11', TRUE, '2026-01-01'),
+			(1, 'p', 'episode-tvdb-1-1-11', TRUE, '2026-02-01'),
+			(1, 'p', 'local-abc-4', TRUE, '2026-01-01'),
+			(1, 'p', 'local-abc-4', TRUE, '2026-03-01');
 		INSERT INTO user_history_hidden_items VALUES
 			(1, 'p', 'episode-tvdb-1-1-4', '2026-02-01'),
-			(1, 'p', 'episode-tvdb-1-1-5', '2026-02-01');
+			(1, 'p', 'episode-tvdb-1-1-5', '2026-02-01'),
+			(1, 'p', 'episode-tvdb-1-1-9', '2026-02-01'),
+			(1, 'p', 'episode-tvdb-1-1-10', '2026-02-01'),
+			(1, 'p', 'episode-tvdb-1-1-11', '2026-02-01'),
+			(1, 'p', 'local-abc-4', '2026-02-01');
 		ANALYZE episodes; ANALYZE episode_libraries; ANALYZE user_watch_progress;
 		ANALYZE user_history_hidden_items; ANALYZE user_watch_history;
 `
@@ -327,7 +342,8 @@ const seriesKeyRangeFixtureSQL = `
 // A page of series reads the profile's rows by each series' key range rather
 // than walking every episode. Its counts must match the per-episode rollup of
 // each series, including the cases the key ranges split apart: hidden progress
-// and history, history-only completion, unavailable episodes, an episode whose
+// and history, rewatches on either side of a hide cutoff, history-only
+// completion, unavailable episodes, an episode whose
 // ID carries another series' anchor, and series whose episode IDs carry no
 // anchor at all. Its generic plan must read progress by primary-key range, not
 // through the completed-progress index or the profile's other rows.
@@ -359,9 +375,9 @@ func TestSeriesWatchCountsReadsProgressByKeyRangeDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]userstore.SeriesWatchCounts{
-		"series-tvdb-1":  {TotalEpisodes: 20, WatchedCount: 3, InProgressCount: 2},
+		"series-tvdb-1":  {TotalEpisodes: 20, WatchedCount: 4, InProgressCount: 2},
 		"series-tvdb-10": {TotalEpisodes: 6, WatchedCount: 2},
-		"local-abc":      {TotalEpisodes: 4, WatchedCount: 2, InProgressCount: 1},
+		"local-abc":      {TotalEpisodes: 4, WatchedCount: 3, InProgressCount: 1},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("page of series = %+v, want %+v", got, want)

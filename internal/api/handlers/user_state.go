@@ -81,7 +81,9 @@ func resolveItemUserStatesWithOptions(
 	// Series and season state runs before the flag reads: one rollup per kind
 	// gives each parent's episode counts, and Played is every available
 	// episode watched. When the store has no rollup or it fails, the episodes
-	// are listed instead and their IDs join the played reads.
+	// are listed instead and their IDs join the played reads. A failed listing
+	// leaves only its own parents unplayed and without counts; the page's
+	// other state is still read.
 	var seriesCounts, seasonCounts map[string]userstore.SeriesWatchCounts
 	if rollup, ok := store.(userstore.SeriesEpisodeRollupStore); ok {
 		seriesCounts = loadEpisodeCounts(ctx, "series", rollup.SeriesEpisodeWatchCounts, profileID, seriesIDs)
@@ -94,7 +96,9 @@ func resolveItemUserStatesWithOptions(
 		if len(seriesIDs) > 0 && seriesCounts == nil {
 			seriesEpisodes, err = episodeRepo.ListIDsBySeriesIDs(ctx, seriesIDs)
 			if err != nil {
-				return nil, err
+				slog.WarnContext(ctx, "listing series episodes failed", "component", "api", "error", err)
+				// A partial list could mark a series played on its first episodes.
+				seriesEpisodes = nil
 			}
 			for _, episodes := range seriesEpisodes {
 				for _, episodeID := range episodes {
@@ -112,7 +116,8 @@ func resolveItemUserStatesWithOptions(
 		if len(seasonIDs) > 0 && seasonCounts == nil {
 			seasonEpisodes, err = episodeRepo.ListIDsBySeasonIDs(ctx, seasonIDs)
 			if err != nil {
-				return nil, err
+				slog.WarnContext(ctx, "listing season episodes failed", "component", "api", "error", err)
+				seasonEpisodes = nil
 			}
 			for _, episodes := range seasonEpisodes {
 				for _, episodeID := range episodes {

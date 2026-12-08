@@ -38,6 +38,10 @@ import (
 //     progress read leaves completion to the aggregate, so that the completed
 //     progress cursor index, whose leading updated_at cannot bound the range,
 //     never serves it: each series would rescan every completed row.
+//   - Only an episode's newest completed history row is kept: a profile
+//     that rewatched an episode has one row per play, and the episode has a
+//     visible completion exactly when its newest one is visible, since one
+//     hide cutoff applies to all of them.
 //   - The hide check is a key lookup per row read rather than an anti-join,
 //     which would hash every hidden item of the profile; some profiles have
 //     over 100k.
@@ -76,11 +80,12 @@ const seriesWatchCountsSQL = `
 				WHERE p.user_id = $1 AND p.profile_id = $2
 				  AND p.media_item_id >= series.id_from AND p.media_item_id < series.id_to
 				UNION ALL
-				SELECT h.media_item_id, TRUE, FALSE, h.watched_at
+				(SELECT DISTINCT ON (h.media_item_id) h.media_item_id, TRUE, FALSE, h.watched_at
 				FROM user_watch_history h
 				WHERE h.user_id = $1 AND h.profile_id = $2
 				  AND h.media_item_id >= series.id_from AND h.media_item_id < series.id_to
 				  AND h.completed
+				ORDER BY h.media_item_id, h.watched_at DESC)
 				OFFSET 0
 			) r
 			UNION ALL
@@ -91,10 +96,12 @@ const seriesWatchCountsSQL = `
 				FROM user_watch_progress p
 				WHERE p.user_id = $1 AND p.profile_id = $2 AND p.media_item_id = unanchored.episode_id
 				UNION ALL
-				SELECT h.media_item_id, TRUE, FALSE, h.watched_at
+				(SELECT h.media_item_id, TRUE, FALSE, h.watched_at
 				FROM user_watch_history h
 				WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = unanchored.episode_id
 				  AND h.completed
+				ORDER BY h.watched_at DESC
+				LIMIT 1)
 				OFFSET 0
 			) r
 		) w
