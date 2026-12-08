@@ -47,6 +47,10 @@ const (
 	// overlaySummaryCachePruneInterval bounds how often expired entries are
 	// swept, so scopes nobody requests again do not linger.
 	overlaySummaryCachePruneInterval = time.Minute
+	// overlaySummaryEvictionMemory bounds how many evicted IDs the race guard
+	// remembers. Past it the guard forgets them all and rejects every load
+	// that started before, as a single global counter would.
+	overlaySummaryEvictionMemory = 50_000
 )
 
 // overlayTieMode is how equal-ranked files resolve to one winner. Its name
@@ -75,11 +79,18 @@ type overlaySummaryCache struct {
 	seriesCards map[string]map[string]int
 	entries     int
 	lastPrune   time.Time
-	// epoch advances on every eviction. A load records it before querying and
-	// stores its result only if no eviction ran meanwhile, so a query that
-	// read a file before a change cannot put the old badge back. Copied from
-	// the resolved-list cache in internal/sections/resolvedlistcache.go.
+	// epoch advances on every eviction. A load records it before querying,
+	// and store drops each card an eviction since then reached, so a query
+	// that read a file before a change cannot put the old badge back. Cards
+	// no eviction reached are still stored, so a scan's stream of unrelated
+	// changes does not keep a cold Home from warming. Like the resolved-list
+	// cache's guard in internal/sections/resolvedlistcache.go, but per card.
 	epoch uint64
+	// evictedAt is the last epoch at which each evicted ID, and the series it
+	// names, was evicted. It is complete only for loads that started at or
+	// after evictedFloor; store rejects older loads outright.
+	evictedAt    map[string]uint64
+	evictedFloor uint64
 }
 
 func newOverlaySummaryCache() *overlaySummaryCache {
@@ -87,6 +98,7 @@ func newOverlaySummaryCache() *overlaySummaryCache {
 		now:         time.Now,
 		scopes:      make(map[string]map[string]overlaySummaryCacheEntry),
 		seriesCards: make(map[string]map[string]int),
+		evictedAt:   make(map[string]uint64),
 	}
 }
 
@@ -154,7 +166,7 @@ func (c *overlaySummaryCache) lookup(scope string, contentIDs []string) (map[str
 }
 
 // store caches the loaded summaries of contentIDs, and the absence of one for
-// each ID loaded has none, unless an eviction ran since epoch was read.
+// each ID loaded has none, except for cards an eviction since epoch reached.
 func (c *overlaySummaryCache) store(scope string, contentIDs []string, loaded map[string]*models.OverlaySummary, epoch uint64) {
 	if len(contentIDs) == 0 || len(contentIDs) > overlaySummaryCacheMaxEntries {
 		return
@@ -162,7 +174,7 @@ func (c *overlaySummaryCache) store(scope string, contentIDs []string, loaded ma
 	now := c.now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.epoch != epoch {
+	if epoch < c.evictedFloor {
 		return
 	}
 	c.pruneLocked(now)
@@ -170,12 +182,15 @@ func (c *overlaySummaryCache) store(scope string, contentIDs []string, loaded ma
 		c.dropArbitraryLocked(c.entries + len(contentIDs) - overlaySummaryCacheMaxEntries)
 	}
 	cards := c.scopes[scope]
-	if cards == nil {
-		cards = make(map[string]overlaySummaryCacheEntry, len(contentIDs))
-		c.scopes[scope] = cards
-	}
 	expiresAt := now.Add(overlaySummaryCacheTTL)
 	for _, id := range contentIDs {
+		if epoch != c.epoch && c.evictedSinceLocked(id, epoch) {
+			continue
+		}
+		if cards == nil {
+			cards = make(map[string]overlaySummaryCacheEntry, len(contentIDs))
+			c.scopes[scope] = cards
+		}
 		entry := overlaySummaryCacheEntry{expiresAt: expiresAt}
 		if summary := loaded[id]; summary != nil {
 			entry.summary, entry.hasBadges = *summary, true
@@ -188,28 +203,47 @@ func (c *overlaySummaryCache) store(scope string, contentIDs []string, loaded ma
 	}
 }
 
+// evictedSinceLocked reports whether an eviction after epoch reached the card
+// id: one that named the card itself, or the series its ID names, which
+// evict clears with every episode and season card of that series, cached or
+// not.
+func (c *overlaySummaryCache) evictedSinceLocked(id string, epoch uint64) bool {
+	if c.evictedAt[id] > epoch {
+		return true
+	}
+	seriesID, ok := contentid.SeriesIDFromContentID(id)
+	return ok && seriesID != id && c.evictedAt[seriesID] > epoch
+}
+
 func (c *overlaySummaryCache) evict(contentIDs ...string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	evicted := false
+	var targets []string
 	for _, id := range contentIDs {
 		if id = strings.TrimSpace(id); id == "" {
 			continue
 		}
-		evicted = true
-		targets := []string{id}
+		targets = append(targets, id)
 		if seriesID, ok := contentid.SeriesIDFromContentID(id); ok && seriesID != id {
 			targets = append(targets, seriesID)
 		}
-		for _, target := range targets {
-			c.deleteCardLocked(target)
-			for card := range c.seriesCards[target] {
-				c.deleteCardLocked(card)
-			}
-		}
 	}
-	if evicted {
-		c.epoch++
+	if len(targets) == 0 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.epoch++
+	if len(c.evictedAt)+len(targets) > overlaySummaryEvictionMemory {
+		// Forget every evicted ID; loads that started before now can no longer
+		// be checked card by card, so store rejects them.
+		c.evictedAt = make(map[string]uint64)
+		c.evictedFloor = c.epoch
+	}
+	for _, target := range targets {
+		c.evictedAt[target] = c.epoch
+		c.deleteCardLocked(target)
+		for card := range c.seriesCards[target] {
+			c.deleteCardLocked(card)
+		}
 	}
 }
 

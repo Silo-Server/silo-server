@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -140,6 +141,26 @@ func TestOverlaySummaryCacheSkipsLoadsThatRacedAnEviction(t *testing.T) {
 	fill(t, c, scope, testMovie)
 	if misses := cachedMisses(c, scope, testMovie); len(misses) != 0 {
 		t.Fatal("a load after the eviction was not cached")
+	}
+
+	// An episode's change reaches its series and every sibling, cached or
+	// not; cards it does not reach are still stored.
+	all := []string{testSeries, testEpisode1, testOther, testOtherEp}
+	_, misses, epoch = c.lookup(scope, all)
+	c.evict(testEpisode2)
+	c.store(scope, misses, map[string]*models.OverlaySummary{}, epoch)
+	if misses := cachedMisses(c, scope, all...); !slices.Equal(misses, []string{testEpisode1, testSeries}) {
+		t.Fatalf("misses after a racing sibling eviction = %v", misses)
+	}
+
+	// Once the guard forgets evicted IDs, loads that started earlier store nothing.
+	_, misses, epoch = c.lookup(scope, []string{testEpisode1})
+	for i := range overlaySummaryEvictionMemory + 1 {
+		c.evict("movie-tmdb-" + strconv.Itoa(i))
+	}
+	c.store(scope, misses, map[string]*models.OverlaySummary{}, epoch)
+	if misses := cachedMisses(c, scope, testEpisode1); len(misses) != 1 {
+		t.Fatal("a load older than the guard's memory was stored")
 	}
 }
 
