@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ChevronDown, Download, Ear, Loader2, Search } from "lucide-react";
 
 import type { FileVersion, SubtitleResult } from "@/api/types";
@@ -32,7 +32,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   getLanguageName,
-  preferredLanguageOption,
+  preferredSubtitleSearchLanguage,
   subtitleLanguageOptions,
 } from "@/player/utils/languageNames";
 import { SubtitleUploadForm } from "@/components/subtitles/SubtitleUploadForm";
@@ -103,7 +103,7 @@ export default function SubtitleSearchDialog({
   const searchAbortRef = useRef<AbortController | null>(null);
 
   const [selectedLanguage, setSelectedLanguage] = useState(() =>
-    preferredLanguageOption(preferredLanguage, subtitleLanguageOptions()),
+    preferredSubtitleSearchLanguage(preferredLanguage),
   );
   const [results, setResults] = useState<SubtitleResult[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -113,10 +113,9 @@ export default function SubtitleSearchDialog({
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
 
-  // Seeded when the dialog opens; a preference that changes while it is open
+  // Read when the dialog opens; a preference that changes while it is open
   // leaves the current choice and any search in flight alone.
-  const preferredLanguageRef = useRef(preferredLanguage);
-  preferredLanguageRef.current = preferredLanguage;
+  const openingLanguage = useEffectEvent(() => preferredSubtitleSearchLanguage(preferredLanguage));
 
   // Reset state when dialog opens/closes or version changes.
   useEffect(() => {
@@ -127,9 +126,7 @@ export default function SubtitleSearchDialog({
       return;
     }
 
-    setSelectedLanguage(
-      preferredLanguageOption(preferredLanguageRef.current, subtitleLanguageOptions()),
-    );
+    setSelectedLanguage(openingLanguage());
     setResults([]);
     setWarnings([]);
     setSearchError(null);

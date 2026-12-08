@@ -89,14 +89,12 @@ export const languageOptions = namedOptions(COMMON_LANGUAGE_CODES);
 export const subtitleLanguageOptions = namedOptions(SUBTITLE_LANGUAGE_CODES);
 
 /**
- * The code in `options` that matches a preference such as the profile's
- * subtitle language: the exact tag, else its base language, else English.
+ * The subtitle language a search starts on for a preference such as the
+ * profile's subtitle language: the exact tag, else its base language, else
+ * English.
  */
-export function preferredLanguageOption(
-  preferred: string | null | undefined,
-  options: readonly LanguageOption[],
-): string {
-  const codes = new Set(options.map((option) => option.code));
+export function preferredSubtitleSearchLanguage(preferred: string | null | undefined): string {
+  const codes = new Set(subtitleLanguageOptions().map((option) => option.code));
   const exact = canonicalLanguageTag(preferred ?? "");
   if (exact && codes.has(exact)) return exact;
   const base = normalizeLanguageCode(preferred);
