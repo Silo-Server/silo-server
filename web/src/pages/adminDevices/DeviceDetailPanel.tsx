@@ -112,7 +112,10 @@ export function DeviceDetailPanel({
   };
   const [settingToReset, setSettingToReset] = useState<AdminDeviceSetting | null>(null);
   const [profileToReset, setProfileToReset] = useState<{ id: string; name: string } | null>(null);
-  if (!settingsReady && profileToReset !== null) setProfileToReset(null);
+  if (!settingsReady) {
+    if (settingToReset !== null) setSettingToReset(null);
+    if (profileToReset !== null) setProfileToReset(null);
+  }
   // The row the editor opened on: a real override or a synthesized default
   // row from the manifest. The subtitle appearance editor reads the live row
   // for the same target below, so it sees an override its own save created.

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -49,18 +49,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 const brightness = SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS;
 
-it.each([
-  { action: "Reset", confirm: "Reset override" },
-  { action: "Reset all overrides", confirm: "Reset all" },
-])("blocks brightness edits through $confirm and a panel remount", async ({ action, confirm }) => {
+function setupPanel(
+  readSettings: () => Response | Promise<Response>,
+  deleteSetting: () => Promise<Response>,
+) {
   const user = userEvent.setup();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  let finishDelete!: (response: Response) => void;
-  const deletion = new Promise<Response>((resolve) => {
-    finishDelete = resolve;
-  });
-  const deleteSetting = vi.fn(() => deletion);
-  let settingsReads = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -70,30 +64,9 @@ it.each([
       if (!url.includes("/settings/values")) {
         return Response.json({ items: [], page: { has_more: false } });
       }
-      // Keep the refetch pending to exercise the delete's update to the cache.
-      if (settingsReads++ > 0) return new Promise<Response>(() => undefined);
-      return Response.json({
-        revision: 1,
-        page: { has_more: false },
-        items: [
-          {
-            key: brightness,
-            scope: "profile",
-            profile_id: "profile-1",
-            value: { sdr: 70, hdr: 40, dolbyVision: 60 },
-          },
-          {
-            key: brightness,
-            scope: "profile_device",
-            profile_id: "profile-1",
-            device_id: "living-room",
-            value: { sdr: 90, hdr: 28, dolbyVision: 60 },
-          },
-        ],
-      });
+      return readSettings();
     }),
   );
-
   const view = (deviceId: string) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -108,17 +81,74 @@ it.each([
       </MemoryRouter>
     </QueryClientProvider>
   );
-  const editBrightness = () => screen.getByRole("button", { name: "Change brightness" });
   const { rerender } = render(view("living-room"));
+  return { user, client, showDevice: (deviceId: string) => rerender(view(deviceId)) };
+}
+
+function storedSettingsResponse() {
+  return Response.json({
+    revision: 1,
+    page: { has_more: false },
+    items: [
+      {
+        key: brightness,
+        scope: "profile",
+        profile_id: "profile-1",
+        value: { sdr: 70, hdr: 40, dolbyVision: 60 },
+      },
+      {
+        key: brightness,
+        scope: "profile_device",
+        profile_id: "profile-1",
+        device_id: "living-room",
+        value: { sdr: 90, hdr: 28, dolbyVision: 60 },
+      },
+    ],
+  });
+}
+
+it("dismisses the individual reset confirmation when settings fail to refresh", async () => {
+  const readSettings = vi.fn(storedSettingsResponse);
+  const deleteSetting = vi.fn();
+  const { user, client } = setupPanel(readSettings, deleteSetting);
+  await user.click(await screen.findByRole("button", { name: "Reset" }));
+  expect(screen.getByRole("alertdialog")).toBeVisible();
+
+  readSettings.mockImplementationOnce(() => new Response(null, { status: 503 }));
+  await act(() => client.invalidateQueries());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  await user.click(await screen.findByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByRole("button", { name: "Reset" })).toBeEnabled();
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(deleteSetting).not.toHaveBeenCalled();
+});
+
+it.each([
+  { action: "Reset", confirm: "Reset override" },
+  { action: "Reset all overrides", confirm: "Reset all" },
+])("blocks brightness edits through $confirm and a panel remount", async ({ action, confirm }) => {
+  let finishDelete!: (response: Response) => void;
+  const deletion = new Promise<Response>((resolve) => {
+    finishDelete = resolve;
+  });
+  const deleteSetting = vi.fn(() => deletion);
+  // Keep the refetch pending to exercise the delete's update to the cache.
+  const readSettings = vi
+    .fn(() => new Promise<Response>(() => undefined))
+    .mockImplementationOnce(async () => storedSettingsResponse());
+  const { user, showDevice } = setupPanel(readSettings, deleteSetting);
+
+  const editBrightness = () => screen.getByRole("button", { name: "Change brightness" });
   await user.click(await screen.findByRole("button", { name: action }));
   const dialog = screen.getByRole("alertdialog");
   await user.click(within(dialog).getByRole("button", { name: confirm }));
   await waitFor(() => expect(deleteSetting).toHaveBeenCalledOnce());
   expect(editBrightness()).toBeDisabled();
 
-  rerender(view("bedroom"));
+  showDevice("bedroom");
   expect(editBrightness()).toBeEnabled();
-  rerender(view("living-room"));
+  showDevice("living-room");
   expect(editBrightness()).toBeDisabled();
   await user.click(screen.getByRole("tab", { name: /Alex/ }));
   expect(editBrightness()).toBeEnabled();
