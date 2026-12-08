@@ -107,6 +107,84 @@ func TestPluginImageResolverCachesOnlyKnownUsableExpiries(t *testing.T) {
 	}
 }
 
+// storedLinkResolver is an artwork resolver whose every link expires at one
+// fixed time, as the issuer reports it.
+type storedLinkResolver struct{ expiry time.Time }
+
+func (r storedLinkResolver) ResolveURLs(_ context.Context, keys []string) map[string]catalog.ResolvedImageURL {
+	out := make(map[string]catalog.ResolvedImageURL, len(keys))
+	for _, key := range keys {
+		expiry := r.expiry
+		out[key] = catalog.ResolvedImageURL{URL: "https://store.test/" + key, ExpiresAt: &expiry, Key: key, Exact: true, LinkExpiresAt: expiry}
+	}
+	return out
+}
+
+// publishedKeys answers the publication lookup from a fixed table.
+type publishedKeys map[string][]string
+
+func (p publishedKeys) ArtworkAvailability(_ context.Context, originals []string) (map[string]ArtworkAvailability, error) {
+	out := make(map[string]ArtworkAvailability, len(originals))
+	for _, original := range originals {
+		if keys, ok := p[original]; ok {
+			out[original] = ArtworkAvailability{Published: keys}
+		}
+	}
+	return out, nil
+}
+
+// The stored-art resolver names the key it served and whether that is the rung
+// the request mapped to, and keeps the issuer's link expiry apart from the
+// bound its own cache puts on ExpiresAt.
+func TestResolveStoredBatchReportsServedKey(t *testing.T) {
+	const (
+		revWithLarge    = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+		revWithoutLarge = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+	)
+	posterKey := func(variant, revision string) string {
+		return "tmdb/movies/550/poster/" + variant + "." + revision + ".webp"
+	}
+	linkExpiry := time.Now().Add(76 * time.Hour)
+	resolver := NewPluginImageResolver()
+	defer resolver.Close()
+	resolver.SetArtworkResolver(storedLinkResolver{expiry: linkExpiry})
+	// The first revision published the large rung; the second was cached before
+	// a ladder change added it.
+	resolver.SetArtworkAvailabilityReader(publishedKeys{
+		posterKey("original", revWithLarge):    {posterKey("original", revWithLarge), posterKey("w1000", revWithLarge), posterKey("w500", revWithLarge), posterKey("w300", revWithLarge)},
+		posterKey("original", revWithoutLarge): {posterKey("original", revWithoutLarge), posterKey("w500", revWithoutLarge), posterKey("w300", revWithoutLarge)},
+	})
+
+	for name, tc := range map[string]struct {
+		requested string
+		wantKey   string
+		wantExact bool
+	}{
+		"published rung":  {posterKey("w1000", revWithLarge), posterKey("w1000", revWithLarge), true},
+		"ladder fallback": {posterKey("w1000", revWithoutLarge), posterKey("w500", revWithoutLarge), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := resolver.ResolveImageURLsWithExpiry(t.Context(), []string{tc.requested}, "")[tc.requested]
+			if got.URL == "" {
+				t.Fatalf("no URL for %s", tc.requested)
+			}
+			if got.Key != tc.wantKey {
+				t.Errorf("Key = %q, want %q", got.Key, tc.wantKey)
+			}
+			if got.Exact != tc.wantExact {
+				t.Errorf("Exact = %v, want %v", got.Exact, tc.wantExact)
+			}
+			if !got.LinkExpiresAt.Equal(linkExpiry) {
+				t.Errorf("LinkExpiresAt = %s, want the issuer's %s", got.LinkExpiresAt, linkExpiry)
+			}
+			bound := time.Now().Add(5*time.Minute + resolvedURLCacheSafetyMargin)
+			if got.ExpiresAt == nil || got.ExpiresAt.After(bound) {
+				t.Errorf("ExpiresAt = %v, want no later than %s", got.ExpiresAt, bound)
+			}
+		})
+	}
+}
+
 func TestPluginImageResolverCoalescesConcurrentBatchMisses(t *testing.T) {
 	expiresAt := time.Now().Add(time.Hour)
 	source := &fakeExpiringImageSource{expiresAt: &expiresAt, delay: 50 * time.Millisecond}

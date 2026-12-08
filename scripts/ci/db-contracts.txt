@@ -2030,3 +2030,17 @@
 ./internal/api/handlers TestPageLibraryServerCollectionsDB
 ./internal/sections TestWatchlistRowSkipsPromotionWhenTheFetchMustNotWritePostgres
 ./internal/api/handlers TestPreviewAccountProfileSectionLocalizesForTheProfileDB
+
+# Library posters: a replaced or cleared poster stays readable until the
+# collector's deadline, and the folder's legacy object goes only after the row
+# update commits.
+./internal/apiv2 TestLibraryPosterRetentionDB
+./internal/apiv2 TestLibraryPosterUploadWritesNothingWithoutAReservationDB
+
+# Jellyfin item image tags: one image has one tag in every response that offers
+# it, and the tag follows the stored path only.
+./internal/jellycompat TestItemImageTagsAgreeAcrossResponsesDB
+
+# Localized image candidates: every language a slot can show, by the catalog's own
+# lock, sidecar and parent-image rules.
+./internal/catalog TestLocalizedSlotPathsDB

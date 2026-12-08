@@ -235,6 +235,38 @@ func (r *MediaItemLocalizationRepository) GetByContentIDs(ctx context.Context, c
 	return result, nil
 }
 
+// ListByContentID returns every stored language's localization of one title,
+// read by the table's primary key.
+func (r *MediaItemLocalizationRepository) ListByContentID(ctx context.Context, contentID string) ([]*models.MediaItemLocalization, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT content_id, language, title, sort_title, overview, tagline,
+		       poster_path, poster_source_path, poster_thumbhash,
+		       backdrop_path, backdrop_source_path, backdrop_thumbhash,
+		       logo_path, logo_source_path,
+		       overview_source, tagline_source,
+		       created_at, updated_at
+		FROM media_item_localizations
+		WHERE content_id = $1
+		ORDER BY language
+	`, contentID)
+	if err != nil {
+		return nil, fmt.Errorf("querying media item localizations: %w", err)
+	}
+	defer rows.Close()
+	var result []*models.MediaItemLocalization
+	for rows.Next() {
+		loc, scanErr := scanMediaItemLocalization(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		result = append(result, loc)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating media item localizations: %w", err)
+	}
+	return result, nil
+}
+
 func (r *MediaItemLocalizationRepository) UpdateArtworkIfSourceMatches(ctx context.Context, contentID, language, imageType, sourcePath, cachedPath, thumbhash string) (bool, error) {
 	if r == nil || r.pool == nil {
 		return false, nil
@@ -445,6 +477,34 @@ func (r *SeasonLocalizationRepository) GetBySeasonIDs(ctx context.Context, seaso
 			return nil, scanErr
 		}
 		result[loc.SeasonContentID] = loc
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating season localizations: %w", err)
+	}
+	return result, nil
+}
+
+// ListBySeasonID returns every stored language's localization of one season,
+// read by the table's primary key.
+func (r *SeasonLocalizationRepository) ListBySeasonID(ctx context.Context, seasonContentID string) ([]*models.SeasonLocalization, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT season_content_id, language, title, overview, poster_path, poster_source_path, poster_thumbhash,
+		       overview_source, created_at, updated_at
+		FROM season_localizations
+		WHERE season_content_id = $1
+		ORDER BY language
+	`, seasonContentID)
+	if err != nil {
+		return nil, fmt.Errorf("querying season localizations: %w", err)
+	}
+	defer rows.Close()
+	var result []*models.SeasonLocalization
+	for rows.Next() {
+		loc, scanErr := scanSeasonLocalization(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		result = append(result, loc)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating season localizations: %w", err)

@@ -62,6 +62,10 @@ type LibraryHandler struct {
 	appCtx                context.Context
 	EventBus              cache.EventBus
 	EventsHub             *evt.Hub
+	// ArtworkReservations reserves a poster upload's key with the artwork
+	// collector before the object is written. NewLibraryHandler sets it when
+	// it has a pool; an upload refuses to write while it is nil.
+	ArtworkReservations collectionArtworkReserver
 	// RealtimeHub, when set, publishes catalog.library.changed when a
 	// library is turned on or off.
 	RealtimeHub  *notifications.Hub
@@ -189,7 +193,7 @@ func NewLibraryHandler(
 		groupOverrideRepo = scanner.NewMediaGroupOverrideRepository(pool)
 		observedLocationRepo = scanner.NewObservedLocationRepository(pool)
 	}
-	return &LibraryHandler{
+	h := &LibraryHandler{
 		folderRepo:           folderRepo,
 		ingester:             ingester,
 		userRepo:             userRepo,
@@ -200,6 +204,10 @@ func NewLibraryHandler(
 		ObservedLocationRepo: observedLocationRepo,
 		appCtx:               ctx,
 	}
+	if pool != nil {
+		h.ArtworkReservations = catalog.NewArtworkReservations(pool)
+	}
+	return h
 }
 
 func (h *LibraryHandler) SetChainCacheInvalidator(invalidator interface{ InvalidateChainCache() }) {

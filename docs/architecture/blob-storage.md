@@ -34,7 +34,7 @@ root, where the key prefixes each caller already uses keep the namespaces apart:
 | `<provider>/<kind>/<id>/<imageType>/…` | artwork (`internal/artworkkey`) |
 | `branding/…` | branding assets |
 | `collection-images/…` | collection artwork |
-| `library-posters/…` | library posters |
+| `library-posters/…` | library posters: `library-posters/{id}/poster/original.{sha256}{ext}` for an upload, `library-posters/{id}{ext}` for one made before uploads were versioned |
 | `overlay-images/…` | card overlay badge images, one `<sha256>.webp` per image the `overlay_images` table lists |
 | `chapter-images/…` | chapter thumbnails: one `{file_id}/{chapter_index}/w{width}.webp` per chapter at `playback.preview_image_width`, the key `thumbnail_path` holds |
 | `markers/…` | intro and credit markers |
@@ -57,8 +57,9 @@ store holds them (`blobgc.Namespace.Store`).
 
 On a local backend every namespace shares one root, so the signed artwork
 route (`/api/v2/artwork/…`) and the artwork signer refuse keys under
-`backups/`, `diagnostics/`, and `catalog-seeds/`
-(`blobstore.UnservedNamespaces`): their own routes serve them to whoever may
+`backups/`, `diagnostics/`, and `catalog-seeds/` in any letter case
+(`blobstore.UnservedNamespaces`; a local volume that ignores case opens
+`Backups/` as the backups directory): their own routes serve them to whoever may
 read them, and no stored path, however it was written, can turn one into an
 artwork link.
 
@@ -80,8 +81,10 @@ the next. The unserved namespaces above are never swept, even when a plugin's
 slug put a row there: a restore keeps copies of overwritten artwork under
 `backups/` in the artwork key shape. Nor are `collection-images/` and
 `user-collection-images/`, which hold collage rows next to uploads that have no
-source to fetch again. Only lowercase prefixes are swept
-(`ArtworkSweepablePrefix`), and no prefix, core ones included, whose name is
+source to fetch again, or `library-posters/`, which holds uploads too and is
+left to the revision collector (see the library poster paragraph below). Only
+lowercase
+prefixes are swept (`ArtworkSweepablePrefix`), and no prefix, core ones included, whose name is
 also tracked under another spelling (`ArtworkStorageSweeper.Prefixes`): a local
 backend on a case-insensitive filesystem lists every spelling as one directory,
 while the reference check matches catalog paths exactly. `parseArtworkObjectKey`
@@ -93,8 +96,11 @@ keeps an object only while a column listed in `artworkSweepSurfaces()`
 does, so a new column or table that holds cached artwork must be listed there.
 The sweep deletes under the collector's row locks (`deleteUnlessRecached`) and
 leaves an unreferenced object alone while its revision's collector row has
-`not_before` in the future, so replaced art inside its retention (see "Replaced
-art outlives its links" below) is the collector's to delete, not the sweep's.
+`not_before` in the future, even once the object is older than the sweep's
+24-hour age floor and on a page with fewer than 50 parsed objects, where the
+anomaly guard does not apply. A trigger sets that deadline to 76 hours after
+the replacement, so replaced art inside its retention (see "Replaced art
+outlives its links" below) is the collector's to delete, not the sweep's.
 If its source can be a provider URL, it must also be in the provider-artwork
 backfill and repair queries (`imageCacheDiscoverySourceQuery` and
 `enqueueArtworkRepair` in `internal/metadata/image_cache_job_repo.go`):
@@ -523,8 +529,8 @@ ends. A freshly signed link works for between the Grace and Window + Grace
 lowering the setting shortens the Grace, not the Window. The stored-art
 resolver remembers a link for at most 5 minutes, so just after a Window
 boundary it can hand out the previous Window's link for up to about 5 minutes;
-such a link has up to 5 minutes less than the Grace left. A library poster
-(`library-posters/`) is replaced in place at one key, so on S3 and token links
+such a link has up to 5 minutes less than the Grace left. A legacy library
+poster (`library-posters/{id}{ext}`) is replaced in place at one key, so on S3 and token links
 every read signs a fresh URL (a read at least one second later gets a new one,
 since signing times have one-second precision) and the local route keeps the
 Short bucket and revalidates with the ETag. Every other key (a catalog file
@@ -545,16 +551,30 @@ the replacement keeps working until it expires. Signing holds this for a link
 held for the Window: a Grace above 4 hours is cut to 4 hours
 (`artworkkey.WindowGrace`). A token lifetime above 3 days 4 hours stays the
 documented limit: such a token link outlives the retention. Database triggers queue the
-displaced path when a catalog row or a collection's poster or backdrop changes,
-and when a collage row is deleted; a collection trigger queues a path only when
-it lies in that collection's own image directory, so a path the row borrowed
-from another surface is never queued. An uploaded collection image reserves its
-exact object keys with the collector before the first object is written
+displaced path when a catalog row, a collection's poster or backdrop, or a
+library's poster changes, and when a collage row is deleted; a collection or
+library trigger queues a path only when it lies in that row's own image
+directory, so a path the row borrowed from another surface is never queued. An
+uploaded collection image or library poster reserves its exact object keys with
+the collector before the first object is written
 (`catalog.ArtworkReservations`): an upload that dies before the row names the
 revision is collected after the retention, and a reservation for a path a
 collector worker is processing is refused, which answers the upload
 `503 dependency_unavailable` with `Retry-After: 30`. Deleting a collection removes its uploaded
 poster and backdrop at once and leaves its collages to the collector.
+
+A library poster upload is stored as
+`library-posters/{id}/poster/original.{sha256}{ext}`, where `sha256` is the
+digest of the uploaded bytes, so the same bytes always give the same key.
+Replacing or clearing a poster with such a key leaves the old object to the
+collector for the retention period. A poster made before uploads were versioned
+(`library-posters/{id}{ext}`) is deleted directly, after the row update
+commits, and only when it is that library's own legacy name. The retention
+covers a replaced or cleared poster at the default Grace, not the deletion of a
+whole library: no row update queues that poster, and one the collector already
+parked becomes collectable once the dormant sweep finds no row naming it.
+Change library posters only after every node of a cluster runs a version with
+this rule, because an older node deletes a replaced versioned poster at once.
 
 **Origin headers and URL lifetimes are separate.** A link's lifetime decides how
 long a client may fetch it, and `exp` limits cold reads at the origin only. The
@@ -562,12 +582,12 @@ response's `Cache-Control` decides how long a client or shared cache may keep
 the bytes:
 
 - Month, `public, max-age=2592000, immutable`: catalog art, including `local/`
-  and `nfo/` copies, new admin collection uploads, chapter and marker
-  thumbnails named by a digest, and seek-preview sheets.
+  and `nfo/` copies, new admin collection uploads, versioned library posters,
+  chapter and marker thumbnails named by a digest, and seek-preview sheets.
 - Week, `private, max-age=604800, immutable`: new personal collection uploads.
   Week responses never go to a shared cache.
 - No long header for any other key (collages, legacy collection uploads,
-  avatars, legacy catalog files, legacy chapter keys, library posters).
+  avatars, legacy catalog files, legacy chapter keys, legacy library posters).
   `artworkkey.CacheControl` returns `""` for a key in a private namespace that
   is not exactly a Week shape, so a malformed key under `profile-avatars/` or
   `user-collection-images/` never gets the public value.
@@ -598,7 +618,7 @@ a quarter of the token lifetime, capped at the Window. At the default token
 lifetime of 3 hours that is 45 minutes; at 4 hours it is 1 hour; at 6 hours,
 2 hours; and at 3 days 4 hours (273,600 s), the full 72 hours. A token lifetime
 under 5 hours 20 minutes leaves a link with less than the 4-hour Grace. Other presigned and token URLs for a key in the Short class are stable
-within the bucket, library posters are issued fresh on every resolve, and
+within the bucket, legacy library posters are issued fresh on every resolve, and
 public URLs never change.
 
 Every backend consults the publication manifest for a rung a ladder change

@@ -204,6 +204,8 @@ func TestServeArtworkCacheControlByClass(t *testing.T) {
 		"collage":        {"collection-images/c1/collage/original.0123456789abcdef.webp", ""},
 		"legacy avatar":  {"profile-avatars/1/p/w256.webp", "private, no-cache"},
 		"library poster": {"library-posters/3.webp", "private, no-cache"},
+		// A versioned library poster is content-addressed: any cache may keep it.
+		"versioned library poster": {"library-posters/3/poster/original." + hex64 + ".webp", "public, max-age=2592000, immutable"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := store.Put(t.Context(), tc.key, []byte("image")); err != nil {

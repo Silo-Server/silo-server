@@ -89,7 +89,7 @@ does this viewer see". Never build a viewer-facing response from `poster_url` al
   collage with `poster_is_collage`, so a client can tell it from an uploaded poster.
 - Jellyfin BoxSets resolve posters for the session's viewer. A collage's image tag carries its
   key and a signature (32 hex digits), so the image route can serve the tagged collage to a
-  request without a session. Collage URLs are never seeded into the shared compat image cache.
+  request without a session. The compat image route keeps no per-node image memo.
 
 Collection list responses differ by viewer. None of them may be cached across profiles.
 

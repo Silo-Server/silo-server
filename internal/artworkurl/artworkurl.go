@@ -255,13 +255,13 @@ func (r ServerResolver) ResolveURLs(ctx context.Context, keys []string) map[stri
 			break
 		}
 		url, exp := r.signer.Sign(key, time.Now())
-		out[key] = catalog.ResolvedImageURL{URL: url, ExpiresAt: &exp}
+		out[key] = catalog.ResolvedImageURL{URL: url, ExpiresAt: &exp, Key: key, Exact: true, LinkExpiresAt: exp}
 	}
 	return out
 }
 func (r ServerResolver) ResolveURLFor(_ context.Context, key string, ttl time.Duration) (catalog.ResolvedImageURL, bool) {
 	url, exp := r.signer.SignFor(key, time.Now(), ttl)
-	return catalog.ResolvedImageURL{URL: url, ExpiresAt: &exp}, true
+	return catalog.ResolvedImageURL{URL: url, ExpiresAt: &exp, Key: key, Exact: true, LinkExpiresAt: exp}, true
 }
 
 type directResolver struct {
@@ -278,8 +278,8 @@ func NewDirectResolver(direct blobstore.DirectURLer, ttl time.Duration) Resolver
 
 // ResolveURLFor issues key's URL for the window artworkkey.URLWindow names at
 // the default lifetime: the 72-hour window for a key whose bytes never change,
-// a fresh URL per read for a library poster, and a short bucket for every other
-// key. A shorter requested lifetime takes no window.
+// a fresh URL per read for a legacy library poster key, and a short bucket for
+// every other key. A shorter requested lifetime takes no window.
 func (r directResolver) ResolveURLFor(ctx context.Context, key string, ttl time.Duration) (catalog.ResolvedImageURL, bool) {
 	if ttl <= 0 {
 		ttl = r.ttl
@@ -288,7 +288,7 @@ func (r directResolver) ResolveURLFor(ctx context.Context, key string, ttl time.
 	if err != nil || url == "" {
 		return catalog.ResolvedImageURL{}, false
 	}
-	return catalog.ResolvedImageURL{URL: url, ExpiresAt: &expiry}, true
+	return catalog.ResolvedImageURL{URL: url, ExpiresAt: &expiry, Key: key, Exact: true, LinkExpiresAt: expiry}, true
 }
 func (r directResolver) ResolveURLs(ctx context.Context, keys []string) map[string]catalog.ResolvedImageURL {
 	out := make(map[string]catalog.ResolvedImageURL, len(keys))
