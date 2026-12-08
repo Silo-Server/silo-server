@@ -200,7 +200,7 @@ func dateViewedStreamFrom(source, baseRelation string) string {
 // 2.5 s on the general plan. An episode page runs the same risk for a profile
 // that mostly watches movies.
 func (e *QueryExecutor) streamsDateViewed(def QueryDefinition, scope string, access AccessFilter) bool {
-	if e.GroupByWork || e.restrictsSource() {
+	if e.GroupByWork || e.limitsCandidates(access) {
 		return false
 	}
 	if !isEpisodeCatalogScope(scope) || access.UserID == 0 || strings.TrimSpace(access.ProfileID) == "" {
@@ -209,13 +209,15 @@ func (e *QueryExecutor) streamsDateViewed(def QueryDefinition, scope string, acc
 	return NormalizeQuerySort(def.Sort).Field == querySortDateViewed && requiresWatched(def)
 }
 
-// restrictsSource reports whether the executor's source limits the rows to a
-// candidate set or orders them itself: search candidates, collection members,
-// a smart collection's own rules. Such a query keeps the general plan, because
-// the stream would read plays until it found a page of candidates, the whole
-// history for a sparse set, and keeps the per-row watched rule.
-func (e *QueryExecutor) restrictsSource() bool {
-	return e.SourceWhere != "" || e.SourceJoin != "" || e.SourceCTE != "" || len(e.SourceOrder) > 0
+// limitsCandidates reports whether the rows are already limited to a candidate
+// set or ordered by the source: search candidates, collection members, a
+// smart collection's own rules, or an access list of content IDs (nil means
+// unrestricted). Such a query keeps the general plan, because the stream would
+// read plays until it found a page of candidates, the whole history for a
+// sparse set, and keeps the per-row watched rule.
+func (e *QueryExecutor) limitsCandidates(access AccessFilter) bool {
+	return e.SourceWhere != "" || e.SourceJoin != "" || e.SourceCTE != "" || len(e.SourceOrder) > 0 ||
+		access.AllowedContentIDs != nil
 }
 
 // requiresWatched reports whether every row def matches must satisfy watched

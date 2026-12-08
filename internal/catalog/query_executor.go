@@ -485,7 +485,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		if baseRelation == mediaItemsBaseRelation {
 			builder.WithMediaItemsRelation()
 		}
-		if e.restrictsSource() {
+		if e.limitsCandidates(access) {
 			builder.WithPerRowCompletion()
 		}
 		return builder
