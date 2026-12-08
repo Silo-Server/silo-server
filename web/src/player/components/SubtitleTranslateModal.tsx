@@ -4,7 +4,7 @@ import type { PlayerConfig } from "../context/PlayerConfigContext";
 import type { PlayerAudioTrack, PlayerSubtitleInfo } from "../types";
 import { playerV2 } from "../player-v2";
 import { PlayerFetchError } from "../player-fetch";
-import { languageOptions, normalizeLanguageCode } from "../utils/languageNames";
+import { languageOptions, preferredLanguageOption } from "../utils/languageNames";
 import {
   audioLabel,
   buildSubtitleTranslateRequest,
@@ -71,10 +71,9 @@ export function SubtitleTranslateModal({
   const [mode, setMode] = useState<SubtitleTranslateMode>(canTranslate ? "subtitles" : "audio");
   const [sourceIndex, setSourceIndex] = useState<number | null>(null);
   const [audioIndex, setAudioIndex] = useState(0);
-  const [targetLang, setTargetLang] = useState(() => {
-    const preferred = normalizeLanguageCode(preferredSubtitleLanguage);
-    return languageOptions().some((language) => language.code === preferred) ? preferred : "en";
-  });
+  const [targetLang, setTargetLang] = useState(() =>
+    preferredLanguageOption(preferredSubtitleLanguage),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quota, setQuota] = useState<TranscribeQuota | null>(null);
