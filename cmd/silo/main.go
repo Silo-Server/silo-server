@@ -1305,6 +1305,7 @@ func main() {
 			sections.InvalidateResolvedListCache()
 		case cache.EventCatalogItemChanged:
 			sections.EvictResolvedListItems(event.Payload)
+			catalog.EvictOverlaySummaries(event.Payload)
 		}
 	}); err != nil {
 		slog.Warn("subscribe section cache invalidation failed", "error", err)
@@ -1317,6 +1318,10 @@ func main() {
 	if err := realtimeHub.Start(appCtx); err != nil {
 		log.Fatalf("realtime hub start: %v", err)
 	}
+	// Every server evicts cached badges on each item change from any server,
+	// so the cache turns on only once that watch is subscribed.
+	realtimeHub.WatchCatalogItemChanges(appCtx, func(contentID string) { catalog.EvictOverlaySummaries(contentID) })
+	catalog.EnableOverlaySummaryCache()
 	eventsHub := realtimeHub.EventsHub()
 	scanRegistry := evt.NewScanRegistry()
 	opsRepo, opsPM, stopOperationalLog := configureOperationalLogging(appCtx, pool, settingsRepo, logStreamHub, quietFilter, nodeID)

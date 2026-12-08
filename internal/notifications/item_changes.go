@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"strconv"
 	"time"
@@ -113,4 +114,41 @@ func (h *Hub) RunItemChangePublisher(ctx context.Context, outbox ItemChangeOutbo
 			timer.Reset(itemChangeIdlePoll)
 		}
 	}
+}
+
+// WatchCatalogItemChanges calls handle with the content ID of every
+// catalog.item.changed this server's hub delivers, until ctx ends. It
+// subscribes before it returns, so it misses nothing published after the
+// call. The hub relays every server's events over Redis, so each server
+// that watches sees the whole cluster's changes; without Redis a server sees
+// only its own, which on a single server is all of them. Delivery is at most
+// once: an envelope dropped by a full subscriber buffer or lost to a Redis
+// outage never reaches handle, so handle must not be the only way stale state
+// ends. handle runs on the watcher's goroutine and must return quickly.
+func (h *Hub) WatchCatalogItemChanges(ctx context.Context, handle func(contentID string)) {
+	if h == nil || h.inner == nil || handle == nil {
+		return
+	}
+	envelopes, unsubscribe := h.inner.Subscribe()
+	go func() {
+		defer unsubscribe()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case env, ok := <-envelopes:
+				if !ok {
+					return
+				}
+				if env.Channel != evt.ChannelCatalog || env.Event != string(TypeCatalogItemChanged) {
+					continue
+				}
+				var change CatalogItemChange
+				if err := json.Unmarshal(env.Data, &change); err != nil || change.ContentID == "" {
+					continue
+				}
+				handle(change.ContentID)
+			}
+		}
+	}()
 }

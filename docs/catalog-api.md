@@ -799,9 +799,14 @@ all its eligible episode files even when an episode also appears on the page.
 Library restrictions and the playback quality ceiling apply before selecting the
 file, so a restricted profile's badge describes a file that profile can access.
 
-Each section response reads current committed file metadata. Badge summaries have
-no result cache: a subsequent request sees file updates, removals, and library
-moves. Clients must fetch again to update their existing cards.
+Each server caches every card's badge summary for up to 6 hours per access
+scope. A file insert, update, removal, or library move evicts the card, its
+series, and the series' cached episode cards on every server, usually within a
+second or two of the change (longer while a large scan drains). A subsequent
+request then reads current committed file metadata. A change to subtitle tracks
+alone or an episode renumbering is not evicted and shows once the entry expires,
+as does any change whose eviction was lost. Clients must fetch again to update
+their existing cards.
 
 Recently added TV groups a show's new episodes by arrival time. An episode
 first seen within 2 hours of the show's previous arrival joins that arrival's

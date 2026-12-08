@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -73,13 +74,13 @@ const overlaySummaryHasSubtitlesSQL = `(
 // content/episode/file order; catalog lists use the file ID, matching their
 // scanner projections.
 var (
-	overlaySectionTieColumns = []string{cursorContentIDColumn, "episode_id", "id"}
-	overlayCatalogTieColumns = []string{"id"}
+	overlaySectionTies = overlayTieMode{name: "section", columns: []string{cursorContentIDColumn, "episode_id", "id"}}
+	overlayCatalogTies = overlayTieMode{name: "catalog", columns: []string{"id"}}
 )
 
 // ListOverlaySummaries reduces accessible files to one badge winner per card.
 func ListOverlaySummaries(ctx context.Context, pool *pgxpool.Pool, contentIDs []string, filter AccessFilter) (map[string]*models.OverlaySummary, error) {
-	return listOverlaySummaries(ctx, pool, contentIDs, filter, overlaySectionTieColumns)
+	return listOverlaySummaries(ctx, pool, contentIDs, filter, overlaySectionTies)
 }
 
 // ListOverlaySummaries reads only each displayed item's winning file metadata.
@@ -89,14 +90,34 @@ func (r *ItemRepository) ListOverlaySummaries(ctx context.Context, contentIDs []
 	if r == nil || r.pool == nil {
 		return nil, errors.New("listing overlay summaries: item repository has no database pool")
 	}
-	return listOverlaySummaries(ctx, r.pool, contentIDs, filter, overlayCatalogTieColumns)
+	return listOverlaySummaries(ctx, r.pool, contentIDs, filter, overlayCatalogTies)
 }
 
-func listOverlaySummaries(ctx context.Context, pool *pgxpool.Pool, contentIDs []string, filter AccessFilter, tieColumns []string) (map[string]*models.OverlaySummary, error) {
-	summaries := make(map[string]*models.OverlaySummary, len(contentIDs))
+// listOverlaySummaries serves cached cards from the overlay summary cache, when
+// it is enabled, and queries only the rest.
+func listOverlaySummaries(ctx context.Context, pool *pgxpool.Pool, contentIDs []string, filter AccessFilter, ties overlayTieMode) (map[string]*models.OverlaySummary, error) {
 	if pool == nil || len(contentIDs) == 0 {
+		return make(map[string]*models.OverlaySummary), nil
+	}
+	if !overlaySummaries.enabled.Load() {
+		return queryOverlaySummaries(ctx, pool, contentIDs, filter, ties.columns)
+	}
+	scope := overlaySummaryScopeKey(filter, ties)
+	summaries, misses, epoch := overlaySummaries.lookup(scope, contentIDs)
+	if len(misses) == 0 {
 		return summaries, nil
 	}
+	loaded, err := queryOverlaySummaries(ctx, pool, misses, filter, ties.columns)
+	if err != nil {
+		return nil, err
+	}
+	overlaySummaries.store(scope, misses, loaded, epoch)
+	maps.Copy(summaries, loaded)
+	return summaries, nil
+}
+
+func queryOverlaySummaries(ctx context.Context, pool *pgxpool.Pool, contentIDs []string, filter AccessFilter, tieColumns []string) (map[string]*models.OverlaySummary, error) {
+	summaries := make(map[string]*models.OverlaySummary, len(contentIDs))
 
 	args := []any{contentIDs}
 	conditions := []string{playableFileExists}

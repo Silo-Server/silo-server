@@ -46,6 +46,26 @@ func TestPublishCatalogItemChangedAlsoPublishesLegacyMetadataUpdated(t *testing.
 	}
 }
 
+// The overlay badge cache evicts through this watch; a renamed event or
+// payload field would leave every badge stale until its TTL.
+func TestWatchCatalogItemChangesDeliversContentIDs(t *testing.T) {
+	hub := NewHub("test", &cache.NoopEventBus{})
+	got := make(chan string, 4)
+	hub.WatchCatalogItemChanges(t.Context(), func(contentID string) { got <- contentID })
+
+	if err := hub.PublishCatalogItemChanged(context.Background(), MetadataUpdateEvent{LibraryID: 3, ContentID: "episode-tvdb-1-1-2", Change: "files_changed"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case id := <-got:
+		if id != "episode-tvdb-1-1-2" {
+			t.Fatalf("content ID = %q", id)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no catalog.item.changed delivered")
+	}
+}
+
 func TestPublishStorageTransitionJobOmitsPrivateDetails(t *testing.T) {
 	hub := NewHub("test", &cache.NoopEventBus{})
 	events, unsubscribe := hub.EventsHub().Subscribe()

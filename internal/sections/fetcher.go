@@ -436,8 +436,10 @@ func (f *Fetcher) fetchOne(ctx context.Context, resolved ResolvedSection, librar
 		// getOrRefresh returns a defensive slice copy, so reordering or
 		// truncating result.Items below (or in a caller) cannot corrupt the
 		// cached entry; the pointed-to *MediaItem must not be mutated in place
-		// (see cloneMediaItems). The per-user overlay still runs fresh in
-		// buildSectionsResponse.
+		// (see cloneMediaItems). The per-user overlay is still rebuilt in
+		// buildSectionsResponse; its badges come from the overlay summary
+		// cache, which file changes evict per item and which expires after
+		// six hours (see internal/catalog/overlay_summary_cache.go).
 		var key string
 		key, err = f.resolvedListKey(ctx, resolved, libraryID, libraryIDs, filter)
 		if err != nil {

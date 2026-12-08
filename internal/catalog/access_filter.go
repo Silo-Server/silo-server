@@ -493,6 +493,8 @@ func MediaFileAccessSQL(alias string, filter AccessFilter, args []any) ([]string
 
 // mediaFileAccessConditions is MediaFileAccessSQL for callers that number
 // placeholders themselves: bind records a value and returns its position.
+// overlaySummaryScopeKey keys cached badges on exactly the fields read here,
+// so a new field here belongs there too.
 func mediaFileAccessConditions(alias string, filter AccessFilter, bind func(any) int) []string {
 	conditions := make([]string, 0, 3)
 	if filter.AllowedLibraryIDs != nil {
