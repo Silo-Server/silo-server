@@ -211,7 +211,8 @@ func TestPluginImageResolverFollowerSurvivesLeaderCancellation(t *testing.T) {
 }
 
 // A plugin call that was in flight when the sources changed must not put its
-// URL back into the cache the change just cleared.
+// URL back into the cache the change just cleared, and lookups after the
+// change must not wait on it.
 func TestPluginImageResolverReplacementDoesNotCacheOldFlight(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		oldSource := &blockingImageSource{release: make(chan struct{})}
@@ -229,6 +230,10 @@ func TestPluginImageResolverReplacementDoesNotCacheOldFlight(t *testing.T) {
 
 		newSource := &fakeExpiringImageSource{}
 		resolver.ReplaceSources([]PluginImageResolverSourceRegistration{{Scheme: "plug", Source: newSource}})
+		// The old call is still blocked; this lookup must not join it.
+		if got := resolver.ResolveImageURLWithExpiry(t.Context(), "plug://a.jpg", "card"); got.URL != "plugin:card:a.jpg" {
+			t.Fatalf("resolved URL while the old call is blocked = %q", got.URL)
+		}
 		close(oldSource.release)
 		<-done
 		if oldResult.URL != "resolved:a.jpg" {
@@ -237,10 +242,32 @@ func TestPluginImageResolverReplacementDoesNotCacheOldFlight(t *testing.T) {
 
 		got := resolver.ResolveImageURLWithExpiry(t.Context(), "plug://a.jpg", "card")
 		if got.URL != "plugin:card:a.jpg" {
-			t.Errorf("resolved URL after replacement = %q", got.URL)
+			t.Errorf("resolved URL after the old call finished = %q", got.URL)
 		}
 		if calls := newSource.calls.Load(); calls != 1 {
 			t.Fatalf("new source calls = %d, want 1", calls)
 		}
 	})
+}
+
+// A fallback URL served while the preferred source fails is not cached, so
+// the preferred source is asked again on the next lookup.
+func TestPluginImageResolverDoesNotCacheFallbackAfterFailure(t *testing.T) {
+	preferred := &fakeExpiringImageSource{err: errors.New("plugin unavailable")}
+	fallback := &fakeExpiringImageSource{}
+	resolver := NewPluginImageResolver()
+	defer resolver.Close()
+	resolver.ReplaceSources([]PluginImageResolverSourceRegistration{
+		{Scheme: "plug", Source: preferred, Kind: PluginImageResolverSourceExplicit, Priority: 10},
+		{Scheme: "plug", Source: fallback, Kind: PluginImageResolverSourceExplicit, Priority: 1},
+	})
+
+	for range 2 {
+		if got := resolver.ResolveImageURLWithExpiry(t.Context(), "plug://a.jpg", "card"); got.URL != "plugin:card:a.jpg" {
+			t.Fatalf("resolved URL = %q", got.URL)
+		}
+	}
+	if calls := preferred.calls.Load(); calls != 2 {
+		t.Fatalf("preferred source calls = %d, want 2", calls)
+	}
 }

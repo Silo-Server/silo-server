@@ -277,10 +277,10 @@ func (r *PluginImageResolver) ResolveImageURLsWithExpiry(ctx context.Context, pa
 					value, err = map[string]catalog.ResolvedImageURL{}, nil
 				}
 			}()
-			resolved := r.resolveBatch(context.WithoutCancel(ctx), pluginID, entries, variant, artworkResolver, sourcesSnapshot[pluginID])
+			resolved, cacheable := r.resolveBatch(context.WithoutCancel(ctx), pluginID, entries, variant, artworkResolver, sourcesSnapshot[pluginID])
 			r.mu.RLock()
 			defer r.mu.RUnlock()
-			if r.generation == generation {
+			if cacheable && r.generation == generation {
 				now := time.Now()
 				for path, resolvedURL := range resolved {
 					if ttl := cacheTTLForResolvedURL(resolvedURL, now); ttl > 0 {
@@ -320,18 +320,18 @@ func (r *PluginImageResolver) resolveBatch(
 	variant string,
 	artworkResolver artworkurl.Resolver,
 	sources []pluginImageResolverSourceEntry,
-) map[string]catalog.ResolvedImageURL {
+) (resolved map[string]catalog.ResolvedImageURL, cacheable bool) {
 	if pluginID == "" {
 		if artworkResolver == nil {
-			return map[string]catalog.ResolvedImageURL{}
+			return map[string]catalog.ResolvedImageURL{}, true
 		}
 		storedCtx, cancel := context.WithTimeout(ctx, storedArtworkTimeout)
 		defer cancel()
-		return r.resolveStoredBatch(storedCtx, artworkResolver, entries)
+		return r.resolveStoredBatch(storedCtx, artworkResolver, entries), true
 	}
 	if len(sources) == 0 {
 		slog.WarnContext(ctx, "no image resolver registered for scheme", "component", "metadata", "scheme", pluginID)
-		return map[string]catalog.ResolvedImageURL{}
+		return map[string]catalog.ResolvedImageURL{}, true
 	}
 	return r.resolvePluginBatchWithFallback(ctx, pluginID, sources, entries, variant)
 }
@@ -342,9 +342,12 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 	sources []pluginImageResolverSourceEntry,
 	entries []resolveEntry,
 	variant string,
-) map[string]catalog.ResolvedImageURL {
-	resolved := make(map[string]catalog.ResolvedImageURL, len(entries))
+) (resolved map[string]catalog.ResolvedImageURL, cacheable bool) {
+	resolved = make(map[string]catalog.ResolvedImageURL, len(entries))
 	remaining := append([]resolveEntry(nil), entries...)
+	// A batch in which a source failed is not cached: a lower-priority
+	// source's URL would otherwise stay in use after the failed one recovers.
+	cacheable = true
 
 	for _, source := range sources {
 		if len(remaining) == 0 {
@@ -365,6 +368,7 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 					"capability_id", source.capabilityID)
 				continue
 			}
+			cacheable = false
 			slog.ErrorContext(ctx, "plugin batch image resolution failed", "component", "metadata",
 				"scheme", pluginID,
 				"source_kind", source.kind,
@@ -385,7 +389,7 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 		remaining = nextRemaining
 	}
 
-	return resolved
+	return resolved, cacheable
 }
 
 func (r *PluginImageResolver) resolveStoredBatch(ctx context.Context, resolver artworkurl.Resolver, entries []resolveEntry) map[string]catalog.ResolvedImageURL {
