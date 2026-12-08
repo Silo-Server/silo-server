@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/oklog/ulid/v2"
@@ -1672,12 +1673,20 @@ func isLegacyLibraryPosterKey(id int, key string) bool {
 	return false
 }
 
+// libraryPosterDeleteTimeout bounds the delete of a replaced legacy poster,
+// which runs after the request's row update has committed.
+const libraryPosterDeleteTimeout = 30 * time.Second
+
 // deleteLegacyLibraryPoster deletes the library's own legacy poster object,
-// once the row no longer names it. A failure is logged and leaves an orphan.
+// once the row no longer names it. The row update has committed by then, so a
+// client that disconnects does not cancel the delete. A failure is logged and
+// leaves an orphan.
 func (h *LibraryHandler) deleteLegacyLibraryPoster(ctx context.Context, id int, key string) {
 	if !isLegacyLibraryPosterKey(id, key) {
 		return
 	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryPosterDeleteTimeout)
+	defer cancel()
 	if _, err := h.ArtworkStore.Delete(ctx, []string{key}); err != nil {
 		slog.WarnContext(ctx, "deleting a replaced legacy library poster", "component", "api", "library_id", id, "key", key, "error", err)
 	}
