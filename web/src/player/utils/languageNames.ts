@@ -85,7 +85,7 @@ function namedOptions(codes: readonly string[]): () => LanguageOption[] {
 /** The common-language list. */
 export const languageOptions = namedOptions(COMMON_LANGUAGE_CODES);
 
-/** Languages a subtitle can be searched for, uploaded or translated in. */
+/** Languages a subtitle can be searched for, uploaded in or labelled with. */
 export const subtitleLanguageOptions = namedOptions(SUBTITLE_LANGUAGE_CODES);
 
 /**

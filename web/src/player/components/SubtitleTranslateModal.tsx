@@ -4,7 +4,7 @@ import type { PlayerConfig } from "../context/PlayerConfigContext";
 import type { PlayerAudioTrack, PlayerSubtitleInfo } from "../types";
 import { playerV2 } from "../player-v2";
 import { PlayerFetchError } from "../player-fetch";
-import { preferredLanguageOption, subtitleLanguageOptions } from "../utils/languageNames";
+import { languageOptions, preferredLanguageOption } from "../utils/languageNames";
 import {
   audioLabel,
   buildSubtitleTranslateRequest,
@@ -72,7 +72,7 @@ export function SubtitleTranslateModal({
   const [sourceIndex, setSourceIndex] = useState<number | null>(null);
   const [audioIndex, setAudioIndex] = useState(0);
   const [targetLang, setTargetLang] = useState(() =>
-    preferredLanguageOption(preferredSubtitleLanguage, subtitleLanguageOptions()),
+    preferredLanguageOption(preferredSubtitleLanguage, languageOptions()),
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -335,7 +335,7 @@ export function SubtitleTranslateModal({
                   onChange={(e) => setTargetLang(e.target.value)}
                   disabled={submitting}
                 >
-                  {subtitleLanguageOptions().map((lang) => (
+                  {languageOptions().map((lang) => (
                     <option key={lang.code} value={lang.code}>
                       {lang.label}
                     </option>
