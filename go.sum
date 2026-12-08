@@ -158,8 +158,8 @@ github.com/danieljoos/wincred v1.2.2 h1:774zMFJrqaeYCK2W57BgAem/MLi6mtSE47MB6BOJ
 github.com/danieljoos/wincred v1.2.2/go.mod h1:w7w4Utbrz8lqeMbDAK0lkNJUv5sAOkFi7nd/ogr0Uh8=
 github.com/darthShadow/quic-go v0.66.0-shunpike.1 h1:MaXc1j9GBcY5ZFdj/Mm5C12HJZz2sSrpO4dZMtYU4gc=
 github.com/darthShadow/quic-go v0.66.0-shunpike.1/go.mod h1:RAro2j2yN9a9EiPACLHT9IB2NXCvGQmmo/alT0yYI0w=
-github.com/darthShadow/shunpike v0.1.4 h1:hsifxK473pR6MmcPB0ttwmq91cEEbY/zO51uHeF+j1Q=
-github.com/darthShadow/shunpike v0.1.4/go.mod h1:fPlqniq90Cjv8QMkHNpYuorwhwr32eHEyN3TFCVUZr0=
+github.com/darthShadow/shunpike v0.2.0 h1:qsCi6Z9HsqyGxOlkdGqOlj1UDFA/B51ZiOSgRFoE9k4=
+github.com/darthShadow/shunpike v0.2.0/go.mod h1:fPlqniq90Cjv8QMkHNpYuorwhwr32eHEyN3TFCVUZr0=
 github.com/darthShadow/tailscale v1.106.1-shunpike.1 h1:arclknBINvAbRz0irBF8Kae3FSRXli9ENVojSfr5DyI=
 github.com/darthShadow/tailscale v1.106.1-shunpike.1/go.mod h1:eVHgu17wdbpt5GNukZWlvV1YKlBt3rn0lguCyab6+t8=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
