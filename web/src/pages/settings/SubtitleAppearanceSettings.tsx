@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { captureProfileRequestContext, StaleApiRequestContextError } from "@/api/client";
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
+import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { PageHeader } from "@/components/page/PageHeader";
 import { PercentInput } from "@/components/settings/PercentInput";
 import { SubtitleBrightnessFields } from "@/components/settings/SubtitleBrightnessFields";
@@ -273,6 +274,7 @@ function ProfileSubtitleAppearanceSettings() {
   // Clears the profile's look (and this browser's own copy), so the built-in
   // one applies on every device again. Any unsaved edits go with it.
   async function handleResetAppearance() {
+    if (!brightnessSetting.canReset) return;
     setPending(true);
     try {
       if (isCustomized) await resetAppearance();
@@ -464,12 +466,29 @@ function ProfileSubtitleAppearanceSettings() {
           isCustomized || brightnessSetting.isCustomized ? (
             <ResetButton
               label={t("web.settings.subtitleAppearance.preview.reset")}
-              disabled={saving}
+              disabled={saving || !brightnessSetting.canReset}
               onClick={() => void handleResetAppearance()}
             />
           ) : null
         }
       >
+        {brightnessSetting.loadFailure && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-muted-foreground text-sm">
+              {loadErrorDescription(brightnessSetting.loadFailure.error)}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={brightnessSetting.loadFailure.isFetching}
+              onClick={() => {
+                void brightnessSetting.loadFailure?.refetch();
+              }}
+            >
+              {t("common.retry")}
+            </Button>
+          </div>
+        )}
         <div
           className="surface-panel-subtle relative overflow-hidden rounded-[1.3rem]"
           style={{ aspectRatio: "16 / 9", background: "linear-gradient(135deg, #0f0f1a, #1a1a3e)" }}

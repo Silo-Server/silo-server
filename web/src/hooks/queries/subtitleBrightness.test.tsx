@@ -77,6 +77,33 @@ describe("useSubtitleBrightnessSetting", () => {
     expect(v2Mock).not.toHaveBeenCalledWith("GET /api/v2/settings/values", expect.anything());
   });
 
+  it("preserves another client's change made after the editor loaded", async () => {
+    const rows = fakeSettingsServer(v2Mock, KEY, [profile], 32);
+    const { wrapper } = createHarness();
+    const { result } = renderHook(() => useSubtitleBrightnessSetting(), { wrapper });
+    await waitFor(() => expect(result.current.brightness).toEqual(profile.value));
+
+    const updated = { ...profile.value, hdr: 80 };
+    rows[0] = { ...profile, value: updated };
+    await result.current.save({ sdr: 25 });
+
+    expect(rows).toEqual([{ ...profile, value: { ...updated, sdr: 25 } }]);
+  });
+
+  it("leaves stored brightness alone if the read before saving fails", async () => {
+    const rows = fakeSettingsServer(v2Mock, KEY, [profile], 32);
+    const { wrapper } = createHarness();
+    const { result } = renderHook(() => useSubtitleBrightnessSetting(), { wrapper });
+    await waitFor(() => expect(result.current.isReady).toBe(true));
+    const failure = v2Problem(503, "service_unavailable", "Brightness could not be read");
+    v2Mock.mockRejectedValue(failure);
+
+    await expect(result.current.save({ sdr: 25 })).rejects.toBe(failure);
+
+    expect(rows).toEqual([profile]);
+    expect(v2Mock).not.toHaveBeenCalledWith("PUT /api/v2/settings/values/{key}", expect.anything());
+  });
+
   it("displays the override and preserves the profile's untouched HDR and DV values on save", async () => {
     const rows = fakeSettingsServer(v2Mock, KEY, [profile, override], 32);
     const { wrapper } = createHarness();
@@ -86,9 +113,12 @@ describe("useSubtitleBrightnessSetting", () => {
 
     await result.current.save({ sdr: 25 });
 
-    expect(v2Mock).toHaveBeenCalledWith("GET /api/v2/settings/values", {
-      query: expect.objectContaining({ scope: "profile", keys: [KEY] }),
-    });
+    expect(v2Mock).toHaveBeenCalledWith(
+      "GET /api/v2/settings/values",
+      expect.objectContaining({
+        query: expect.objectContaining({ scope: "profile", keys: [KEY] }),
+      }),
+    );
     expect(rows).toEqual([{ ...profile, value: { ...profile.value, sdr: 25 } }]);
     await waitFor(() =>
       expect(result.current.brightness).toEqual({ sdr: 25, hdr: 60, dolbyVision: 45 }),
