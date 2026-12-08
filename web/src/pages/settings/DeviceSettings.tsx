@@ -149,7 +149,9 @@ export default function DeviceSettings() {
         </div>
       ) : null}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(230px,270px)_minmax(0,1fr)] xl:items-start">
+      {/* grid-cols-1 gives the single column below xl a minmax(0,1fr) track, so
+          a long device name truncates instead of widening the list past a phone. */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(230px,270px)_minmax(0,1fr)] xl:items-start">
         {isLoading ? (
           <Skeleton
             className={cn("h-64 rounded-[1.5rem]", showDetailOnMobile && "hidden xl:block")}
