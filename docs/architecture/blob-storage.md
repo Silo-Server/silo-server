@@ -81,9 +81,9 @@ the next. The unserved namespaces above are never swept, even when a plugin's
 slug put a row there: a restore keeps copies of overwritten artwork under
 `backups/` in the artwork key shape. Nor are `collection-images/` and
 `user-collection-images/`, which hold collage rows next to uploads that have no
-source to fetch again, or `library-posters/`, whose replaced versioned uploads
-the revision collector keeps for 76 hours after the replacement (see the library
-poster paragraph below). Only lowercase
+source to fetch again, or `library-posters/`, which holds uploads too and is
+left to the revision collector (see the library poster paragraph below). Only
+lowercase
 prefixes are swept (`ArtworkSweepablePrefix`), and no prefix, core ones included, whose name is
 also tracked under another spelling (`ArtworkStorageSweeper.Prefixes`): a local
 backend on a case-insensitive filesystem lists every spelling as one directory,

@@ -455,9 +455,10 @@ answer as follows.
 - **Selection.** A tag that names the image the route shows selects it. A tag
   that names the same slot in another stored language (a French poster, for
   example) selects that image. A missing, stale or unmatched tag gets the image
-  the route shows now; an item's image is never withheld for its tag. A tag for
-  another language selects its image also when the item shows no image of its
-  own in that slot. A failed read of the stored languages answers `503`.
+  the route shows now. A tag for another language selects its image also when
+  the item shows no image of its own in that slot. A non-empty tag that names no
+  image the route shows makes the route read the item's stored languages; if
+  that read fails, the route answers `503` instead of an image.
 - **Exact responses.** A response is exact when its tag selected the image, the
   store returned the rung the request asked for, and the stored key never
   changes its bytes. An exact response carries the long header its key earns:
@@ -483,19 +484,22 @@ answer as follows.
   `X-Mediabrowser-Token`, and also `User-Agent` on installs that redirect,
   because the client decides there between a redirect and bytes. These join the
   fields the CORS middleware names, such as `Origin`.
-- **HEAD.** Where the server streams, a `HEAD` asks the store: `200` when the
-  object exists, `404` when it is missing and `503` when the store fails. A
+- **HEAD.** Where the server streams, a `HEAD` asks the store: `200` with the
+  headers its `GET` carries when the object exists, `404` when it is missing and
+  `503` when the store fails. A
   request that redirects (not an Infuse-style or proxied request) answers
   `HEAD` with `200` and no storage read. A key under a namespace the artwork
   routes never serve (backups, diagnostics and catalog seeds, in any letter
   case) answers `404` to every method on every install.
 - **Store budget.** A stored image read, `HEAD` or `GET`, that the store has not
-  answered within 30 seconds answers `503` before any byte is sent. The 30
-  seconds cover the store's answer only: once it answers, the body streams for
-  as long as it takes.
+  answered within 30 seconds answers `503` before any byte is sent. A BoxSet
+  rendition and the original it falls back on share those 30 seconds. They
+  cover the store's answer only: once it answers, the body streams for as long
+  as it takes.
 - **Library posters.** A library's poster is selected by its verified tag. A
   stale or missing tag gets the current poster from a session that sees the
-  library, as `private, no-cache`, and `404` from any other request. A
+  library (as `private, no-cache` where the server streams, and as a `302`
+  with the `no-store` set where it redirects), and `404` from any other request. A
   versioned poster stays in storage for 76 hours after it is replaced or
   cleared, at the default link grace; deleting a whole library is outside that
   promise.

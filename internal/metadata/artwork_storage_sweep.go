@@ -266,10 +266,12 @@ func (s *ArtworkStorageSweeper) scheduledOriginals(ctx context.Context, paths []
 //     have no source to fetch again. No core image source caches there (a
 //     plugin slug or an admin-chosen provider ID could, unvalidated), and the
 //     sweep leaves them to their own cleanup.
-//   - Library posters are uploads too, with no source to fetch again. A
-//     replaced or cleared versioned poster is queued for the revision GC, which
-//     keeps it until its deadline so links already handed out keep working; a
-//     sweep that walked the prefix would delete it after the 24-hour age floor.
+//   - Library posters are uploads too, with no source to fetch again, and the
+//     sweep leaves them to the revision GC as it does collection uploads. The
+//     GC keeps a replaced or cleared versioned poster until its deadline, so
+//     links already handed out keep working, and deletes an uploaded poster no
+//     row names any longer. A poster a restore wrote, which has no GC row, stays
+//     when nothing names it.
 //
 // Only lowercase names qualify, as every core and plugin-scheme prefix is. A
 // local backend on a case-insensitive filesystem lists Mediux/ and mediux/ as

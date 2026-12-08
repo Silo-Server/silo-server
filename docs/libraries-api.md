@@ -42,7 +42,7 @@ uploaded before this scheme, `library-posters/{library_id}{ext}`, is deleted as 
 upload or clear replaces it, and links already handed out for it stop working. An upload
 answers `503` with `Retry-After: 30` while the artwork collector or another upload holds
 the key, when the collector's queue cannot be read, and on a server with no such queue.
-Change library posters only after every node of a cluster runs a version with this scheme and its storage sweep.
+Change library posters only after every node of a cluster runs a version with this scheme.
 
 ## Unmatched items
 
