@@ -199,6 +199,15 @@ describe("The ChatGPT plan in the provider list", () => {
     expect(screen.getByText("ChatGPT plan")).toBeInTheDocument();
   });
 
+  it("is listed while an account is signed in but none is active", () => {
+    // Signing out the active account, or a failed activation, leaves no active
+    // account while another one keeps its sign-in.
+    chatGPTStatus.current = status([account()], "");
+    render(page);
+    expect(screen.getByText("ChatGPT plan")).toBeInTheDocument();
+    expect(screen.getByText(/admin@example\.com/)).toBeInTheDocument();
+  });
+
   it("is listed while it serves text", () => {
     settings.current = { "ai.auth_mode": "chatgpt" };
     render(page);
