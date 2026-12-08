@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +17,7 @@ import (
 type fakeExpiringImageSource struct {
 	expiresAt *time.Time
 	delay     time.Duration
+	err       error
 	calls     atomic.Int32
 }
 
@@ -46,6 +48,9 @@ func (s *fakeExpiringImageSource) ResolveImageURLs(ctx context.Context, paths []
 
 func (s *fakeExpiringImageSource) ResolveImageURLsWithExpiry(ctx context.Context, paths []string, variant string) (map[string]catalog.ResolvedImageURL, error) {
 	s.calls.Add(1)
+	if s.err != nil {
+		return nil, s.err
+	}
 	if s.delay > 0 {
 		select {
 		case <-ctx.Done():
@@ -63,44 +68,50 @@ func (s *fakeExpiringImageSource) ResolveImageURLsWithExpiry(ctx context.Context
 	return resolved, nil
 }
 
-func TestPluginImageResolverCachesOnlyKnownUsableExpiries(t *testing.T) {
-	expiresAt := time.Now().Add(time.Hour)
-	source := &fakeExpiringImageSource{expiresAt: &expiresAt}
-	resolver := NewPluginImageResolver()
-	defer resolver.Close()
-	resolver.RegisterSource("plug", source)
-
-	for range 2 {
-		got := resolver.ResolveImageURLWithExpiry(context.Background(), "plug://poster.jpg", "featured")
-		if got.URL != "plugin:featured:poster.jpg" {
+// A resolved URL is reused until shortly before its own expiry, or for the
+// default window when the plugin gives none. A failed resolve is retried on
+// the next call.
+func TestPluginImageResolverCacheLifetime(t *testing.T) {
+	resolveTwice := func(t *testing.T, source *fakeExpiringImageSource, wait time.Duration) int32 {
+		t.Helper()
+		resolver := NewPluginImageResolver()
+		defer resolver.Close()
+		resolver.RegisterSource("plug", source)
+		got := resolver.ResolveImageURLWithExpiry(t.Context(), "plug://poster.jpg", "featured")
+		if source.err == nil && got.URL != "plugin:featured:poster.jpg" {
 			t.Fatalf("resolved URL = %q", got.URL)
 		}
+		time.Sleep(wait) //nolint:forbidigo // synctest fake clock: sleeping advances time; nothing waits on the real clock.
+		_ = resolver.ResolveImageURLWithExpiry(t.Context(), "plug://poster.jpg", "featured")
+		return source.calls.Load()
 	}
-	if calls := source.calls.Load(); calls != 1 {
-		t.Fatalf("plugin calls with usable expiry = %d, want 1", calls)
+	tests := []struct {
+		name      string
+		expiresIn time.Duration // 0: no expiry
+		err       error
+		wait      time.Duration
+		wantCalls int32
+	}{
+		{name: "no expiry reused within the default window", wait: defaultResolvedURLCacheTTL - time.Second, wantCalls: 1},
+		{name: "no expiry resolved again after the default window", wait: defaultResolvedURLCacheTTL + time.Second, wantCalls: 2},
+		{name: "long expiry outlives the default window", expiresIn: time.Hour, wait: defaultResolvedURLCacheTTL + time.Second, wantCalls: 1},
+		{name: "short expiry ends before the default window", expiresIn: resolvedURLCacheSafetyMargin + 2*time.Minute, wait: 2*time.Minute + time.Second, wantCalls: 2},
+		{name: "expiry inside the safety margin is not cached", expiresIn: time.Minute, wantCalls: 2},
+		{name: "failure is not cached", err: errors.New("plugin unavailable"), wantCalls: 2},
 	}
-
-	noExpirySource := &fakeExpiringImageSource{}
-	noExpiryResolver := NewPluginImageResolver()
-	defer noExpiryResolver.Close()
-	noExpiryResolver.RegisterSource("plug", noExpirySource)
-	for range 2 {
-		_ = noExpiryResolver.ResolveImageURLWithExpiry(context.Background(), "plug://poster.jpg", "featured")
-	}
-	if calls := noExpirySource.calls.Load(); calls != 2 {
-		t.Fatalf("plugin calls without expiry = %d, want 2", calls)
-	}
-
-	nearExpiry := time.Now().Add(time.Minute)
-	nearExpirySource := &fakeExpiringImageSource{expiresAt: &nearExpiry}
-	nearExpiryResolver := NewPluginImageResolver()
-	defer nearExpiryResolver.Close()
-	nearExpiryResolver.RegisterSource("plug", nearExpirySource)
-	for range 2 {
-		_ = nearExpiryResolver.ResolveImageURLWithExpiry(context.Background(), "plug://poster.jpg", "featured")
-	}
-	if calls := nearExpirySource.calls.Load(); calls != 2 {
-		t.Fatalf("plugin calls with near expiry = %d, want 2", calls)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				source := &fakeExpiringImageSource{err: tt.err}
+				if tt.expiresIn > 0 {
+					expiresAt := time.Now().Add(tt.expiresIn)
+					source.expiresAt = &expiresAt
+				}
+				if calls := resolveTwice(t, source, tt.wait); calls != tt.wantCalls {
+					t.Fatalf("plugin calls = %d, want %d", calls, tt.wantCalls)
+				}
+			})
+		})
 	}
 }
 
