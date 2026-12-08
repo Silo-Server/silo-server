@@ -457,8 +457,9 @@ answer as follows.
   example) selects that image. A missing, stale or unmatched tag gets the image
   the route shows now. A tag for another language selects its image also when
   the item shows no image of its own in that slot. A non-empty tag that names no
-  image the route shows makes the route read the item's stored languages; if
-  that read fails, the route answers `503` instead of an image.
+  image the route shows makes the route read the item's stored languages, except
+  for a local extra and for `Backdrop/{n}` above 0, which have no other
+  languages; if that read fails, the route answers `503` instead of an image.
 - **Exact responses.** A response is exact when its tag selected the image, the
   store returned the rung the request asked for, and the stored key never
   changes its bytes. An exact response carries the long header its key earns:
