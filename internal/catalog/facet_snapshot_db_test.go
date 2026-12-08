@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +52,18 @@ func TestFacetSnapshotMatchesLiveFacetsDB(t *testing.T) {
 	served, err := NewBrowseRepository(nil).WithFacetSnapshots(snapshots).ListStudios(ctx, BrowseFilters{LibraryID: movies2})
 	if err != nil || len(served) != 602 {
 		t.Fatalf("repository with snapshots: %d studios, err %v; want 602", len(served), err)
+	}
+
+	// A scan of Movies 2 also rebuilds Movies, whose snapshot holds the
+	// files of the title they share.
+	sharing, err := facetSnapshotSharingLibraryIDs(ctx, pool, []int{movies2})
+	if err != nil || !slices.Equal(sharing, []int{movies}) {
+		t.Fatalf("libraries sharing a title with Movies 2: %v, err %v; want [%d]", sharing, err, movies)
+	}
+	// Movies holds a file stored in Movies 2, so a scan of Movies 2 that
+	// removes it rebuilds Movies even once no title links them.
+	if holding := snapshots.holdingFilesOf([]int{movies2}); !slices.Equal(holding, []int{movies}) {
+		t.Fatalf("libraries holding files stored in Movies 2: %v; want [%d]", holding, movies)
 	}
 }
 

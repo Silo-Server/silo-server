@@ -188,6 +188,16 @@ func TestFacetSnapshotsShareThroughRedis(t *testing.T) {
 	if _, ok := reader.columnValues("genres", BrowseFilters{LibraryIDs: []int{1, 2}}, mediaItemsBaseRelation, ""); ok {
 		t.Fatal("served library 2 without a snapshot")
 	}
+	// A library this server rebuilt after the last full build, which Redis
+	// did not take, stays until a newer full build.
+	unshared := library(3, "Western")
+	reader.mu.Lock()
+	reader.libraries[3] = unshared
+	reader.mu.Unlock()
+	reader.load(ctx)
+	if got := genres(BrowseFilters{LibraryID: 3}); !reflect.DeepEqual(got, []string{"Western"}) {
+		t.Fatalf("unshared rebuild after a reload: %q", got)
+	}
 	if keys := client.Keys(ctx, facetSnapshotLibraryPrefix+"*").Val(); !reflect.DeepEqual(keys, []string{facetSnapshotLibraryPrefix + "1"}) {
 		t.Fatalf("shared libraries %q", keys)
 	}

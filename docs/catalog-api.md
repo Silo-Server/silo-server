@@ -235,7 +235,8 @@ A scope of whole libraries and item types, for a viewer without maturity limits
 or disabled libraries, is answered from a snapshot of each library's values
 that the server builds in the background and shares between nodes through Redis
 (`internal/catalog/facet_snapshot.go`). A scan that changes a library rebuilds
-its snapshot about five minutes later, and every library is rebuilt hourly,
+its snapshot about five minutes later, together with the snapshots of libraries
+that share a title with it, and every library is rebuilt hourly,
 which catches metadata edits; a value can take that long to appear or leave.
 Any other scope is read live, and its `technical` lists are kept on each node
 for five minutes, keyed by the scope's full SQL and arguments like the typeahead

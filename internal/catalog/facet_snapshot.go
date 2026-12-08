@@ -44,13 +44,15 @@ import (
 // combined list. The live queries order byte-wise too, so both answers match.
 //
 // A snapshot is as old as its last build: a scan that changes a library
-// rebuilds it after facetSnapshotDelay, and every library is rebuilt once the
+// rebuilds it, and every library sharing a title with it, after
+// facetSnapshotDelay, and every library is rebuilt once the
 // last full build is facetSnapshotInterval old, which catches metadata
 // enrichment and edits. A value can outlive its last title until then. With
 // Redis the snapshots are built once, under facetSnapshotLock, and shared:
 // every API server loads them at startup and when a build is announced on
-// cache.ChannelCatalog. A build Redis could not take reaches the other servers
-// with the next full build. Without Redis each process builds its own.
+// cache.ChannelCatalog. A scan's rebuild that Redis could not take is built
+// and shared again after facetSnapshotRetry. Without Redis each process builds
+// its own.
 
 const (
 	// facetSnapshotInterval is the age at which every library is rebuilt.
@@ -66,6 +68,9 @@ const (
 	facetSnapshotBuildTimeout = 5 * time.Minute
 	// facetSnapshotRetry pauses builds after one fails.
 	facetSnapshotRetry = 10 * time.Minute
+	// facetSnapshotRedisTimeout bounds each Redis call, some of which run
+	// while this server holds facetSnapshotLock.
+	facetSnapshotRedisTimeout = 10 * time.Second
 
 	// facetSnapshotLock serializes snapshot builds across API servers.
 	facetSnapshotLock int64 = 0x53494C4F46435453 // "SILOFCTS"
@@ -147,7 +152,9 @@ type FacetSnapshots struct {
 }
 
 // NewFacetSnapshots returns the snapshots of pool's libraries, shared through
-// client when it is not nil. Start building them with Run.
+// client when it is not nil. Some Redis calls run while this server holds the
+// build lock, so client must let a context deadline end a stalled read
+// (cache.NewDeadlineRedisClientForRole). Start building them with Run.
 func NewFacetSnapshots(pool *pgxpool.Pool, client *redis.Client) *FacetSnapshots {
 	s := &FacetSnapshots{
 		pool:      pool,
@@ -259,7 +266,7 @@ func (s *FacetSnapshots) Run(ctx context.Context, publish func(ctx context.Conte
 			case busy:
 				due = time.After(facetSnapshotDelay)
 			}
-			if built {
+			if built && err == nil {
 				announce()
 			}
 		}
@@ -325,6 +332,8 @@ func (s *FacetSnapshots) buildAllIfStale(ctx context.Context) (bool, error) {
 // configured, so every server compares the same clock, else this process's.
 func (s *FacetSnapshots) now(ctx context.Context) time.Time {
 	if s.redis != nil {
+		ctx, cancel := context.WithTimeout(ctx, facetSnapshotRedisTimeout)
+		defer cancel()
 		if now, err := s.redis.Time(ctx).Result(); err == nil {
 			return now
 		}
@@ -342,8 +351,11 @@ func (s *FacetSnapshots) fresh(ctx context.Context) bool {
 	return s.complete && age >= -time.Minute && age < facetSnapshotInterval
 }
 
-// buildPending rebuilds the libraries scans changed. busy reports that
-// another server held the build lock; the libraries stay pending.
+// buildPending rebuilds the libraries scans changed and the libraries whose
+// snapshots hold files stored in them: those sharing a title with them now,
+// and those that held such a file before the scan removed it. busy
+// reports that another server held the build lock; the libraries stay
+// pending. A rebuild Redis could not take stays pending and returns the error.
 func (s *FacetSnapshots) buildPending(ctx context.Context) (built, busy bool, err error) {
 	s.pendingMu.Lock()
 	libraryIDs := slices.Sorted(maps.Keys(s.pending))
@@ -366,8 +378,18 @@ func (s *FacetSnapshots) buildPending(ctx context.Context) (built, busy bool, er
 	}
 	defer func() { _ = lock.Release(context.WithoutCancel(ctx)) }()
 	conn := lock.Conn()
-	rebuilt := make(map[int]*facetSnapshotLibrary, len(libraryIDs))
-	for _, libraryID := range libraryIDs {
+	sharing, err := facetSnapshotSharingLibraryIDs(ctx, conn, libraryIDs)
+	if err != nil {
+		requeue()
+		return false, false, err
+	}
+	// A retry requeues only the scanned libraries, so it does not widen to
+	// the libraries sharing titles with these.
+	targets := slices.Concat(libraryIDs, sharing, s.holdingFilesOf(libraryIDs))
+	slices.Sort(targets)
+	targets = slices.Compact(targets)
+	rebuilt := make(map[int]*facetSnapshotLibrary, len(targets))
+	for _, libraryID := range targets {
 		library, err := s.build(ctx, conn, libraryID)
 		if err != nil {
 			requeue()
@@ -387,7 +409,10 @@ func (s *FacetSnapshots) buildPending(ctx context.Context) (built, busy bool, er
 			err = s.share(ctx, rebuilt, manifest, false)
 		}
 		if err != nil {
-			slog.WarnContext(ctx, "facet snapshots: sharing failed", "component", "catalog", "err", err)
+			// This server serves the rebuild already; the others get it
+			// when a later attempt shares it.
+			requeue()
+			return true, false, fmt.Errorf("sharing: %w", err)
 		}
 	}
 	return true, false, nil
@@ -440,10 +465,11 @@ func (s *FacetSnapshots) load(ctx context.Context) {
 	defer s.mu.Unlock()
 	maps.Copy(s.libraries, loaded)
 	// A library the last full build did not find is gone, unless this
-	// server's own full build, which it could not share, is newer.
+	// server's own full build, which it could not share, is newer, or this
+	// server built the library since, as a scan's rebuild not yet shared.
 	if !manifest.FullBuiltAt.Before(s.fullBuiltAt) {
-		for id := range s.libraries {
-			if _, ok := manifest.Libraries[id]; !ok {
+		for id, held := range s.libraries {
+			if _, ok := manifest.Libraries[id]; !ok && !held.BuiltAt.After(manifest.FullBuiltAt) {
 				delete(s.libraries, id)
 			}
 		}
@@ -456,6 +482,8 @@ func (s *FacetSnapshots) load(ctx context.Context) {
 // reads the manifest finds every snapshot it names. full replaces the
 // manifest's library list rather than adding to it.
 func (s *FacetSnapshots) share(ctx context.Context, libraries map[int]*facetSnapshotLibrary, manifest facetSnapshotManifest, full bool) error {
+	ctx, cancel := context.WithTimeout(ctx, facetSnapshotRedisTimeout)
+	defer cancel()
 	pipe := s.redis.Pipeline()
 	for id, library := range libraries {
 		encoded, err := encodeFacetSnapshot(library)
@@ -496,6 +524,8 @@ func (s *FacetSnapshots) share(ctx context.Context, libraries map[int]*facetSnap
 
 func (s *FacetSnapshots) readManifest(ctx context.Context) (facetSnapshotManifest, error) {
 	manifest := facetSnapshotManifest{Libraries: map[int]time.Time{}}
+	ctx, cancel := context.WithTimeout(ctx, facetSnapshotRedisTimeout)
+	defer cancel()
 	encoded, err := s.redis.Get(ctx, facetSnapshotManifestKey).Bytes()
 	if errors.Is(err, redis.Nil) {
 		return manifest, nil
@@ -513,6 +543,8 @@ func (s *FacetSnapshots) readManifest(ctx context.Context) (facetSnapshotManifes
 }
 
 func (s *FacetSnapshots) readLibrary(ctx context.Context, libraryID int) (*facetSnapshotLibrary, error) {
+	ctx, cancel := context.WithTimeout(ctx, facetSnapshotRedisTimeout)
+	defer cancel()
 	encoded, err := s.redis.Get(ctx, facetSnapshotLibraryPrefix+strconv.Itoa(libraryID)).Bytes()
 	if err != nil {
 		return nil, err
@@ -546,6 +578,47 @@ func decodeFacetSnapshot(encoded []byte) (*facetSnapshotLibrary, error) {
 		return nil, err
 	}
 	return &library, nil
+}
+
+// holdingFilesOf lists the held libraries outside libraryIDs whose snapshots
+// hold a file stored in one of them. It finds a library whose only title
+// shared with them lost its last file there, which the scan already removed
+// from that library.
+func (s *FacetSnapshots) holdingFilesOf(libraryIDs []int) []int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var holding []int
+	for id, library := range s.libraries {
+		if slices.Contains(libraryIDs, id) {
+			continue
+		}
+	types:
+		for _, t := range library.Types {
+			for _, file := range t.Files {
+				if slices.Contains(libraryIDs, file.Folder) {
+					holding = append(holding, id)
+					break types
+				}
+			}
+		}
+	}
+	return holding
+}
+
+// facetSnapshotSharingLibraryIDs lists the libraries outside libraryIDs that
+// share a title with one of them.
+func facetSnapshotSharingLibraryIDs(ctx context.Context, q rowQuerier, libraryIDs []int) ([]int, error) {
+	rows, err := q.Query(ctx, `
+		SELECT DISTINCT other.media_folder_id
+		FROM media_item_libraries mil
+		JOIN media_item_libraries other ON other.content_id = mil.content_id
+		WHERE mil.media_folder_id = ANY($1)
+		  AND other.media_folder_id <> ALL($1)
+		ORDER BY 1`, libraryIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing libraries sharing titles: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int])
 }
 
 func facetSnapshotLibraryIDs(ctx context.Context, q rowQuerier) ([]int, error) {
