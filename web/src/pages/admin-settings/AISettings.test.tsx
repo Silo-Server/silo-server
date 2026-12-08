@@ -208,6 +208,12 @@ describe("The ChatGPT plan in the provider list", () => {
     expect(screen.getByText(/admin@example\.com/)).toBeInTheDocument();
   });
 
+  it("is listed while its account's plan is rejected", () => {
+    chatGPTStatus.current = status([account({ connected: false, plan_ineligible: true })]);
+    render(page);
+    expect(screen.getByText(/admin@example\.com/)).toBeInTheDocument();
+  });
+
   it("is listed while it serves text", () => {
     settings.current = { "ai.auth_mode": "chatgpt" };
     render(page);

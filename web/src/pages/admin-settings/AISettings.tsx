@@ -664,14 +664,12 @@ export default function AISettings() {
   const providerList = useAIProviders();
   const refreshProviders = useRefreshAIProviders();
   const connection = useChatGPTStatus(false, authMode === "chatgpt" || chatGPTSupported);
-  const signedInAccounts = (connection.data?.accounts ?? []).filter(
+  const authenticatedAccount = connection.data?.accounts.find(
     (account) =>
+      account.client_id === connection.data?.active_client_id &&
       !account.plan_ineligible &&
       !account.needs_login &&
       (account.connected || account.usage_limited === true),
-  );
-  const authenticatedAccount = signedInAccounts.find(
-    (account) => account.client_id === connection.data?.active_client_id,
   );
   const chatGPTModels = useChatGPTModels(
     authenticatedAccount?.client_id ?? "",
@@ -715,11 +713,19 @@ export default function AISettings() {
   const providers = providerList.data?.providers ?? [];
   const providerTypes = providerList.data?.types ?? [];
   // Like the stored providers, the plan is listed only once it is set up: it
-  // serves text, or an account is signed in. Otherwise it is offered under Add
-  // provider. A signed-out account stays in the status list as needing login,
-  // so it doesn't count. While the plan isn't serving text, the row names a
-  // signed-in account even when none is active.
-  const listedAccount = authMode === "chatgpt" ? authenticatedAccount : signedInAccounts[0];
+  // serves text, or an account still holds its sign-in. Otherwise it is
+  // offered under Add provider. Signing out keeps the account in the status
+  // list as needing login, so needs_login accounts don't count. While the plan
+  // isn't serving text, the row names that account, the active one first.
+  const signedInAccounts = (connection.data?.accounts ?? []).filter(
+    (account) => !account.needs_login,
+  );
+  const listedAccount =
+    authMode === "chatgpt"
+      ? authenticatedAccount
+      : (signedInAccounts.find(
+          (account) => account.client_id === connection.data?.active_client_id,
+        ) ?? signedInAccounts[0]);
   const showChatGPTRow = authMode === "chatgpt" || (chatGPTSupported && !!listedAccount);
   const chatModel = currentModel;
   const textProviderID = value("ai.text_provider_id");
