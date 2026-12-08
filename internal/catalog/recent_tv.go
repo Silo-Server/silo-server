@@ -814,10 +814,10 @@ func buildRecentTVConditions(q RecentTVQuery) recentTVConditions {
 	appendAllowedContentCondition("mi.content_id", access.AllowedContentIDs, &seriesConditions, &args, &argIdx)
 
 	if prefix := strings.TrimSpace(q.NamePrefix); prefix != "" {
-		eventSeries, arg := namePrefixCondition("LOWER(COALESCE(NULLIF(BTRIM(si.sort_title), ''), si.title))", prefix, argIdx)
+		eventSeries, arg := namePrefixCondition(strings.ReplaceAll(sortTitleKeyExpr, "mi.", "si."), prefix, argIdx)
 		eventEpisode, _ := namePrefixCondition("LOWER(aer.episode_title)", prefix, argIdx)
 		eventConditions = append(eventConditions, "("+eventSeries+" OR "+eventEpisode+")")
-		seriesCondition, _ := namePrefixCondition("LOWER(COALESCE(NULLIF(BTRIM(mi.sort_title), ''), mi.title))", prefix, argIdx)
+		seriesCondition, _ := sortTitlePrefixCondition(prefix, argIdx)
 		seriesConditions = append(seriesConditions, seriesCondition)
 		args = append(args, arg)
 		argIdx++

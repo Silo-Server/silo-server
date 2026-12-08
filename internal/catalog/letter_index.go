@@ -55,12 +55,25 @@ func letterBucketSQL(initial string) string {
 	return fmt.Sprintf("CASE WHEN ascii(%[1]s) BETWEEN 97 AND 122 THEN upper(%[1]s) ELSE '%[2]s' END", folded, LetterOther)
 }
 
+// letterFold maps letterFoldFrom to letterFoldTo rune by rune, as SQL
+// translate() does.
+var letterFold = func() map[rune]rune {
+	from, to := []rune(letterFoldFrom), []rune(letterFoldTo)
+	fold := make(map[rune]rune, len(from))
+	for i, r := range from {
+		if _, ok := fold[r]; !ok && i < len(to) {
+			fold[r] = to[i]
+		}
+	}
+	return fold
+}()
+
 // letterOf is the Go form of letterBucketSQL: the letter a title key files
 // under.
 func letterOf(key string) string {
 	first, _ := utf8.DecodeRuneInString(strings.ToLower(key))
-	if i := strings.IndexRune(letterFoldFrom, first); i >= 0 {
-		first = []rune(letterFoldTo)[utf8.RuneCountInString(letterFoldFrom[:i])]
+	if folded, ok := letterFold[first]; ok {
+		first = folded
 	}
 	if first >= 'a' && first <= 'z' {
 		return strings.ToUpper(string(first))
