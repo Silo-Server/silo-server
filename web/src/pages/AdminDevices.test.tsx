@@ -9,6 +9,10 @@ const mocks = vi.hoisted(() => ({
   capabilitiesError: false,
   refetchCapabilities: vi.fn(),
   overrides: [] as import("@/hooks/queries/admin/users").AdminDeviceSetting[],
+  inheritedBrightness: '{"sdr":90,"hdr":40,"dolbyVision":60}',
+  resetPending: false,
+  resetProfile: vi.fn(),
+  clearLimit: vi.fn(),
   save: vi.fn(),
 }));
 
@@ -34,6 +38,13 @@ vi.mock("@/hooks/queries/admin/users", () => ({
       device_platform: "tvOS",
       last_updated: "2026-12-01T00:00:00Z",
       profiles: [{ profile_id: "profile-1", profile_name: "Taylor" }],
+      connections: [
+        {
+          id: "local-connection",
+          connection: "local",
+          learned_limit: { kbps: 25000, expires_at: "2026-12-08T00:00:00Z" },
+        },
+      ],
     },
   }),
   useAdminDeviceOverrides: () => ({ data: mocks.overrides }),
@@ -43,17 +54,17 @@ vi.mock("@/hooks/queries/admin/users", () => ({
         key: "playback.subtitle_brightness",
         profile_id: "profile-1",
         scope: "profile",
-        value: '{"sdr":90,"hdr":40,"dolbyVision":60}',
+        value: mocks.inheritedBrightness,
       },
     ],
   }),
   useUpdateAdminUserDeviceSetting: () => ({ mutateAsync: mocks.save }),
   useDeleteAdminUserDeviceSetting: () => ({}),
-  useDeleteAllAdminUserDeviceSettingsForDevice: () => ({}),
-}));
-
-vi.mock("@/components/admin/DeviceConnections", () => ({
-  DeviceConnections: () => null,
+  useDeleteAllAdminUserDeviceSettingsForDevice: () => ({
+    isPending: mocks.resetPending,
+    mutate: mocks.resetProfile,
+  }),
+  useResetAdminDeviceLearnedLimit: () => ({ mutate: mocks.clearLimit }),
 }));
 
 function DeviceRoute() {
@@ -80,6 +91,10 @@ describe("Admin device brightness overrides", () => {
     mocks.capabilitiesError = false;
     mocks.refetchCapabilities.mockReset();
     mocks.overrides = [];
+    mocks.inheritedBrightness = '{"sdr":90,"hdr":40,"dolbyVision":60}';
+    mocks.resetPending = false;
+    mocks.resetProfile.mockReset();
+    mocks.clearLimit.mockReset();
     mocks.save.mockReset();
     mocks.save.mockResolvedValue(undefined);
   });
@@ -94,9 +109,9 @@ describe("Admin device brightness overrides", () => {
     expect(screen.queryByRole("button", { name: "Change brightness" })).not.toBeInTheDocument();
   });
 
-  it("edits an inherited value in a dedicated dialog and creates the device override", async () => {
+  it("preserves refreshed inherited ranges when saving a brightness edit", async () => {
     const user = userEvent.setup();
-    render(<DeviceRoute />);
+    const { rerender } = render(<DeviceRoute />);
 
     await user.click(screen.getByRole("button", { name: "Change brightness" }));
     const dialog = screen.getByRole("dialog", { name: "Subtitle brightness" });
@@ -105,6 +120,9 @@ describe("Admin device brightness overrides", () => {
     expect(hdr).toHaveValue(40);
     await user.clear(hdr);
     await user.type(hdr, "35");
+    await user.tab();
+    mocks.inheritedBrightness = '{"sdr":70,"hdr":40,"dolbyVision":60}';
+    rerender(<DeviceRoute />);
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(mocks.save).toHaveBeenCalledWith({
@@ -112,7 +130,7 @@ describe("Admin device brightness overrides", () => {
       profileId: "profile-1",
       deviceId: "living-room",
       key: "playback.subtitle_brightness",
-      value: '{"sdr":90,"hdr":35,"dolbyVision":60}',
+      value: '{"sdr":70,"hdr":35,"dolbyVision":60}',
     });
   });
 
@@ -132,12 +150,20 @@ describe("Admin device brightness overrides", () => {
       },
     ];
     const { rerender } = render(<DeviceRoute />);
-    expect(screen.queryByText("Living Room TV")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Living Room TV" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Clear limit" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Change brightness" })).not.toBeInTheDocument();
 
     mocks.capabilitiesError = true;
     rerender(<DeviceRoute />);
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this device's settings");
     expect(screen.queryByRole("button", { name: "Change brightness" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear limit" }));
+    expect(mocks.clearLimit).toHaveBeenCalledWith({
+      userId: 7,
+      deviceId: "living-room",
+      connectionId: "local-connection",
+    });
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(mocks.refetchCapabilities).toHaveBeenCalledOnce();
 
@@ -146,5 +172,33 @@ describe("Admin device brightness overrides", () => {
     rerender(<DeviceRoute />);
     await user.click(screen.getByRole("button", { name: "Change brightness" }));
     expect(screen.getByRole("spinbutton", { name: "HDR brightness" })).toHaveValue(28);
+  });
+  it("blocks brightness edits while a profile reset is pending", async () => {
+    const user = userEvent.setup();
+    mocks.overrides = [
+      {
+        user_id: 7,
+        key: "playback.subtitle_brightness",
+        profile_id: "profile-1",
+        device_id: "living-room",
+        device_name: "Living Room TV",
+        device_platform: "tvOS",
+        updated_at: "2026-12-01T00:00:00Z",
+        value: '{"sdr":90,"hdr":28,"dolbyVision":60}',
+      },
+    ];
+    const { rerender } = render(<DeviceRoute />);
+    await user.click(screen.getByRole("button", { name: "Reset all overrides" }));
+    await user.click(screen.getByRole("button", { name: "Reset all" }));
+    expect(mocks.resetProfile).toHaveBeenCalledOnce();
+
+    mocks.resetPending = true;
+    rerender(<DeviceRoute />);
+    expect(screen.getByRole("button", { name: "Change brightness" })).toBeDisabled();
+
+    mocks.overrides = [];
+    mocks.resetPending = false;
+    rerender(<DeviceRoute />);
+    expect(screen.getByRole("button", { name: "Change brightness" })).toBeEnabled();
   });
 });

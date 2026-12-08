@@ -27,7 +27,10 @@ const brightnessKey = SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS;
 const appearanceKey = SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE;
 const resetLabel = "Reset subtitle appearance to the default";
 
-function serveCustomizedSubtitles(revision: number, readBrightness = () => Promise.resolve()) {
+function serveCustomizedSubtitles(
+  revision: number,
+  reads: Partial<Record<typeof appearanceKey | typeof brightnessKey, () => Promise<void>>> = {},
+) {
   const rows = fakeSettingsServer(
     v2Mock,
     brightnessKey,
@@ -45,16 +48,18 @@ function serveCustomizedSubtitles(revision: number, readBrightness = () => Promi
   let appearanceCustomized = true;
   v2Mock.mockImplementation(async (operation, options) => {
     if (operation === "GET /api/v2/settings/values/effective") {
-      if (options.query.keys.includes(brightnessKey)) await readBrightness();
+      for (const key of [appearanceKey, brightnessKey]) {
+        if (options.query.keys.includes(key)) await reads[key]?.();
+      }
       const effective: V2Result<"GET /api/v2/settings/values/effective"> = await server(
         operation,
         options,
       );
-      if (appearanceCustomized) {
+      if (options.query.keys.includes(appearanceKey)) {
         effective.items.push({
           key: appearanceKey,
-          value: { fontSize: "large" },
-          source: "profile",
+          value: appearanceCustomized ? { fontSize: "large" } : {},
+          source: appearanceCustomized ? "profile" : "default",
           constrained: false,
           definition_revision: revision,
         });
@@ -73,30 +78,33 @@ function serveCustomizedSubtitles(revision: number, readBrightness = () => Promi
   return rows;
 }
 
-it("resets both settings once the supported brightness has loaded", async () => {
-  let finishBrightnessRead!: () => void;
-  const readBrightness = new Promise<void>((resolve) => {
-    finishBrightnessRead = resolve;
-  });
-  const rows = serveCustomizedSubtitles(32, () => readBrightness);
-  const { wrapper } = createHarness();
-  render(<SubtitleAppearanceSettings />, { wrapper });
+it.each([appearanceKey, brightnessKey])(
+  "waits for %s before resetting both settings",
+  async (key) => {
+    let finishRead!: () => void;
+    const read = new Promise<void>((resolve) => {
+      finishRead = resolve;
+    });
+    const rows = serveCustomizedSubtitles(32, { [key]: () => read });
+    const { wrapper } = createHarness();
+    render(<SubtitleAppearanceSettings />, { wrapper });
 
-  const reset = await screen.findByRole("button", { name: resetLabel });
-  expect(reset).toBeDisabled();
-  fireEvent.click(reset);
-  expect(v2Mock).not.toHaveBeenCalledWith(
-    "DELETE /api/v2/settings/values/{key}",
-    expect.anything(),
-  );
+    const reset = await screen.findByRole("button", { name: resetLabel });
+    expect(reset).toBeDisabled();
+    fireEvent.click(reset);
+    expect(v2Mock).not.toHaveBeenCalledWith(
+      "DELETE /api/v2/settings/values/{key}",
+      expect.anything(),
+    );
 
-  finishBrightnessRead();
-  await waitFor(() => expect(reset).toBeEnabled());
-  fireEvent.click(reset);
+    finishRead();
+    await waitFor(() => expect(reset).toBeEnabled());
+    fireEvent.click(reset);
 
-  await waitFor(() => expect(screen.queryByRole("button", { name: resetLabel })).toBeNull());
-  expect(rows).toEqual([]);
-});
+    await waitFor(() => expect(screen.queryByRole("button", { name: resetLabel })).toBeNull());
+    expect(rows).toEqual([]);
+  },
+);
 
 it("allows appearance reset when the server does not support brightness", async () => {
   serveCustomizedSubtitles(31);
@@ -114,21 +122,24 @@ it("allows appearance reset when the server does not support brightness", async 
   );
 });
 
-it("keeps reset disabled after a brightness read fails and enables it after retry", async () => {
-  const readBrightness = vi
-    .fn<() => Promise<void>>()
-    .mockRejectedValueOnce(new Error("Brightness read failed"))
-    .mockResolvedValue(undefined);
-  serveCustomizedSubtitles(32, readBrightness);
-  const { wrapper } = createHarness();
-  render(<SubtitleAppearanceSettings />, { wrapper });
+it.each([appearanceKey, brightnessKey])(
+  "can retry a failed %s read before resetting",
+  async (key) => {
+    const read = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("Settings read failed"))
+      .mockResolvedValue(undefined);
+    serveCustomizedSubtitles(32, { [key]: read });
+    const { wrapper } = createHarness();
+    render(<SubtitleAppearanceSettings />, { wrapper });
 
-  const retry = await screen.findByRole("button", { name: "Retry" });
-  const reset = screen.getByRole("button", { name: resetLabel });
-  expect(reset).toBeDisabled();
-  fireEvent.click(retry);
-  await waitFor(() => expect(reset).toBeEnabled());
-});
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    const reset = await screen.findByRole("button", { name: resetLabel });
+    expect(reset).toBeDisabled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(reset).toBeEnabled());
+  },
+);
 
 it("discards unsaved brightness when the active profile changes with an identical baseline", async () => {
   fakeSettingsServer(v2Mock, SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS, [], 32);

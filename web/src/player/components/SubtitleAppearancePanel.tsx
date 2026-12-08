@@ -11,6 +11,7 @@ import type { SubtitleBrightness, SubtitleDynamicRange } from "@/lib/subtitleBri
 import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { SubtitleAppearancePanelView } from "@/components/settings/SubtitleAppearancePanelView";
+import { SubtitleSettingsLoadError } from "@/components/settings/SubtitleSettingsLoadError";
 
 interface SubtitleAppearancePanelProps {
   open: boolean;
@@ -57,7 +58,15 @@ function ProfileAppearancePanel({
     });
   }
 
-  const { appearance, save, reset } = useSubtitleAppearanceSetting();
+  const {
+    appearance,
+    save,
+    reset,
+    isReady: appearanceReady,
+    loadFailure: appearanceLoadFailure,
+  } = useSubtitleAppearanceSetting();
+  const canReset = appearanceReady && brightnessSetting.canReset;
+  const loadFailure = appearanceLoadFailure ?? brightnessSetting.loadFailure;
 
   const update = useCallback(
     (patch: Partial<SubtitleAppearance>) => {
@@ -70,8 +79,9 @@ function ProfileAppearancePanel({
   );
 
   function resetDefaults() {
+    if (!canReset) return;
     void reset().catch(() => undefined);
-    if (!brightnessSetting.isReady) return;
+    if (!brightnessSetting.isSupported) return;
     let inherited = brightnessSetting.brightness;
     brightnessDraft.clear(
       async () => {
@@ -99,6 +109,8 @@ function ProfileAppearancePanel({
       activeDynamicRange={activeDynamicRange}
       onBrightnessChange={updateBrightness}
       onClose={onClose}
+      resetDisabled={!canReset}
+      loadFeedback={loadFailure && <SubtitleSettingsLoadError failure={loadFailure} />}
       onReset={resetDefaults}
     />
   );

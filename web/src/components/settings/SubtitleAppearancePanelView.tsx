@@ -41,6 +41,8 @@ export interface SubtitleAppearancePanelViewProps {
   onClose: () => void;
   /** Whether to render the footer reset action. */
   canReset?: boolean;
+  resetDisabled?: boolean;
+  loadFeedback?: ReactNode;
   /** Reset action — clears the override / restores the fallback style. */
   onReset?: () => void;
   /** Reset button label. Defaults to "Use fallback style". */
@@ -71,6 +73,8 @@ export function SubtitleAppearancePanelView({
   onBrightnessChange,
   onClose,
   canReset = true,
+  resetDisabled,
+  loadFeedback,
   onReset,
   resetLabel: resetLabelProp,
   eyebrow: eyebrowProp,
@@ -178,6 +182,7 @@ export function SubtitleAppearancePanelView({
 
             {/* Scrollable body */}
             <div className="overlay-scroll max-h-[52vh] space-y-6 overflow-y-auto px-5 py-5">
+              {loadFeedback}
               {brightnessSupported && onBrightnessChange && (
                 <>
                   <Section label={t("web.settings.subtitlePanel.brightness")}>
@@ -297,7 +302,8 @@ export function SubtitleAppearancePanelView({
                 <button
                   type="button"
                   onClick={onReset}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8125rem] text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
+                  disabled={resetDisabled}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8125rem] text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   {resetLabel}

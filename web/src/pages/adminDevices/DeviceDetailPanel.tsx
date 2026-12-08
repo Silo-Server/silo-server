@@ -75,11 +75,12 @@ export function DeviceDetailPanel({
   const capabilities = useSettingsCapabilities();
   const manifestRevision = capabilities.data?.manifest_revision;
   const capabilitiesError = manifestRevision === undefined && capabilities.isError;
+  const settingsLoading =
+    overridesLoading || (manifestRevision === undefined && !capabilitiesError);
+  const settingsReady = !settingsLoading && !overridesError && manifestRevision !== undefined;
   const supportsSetting = (key: string) => {
     const definition = getSettingDefinition(key);
-    return (
-      manifestRevision !== undefined && (!definition || manifestRevision >= definition.introducedIn)
-    );
+    return settingsReady && (!definition || manifestRevision >= definition.introducedIn);
   };
   const updateSetting = useUpdateAdminUserDeviceSetting();
   const deleteSetting = useDeleteAdminUserDeviceSetting();
@@ -151,47 +152,12 @@ export function DeviceDetailPanel({
     return Array.from(grouped.values());
   }, [data, overrides, manifestRevision]);
 
-  if (
-    isLoading ||
-    overridesLoading ||
-    (data && manifestRevision === undefined && !capabilitiesError && !overridesError)
-  ) {
+  if (isLoading) {
     return (
       <div className="space-y-4 p-5">
         <Skeleton className="h-16 w-full rounded-md" />
         <Skeleton className="h-32 w-full rounded-md" />
         <Skeleton className="h-32 w-full rounded-md" />
-      </div>
-    );
-  }
-
-  // Without the stored values every row would read as "app default" and
-  // edits would start from values the account may not have.
-  if (overridesError || (data && capabilitiesError)) {
-    return (
-      <div
-        role="alert"
-        className="flex min-h-[320px] flex-col items-center justify-center gap-1 text-center"
-      >
-        <div className="text-foreground text-sm font-medium">
-          {t("web.admin.devices.detail.loadErrorTitle")}
-        </div>
-        {overridesError ? (
-          <div className="text-muted-foreground max-w-xs text-xs">
-            {t("web.admin.devices.detail.loadErrorBody")}
-          </div>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="mt-2"
-            disabled={capabilities.isFetching}
-            onClick={() => void capabilities.refetch()}
-          >
-            {t("common.retry")}
-          </Button>
-        )}
       </div>
     );
   }
@@ -264,7 +230,7 @@ export function DeviceDetailPanel({
         confirmLabel={t("web.admin.devices.resetProfile.confirm")}
         variant="destructive"
         onConfirm={() => {
-          if (profileToReset) {
+          if (profileToReset && settingsReady) {
             deleteProfileOverrides.mutate({
               userId: data.user_id,
               profileId: profileToReset.id,
@@ -292,14 +258,19 @@ export function DeviceDetailPanel({
             onClose={closeJsonEditor}
             onSave={savePanelSetting}
             onReset={resetPanelSetting}
-            inherited={subtitleAppearanceInherited(jsonEditor.setting, storedSettings)}
+            inherited={inheritedDeviceSettingValue(jsonEditor.setting, storedSettings)}
           />
         )}
 
       {jsonEditor?.setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS &&
         supportsSetting(jsonEditor.setting.key) && (
           <AdminSubtitleBrightnessDialog
-            setting={editorOverride ?? jsonEditor.setting}
+            setting={
+              editorOverride ?? {
+                ...jsonEditor.setting,
+                value: inheritedDeviceSettingValue(jsonEditor.setting, storedSettings),
+              }
+            }
             isOverride={editorOverride !== undefined}
             onClose={closeJsonEditor}
             onSave={savePanelSetting}
@@ -395,20 +366,22 @@ export function DeviceDetailPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <SettingsScopeControl
-            showAllSettings={effectiveShowAllSettings}
-            totalSettings={
-              deviceSettingKeysForPlatform(
-                data.device_platform,
-                manifestRevision,
-                overrides.map((setting) => setting.key),
-              ).length
-            }
-            overrideCount={totalOverrides}
-            disabled={profileTabs.length === 0}
-            lockToAllSettings={forceAllSettings}
-            onChange={setShowAllSettings}
-          />
+          {settingsReady && (
+            <SettingsScopeControl
+              showAllSettings={effectiveShowAllSettings}
+              totalSettings={
+                deviceSettingKeysForPlatform(
+                  data.device_platform,
+                  manifestRevision,
+                  overrides.map((setting) => setting.key),
+                ).length
+              }
+              overrideCount={totalOverrides}
+              disabled={profileTabs.length === 0}
+              lockToAllSettings={forceAllSettings}
+              onChange={setShowAllSettings}
+            />
+          )}
           <Button variant="outline" size="sm" asChild>
             <Link to={`/admin/users/${data.user_id}`}>
               {t("web.admin.devices.detail.openUser")}
@@ -420,104 +393,138 @@ export function DeviceDetailPanel({
 
       <DeviceConnections device={data} />
 
-      {/* instrument readout */}
-      <div className="border-border/60 grid grid-cols-2 gap-x-6 gap-y-3 border-b px-5 py-4 sm:grid-cols-4 sm:px-6">
-        <ReadoutCell
-          label={t("web.admin.devices.readout.overrides")}
-          value={numberText(totalOverrides)}
-          sub={t("web.admin.devices.readout.acrossProfiles", {
-            count: profileTabs.length,
-            count_text: profileTabs.length,
-          })}
-          tone="primary"
-        />
-        <ReadoutCell
-          label={t("web.admin.devices.readout.profilesTouched")}
-          value={joinList(profileTabs.slice(0, 2).map((p) => p.profileName)) || "—"}
-          sub={
-            profileTabs.length > 2
-              ? t("web.admin.devices.readout.moreProfiles", {
-                  count: profileTabs.length - 2,
-                })
-              : profileTabs.map((p) => numberText(p.settings.length)).join(" / ")
-          }
-        />
-        <ReadoutCell
-          label={t("web.admin.devices.readout.status")}
-          value={
-            isAnomaly
-              ? t("web.admin.devices.readout.statusAnomaly")
-              : t("web.admin.devices.readout.statusNormal")
-          }
-          sub={
-            anomaly
-              ? anomaly.summary
-              : t("web.admin.devices.readout.aligned", {
-                  platform: platformKindLabel(kind).toLowerCase(),
-                })
-          }
-          subTitle={anomaly?.detail}
-          tone={isAnomaly ? "destructive" : undefined}
-        />
-        <ReadoutCell
-          label={t("web.admin.devices.readout.lastUpdate")}
-          value={formatRelative(lastUpdate || data.last_updated)}
-          sub={lastUpdate ? formatDate(lastUpdate) : "—"}
-        />
-      </div>
+      {settingsReady ? (
+        <>
+          {/* instrument readout */}
+          <div className="border-border/60 grid grid-cols-2 gap-x-6 gap-y-3 border-b px-5 py-4 sm:grid-cols-4 sm:px-6">
+            <ReadoutCell
+              label={t("web.admin.devices.readout.overrides")}
+              value={numberText(totalOverrides)}
+              sub={t("web.admin.devices.readout.acrossProfiles", {
+                count: profileTabs.length,
+                count_text: profileTabs.length,
+              })}
+              tone="primary"
+            />
+            <ReadoutCell
+              label={t("web.admin.devices.readout.profilesTouched")}
+              value={joinList(profileTabs.slice(0, 2).map((p) => p.profileName)) || "—"}
+              sub={
+                profileTabs.length > 2
+                  ? t("web.admin.devices.readout.moreProfiles", {
+                      count: profileTabs.length - 2,
+                    })
+                  : profileTabs.map((p) => numberText(p.settings.length)).join(" / ")
+              }
+            />
+            <ReadoutCell
+              label={t("web.admin.devices.readout.status")}
+              value={
+                isAnomaly
+                  ? t("web.admin.devices.readout.statusAnomaly")
+                  : t("web.admin.devices.readout.statusNormal")
+              }
+              sub={
+                anomaly
+                  ? anomaly.summary
+                  : t("web.admin.devices.readout.aligned", {
+                      platform: platformKindLabel(kind).toLowerCase(),
+                    })
+              }
+              subTitle={anomaly?.detail}
+              tone={isAnomaly ? "destructive" : undefined}
+            />
+            <ReadoutCell
+              label={t("web.admin.devices.readout.lastUpdate")}
+              value={formatRelative(lastUpdate || data.last_updated)}
+              sub={lastUpdate ? formatDate(lastUpdate) : "—"}
+            />
+          </div>
 
-      {/*
+          {/*
         flex-1 + min-h-0 lets the tabs component own its own scroll region.
         DeviceProfileTabs pins the tab strip + profile metadata bar at the
         top and scrolls only the override rows below — so the scrollbar
         appears next to the rows, not next to the profiles strip.
       */}
-      <div className="flex min-h-0 flex-1 flex-col">
-        {profileTabs.length === 0 ? (
-          <div className="px-5 py-5 sm:px-6">
-            <div className="border-border/60 rounded-md border border-dashed px-6 py-12 text-center">
-              <p className="text-foreground text-sm font-medium">
-                {t("web.admin.devices.detail.noProfilesTitle")}
-              </p>
-              <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-xs leading-relaxed">
-                {t("web.admin.devices.detail.noProfilesBody")}
-              </p>
-            </div>
+          <div className="flex min-h-0 flex-1 flex-col">
+            {profileTabs.length === 0 ? (
+              <div className="px-5 py-5 sm:px-6">
+                <div className="border-border/60 rounded-md border border-dashed px-6 py-12 text-center">
+                  <p className="text-foreground text-sm font-medium">
+                    {t("web.admin.devices.detail.noProfilesTitle")}
+                  </p>
+                  <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-xs leading-relaxed">
+                    {t("web.admin.devices.detail.noProfilesBody")}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <DeviceProfileTabs
+                key={initialProfileId ?? "default"}
+                profiles={profileTabs}
+                initialProfileId={initialProfileId}
+                showAllSettings={effectiveShowAllSettings}
+                manifestRevision={manifestRevision}
+                storedSettings={storedSettings}
+                device={{
+                  userId: data.user_id,
+                  deviceId: data.device_id,
+                  deviceName: data.device_name,
+                  devicePlatform: data.device_platform,
+                }}
+                deviceStaleDays={anomaly?.staleDays ?? null}
+                onResetProfile={(profileId, profileName) =>
+                  setProfileToReset({ id: profileId, name: profileName })
+                }
+                onEditJson={(setting) => {
+                  if (!supportsSetting(setting.key)) return;
+                  setJsonEditor({ setting });
+                  setJsonValue(setting.value);
+                }}
+                onResetSetting={(setting) => setSettingToReset(setting)}
+                onChangeSetting={(setting, value) => {
+                  if (supportsSetting(setting.key)) {
+                    updateSetting.mutate({ ...settingTarget(setting), value });
+                  }
+                }}
+                updatePending={updateSetting.isPending}
+                resetPending={deleteProfileOverrides.isPending}
+              />
+            )}
           </div>
-        ) : (
-          <DeviceProfileTabs
-            key={initialProfileId ?? "default"}
-            profiles={profileTabs}
-            initialProfileId={initialProfileId}
-            showAllSettings={effectiveShowAllSettings}
-            manifestRevision={manifestRevision}
-            storedSettings={storedSettings}
-            device={{
-              userId: data.user_id,
-              deviceId: data.device_id,
-              deviceName: data.device_name,
-              devicePlatform: data.device_platform,
-            }}
-            deviceStaleDays={anomaly?.staleDays ?? null}
-            onResetProfile={(profileId, profileName) =>
-              setProfileToReset({ id: profileId, name: profileName })
-            }
-            onEditJson={(setting) => {
-              if (!supportsSetting(setting.key)) return;
-              setJsonEditor({ setting });
-              setJsonValue(setting.value);
-            }}
-            onResetSetting={(setting) => setSettingToReset(setting)}
-            onChangeSetting={(setting, value) => {
-              if (supportsSetting(setting.key)) {
-                updateSetting.mutate({ ...settingTarget(setting), value });
-              }
-            }}
-            updatePending={updateSetting.isPending}
-            resetPending={deleteProfileOverrides.isPending}
-          />
-        )}
-      </div>
+        </>
+      ) : overridesError || capabilitiesError ? (
+        <div
+          role="alert"
+          className="flex min-h-[320px] flex-col items-center justify-center gap-1 text-center"
+        >
+          <div className="text-foreground text-sm font-medium">
+            {t("web.admin.devices.detail.loadErrorTitle")}
+          </div>
+          {overridesError ? (
+            <div className="text-muted-foreground max-w-xs text-xs">
+              {t("web.admin.devices.detail.loadErrorBody")}
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              disabled={capabilities.isFetching}
+              onClick={() => void capabilities.refetch()}
+            >
+              {t("common.retry")}
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4 p-5">
+          <Skeleton className="h-16 w-full rounded-md" />
+          <Skeleton className="h-32 w-full rounded-md" />
+        </div>
+      )}
     </div>
   );
 }
@@ -571,23 +578,13 @@ function ReadoutCell({
   );
 }
 
-/**
- * What the device resolves subtitle appearance to without its override, as
- * the settings list shows for a row the device doesn't override: the
- * profile's stored value, else the app default.
- */
-function subtitleAppearanceInherited(
+/** Resolve the editor's fallback from the current profile settings. */
+function inheritedDeviceSettingValue(
   setting: AdminDeviceSetting,
   storedSettings: readonly AdminUserSettingEntry[] = [],
 ): string {
-  const profileAllEntries = storedSettings.filter(
-    (entry) => entry.profile_id === setting.profile_id,
+  const profileEntries = storedSettings.filter(
+    (entry) => entry.profile_id === setting.profile_id && entry.scope === "profile",
   );
-  const profileEntries = profileAllEntries.filter((entry) => entry.scope === "profile");
-  return deviceInheritedValue(
-    SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE,
-    setting.profile_name ?? "",
-    profileEntries,
-    profileAllEntries,
-  ).raw;
+  return deviceInheritedValue(setting.key, setting.profile_name ?? "", profileEntries).raw;
 }

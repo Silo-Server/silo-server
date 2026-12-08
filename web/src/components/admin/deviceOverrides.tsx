@@ -652,7 +652,10 @@ export function DeviceProfileTabs({
               isOverride={isOverride}
               inherited={inherited}
               anomaly={anomaliesByKey.get(setting.key) ?? null}
-              disabled={updatePending}
+              disabled={
+                updatePending ||
+                (resetPending && setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS)
+              }
               onChange={onChangeSetting}
               onEditJson={onEditJson}
               onReset={onResetSetting}
