@@ -15,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5"
@@ -264,8 +265,12 @@ func LockAccountWithActors(ctx context.Context, tx pgx.Tx, accountID int, mode A
 // reference as "st"; logging the raw path would persist the credential. Chi
 // routes on URL.RawPath when a client percent-encodes the segment, so a
 // parameter can hold the escaped spelling while path is the decoded URL.Path;
-// both spellings are redacted.
+// both spellings are redacted. The stream reference is also redacted by the
+// path's shape (streamtoken.RedactHLSReferencePath), because a request that
+// matched no route, such as a 404 under a reference path, has no parameter
+// to name it.
 func RedactSecretPath(route *chi.Context, path string) string {
+	path = streamtoken.RedactHLSReferencePath(path, "[redacted]")
 	if route == nil {
 		return path
 	}

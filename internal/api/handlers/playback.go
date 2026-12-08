@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -595,7 +594,7 @@ func transcodeManifestURL(sessionID, token string, variableSubstitution bool) st
 	if variableSubstitution {
 		return appendStreamToken(fmt.Sprintf("/playback/transcode/%s/master.m3u8", sessionID), token)
 	}
-	return fmt.Sprintf("/playback/transcode/%s/%s/%s/master.m3u8", sessionID, streamTokenParam, url.PathEscape(token))
+	return streamtoken.HLSReferencePath(sessionID, token) + "/master.m3u8"
 }
 
 // signSessionToken mints a stream token carrying the session's full

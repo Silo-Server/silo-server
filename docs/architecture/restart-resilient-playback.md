@@ -499,7 +499,8 @@ evolution:
   (mobile / CGNAT).
 - **Token in logs (tr-1).** Keep the `?st=` token and path tokens out of
   request loggers. The native logger omits the query and redacts secret path
-  parameters (`token`, `secret`, and the HLS routes' `st`). The jellycompat logger masks credential-named query keys
+  parameters (`token`, `secret`, and the HLS routes' `st`); it finds the `st` segment by
+  path shape too, so a request no route matched is redacted as well. The jellycompat logger masks credential-named query keys
   (`logredact.SanitizeQuery`); jellycompat stream tokens travel in the path of
   node routes, not in requests that logger sees. A Jellyfin `PlaySessionId`
   authorizes its play's media requests on its own, so the jellycompat loggers
