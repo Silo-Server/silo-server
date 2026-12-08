@@ -369,11 +369,13 @@ func buildResolvedList(ctx context.Context, key string, now time.Time, emptyTTL 
 	// rows: some builders (trending, most-watched, new-to-library) can be
 	// transiently empty mid-refresh, and freezing an empty rail for the full
 	// TTL would starve it. Such a row serves the empty result for this
-	// request and keeps rebuilding until it has content.
+	// request and keeps rebuilding until it has content. Its zero-TTL entry is
+	// never served; it only records this build's time, so an older background
+	// refresh still in flight cannot reinstall the list this build replaced.
 	switch {
 	case len(items) > 0:
 		resolvedListSet(key, items, total, now, resolvedListTTL, epoch)
-	case emptyTTL > 0:
+	default:
 		resolvedListSet(key, items, total, now, emptyTTL, epoch)
 	}
 	return resolvedListBuild{items: items, total: total, epoch: epoch}, nil

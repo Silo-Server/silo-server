@@ -919,6 +919,38 @@ func TestResolvedListSetKeepsNewerBuild(t *testing.T) {
 	if entry, _ := resolvedListGet("key"); !slices.Equal(itemIDs(entry.items), []string{"newer"}) {
 		t.Fatalf("cached = %v, want [newer]", itemIDs(entry.items))
 	}
+
+	// The same holds when the newer build was an empty, uncached rebuild: a
+	// background refresh started before it must not bring the old list back.
+	resetResolvedListCacheForTest()
+	resolvedListSet("key", mediaItems("old"), 1, base, resolvedListTTL, epoch)
+	release, done := make(chan struct{}), make(chan struct{})
+	older := func(context.Context) ([]*models.MediaItem, int, error) {
+		defer close(done)
+		<-release
+		return mediaItems("older"), 1, nil
+	}
+	if _, _, err := getOrRefresh(t.Context(), "key", base.Add(10*time.Minute), 0, 0, older); err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := getOrRefresh(t.Context(), "key", base.Add(resolvedListTTL), 0, 0, staticLoader(nil, nil))
+	if err != nil || len(items) != 0 {
+		t.Fatalf("blocking rebuild = %v, %v; want no items", itemIDs(items), err)
+	}
+	close(release)
+	<-done
+	if !waitFor(2*time.Second, func() bool {
+		resolvedListRefreshMu.Lock()
+		defer resolvedListRefreshMu.Unlock()
+		_, inflight := resolvedListRefreshing["key"]
+		return !inflight
+	}) {
+		t.Fatal("background refresh did not finish")
+	}
+	items, _, err = getOrRefresh(t.Context(), "key", base.Add(resolvedListTTL), 0, 0, staticLoader(nil, nil))
+	if err != nil || len(items) != 0 {
+		t.Fatalf("read after the older refresh = %v, %v; want no items", itemIDs(items), err)
+	}
 }
 
 // TestResolvedListCacheEmptyRefreshDropsExpiredRow covers a row that really
@@ -954,13 +986,14 @@ func TestResolvedListCacheEmptyRefreshDropsExpiredRow(t *testing.T) {
 
 	// A refresh started before the hard expiry that comes back empty after it
 	// drops the entry too.
-	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	crossing := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{2}, catalog.AccessFilter{})
+	resolvedListSet(crossing, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
 	resolvedListNow = func() time.Time { return base.Add(resolvedListTTL) }
-	if _, _, err := getOrRefresh(t.Context(), key, base.Add(resolvedListTTL-time.Second), 0, resolvedListMaxStale, empty); err != nil {
+	if _, _, err := getOrRefresh(t.Context(), crossing, base.Add(resolvedListTTL-time.Second), 0, resolvedListMaxStale, empty); err != nil {
 		t.Fatal(err)
 	}
 	if !waitFor(2*time.Second, func() bool {
-		_, cached := resolvedListGet(key)
+		_, cached := resolvedListGet(crossing)
 		return !cached
 	}) {
 		t.Fatal("an empty refresh finishing after expiry kept the old list")
