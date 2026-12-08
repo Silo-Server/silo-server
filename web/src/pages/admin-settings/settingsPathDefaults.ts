@@ -20,7 +20,7 @@
 export const DEFAULT_TRANSCODE_DIR = "/tmp/silo-transcode";
 
 /** Fallback for a blank `playback.ffmpeg_path`: the FFmpeg the server ships. */
-export const DEFAULT_FFMPEG_PATH = "/usr/lib/jellyfin-ffmpeg/ffmpeg";
+export const DEFAULT_FFMPEG_PATH = "/opt/silo-ffmpeg/bin/ffmpeg";
 
 /**
  * Directory prepared downloads land in when `download.artifact_dir` is blank.

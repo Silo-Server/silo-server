@@ -13,6 +13,8 @@ import (
 func TestMain(m *testing.M) {
 	scaleReferenceSupported = func(string) bool { return true }
 	overlayCUDASupported = func(context.Context, string, string) bool { return true }
+	siloSubtitlesCUDASupported = func(context.Context, string, string) bool { return false }
+	siloSubtitlesVTSupported = func(context.Context, string) bool { return false }
 	hardwareDeinterlaceFilter = defaultHardwareDeinterlaceFilterForTest
 	os.Exit(m.Run())
 }

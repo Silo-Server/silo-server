@@ -112,7 +112,7 @@ func TestQSVToneMapBitmapSubtitlesCompositeOnOpenCL(t *testing.T) {
 		return args[slices.Index(args, "-filter_complex")+1]
 	}
 
-	wantPGS := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.SourcePQ, 1080) + ",split=3[bsmain][bsref1][bsref2];" +
+	wantPGS := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterOpenCL, tonemap.SourcePQ, 1080) + ",split=3[bsmain][bsref1][bsref2];" +
 		gpuPGSFitSubgraph(0, openCLBitmapSubtitleUploadFilter) +
 		"[bsmain][sub]overlay_opencl=eof_action=pass," +
 		tonemap.IntelOpenCLReturnFilter() + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
@@ -120,7 +120,7 @@ func TestQSVToneMapBitmapSubtitlesCompositeOnOpenCL(t *testing.T) {
 		t.Fatalf("QSV HDR PGS bitmap burn-in graph:\n got %s\nwant %s", got, wantPGS)
 	}
 
-	wantVobSub := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.SourcePQ, 0) + "[vmain];" +
+	wantVobSub := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterOpenCL, tonemap.SourcePQ, 0) + "[vmain];" +
 		"[0:s:0]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload=derive_device=opencl[sub];" +
 		"[vmain][sub]overlay_opencl=eof_action=pass,scale_opencl=w=-2:h=1080," +
 		tonemap.IntelOpenCLReturnFilter() + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
