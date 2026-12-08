@@ -937,6 +937,9 @@ func TestResolvedListSetKeepsNewerBuild(t *testing.T) {
 	if err != nil || len(items) != 0 {
 		t.Fatalf("blocking rebuild = %v, %v; want no items", itemIDs(items), err)
 	}
+	// A sweep triggered through another key while the older refresh still
+	// runs, however long after the rebuild, must keep the rebuild's entry.
+	resolvedListSet("other", mediaItems("x"), 1, base.Add(resolvedListTTL+2*time.Minute), resolvedListTTL, epoch)
 	close(release)
 	<-done
 	if !waitFor(2*time.Second, func() bool {

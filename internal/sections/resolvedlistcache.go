@@ -547,12 +547,23 @@ func resolvedListItemChanged(ids map[string]struct{}, contentID string) bool {
 // served at most once per resolvedListPruneInterval. The caller must hold
 // resolvedListCacheMu. Keys for scopes that are never looked up again would
 // otherwise remain forever, so this bounds the map to roughly the set of
-// scopes seen within one resolvedListMaxStale window.
+// scopes seen within one resolvedListMaxStale window. An entry whose key has a
+// background refresh in flight is kept even past its serving deadline: its
+// build time is what stops that refresh, if it started earlier, from replacing
+// it (see resolvedListSet). Blocking rebuilds of one key never overlap, so a
+// background refresh is the only earlier load that can still publish. Lock
+// order: resolvedListRefreshMu is taken inside resolvedListCacheMu, never the
+// reverse.
 func pruneExpiredResolvedListEntriesLocked(now time.Time) {
 	if !resolvedListLastPrune.IsZero() && now.Sub(resolvedListLastPrune) < resolvedListPruneInterval {
 		return
 	}
+	resolvedListRefreshMu.Lock()
+	defer resolvedListRefreshMu.Unlock()
 	for k, entry := range resolvedListCache {
+		if _, inflight := resolvedListRefreshing[k]; inflight {
+			continue
+		}
 		if !now.Before(entry.servableUntil(resolvedListMaxStale)) {
 			delete(resolvedListCache, k)
 		}
