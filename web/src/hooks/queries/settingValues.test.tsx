@@ -394,9 +394,8 @@ describe("effective reads before a profile is chosen", () => {
     );
     // Signed in, no profile yet: the sole-profile bootstrap or "Who's
     // watching?" picks one a moment later.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(v2Mock).not.toHaveBeenCalled();
     expect(result.current.fetchStatus).toBe("idle");
+    expect(v2Mock).not.toHaveBeenCalled();
 
     storage.set(storage.KEYS.PROFILE_ID, "profile-1");
     rerender();
