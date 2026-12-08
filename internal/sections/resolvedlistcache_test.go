@@ -836,3 +836,95 @@ func TestEmptyNonSeasonalRowIsRebuiltOnEveryRead(t *testing.T) {
 		t.Fatalf("an empty row loaded %d times in two reads, want 2", loads)
 	}
 }
+
+// TestResolvedListCacheServesStaleRowDuringRebuild covers a generation-
+// independent row (trending) read after it went idle past its hard expiry:
+// every reader gets the previous list at once while exactly one background
+// rebuild runs, and the rebuilt list replaces it. Past resolvedListMaxStale a
+// read waits on the rebuild instead.
+func TestResolvedListCacheServesStaleRowDuringRebuild(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+
+	base := time.Unix(1_700_000_000, 0)
+	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
+	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+
+	stale := base.Add(resolvedListTTL + 10*time.Minute)
+	entered, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	loader := func(context.Context) ([]*models.MediaItem, int, error) {
+		if calls.Add(1) == 1 {
+			close(entered)
+		}
+		<-release
+		return mediaItems("new"), 1, nil
+	}
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	var readers sync.WaitGroup
+	for range 20 {
+		readers.Go(func() {
+			// A reader that waits on the rebuild instead fails here.
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			items, _, err := getOrRefresh(ctx, key, stale, 0, loader)
+			if err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
+				t.Errorf("stale read = %v, %v; want [old]", itemIDs(items), err)
+			}
+		})
+	}
+	readers.Wait()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("background rebuild did not start")
+	}
+	close(release)
+	if !waitFor(2*time.Second, func() bool {
+		e, ok := resolvedListGet(key)
+		return ok && slices.Equal(itemIDs(e.items), []string{"new"})
+	}) {
+		t.Fatal("rebuilt list did not replace the stale one")
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("rebuilds = %d, want 1", got)
+	}
+
+	// The staleness bound: an entry built resolvedListMaxStale ago is not served.
+	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	items, _, err := getOrRefresh(t.Context(), key, base.Add(resolvedListMaxStale), 0, staticLoader(mediaItems("fresh"), nil))
+	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
+		t.Fatalf("read past the staleness bound = %v, %v; want [fresh]", itemIDs(items), err)
+	}
+}
+
+// TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows covers the
+// rows that must never be served past their hard expiry: Recently Added, whose
+// key carries the scan generation, and an entry cached for less than the full
+// TTL (an empty seasonal row).
+func TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+
+	base := time.Unix(1_700_000_000, 0)
+	recent := resolvedListCacheKey(ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
+	seasonal := resolvedListCacheKey(ResolvedSection{SectionType: SectionSeasonalThemed, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
+	resolvedListSet(recent, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(seasonal, mediaItems(), 0, base, seasonalEmptyRowTTL, resolvedListEvictionEpoch.Load())
+
+	for key, expired := range map[string]time.Time{
+		recent:   base.Add(resolvedListTTL),
+		seasonal: base.Add(seasonalEmptyRowTTL),
+	} {
+		items, _, err := getOrRefresh(t.Context(), key, expired, 0, staticLoader(mediaItems("fresh"), nil))
+		if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
+			t.Fatalf("%s past expiry = %v, %v; want [fresh]", key, itemIDs(items), err)
+		}
+	}
+}

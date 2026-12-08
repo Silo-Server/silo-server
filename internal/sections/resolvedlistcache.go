@@ -37,9 +37,17 @@ import (
 // recommendations), and a struct-scoped cache (as editorialCandidateCache is
 // today) could never be shared across them.
 const (
-	// resolvedListTTL is the hard expiry: past this an entry must be rebuilt
-	// synchronously.
+	// resolvedListTTL is the hard expiry. Past it, a generation-scoped or
+	// short-lived entry must be rebuilt synchronously; any other entry is
+	// served stale while one background rebuild runs, up to
+	// resolvedListMaxStale (see resolvedListEntry.servableUntil).
 	resolvedListTTL = 15 * time.Minute
+	// resolvedListMaxStale bounds how old a generation-independent list may be
+	// and still be served past its hard expiry. Such a row (trending, most
+	// watched, critically acclaimed, ...) changes slowly, so a reader who
+	// returns after the row went idle sees the previous list once instead of
+	// waiting on its rebuild. Past this age a read blocks on the rebuild.
+	resolvedListMaxStale = time.Hour
 	// resolvedListRefreshLead is how far ahead of expiry a background rebuild is
 	// kicked off, so steady traffic is always served a warm entry.
 	resolvedListRefreshLead = 10 * time.Minute
@@ -86,6 +94,36 @@ type resolvedListEntry struct {
 	refreshAfter   time.Time
 	expiresAt      time.Time
 	refreshPending bool // scan invalidation; first reader starts the bounded grace
+	// serveStale lets the entry be served past expiresAt, until
+	// builtAt+resolvedListMaxStale, while a background rebuild replaces it.
+	// resolvedListSet sets it only for generation-independent keys with a
+	// full TTL.
+	serveStale bool
+}
+
+// servableUntil is when the entry stops being served from the cache: its hard
+// expiry, or for a stale-servable entry the end of its staleness bound. A read
+// between the two serves the entry and starts one background rebuild.
+func (e resolvedListEntry) servableUntil() time.Time {
+	if e.serveStale {
+		if until := e.builtAt.Add(resolvedListMaxStale); until.After(e.expiresAt) {
+			return until
+		}
+	}
+	return e.expiresAt
+}
+
+// resolvedListServesStale reports whether an entry stored under key with ttl
+// may be served past its hard expiry. A generation-scoped (Recently Added)
+// entry may not: its membership tracks catalog scans, and past expiry a scan
+// may have added or removed titles since it was built; such an entry keeps
+// only the bounded scan grace. An entry cached for less than the full TTL (an
+// empty seasonal row) is short-lived on purpose and may not either. Every
+// other key fully names its access scope, collection revision, season or day,
+// so a stale entry can only show an older list for the same viewers, never
+// another scope's titles.
+func resolvedListServesStale(key string, ttl time.Duration) bool {
+	return ttl >= resolvedListTTL && !strings.HasPrefix(key, resolvedListGenerationPrefix)
 }
 
 var (
@@ -192,6 +230,7 @@ func dropSupersededResolvedListEntries(generation uint64) {
 		if suffix, ok := strings.CutPrefix(key, previous); ok && now.Before(entry.expiresAt) {
 			entry.refreshAfter = now
 			entry.refreshPending = true
+			entry.serveStale = false // generation keys never serve stale
 			// The generation was published before taking the cache lock. A
 			// request may already have completed a fresh load in that namespace.
 			if _, loaded := resolvedListCache[current+suffix]; !loaded {
@@ -209,10 +248,13 @@ func dropSupersededResolvedListEntries(generation uint64) {
 // getOrRefresh returns the shared item list for key, implementing serve /
 // refresh-ahead / block-only-when-dead:
 //
-//   - now < refreshAfter          → return cached, do nothing.
-//   - refreshAfter <= now < expiry → return cached AND trigger one async rebuild.
-//   - now >= expiry (or cold miss) → block on the build (singleflight collapses
-//     concurrent blockers into one).
+//   - now < refreshAfter                  → return cached, do nothing.
+//   - refreshAfter <= now < servableUntil → return cached AND trigger one async
+//     rebuild. servableUntil is the hard expiry, or for a generation-independent
+//     entry builtAt+resolvedListMaxStale, so an idle row's next reader gets
+//     the previous list instead of waiting on the rebuild.
+//   - now >= servableUntil (or cold miss) → block on the build (singleflight
+//     collapses concurrent blockers into one).
 //
 // Returned slices are defensive copies so a caller mutating the result can never
 // corrupt the cached entry. An empty list is cached for emptyTTL (see
@@ -222,11 +264,11 @@ func getOrRefresh(ctx context.Context, key string, now time.Time, emptyTTL time.
 		switch {
 		case now.Before(entry.refreshAfter):
 			return cloneMediaItems(entry.items), entry.total, nil
-		case now.Before(entry.expiresAt):
+		case now.Before(entry.servableUntil()):
 			scheduleResolvedListRefresh(key, now, loader)
 			return cloneMediaItems(entry.items), entry.total, nil
 		}
-		// Past hard expiry: fall through to the blocking rebuild.
+		// Past every serving deadline: fall through to the blocking rebuild.
 	}
 	return blockingResolvedListRebuild(ctx, key, now, emptyTTL, loader)
 }
@@ -400,7 +442,9 @@ func resolvedListGet(key string) (resolvedListEntry, bool) {
 // load). The epoch is checked under the cache lock that EvictResolvedListItems
 // also takes, so an eviction either sees this entry and drops it or makes this
 // call skip. An entry kept for less than resolvedListRefreshAfter has no
-// background refresh: the first read after it expires rebuilds it.
+// background refresh: the first read after it expires rebuilds it. An entry
+// kept for the full TTL under a generation-independent key may also be served
+// stale past it (see resolvedListServesStale).
 func resolvedListSet(key string, items []*models.MediaItem, total int, now time.Time, ttl time.Duration, epoch uint64) {
 	resolvedListCacheMu.Lock()
 	if resolvedListEvictionEpoch.Load() != epoch {
@@ -414,6 +458,7 @@ func resolvedListSet(key string, items []*models.MediaItem, total int, now time.
 		builtAt:      now,
 		refreshAfter: now.Add(min(resolvedListRefreshAfter, ttl)),
 		expiresAt:    now.Add(ttl),
+		serveStale:   resolvedListServesStale(key, ttl),
 	}
 	resolvedListCacheMu.Unlock()
 }
@@ -467,16 +512,17 @@ func resolvedListItemChanged(ids map[string]struct{}, contentID string) bool {
 	return ok
 }
 
-// pruneExpiredResolvedListEntriesLocked sweeps expired entries at most once per
-// resolvedListPruneInterval. The caller must hold resolvedListCacheMu. Keys for
-// scopes that are never looked up again would otherwise remain forever, so this
-// bounds the map to roughly the set of scopes seen within one TTL window.
+// pruneExpiredResolvedListEntriesLocked sweeps entries that can no longer be
+// served at most once per resolvedListPruneInterval. The caller must hold
+// resolvedListCacheMu. Keys for scopes that are never looked up again would
+// otherwise remain forever, so this bounds the map to roughly the set of
+// scopes seen within one resolvedListMaxStale window.
 func pruneExpiredResolvedListEntriesLocked(now time.Time) {
 	if !resolvedListLastPrune.IsZero() && now.Sub(resolvedListLastPrune) < resolvedListPruneInterval {
 		return
 	}
 	for k, entry := range resolvedListCache {
-		if !now.Before(entry.expiresAt) {
+		if !now.Before(entry.servableUntil()) {
 			delete(resolvedListCache, k)
 		}
 	}
