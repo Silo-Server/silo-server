@@ -38,9 +38,6 @@ const COMMON_LANGUAGE_CODES = [
   "el",
   "bg",
   "hr",
-  "sr",
-  "bs",
-  "mk",
   "sk",
   "sl",
   "uk",
@@ -59,32 +56,47 @@ export interface LanguageOption {
   label: string;
 }
 
-let cachedOptions: { language: string; options: LanguageOption[] } | null = null;
+/**
+ * Subtitle languages: the common list plus languages subtitle providers serve
+ * that the other pickers (library metadata language among them) don't accept.
+ */
+const SUBTITLE_LANGUAGE_CODES = [...COMMON_LANGUAGE_CODES, "sr", "bs", "mk"] as const;
 
 /**
- * Sorted common-language list, named and sorted in the language names come out
- * in. Built per names language, so a language change, or that language's name
+ * A sorted option list, named and sorted in the language names come out in.
+ * Built per names language, so a language change, or that language's name
  * data arriving, relabels it.
  */
-export function languageOptions(): LanguageOption[] {
-  // Names follow the name data; the "Language (Region)" wording follows the messages.
-  const language = `${namesLanguage()}|${appIntl().locale}`;
-  if (cachedOptions?.language !== language) {
-    const options = COMMON_LANGUAGE_CODES.map((code) => ({
-      code,
-      label: getLanguageName(code),
-    })).sort((a, b) => a.label.localeCompare(b.label));
-    cachedOptions = { language, options };
-  }
-  return cachedOptions.options;
+function namedOptions(codes: readonly string[]): () => LanguageOption[] {
+  let cached: { language: string; options: LanguageOption[] } | null = null;
+  return () => {
+    // Names follow the name data; the "Language (Region)" wording follows the messages.
+    const language = `${namesLanguage()}|${appIntl().locale}`;
+    if (cached?.language !== language) {
+      const options = codes
+        .map((code) => ({ code, label: getLanguageName(code) }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+      cached = { language, options };
+    }
+    return cached.options;
+  };
 }
 
+/** The common-language list. */
+export const languageOptions = namedOptions(COMMON_LANGUAGE_CODES);
+
+/** Languages a subtitle can be searched for, uploaded or translated in. */
+export const subtitleLanguageOptions = namedOptions(SUBTITLE_LANGUAGE_CODES);
+
 /**
- * The listed language code that matches a preference such as the profile's
+ * The code in `options` that matches a preference such as the profile's
  * subtitle language: the exact tag, else its base language, else English.
  */
-export function preferredLanguageOption(preferred: string | null | undefined): string {
-  const codes = new Set(languageOptions().map((option) => option.code));
+export function preferredLanguageOption(
+  preferred: string | null | undefined,
+  options: readonly LanguageOption[],
+): string {
+  const codes = new Set(options.map((option) => option.code));
   const exact = canonicalLanguageTag(preferred ?? "");
   if (exact && codes.has(exact)) return exact;
   const base = normalizeLanguageCode(preferred);

@@ -4,7 +4,7 @@ import { playerV2 } from "../player-v2";
 import type { SubtitleLanguageDetection, SubtitleResult } from "@/api/types";
 import { readableErrorText } from "@/api/v2/request";
 import { SubtitleUploadForm } from "@/components/subtitles/SubtitleUploadForm";
-import { languageOptions, preferredLanguageOption } from "../utils/languageNames";
+import { preferredLanguageOption, subtitleLanguageOptions } from "../utils/languageNames";
 import { canonicalLanguageWireValue } from "@/lib/languageNames";
 import type { StoredSubtitle } from "../utils/subtitleSync";
 import { formatLocale } from "@/lib/appLocale";
@@ -67,7 +67,7 @@ export function SubtitleSearchModal({
 }: SubtitleSearchModalProps) {
   const t = useT();
   const [selectedLang, setSelectedLang] = useState(() =>
-    preferredLanguageOption(preferredLanguage),
+    preferredLanguageOption(preferredLanguage, subtitleLanguageOptions()),
   );
   const [results, setResults] = useState<SubtitleResult[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -266,7 +266,7 @@ export function SubtitleSearchModal({
               value={selectedLang}
               onChange={(e) => setSelectedLang(e.target.value)}
             >
-              {languageOptions().map((lang) => (
+              {subtitleLanguageOptions().map((lang) => (
                 <option key={lang.code} value={lang.code}>
                   {lang.label}
                 </option>

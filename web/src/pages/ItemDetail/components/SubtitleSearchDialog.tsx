@@ -31,9 +31,9 @@ import {
 } from "@/hooks/queries/subtitles";
 import { cn } from "@/lib/utils";
 import {
-  languageOptions,
   getLanguageName,
   preferredLanguageOption,
+  subtitleLanguageOptions,
 } from "@/player/utils/languageNames";
 import { SubtitleUploadForm } from "@/components/subtitles/SubtitleUploadForm";
 import { buildQualitySummary } from "./VersionFlyout";
@@ -103,7 +103,7 @@ export default function SubtitleSearchDialog({
   const searchAbortRef = useRef<AbortController | null>(null);
 
   const [selectedLanguage, setSelectedLanguage] = useState(() =>
-    preferredLanguageOption(preferredLanguage),
+    preferredLanguageOption(preferredLanguage, subtitleLanguageOptions()),
   );
   const [results, setResults] = useState<SubtitleResult[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -112,6 +112,11 @@ export default function SubtitleSearchDialog({
   const [hasSearched, setHasSearched] = useState(false);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
+
+  // Seeded when the dialog opens; a preference that changes while it is open
+  // leaves the current choice and any search in flight alone.
+  const preferredLanguageRef = useRef(preferredLanguage);
+  preferredLanguageRef.current = preferredLanguage;
 
   // Reset state when dialog opens/closes or version changes.
   useEffect(() => {
@@ -122,13 +127,15 @@ export default function SubtitleSearchDialog({
       return;
     }
 
-    setSelectedLanguage(preferredLanguageOption(preferredLanguage));
+    setSelectedLanguage(
+      preferredLanguageOption(preferredLanguageRef.current, subtitleLanguageOptions()),
+    );
     setResults([]);
     setWarnings([]);
     setSearchError(null);
     setHasSearched(false);
     setExpandedKeys(new Set());
-  }, [open, version?.file_id, preferredLanguage]);
+  }, [open, version?.file_id]);
 
   const toggleExpanded = useCallback((key: string) => {
     setExpandedKeys((prev) => {
@@ -289,7 +296,7 @@ export default function SubtitleSearchDialog({
                       />
                     </SelectTrigger>
                     <SelectContent>
-                      {languageOptions().map((language) => (
+                      {subtitleLanguageOptions().map((language) => (
                         <SelectItem key={language.code} value={language.code}>
                           {language.label}
                         </SelectItem>
