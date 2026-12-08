@@ -683,6 +683,9 @@
 ./internal/metadata TestArtworkRevisionGCDormantSweep
 ./internal/metadata TestArtworkRevisionGCDormantSweepCycles
 ./internal/metadata TestArtworkRevisionGCDormantCycleEndsWhileRowsArrive
+# The artwork storage sweep holds revision rows while it deletes, so a re-cache
+# of the same artwork waits and uploads it again instead of reusing doomed objects.
+./internal/metadata TestArtworkSweepDeletionSerializesWithRecachingDB
 
 # Persisted notification, request, marker and preview contracts.
 ./internal/markers TestPopulationSyncResumesAfterQuotaAcrossRuns
