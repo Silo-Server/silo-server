@@ -30,7 +30,11 @@ import {
   useUploadSubtitle,
 } from "@/hooks/queries/subtitles";
 import { cn } from "@/lib/utils";
-import { languageOptions, getLanguageName } from "@/player/utils/languageNames";
+import {
+  languageOptions,
+  getLanguageName,
+  preferredLanguageOption,
+} from "@/player/utils/languageNames";
 import { SubtitleUploadForm } from "@/components/subtitles/SubtitleUploadForm";
 import { buildQualitySummary } from "./VersionFlyout";
 import { formatLocale } from "@/lib/appLocale";
@@ -42,6 +46,8 @@ interface SubtitleSearchDialogProps {
   onOpenChange: (open: boolean) => void;
   version: FileVersion | null;
   title: string;
+  /** The profile's subtitle language; the online search starts on it. */
+  preferredLanguage?: string | null;
 }
 
 const providerInfo: Record<string, { abbr: string; className: string }> = {
@@ -85,6 +91,7 @@ export default function SubtitleSearchDialog({
   onOpenChange,
   version,
   title,
+  preferredLanguage,
 }: SubtitleSearchDialogProps) {
   const t = useT();
   const downloadSubtitleMutation = useDownloadSubtitle();
@@ -95,7 +102,9 @@ export default function SubtitleSearchDialog({
   const onlineSearchEnabled = providerStatusQuery.data?.enabled !== false;
   const searchAbortRef = useRef<AbortController | null>(null);
 
-  const [selectedLanguage, setSelectedLanguage] = useState("en");
+  const [selectedLanguage, setSelectedLanguage] = useState(() =>
+    preferredLanguageOption(preferredLanguage),
+  );
   const [results, setResults] = useState<SubtitleResult[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -113,13 +122,13 @@ export default function SubtitleSearchDialog({
       return;
     }
 
-    setSelectedLanguage("en");
+    setSelectedLanguage(preferredLanguageOption(preferredLanguage));
     setResults([]);
     setWarnings([]);
     setSearchError(null);
     setHasSearched(false);
     setExpandedKeys(new Set());
-  }, [open, version?.file_id]);
+  }, [open, version?.file_id, preferredLanguage]);
 
   const toggleExpanded = useCallback((key: string) => {
     setExpandedKeys((prev) => {

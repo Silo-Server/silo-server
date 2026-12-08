@@ -1,5 +1,10 @@
 import { appIntl } from "@/i18n";
-import { getLanguageName, namesLanguage } from "@/lib/languageNames";
+import {
+  canonicalLanguageTag,
+  getLanguageName,
+  namesLanguage,
+  normalizeLanguageCode,
+} from "@/lib/languageNames";
 
 export { canonicalLanguageTag, getLanguageName, normalizeLanguageCode } from "@/lib/languageNames";
 
@@ -33,6 +38,9 @@ const COMMON_LANGUAGE_CODES = [
   "el",
   "bg",
   "hr",
+  "sr",
+  "bs",
+  "mk",
   "sk",
   "sl",
   "uk",
@@ -69,4 +77,16 @@ export function languageOptions(): LanguageOption[] {
     cachedOptions = { language, options };
   }
   return cachedOptions.options;
+}
+
+/**
+ * The listed language code that matches a preference such as the profile's
+ * subtitle language: the exact tag, else its base language, else English.
+ */
+export function preferredLanguageOption(preferred: string | null | undefined): string {
+  const codes = new Set(languageOptions().map((option) => option.code));
+  const exact = canonicalLanguageTag(preferred ?? "");
+  if (exact && codes.has(exact)) return exact;
+  const base = normalizeLanguageCode(preferred);
+  return codes.has(base) ? base : "en";
 }

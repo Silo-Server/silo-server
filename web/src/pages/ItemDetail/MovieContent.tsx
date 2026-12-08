@@ -400,6 +400,7 @@ export default function MovieContent({
             onOpenChange={setSubtitleSearchOpen}
             version={selectedVersion}
             title={title}
+            preferredLanguage={item.effective_subtitle_language}
           />
           <MediaInfoDialog
             open={mediaInfoOpen}
