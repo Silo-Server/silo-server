@@ -377,6 +377,7 @@ export interface DeviceProfileTabsProps {
   onChangeSetting: (setting: AdminDeviceSetting, value: string) => void;
   updatePending: boolean;
   resetPending?: boolean;
+  isEditPending: (setting: AdminDeviceSetting) => boolean;
 }
 
 interface RenderedRow {
@@ -478,6 +479,7 @@ export function DeviceProfileTabs({
   onChangeSetting,
   updatePending,
   resetPending = false,
+  isEditPending,
 }: DeviceProfileTabsProps) {
   const t = useT();
   const [activeId, setActiveId] = useState<string | null>(initialProfileId ?? null);
@@ -652,10 +654,7 @@ export function DeviceProfileTabs({
               isOverride={isOverride}
               inherited={inherited}
               anomaly={anomaliesByKey.get(setting.key) ?? null}
-              disabled={
-                updatePending ||
-                (resetPending && setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS)
-              }
+              disabled={updatePending || isEditPending(setting)}
               onChange={onChangeSetting}
               onEditJson={onEditJson}
               onReset={onResetSetting}

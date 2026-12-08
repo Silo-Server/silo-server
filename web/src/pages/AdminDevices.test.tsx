@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -12,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   refetchSettings: vi.fn(),
   overrides: [] as import("@/hooks/queries/admin/users").AdminDeviceSetting[],
   inheritedBrightness: '{"sdr":90,"hdr":40,"dolbyVision":60}',
-  resetPending: false,
   resetProfile: vi.fn(),
   clearLimit: vi.fn(),
   save: vi.fn(),
@@ -73,24 +73,28 @@ vi.mock("@/hooks/queries/admin/users", () => ({
   useUpdateAdminUserDeviceSetting: () => ({ mutateAsync: mocks.save }),
   useDeleteAdminUserDeviceSetting: () => ({}),
   useDeleteAllAdminUserDeviceSettingsForDevice: () => ({
-    isPending: mocks.resetPending,
     mutate: mocks.resetProfile,
   }),
   useResetAdminDeviceLearnedLimit: () => ({ mutate: mocks.clearLimit }),
 }));
 
+let client: QueryClient;
+
 function DeviceRoute() {
   return (
-    <MemoryRouter initialEntries={["/admin/devices/7/living-room"]}>
-      <Routes>
-        <Route path="/admin/devices/:userId/:deviceId" element={<AdminDevices />} />
-      </Routes>
-    </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/admin/devices/7/living-room"]}>
+        <Routes>
+          <Route path="/admin/devices/:userId/:deviceId" element={<AdminDevices />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
 describe("Admin device brightness overrides", () => {
   beforeEach(() => {
+    client = new QueryClient();
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -106,7 +110,6 @@ describe("Admin device brightness overrides", () => {
     mocks.refetchSettings.mockReset();
     mocks.overrides = [];
     mocks.inheritedBrightness = '{"sdr":90,"hdr":40,"dolbyVision":60}';
-    mocks.resetPending = false;
     mocks.resetProfile.mockReset();
     mocks.clearLimit.mockReset();
     mocks.save.mockReset();
@@ -207,7 +210,7 @@ describe("Admin device brightness overrides", () => {
     await user.click(screen.getByRole("button", { name: "Change brightness" }));
     expect(screen.getByRole("spinbutton", { name: "HDR brightness" })).toHaveValue(28);
   });
-  it("blocks brightness edits while a profile reset is pending", async () => {
+  it("dismisses the reset all confirmation when settings become unavailable", async () => {
     const user = userEvent.setup();
     mocks.overrides = [
       {
@@ -223,16 +226,18 @@ describe("Admin device brightness overrides", () => {
     ];
     const { rerender } = render(<DeviceRoute />);
     await user.click(screen.getByRole("button", { name: "Reset all overrides" }));
-    await user.click(screen.getByRole("button", { name: "Reset all" }));
-    expect(mocks.resetProfile).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alertdialog")).toBeVisible();
 
-    mocks.resetPending = true;
+    mocks.settingsState = "error";
     rerender(<DeviceRoute />);
-    expect(screen.getByRole("button", { name: "Change brightness" })).toBeDisabled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(mocks.resetProfile).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.refetchSettings).toHaveBeenCalledOnce();
 
-    mocks.overrides = [];
-    mocks.resetPending = false;
+    mocks.settingsState = "ready";
     rerender(<DeviceRoute />);
-    expect(screen.getByRole("button", { name: "Change brightness" })).toBeEnabled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset all overrides" })).toBeEnabled();
   });
 });

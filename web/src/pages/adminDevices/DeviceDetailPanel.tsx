@@ -12,6 +12,7 @@ import {
   useDeleteAllAdminUserDeviceSettingsForDevice,
   useUpdateAdminUserDeviceSetting,
 } from "@/hooks/queries/admin/users";
+import { useProfilesWithPendingDeviceSettingDelete } from "@/hooks/queries/admin/adminSettingWrites";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -86,6 +87,14 @@ export function DeviceDetailPanel({
   const updateSetting = useUpdateAdminUserDeviceSetting();
   const deleteSetting = useDeleteAdminUserDeviceSetting();
   const deleteProfileOverrides = useDeleteAllAdminUserDeviceSettingsForDevice();
+  const pendingBrightnessResets = useProfilesWithPendingDeviceSettingDelete(
+    userId,
+    deviceId,
+    SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS,
+  );
+  const isEditPending = (setting: AdminDeviceSetting) =>
+    setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS &&
+    pendingBrightnessResets.includes(setting.profile_id);
   const settingTarget = (setting: AdminDeviceSetting) => ({
     userId,
     profileId: setting.profile_id,
@@ -94,6 +103,7 @@ export function DeviceDetailPanel({
   });
   const savePanelSetting = async (setting: AdminDeviceSetting, value: string) => {
     if (!supportsSetting(setting.key)) throw new Error("Setting is unavailable");
+    if (isEditPending(setting)) throw new Error("Setting reset is pending");
     await updateSetting.mutateAsync({ ...settingTarget(setting), value });
   };
   const resetPanelSetting = async (setting: AdminDeviceSetting) => {
@@ -102,6 +112,7 @@ export function DeviceDetailPanel({
   };
   const [settingToReset, setSettingToReset] = useState<AdminDeviceSetting | null>(null);
   const [profileToReset, setProfileToReset] = useState<{ id: string; name: string } | null>(null);
+  if (!settingsReady && profileToReset !== null) setProfileToReset(null);
   // The row the editor opened on: a real override or a synthesized default
   // row from the manifest. The subtitle appearance editor reads the live row
   // for the same target below, so it sees an override its own save created.
@@ -479,7 +490,7 @@ export function DeviceDetailPanel({
                   setProfileToReset({ id: profileId, name: profileName })
                 }
                 onEditJson={(setting) => {
-                  if (!supportsSetting(setting.key)) return;
+                  if (!supportsSetting(setting.key) || isEditPending(setting)) return;
                   setJsonEditor({ setting });
                   setJsonValue(setting.value);
                 }}
@@ -491,6 +502,7 @@ export function DeviceDetailPanel({
                 }}
                 updatePending={updateSetting.isPending}
                 resetPending={deleteProfileOverrides.isPending}
+                isEditPending={isEditPending}
               />
             )}
           </div>

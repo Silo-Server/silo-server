@@ -40,9 +40,11 @@ import {
 } from "./userKeys";
 import { refusedOffline, toastSettingWriteError } from "../settingWriteOffline";
 import {
+  adminDeviceSettingDeleteKey,
   adminSettingWriteOptions,
   deleteAdminSettingValue,
   setAdminSettingValue,
+  type AdminDeviceSettingTarget,
 } from "./adminSettingWrites";
 import { useAdminUserProfiles } from "./history";
 import {
@@ -260,7 +262,7 @@ async function dropAdminSettingRows(
 function dropAdminDeviceOverrideRows(
   queryClient: ReturnType<typeof useQueryClient>,
   authority: ReturnType<typeof captureAdminSettingAuthority>,
-  target: { userId: number; profileId: string; deviceId: string; keys: readonly string[] },
+  target: AdminDeviceSettingTarget & { keys: readonly string[] },
 ) {
   return dropAdminSettingRows(
     queryClient,
@@ -594,15 +596,13 @@ export function useDeleteAdminUserDeviceSetting() {
   const authority = captureAdminSettingAuthority();
   return useMutation({
     ...adminSettingWriteOptions,
+    mutationKey: adminDeviceSettingDeleteKey,
     mutationFn: async ({
       userId,
       profileId,
       deviceId,
       key,
-    }: {
-      userId: number;
-      profileId: string;
-      deviceId: string;
+    }: AdminDeviceSettingTarget & {
       key: string;
     }) =>
       deleteAdminSettingValueIfPresent(
@@ -639,15 +639,13 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
   const authority = captureAdminSettingAuthority();
   return useMutation({
     ...adminSettingWriteOptions,
+    mutationKey: adminDeviceSettingDeleteKey,
     mutationFn: async ({
       userId,
       profileId,
       deviceId,
       keys,
-    }: {
-      userId: number;
-      profileId: string;
-      deviceId: string;
+    }: AdminDeviceSettingTarget & {
       keys: readonly string[];
     }) => {
       // One delete clears both halves of a mirrored pair, so send it once: a
