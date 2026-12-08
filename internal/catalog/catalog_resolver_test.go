@@ -132,3 +132,24 @@ func (f *fakeSearchProvider) Search(_ context.Context, req CatalogSearchRequest)
 	f.requests = append(f.requests, req)
 	return f.result, nil
 }
+
+// TestFilterCatalogNamePrefixHashMatchesLetterIndex checks the in-memory
+// filter files # the way the letter index does: digits, symbols, and other
+// scripts, but not accented Latin initials, which fold to their letter.
+func TestFilterCatalogNamePrefixHashMatchesLetterIndex(t *testing.T) {
+	items := []*models.MediaItem{
+		{Title: "1923"},
+		{Title: "#Alive"},
+		{Title: "Ωmega"},
+		{Title: "The Hobbit", SortTitle: "Hobbit, The"},
+		{Title: "Élite"},
+		{Title: "Alpha"},
+	}
+	var got []string
+	for _, item := range filterCatalogNamePrefix(items, "#") {
+		got = append(got, item.Title)
+	}
+	if want := []string{"1923", "#Alive", "Ωmega"}; !slices.Equal(got, want) {
+		t.Fatalf("name prefix # kept %q, want %q", got, want)
+	}
+}

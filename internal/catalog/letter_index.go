@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // LetterOther is the letter index bucket for titles that start with anything
@@ -52,6 +53,31 @@ const (
 func letterBucketSQL(initial string) string {
 	folded := fmt.Sprintf("translate(%s, '%s', '%s')", initial, letterFoldFrom, letterFoldTo)
 	return fmt.Sprintf("CASE WHEN ascii(%[1]s) BETWEEN 97 AND 122 THEN upper(%[1]s) ELSE '%[2]s' END", folded, LetterOther)
+}
+
+// letterOf is the Go form of letterBucketSQL: the letter a title key files
+// under.
+func letterOf(key string) string {
+	first, _ := utf8.DecodeRuneInString(strings.ToLower(key))
+	if i := strings.IndexRune(letterFoldFrom, first); i >= 0 {
+		first = []rune(letterFoldTo)[utf8.RuneCountInString(letterFoldFrom[:i])]
+	}
+	if first >= 'a' && first <= 'z' {
+		return strings.ToUpper(string(first))
+	}
+	return LetterOther
+}
+
+// namePrefixCondition matches a name_prefix against titleKey, a lowercased
+// title sort key, and returns the condition with its bind argument for
+// $argIdx. A prefix of LetterOther selects the titles the letter index files
+// under it, so a client can filter by every letter the index lists; any
+// other prefix matches the start of the key.
+func namePrefixCondition(titleKey, prefix string, argIdx int) (string, any) {
+	if strings.TrimSpace(prefix) == LetterOther {
+		return fmt.Sprintf("%s = $%d", letterBucketSQL("left("+titleKey+", 1)"), argIdx), LetterOther
+	}
+	return fmt.Sprintf("%s LIKE $%d ESCAPE '\\'", titleKey, argIdx), likePrefixPattern(prefix)
 }
 
 // LetterIndex answers, for def in title order, how many matches file under

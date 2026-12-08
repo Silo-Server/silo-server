@@ -7,21 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 )
-
-// letterOf mirrors letterBucketSQL for a title key, to check the database
-// against the order the cursor pager returns.
-func letterOf(key string) string {
-	first, _ := utf8.DecodeRuneInString(strings.ToLower(key))
-	if i := strings.IndexRune(letterFoldFrom, first); i >= 0 {
-		first = []rune(letterFoldTo)[utf8.RuneCountInString(letterFoldFrom[:i])]
-	}
-	if first >= 'a' && first <= 'z' {
-		return strings.ToUpper(string(first))
-	}
-	return LetterOther
-}
 
 // lettersOfList indexes an ordered list of title keys the way LetterIndex
 // reports it: non-empty letters in list order with their first position, and
@@ -229,6 +215,27 @@ func TestLetterIndexMatchesCursorPagesPostgres(t *testing.T) {
 		want := lettersOfList(orderedTitleKeys(t, resolver, req, access))
 		if len(want.Letters) == 0 || !slices.Equal(got.Letters, want.Letters) || !slices.Equal(got.Runs, want.Runs) {
 			t.Fatalf("filtered letter index = %+v, want the pager's %+v", got, want)
+		}
+	})
+
+	// name_prefix=# lists the titles the index files under #, so a client
+	// can filter by any letter it offers.
+	t.Run("name_prefix # lists the # titles", func(t *testing.T) {
+		req := CatalogRequest{
+			Source:     CatalogSourceQuery,
+			NamePrefix: "#",
+			Query: QueryDefinition{
+				MediaScope: "movie",
+				LibraryIDs: []int{libraryID},
+				Sort:       QuerySort{Field: querySortTitle, Order: "asc"},
+			},
+		}
+		got := orderedTitleKeys(t, resolver, req, access)
+		slices.Sort(got)
+		want := []string{"'Allo 'Allo!", "(500) Days of Summer", "2001: A Space Odyssey", "Амели"}
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("name_prefix=# listed %q, want %q", got, want)
 		}
 	})
 

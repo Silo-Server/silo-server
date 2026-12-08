@@ -984,7 +984,9 @@ Unknown rule fields and unsupported operators return `422`.
 
 `name_prefix` matches the start of the key title sorting uses: the sort title,
 or the title when no sort title is set. "The Hobbit" with sort title
-"Hobbit, The" matches `h`, not `t` or `the`. Jellyfin's `NameStartsWith`
+"Hobbit, The" matches `h`, not `t` or `the`. `name_prefix=#` lists the
+titles the [letter index](#letter-index) files under `#`: those whose
+key starts with a digit, a symbol, or a non-Latin letter. Jellyfin's `NameStartsWith`
 follows the same rule, except in an Episode browse, which matches the
 episode's title. Recently added TV also matches an episode's own title so
 episode cards can be found by name.
@@ -1217,9 +1219,9 @@ A title files under the first character of its title sort key, the same key
 "The Hobbit" with sort title "Hobbit, The" files under H. Accented Latin
 initials fold to their base letter ("Élite" under E). Digits, symbols, and
 other scripts file under `#`. A letter missing from the list has no titles.
-The folding is the index's own: `name_prefix` still matches the characters
-as written, so `name_prefix=e` leaves out "Élite", and `#` has no
-`name_prefix` equivalent.
+`name_prefix=#` lists exactly the titles under `#`. The folding is
+otherwise the index's own: a letter `name_prefix` still matches the characters
+as written, so `name_prefix=e` leaves out "Élite".
 
 `position` is the zero-based index of the letter's first title in
 `queryCatalogItems` with the same scope and rules, `sort: "title"`, the same

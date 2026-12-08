@@ -29854,7 +29854,7 @@ export interface components {
        * @enum {string}
        */
       match?: "all" | "any";
-      /** @description Alphabetical jump: only titles whose sort title (or title, when none is set) starts here */
+      /** @description Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those starting with a digit, a symbol, or a non-Latin letter */
       name_prefix?: string;
       /** @enum {string} */
       order?: "asc" | "desc";
@@ -107037,7 +107037,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Alphabetical jump: only titles whose sort title (or title, when none is set) starts here */
+        /** @description Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those starting with a digit, a symbol, or a non-Latin letter */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
@@ -120871,7 +120871,7 @@ export interface operations {
         logo_width?: number;
         /** @description How the filters combine; default all */
         match?: "all" | "any";
-        /** @description Alphabetical jump: only titles whose sort title (or title, when none is set) starts here */
+        /** @description Alphabetical jump: only titles whose sort title (or title, when none is set) starts here. # lists the titles the letter index files under #: those starting with a digit, a symbol, or a non-Latin letter */
         name_prefix?: string;
         /** @description For source=person */
         person_id?: string;
