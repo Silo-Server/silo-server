@@ -2857,7 +2857,7 @@ func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.Me
 	}
 	matches := func(key string) bool { return strings.HasPrefix(strings.ToLower(key), prefix) }
 	if prefix == LetterOther {
-		matches = func(key string) bool { return letterOf(key) == LetterOther }
+		matches = func(key string) bool { return key != "" && letterOf(key) == LetterOther }
 	}
 
 	filtered := make([]*models.MediaItem, 0, len(items))

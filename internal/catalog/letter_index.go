@@ -85,10 +85,11 @@ func letterOf(key string) string {
 // title sort key, and returns the condition with its bind argument for
 // $argIdx. A prefix of LetterOther selects the titles the letter index files
 // under it, so a client can filter by every letter the index lists; any
-// other prefix matches the start of the key.
+// other prefix matches the start of the key. A missing or empty key, such as
+// an untitled episode's, has no initial and matches neither.
 func namePrefixCondition(titleKey, prefix string, argIdx int) (string, any) {
 	if strings.TrimSpace(prefix) == LetterOther {
-		return fmt.Sprintf("%s = $%d", letterBucketSQL("left("+titleKey+", 1)"), argIdx), LetterOther
+		return fmt.Sprintf("(%s <> '' AND %s = $%d)", titleKey, letterBucketSQL("left("+titleKey+", 1)"), argIdx), LetterOther
 	}
 	return fmt.Sprintf("%s LIKE $%d ESCAPE '\\'", titleKey, argIdx), likePrefixPattern(prefix)
 }
