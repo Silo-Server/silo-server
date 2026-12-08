@@ -213,7 +213,6 @@ func goMigrations() []*goose.Migration {
 		pushAttemptKeyScopeMigration(),
 		externalSubtitleNameBackfillMigration(),
 		blobGCQueueChapterFileIndexMigration(),
-		blobGCQueueDuePrefixIndexMigration(),
 		contentRatingAgeRederiveMigration(),
 		isbn13BackfillMigration(),
 	}

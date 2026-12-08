@@ -217,7 +217,7 @@ func TestCollectorRetriesSingleObjectAfterPartialDeleteDB(t *testing.T) {
 // (migration 20261010180000_add_marker_thumbnails.sql holds its current body).
 // Without blob_gc_queue_chapter_file_not_before_idx (migration 20261110144816),
 // which orders a file's queued images by not_before, the planner can answer
-// max(not_before) by walking the queue's due index backwards, reading the
+// max(not_before) by walking blob_gc_queue_due_idx backwards, reading the
 // whole queue for each deleted file that has nothing queued.
 func TestDeletedFileQueueLookupSeeksChapterFileIndexDB(t *testing.T) {
 	ctx := t.Context()
@@ -278,12 +278,12 @@ func TestDeletedFileQueueLookupSeeksChapterFileIndexDB(t *testing.T) {
 	}
 }
 
-// TestClaimSeeksDuePrefixIndexDB pins the plan of the collector's claim.
-// Prefixes queued together share one not_before; on blob_gc_queue_due_idx,
-// which orders by not_before alone, each claim sorted every due prefix with
-// that not_before to return one (#5551). blob_gc_queue_due_prefix_idx
-// (migration 20261129173206) matches the claim's order, so no sort is left.
-func TestClaimSeeksDuePrefixIndexDB(t *testing.T) {
+// TestClaimReadsDueIndexWithoutSortDB pins the plan of the collector's claim.
+// Prefixes queued together share one not_before. A claim that also ordered by
+// prefix sorted every due prefix with that not_before to return one (#5551).
+// Ordered by not_before alone, it reads blob_gc_queue_due_idx in order and
+// needs no sort.
+func TestClaimReadsDueIndexWithoutSortDB(t *testing.T) {
 	ctx := t.Context()
 	pool := testPool(t)
 	// The rolled-back seed leaves dead rows, and ANALYZE's row count survives
@@ -324,8 +324,8 @@ func TestClaimSeeksDuePrefixIndexDB(t *testing.T) {
 		nodes = append(nodes, strings.TrimSpace(node.NodeType+" "+node.IndexName))
 	})
 	if slices.ContainsFunc(nodes, func(node string) bool { return strings.HasSuffix(node, "Sort") }) ||
-		!slices.Contains(nodes, "Index Scan blob_gc_queue_due_prefix_idx") {
-		t.Fatalf("claim plan = %q, want an index scan of blob_gc_queue_due_prefix_idx and no sort", nodes)
+		!slices.Contains(nodes, "Index Scan blob_gc_queue_due_idx") {
+		t.Fatalf("claim plan = %q, want an index scan of blob_gc_queue_due_idx and no sort", nodes)
 	}
 }
 

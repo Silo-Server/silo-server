@@ -85,14 +85,15 @@ func (c *Collector) Collect(ctx context.Context, limit int) (CollectStats, error
 	return stats, nil
 }
 
-// claimDuePrefixSQL claims the next due prefix. blob_gc_queue_due_prefix_idx
-// matches its order, so a claim reads in that order and stops at the first row
-// it can lock, with no sort however many prefixes are due at the same
-// not_before (#5551).
+// claimDuePrefixSQL claims the next due prefix. It orders by not_before alone,
+// the order of blob_gc_queue_due_idx, so a claim reads that index and stops at
+// the first row it can lock, with no sort however many prefixes are due at the
+// same not_before (#5551). Nothing depends on which of those prefixes comes
+// first.
 const claimDuePrefixSQL = `
 		SELECT prefix, attempts FROM public.blob_gc_queue
 		WHERE not_before <= now()
-		ORDER BY not_before, prefix
+		ORDER BY not_before
 		LIMIT 1
 		FOR UPDATE SKIP LOCKED`
 
