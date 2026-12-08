@@ -2,7 +2,6 @@ package jellycompat
 
 import (
 	"context"
-	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -414,12 +413,7 @@ func (h *ImagesHandler) resolveSlotPath(ctx context.Context, path string, slot c
 // tagNamesImage reports whether tag is the tag of the image at path in the
 // route's slot.
 func (h *ImagesHandler) tagNamesImage(contentID, imageType, path, tag string) bool {
-	tag = canonicalCompatImageTag(tag)
-	if h.imageTags == nil || tag == "" {
-		return false
-	}
-	expected := itemImageTag(h.imageTags, contentID, imageType, path)
-	return expected != "" && len(expected) == len(tag) && subtle.ConstantTimeCompare([]byte(expected), []byte(tag)) == 1
+	return h.imageTags.Equal(itemImageTagSeed(contentID, imageType, path), tag)
 }
 
 // selectSlotImage walks the slot's chain for the image the route shows, then
@@ -697,7 +691,7 @@ func (h *ImagesHandler) serveLibraryImage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	matched := tag != "" && h.imageTags != nil && h.imageTags.Equal(
-		imageTagSeed(routeID, compatImagePrimary, compatCardImageSize, folder.PosterPath, "", time.Time{}),
+		imageTagSeed(routeID, compatImagePrimary, folder.PosterPath),
 		tag,
 	)
 	if !matched {

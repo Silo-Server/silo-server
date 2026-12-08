@@ -372,7 +372,7 @@ func TestImageRouteExactness(t *testing.T) {
 				f := newRouteFixture(true)
 				f.h.folderRepo = fakeImageFolderRepo{folder: &models.MediaFolder{ID: 7, PosterPath: tc.poster}}
 				routeID := f.h.codec.EncodeIntID(EncodedIDLibrary, 7)
-				tag := f.h.imageTags.Tag(imageTagSeed(routeID, "Primary", compatCardImageSize, tc.poster, "", time.Time{}))
+				tag := f.h.imageTags.Tag(imageTagSeed(routeID, "Primary", tc.poster))
 				expectResponse(t, f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(tag)}), http.StatusOK, tc.wantCC, tc.poster)
 			})
 		}
@@ -567,7 +567,7 @@ func TestLibraryImageStaleTag(t *testing.T) {
 		f.h.folderRepo = fakeImageFolderRepo{folder: &models.MediaFolder{ID: 7, PosterPath: poster}}
 		f.h.content = &librariesContentService{libraries: []upstreamUserLibrary{{ID: 7, Name: "Movies", Type: "movies"}}}
 		routeID := f.h.codec.EncodeIntID(EncodedIDLibrary, 7)
-		tag := f.h.imageTags.Tag(imageTagSeed(routeID, "Primary", compatCardImageSize, poster, "", time.Time{}))
+		tag := f.h.imageTags.Tag(imageTagSeed(routeID, "Primary", poster))
 		return f, routeID, tag
 	}
 

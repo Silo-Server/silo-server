@@ -2,8 +2,6 @@ package handlers
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1606,8 +1604,7 @@ func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, conten
 	if h.ArtworkReservations == nil {
 		return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Image storage is not configured")
 	}
-	sum := sha256.Sum256(data)
-	key := artworkkey.LibraryPosterKey(id, hex.EncodeToString(sum[:]), ext)
+	key := artworkkey.LibraryPosterKeyFor(id, data, ext)
 	held, err := h.ArtworkReservations.Reserve(ctx, key, artworkkey.ImagePoster, []string{key})
 	if err != nil {
 		slog.ErrorContext(ctx, "reserving library poster", "component", "api", "library_id", id, "error", err)
@@ -1659,20 +1656,6 @@ func (h *LibraryHandler) DeleteLibraryPoster(ctx context.Context, id int) error 
 	return nil
 }
 
-// isLegacyLibraryPosterKey reports whether key is the name the earlier
-// uploader gave library id's poster: library-posters/{id}.jpg, .png or .webp.
-// It is the only kind of key a poster upload or clear deletes directly. Any
-// other key, such as another library's poster or a versioned one, is left
-// alone.
-func isLegacyLibraryPosterKey(id int, key string) bool {
-	for _, ext := range []string{".jpg", ".png", ".webp"} {
-		if key == fmt.Sprintf("%s%d%s", artworkkey.LibraryPosterPrefix, id, ext) {
-			return true
-		}
-	}
-	return false
-}
-
 // libraryPosterDeleteTimeout bounds the delete of a replaced legacy poster,
 // which runs after the request's row update has committed.
 const libraryPosterDeleteTimeout = 30 * time.Second
@@ -1682,7 +1665,7 @@ const libraryPosterDeleteTimeout = 30 * time.Second
 // client that disconnects does not cancel the delete. A failure is logged and
 // leaves an orphan.
 func (h *LibraryHandler) deleteLegacyLibraryPoster(ctx context.Context, id int, key string) {
-	if !isLegacyLibraryPosterKey(id, key) {
+	if !artworkkey.IsLegacyLibraryPosterKey(id, key) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryPosterDeleteTimeout)

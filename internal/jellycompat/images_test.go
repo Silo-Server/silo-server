@@ -134,13 +134,12 @@ func (p fakeLibraryArtwork) ResolveLibraryArtwork(_ context.Context, key string)
 // for the movie item, with image tags signed by secret.
 func movieListPrimaryImageTag(codec *ResourceIDCodec, secret string, item *models.MediaItem) string {
 	return newMapper(codec, &config.Config{Auth: config.AuthConfig{JWTSecret: secret}}).itemFromList(upstreamListItem{
-		ContentID:       item.ContentID,
-		Type:            "movie",
-		Title:           "Movie",
-		PosterURL:       item.PosterPath,
-		PosterPath:      item.PosterPath,
-		PosterThumbhash: item.PosterThumbhash,
-		UpdatedAt:       item.UpdatedAt,
+		ContentID:  item.ContentID,
+		Type:       "movie",
+		Title:      "Movie",
+		PosterURL:  item.PosterPath,
+		PosterPath: item.PosterPath,
+		UpdatedAt:  item.UpdatedAt,
 	}, false, nil, nil).ImageTags["Primary"]
 }
 

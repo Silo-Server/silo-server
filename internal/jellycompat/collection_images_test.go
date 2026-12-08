@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -23,7 +22,7 @@ func TestServeCollectionImageGeneratesFallbackWhenNoPoster(t *testing.T) {
 		Visibility: "visible",
 	}
 	tag := newImageTagSigner(secret).Tag(
-		imageTagSeed(routeID, "Primary", compatCardImageSize, generatedPosterSeed(collection.Title), "", time.Time{}),
+		imageTagSeed(routeID, "Primary", generatedPosterSeed(collection.Title)),
 	)
 	h := &ImagesHandler{
 		codec:       codec,

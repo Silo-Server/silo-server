@@ -52,12 +52,12 @@ func collectionImageTagSeed(routeID, imageType string, c *models.LibraryCollecti
 	switch imageType {
 	case compatImagePrimary:
 		if key := strings.TrimSpace(collectionArtworkKey(c, compatImagePrimary)); key != "" {
-			return imageTagSeed(routeID, compatImagePrimary, compatCardImageSize, key, "", time.Time{}), true
+			return imageTagSeed(routeID, compatImagePrimary, key), true
 		}
-		return imageTagSeed(routeID, compatImagePrimary, compatCardImageSize, generatedPosterSeed(c.Title), "", time.Time{}), true
+		return imageTagSeed(routeID, compatImagePrimary, generatedPosterSeed(c.Title)), true
 	case compatBackdropImageType:
 		if key := strings.TrimSpace(c.BackdropURL); key != "" {
-			return imageTagSeed(routeID, compatBackdropImageType, compatCardImageSize, key, "", time.Time{}), true
+			return imageTagSeed(routeID, compatBackdropImageType, key), true
 		}
 	}
 	return "", false
@@ -269,7 +269,7 @@ func (h *ImagesHandler) serveCollectionsViewImage(w http.ResponseWriter, r *http
 		writeError(w, http.StatusNotFound, "NotFound", "Image not found")
 		return
 	}
-	seed := imageTagSeed(collectionsViewID, compatImagePrimary, compatCardImageSize, generatedPosterSeed(collectionsViewCaption), "", time.Time{})
+	seed := imageTagSeed(collectionsViewID, compatImagePrimary, generatedPosterSeed(collectionsViewCaption))
 	authorized := tag != "" && h.imageTags != nil && h.imageTags.Equal(seed, tag)
 	if !authorized {
 		if h.requestSession(r) == nil {

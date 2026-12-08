@@ -93,7 +93,7 @@ func (m *mapper) viewFromLibrary(library upstreamUserLibrary) baseItemDTO {
 	routeID := m.codec.EncodeIntID(EncodedIDLibrary, int64(library.ID))
 	if library.PosterPath != "" {
 		imgTags["Primary"] = m.imageTagSigner.Tag(
-			imageTagSeed(routeID, "Primary", compatCardImageSize, library.PosterPath, "", time.Time{}),
+			imageTagSeed(routeID, "Primary", library.PosterPath),
 		)
 	}
 
@@ -303,38 +303,36 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 	}
 
 	dto := m.itemFromList(upstreamListItem{
-		ContentID:         item.ContentID,
-		Type:              item.Type,
-		Title:             item.Title,
-		SortTitle:         item.SortTitle,
-		OriginalLanguage:  item.OriginalLanguage,
-		Year:              item.Year,
-		Genres:            item.Genres,
-		ContentRating:     item.ContentRating,
-		RatingIMDB:        item.RatingIMDB,
-		RatingRTCritic:    item.RatingRTCritic,
-		Overview:          item.Overview,
-		PosterURL:         item.PosterURL,
-		BackdropURL:       item.BackdropURL,
-		PosterPath:        item.PosterPath,
-		PosterThumbhash:   item.PosterThumbhash,
-		BackdropPath:      item.BackdropPath,
-		BackdropThumbhash: item.BackdropThumbhash,
-		LogoURL:           item.LogoURL,
-		LogoPath:          item.LogoPath,
-		UpdatedAt:         item.UpdatedAt,
-		SeasonCount:       item.SeasonCount,
-		SeriesID:          item.SeriesID,
-		SeriesTitle:       item.SeriesTitle,
-		SeasonNumber:      item.SeasonNumber,
-		EpisodeNumber:     item.EpisodeNumber,
-		EpisodeCount:      item.EpisodeCount,
-		Runtime:           item.Runtime,
-		AirDate:           derefString(item.AirDate),
-		ImdbID:            item.ImdbID,
-		TmdbID:            item.TmdbID,
-		TvdbID:            item.TvdbID,
-		UserData:          item.UserData,
+		ContentID:        item.ContentID,
+		Type:             item.Type,
+		Title:            item.Title,
+		SortTitle:        item.SortTitle,
+		OriginalLanguage: item.OriginalLanguage,
+		Year:             item.Year,
+		Genres:           item.Genres,
+		ContentRating:    item.ContentRating,
+		RatingIMDB:       item.RatingIMDB,
+		RatingRTCritic:   item.RatingRTCritic,
+		Overview:         item.Overview,
+		PosterURL:        item.PosterURL,
+		BackdropURL:      item.BackdropURL,
+		PosterPath:       item.PosterPath,
+		BackdropPath:     item.BackdropPath,
+		LogoURL:          item.LogoURL,
+		LogoPath:         item.LogoPath,
+		UpdatedAt:        item.UpdatedAt,
+		SeasonCount:      item.SeasonCount,
+		SeriesID:         item.SeriesID,
+		SeriesTitle:      item.SeriesTitle,
+		SeasonNumber:     item.SeasonNumber,
+		EpisodeNumber:    item.EpisodeNumber,
+		EpisodeCount:     item.EpisodeCount,
+		Runtime:          item.Runtime,
+		AirDate:          derefString(item.AirDate),
+		ImdbID:           item.ImdbID,
+		TmdbID:           item.TmdbID,
+		TvdbID:           item.TvdbID,
+		UserData:         item.UserData,
 		// Cached artwork paths that seed the image tags.
 		BannerPath:         item.BannerPath,
 		ThumbPath:          item.ThumbPath,
@@ -925,33 +923,23 @@ func listItemPrimaryImagePath(item upstreamListItem) string {
 	return firstNonEmpty(item.PosterPath, item.StillPath)
 }
 
-// normalizeImageCacheSize is the size bucket a capability tag seed names: the
-// trimmed, lower-cased size, or the card size when none is given.
-func normalizeImageCacheSize(size string) string {
-	normalized := strings.ToLower(strings.TrimSpace(size))
-	if normalized == "" {
-		return compatCardImageSize
-	}
-	return normalized
-}
-
-func imageTagSeed(routeID, imageType, size, rawPath, thumbhash string, updatedAt time.Time) string {
+// imageTagSeed is the signed-tag seed of a library tile, a BoxSet image, a
+// collage or the Collections tile: the route, the image type and the stored
+// path, or the name of the generated image. The card size and the empty field
+// after the path stay from when the seed also named a size and a thumbhash, so
+// the tags clients already hold keep verifying.
+func imageTagSeed(routeID, imageType, rawPath string) string {
 	rawPath = strings.TrimSpace(rawPath)
-	thumbhash = strings.TrimSpace(thumbhash)
-	if rawPath == "" && thumbhash == "" && updatedAt.IsZero() {
+	if rawPath == "" {
 		return ""
 	}
-	parts := []string{
+	return strings.Join([]string{
 		strings.TrimSpace(routeID),
 		strings.ToLower(strings.TrimSpace(imageType)),
-		normalizeImageCacheSize(size),
+		compatCardImageSize,
 		rawPath,
-		thumbhash,
-	}
-	if !updatedAt.IsZero() {
-		parts = append(parts, updatedAt.UTC().Format(time.RFC3339Nano))
-	}
-	return strings.Join(parts, "\x00")
+		"",
+	}, "\x00")
 }
 
 // personImageTagSeed is the signed-tag seed for a person headshot. Tags built

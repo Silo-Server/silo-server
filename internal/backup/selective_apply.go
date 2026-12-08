@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -734,12 +733,11 @@ func (a *applier) restoreLibraryPoster(ctx context.Context, key string, libraryI
 		return "", nil
 	}
 	ext := path.Ext(key)
-	legacy := fmt.Sprintf("library-posters/%d%s", libraryID, ext)
+	legacy := artworkkey.LegacyLibraryPosterKey(libraryID, ext)
 	var name func(data []byte) string
 	if artworkkey.IsLibraryPosterKey(key) {
 		name = func(data []byte) string {
-			sum := sha256.Sum256(data)
-			return artworkkey.LibraryPosterKey(libraryID, hex.EncodeToString(sum[:]), ext)
+			return artworkkey.LibraryPosterKeyFor(libraryID, data, ext)
 		}
 	}
 	poster, err := a.writeBlobNamed(ctx, storeAssets, key, legacy, name)

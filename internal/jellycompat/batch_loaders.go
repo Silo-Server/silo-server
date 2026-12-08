@@ -18,8 +18,8 @@ import (
 type compatEpisodeTarget struct {
 	Item         upstreamListItem
 	SeriesImages seriesImageSet
-	// SeasonImages carries only the season poster (ContentID, Poster*,
-	// UpdatedAt); it is empty when the loader has no season row.
+	// SeasonImages carries only the season poster (ContentID, PosterURL,
+	// PosterPath); it is empty when the loader has no season row.
 	SeasonImages seriesImageSet
 	SeasonID     string
 	SeasonName   string
@@ -204,7 +204,6 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 			e.rating_tmdb,
 			e.air_date,
 			e.still_path,
-			COALESCE(e.still_thumbhash, ''),
 			e.updated_at,
 			e.season_number,
 			e.episode_number,
@@ -220,7 +219,6 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 			si.content_rating,
 			si.poster_path,
 			si.backdrop_path,
-			COALESCE(si.backdrop_thumbhash, ''),
 			si.logo_path,
 			si.thumb_path,
 			si.status,
@@ -246,7 +244,6 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 			ratingTMDB       *float64
 			airDate          *time.Time
 			stillPath        string
-			stillThumbhash   string
 			updatedAt        time.Time
 			seasonNumber     int
 			episodeNumber    int
@@ -262,7 +259,6 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 			contentRating    string
 			seriesPosterPath string
 			seriesBackdrop   string
-			seriesBackdropTH string
 			seriesLogoPath   string
 			seriesThumbPath  string
 			status           string
@@ -277,7 +273,6 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 			&ratingTMDB,
 			&airDate,
 			&stillPath,
-			&stillThumbhash,
 			&updatedAt,
 			&seasonNumber,
 			&episodeNumber,
@@ -293,7 +288,6 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 			&contentRating,
 			&seriesPosterPath,
 			&seriesBackdrop,
-			&seriesBackdropTH,
 			&seriesLogoPath,
 			&seriesThumbPath,
 			&status,
@@ -303,35 +297,33 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 		}
 
 		listItem := upstreamListItem{
-			ContentID:         contentID,
-			Type:              "episode",
-			Title:             title,
-			Genres:            genres,
-			ContentRating:     contentRating,
-			Status:            status,
-			RatingIMDB:        ratingIMDB,
-			RatingTMDB:        ratingTMDB,
-			Overview:          overview,
-			PosterURL:         compatPresignImage(h.detailSvc, ctx, stillPath, "still", compatCardImageSize),
-			BackdropURL:       compatPresignImage(h.detailSvc, ctx, seriesBackdrop, "backdrop", compatCardImageSize),
-			LogoURL:           compatPresignImage(h.detailSvc, ctx, seriesLogoPath, "logo", compatCardImageSize),
-			StillURL:          compatPresignImage(h.detailSvc, ctx, stillPath, "still", compatCardImageSize),
-			PosterPath:        stillPath,
-			BackdropPath:      seriesBackdrop,
-			BackdropThumbhash: seriesBackdropTH,
-			LogoPath:          seriesLogoPath,
-			StillPath:         stillPath,
-			StillThumbhash:    stillThumbhash,
-			UpdatedAt:         updatedAt,
-			SeriesID:          seriesID,
-			SeriesTitle:       seriesTitle,
-			SeasonNumber:      intPtr(seasonNumber),
-			EpisodeNumber:     intPtr(episodeNumber),
-			ImdbID:            episodeImdbID,
-			TmdbID:            episodeTmdbID,
-			TvdbID:            episodeTvdbID,
-			Runtime:           runtime,
-			HasMediaFiles:     &hasMediaFiles,
+			ContentID:     contentID,
+			Type:          compatEpisodeType,
+			Title:         title,
+			Genres:        genres,
+			ContentRating: contentRating,
+			Status:        status,
+			RatingIMDB:    ratingIMDB,
+			RatingTMDB:    ratingTMDB,
+			Overview:      overview,
+			PosterURL:     compatPresignImage(h.detailSvc, ctx, stillPath, "still", compatCardImageSize),
+			BackdropURL:   compatPresignImage(h.detailSvc, ctx, seriesBackdrop, "backdrop", compatCardImageSize),
+			LogoURL:       compatPresignImage(h.detailSvc, ctx, seriesLogoPath, "logo", compatCardImageSize),
+			StillURL:      compatPresignImage(h.detailSvc, ctx, stillPath, "still", compatCardImageSize),
+			PosterPath:    stillPath,
+			BackdropPath:  seriesBackdrop,
+			LogoPath:      seriesLogoPath,
+			StillPath:     stillPath,
+			UpdatedAt:     updatedAt,
+			SeriesID:      seriesID,
+			SeriesTitle:   seriesTitle,
+			SeasonNumber:  intPtr(seasonNumber),
+			EpisodeNumber: intPtr(episodeNumber),
+			ImdbID:        episodeImdbID,
+			TmdbID:        episodeTmdbID,
+			TvdbID:        episodeTvdbID,
+			Runtime:       runtime,
+			HasMediaFiles: &hasMediaFiles,
 		}
 		if airDate != nil {
 			listItem.AirDate = airDate.Format(time.DateOnly)
@@ -441,35 +433,33 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDsFallback(ctx context
 			continue
 		}
 		listItem := upstreamListItem{
-			ContentID:         episode.ContentID,
-			Type:              "episode",
-			Title:             episode.Title,
-			Genres:            series.Genres,
-			ContentRating:     series.ContentRating,
-			Status:            series.Status,
-			RatingIMDB:        episode.RatingIMDB,
-			RatingTMDB:        episode.RatingTMDB,
-			Overview:          episode.Overview,
-			PosterURL:         compatPresignImage(h.detailSvc, ctx, episode.StillPath, "still", compatCardImageSize),
-			BackdropURL:       compatPresignImage(h.detailSvc, ctx, series.BackdropPath, "backdrop", compatCardImageSize),
-			LogoURL:           compatPresignImage(h.detailSvc, ctx, series.LogoPath, "logo", compatCardImageSize),
-			StillURL:          compatPresignImage(h.detailSvc, ctx, episode.StillPath, "still", compatCardImageSize),
-			PosterPath:        episode.StillPath,
-			BackdropPath:      series.BackdropPath,
-			BackdropThumbhash: series.BackdropThumbhash,
-			LogoPath:          series.LogoPath,
-			StillPath:         episode.StillPath,
-			StillThumbhash:    episode.StillThumbhash,
-			UpdatedAt:         episode.UpdatedAt,
-			SeriesID:          episode.SeriesID,
-			SeriesTitle:       series.Title,
-			SeasonNumber:      intPtr(episode.SeasonNumber),
-			EpisodeNumber:     intPtr(episode.EpisodeNumber),
-			ImdbID:            episode.ImdbID,
-			TmdbID:            episode.TmdbID,
-			TvdbID:            episode.TvdbID,
-			Runtime:           episode.Runtime,
-			HasMediaFiles:     boolPtr(hasFiles[episode.ContentID]),
+			ContentID:     episode.ContentID,
+			Type:          compatEpisodeType,
+			Title:         episode.Title,
+			Genres:        series.Genres,
+			ContentRating: series.ContentRating,
+			Status:        series.Status,
+			RatingIMDB:    episode.RatingIMDB,
+			RatingTMDB:    episode.RatingTMDB,
+			Overview:      episode.Overview,
+			PosterURL:     compatPresignImage(h.detailSvc, ctx, episode.StillPath, "still", compatCardImageSize),
+			BackdropURL:   compatPresignImage(h.detailSvc, ctx, series.BackdropPath, "backdrop", compatCardImageSize),
+			LogoURL:       compatPresignImage(h.detailSvc, ctx, series.LogoPath, "logo", compatCardImageSize),
+			StillURL:      compatPresignImage(h.detailSvc, ctx, episode.StillPath, "still", compatCardImageSize),
+			PosterPath:    episode.StillPath,
+			BackdropPath:  series.BackdropPath,
+			LogoPath:      series.LogoPath,
+			StillPath:     episode.StillPath,
+			UpdatedAt:     episode.UpdatedAt,
+			SeriesID:      episode.SeriesID,
+			SeriesTitle:   series.Title,
+			SeasonNumber:  intPtr(episode.SeasonNumber),
+			EpisodeNumber: intPtr(episode.EpisodeNumber),
+			ImdbID:        episode.ImdbID,
+			TmdbID:        episode.TmdbID,
+			TvdbID:        episode.TvdbID,
+			Runtime:       episode.Runtime,
+			HasMediaFiles: boolPtr(hasFiles[episode.ContentID]),
 		}
 		if episode.AirDate != nil {
 			listItem.AirDate = episode.AirDate.Format(time.DateOnly)

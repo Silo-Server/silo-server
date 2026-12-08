@@ -108,7 +108,7 @@ func (h *ItemsHandler) collectionsView() baseItemDTO {
 	// Advertise a Primary image tag so clients fetch the generated "Collections"
 	// gradient tile; the seed matches serveCollectionsViewImage.
 	primaryTag := h.mapper.imageTagSigner.Tag(
-		imageTagSeed(collectionsViewID, "Primary", compatCardImageSize, generatedPosterSeed(collectionsViewCaption), "", time.Time{}),
+		imageTagSeed(collectionsViewID, "Primary", generatedPosterSeed(collectionsViewCaption)),
 	)
 	posterAspect := 2.0 / 3.0 // portrait tile; match the generated poster so clients don't square-crop
 	return baseItemDTO{
@@ -282,14 +282,14 @@ func (h *ItemsHandler) boxSetFromCollection(ctx context.Context, c *models.Libra
 		imgTags["Primary"] = collageImageTag(h.mapper.imageTagSigner, routeID, poster.CollageKey)
 	case posterURL != "":
 		imgTags["Primary"] = h.mapper.imageTagSigner.Tag(
-			imageTagSeed(routeID, "Primary", compatCardImageSize, poster.Path, "", time.Time{}),
+			imageTagSeed(routeID, "Primary", poster.Path),
 		)
 	default:
 		// No stored poster: advertise a Primary tag anyway so clients request the
 		// generated gradient fallback instead of showing a blank card. The seed
 		// matches collectionImageTagSeed's generated branch.
 		imgTags["Primary"] = h.mapper.imageTagSigner.Tag(
-			imageTagSeed(routeID, "Primary", compatCardImageSize, generatedPosterSeed(c.Title), "", time.Time{}),
+			imageTagSeed(routeID, "Primary", generatedPosterSeed(c.Title)),
 		)
 	}
 	posterAspect := 2.0 / 3.0 // portrait poster; without it clients square-crop the card
@@ -312,7 +312,7 @@ func (h *ItemsHandler) boxSetFromCollection(ctx context.Context, c *models.Libra
 	}
 	if backdropURL := h.presignCollectionPoster(ctx, c.BackdropURL); backdropURL != "" {
 		dto.BackdropImageTags = []string{h.mapper.imageTagSigner.Tag(
-			imageTagSeed(routeID, "Backdrop", compatCardImageSize, c.BackdropURL, "", time.Time{}),
+			imageTagSeed(routeID, "Backdrop", c.BackdropURL),
 		)}
 	}
 	return dto

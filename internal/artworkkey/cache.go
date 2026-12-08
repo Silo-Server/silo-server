@@ -1,6 +1,8 @@
 package artworkkey
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"path"
 	"slices"
 	"strconv"
@@ -215,6 +217,30 @@ var libraryPosterExtensions = []string{".jpg", ".png", ".webp"}
 // hex SHA-256 of the uploaded bytes and ext is one of .jpg, .png and .webp.
 func LibraryPosterKey(libraryID int, sum, ext string) string {
 	return Original(LibraryPosterPrefix+strconv.Itoa(libraryID)+"/"+ImagePoster, sum, ext)
+}
+
+// LibraryPosterKeyFor returns the LibraryPosterKey of an upload's bytes.
+func LibraryPosterKeyFor(libraryID int, data []byte, ext string) string {
+	sum := sha256.Sum256(data)
+	return LibraryPosterKey(libraryID, hex.EncodeToString(sum[:]), ext)
+}
+
+// LegacyLibraryPosterKey returns the name uploads gave library libraryID's
+// poster before they were versioned: library-posters/{id}{ext}. A writer
+// replaced the object at this one name.
+func LegacyLibraryPosterKey(libraryID int, ext string) string {
+	return LibraryPosterPrefix + strconv.Itoa(libraryID) + ext
+}
+
+// IsLegacyLibraryPosterKey reports whether key is library libraryID's own
+// legacy poster name, with one of the accepted extensions.
+func IsLegacyLibraryPosterKey(libraryID int, key string) bool {
+	for _, ext := range libraryPosterExtensions {
+		if key == LegacyLibraryPosterKey(libraryID, ext) {
+			return true
+		}
+	}
+	return false
 }
 
 // IsLibraryPosterKey reports whether key has exactly the shape LibraryPosterKey

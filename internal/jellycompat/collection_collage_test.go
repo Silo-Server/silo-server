@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -17,7 +16,7 @@ func TestServeCollectionImageNeverServesLegacySharedCollage(t *testing.T) {
 	h := newCollageImagesHandler(collection, &fakeCollectionPosters{})
 	routeID := h.codec.EncodeStringID(EncodedIDCollection, "101")
 
-	oldTag := h.imageTags.Tag(imageTagSeed(routeID, "Primary", compatCardImageSize, legacyPath, "", time.Time{}))
+	oldTag := h.imageTags.Tag(imageTagSeed(routeID, "Primary", legacyPath))
 	if rec := serveCollageImage(h, routeID, oldTag, nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("legacy tag: status %d, want 404", rec.Code)
 	}

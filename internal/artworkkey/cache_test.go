@@ -227,6 +227,24 @@ func TestResponseRulesForKeys(t *testing.T) {
 		}
 	})
 
+	// A poster upload deletes a legacy object directly, so only the library's
+	// own legacy name may match: never another library's, never a versioned key.
+	t.Run("legacy_library_poster_key", func(t *testing.T) {
+		for key, want := range map[string]bool{
+			artworkkey.LegacyLibraryPosterKey(5, ".png"): true,
+			"library-posters/5.jpg":                      true,
+			"library-posters/5.webp":                     true,
+			"library-posters/5.gif":                      false,
+			"library-posters/50.png":                     false,
+			"library-posters/15.png":                     false,
+			versionedLibrary:                             false,
+		} {
+			if got := artworkkey.IsLegacyLibraryPosterKey(5, key); got != want {
+				t.Errorf("IsLegacyLibraryPosterKey(5, %q) = %v, want %v", key, got, want)
+			}
+		}
+	})
+
 	t.Run("collection_renditions", func(t *testing.T) {
 		poster, backdrop := []string{"w500", "w300"}, []string{"w1280", "w300"}
 		const collage = "original.0123456789abcdef.webp"

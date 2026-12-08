@@ -10,7 +10,6 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -109,7 +108,7 @@ func TestImageRouteAccessBeforeValidators(t *testing.T) {
 	const storedETag = `"stored-etag"`
 	signer := newImageTagSigner("access-secret")
 	boxSetTag := func(routeID, key string) string {
-		return signer.Tag(imageTagSeed(routeID, "Primary", compatCardImageSize, key, "", time.Time{}))
+		return signer.Tag(imageTagSeed(routeID, "Primary", key))
 	}
 	boxSetHandler := func(store *fakeImageStore, collection *models.LibraryCollection, fsys fstest.MapFS) *ImagesHandler {
 		return &ImagesHandler{

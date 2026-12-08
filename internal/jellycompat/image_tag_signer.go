@@ -6,7 +6,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"strings"
-	"time"
 )
 
 const imageTagSignatureDomain = "silo:jellycompat:image-tag:v1"
@@ -58,10 +57,15 @@ func (s *imageTagSigner) Equal(seed, actual string) bool {
 // the bytes, so the tag changes only when the image does, and every response
 // that offers the image carries the same tag. An empty path gives no tag.
 func itemImageTag(signer *imageTagSigner, contentID, imageType, path string) string {
+	return signer.Tag(itemImageTagSeed(contentID, imageType, path))
+}
+
+// itemImageTagSeed is the seed itemImageTag signs, "" for an empty path.
+func itemImageTagSeed(contentID, imageType, path string) string {
 	if strings.TrimSpace(path) == "" {
 		return ""
 	}
-	return signer.Tag(strings.Join([]string{"item-image", contentID, strings.ToLower(imageType), path}, "\x00"))
+	return strings.Join([]string{"item-image", contentID, strings.ToLower(imageType), path}, "\x00")
 }
 
 // A collection collage's image tag is the collage key (16 hex digits) followed
@@ -72,7 +76,7 @@ func itemImageTag(signer *imageTagSigner, contentID, imageType, path string) str
 const collageTagKeyLength = 16
 
 func collageImageTagSeed(routeID, key string) string {
-	return imageTagSeed(routeID, "Primary", compatCardImageSize, "collage:"+key, "", time.Time{})
+	return imageTagSeed(routeID, "Primary", "collage:"+key)
 }
 
 func collageImageTag(signer *imageTagSigner, routeID, key string) string {
