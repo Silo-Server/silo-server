@@ -226,15 +226,23 @@ parameters, so an older server answers a prefetch read with `422`.
 scope. The `technical` lists (resolutions, audio languages, and subtitle
 languages) come from the scope's files, and building them reads every present
 file in the scope. Resolutions are listed highest first (4320p, 2160p, 1080p,
-720p, 480p). Labels that share a rank, such as 2160p and 4k, are in text
-order, and labels with no rank come last. Each node keeps them for five
-minutes, keyed by the scope's full SQL and arguments like the typeahead lists
-below, so viewers with different access never share them. A value that only a
-newly added or removed file brings or takes away can take up to five minutes to
-appear in or leave `technical`. The other lists are read on every request. Pass
+720p, 480p). Labels that share a rank, such as 2160p and 4k, are in byte
+order, and labels with no rank come last. The genre, studio, network, country,
+original language and content rating lists hold trimmed values in byte order,
+at most the first 1,000.
+
+A scope of whole libraries and item types, for a viewer without maturity limits
+or disabled libraries, is answered from a snapshot of each library's values
+that the server builds in the background and shares between nodes through Redis
+(`internal/catalog/facet_snapshot.go`). A scan that changes a library rebuilds
+its snapshot about five minutes later, and every library is rebuilt hourly,
+which catches metadata edits; a value can take that long to appear or leave.
+Any other scope is read live, and its `technical` lists are kept on each node
+for five minutes, keyed by the scope's full SQL and arguments like the typeahead
+lists below, so viewers with different access never share them. Pass
 `skip_technical=true` when a screen does not show the technical lists. The
-audio and subtitle language lists of the Jellyfin-compatible `/Items/Filters2`
-share these cached lists.
+Jellyfin-compatible `/Items/Filters`, `/Items/Filters2`, `/Genres` and
+`/Studios` lists and the metadata language suggestions read the same lists.
 
 ## Facet typeahead
 

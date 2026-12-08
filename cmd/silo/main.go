@@ -1635,6 +1635,7 @@ func main() {
 		SecretCipher:                 dataCipher,
 		EventBus:                     eventBus,
 		RedisClient:                  apiRedisClient,
+		CatalogFacetSnapshots:        catalog.NewFacetSnapshots(pool, apiRedisClient),
 		PlaybackControlRedisClient:   playbackControlRedisClient,
 		TMDB:                         tmdbClient,
 		DownloadBandwidthRedis:       downloadBandwidthRedis,
@@ -4534,7 +4535,7 @@ func main() {
 		if deps.DB != nil {
 			compatDeps.RestoreReconstructedWatch = handlers.ReconstructedWatchRestorer(handlers.NewPGPlaybackAdminStore(deps.DB, nil))
 			compatDeps.StreamEnds = deps.StreamEnds
-			browseRepo := catalog.NewBrowseRepository(deps.DB)
+			browseRepo := catalog.NewBrowseRepository(deps.DB).WithFacetSnapshots(deps.CatalogFacetSnapshots)
 			itemRepo := catalog.NewItemRepository(deps.DB)
 			seasonRepo := catalog.NewSeasonRepository(deps.DB)
 			episodeRepo := catalog.NewEpisodeRepository(deps.DB)

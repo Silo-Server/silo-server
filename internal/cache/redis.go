@@ -95,6 +95,10 @@ const (
 	// The payload is the content ID; every API node evicts the cached home
 	// rails that list it.
 	EventCatalogItemChanged = "catalog_item_changed"
+	// EventCatalogFacetsRefreshed is published on ChannelCatalog after an
+	// API server shares rebuilt catalog facet snapshots in Redis; every API
+	// server reloads the ones that changed.
+	EventCatalogFacetsRefreshed = "catalog_facets_refreshed"
 )
 
 // EventNodeUnreachable is published on ChannelAdmin when an API server could

@@ -442,17 +442,32 @@ const SQLTrimSpaceChars = `E' \t\n\013\f\r\u0085\u00a0\u1680\u2000\u2001\u2002\u
 // ceiling. It mirrors access.QualityAllowed, trimming whitespace the way Go
 // does (see SQLTrimSpaceChars).
 func MediaFileQualityCeilingSQL(alias string, maxPlaybackQuality string) string {
-	quality := access.NormalizePlaybackQuality(maxPlaybackQuality)
-	if quality == "" {
+	maxRank, ok := mediaFileQualityMaxRank(maxPlaybackQuality)
+	if !ok {
 		return ""
 	}
-	maxRank := 3
-	if quality == access.PlaybackQuality4K {
-		maxRank = 4
-	}
+	return fmt.Sprintf(`%s <= %d`, mediaFileQualityRankSQL(alias), maxRank)
+}
+
+// mediaFileQualityRankSQL ranks a media_files row's resolution for the
+// playback-quality ceiling: 1 for 480p up to 5 for 4320p, 0 for anything else.
+func mediaFileQualityRankSQL(alias string) string {
 	return fmt.Sprintf(`CASE UPPER(BTRIM(COALESCE(%s.resolution, ''), %s))
 		WHEN '480P' THEN 1 WHEN '720P' THEN 2 WHEN '1080P' THEN 3
-		WHEN '2160P' THEN 4 WHEN '4320P' THEN 5 ELSE 0 END <= %d`, alias, SQLTrimSpaceChars, maxRank)
+		WHEN '2160P' THEN 4 WHEN '4320P' THEN 5 ELSE 0 END`, alias, SQLTrimSpaceChars)
+}
+
+// mediaFileQualityMaxRank is the highest mediaFileQualityRankSQL a viewer
+// with the playback-quality ceiling may play; ok is false without a ceiling.
+func mediaFileQualityMaxRank(maxPlaybackQuality string) (maxRank int, ok bool) {
+	quality := access.NormalizePlaybackQuality(maxPlaybackQuality)
+	if quality == "" {
+		return 0, false
+	}
+	if quality == access.PlaybackQuality4K {
+		return 4, true
+	}
+	return 3, true
 }
 
 // EpisodePlayableUnderCeilingSQL renders, for the episode whose content ID is

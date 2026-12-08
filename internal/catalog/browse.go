@@ -101,6 +101,9 @@ type BrowseRepository struct {
 	// technicalFacets caches the resolution and track language lists of
 	// scopes; see technicalFacetCache.
 	technicalFacets *technicalFacetCache
+	// facetSnapshots answers filter lists over whole libraries; nil runs
+	// every list live.
+	facetSnapshots *FacetSnapshots
 }
 
 // NewBrowseRepository creates a new BrowseRepository.
@@ -112,9 +115,18 @@ func NewBrowseRepository(pool *pgxpool.Pool) *BrowseRepository {
 	}
 }
 
+// WithFacetSnapshots answers this repository's filter lists from snapshots
+// where they can; see facetSnapshotServe.
+func (r *BrowseRepository) WithFacetSnapshots(snapshots *FacetSnapshots) *BrowseRepository {
+	if r != nil {
+		r.facetSnapshots = snapshots
+	}
+	return r
+}
+
 // facetFetcher returns the production facetFetcher over this repository.
 func (r *BrowseRepository) facetFetcher() *pgxFacetFetcher {
-	return &pgxFacetFetcher{pool: r.pool, values: r.facetValues, technical: r.technicalFacets}
+	return &pgxFacetFetcher{pool: r.pool, values: r.facetValues, technical: r.technicalFacets, snapshots: r.facetSnapshots}
 }
 
 // Pool returns the underlying pgx pool for ad-hoc queries.
@@ -841,7 +853,7 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 // listDistinctArrayColumn returns sorted distinct non-empty values from an
 // array column (genres, studios, networks, countries).
 func (r *BrowseRepository) listDistinctArrayColumn(ctx context.Context, column string, filters BrowseFilters) ([]string, error) {
-	return listDistinctArrayColumnWithSource(ctx, r.pool, column, filters, "media_items mi", "")
+	return r.facetFetcher().DistinctArrayColumn(ctx, column, filters, mediaItemsBaseRelation, "")
 }
 
 func listDistinctArrayColumnWithSource(
@@ -857,17 +869,20 @@ func listDistinctArrayColumnWithSource(
 		return []string{}, nil
 	}
 
+	// Values are trimmed and ordered byte-wise (COLLATE "C") so the first
+	// catalogFacetMaxValues are the same ones a facet snapshot keeps; see
+	// FacetSnapshots.columnValues.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT val
+		SELECT DISTINCT BTRIM(val, %s) COLLATE "C" AS value
 		FROM (
 			SELECT UNNEST(mi.%s) AS val
 			FROM %s
 			%s
 		) vals
-		WHERE val <> ''
-		ORDER BY val ASC
+		WHERE val <> '' AND BTRIM(val, %s) <> ''
+		ORDER BY value
 		LIMIT %d
-	`, column, fromClause, whereClause, catalogFacetMaxValues)
+	`, SQLTrimSpaceChars, column, fromClause, whereClause, SQLTrimSpaceChars, catalogFacetMaxValues)
 
 	rows, err := pool.Query(ctx, query, database.PlanPerRunArgs(pool, args)...)
 	if err != nil {
@@ -898,7 +913,7 @@ func listDistinctArrayColumnWithSource(
 // listDistinctScalarColumn returns sorted distinct non-empty values from a
 // scalar text column (e.g. content_rating).
 func (r *BrowseRepository) listDistinctScalarColumn(ctx context.Context, column string, filters BrowseFilters) ([]string, error) {
-	return listDistinctScalarColumnWithSource(ctx, r.pool, column, filters, "media_items mi", "")
+	return r.facetFetcher().DistinctScalarColumn(ctx, column, filters, mediaItemsBaseRelation, "")
 }
 
 func listDistinctScalarColumnWithSource(
@@ -914,25 +929,16 @@ func listDistinctScalarColumnWithSource(
 		return []string{}, nil
 	}
 
+	// Trimmed and byte-ordered like listDistinctArrayColumnWithSource.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT mi.%s
+		SELECT DISTINCT BTRIM(mi.%s, %s) COLLATE "C" AS value
 		FROM %s
 		%s
 		  AND mi.%s <> ''
-		ORDER BY mi.%s ASC
+		  AND BTRIM(mi.%s, %s) <> ''
+		ORDER BY value
 		LIMIT %d
-	`, column, fromClause, whereClause, column, column, catalogFacetMaxValues)
-
-	// When there are no WHERE conditions, the extra AND is invalid — prepend WHERE instead.
-	if whereClause == "" {
-		query = fmt.Sprintf(`
-			SELECT DISTINCT mi.%s
-			FROM %s
-			WHERE mi.%s <> ''
-			ORDER BY mi.%s ASC
-			LIMIT %d
-		`, column, fromClause, column, column, catalogFacetMaxValues)
-	}
+	`, column, SQLTrimSpaceChars, fromClause, browseFilterPrefix(whereClause), column, column, SQLTrimSpaceChars, catalogFacetMaxValues)
 
 	rows, err := pool.Query(ctx, query, database.PlanPerRunArgs(pool, args)...)
 	if err != nil {
@@ -990,7 +996,7 @@ func (r *BrowseRepository) ListOriginalLanguages(ctx context.Context, filters Br
 }
 
 func (r *BrowseRepository) ListResolutions(ctx context.Context, filters BrowseFilters) ([]string, error) {
-	return listResolutionsWithSource(ctx, r.pool, r.technicalFacets, filters, "media_items mi", "")
+	return r.facetFetcher().Resolutions(ctx, filters, mediaItemsBaseRelation, "")
 }
 
 const (
@@ -1047,7 +1053,7 @@ func listResolutionsWithSource(
 	mediaFileJoin := catalogMediaFileJoinConditionForScope(mediaScope, "mf", "mi")
 
 	// Highest resolution first, ranked as overlays rank a file (4320p, 2160p,
-	// 1080p, 720p, 480p); labels that tie or have no rank follow text order.
+	// 1080p, 720p, 480p); labels that tie or have no rank follow byte order.
 	// GROUP BY replaces DISTINCT because PostgreSQL only orders a DISTINCT
 	// result by expressions in its select list.
 	query := fmt.Sprintf(`
@@ -1059,7 +1065,7 @@ func listResolutionsWithSource(
 		  AND mf.resolution IS NOT NULL
 		  AND BTRIM(mf.resolution) <> ''
 		GROUP BY mf.resolution
-		ORDER BY %s DESC, mf.resolution ASC
+		ORDER BY %s DESC, mf.resolution COLLATE "C" ASC
 	`, fromClause, mediaFileJoin, browseFilterPrefix(whereClause), overlaySummaryResolutionRankSQL)
 	return cachedTechnicalFacet(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
 		return queryDistinctStrings(ctx, pool, query, args)
@@ -1071,7 +1077,7 @@ func (r *BrowseRepository) ListAudioLanguages(ctx context.Context, filters Brows
 }
 
 func (r *BrowseRepository) ListSubtitleLanguages(ctx context.Context, filters BrowseFilters) ([]string, error) {
-	return listSubtitleLanguagesWithSource(ctx, r.pool, r.technicalFacets, filters, "media_items mi", "")
+	return r.facetFetcher().SubtitleLanguages(ctx, filters, mediaItemsBaseRelation, "")
 }
 
 func listSubtitleLanguagesWithSource(
@@ -1099,7 +1105,7 @@ func listSubtitleLanguagesWithSource(
 	// UNION here forces one deduplication pass across every unnested track
 	// row — millions of rows on a large catalog.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT value
+		SELECT DISTINCT languages.value COLLATE "C" AS value
 		FROM (
 			SELECT DISTINCT lang AS value
 			FROM %s
@@ -1157,7 +1163,7 @@ func canonicalSubtitleFacetValues(values []string) []string {
 }
 
 func (r *BrowseRepository) listDistinctJSONBLanguageWithFilters(ctx context.Context, column string, filters BrowseFilters) ([]string, error) {
-	return listDistinctJSONBLanguageWithSource(ctx, r.pool, r.technicalFacets, column, filters, "media_items mi", "")
+	return r.facetFetcher().JSONBLanguages(ctx, column, filters, mediaItemsBaseRelation, "")
 }
 
 // listDistinctPeopleByKindWithSource returns distinct people.name values for a
@@ -1341,7 +1347,7 @@ func listDistinctJSONBLanguageWithSource(
 	arrayColumn := generatedLanguageColumnFor(column)
 	if arrayColumn != "" {
 		query := fmt.Sprintf(`
-			SELECT DISTINCT lang AS value
+			SELECT DISTINCT lang COLLATE "C" AS value
 			FROM %s
 			JOIN media_files mf ON %s
 			CROSS JOIN LATERAL UNNEST(mf.%s) AS lang
@@ -1358,7 +1364,7 @@ func listDistinctJSONBLanguageWithSource(
 	}
 
 	query := fmt.Sprintf(`
-		SELECT DISTINCT LOWER(COALESCE(track->>'language', '')) AS value
+		SELECT DISTINCT LOWER(COALESCE(track->>'language', '')) COLLATE "C" AS value
 		FROM %s
 		JOIN media_files mf ON %s
 		CROSS JOIN LATERAL jsonb_array_elements(COALESCE(mf.%s, '[]'::jsonb)) AS track
@@ -1921,6 +1927,9 @@ func languageFilterCodes(values []string) []string {
 
 // ListYears returns release years from the same viewer-scoped facet relation.
 func (r *BrowseRepository) ListYears(ctx context.Context, filters BrowseFilters) ([]int, error) {
+	if years, ok := r.facetSnapshots.years(filters); ok {
+		return years, nil
+	}
 	from, where, args, empty := filterWhereClauseForSource(filters, "media_items mi", "")
 	if empty {
 		return []int{}, nil

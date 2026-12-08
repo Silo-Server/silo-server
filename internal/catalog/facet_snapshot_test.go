@@ -1,0 +1,187 @@
+package catalog
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+)
+
+// TestFacetSnapshotServeRefusesOtherFilters pins which BrowseFilters fields a
+// facet snapshot answers. Every field outside the scope it holds sends the
+// list to the live query, except fields no facet query reads; for those the
+// test proves the live facet SQL ignores them. A new field is refused until it
+// is added to one of the lists.
+func TestFacetSnapshotServeRefusesOtherFilters(t *testing.T) {
+	scope := map[string]bool{"Type": true, "LibraryID": true, "LibraryIDs": true, "ScopeFacetFilesToAccess": true, "MaxPlaybackQuality": true}
+	inert := map[string]bool{
+		"UserID": true, "ProfileID": true, "Genre": true, "ContentRating": true, "YearMin": true, "YearMax": true,
+		"Sort": true, "Order": true, "Limit": true, "MaxLimit": true, "Offset": true, "SnapshotAt": true, "RequireBackdrop": true,
+	}
+	facetSQL := func(filters BrowseFilters) []any {
+		from, where, args, empty := filterWhereClauseForSource(filters, mediaItemsBaseRelation, "")
+		filters.ScopeFacetFilesToAccess = true
+		fileAccess, fileArgs := facetFileAccessSQL(filters, nil)
+		return []any{from, where, args, empty, fileAccess, fileArgs}
+	}
+	base := BrowseFilters{LibraryIDs: []int{1, 2}, MaxPlaybackQuality: "1080p"}
+	if !facetSnapshotServe(base, mediaItemsBaseRelation, "") {
+		t.Fatal("snapshot refuses a whole-library scope")
+	}
+
+	fields := reflect.VisibleFields(reflect.TypeFor[BrowseFilters]())
+	for _, field := range fields {
+		if len(field.Index) > 1 {
+			continue // promoted from an embedded struct; the struct itself is tested
+		}
+		filters := base
+		value := reflect.ValueOf(&filters).Elem().FieldByIndex(field.Index)
+		switch {
+		case field.Name == "MaturityLimits":
+			filters.MaxContentRating = "PG-13"
+		case !field.IsExported():
+			switch field.Name {
+			case "contentSourceSQL", "contentSourceArgs":
+				filters.RestrictToLibraryCollection("collection")
+			default:
+				t.Fatalf("unexported field %s: decide whether a facet snapshot answers it", field.Name)
+			}
+		default:
+			value.Set(nonZeroFilterValue(t, field))
+		}
+		served := facetSnapshotServe(filters, mediaItemsBaseRelation, "")
+		switch {
+		case scope[field.Name]:
+			if !served {
+				t.Errorf("%s: refused, but a snapshot answers it", field.Name)
+			}
+		case inert[field.Name]:
+			if !served {
+				t.Errorf("%s: refused, but no facet query reads it", field.Name)
+			}
+			if !reflect.DeepEqual(facetSQL(filters), facetSQL(base)) {
+				t.Errorf("%s: the facet queries read it, so a snapshot cannot ignore it", field.Name)
+			}
+		default:
+			if served {
+				t.Errorf("%s: served from a snapshot, which cannot apply it", field.Name)
+			}
+		}
+	}
+
+	// A maturity setting that hides nothing is served.
+	unrated := base
+	unrated.AllowUnratedContent = true
+	if !facetSnapshotServe(unrated, mediaItemsBaseRelation, "") {
+		t.Error("an unrated-content allowance without a ceiling was refused")
+	}
+	for name, refused := range map[string]bool{
+		"advisory age":        facetSnapshotServe(BrowseFilters{MaturityLimits: access.MaturityLimits{MaxAdvisoryAge: 7}}, mediaItemsBaseRelation, ""),
+		"empty allowance":     facetSnapshotServe(BrowseFilters{LibraryIDs: []int{}}, mediaItemsBaseRelation, ""),
+		"episode scope":       facetSnapshotServe(base, mediaItemsBaseRelation, "episode"),
+		"episode relation":    facetSnapshotServe(base, episodeCatalogBaseRelation, "episode"),
+		"other base relation": facetSnapshotServe(base, "audiobook_items mi", ""),
+	} {
+		if refused {
+			t.Errorf("%s: served from a snapshot", name)
+		}
+	}
+}
+
+// TestFacetSnapshotsShareThroughRedis pins that a server loads the snapshots
+// another server shared, serves from them once a full build is shared, and
+// drops a library the next full build no longer holds.
+func TestFacetSnapshotsShareThroughRedis(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	builder, reader := NewFacetSnapshots(nil, client), NewFacetSnapshots(nil, client)
+	ctx := t.Context()
+	library := func(id int, genre string) *facetSnapshotLibrary {
+		return &facetSnapshotLibrary{LibraryID: id, BuiltAt: time.Now(), Types: map[string]*facetSnapshotType{
+			"movie": {Columns: map[string][]string{"genres": {genre}}},
+		}}
+	}
+	share := func(full bool, libraries ...*facetSnapshotLibrary) {
+		t.Helper()
+		manifest, err := builder.readManifest(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if full {
+			manifest = facetSnapshotManifest{FullBuiltAt: time.Now(), Libraries: map[int]time.Time{}}
+		}
+		byID := map[int]*facetSnapshotLibrary{}
+		for _, l := range libraries {
+			byID[l.LibraryID] = l
+			manifest.Libraries[l.LibraryID] = l.BuiltAt
+		}
+		if err := builder.share(ctx, byID, manifest, full); err != nil {
+			t.Fatal(err)
+		}
+	}
+	genres := func(filters BrowseFilters) []string {
+		t.Helper()
+		values, ok := reader.columnValues("genres", filters, mediaItemsBaseRelation, "")
+		if !ok {
+			t.Fatalf("%+v: not served", filters)
+		}
+		return values
+	}
+
+	// A library rebuilt before any full build serves only itself.
+	share(false, library(1, "Drama"))
+	reader.load(ctx)
+	if _, ok := reader.columnValues("genres", BrowseFilters{}, mediaItemsBaseRelation, ""); ok {
+		t.Fatal("served every library before a full build")
+	}
+
+	share(true, library(1, "Drama"), library(2, "Comedy"))
+	reader.load(ctx)
+	if got := genres(BrowseFilters{}); !reflect.DeepEqual(got, []string{"Comedy", "Drama"}) {
+		t.Fatalf("every library: %q", got)
+	}
+	share(false, library(2, "Horror"))
+	reader.load(ctx)
+	if got := genres(BrowseFilters{LibraryID: 2}); !reflect.DeepEqual(got, []string{"Horror"}) {
+		t.Fatalf("rebuilt library: %q", got)
+	}
+	share(true, library(1, "Drama"))
+	reader.load(ctx)
+	if got := genres(BrowseFilters{LibraryIDs: []int{1, 2}}); !reflect.DeepEqual(got, []string{"Drama"}) {
+		t.Fatalf("after library 2 is gone: %q", got)
+	}
+	if keys := client.Keys(ctx, facetSnapshotLibraryPrefix+"*").Val(); !reflect.DeepEqual(keys, []string{facetSnapshotLibraryPrefix + "1"}) {
+		t.Fatalf("shared libraries %q", keys)
+	}
+}
+
+func nonZeroFilterValue(t *testing.T, field reflect.StructField) reflect.Value {
+	t.Helper()
+	switch field.Type {
+	case reflect.TypeFor[string]():
+		return reflect.ValueOf("x")
+	case reflect.TypeFor[int]():
+		return reflect.ValueOf(7)
+	case reflect.TypeFor[int64]():
+		return reflect.ValueOf(int64(7))
+	case reflect.TypeFor[float64]():
+		return reflect.ValueOf(7.5)
+	case reflect.TypeFor[bool]():
+		return reflect.ValueOf(true)
+	case reflect.TypeFor[*bool]():
+		v := true
+		return reflect.ValueOf(&v)
+	case reflect.TypeFor[[]string]():
+		return reflect.ValueOf([]string{"x"})
+	case reflect.TypeFor[[]int]():
+		return reflect.ValueOf([]int{7})
+	case reflect.TypeFor[*time.Time]():
+		v := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+		return reflect.ValueOf(&v)
+	}
+	t.Fatalf("field %s: no test value for %s", field.Name, field.Type)
+	return reflect.Value{}
+}

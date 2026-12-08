@@ -285,6 +285,7 @@ type Dependencies struct {
 	FFmpegLogSink             playback.FFmpegLogSink
 	RedisClient               *redis.Client              // for session listing (may be nil)
 	DownloadBandwidthRedis    *redis.Client              // deadline-enabled client for shared download budgets (may be nil)
+	CatalogFacetSnapshots     *catalog.FacetSnapshots    // catalog filter lists over whole libraries, kept current by NewRouter (nil runs every list live)
 	TaskManager               *taskmanager.TaskManager   // task manager (may be nil)
 	Issues                    *issues.Service            // reported issues (nil without a database)
 	IssueTrackers             *issues.Trackers           // issue tracker connections (nil without a database)
@@ -1006,7 +1007,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		ebookProgressStore = handlers.NewPGEbookReaderProgressStore(deps.DB)
 		ebookConfigStore = handlers.NewPGEbookReaderConfigStore(deps.DB)
 		ebookAnnotationStore = handlers.NewPGEbookReaderAnnotationStore(deps.DB)
-		browseRepo := catalog.NewBrowseRepository(deps.DB)
+		browseRepo := catalog.NewBrowseRepository(deps.DB).WithFacetSnapshots(deps.CatalogFacetSnapshots)
 		itemRepo = catalog.NewItemRepository(deps.DB)
 		searchIndexEvents := catalog.NewSearchIndexEventRepository(deps.DB)
 		if deps.CatalogSearchSettings != nil {
@@ -1486,7 +1487,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				settingValuesHandler.SetLibraryLookup(catalog.NewFolderRepository(deps.DB))
 			}
 			if deps.DB != nil {
-				settingValuesHandler.SetLanguageSuggestionSource(catalog.NewBrowseRepository(deps.DB))
+				settingValuesHandler.SetLanguageSuggestionSource(catalog.NewBrowseRepository(deps.DB).WithFacetSnapshots(deps.CatalogFacetSnapshots))
 			}
 		}
 		deviceHandler = handlers.NewDeviceHandler(deps.UserStoreProvider)
@@ -2513,6 +2514,25 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// groups; the periodic refresh catches enrichment and edits.
 		groupStats := catalog.NewAudiobookGroupStatsRefresher(deps.DB, 10*time.Minute, time.Minute, time.Minute)
 		go groupStats.Run(appCtx)
+		// Catalog filter lists over whole libraries read facet snapshots. A
+		// server that builds some shares them in Redis and announces it, so
+		// the others reload them.
+		facetSnapshots := deps.CatalogFacetSnapshots
+		if facetSnapshots != nil && deps.EventBus != nil {
+			if err := deps.EventBus.Subscribe(appCtx, cache.ChannelCatalog, func(event cache.Event) {
+				if event.Type == cache.EventCatalogFacetsRefreshed {
+					facetSnapshots.Refreshed()
+				}
+			}); err != nil {
+				slog.Warn("subscribe catalog facet snapshot reloads failed", "error", err)
+			}
+		}
+		go facetSnapshots.Run(appCtx, func(ctx context.Context) error {
+			if deps.EventBus == nil {
+				return nil
+			}
+			return deps.EventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventCatalogFacetsRefreshed})
+		})
 		// A scan that adds or removes titles publishes scan_complete with the
 		// library ID. Observing the publish, rather than subscribing, counts
 		// each scan once on the node that ran it, with or without Redis.
@@ -2527,6 +2547,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				if libraryID, err := strconv.Atoi(event.Payload); err == nil {
 					scheduler.LibraryChanged(libraryID)
 					groupStats.LibraryChanged(libraryID)
+					facetSnapshots.LibraryChanged(libraryID)
 				}
 			})
 			go scheduler.Run(appCtx)
