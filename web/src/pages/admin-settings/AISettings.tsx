@@ -712,9 +712,11 @@ export default function AISettings() {
 
   const providers = providerList.data?.providers ?? [];
   const providerTypes = providerList.data?.types ?? [];
-  // Like the stored providers, the plan is listed once it is set up: chosen
-  // for text or signed in. Until then it is offered under Add provider.
-  const showChatGPTRow = authMode === "chatgpt" || (connection.data?.accounts.length ?? 0) > 0;
+  // Like the stored providers, the plan is listed only once it is set up: it
+  // serves text, or its active account is signed in. Otherwise it is offered
+  // under Add provider. A signed-out account stays in the status list, so the
+  // active account decides; disconnecting clears it.
+  const showChatGPTRow = authMode === "chatgpt" || (chatGPTSupported && !!authenticatedAccount);
   const chatModel = currentModel;
   const textProviderID = value("ai.text_provider_id");
   const speechProviderID = value("ai.speech_provider_id");
