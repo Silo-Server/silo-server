@@ -49,7 +49,8 @@ import (
 // enrichment and edits. A value can outlive its last title until then. With
 // Redis the snapshots are built once, under facetSnapshotLock, and shared:
 // every API server loads them at startup and when a build is announced on
-// cache.ChannelCatalog. Without Redis each process builds its own.
+// cache.ChannelCatalog. A build Redis could not take reaches the other servers
+// with the next full build. Without Redis each process builds its own.
 
 const (
 	// facetSnapshotInterval is the age at which every library is rebuilt.
@@ -134,8 +135,8 @@ type FacetSnapshots struct {
 
 	mu        sync.RWMutex
 	libraries map[int]*facetSnapshotLibrary
-	// complete is set once a full build has run, so a library it does not
-	// hold has no titles.
+	// complete is set once a full build has run, so an all-libraries scope
+	// can use the held snapshots.
 	complete    bool
 	fullBuiltAt time.Time
 
@@ -268,7 +269,7 @@ func (s *FacetSnapshots) Run(ctx context.Context, publish func(ctx context.Conte
 // buildAllIfStale rebuilds every library once the last full build is
 // facetSnapshotInterval old. built reports whether it ran.
 func (s *FacetSnapshots) buildAllIfStale(ctx context.Context) (bool, error) {
-	if s.fresh() {
+	if s.fresh(ctx) {
 		return false, nil
 	}
 	lock, acquired, err := pglock.TryAcquire(ctx, s.pool, facetSnapshotLock)
@@ -280,11 +281,11 @@ func (s *FacetSnapshots) buildAllIfStale(ctx context.Context) (bool, error) {
 	defer func() { _ = lock.Release(context.WithoutCancel(ctx)) }()
 	// That server may have finished between the check and the lock.
 	s.load(ctx)
-	if s.fresh() {
+	if s.fresh(ctx) {
 		return false, nil
 	}
 	conn := lock.Conn()
-	startedAt := time.Now()
+	startedAt := s.now(ctx)
 	libraryIDs, err := facetSnapshotLibraryIDs(ctx, conn)
 	if err != nil {
 		return false, err
@@ -320,12 +321,25 @@ func (s *FacetSnapshots) buildAllIfStale(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
+// now is the time snapshots are stamped and aged by: Redis's clock when it is
+// configured, so every server compares the same clock, else this process's.
+func (s *FacetSnapshots) now(ctx context.Context) time.Time {
+	if s.redis != nil {
+		if now, err := s.redis.Time(ctx).Result(); err == nil {
+			return now
+		}
+	}
+	return time.Now()
+}
+
 // fresh reports whether the last full build is younger than
-// facetSnapshotInterval.
-func (s *FacetSnapshots) fresh() bool {
+// facetSnapshotInterval. A timestamp more than a minute ahead needs a rebuild.
+func (s *FacetSnapshots) fresh(ctx context.Context) bool {
+	now := s.now(ctx)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.complete && time.Since(s.fullBuiltAt) < facetSnapshotInterval
+	age := now.Sub(s.fullBuiltAt)
+	return s.complete && age >= -time.Minute && age < facetSnapshotInterval
 }
 
 // buildPending rebuilds the libraries scans changed. busy reports that
@@ -382,10 +396,12 @@ func (s *FacetSnapshots) buildPending(ctx context.Context) (built, busy bool, er
 func (s *FacetSnapshots) build(ctx context.Context, q rowQuerier, libraryID int) (*facetSnapshotLibrary, error) {
 	buildCtx, cancel := context.WithTimeout(ctx, facetSnapshotBuildTimeout)
 	defer cancel()
+	startedAt := s.now(ctx)
 	library, err := buildFacetSnapshotLibrary(buildCtx, q, libraryID)
 	if err != nil {
 		return nil, fmt.Errorf("library %d: %w", libraryID, err)
 	}
+	library.BuiltAt = startedAt
 	return library, nil
 }
 
@@ -406,7 +422,7 @@ func (s *FacetSnapshots) load(ctx context.Context) {
 	s.mu.RLock()
 	var stale []int
 	for id, builtAt := range manifest.Libraries {
-		if held, ok := s.libraries[id]; !ok || !held.BuiltAt.Equal(builtAt) {
+		if held, ok := s.libraries[id]; !ok || builtAt.After(held.BuiltAt) {
 			stale = append(stale, id)
 		}
 	}
@@ -733,9 +749,9 @@ func (s *FacetSnapshots) scope(filters BrowseFilters) (types []*facetSnapshotTyp
 		if held {
 			libraries = append(libraries, library)
 		}
-		// A full build held every library there was, so one it did not
-		// find has no titles.
-		return held || s.complete
+		// A named library may have been added since the last full build,
+		// so the live query answers when its snapshot is missing.
+		return held
 	}
 	switch {
 	case filters.LibraryID > 0:

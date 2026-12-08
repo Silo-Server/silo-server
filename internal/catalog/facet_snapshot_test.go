@@ -92,15 +92,36 @@ func TestFacetSnapshotServeRefusesOtherFilters(t *testing.T) {
 	}
 }
 
+func TestFacetSnapshotMissingLibrary(t *testing.T) {
+	s := NewFacetSnapshots(nil, nil)
+	s.complete = true
+	s.libraries[1] = &facetSnapshotLibrary{LibraryID: 1}
+	for _, filters := range []BrowseFilters{
+		{LibraryID: 9},
+		{LibraryIDs: []int{1, 9}},
+	} {
+		if _, ok := s.columnValues("genres", filters, mediaItemsBaseRelation, ""); ok {
+			t.Errorf("%+v: served a library without a snapshot", filters)
+		}
+	}
+	values, ok := s.columnValues("genres", BrowseFilters{LibraryID: 9, LibraryIDs: []int{1}}, mediaItemsBaseRelation, "")
+	if !ok || len(values) != 0 {
+		t.Fatalf("excluded library: values %q, served %t", values, ok)
+	}
+}
+
 // TestFacetSnapshotsShareThroughRedis pins that a server loads the snapshots
 // another server shared, serves from them once a full build is shared, and
 // drops a library the next full build no longer holds.
 func TestFacetSnapshotsShareThroughRedis(t *testing.T) {
-	client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	server := miniredis.RunT(t)
+	server.SetTime(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
 	builder, reader := NewFacetSnapshots(nil, client), NewFacetSnapshots(nil, client)
 	ctx := t.Context()
 	library := func(id int, genre string) *facetSnapshotLibrary {
-		return &facetSnapshotLibrary{LibraryID: id, BuiltAt: time.Now(), Types: map[string]*facetSnapshotType{
+		server.SetTime(builder.now(ctx).Add(time.Second))
+		return &facetSnapshotLibrary{LibraryID: id, BuiltAt: builder.now(ctx), Types: map[string]*facetSnapshotType{
 			"movie": {Columns: map[string][]string{"genres": {genre}}},
 		}}
 	}
@@ -111,7 +132,7 @@ func TestFacetSnapshotsShareThroughRedis(t *testing.T) {
 			t.Fatal(err)
 		}
 		if full {
-			manifest = facetSnapshotManifest{FullBuiltAt: time.Now(), Libraries: map[int]time.Time{}}
+			manifest = facetSnapshotManifest{FullBuiltAt: builder.now(ctx), Libraries: map[int]time.Time{}}
 		}
 		byID := map[int]*facetSnapshotLibrary{}
 		for _, l := range libraries {
@@ -143,18 +164,44 @@ func TestFacetSnapshotsShareThroughRedis(t *testing.T) {
 	if got := genres(BrowseFilters{}); !reflect.DeepEqual(got, []string{"Comedy", "Drama"}) {
 		t.Fatalf("every library: %q", got)
 	}
-	share(false, library(2, "Horror"))
+	if !reader.fresh(ctx) {
+		t.Fatal("full build is not fresh on the Redis clock")
+	}
+	rebuilt := library(2, "Horror")
+	share(false, rebuilt)
 	reader.load(ctx)
 	if got := genres(BrowseFilters{LibraryID: 2}); !reflect.DeepEqual(got, []string{"Horror"}) {
 		t.Fatalf("rebuilt library: %q", got)
 	}
+	older := library(2, "Comedy")
+	older.BuiltAt = rebuilt.BuiltAt.Add(-time.Minute)
+	share(false, older)
+	reader.load(ctx)
+	if got := genres(BrowseFilters{LibraryID: 2}); !reflect.DeepEqual(got, []string{"Horror"}) {
+		t.Fatalf("older shared library replaced the held build: %q", got)
+	}
 	share(true, library(1, "Drama"))
 	reader.load(ctx)
-	if got := genres(BrowseFilters{LibraryIDs: []int{1, 2}}); !reflect.DeepEqual(got, []string{"Drama"}) {
+	if got := genres(BrowseFilters{}); !reflect.DeepEqual(got, []string{"Drama"}) {
 		t.Fatalf("after library 2 is gone: %q", got)
+	}
+	if _, ok := reader.columnValues("genres", BrowseFilters{LibraryIDs: []int{1, 2}}, mediaItemsBaseRelation, ""); ok {
+		t.Fatal("served library 2 without a snapshot")
 	}
 	if keys := client.Keys(ctx, facetSnapshotLibraryPrefix+"*").Val(); !reflect.DeepEqual(keys, []string{facetSnapshotLibraryPrefix + "1"}) {
 		t.Fatalf("shared libraries %q", keys)
+	}
+	manifest, err := builder.readManifest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.FullBuiltAt = builder.now(ctx).Add(2 * time.Hour)
+	if err := builder.share(ctx, nil, manifest, false); err != nil {
+		t.Fatal(err)
+	}
+	reader.load(ctx)
+	if reader.fresh(ctx) {
+		t.Fatal("full build two hours in the future is fresh")
 	}
 }
 
