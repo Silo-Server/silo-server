@@ -612,8 +612,13 @@ func (m *mapper) applySeriesImages(dto *baseItemDTO, series seriesImageSet) {
 		}
 	}
 	// The series' Thumb route serves its thumb, else its backdrop, so the tag
-	// names that image under the Thumb type.
-	if tag := itemImageTag(m.imageTagSigner, series.ContentID, compatImageThumb, firstNonEmpty(series.ThumbPath, series.BackdropPath)); tag != "" {
+	// names that image under the Thumb type. A backdrop stands in only when it
+	// resolved, as for the backdrop tags above.
+	thumbPath := series.ThumbPath
+	if thumbPath == "" && series.BackdropURL != "" {
+		thumbPath = series.BackdropPath
+	}
+	if tag := itemImageTag(m.imageTagSigner, series.ContentID, compatImageThumb, thumbPath); tag != "" {
 		dto.ParentThumbImageTag = tag
 		dto.ParentThumbItemID = dto.SeriesID
 	}
@@ -909,10 +914,13 @@ func clampResumeSeconds(position, duration float64) float64 {
 }
 
 // listItemPrimaryImagePath is the stored path of the image a list row offers
-// as its Primary: an episode's own still, else the row's poster, else its still.
+// as its Primary. For an episode it is the image the episode's Primary route
+// shows, its own still and else its series' backdrop, never the season or
+// series poster the catalog gives an episode row; for anything else, the row's
+// poster, else its still.
 func listItemPrimaryImagePath(item upstreamListItem) string {
-	if item.Type == "episode" && item.StillPath != "" {
-		return item.StillPath
+	if item.Type == compatEpisodeType {
+		return firstNonEmpty(item.StillPath, item.BackdropPath)
 	}
 	return firstNonEmpty(item.PosterPath, item.StillPath)
 }
