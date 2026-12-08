@@ -69,15 +69,31 @@ metadata plugin whose ID is one of those names would write into that namespace.
 The same hazard already existed when artwork and subtitles shared the public
 bucket.
 
-Nothing walks a store root unbounded. The artwork sweep names its prefixes
-explicitly and refuses an empty one, because `parseArtworkObjectKey` accepts any
-`a.b.c` filename and would read a bundle name as a revisioned variant. Within
-those prefixes it keeps an object only while a column listed in
-`artworkSweepSurfaces()` (`internal/metadata/artwork_reconcile.go`) references
-it, as the revision GC does, so a new column or table that holds cached artwork
-must be listed there. If its source can be a provider URL, it must also be in
-the provider-artwork backfill and repair queries (`imageCacheDiscoverySourceQuery`
-and `enqueueArtworkRepair` in `internal/metadata/image_cache_job_repo.go`):
+Nothing walks a store root unbounded. Each artwork sweep cycle walks `local/`,
+`tmdb/`, and `tvdb/`, then every other top-level prefix that holds a row in
+`artwork_revision_gc_candidates`, sorted. Every image the cache stores registers
+there before its objects are written, so each metadata plugin's prefix (the
+scheme of the image URLs it returns) and the core fallbacks (`nfo/`, `imdb/`,
+`remote/`, `unknown/`) are swept without being named in code. That query reads
+the whole table, so the sweep runs it only when it finishes a prefix and picks
+the next. The unserved namespaces above are never swept, even when a plugin's
+slug put a row there: a restore keeps copies of overwritten artwork under
+`backups/` in the artwork key shape. Nor are `collection-images/` and
+`user-collection-images/`, which hold collage rows next to uploads that have no
+source to fetch again. Only lowercase prefixes are swept
+(`ArtworkSweepablePrefix`), and no prefix, core ones included, whose name is
+also tracked under another spelling (`ArtworkStorageSweeper.Prefixes`): a local
+backend on a case-insensitive filesystem lists every spelling as one directory,
+while the reference check matches catalog paths exactly. `parseArtworkObjectKey`
+accepts only a three-part filename in an image-type directory
+(`.../poster/w300.<hash>.webp`), so a diagnostic bundle or other file that
+shares a prefix is never read as a revisioned variant. Within those prefixes it
+keeps an object only while a column listed in `artworkSweepSurfaces()`
+(`internal/metadata/artwork_reconcile.go`) references it, as the revision GC
+does, so a new column or table that holds cached artwork must be listed there.
+If its source can be a provider URL, it must also be in the provider-artwork
+backfill and repair queries (`imageCacheDiscoverySourceQuery` and
+`enqueueArtworkRepair` in `internal/metadata/image_cache_job_repo.go`):
 reconcile resets a missing copy to that URL and relies on them to cache it
 again.
 Diagnostics orphan cleanup deletes only keys shaped exactly like a bundle,

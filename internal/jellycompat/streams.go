@@ -3341,6 +3341,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		return nil, fmt.Errorf("prepare transcode dir: %w", err)
 	}
 	sourceVideoCodec, sourceVideoProfile, sourceVideoBitDepth := playback.SourceVideoTranscodeFacts(file)
+	sourceVideoWidth, sourceVideoHeight := playback.SourceVideoDimensions(file)
 
 	initialSeekSeconds := 0.0
 	startSegmentNumber := 0
@@ -3367,6 +3368,9 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		SourceVideoCodec:       sourceVideoCodec,
 		SourceVideoProfile:     sourceVideoProfile,
 		SourceVideoBitDepth:    sourceVideoBitDepth,
+		SourceVideoProgressive: playback.SourceVideoProgressive(file),
+		SourceVideoWidth:       sourceVideoWidth,
+		SourceVideoHeight:      sourceVideoHeight,
 		OutputDir:              filepath.Join(h.TranscodeDir, upstreamSessionID),
 		SeekSeconds:            initialSeekSeconds,
 		StreamOriginSeconds:    streamOriginSeconds,
@@ -3383,6 +3387,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		VideoSampleEntry:       compatSourceVideoSampleEntry(source),
 		FFmpegPath:             h.FFmpegPath,
 		HWAccel:                h.HWAccel,
+		HWDevice:               h.localHWDevice(),
 		AudioTrackIndex:        audioTrackIndex,
 		RequireAudioTrack:      compatRequiresAudioTrack(source),
 		SourceAudioChannels:    sourceAudioChannels,
@@ -3623,7 +3628,7 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 		failedDevice := transcodeSession.Opts().HWDevice
 		advanced := true
 		if pipeline.Enabled() {
-			advanced = pipeline.AdvanceAfterFailure(failedDevice)
+			advanced = pipeline.RetryOnCPUComposite(readyErr) || pipeline.AdvanceAfterFailure(failedDevice)
 		} else {
 			// An explicit backend: only a decoder rejection has a safer path.
 			pipeline = playback.NewSoftwareDecodeRetryPipeline(pipeline.Current(), readyErr)

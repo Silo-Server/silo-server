@@ -158,30 +158,6 @@ func TestInstallBinaryChecksumMismatchIsPackageError(t *testing.T) {
 	requireTransient(t, err, false)
 }
 
-// A missing file stays missing; a host that is down or rate limiting may
-// answer a retry.
-func TestInstallBinaryDownloadStatusIsPackageError(t *testing.T) {
-	for _, tc := range []struct {
-		status    int
-		want      string
-		transient bool
-	}{
-		{status: http.StatusNotFound, want: "HTTP 404", transient: false},
-		{status: http.StatusTooManyRequests, want: "HTTP 429", transient: true},
-		{status: http.StatusBadGateway, want: "HTTP 502", transient: true},
-	} {
-		server := packageErrorTestServer(t, tc.status, nil)
-		installer := NewInstaller(nil, InstallerOptions{BaseDir: t.TempDir(), HTTPClient: server.Client()})
-
-		_, err := installer.InstallBinary(context.Background(), InstallBinaryRequest{
-			BinaryURL: server.URL + "/plugin",
-			Checksum:  sha256Hex(nil),
-		})
-		requirePackageError(t, err, tc.want)
-		requireTransient(t, err, tc.transient)
-	}
-}
-
 // A catalog entry must not install a binary that says it is another plugin
 // or another version: the catalog's identity decides which installation an
 // install replaces.

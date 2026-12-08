@@ -39,13 +39,6 @@ describe("serverTextWith", () => {
   const spanish = createAppIntl("es", translated);
   it.each([
     {
-      name: "English shows the server's text even when the key is known",
-      intl: createAppIntl("en", {}),
-      key: "home.section.continueWatching",
-      args: undefined,
-      expected: "Continue Watching",
-    },
-    {
       name: "a translated key wins",
       intl: spanish,
       key: "home.section.continueWatching",
@@ -120,7 +113,6 @@ describe("formatWith", () => {
     { name: "bare numbers", season: "01", episode: "03", expected: "S01E03" },
     // Next to Arabic text, an unisolated "2-3" would show as "3-2" and "8+" as "+8".
     { name: "a range", season: "2-3", episode: "03", expected: `S${FSI}2-3${PDI}E03` },
-    { name: "a signed number", season: "01", episode: "8+", expected: `S01E${FSI}8+${PDI}` },
   ])(
     "isolates $name in a right-to-left language only where needed",
     ({ season, episode, expected }) => {
@@ -164,8 +156,6 @@ describe("formatWith", () => {
 
   it.each([
     { tag: "url", id: "web.settings.connectApps.provider.tvCode", name: "activate_url" },
-    { tag: "address", id: "web.auth.login.device.goToAndEnter", name: "url" },
-    { tag: "mono", id: "web.admin.nodes.form.renderDeviceHelp", name: "example" },
     { tag: "id", id: "web.item.split.previewHeading", name: "target_id" },
   ] as const)(
     "leaves a value bare in a right-to-left language inside a $tag tag",

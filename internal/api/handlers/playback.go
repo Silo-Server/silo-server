@@ -19,6 +19,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -325,6 +326,7 @@ type PlaybackHandler struct {
 	v3RouteNodeProbe     func(context.Context, string) bool // nil: probeRouteNodeV3
 	v3NodeCapabilitiesMu sync.Mutex
 	v3NodeCapabilities   map[v3NodeCapabilityKey]v3NodeCapabilityCache
+	v3NodeCapFlight      singleflight.Group
 	// v3NodeProbeBudgets holds what each node last said a capability read of it
 	// costs, guarded by v3NodeCapabilitiesMu. It is kept apart from the
 	// inventory above because the two are invalidated for different reasons: an
@@ -2441,20 +2443,7 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		return
 	}
 	playback.WarnIfPlaylistOversized(r.Context(), "api", sessionID, manifest)
-
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	// no-transform keeps proxies and CDNs from re-encoding the playlist,
-	// which drops the Content-Length below (Cloudflare does).
-	w.Header().Set("Cache-Control", "no-store, no-transform, max-age=0")
-	w.Header().Set("Pragma", "no-cache")
-	// The playlist is complete in memory, so state its length. Without it a
-	// playlist past net/http's small write buffer goes out chunked, and a
-	// player that opens HLS sources with a ranged byte reader (AetherEngine
-	// on Apple platforms) takes the length-less 200 for a non-seekable stream
-	// and misreads the playlist as media.
-	w.Header().Set("Content-Length", strconv.Itoa(len(manifest)))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(manifest)
+	playback.WriteHLSManifest(w, r, manifest)
 }
 
 func writePlaybackToneMapExecutionError(w http.ResponseWriter, err error) bool {
@@ -2720,6 +2709,15 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 			slog.WarnContext(r.Context(), "stream token not forwarded to transcode node", "component", "api", "error", verifyErr, "playback_session_id", sessionID)
 		}
 	}
+	if strings.HasSuffix(path, ".m3u8") {
+		if validToken != "" {
+			// Need plain text here so token re-injection can rewrite segment URIs
+			// before WriteHLSManifest compresses the client-facing response.
+			req.Header.Set("Accept-Encoding", "identity")
+		} else {
+			req.Header.Set("Accept-Encoding", playback.ManifestRelayAcceptEncoding(r))
+		}
+	}
 
 	resp, err := transcodeproxy.DoNode(transcodeproxy.NodeClient(), req, transcodeNodeURL, "stream")
 	if err != nil {
@@ -2772,16 +2770,16 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 		}
 		playback.WarnIfPlaylistOversized(r.Context(), "api", sessionID, rewritten)
 		for k, vv := range resp.Header {
-			if http.CanonicalHeaderKey(k) == "Content-Length" {
+			canonical := http.CanonicalHeaderKey(k)
+			if canonical == "Content-Length" || canonical == "Content-Encoding" || canonical == "Content-Type" ||
+				canonical == "Cache-Control" || canonical == "Pragma" || canonical == "Vary" {
 				continue
 			}
 			for _, v := range vv {
 				w.Header().Add(k, v)
 			}
 		}
-		w.Header().Set("Content-Length", strconv.Itoa(len(rewritten)))
-		w.WriteHeader(resp.StatusCode)
-		_, _ = w.Write(rewritten)
+		playback.WriteHLSManifest(w, r, rewritten)
 		return nil
 	}
 
@@ -2804,6 +2802,7 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 	fullSize := transcodeproxy.FullRepresentationSize(resp)
 	if isMediaSegment && generation != "" && r.Method == http.MethodGet &&
 		sw.CompletedFullResponse(fullSize) {
+		_ = http.NewResponseController(w).Flush()
 		if ackErr := transcodeproxy.Acknowledge(r.Context(), transcodeproxy.NodeClient(), transcodeNodeURL, path, h.NodeKeys, generation); ackErr != nil {
 			slog.WarnContext(r.Context(), "acknowledge transcode segment completion", "component", "api", "error", ackErr, "playback_session_id", sessionID)
 		}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -34,6 +35,12 @@ type ABSMediaStore struct {
 	// the count only shifts when the library changes, so a short TTL is safe.
 	countMu    sync.Mutex
 	countCache map[string]absCountEntry
+
+	// filterDataCache memoizes LibraryFilterData per library and access; see
+	// absFilterDataTTL.
+	filterDataMu     sync.Mutex
+	filterDataCache  map[string]absFilterDataEntry
+	filterDataFlight singleflight.Group
 }
 
 type absCountEntry struct {
@@ -196,10 +203,11 @@ type absStream struct {
 }
 
 // ListAudiobooksCollapsed is ListAudiobooks with each series folded into one
-// entry, as ABS collapseseries=1 asks: the series' first book in the
-// requested order stands for it, carrying the IDs of every matching book in
-// the series. Books without a series pass through. The folding and paging run
-// in SQL, so a page loads only its own entries.
+// entry, as ABS collapseseries=1 asks (getCollapseSeriesBooksToExclude): the
+// series' matching book with the lowest sequence stands for it, carrying the
+// IDs of every matching book in the series. Books without a series pass
+// through, and a title sort places the entry by the series name. The folding
+// and paging run in SQL, so a page loads only its own entries.
 func (s *ABSMediaStore) ListAudiobooksCollapsed(ctx context.Context, libraryID int64, limit, offset int, access catalog.AccessFilter, q abs.ItemsQuery) ([]abs.CollapsedAudiobook, int, error) {
 	items, members, total, err := s.listAudiobooks(ctx, libraryID, limit, offset, access, q, true, nil)
 	if err != nil {
@@ -209,20 +217,17 @@ func (s *ABSMediaStore) ListAudiobooksCollapsed(ctx context.Context, libraryID i
 	for i, item := range items {
 		out[i] = abs.CollapsedAudiobook{Item: item}
 		if m, ok := members[item.ContentID]; ok {
-			out[i].SeriesID, out[i].SeriesName, out[i].SeriesBookIDs = m.key, m.name, m.books
+			out[i].Series = &abs.CollapsedSeriesInfo{ID: m.key, Name: m.name, Sequence: m.sequence, NumBooks: m.numBooks, BookIDs: m.books}
 		}
 	}
 	return out, total, nil
 }
 
-// audiobookSeriesKey is the abs.SeriesID grouping of a book's series in SQL,
-// NULL for a book without one.
-const audiobookSeriesKey = `(SELECT LOWER(asx_key.series_name) FROM audiobook_series asx_key WHERE asx_key.content_id = mi.content_id)`
-
 // collapsedSeries is one folded series on a collapsed page.
 type collapsedSeries struct {
-	key, name string
-	books     []string
+	key, name, sequence string
+	numBooks            int
+	books               []string
 }
 
 func (s *ABSMediaStore) listAudiobooks(ctx context.Context, libraryID int64, limit, offset int, access catalog.AccessFilter, q abs.ItemsQuery, collapse bool, stream *absStream) ([]*models.MediaItem, map[string]collapsedSeries, int, error) {
@@ -245,20 +250,23 @@ func (s *ABSMediaStore) listAudiobooks(ctx context.Context, libraryID int64, lim
 		argIdx++
 	}
 	appendAudiobookAccessConditions("mi", access, &conditions, &args, &argIdx)
+	// scope limits only the library and access; its arguments are a prefix of
+	// args, so a query may use it next to where.
+	scope := strings.Join(conditions, " AND ")
 	viewer := newABSViewer(q.UserID, q.ProfileID)
-	appendAudiobookFilterConditions(q.Filter, viewer, &conditions, &args, &argIdx)
+	appendAudiobookFilterConditions(q, viewer, libraryID, access, &conditions, &args, &argIdx)
 	where := strings.Join(conditions, " AND ")
 
 	countSQL := `SELECT COUNT(*) FROM media_items mi WHERE ` + where
 	if collapse {
-		countSQL = `SELECT COUNT(*) FILTER (WHERE skey IS NULL) + COUNT(DISTINCT skey)
-			FROM (SELECT ` + audiobookSeriesKey + ` AS skey FROM media_items mi WHERE ` + where + `) f`
+		countSQL = `SELECT COUNT(*) FILTER (WHERE asx.content_id IS NULL) + COUNT(DISTINCT LOWER(asx.series_name))
+			FROM media_items mi LEFT JOIN audiobook_series asx ON asx.content_id = mi.content_id WHERE ` + where
 	}
 	var total int
 	var err error
-	if q.Filter.Kind == abs.FilterProgress {
-		// Progress changes with every listen; a cached total would disagree
-		// with the page for up to the cache TTL.
+	if q.Filter.Kind == abs.FilterProgress || q.Filter.Kind == abs.FilterFeedOpen || q.Filter.Kind == abs.FilterShareOpen {
+		// Progress, open feeds and shares change with every listen or share; a cached
+		// total would disagree with the page for up to the cache TTL.
 		err = s.Pool.QueryRow(ctx, countSQL, args...).Scan(&total)
 	} else {
 		total, err = s.cachedAudiobookCount(ctx, countSQL, args)
@@ -272,20 +280,20 @@ func (s *ABSMediaStore) listAudiobooks(ctx context.Context, libraryID int64, lim
 
 	dataArgs := append([]any(nil), args...)
 	argIdx = len(dataArgs) + 1
-	join, orderBy := audiobookItemsOrder(q, libraryID, viewer, access, &dataArgs, &argIdx)
+	join, orderBy := audiobookItemsOrder(q, collapse, libraryID, viewer, access, &dataArgs, &argIdx)
 	dataSQL := `SELECT mi.content_id FROM media_items mi` + join + ` WHERE ` + where + ` ORDER BY ` + orderBy
 	if collapse {
-		// Number the matches in the requested order, keep each series' first,
-		// and page over what is left.
-		dataSQL = `WITH ordered AS (
-				SELECT mi.content_id, ` + audiobookSeriesKey + ` AS skey,
-					ROW_NUMBER() OVER (ORDER BY ` + orderBy + `) AS ord
-				FROM media_items mi` + join + ` WHERE ` + where + `
-			), firsts AS (
-				SELECT content_id, skey, ord, ROW_NUMBER() OVER (PARTITION BY skey ORDER BY ord) AS rn
-				FROM ordered
+		// Each series' matching book with the lowest sequence stands for it;
+		// sort and page over those and the books in no series.
+		dataSQL = `WITH reps AS MATERIALIZED (
+				SELECT DISTINCT ON (LOWER(asx.series_name)) mi.content_id
+				FROM audiobook_series asx JOIN media_items mi ON mi.content_id = asx.content_id
+				WHERE ` + where + `
+				ORDER BY LOWER(asx.series_name), asx.series_index ASC NULLS LAST, ` + audiobookTitleKey + `, mi.content_id
 			)
-			SELECT content_id FROM firsts WHERE skey IS NULL OR rn = 1 ORDER BY ord`
+			SELECT mi.content_id FROM media_items mi` + collapsedSeriesJoin + join + `
+			WHERE ` + where + ` AND (cs_title.content_id IS NULL OR mi.content_id IN (SELECT content_id FROM reps))
+			ORDER BY ` + orderBy
 	}
 	if limit > 0 {
 		dataSQL += fmt.Sprintf(` LIMIT $%d OFFSET $%d`, argIdx, argIdx+1)
@@ -315,7 +323,7 @@ func (s *ABSMediaStore) listAudiobooks(ctx context.Context, libraryID int64, lim
 	if !collapse {
 		return ordered, nil, total, nil
 	}
-	members, err := s.collapsedSeriesMembers(ctx, ids, where, args)
+	members, err := s.collapsedSeriesMembers(ctx, ids, scope, where, args)
 	if err != nil {
 		return nil, nil, 0, err
 	}
@@ -368,36 +376,51 @@ func (s *ABSMediaStore) loadListing(ctx context.Context, ids []string, access ca
 }
 
 // collapsedSeriesMembers returns, for each page entry that stands for a
-// series, the series' key, its list name (the lowest spelling among the
-// matching books), and the IDs of the books that match the same filter
-// (where and args), in series order.
-func (s *ABSMediaStore) collapsedSeriesMembers(ctx context.Context, ids []string, where string, args []any) (map[string]collapsedSeries, error) {
+// series, the series' key, its list name (the lowest spelling), the entry's
+// sequence, how many of the series' books the viewer may see in the library
+// (scope; ABS counts them whatever the filter), and the IDs of those that
+// match where, in sequence order.
+func (s *ABSMediaStore) collapsedSeriesMembers(ctx context.Context, ids []string, scope, where string, args []any) (map[string]collapsedSeries, error) {
 	memberArgs := append(append([]any(nil), args...), ids)
 	rows, err := s.Pool.Query(ctx, `
 		WITH page AS (
-			SELECT LOWER(series_name) AS skey, content_id AS rep
+			SELECT LOWER(series_name) AS skey, content_id AS rep, series_index AS sequence
 			FROM audiobook_series WHERE content_id = ANY($`+strconv.Itoa(len(memberArgs))+`)
 		)
-		SELECT page.rep, page.skey, MIN(asx.series_name), array_agg(mi.content_id ORDER BY asx.series_index NULLS LAST, `+audiobookTitleSortKey+`, mi.content_id)
+		SELECT page.rep, page.skey, COALESCE(page.sequence::text, ''), MIN(b.series_name), COUNT(*)::int,
+			COALESCE(array_agg(b.content_id ORDER BY b.series_index ASC NULLS LAST, b.title_key, b.content_id) FILTER (WHERE b.matches), '{}')
 		FROM page
-		JOIN audiobook_series asx ON LOWER(asx.series_name) = page.skey
-		JOIN media_items mi ON mi.content_id = asx.content_id
-		WHERE `+where+`
-		GROUP BY page.rep, page.skey`, memberArgs...)
+		JOIN LATERAL (
+			SELECT asx.content_id, asx.series_name, asx.series_index, `+audiobookTitleKey+` AS title_key, (`+where+`) AS matches
+			FROM audiobook_series asx JOIN media_items mi ON mi.content_id = asx.content_id
+			WHERE LOWER(asx.series_name) = page.skey AND `+scope+`
+		) b ON TRUE
+		GROUP BY page.rep, page.skey, page.sequence`, memberArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("abs_media_store: load collapsed series: %w", err)
 	}
 	defer rows.Close()
 	members := make(map[string]collapsedSeries, len(ids))
 	for rows.Next() {
-		var rep string
+		var rep, sequence string
 		var m collapsedSeries
-		if err := rows.Scan(&rep, &m.key, &m.name, &m.books); err != nil {
+		if err := rows.Scan(&rep, &m.key, &sequence, &m.name, &m.numBooks, &m.books); err != nil {
 			return nil, fmt.Errorf("abs_media_store: scan collapsed series: %w", err)
 		}
+		m.sequence = absSequence(sequence)
 		members[rep] = m
 	}
 	return members, rows.Err()
+}
+
+// absSequence renders a stored series index the way ABS stores a sequence:
+// "2" rather than "2.0", "" for none.
+func absSequence(raw string) string {
+	f, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return ""
+	}
+	return strconv.FormatFloat(f, 'f', -1, 64)
 }
 
 // absViewer is the profile whose listening progress a progress filter or
@@ -415,12 +438,8 @@ func newABSViewer(userID, profileID string) absViewer {
 	return absViewer{userID: uid, profileID: profileID}
 }
 
-// ABS sort keys used more than once.
-const (
-	absSortAddedAt  = "addedAt"
-	absSortProgress = "progress"
-	absSortTitle    = "media.metadata.title"
-)
+// absSortAddedAt is the ABS added-date sort key the author list also takes.
+const absSortAddedAt = abs.SortAddedAt
 
 func sqlDirection(desc bool) string {
 	if desc {
@@ -429,98 +448,150 @@ func sqlDirection(desc bool) string {
 	return "ASC"
 }
 
-// audiobookTitleSortKey is the expression idx_media_items_sort_key is built
-// on, so a title-ordered page can come from an ordered index scan.
-const audiobookTitleSortKey = `lower(coalesce(nullif(btrim(mi.sort_title), ''), mi.title))`
+// collapsedSeriesJoin joins a collapsed page's books to their series: the
+// series an entry stands for, whose name is the entry's title key.
+const collapsedSeriesJoin = ` LEFT JOIN audiobook_series cs_title ON cs_title.content_id = mi.content_id`
 
-// audiobookItemsOrder renders the ORDER BY (and any join it needs) for an ABS
-// sort key. Keys follow real ABS getOrder (libraryItemsBookFilters.js); the
-// ones Silo has no data for (size, progress.createdAt, progress.finishedAt)
-// fall back to title order, as does an unknown key. birthtimeMs and mtimeMs
-// sort by the added date because that is what Silo reports for both.
-// Every order ends on the title key and content_id so pages never skip or
-// repeat rows on ties.
-func audiobookItemsOrder(q abs.ItemsQuery, libraryID int64, viewer absViewer, access catalog.AccessFilter, args *[]any, argIdx *int) (join, orderBy string) {
-	dir := sqlDirection(q.Desc)
-	nulls := "NULLS LAST"
-	tail := audiobookTitleSortKey + " " + dir + ", mi.content_id " + dir
-	byTitle := audiobookTitleSortKey + " ASC, mi.content_id ASC"
-	nextArg := func(v any) string {
+// audiobookTitleKey is ABS's title order (`title` COLLATE NOCASE; Silo
+// reports sortingIgnorePrefix false, so leading articles count), served by
+// idx_media_items_books_title_lower.
+const audiobookTitleKey = `lower(mi.title)`
+
+// sqlArgAdder appends a bind argument and returns its placeholder.
+func sqlArgAdder(args *[]any, argIdx *int) func(any) string {
+	return func(v any) string {
 		*args = append(*args, v)
-		ph := fmt.Sprintf("$%d", *argIdx)
+		ph := "$" + strconv.Itoa(*argIdx)
 		*argIdx = *argIdx + 1
 		return ph
 	}
-	// Every book's joined author names, aggregated once and hash-joined:
-	// about a third of the cost of a per-book subquery on a large library.
-	authorNames := func(expr string) string {
-		return ` LEFT JOIN (SELECT ip_sort.content_id, string_agg(` + expr + `, ', ' ORDER BY ip_sort.sort_order, p_sort.name) AS names
-			FROM item_people ip_sort JOIN people p_sort ON p_sort.id = ip_sort.person_id
-			WHERE ip_sort.kind = ` + strconv.Itoa(int(models.PersonKindAuthor)) + `
-			GROUP BY ip_sort.content_id) an_sort ON an_sort.content_id = mi.content_id`
+}
+
+// absFolderScope limits a media_folder_id column to the route library or,
+// without one, to the libraries the viewer may see, as hydrateListing scopes
+// the added date and duration it reports.
+func absFolderScope(col string, libraryID int64, access catalog.AccessFilter, nextArg func(any) string) string {
+	if libraryID != 0 {
+		return col + ` = ` + nextArg(int(libraryID))
+	}
+	return `(` + nextArg(access.AllowedLibraryIDs) + `::int[] IS NULL OR ` + col + ` = ANY(` + nextArg(access.AllowedLibraryIDs) + `))` +
+		` AND NOT (` + col + ` = ANY(COALESCE(` + nextArg(access.DisabledLibraryIDs) + `::int[], '{}')))`
+}
+
+// audiobookItemsOrder renders the ORDER BY (and any join it needs) for an ABS
+// sort key, following libraryItemsBookFilters.getOrder. Keys ABS runs on
+// SQLite sort NULL first ascending and last descending, as SQLite does. A
+// series filter sorts by sequence after the requested key, and "sequence"
+// outside one is a title sort. Collapsed pages sort a series entry by the
+// series name where ABS sorts by title. ABS leaves ties and an unknown key
+// unordered; every order here ends on title and content_id so pages never
+// skip or repeat rows.
+//
+// birthtimeMs and mtimeMs sort by the added date, which is what Silo reports
+// for both. Silo keeps no progress creation or finish time, so
+// progress.createdAt sorts by the last update and progress.finishedAt by the
+// last update of finished books.
+func audiobookItemsOrder(q abs.ItemsQuery, collapse bool, libraryID int64, viewer absViewer, access catalog.AccessFilter, args *[]any, argIdx *int) (join, orderBy string) {
+	nextArg := sqlArgAdder(args, argIdx)
+	dir := sqlDirection(q.Desc)
+	nulls := "NULLS FIRST"
+	if q.Desc {
+		nulls = "NULLS LAST"
+	}
+	titleKey := audiobookTitleKey
+	if collapse {
+		// The caller joins collapsedSeriesJoin.
+		titleKey = `lower(COALESCE(cs_title.series_name, mi.title))`
+	}
+	inSeries := q.Filter.Kind == abs.FilterSeries && q.Filter.Value != abs.SentinelNoSeries
+	sequence := `(SELECT asx_seq.series_index FROM audiobook_series asx_seq WHERE asx_seq.content_id = mi.content_id)`
+	sortBy := q.Sort
+	if sortBy == abs.SortSequence && !inSeries {
+		sortBy = abs.SortTitle
 	}
 
-	// Without a route library, the added date and duration come from the
-	// libraries the viewer may see, as hydrateListing reports them.
-	visibleFolder := func(col string) string {
-		return ` AND (` + nextArg(access.AllowedLibraryIDs) + `::int[] IS NULL OR ` + col + ` = ANY(` + nextArg(access.AllowedLibraryIDs) + `))` +
-			` AND NOT (` + col + ` = ANY(COALESCE(` + nextArg(access.DisabledLibraryIDs) + `::int[], '{}')))`
-	}
-
-	switch q.Sort {
-	case absSortAddedAt, "birthtimeMs", "mtimeMs":
+	var keys []string
+	switch sortBy {
+	case abs.SortBirthtime, abs.SortMtime:
+		// The oldest or newest file modification time, which items report as
+		// birthtimeMs and mtimeMs (Audiobookshelf's are the folder's).
+		agg := "MAX"
+		if sortBy == abs.SortBirthtime {
+			agg = "MIN"
+		}
+		join += ` LEFT JOIN (SELECT mf_time.content_id, ` + agg + `(mf_time.file_modified_at) AS file_time FROM media_files mf_time
+			WHERE mf_time.missing_since IS NULL AND ` + absFolderScope("mf_time.media_folder_id", libraryID, access, nextArg) + `
+			GROUP BY mf_time.content_id) time_sort ON time_sort.content_id = mi.content_id`
+		keys = append(keys, `time_sort.file_time `+dir+` `+nulls)
+	case abs.SortAddedAt:
 		if libraryID == 0 {
-			return "", "(SELECT MIN(mil_sort.first_seen_at) FROM media_item_libraries mil_sort WHERE mil_sort.content_id = mi.content_id" +
-				visibleFolder("mil_sort.media_folder_id") + ") " + dir + " " + nulls + ", " + tail
+			keys = append(keys, `(SELECT MIN(mil_sort.first_seen_at) FROM media_item_libraries mil_sort WHERE mil_sort.content_id = mi.content_id AND `+
+				absFolderScope("mil_sort.media_folder_id", 0, access, nextArg)+`) `+dir+` `+nulls)
+			break
 		}
 		// The library's own first_seen_at, joined so
-		// idx_item_libraries_folder_seen_content
-		// can serve the order.
-		join = ` JOIN media_item_libraries mil_sort ON mil_sort.content_id = mi.content_id AND mil_sort.media_folder_id = ` + nextArg(int(libraryID))
-		return join, "mil_sort.first_seen_at " + dir + ", " + tail
-	case "media.duration":
+		// idx_item_libraries_folder_seen_content can serve the order.
+		join += ` JOIN media_item_libraries mil_sort ON mil_sort.content_id = mi.content_id AND mil_sort.media_folder_id = ` + nextArg(int(libraryID))
+		keys = append(keys, `mil_sort.first_seen_at `+dir)
+	case abs.SortSize:
+		// Every book's active file sizes, summed once and hash-joined.
+		join += ` LEFT JOIN (SELECT mf_sort.content_id, SUM(mf_sort.file_size) AS size FROM media_files mf_sort
+			WHERE mf_sort.missing_since IS NULL AND ` + absFolderScope("mf_sort.media_folder_id", libraryID, access, nextArg) + `
+			GROUP BY mf_sort.content_id) sz_sort ON sz_sort.content_id = mi.content_id`
+		keys = append(keys, `COALESCE(sz_sort.size, 0) `+dir)
+	case abs.SortDuration:
 		// The per-folder file total. It can differ from the duration shown
 		// (one presentation, see hydrateAudiobookRuntime) only for a book
 		// with two versions in one folder; computing that rule for every row
 		// would cost a media_files scan per page.
-		dur := `(SELECT MAX(fs.duration_seconds) FROM audiobook_item_file_stats fs WHERE fs.content_id = mi.content_id`
-		if libraryID != 0 {
-			dur += ` AND fs.media_folder_id = ` + nextArg(int(libraryID))
-		} else {
-			dur += visibleFolder("fs.media_folder_id")
+		join += ` LEFT JOIN (SELECT fs_sort.content_id, MAX(fs_sort.duration_seconds) AS duration FROM audiobook_item_file_stats fs_sort
+			WHERE ` + absFolderScope("fs_sort.media_folder_id", libraryID, access, nextArg) + `
+			GROUP BY fs_sort.content_id) dur_sort ON dur_sort.content_id = mi.content_id`
+		keys = append(keys, `COALESCE(dur_sort.duration, 0) `+dir)
+	case abs.SortPublishedYear:
+		keys = append(keys, `NULLIF(mi.year, 0) `+dir+` `+nulls)
+	case abs.SortAuthorName, abs.SortAuthorNameLF:
+		name := `p_sort.name`
+		if sortBy == abs.SortAuthorNameLF {
+			// Same rule as lastFirst: the last space-separated word moves first.
+			name = `regexp_replace(btrim(p_sort.name), '^(.+) ([^ ]+)$', '\2, \1')`
 		}
-		return "", dur + ") " + dir + " " + nulls + ", " + tail
-	case "media.metadata.publishedYear":
-		return "", "NULLIF(mi.year, 0) " + dir + " " + nulls + ", " + tail
-	case "media.metadata.authorName":
-		return authorNames("p_sort.name"), "lower(an_sort.names) " + dir + " " + nulls + ", " + byTitle
-	case "media.metadata.authorNameLF":
-		// Same rule as lastFirst: the last space-separated word moves first.
-		return authorNames(`regexp_replace(btrim(p_sort.name), '^(.+) ([^ ]+)$', '\2, \1')`), "lower(an_sort.names) " + dir + " " + nulls + ", " + byTitle
-	case "sequence":
-		// Real ABS honors sequence only inside a series filter.
-		if q.Filter.Kind == abs.FilterSeries && q.Filter.Value != abs.SentinelNoSeries {
-			if q.Desc {
-				nulls = "NULLS FIRST"
-			}
-			return "", "(SELECT asx_sort.series_index FROM audiobook_series asx_sort WHERE asx_sort.content_id = mi.content_id) " + dir + " " + nulls + ", " + byTitle
+		// Every book's joined author names, aggregated once and hash-joined:
+		// about a third of the cost of a per-book subquery on a large library.
+		join += ` LEFT JOIN (SELECT ip_sort.content_id, string_agg(` + name + `, ', ' ORDER BY ip_sort.sort_order, p_sort.name) AS names
+			FROM item_people ip_sort JOIN people p_sort ON p_sort.id = ip_sort.person_id
+			WHERE ip_sort.kind = ` + strconv.Itoa(int(models.PersonKindAuthor)) + `
+			GROUP BY ip_sort.content_id) an_sort ON an_sort.content_id = mi.content_id`
+		// ABS breaks author ties by title in the same direction.
+		keys = append(keys, `lower(COALESCE(an_sort.names, '')) `+dir, titleKey+` `+dir)
+	case abs.SortTitle:
+		keys = append(keys, titleKey+` `+dir)
+	case abs.SortSequence:
+		seqNulls := "NULLS LAST"
+		if q.Desc {
+			seqNulls = "NULLS FIRST"
 		}
-		return "", byTitle
-	case absSortProgress:
-		join = ` LEFT JOIN user_watch_progress wp_sort ON wp_sort.media_item_id = mi.content_id AND wp_sort.user_id = ` +
+		keys = append(keys, sequence+` `+dir+` `+seqNulls)
+	case abs.SortProgress, abs.SortProgressCreatedAt, abs.SortProgressFinished:
+		join += ` LEFT JOIN user_watch_progress wp_sort ON wp_sort.media_item_id = mi.content_id AND wp_sort.user_id = ` +
 			nextArg(viewer.userID) + ` AND wp_sort.profile_id = ` + nextArg(viewer.profileID)
-		return join, "wp_sort.updated_at " + dir + " " + nulls + ", " + byTitle
-	case "random":
-		return "", "random()"
-	case absSortTitle:
-		return "", tail
-	default:
-		return "", byTitle
+		at := `wp_sort.updated_at`
+		if sortBy == abs.SortProgressFinished {
+			at = `CASE WHEN wp_sort.completed THEN wp_sort.updated_at END`
+		}
+		keys = append(keys, at+` `+dir+` NULLS LAST`)
+	case abs.SortRandom:
+		keys = append(keys, `random()`)
 	}
+	if inSeries && sortBy != abs.SortSequence {
+		keys = append(keys, sequence+` ASC NULLS LAST`)
+	}
+	keys = append(keys, titleKey+` ASC`, `mi.content_id ASC`)
+	return join, strings.Join(keys, ", ")
 }
 
 // hydrateListing fills what the ABS mapper reads beyond the media_items row:
-// people, series, duration, and the added date. Each is one batched query.
+// people, series, duration, the added date, and admin chapter lists. Each is one batched query.
 // Failures are non-fatal: the item still renders, without that field.
 func (s *ABSMediaStore) hydrateListing(ctx context.Context, items []*models.MediaItem, access catalog.AccessFilter, libraryID int64) {
 	for _, err := range []error{
@@ -528,11 +599,34 @@ func (s *ABSMediaStore) hydrateListing(ctx context.Context, items []*models.Medi
 		s.hydrateAudiobookSeries(ctx, items),
 		s.hydrateAudiobookRuntime(ctx, items, access, libraryID),
 		s.hydrateAudiobookAddedAt(ctx, items, access, libraryID),
+		s.hydrateAudiobookChapters(ctx, items),
 	} {
 		if err != nil {
 			slog.WarnContext(ctx, "abs listing hydration failed", "component", "audiobooks", "err", err)
 		}
 	}
+}
+
+// hydrateAudiobookChapters sets AudiobookChapters on the books an admin gave
+// a chapter list.
+func (s *ABSMediaStore) hydrateAudiobookChapters(ctx context.Context, items []*models.MediaItem) error {
+	if len(items) == 0 || s.Pool == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(items))
+	for _, it := range items {
+		ids = append(ids, it.ContentID)
+	}
+	overrides, err := catalog.AudiobookChapterOverrides(ctx, s.Pool, ids)
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		if chapters, ok := overrides[it.ContentID]; ok {
+			it.AudiobookChapters = chapters
+		}
+	}
+	return nil
 }
 
 // hydrateAudiobookAddedAt sets AddedAt to when the book first appeared in a
@@ -583,18 +677,23 @@ func (s *ABSMediaStore) hydrateAudiobookAddedAt(ctx context.Context, items []*mo
 	return nil
 }
 
-// hydrateAudiobookRuntime overlays the canonical duration from the active
-// file-stat rollup. MediaItem.Runtime is a video-era integer measured in
-// minutes; ABS exposes audiobook durations in seconds, so consumers convert
-// the resulting minutes to seconds at the wire boundary. Keeping the catalog
-// unit intact avoids changing the native API contract while ensuring library
-// listings have a useful duration even when a scan did not populate Runtime.
+// hydrateAudiobookRuntime overlays the canonical duration and the file
+// summary (models.AudiobookFileStats) from the active file rows. MediaItem.Runtime
+// is a video-era integer measured in minutes; ABS exposes audiobook durations
+// in seconds, so AudiobookDurationSeconds carries the exact sum, read from
+// each file's fractional length where the probe recorded one. Keeping the
+// catalog unit intact avoids changing the native API contract while ensuring
+// library listings have a useful duration even when a scan did not populate
+// Runtime.
 //
 // The rollup is scoped to the folders the caller may serve: one content ID can
 // be linked to copies in several libraries, and an unrestricted MAX would let
 // an inaccessible copy's duration decide what the viewer sees. A non-zero
 // route library pins the rollup to that folder; otherwise the access
 // allowlist applies, with disabled libraries excluded either way.
+//
+// A book with no active file in reach gets a zero summary, which the ABS
+// mapper reports as missing.
 func (s *ABSMediaStore) hydrateAudiobookRuntime(ctx context.Context, items []*models.MediaItem, access catalog.AccessFilter, libraryID int64) error {
 	if len(items) == 0 || s.Pool == nil {
 		return nil
@@ -612,65 +711,129 @@ func (s *ABSMediaStore) hydrateAudiobookRuntime(ctx context.Context, items []*mo
 	if libraryID != 0 {
 		allowed = []int{int(libraryID)}
 	}
+	// A file's chapters all come from one source; the first one's says
+	// whether the file carries embedded chapters, which decide the book's
+	// chapter count the way the ABS item mapper builds the list.
 	rows, err := s.Pool.Query(ctx, `
-		WITH presentations AS (
-			SELECT content_id, media_folder_id,
+		WITH parts AS (
+			SELECT content_id, media_folder_id, observed_root_path, file_path, file_size,
+			       file_modified_at, COALESCE(probe_updated_at, updated_at) AS scanned_at,
 			       COALESCE(presentation_group_key, '') AS presentation_key,
-			       SUM(COALESCE(duration, 0)) AS duration_seconds
+			       COALESCE(precise_duration, duration, 0) AS duration_seconds,
+			       CASE WHEN chapters->0->>'source' = 'embedded'
+			            THEN jsonb_array_length(chapters) ELSE 0 END AS embedded_chapters,
+			       COALESCE(presentation_part_index, 2147483647) AS part_order
 			FROM media_files
 			WHERE content_id = ANY($1) AND missing_since IS NULL
 			  AND ($2::int[] IS NULL OR media_folder_id = ANY($2))
 			  AND (COALESCE(cardinality($3::int[]), 0) = 0 OR NOT (media_folder_id = ANY($3)))
-			GROUP BY content_id, media_folder_id, COALESCE(presentation_group_key, '')
+		), presentations AS (
+			SELECT content_id, media_folder_id, presentation_key,
+			       SUM(duration_seconds) AS duration_seconds,
+			       COUNT(*) AS num_files,
+			       SUM(COALESCE(file_size, 0)) AS size,
+			       MIN(observed_root_path) AS root_path,
+			       bool_and(observed_root_path = file_path) AS root_is_file,
+			       (array_agg(embedded_chapters ORDER BY part_order, file_path))[1] AS first_embedded,
+			       SUM(embedded_chapters) AS embedded,
+			       MAX(file_modified_at) AS newest, MIN(file_modified_at) AS oldest,
+			       MAX(scanned_at) AS scanned_at
+			FROM parts
+			GROUP BY content_id, media_folder_id, presentation_key
 		), chosen AS (
-			SELECT content_id, duration_seconds,
-			       ROW_NUMBER() OVER (PARTITION BY content_id ORDER BY media_folder_id, presentation_key) AS rn
+			SELECT *, ROW_NUMBER() OVER (PARTITION BY content_id ORDER BY media_folder_id, presentation_key) AS rn
 			FROM presentations
 		)
-		SELECT content_id, duration_seconds FROM chosen WHERE rn = 1`, ids, allowed, access.DisabledLibraryIDs)
+		SELECT content_id, media_folder_id, duration_seconds, num_files, size,
+		       COALESCE(root_path, ''), COALESCE(root_is_file, false), first_embedded, embedded, newest, oldest, scanned_at
+		FROM chosen WHERE rn = 1`, ids, allowed, access.DisabledLibraryIDs)
 	if err != nil {
 		return fmt.Errorf("abs_media_store: load audiobook durations: %w", err)
 	}
 	defer rows.Close()
-	durations := make(map[string]float64, len(ids))
+	type rollup struct {
+		seconds float64
+		stats   models.AudiobookFileStats
+	}
+	rollups := make(map[string]rollup, len(ids))
 	for rows.Next() {
 		var id string
-		var seconds float64
-		if err := rows.Scan(&id, &seconds); err != nil {
+		var r rollup
+		var firstEmbedded, embedded int
+		var newest, oldest, scanned *time.Time
+		if err := rows.Scan(&id, &r.stats.MediaFolderID, &r.seconds, &r.stats.NumFiles, &r.stats.Size,
+			&r.stats.RootPath, &r.stats.RootIsFile, &firstEmbedded, &embedded, &newest, &oldest, &scanned); err != nil {
 			return fmt.Errorf("abs_media_store: scan audiobook duration: %w", err)
 		}
-		durations[id] = seconds
+		switch {
+		case firstEmbedded > 0:
+			r.stats.NumChapters = embedded
+		case r.stats.NumFiles > 1:
+			r.stats.NumChapters = r.stats.NumFiles
+		}
+		if newest != nil {
+			r.stats.NewestModifiedAt = *newest
+		}
+		if oldest != nil {
+			r.stats.OldestModifiedAt = *oldest
+		}
+		if scanned != nil {
+			r.stats.ScannedAt = *scanned
+		}
+		rollups[id] = r
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("abs_media_store: iterate audiobook durations: %w", err)
 	}
 	for _, item := range items {
-		if seconds, ok := durations[item.ContentID]; ok && seconds > 0 {
-			item.AudiobookDurationSeconds = int(math.Round(seconds))
-			item.Runtime = int(math.Round(seconds / 60))
+		if item == nil {
+			continue
+		}
+		r, ok := rollups[item.ContentID]
+		if !ok {
+			item.AudiobookFiles = &models.AudiobookFileStats{}
+			continue
+		}
+		stats := r.stats
+		item.AudiobookFiles = &stats
+		if r.seconds > 0 {
+			item.AudiobookDurationSeconds = r.seconds
+			item.Runtime = int(math.Round(r.seconds / 60))
 		}
 	}
 	return nil
 }
 
-// appendAudiobookFilterConditions renders an ABS filter as a SQL predicate.
+// Wire values in SQL, matching what the ABS mapper reports: publisher is the
+// first studio, language the item's source language with the metadata
+// language as fallback (audiobookLanguage).
+const (
+	audiobookPublisherSQL = `btrim(mi.studios[1])`
+	audiobookLanguageSQL  = `COALESCE(NULLIF(btrim(mi.original_language), ''), btrim(mi.default_metadata_language), '')`
+)
+
+// appendAudiobookFilterConditions renders an ABS filter as SQL predicates on
+// media_items mi, following libraryItemsBookFilters.getMediaGroupQuery.
 // Author values are the numeric person_id (as returned by the /authors
 // endpoint), with a name fallback for non-numeric values; narrator values are
 // names. A series value is a series ID or name, compared case-insensitively
 // (see abs.SeriesID). Progress filters read only the viewer's own profile.
-// Tags match nothing because Silo audiobooks carry none, and a filter kind
-// Silo has no data for matches nothing rather than everything.
-func appendAudiobookFilterConditions(filter abs.Filter, viewer absViewer, conditions *[]string, args *[]any, argIdx *int) {
+//
+// Silo audiobooks carry no tags, ASIN, ISBN, subtitle, abridged or explicit
+// flag, ebook file or share, so those filters match what ABS would for books
+// without them. A group ABS does not filter on, or an unknown progress or
+// missing value, leaves every book in, as in ABS.
+func appendAudiobookFilterConditions(q abs.ItemsQuery, viewer absViewer, libraryID int64, access catalog.AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
+	filter := q.Filter
 	if filter.Kind == "" {
 		return
 	}
-	nextArg := func(v any) string {
-		*args = append(*args, v)
-		ph := fmt.Sprintf("$%d", *argIdx)
-		*argIdx = *argIdx + 1
-		return ph
+	nextArg := sqlArgAdder(args, argIdx)
+	add := func(cond string) {
+		if cond != "" {
+			*conditions = append(*conditions, cond)
+		}
 	}
-	add := func(cond string) { *conditions = append(*conditions, cond) }
 	switch filter.Kind {
 	case abs.FilterAuthors:
 		if id, err := strconv.ParseInt(filter.Value, 10, 64); err == nil {
@@ -688,36 +851,161 @@ func appendAudiobookFilterConditions(filter abs.Filter, viewer absViewer, condit
 			models.PersonKindNarrator, nextArg(filter.Value)))
 	case abs.FilterSeries:
 		if filter.Value == abs.SentinelNoSeries {
-			add(`NOT EXISTS (SELECT 1 FROM audiobook_series abs WHERE abs.content_id = mi.content_id)`)
+			add(`NOT ` + audiobookInSeriesSQL)
 		} else {
-			add(`EXISTS (SELECT 1 FROM audiobook_series abs WHERE abs.content_id = mi.content_id AND LOWER(abs.series_name) = LOWER(` + nextArg(filter.Value) + `))`)
+			add(`EXISTS (SELECT 1 FROM audiobook_series asx_f WHERE asx_f.content_id = mi.content_id AND LOWER(asx_f.series_name) = LOWER(` + nextArg(filter.Value) + `))`)
 		}
 	case abs.FilterGenres:
 		// @> lets idx_media_items_genres serve the match.
 		add(`mi.genres @> ARRAY[` + nextArg(filter.Value) + `::text]`)
+	case abs.FilterPublishers:
+		add(audiobookPublisherSQL + ` = ` + nextArg(filter.Value))
 	case abs.FilterLanguages:
-		// The same value audiobookLanguage reports on the wire.
-		add(`COALESCE(NULLIF(btrim(mi.original_language), ''), btrim(mi.default_metadata_language)) = ` + nextArg(filter.Value))
-	case abs.FilterProgress:
-		progress := func(cond string) string {
-			return `EXISTS (SELECT 1 FROM user_watch_progress wp WHERE wp.user_id = ` + nextArg(viewer.userID) +
-				` AND wp.profile_id = ` + nextArg(viewer.profileID) + ` AND wp.media_item_id = mi.content_id AND ` + cond + `)`
+		add(audiobookLanguageSQL + ` = ` + nextArg(filter.Value))
+	case abs.FilterPublishedDecades:
+		start, ok := leadingInt(filter.Value)
+		if !ok || start < 0 || start > 9990 {
+			add(`FALSE`)
+			break
 		}
+		add(`NULLIF(mi.year, 0) BETWEEN ` + nextArg(start) + `::int AND ` + nextArg(start+9) + `::int`)
+	case abs.FilterTags, abs.FilterAbridged, abs.FilterExplicit:
+		add(`FALSE`)
+	case abs.FilterShareOpen:
+		add(`EXISTS (SELECT 1 FROM abs_media_item_shares share WHERE share.media_item_id = mi.content_id AND (share.expires_at IS NULL OR share.expires_at > now()))`)
+	case abs.FilterProgress:
+		add(audiobookProgressCondition(filter.Value, q.SkipHiddenProgress, viewer, nextArg))
+	case abs.FilterMissing:
+		add(audiobookMissingCondition(filter.Value, libraryID, access, nextArg))
+	case abs.FilterTracks:
+		files := audiobookAudioFilesSQL(libraryID, access, nextArg)
 		switch filter.Value {
-		case abs.ProgressInProgress, abs.ProgressAudioInProgress:
-			add(progress(`wp.position_seconds > 0 AND NOT wp.completed`))
-		case abs.ProgressFinished:
-			add(progress(`wp.completed`))
-		case abs.ProgressNotFinished:
-			add(`NOT ` + progress(`wp.completed`))
-		case abs.ProgressNotStarted:
-			add(`NOT ` + progress(`(wp.position_seconds > 0 OR wp.completed)`))
+		case "none":
+			add(files + ` = 0`)
+		case "multi":
+			add(files + ` > 1`)
 		default:
+			add(files + ` = 1`)
+		}
+	case abs.FilterEbooks:
+		if filter.Value == "ebook" || filter.Value == "supplementary" {
 			add(`FALSE`)
 		}
-	default:
-		add(`FALSE`)
+	case abs.FilterIssues:
+		// ABS lists books whose files are missing or that have none. Silo
+		// keeps a book's file stats only while it has an active file.
+		add(`NOT EXISTS (SELECT 1 FROM audiobook_item_file_stats fs_issue WHERE fs_issue.content_id = mi.content_id AND ` +
+			absFolderScope("fs_issue.media_folder_id", libraryID, access, nextArg) + `)`)
+	case abs.FilterFeedOpen:
+		add(`EXISTS (SELECT 1 FROM abs_rss_feeds feed WHERE feed.library_item_id = mi.content_id)`)
+	case abs.FilterRecent:
+		// Added in the last 60 days, as the Recently Added shelf asks.
+		if libraryID != 0 {
+			add(`mi.content_id IN (SELECT mil_recent.content_id FROM media_item_libraries mil_recent WHERE mil_recent.media_folder_id = ` +
+				nextArg(int(libraryID)) + ` AND mil_recent.first_seen_at >= now() - interval '60 days')`)
+			break
+		}
+		add(`(SELECT MIN(mil_recent.first_seen_at) FROM media_item_libraries mil_recent WHERE mil_recent.content_id = mi.content_id AND ` +
+			absFolderScope("mil_recent.media_folder_id", 0, access, nextArg) + `) >= now() - interval '60 days'`)
 	}
+}
+
+// audiobookInSeriesSQL holds for a book in a series.
+const audiobookInSeriesSQL = `EXISTS (SELECT 1 FROM audiobook_series asx_f WHERE asx_f.content_id = mi.content_id)`
+
+// audiobookCreditedSQL holds for a book crediting someone in the given role.
+func audiobookCreditedSQL(kind models.PersonKind) string {
+	return `EXISTS (SELECT 1 FROM item_people ip WHERE ip.content_id = mi.content_id AND ip.kind = ` + strconv.Itoa(int(kind)) + `)`
+}
+
+// audiobookAudioFilesSQL counts a book's active files in the library.
+func audiobookAudioFilesSQL(libraryID int64, access catalog.AccessFilter, nextArg func(any) string) string {
+	return `COALESCE((SELECT SUM(fs_tracks.active_file_count) FROM audiobook_item_file_stats fs_tracks WHERE fs_tracks.content_id = mi.content_id AND ` +
+		absFolderScope("fs_tracks.media_folder_id", libraryID, access, nextArg) + `), 0)`
+}
+
+// audiobookProgressCondition renders a progress filter value against the
+// viewer's own progress rows, leaving out those hidden from Continue
+// Listening when skipHidden is set. An unknown value filters nothing.
+func audiobookProgressCondition(value string, skipHidden bool, viewer absViewer, nextArg func(any) string) string {
+	progress := func(cond string) string {
+		hidden := ""
+		if skipHidden {
+			hidden = ` AND NOT wp.hide_from_continue`
+		}
+		return `EXISTS (SELECT 1 FROM user_watch_progress wp WHERE wp.user_id = ` + nextArg(viewer.userID) +
+			` AND wp.profile_id = ` + nextArg(viewer.profileID) + ` AND wp.media_item_id = mi.content_id` + hidden + ` AND ` + cond + `)`
+	}
+	switch value {
+	case abs.ProgressInProgress, abs.ProgressAudioInProgress:
+		return progress(`wp.position_seconds > 0 AND NOT wp.completed`)
+	case abs.ProgressFinished:
+		return progress(`wp.completed`)
+	case abs.ProgressNotFinished:
+		return `NOT ` + progress(`wp.completed`)
+	case abs.ProgressNotStarted:
+		return `NOT ` + progress(`(wp.position_seconds > 0 OR wp.completed)`)
+	case abs.ProgressEbookInProgress, abs.ProgressEbookFinished:
+		return `FALSE`
+	}
+	return ""
+}
+
+// audiobookMissingCondition renders a missing filter value. asin, isbn,
+// and tags filter nothing: every Silo audiobook lacks them. An unknown value
+// filters nothing either.
+func audiobookMissingCondition(value string, libraryID int64, access catalog.AccessFilter, nextArg func(any) string) string {
+	switch value {
+	case "publishedYear":
+		return `COALESCE(mi.year, 0) <= 0`
+	case "subtitle":
+		return `COALESCE(mi.tagline, '') = ''`
+	case "description":
+		return `COALESCE(mi.overview, '') = ''`
+	case "publisher":
+		return `COALESCE(` + audiobookPublisherSQL + `, '') = ''`
+	case "language":
+		return audiobookLanguageSQL + ` = ''`
+	case "cover":
+		return `COALESCE(mi.poster_path, '') = ''`
+	case "genres":
+		return `COALESCE(cardinality(mi.genres), 0) = 0`
+	case "authors":
+		return `NOT ` + audiobookCreditedSQL(models.PersonKindAuthor)
+	case "narrators":
+		return `NOT ` + audiobookCreditedSQL(models.PersonKindNarrator)
+	case "series":
+		return `NOT ` + audiobookInSeriesSQL
+	case "chapters":
+		// ABS gives a multi-file book a chapter per file, so only a book of at
+		// most one file without embedded chapters or chapter overrides has none.
+		return audiobookAudioFilesSQL(libraryID, access, nextArg) + ` <= 1 AND NOT EXISTS (SELECT 1 FROM media_files mf_ch
+			WHERE mf_ch.content_id = mi.content_id AND mf_ch.missing_since IS NULL AND ` +
+			absFolderScope("mf_ch.media_folder_id", libraryID, access, nextArg) +
+			` AND jsonb_typeof(mf_ch.chapters) = 'array' AND jsonb_array_length(mf_ch.chapters) > 0)
+			AND NOT EXISTS (SELECT 1 FROM audiobook_chapter_overrides aco
+			WHERE aco.content_id = mi.content_id AND jsonb_typeof(aco.chapters) = 'array' AND jsonb_array_length(aco.chapters) > 0)`
+	}
+	return ""
+}
+
+// leadingInt reads the integer a string starts with, as JavaScript parseInt
+// does for a decade filter value.
+func leadingInt(s string) (int, bool) {
+	s = strings.TrimSpace(s)
+	end := 0
+	if end < len(s) && (s[end] == '-' || s[end] == '+') {
+		end++
+	}
+	digits := end
+	for end < len(s) && s[end] >= '0' && s[end] <= '9' {
+		end++
+	}
+	if end == digits {
+		return 0, false
+	}
+	n, err := strconv.Atoi(s[:end])
+	return n, err == nil
 }
 
 func appendAudiobookAccessConditions(alias string, filter catalog.AccessFilter, conditions *[]string, args *[]any, argIdx *int) {
@@ -888,8 +1176,17 @@ func (s *ABSMediaStore) ListAudiobookLibraries(ctx context.Context, access catal
 	args := []any{}
 	argIdx := 1
 	appendLibraryAccessConditions("media_folders", access, &conditions, &args, &argIdx)
+	// The folder paths and first-seen date come along so every ABS library
+	// object and item path is built without another query. The MIN reads
+	// one entry of idx_item_libraries_folder.
 	rows, err := s.Pool.Query(ctx, `
-		SELECT id, name, type
+		SELECT id, name, type, last_scanned_at, realtime_monitoring,
+		       COALESCE((SELECT array_agg(p.id ORDER BY p.id) FROM media_folder_paths p
+		                 WHERE p.media_folder_id = media_folders.id), '{}'),
+		       COALESCE((SELECT array_agg(p.path ORDER BY p.id) FROM media_folder_paths p
+		                 WHERE p.media_folder_id = media_folders.id), '{}'),
+		       (SELECT MIN(first_seen_at) FROM media_item_libraries mil
+		         WHERE mil.media_folder_id = media_folders.id)
 		FROM media_folders
 		WHERE `+strings.Join(conditions, " AND ")+`
 		ORDER BY sort_order, id`, args...)
@@ -901,9 +1198,16 @@ func (s *ABSMediaStore) ListAudiobookLibraries(ctx context.Context, access catal
 	var libs []abs.AudiobookLibrary
 	for rows.Next() {
 		var lib abs.AudiobookLibrary
-		if err := rows.Scan(&lib.ID, &lib.Name, &lib.Type); err != nil {
+		var folderIDs []int64
+		var folderPaths []string
+		if err := rows.Scan(&lib.ID, &lib.Name, &lib.Type, &lib.LastScannedAt, &lib.WatcherEnabled,
+			&folderIDs, &folderPaths, &lib.CreatedAt); err != nil {
 			return nil, fmt.Errorf("abs_media_store: scan library: %w", err)
 		}
+		for i := range min(len(folderIDs), len(folderPaths)) {
+			lib.Folders = append(lib.Folders, abs.AudiobookLibraryFolder{ID: folderIDs[i], Path: folderPaths[i]})
+		}
+		lib.DisplayOrder = len(libs) + 1
 		libs = append(libs, lib)
 	}
 	if err := rows.Err(); err != nil {
@@ -942,184 +1246,35 @@ func (s *ABSMediaStore) listAudiobookIDs(ctx context.Context, sql string, args [
 	return s.loadListing(ctx, ids, access, libraryID)
 }
 
-// SearchAudiobooks matches the query against title plus author/narrator name.
-// Capped by limit; ordered by title-prefix match first, then title substring,
-// then author/narrator matches, then alphabetical.
+// SearchAudiobooks matches the query against the book title and subtitle
+// (tagline), as Audiobookshelf's library search matches title and subtitle
+// (Silo audiobooks carry no ISBN or ASIN). Author and narrator names are not
+// matched: those hits are the search's author and narrator lists. Capped by
+// limit; title-prefix matches first, then alphabetical.
 //
-// Both arms are shaped to hit the existing pg_trgm GIN indexes rather than
-// seq-scanning the whole library: the title arm matches media_items.
-// title_normalized (idx_media_items_title_normalized_trgm) using the same
-// normalize_search_text() the rest of catalog search uses, and the people arm
-// matches people.name (idx_people_name_trgm). Running them as a UNION lets the
-// planner drive each arm from its own index; GROUP BY content_id keeps the best
-// rank when an item matches both. normalize_search_text($2) <> ” guards a
+// The match runs on media_items.title_normalized
+// (idx_media_items_title_normalized_trgm) and normalize_search_text(tagline)
+// with the same normalize_search_text() the rest of catalog search uses, so it
+// is case- and accent-insensitive. normalize_search_text($1) <> ” guards a
 // punctuation-only query from degenerating into ILIKE '%%' over everything.
 func (s *ABSMediaStore) SearchAudiobooks(ctx context.Context, libraryID int64, query string, limit int, access catalog.AccessFilter) ([]*models.MediaItem, error) {
 	if limit <= 0 {
 		limit = 12
 	}
-	// $1 = raw-query substring pattern for people.name; $2 = raw query, normalized
-	// in-SQL for the title arm.
-	args := []any{"%" + query + "%", query}
-	argIdx := 3
-
-	// Library + access predicates are identical in both UNION arms and reuse the
-	// same positional placeholders, so append their args only once.
-	scopeConds := []string{}
-	if libraryID != 0 {
-		scopeConds = append(scopeConds, fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM media_item_libraries mil
-			WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $%d
-		)`, argIdx))
-		args = append(args, int(libraryID))
-		argIdx++
-	}
-	appendAudiobookAccessConditions("mi", access, &scopeConds, &args, &argIdx)
-	scope := ""
-	if len(scopeConds) > 0 {
-		scope = " AND " + strings.Join(scopeConds, " AND ")
-	}
+	args := []any{query}
+	argIdx := 2
+	scope := audiobookScope(libraryID, access, &args, &argIdx)
 	args = append(args, limit)
-
 	sql := `
-		SELECT content_id FROM (
-			SELECT mi.content_id AS content_id, mi.sort_title AS sort_title, mi.title AS title,
-			       CASE WHEN mi.title_normalized LIKE normalize_search_text($2) || '%' THEN 0 ELSE 1 END AS rank
-			FROM media_items mi
-			WHERE mi.type = 'audiobook'
-			  AND normalize_search_text($2) <> ''
-			  AND mi.title_normalized ILIKE '%' || normalize_search_text($2) || '%'` + scope + `
-			UNION ALL
-			SELECT mi.content_id AS content_id, mi.sort_title AS sort_title, mi.title AS title, 2 AS rank
-			FROM media_items mi
-			WHERE mi.type = 'audiobook'
-			  AND EXISTS (
-			      SELECT 1 FROM item_people ip
-			      JOIN people p ON p.id = ip.person_id
-			      WHERE ip.content_id = mi.content_id
-			        AND ip.kind IN (7, 8)
-			        AND p.name ILIKE $1
-			  )` + scope + `
-		) m
-		GROUP BY content_id, sort_title, title
-		ORDER BY MIN(rank), LOWER(sort_title), LOWER(title)
-		LIMIT $` + strconv.Itoa(argIdx) + `
-	`
-	return s.listAudiobookIDs(ctx, sql, args, access, libraryID)
-}
-
-// ListContinueListening returns audiobooks the profile has in progress (and
-// hasn't finished). userID is the silo integer-id-as-string from the ABS
-// JWT. Only that profile's progress counts: an empty profileID is an account
-// without profiles, whose rows carry an empty profile_id, so it never reads
-// another household member's progress.
-func (s *ABSMediaStore) ListContinueListening(ctx context.Context, userID, profileID string, libraryID int64, limit int, access catalog.AccessFilter) ([]*models.MediaItem, error) {
-	if userID == "" {
-		return []*models.MediaItem{}, nil
-	}
-	if limit <= 0 {
-		limit = 10
-	}
-	uid, err := strconv.Atoi(userID)
-	if err != nil {
-		return nil, fmt.Errorf("abs_media_store: continue listening: invalid user_id %q: %w", userID, err)
-	}
-	args := []any{uid, profileID, limit}
-	conditions := []string{
-		`mi.type = 'audiobook'`,
-		`wp.user_id = $1`,
-		`wp.profile_id = $2`,
-		`wp.position_seconds > 0`,
-		`COALESCE(wp.completed, FALSE) = FALSE`,
-		`COALESCE(wp.hide_from_continue, FALSE) = FALSE`,
-	}
-	argIdx := 4
-	if libraryID != 0 {
-		conditions = append(conditions, fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM media_item_libraries mil
-			WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $%d
-		)`, argIdx))
-		args = append(args, int(libraryID))
-		argIdx++
-	}
-	appendAudiobookAccessConditions("mi", access, &conditions, &args, &argIdx)
-	sql := `
-		SELECT mi.content_id FROM media_items mi
-		JOIN user_watch_progress wp ON wp.media_item_id = mi.content_id
-		WHERE ` + strings.Join(conditions, " AND ") + `
-		ORDER BY wp.updated_at DESC
-		LIMIT $3
-	`
-	return s.listAudiobookIDs(ctx, sql, args, access, libraryID)
-}
-
-// ListRecentlyAdded returns the most recently added audiobooks. Added-at
-// for audiobooks comes from MIN(first_seen_at) in media_item_libraries.
-func (s *ABSMediaStore) ListRecentlyAdded(ctx context.Context, libraryID int64, limit int, access catalog.AccessFilter) ([]*models.MediaItem, error) {
-	if limit <= 0 {
-		limit = 10
-	}
-	args := []any{limit}
-	conditions := []string{`mi.type = 'audiobook'`}
-	argIdx := 2
-	if libraryID != 0 {
-		args = append(args, int(libraryID))
-		argIdx++
-	}
-	appendAudiobookAccessConditions("mi", access, &conditions, &args, &argIdx)
-	if libraryID != 0 {
-		// Walk idx_item_libraries_folder_seen_content newest first and stop at
-		// limit, instead of computing every book's added date and sorting them
-		// all. The content_id direction matches the index.
-		sql := `
-			SELECT mi.content_id FROM media_item_libraries mil
-			JOIN media_items mi ON mi.content_id = mil.content_id
-			WHERE mil.media_folder_id = $2 AND ` + strings.Join(conditions, " AND ") + `
-			ORDER BY mil.first_seen_at DESC, mil.content_id ASC
-			LIMIT $1
-		`
-		return s.listAudiobookIDs(ctx, sql, args, access, libraryID)
-	}
-	sql := `
-		SELECT mi.content_id FROM media_items mi
-		JOIN LATERAL (
-		  SELECT MIN(first_seen_at) AS added_at
-		  FROM media_item_libraries mil
-		  WHERE mil.content_id = mi.content_id
-		) added ON added.added_at IS NOT NULL
-		WHERE ` + strings.Join(conditions, " AND ") + `
-		ORDER BY added.added_at DESC
-		LIMIT $1
-	`
-	return s.listAudiobookIDs(ctx, sql, args, access, libraryID)
-}
-
-// ListDiscover returns a random sampling of audiobooks for the home
-// Discover shelf. Uses TABLESAMPLE for cheap random sampling on large
-// libraries (38k+ books); falls back to ORDER BY random() for tiny libs.
-func (s *ABSMediaStore) ListDiscover(ctx context.Context, libraryID int64, limit int, access catalog.AccessFilter) ([]*models.MediaItem, error) {
-	if limit <= 0 {
-		limit = 10
-	}
-	args := []any{limit}
-	conditions := []string{`mi.type = 'audiobook'`, `COALESCE(mi.poster_path, '') <> ''`}
-	argIdx := 2
-	if libraryID != 0 {
-		conditions = append(conditions, fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM media_item_libraries mil
-			WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $%d
-		)`, argIdx))
-		args = append(args, int(libraryID))
-		argIdx++
-	}
-	appendAudiobookAccessConditions("mi", access, &conditions, &args, &argIdx)
-	// Random sample with poster preference so the shelf has cover art.
-	sql := `
-		SELECT mi.content_id FROM media_items mi
-		WHERE ` + strings.Join(conditions, " AND ") + `
-		ORDER BY random()
-		LIMIT $1
-	`
+		SELECT mi.content_id
+		FROM media_items mi
+		WHERE normalize_search_text($1) <> ''
+		  AND (mi.title_normalized ILIKE '%' || normalize_search_text($1) || '%'
+		       OR normalize_search_text(COALESCE(mi.tagline, '')) ILIKE '%' || normalize_search_text($1) || '%')
+		  AND ` + scope + `
+		ORDER BY (mi.title_normalized LIKE normalize_search_text($1) || '%') DESC,
+		         LOWER(mi.sort_title), LOWER(mi.title), mi.content_id
+		LIMIT $` + strconv.Itoa(argIdx)
 	return s.listAudiobookIDs(ctx, sql, args, access, libraryID)
 }
 
@@ -1242,77 +1397,85 @@ func (s *ABSMediaStore) ListLibraryAuthors(ctx context.Context, libraryID int64,
 		return s.listLibraryAuthorsLive(ctx, libraryID, limit, offset, sortBy, sortDesc, access)
 	}
 
-	dir := sqlDirection(sortDesc)
-	var orderBy string
-	switch sortBy {
-	case absSortAddedAt:
-		orderBy = "c.added_at " + dir + ", c.person_id"
-	case "numBooks":
-		orderBy = "c.num_books " + dir + ", LOWER(c.name), c.person_id"
-	default: // name; person_id keeps duplicate names from skipping or repeating across pages
-		orderBy = "LOWER(c.name) " + dir + ", c.person_id " + dir
-	}
-
-	// The MV carries no photo column; join people at read time so photo
-	// presence is always current instead of stale until the next REFRESH.
-	dataSQL := `SELECT c.person_id, c.name, c.num_books, c.added_at,
-			COALESCE(p.photo_path, '') <> ''
+	// The MV carries only names and counts; join people at read time so the
+	// photo, description and update time are always current instead of
+	// stale until the next REFRESH.
+	dataSQL := `SELECT c.person_id, c.name, c.num_books, COALESCE(p.photo_path, '') <> '',
+			COALESCE(p.bio, ''), c.added_at, COALESCE(p.updated_at, c.added_at)
 		FROM abs_audiobook_author_counts c
 		LEFT JOIN people p ON p.id = c.person_id
-		WHERE c.library_id = $1 ORDER BY ` + orderBy
+		WHERE c.library_id = $1 ORDER BY ` + authorListOrder(sortBy, sortDesc, "c.person_id", "c.name", "c.num_books", "c.added_at", "p.updated_at")
 	args := []any{int(libraryID)}
 	if limit > 0 {
 		dataSQL += ` LIMIT $2 OFFSET $3`
 		args = append(args, limit, offset)
 	}
-	rows, err := s.Pool.Query(ctx, dataSQL, args...)
+	out, err := s.queryAuthorSummaries(ctx, dataSQL, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("abs_media_store: list authors: %w", err)
+	}
+	return out, total, nil
+}
+
+// absSortName is the name sort key of the ABS author and series lists.
+const absSortName = "name"
+
+// authorListOrder renders the ORDER BY for Audiobookshelf's author list sort
+// keys over the given columns. Every order ends on the person ID so pages
+// never skip or repeat rows on ties. Without a known key the list keeps the
+// order authors were added, as Audiobookshelf's unordered query returns them.
+func authorListOrder(sortBy string, desc bool, id, name, numBooks, addedAt, updatedAt string) string {
+	dir := sqlDirection(desc)
+	switch sortBy {
+	case absSortName:
+		return "LOWER(" + name + ") " + dir + ", " + id + " " + dir
+	case "lastFirst":
+		// The same rule as lastFirst: the last space-separated word moves first.
+		return `LOWER(regexp_replace(btrim(` + name + `), '^(.+) ([^ ]+)$', '\2, \1')) ` + dir + ", " + id + " " + dir
+	case absSortAddedAt:
+		return addedAt + " " + dir + ", " + id + " " + dir
+	case "updatedAt":
+		return updatedAt + " " + dir + " NULLS LAST, " + id + " " + dir
+	case "numBooks":
+		return numBooks + " " + dir + ", LOWER(" + name + "), " + id
+	default:
+		return addedAt + ", " + id
+	}
+}
+
+func (s *ABSMediaStore) queryAuthorSummaries(ctx context.Context, sql string, args ...any) ([]abs.AuthorSummary, error) {
+	rows, err := s.Pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 	out := make([]abs.AuthorSummary, 0, 64)
 	for rows.Next() {
 		var (
-			id       int64
-			name     string
-			books    int
-			addedAt  time.Time
-			hasPhoto bool
+			id int64
+			a  abs.AuthorSummary
 		)
-		if err := rows.Scan(&id, &name, &books, &addedAt, &hasPhoto); err != nil {
-			return nil, 0, fmt.Errorf("abs_media_store: scan author: %w", err)
+		if err := rows.Scan(&id, &a.Name, &a.NumBooks, &a.HasPhoto, &a.Description, &a.AddedAt, &a.UpdatedAt); err != nil {
+			return nil, err
 		}
-		out = append(out, abs.AuthorSummary{ID: fmt.Sprintf("%d", id), Name: name, NumBooks: books, HasPhoto: hasPhoto})
+		a.ID = strconv.FormatInt(id, 10)
+		out = append(out, a)
 	}
-	return out, total, rows.Err()
+	return out, rows.Err()
 }
 
 // listLibraryAuthorsLive is the pre-materialized-view live aggregation, kept as
 // a fallback for ListLibraryAuthors when the MV has no rows for the library.
 func (s *ABSMediaStore) listLibraryAuthorsLive(ctx context.Context, libraryID int64, limit, offset int, sortBy string, sortDesc bool, access catalog.AccessFilter) ([]abs.AuthorSummary, int, error) {
-	conditions := []string{`mi.type = 'audiobook'`}
 	args := []any{}
 	argIdx := 1
-	if libraryID != 0 {
-		conditions = append(conditions, fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM media_item_libraries mil
-			WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $%d
-		)`, argIdx))
-		args = append(args, int(libraryID))
-		argIdx++
-	}
-	appendAudiobookAccessConditions("mi", access, &conditions, &args, &argIdx)
-	where := strings.Join(conditions, " AND ")
+	where := audiobookScope(libraryID, access, &args, &argIdx)
 
 	var total int
-	countSQL := `SELECT COUNT(*) FROM (
-		SELECT p.id
+	countSQL := `SELECT COUNT(DISTINCT ip.person_id)
 		FROM media_items mi
-		JOIN item_people ip ON ip.content_id = mi.content_id AND ip.kind = 7
-		JOIN people p ON p.id = ip.person_id
-		WHERE ` + where + `
-		GROUP BY p.id, p.name
-	) t`
+		JOIN item_people ip ON ip.content_id = mi.content_id AND ip.kind = ` + strconv.Itoa(int(models.PersonKindAuthor)) + `
+		WHERE ` + where
 	if err := s.Pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("abs_media_store: count authors (live): %w", err)
 	}
@@ -1320,189 +1483,282 @@ func (s *ABSMediaStore) listLibraryAuthorsLive(ctx context.Context, libraryID in
 		return []abs.AuthorSummary{}, 0, nil
 	}
 
-	dir := sqlDirection(sortDesc)
-	var orderBy string
-	switch sortBy {
-	case absSortAddedAt:
-		orderBy = "p.created_at " + dir + ", p.id"
-	case "numBooks":
-		orderBy = "num_books " + dir + ", LOWER(p.name), p.id"
-	default: // name
-		orderBy = "LOWER(p.name) " + dir + ", p.id " + dir
-	}
 	dataSQL := `
-		SELECT p.id, p.name, COUNT(DISTINCT mi.content_id) AS num_books,
-			p.photo_path <> ''
+		SELECT p.id, p.name, COUNT(DISTINCT mi.content_id)::int AS num_books, p.photo_path <> '',
+			p.bio, p.created_at, p.updated_at
 		FROM media_items mi
-		JOIN item_people ip ON ip.content_id = mi.content_id AND ip.kind = 7
+		JOIN item_people ip ON ip.content_id = mi.content_id AND ip.kind = ` + strconv.Itoa(int(models.PersonKindAuthor)) + `
 		JOIN people p ON p.id = ip.person_id
 		WHERE ` + where + `
-		GROUP BY p.id, p.name
-		ORDER BY ` + orderBy
+		GROUP BY p.id
+		ORDER BY ` + authorListOrder(sortBy, sortDesc, "p.id", "p.name", "num_books", "p.created_at", "p.updated_at")
 	dataArgs := append([]any(nil), args...)
 	if limit > 0 {
 		dataSQL += fmt.Sprintf(` LIMIT $%d OFFSET $%d`, argIdx, argIdx+1)
 		dataArgs = append(dataArgs, limit, offset)
 	}
-	rows, err := s.Pool.Query(ctx, dataSQL, dataArgs...)
+	out, err := s.queryAuthorSummaries(ctx, dataSQL, dataArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("abs_media_store: list authors (live): %w", err)
 	}
-	defer rows.Close()
-	out := make([]abs.AuthorSummary, 0, 64)
-	for rows.Next() {
-		var (
-			id       int64
-			name     string
-			books    int
-			hasPhoto bool
-		)
-		if err := rows.Scan(&id, &name, &books, &hasPhoto); err != nil {
-			return nil, 0, fmt.Errorf("abs_media_store: scan author (live): %w", err)
-		}
-		out = append(out, abs.AuthorSummary{ID: fmt.Sprintf("%d", id), Name: name, NumBooks: books, HasPhoto: hasPhoto})
-	}
-	return out, total, rows.Err()
+	return out, total, nil
 }
 
-// ListLibrarySeries returns distinct series from audiobook_series for the
-// audiobook library, with per-series book count and up to 4 book preview
-// rows (content_id + title + updated_at) used by the ABS mobile client
-// to render the LazySeriesCard cover stack.
+// ListLibrarySeries returns one page of the library's series sorted by name
+// (limit<=0 returns all), each with its first four books as cover previews.
 func (s *ABSMediaStore) ListLibrarySeries(ctx context.Context, libraryID int64, limit, offset int, access catalog.AccessFilter) ([]abs.SeriesSummary, int, error) {
-	if s.Pool == nil {
-		return nil, 0, nil
+	if limit <= 0 {
+		limit = math.MaxInt32
 	}
-	if offset < 0 {
-		offset = 0
-	}
-	conditions := []string{`mi.type = 'audiobook'`}
-	args := []any{}
-	argIdx := 1
-	if libraryID != 0 {
-		conditions = append(conditions, fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM media_item_libraries mil
-			WHERE mil.content_id = mi.content_id AND mil.media_folder_id = $%d
-		)`, argIdx))
-		args = append(args, int(libraryID))
-		argIdx++
-	}
-	appendAudiobookAccessConditions("mi", access, &conditions, &args, &argIdx)
-	where := strings.Join(conditions, " AND ")
+	return s.ListLibrarySeriesPage(ctx, libraryID, abs.SeriesQuery{Sort: absSortName, Limit: limit, Offset: offset}, access)
+}
 
-	// Count distinct multi-book series (HAVING COUNT > 1) so pagination totals
-	// match what the data query returns. The count only shifts when the
-	// library changes, so it shares ListAudiobooks' short-lived cache.
-	total, err := s.cachedAudiobookCount(ctx, `SELECT COUNT(*) FROM (
-		SELECT LOWER(s.series_name)
-		FROM audiobook_series s JOIN media_items mi ON mi.content_id = s.content_id
-		WHERE `+where+`
-		GROUP BY LOWER(s.series_name) HAVING COUNT(*) > 1
-	) t`, args)
-	if err != nil {
-		return nil, 0, fmt.Errorf("abs_media_store: count series: %w", err)
-	}
-	if total == 0 {
+// seriesFilterKinds are the filter groups Audiobookshelf's series list
+// applies (seriesFilters.getFilteredSeries); it ignores any other.
+var seriesFilterKinds = map[abs.FilterKind]bool{
+	abs.FilterGenres: true, abs.FilterTags: true, abs.FilterAuthors: true, abs.FilterProgress: true,
+	abs.FilterNarrators: true, "publishers": true, abs.FilterLanguages: true,
+}
+
+// ListLibrarySeriesPage lists the library's series as Audiobookshelf's
+// series list does: every series with a book the viewer may see in the
+// library, single-book series included, filtered and sorted per q.
+//
+// Series have no table: a series is every audiobook_series row whose name
+// matches case-insensitively (abs.SeriesID). The first query groups the
+// visible books by that key, applies the filter as a per-series aggregate and
+// picks the page; seriesBooks then reads the page's books in series order, so
+// a page never aggregates book lists for series it does not return.
+func (s *ABSMediaStore) ListLibrarySeriesPage(ctx context.Context, libraryID int64, q abs.SeriesQuery, access catalog.AccessFilter) ([]abs.SeriesSummary, int, error) {
+	if s.Pool == nil {
 		return []abs.SeriesSummary{}, 0, nil
 	}
+	args := []any{}
+	argIdx := 1
+	from := seriesBooksFrom(libraryID, access, &args, &argIdx, q.Sort == "totalDuration")
+	having := seriesFilterHaving(q.Filter, newABSViewer(q.UserID, q.ProfileID), libraryID, access, &args, &argIdx)
+	grouped := `SELECT LOWER(s.series_name) AS series_key, MIN(s.series_name) AS series_name, COUNT(*)::int AS num_books,
+			MIN(mil.first_seen_at) AS added_at, MAX(s.updated_at) AS updated_at,
+			MAX(mil.first_seen_at) AS last_added, MAX(mi.updated_at) AS last_updated,
+			COALESCE(SUM(fs.duration_seconds), 0)::float8 AS total_duration
+		` + from + `
+		GROUP BY LOWER(s.series_name)` + having
 
-	// Two stages: pick the page of series first, then read up to four
-	// preview books (lowest series_index first) for those series only, so a
-	// page never ranks and aggregates every book in the library. book_ids is
-	// text because content_id is text in this schema; parallel titles and
-	// updated_ats keep iteration straightforward in Go.
-	pageSQL := `
-		SELECT LOWER(s.series_name) AS series_key, MIN(s.series_name) AS series_name, COUNT(*)::int AS num_books
-		FROM audiobook_series s JOIN media_items mi ON mi.content_id = s.content_id
-		WHERE ` + where + `
-		GROUP BY LOWER(s.series_name) HAVING COUNT(*) > 1
-		ORDER BY series_key`
-	dataArgs := append([]any(nil), args...)
-	if limit > 0 {
-		pageSQL += fmt.Sprintf(` LIMIT $%d OFFSET $%d`, argIdx, argIdx+1)
-		dataArgs = append(dataArgs, limit, offset)
+	if q.Limit <= 0 {
+		var total int
+		if err := s.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM (`+grouped+`) g`, args...).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("abs_media_store: count series: %w", err)
+		}
+		return []abs.SeriesSummary{}, total, nil
 	}
-	dataSQL := `
-		WITH page AS (` + pageSQL + `)
-		SELECT page.series_key, page.series_name, page.num_books,
-			COALESCE(array_agg(b.content_id ORDER BY b.rn) FILTER (WHERE b.content_id IS NOT NULL), '{}'),
-			COALESCE(array_agg(b.title ORDER BY b.rn) FILTER (WHERE b.content_id IS NOT NULL), '{}'),
-			COALESCE(array_agg(b.updated_at ORDER BY b.rn) FILTER (WHERE b.content_id IS NOT NULL), '{}')
-		FROM page
-		LEFT JOIN LATERAL (
-			SELECT s.content_id, mi.title, mi.updated_at,
-				ROW_NUMBER() OVER (ORDER BY COALESCE(s.series_index, 999999), s.content_id) AS rn
-			FROM audiobook_series s JOIN media_items mi ON mi.content_id = s.content_id
-			WHERE LOWER(s.series_name) = page.series_key AND ` + where + `
-			ORDER BY COALESCE(s.series_index, 999999), s.content_id
-			LIMIT 4
-		) b ON TRUE
-		GROUP BY page.series_key, page.series_name, page.num_books
-		ORDER BY page.series_key`
-	rows, err := s.Pool.Query(ctx, dataSQL, dataArgs...)
+	pageSQL := `SELECT series_key, series_name, num_books, added_at, updated_at, total_duration, COUNT(*) OVER ()
+		FROM (` + grouped + `) g
+		ORDER BY ` + seriesListOrder(q.Sort, q.Desc) +
+		fmt.Sprintf(` LIMIT $%d OFFSET $%d`, argIdx, argIdx+1)
+	args = append(args, q.Limit, max(q.Offset, 0))
+	page, total, err := s.scanSeriesPage(ctx, pageSQL, args)
 	if err != nil {
 		return nil, 0, fmt.Errorf("abs_media_store: list series: %w", err)
 	}
+	if len(page) == 0 && q.Offset > 0 {
+		// Past the last page: the window count came back with no row.
+		if err := s.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM (`+grouped+`) g`, args[:len(args)-2]...).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("abs_media_store: count series: %w", err)
+		}
+	}
+	if err := s.seriesBooks(ctx, page, libraryID, access); err != nil {
+		return nil, 0, err
+	}
+	return page, total, nil
+}
+
+// seriesFilterHaving renders the HAVING clause that applies an ABS filter to
+// whole series: a series matches when one of its books does, or for the
+// finished and not-started progress filters when every book does. A filter
+// the series list does not honor renders nothing and binds no argument.
+func seriesFilterHaving(f abs.Filter, viewer absViewer, libraryID int64, access catalog.AccessFilter, args *[]any, argIdx *int) string {
+	if !seriesFilterKinds[f.Kind] {
+		return ""
+	}
+	agg := "bool_or"
+	if f.Kind == abs.FilterProgress {
+		switch f.Value {
+		case abs.ProgressFinished, abs.ProgressNotStarted:
+			agg = "bool_and"
+		case abs.ProgressInProgress, abs.ProgressNotFinished:
+		default:
+			return ""
+		}
+	}
+	conds := []string{}
+	appendAudiobookFilterConditions(abs.ItemsQuery{Filter: f}, viewer, libraryID, access, &conds, args, argIdx)
+	if len(conds) == 0 {
+		return ""
+	}
+	return " HAVING " + agg + "(" + strings.Join(conds, " AND ") + ")"
+}
+
+// seriesBooksFrom renders the FROM and WHERE of the per-book series rows: every
+// audiobook_series row of a visible audiobook in the library, with the book's
+// first-seen time there as mil.first_seen_at and, when withDuration is set,
+// its length there as fs.duration_seconds.
+func seriesBooksFrom(libraryID int64, access catalog.AccessFilter, args *[]any, argIdx *int, withDuration bool) string {
+	conditions := []string{`mi.type = 'audiobook'`}
+	from := `FROM audiobook_series s
+		JOIN media_items mi ON mi.content_id = s.content_id`
+	if libraryID != 0 {
+		ph := fmt.Sprintf("$%d", *argIdx)
+		*args = append(*args, int(libraryID))
+		*argIdx = *argIdx + 1
+		from += ` JOIN media_item_libraries mil ON mil.content_id = mi.content_id AND mil.media_folder_id = ` + ph
+		if withDuration {
+			from += ` LEFT JOIN audiobook_item_file_stats fs ON fs.content_id = mi.content_id AND fs.media_folder_id = ` + ph
+		}
+	} else {
+		from += ` JOIN LATERAL (SELECT MIN(m.first_seen_at) AS first_seen_at FROM media_item_libraries m WHERE m.content_id = mi.content_id) mil ON TRUE`
+		if withDuration {
+			from += ` LEFT JOIN LATERAL (SELECT MAX(f.duration_seconds) AS duration_seconds FROM audiobook_item_file_stats f WHERE f.content_id = mi.content_id) fs ON TRUE`
+		}
+	}
+	if !withDuration {
+		from += ` LEFT JOIN LATERAL (SELECT NULL::bigint AS duration_seconds) fs ON TRUE`
+	}
+	appendAudiobookAccessConditions("mi", access, &conditions, args, argIdx)
+	return from + ` WHERE ` + strings.Join(conditions, " AND ")
+}
+
+// seriesListOrder renders the ORDER BY for Audiobookshelf's series sort keys
+// over the grouped series columns. Without a known key series keep the order
+// they were added, as Audiobookshelf's unordered query returns them.
+func seriesListOrder(sortBy string, desc bool) string {
+	dir := sqlDirection(desc)
+	tail := ", series_key " + dir
+	switch sortBy {
+	case absSortName:
+		return "LOWER(series_name) " + dir + tail
+	case "numBooks":
+		return "num_books " + dir + tail
+	case absSortAddedAt:
+		return "added_at " + dir + tail
+	case "totalDuration":
+		return "total_duration " + dir + tail
+	case "lastBookAdded":
+		return "last_added " + dir + tail
+	case "lastBookUpdated":
+		return "last_updated " + dir + tail
+	case "random":
+		return "random()"
+	default:
+		return "added_at, series_key"
+	}
+}
+
+func (s *ABSMediaStore) scanSeriesPage(ctx context.Context, sql string, args []any) ([]abs.SeriesSummary, int, error) {
+	rows, err := s.Pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, 0, err
+	}
 	defer rows.Close()
 	out := make([]abs.SeriesSummary, 0, 64)
+	total := 0
 	for rows.Next() {
-		var (
-			key, name  string
-			books      int
-			ids        []string
-			titles     []string
-			updatedAts []time.Time
-		)
-		if err := rows.Scan(&key, &name, &books, &ids, &titles, &updatedAts); err != nil {
-			return nil, 0, fmt.Errorf("abs_media_store: scan series: %w", err)
+		var sum abs.SeriesSummary
+		if err := rows.Scan(&sum.ID, &sum.Name, &sum.NumBooks, &sum.AddedAt, &sum.UpdatedAt, &sum.TotalDuration, &total); err != nil {
+			return nil, 0, err
 		}
-		previews := make([]abs.SeriesBookPreview, 0, len(ids))
-		for i := range ids {
-			p := abs.SeriesBookPreview{ContentID: ids[i]}
-			if i < len(titles) {
-				p.Title = titles[i]
-			}
-			if i < len(updatedAts) {
-				p.UpdatedAt = updatedAts[i]
-			}
-			previews = append(previews, p)
-		}
-		out = append(out, abs.SeriesSummary{ID: key, Name: name, NumBooks: books, Books: previews})
+		out = append(out, sum)
 	}
 	return out, total, rows.Err()
 }
 
-// GetAuthorByID looks up the author by people.id and returns the row
-// plus their audiobooks.
+// seriesBooks fills BookIDs (every visible book in the library, in series
+// order: series_index, books without one last) and the first four Books
+// previews of each series on the page, in one query.
+func (s *ABSMediaStore) seriesBooks(ctx context.Context, page []abs.SeriesSummary, libraryID int64, access catalog.AccessFilter) error {
+	if len(page) == 0 {
+		return nil
+	}
+	keys := make([]string, len(page))
+	byKey := make(map[string]*abs.SeriesSummary, len(page))
+	for i := range page {
+		keys[i] = page[i].ID
+		byKey[page[i].ID] = &page[i]
+		page[i].BookIDs = []string{}
+		page[i].Books = []abs.SeriesBookPreview{}
+	}
+	args := []any{keys}
+	argIdx := 2
+	scope := audiobookScope(libraryID, access, &args, &argIdx)
+	// audiobook_series_name_lower (lower(series_name), series_index) serves
+	// the key lookup and the order.
+	rows, err := s.Pool.Query(ctx, `
+		SELECT LOWER(s.series_name), s.content_id, mi.title, mi.updated_at
+		FROM audiobook_series s
+		JOIN media_items mi ON mi.content_id = s.content_id
+		WHERE LOWER(s.series_name) = ANY($1) AND `+scope+`
+		ORDER BY LOWER(s.series_name), s.series_index NULLS LAST, LOWER(mi.title), s.content_id`, args...)
+	if err != nil {
+		return fmt.Errorf("abs_media_store: series books: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		var p abs.SeriesBookPreview
+		if err := rows.Scan(&key, &p.ContentID, &p.Title, &p.UpdatedAt); err != nil {
+			return fmt.Errorf("abs_media_store: scan series book: %w", err)
+		}
+		sum := byKey[key]
+		if sum == nil {
+			continue
+		}
+		sum.BookIDs = append(sum.BookIDs, p.ContentID)
+		if len(sum.Books) < 4 {
+			sum.Books = append(sum.Books, p)
+		}
+	}
+	return rows.Err()
+}
+
+// GetAuthorByID looks up the author by people.id and returns the row plus
+// the audiobooks the viewer may see that they wrote, most recently added
+// first (Audiobookshelf's author page order). A person who wrote no such
+// book is not found, so a name the viewer cannot reach does not leak.
 func (s *ABSMediaStore) GetAuthorByID(ctx context.Context, authorID string, access catalog.AccessFilter) (abs.Author, error) {
 	if s.Pool == nil {
 		return abs.Author{}, abs.ErrNotFound
 	}
-	id, err := strconv.Atoi(authorID)
+	id, err := strconv.ParseInt(authorID, 10, 64)
 	if err != nil {
 		return abs.Author{}, abs.ErrNotFound
 	}
-	var name, photo string
-	row := s.Pool.QueryRow(ctx, `SELECT name, photo_path FROM people WHERE id = $1`, id)
-	if err := row.Scan(&name, &photo); err != nil {
+	author := abs.Author{ID: authorID}
+	row := s.Pool.QueryRow(ctx, `SELECT name, photo_path, bio, created_at, updated_at FROM people WHERE id = $1`, id)
+	if err := row.Scan(&author.Name, &author.PosterPath, &author.Description, &author.AddedAt, &author.UpdatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return abs.Author{}, abs.ErrNotFound
 		}
 		return abs.Author{}, fmt.Errorf("abs_media_store: get author: %w", err)
 	}
-	author := abs.Author{ID: authorID, Name: name, PosterPath: photo}
-	conditions := []string{`ip.person_id = $1`, `ip.kind = 7`, `mi.type = 'audiobook'`}
+	conditions := []string{`ip.person_id = $1`, `ip.kind = ` + strconv.Itoa(int(models.PersonKindAuthor)), `mi.type = 'audiobook'`}
 	args := []any{id}
 	argIdx := 2
 	appendAudiobookAccessConditions("mi", access, &conditions, &args, &argIdx)
+	allowed := fmt.Sprintf("$%d", argIdx)
+	args = append(args, access.AllowedLibraryIDs)
 	items, err := s.listAudiobookIDs(ctx, `
 		SELECT mi.content_id
 		FROM item_people ip
 		JOIN media_items mi ON mi.content_id = ip.content_id
 		WHERE `+strings.Join(conditions, " AND ")+`
-		ORDER BY LOWER(mi.title)`, args, access, 0)
+		ORDER BY (SELECT MIN(m.first_seen_at) FROM media_item_libraries m
+		          WHERE m.content_id = mi.content_id
+		            AND (`+allowed+`::int[] IS NULL OR m.media_folder_id = ANY(`+allowed+`))) DESC NULLS LAST,
+		         mi.content_id`, args, access, 0)
 	if err != nil {
 		return abs.Author{}, fmt.Errorf("abs_media_store: get author books: %w", err)
+	}
+	if len(items) == 0 {
+		return abs.Author{}, abs.ErrNotFound
 	}
 	author.Books = items
 	return author, nil
@@ -1521,12 +1777,19 @@ func (s *ABSMediaStore) GetSeriesByName(ctx context.Context, seriesName string, 
 	argIdx := 2
 	appendAudiobookAccessConditions("mi", access, &conditions, &args, &argIdx)
 	where := strings.Join(conditions, " AND ")
+	allowed := fmt.Sprintf("$%d", argIdx)
 	var canonicalName, key *string
+	var addedAt, updatedAt *time.Time
 	if err := s.Pool.QueryRow(ctx, `
-		SELECT MIN(asx.series_name), LOWER(MIN(asx.series_name))
+		SELECT MIN(asx.series_name), LOWER(MIN(asx.series_name)), MIN(seen.first_seen_at), MAX(asx.updated_at)
 		FROM audiobook_series asx
 		JOIN media_items mi ON mi.content_id = asx.content_id
-		WHERE `+where, args...).Scan(&canonicalName, &key); err != nil {
+		LEFT JOIN LATERAL (
+			SELECT MIN(m.first_seen_at) AS first_seen_at FROM media_item_libraries m
+			WHERE m.content_id = mi.content_id
+			  AND (`+allowed+`::int[] IS NULL OR m.media_folder_id = ANY(`+allowed+`))
+		) seen ON TRUE
+		WHERE `+where, append(append([]any(nil), args...), access.AllowedLibraryIDs)...).Scan(&canonicalName, &key, &addedAt, &updatedAt); err != nil {
 		return abs.Series{}, fmt.Errorf("abs_media_store: get series: %w", err)
 	}
 	if canonicalName == nil {
@@ -1537,11 +1800,18 @@ func (s *ABSMediaStore) GetSeriesByName(ctx context.Context, seriesName string, 
 		FROM audiobook_series asx
 		JOIN media_items mi ON mi.content_id = asx.content_id
 		WHERE `+where+`
-		ORDER BY asx.series_index NULLS LAST, LOWER(mi.title)`, args, access, 0)
+		ORDER BY asx.series_index NULLS LAST, LOWER(mi.title), mi.content_id`, args, access, 0)
 	if err != nil {
 		return abs.Series{}, fmt.Errorf("abs_media_store: get series books: %w", err)
 	}
-	return abs.Series{ID: *key, Name: *canonicalName, Books: items}, nil
+	out := abs.Series{ID: *key, Name: *canonicalName, Books: items}
+	if addedAt != nil {
+		out.AddedAt = *addedAt
+	}
+	if updatedAt != nil {
+		out.UpdatedAt = *updatedAt
+	}
+	return out, nil
 }
 
 // likeContains and likePrefix build ILIKE patterns that match term literally.
@@ -1580,82 +1850,176 @@ func (s *ABSMediaStore) SearchLibraryAuthors(ctx context.Context, libraryID int6
 	argIdx := 3
 	scope := audiobookScope(libraryID, access, &args, &argIdx)
 	args = append(args, limit)
-	rows, err := s.Pool.Query(ctx, `
-		SELECT p.id, p.name, COUNT(DISTINCT mi.content_id)::int, COALESCE(p.photo_path, '') <> ''
+	out, err := s.queryAuthorSummaries(ctx, `
+		SELECT p.id, p.name, COUNT(DISTINCT mi.content_id)::int, COALESCE(p.photo_path, '') <> '',
+			p.bio, p.created_at, p.updated_at
 		FROM people p
 		JOIN item_people ip ON ip.person_id = p.id AND ip.kind = `+strconv.Itoa(int(models.PersonKindAuthor))+`
 		JOIN media_items mi ON mi.content_id = ip.content_id
 		WHERE p.name ILIKE $1 AND `+scope+`
-		GROUP BY p.id, p.name
+		GROUP BY p.id
 		ORDER BY (p.name ILIKE $2) DESC, LOWER(p.name), p.id
 		LIMIT $`+strconv.Itoa(argIdx), args...)
 	if err != nil {
 		return nil, fmt.Errorf("abs_media_store: search authors: %w", err)
 	}
-	defer rows.Close()
-	out := []abs.AuthorSummary{}
-	for rows.Next() {
-		var (
-			id       int64
-			name     string
-			books    int
-			hasPhoto bool
-		)
-		if err := rows.Scan(&id, &name, &books, &hasPhoto); err != nil {
-			return nil, fmt.Errorf("abs_media_store: scan author search: %w", err)
-		}
-		out = append(out, abs.AuthorSummary{ID: strconv.FormatInt(id, 10), Name: name, NumBooks: books, HasPhoto: hasPhoto})
-	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // SearchLibrarySeries returns up to limit series with a book the viewer may
 // see in the library whose name contains term, name-prefix matches first,
-// grouped by abs.SeriesID like the series list. Each carries up to four
-// preview books. The name match runs on idx_audiobook_series_name_trgm.
+// grouped by abs.SeriesID like the series list, single-book series included.
+// Each carries every visible book ID. The name match runs on
+// idx_audiobook_series_name_trgm.
 func (s *ABSMediaStore) SearchLibrarySeries(ctx context.Context, libraryID int64, term string, limit int, access catalog.AccessFilter) ([]abs.SeriesSummary, error) {
 	if s.Pool == nil || strings.TrimSpace(term) == "" {
 		return []abs.SeriesSummary{}, nil
 	}
 	args := []any{likeContains(term), likePrefix(term)}
 	argIdx := 3
-	scope := audiobookScope(libraryID, access, &args, &argIdx)
+	from := seriesBooksFrom(libraryID, access, &args, &argIdx, false)
 	args = append(args, limit)
-	rows, err := s.Pool.Query(ctx, `
+	page, _, err := s.scanSeriesPage(ctx, `
 		SELECT LOWER(s.series_name), MIN(s.series_name), COUNT(*)::int,
-			(array_agg(s.content_id ORDER BY COALESCE(s.series_index, 999999), s.content_id))[1:4],
-			(array_agg(mi.title ORDER BY COALESCE(s.series_index, 999999), s.content_id))[1:4],
-			(array_agg(mi.updated_at ORDER BY COALESCE(s.series_index, 999999), s.content_id))[1:4]
-		FROM audiobook_series s
-		JOIN media_items mi ON mi.content_id = s.content_id
-		WHERE s.series_name ILIKE $1 AND `+scope+`
+			MIN(mil.first_seen_at), MAX(s.updated_at), 0::float8, 0
+		`+from+` AND s.series_name ILIKE $1
 		GROUP BY LOWER(s.series_name)
-		HAVING COUNT(*) > 1
 		ORDER BY (MIN(s.series_name) ILIKE $2) DESC, LOWER(s.series_name)
-		LIMIT $`+strconv.Itoa(argIdx), args...)
+		LIMIT $`+strconv.Itoa(argIdx), args)
 	if err != nil {
 		return nil, fmt.Errorf("abs_media_store: search series: %w", err)
 	}
+	if err := s.seriesBooks(ctx, page, libraryID, access); err != nil {
+		return nil, err
+	}
+	return page, nil
+}
+
+// SearchLibraryNarrators returns up to limit narrator names of books the
+// viewer may see in the library that contain term, name-prefix matches
+// first, with their number of such books. The match runs on
+// idx_people_name_trgm.
+func (s *ABSMediaStore) SearchLibraryNarrators(ctx context.Context, libraryID int64, term string, limit int, access catalog.AccessFilter) ([]abs.NameCount, error) {
+	if s.Pool == nil || strings.TrimSpace(term) == "" {
+		return []abs.NameCount{}, nil
+	}
+	args := []any{likeContains(term), likePrefix(term)}
+	argIdx := 3
+	scope := audiobookScope(libraryID, access, &args, &argIdx)
+	args = append(args, limit)
+	return s.queryNameCounts(ctx, "search narrators", `
+		SELECT p.name, COUNT(DISTINCT mi.content_id)::int
+		FROM people p
+		JOIN item_people ip ON ip.person_id = p.id AND ip.kind = `+strconv.Itoa(int(models.PersonKindNarrator))+`
+		JOIN media_items mi ON mi.content_id = ip.content_id
+		WHERE p.name ILIKE $1 AND `+scope+`
+		GROUP BY p.name
+		ORDER BY (p.name ILIKE $2) DESC, LOWER(p.name)
+		LIMIT $`+strconv.Itoa(argIdx), args...)
+}
+
+// SearchLibraryGenres returns up to limit genres of books the viewer may see
+// in the library that contain term, most-used first, with their number of
+// such books.
+func (s *ABSMediaStore) SearchLibraryGenres(ctx context.Context, libraryID int64, term string, limit int, access catalog.AccessFilter) ([]abs.NameCount, error) {
+	if s.Pool == nil || strings.TrimSpace(term) == "" {
+		return []abs.NameCount{}, nil
+	}
+	args := []any{likeContains(term)}
+	argIdx := 2
+	scope := audiobookScope(libraryID, access, &args, &argIdx)
+	args = append(args, limit)
+	return s.queryNameCounts(ctx, "search genres", `
+		SELECT g.genre, COUNT(*)::int
+		FROM media_items mi
+		CROSS JOIN LATERAL unnest(mi.genres) AS g(genre)
+		WHERE g.genre ILIKE $1 AND `+scope+`
+		GROUP BY g.genre
+		ORDER BY COUNT(*) DESC, LOWER(g.genre)
+		LIMIT $`+strconv.Itoa(argIdx), args...)
+}
+
+func (s *ABSMediaStore) queryNameCounts(ctx context.Context, what, sql string, args ...any) ([]abs.NameCount, error) {
+	rows, err := s.Pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("abs_media_store: %s: %w", what, err)
+	}
 	defer rows.Close()
-	out := []abs.SeriesSummary{}
+	out := []abs.NameCount{}
 	for rows.Next() {
-		var (
-			key, name  string
-			books      int
-			ids        []string
-			titles     []string
-			updatedAts []time.Time
-		)
-		if err := rows.Scan(&key, &name, &books, &ids, &titles, &updatedAts); err != nil {
-			return nil, fmt.Errorf("abs_media_store: scan series search: %w", err)
+		var nc abs.NameCount
+		if err := rows.Scan(&nc.Name, &nc.Count); err != nil {
+			return nil, fmt.Errorf("abs_media_store: %s scan: %w", what, err)
 		}
-		previews := make([]abs.SeriesBookPreview, len(ids))
-		for i := range ids {
-			previews[i] = abs.SeriesBookPreview{ContentID: ids[i], Title: titles[i], UpdatedAt: updatedAts[i]}
-		}
-		out = append(out, abs.SeriesSummary{ID: key, Name: name, NumBooks: books, Books: previews})
+		out = append(out, nc)
 	}
 	return out, rows.Err()
+}
+
+// GetMediaFilesForAudiobooks reads the files of several books in one query,
+// each book's files in presentation order like GetMediaFiles. The caller has
+// already authorized the books; the files are filtered by access as there.
+func (s *ABSMediaStore) GetMediaFilesForAudiobooks(ctx context.Context, contentIDs []string, access catalog.AccessFilter) (map[string][]*models.MediaFile, error) {
+	if len(contentIDs) == 0 || s.Files == nil {
+		return map[string][]*models.MediaFile{}, nil
+	}
+	grouped, err := s.Files.ListByContentIDsPresentation(ctx, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("abs_media_store: get media files: %w", err)
+	}
+	for id, files := range grouped {
+		grouped[id] = catalog.FilterMediaFilesByAccess(files, access)
+	}
+	return grouped, nil
+}
+
+// AudiobooksInLibrary reports which of contentIDs are audiobooks in the
+// library the viewer may see.
+func (s *ABSMediaStore) AudiobooksInLibrary(ctx context.Context, libraryID int64, contentIDs []string, access catalog.AccessFilter) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(contentIDs) == 0 || s.Pool == nil {
+		return out, nil
+	}
+	args := []any{contentIDs}
+	argIdx := 2
+	scope := audiobookScope(libraryID, access, &args, &argIdx)
+	rows, err := s.Pool.Query(ctx, `SELECT mi.content_id FROM media_items mi WHERE mi.content_id = ANY($1) AND `+scope, args...)
+	if err != nil {
+		return nil, fmt.Errorf("abs_media_store: audiobooks in library: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("abs_media_store: audiobooks in library: %w", err)
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// FinishedAudiobooks reports which of contentIDs the profile has finished.
+// A user ID that is not an integer has finished nothing.
+func (s *ABSMediaStore) FinishedAudiobooks(ctx context.Context, userID, profileID string, contentIDs []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(contentIDs) == 0 || s.Pool == nil {
+		return out, nil
+	}
+	viewer := newABSViewer(userID, profileID)
+	rows, err := s.Pool.Query(ctx, `
+		SELECT media_item_id FROM user_watch_progress
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3) AND completed`,
+		viewer.userID, viewer.profileID, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("abs_media_store: finished audiobooks: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("abs_media_store: finished audiobooks: %w", err)
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
 }
 
 // AudiobookPosterPath reads one audiobook's poster column. Like the full

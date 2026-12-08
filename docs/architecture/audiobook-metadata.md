@@ -23,11 +23,13 @@ the admin unmatched list both use it.
 
 ## Who owns which field
 
-Admin field locks win over both writers.
+Admin field locks win over both writers. The series lock (`18`,
+`metadata.FieldSeries`) keeps a book's series and its position from the
+tags; the other locks are the shared `metadata.MetadataField` ones.
 
 | Field | Unmatched book | Matched book |
 | --- | --- | --- |
-| Title, original title, series | tags | tags (the enricher never writes them) |
+| Title, original title, series | tags, then the book's path | tags, then the book's path (the enricher never writes them) |
 | Year, genres, studios | tags; year follows the tag even when the tag is empty, genres and studios merge | provider; tags fill only an empty field |
 | Authors, narrators | every tagged author and narrator (multi-value tags are split) replaces the stored credits when they differ | provider; tagged credits are added only for a kind (author or narrator) the book has no credit for |
 | Release date | tags; a date tag that reads as a date or year replaces the stored date, and a missing or unreadable tag keeps it | provider; tags fill only an empty field |
@@ -46,6 +48,10 @@ failure is recorded like a provider failure, so the book stays unmatched and
 is retried under the enrichment backoff. When the
 enricher writes a poster it also writes that poster's thumbhash, empty for an
 uncached remote URL, which image caching fills in later.
+
+Wherever this document says tags, it means the tags with the gaps filled
+from the book's path, as [Reading the folders](#reading-the-folders)
+describes.
 
 When a folder is renamed or moved, the scanner looks for the same recording
 under another path. It reuses an item only when the item's credits contain
@@ -114,6 +120,51 @@ An unchanged book is skipped on rescan, so a change to these rules reaches a
 book only when its files change or a metadata refresh reads its tags again in
 place: the library Refresh Metadata in `full` mode, or an item's Refresh
 Metadata, as the next section describes.
+
+## Reading the folders
+
+A book's path below its library root fills what its tags leave empty, read as
+Audiobookshelf 2.38 reads it (`getBookDataFromDir` in its
+`server/utils/scandir.js`). Audiobookshelf's default metadata precedence puts
+the folder structure first and the audio tags over it, so a tag wins wherever
+both say something; Silo keeps its own tag rules above and fills only the
+fields they leave empty. The code is `parseAudiobookPath` and
+`applyFilesystemFallbacks` (`internal/scanner/audiobook_folder.go`,
+`internal/scanner/audiobook.go`).
+
+- The path is taken below the deepest configured library root that holds the
+  book. Its last folder is the title folder; the one above it names the
+  authors; with a third, the middle one is the series:
+  `Author/Series/Title`. Deeper folders are ignored, so a library laid out
+  `Genre/Author/Title` reads the genre as the author and the author as the
+  series, as Audiobookshelf does.
+- The title folder gives up, in this order: an ASIN in brackets
+  (`[B0015T963C]`), trailing narrators in braces (`{Narrator}`), the series
+  position (only below a series folder), and a leading year (`1995 - ` or
+  `(1995) - `). What remains is the title.
+- A position is the first ` - ` piece that is a number of up to three digits
+  with up to two decimals, optionally labeled `Vol`, `Vol.`, `Volume` or
+  `Book`: `1 - Title`, `Vol. 3 Title`, `Title - Book 2`, `6. Title`. A number
+  followed by words without a label or a dot (`101 Dalmatians`) is a title.
+- Author and narrator folders name several people with `&`, ` and `, `;` or
+  `,`, and `Last, First` pairs when the first piece is a last name alone.
+  Each name is read as Audiobookshelf's `parseFullName` reads it, which drops
+  titles (`Sir`, `Dr.`), suffixes (`Jr.`) and nicknames.
+- A field the tags fill keeps the tag value. A position fills a tagged series
+  only when the folder names the same series. A loose file in a library root
+  has no folders: only its title, from its file name, falls back.
+
+A title from the path goes through the same cleanup as a title from a file
+name (dots and underscores read as spaces, `audiobook` and `unabridged`
+suffixes dropped), which Audiobookshelf does not do. Audiobookshelf's optional
+subtitle split (" - Subtitle") is off by default there and Silo stores no
+subtitle, so the subtitle stays in the title.
+
+Folder-derived credits, year, series and ASIN are written like tagged ones and
+follow the ownership table: on a matched book they fill only an empty field or
+a missing credit kind. Rename detection compares them like tagged ones, so a
+moved book whose tags name nobody is found again when its folders name its
+author and narrator and its tags or folders its year.
 
 ## Reading the tags again
 
@@ -188,6 +239,19 @@ enricher (`internal/audiobooks/enrichment_refresh.go`).
 
 None of these changes a book's content ID, files, library membership,
 progress, or favorites, or merges it into another item.
+
+## Audiobookshelf admin edits
+
+The Audiobookshelf-compatible listener's genre and narrator routes
+(`internal/audiobooks/abs/admin_catalog.go`, `admin_libraries.go`) edit books
+as an admin does in Silo: each book is written through the admin metadata
+editor, genres with `AdminHandler.UpdateCatalogItemMetadata` and narrators with
+`AdminHandler.ReplaceItemCredits`, and the edit adds the field's admin lock,
+the genre lock for a genre rename or removal and the crew lock for a narrator
+rename or removal. The crew lock also holds the book's authors, so after a
+narrator edit neither the tags nor a provider match change the book's credits
+until an admin unlocks it or runs Refresh Metadata in `reset` mode. These
+routes change audiobooks only, never a movie or series.
 
 ## The enrichment sweep
 
@@ -274,3 +338,53 @@ waiting for its first attempt is not listed. Rows from before the state table
 recorded no outcome, so a book skipped back then is listed too: it has no
 match either, and the enricher no longer revisits it. A match removes a book
 from the list.
+
+## Edits through the Audiobookshelf API
+
+The Audiobookshelf-compatible listener's catalog-editing routes
+(`internal/audiobooks/abs/catalog_edit.go`) are an admin edit: only the
+acting admin holds Audiobookshelf's `update` and `upload` permissions, and
+`ABSCatalogEditor` (`internal/audiobooks/abs_catalog_editor.go`) saves each
+edit through the catalog's metadata write path with the lock of every field
+it changes, in one transaction. A scan or a metadata refresh then keeps the
+edit as it keeps any locked field. Nothing is written to the media folders.
+
+| Audiobookshelf field | Silo storage | Lock it takes |
+| --- | --- | --- |
+| title | title (a default sort title follows it) | name (`0`) |
+| subtitle, description | tagline, overview (description sanitized as Audiobookshelf does) | overview (`1`) |
+| genres | genres | genres (`2`) |
+| publisher | studios, as the one studio | studios (`3`) |
+| authors, narrators | author and narrator credits | crew (`5`), which covers both kinds |
+| publishedYear, publishedDate | year, release date | release dates (`13`) |
+| series and sequence | the book's `audiobook_series` row: the first series only, a sequence that is a number | series (`18`) |
+| language | original language | none; a scan only fills an empty language |
+| chapters | `audiobook_chapter_overrides` | none needed: no scan writes it |
+| cover (upload, URL, or an image in the book's folder) | the poster, cached as artwork | poster (`14`) |
+
+ISBN, ASIN, explicit, abridged and tags have no storage: an edit of them
+saves nothing, and the item keeps reporting them as before. An author rename
+renames the person on every item that credits them, or, when another
+audiobook author has the name, moves the books' author credits to that
+person; either way the books take the crew lock, since a rescan would
+otherwise credit the tagged name again. A series rename renames the series on
+every book in it and gives them the series lock; the series ID, its
+lowercased name, changes with it. An author's description and photo are
+stored on the person; only people with a provider ID are refreshed from a
+provider, which an author named by tags is not.
+
+An admin's chapter list replaces the chapters the files carry wherever a
+book's chapters are shown: the Audiobookshelf item and playback session use
+it as the book's chapters, and the native item detail and versions lay it
+over the parts, each chapter in the part it starts in
+(`catalog.SplitAudiobookChapters`). Reset to Provider removes it with the
+locks.
+
+Match on an item runs the enricher's admin refresh step (`RefreshItem`), so
+the ownership rules above decide what it changes; its provider, title,
+author, ISBN, ASIN and override options do not steer it. An item scan queues
+a scan of the book's root, which any server's scan workers run, and answers
+when its run ends. The routes that delete a book, a cover, a file, an author
+or an author's photo answer 403 to everyone, administrators included, as
+does the upload of media files; a track reorder or
+exclusion, which Silo cannot represent, answers 403 too.

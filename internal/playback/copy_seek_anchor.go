@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -16,13 +17,25 @@ import (
 )
 
 const (
-	maxConcurrentCopySeekProbes = 4
-	copySeekProbeTimeout        = 15 * time.Second
+	maxConcurrentCopySeekProbes   = 4
+	copySeekProbeTimeout          = 15 * time.Second
+	maxCopySeekAnchorCacheEntries = 2048
 )
 
+type copySeekAnchorCacheKey struct {
+	ffmpegPath      string
+	inputPath       string
+	fileSize        int64
+	modTimeNS       int64
+	seekMillis      int64
+	segmentDuration int
+}
+
 var (
-	copySeekProbeGroup singleflight.Group
-	copySeekProbeSlots = make(chan struct{}, maxConcurrentCopySeekProbes)
+	copySeekProbeGroup    singleflight.Group
+	copySeekProbeSlots    = make(chan struct{}, maxConcurrentCopySeekProbes)
+	copySeekAnchorCacheMu sync.RWMutex
+	copySeekAnchorCache   = map[copySeekAnchorCacheKey]copySeekAnchor{}
 )
 
 type copySeekAnchor struct {
@@ -60,6 +73,25 @@ func ResolveCopySeekAnchor(
 	}
 
 	resolvedFFmpegPath := ResolveFFmpegPath(ffmpegPath)
+	var cacheKey copySeekAnchorCacheKey
+	canCache := false
+	if info, statErr := fspath.StatContext(ctx, inputPath); statErr == nil && info != nil {
+		cacheKey = copySeekAnchorCacheKey{
+			ffmpegPath:      resolvedFFmpegPath,
+			inputPath:       inputPath,
+			fileSize:        info.Size(),
+			modTimeNS:       info.ModTime().UnixNano(),
+			seekMillis:      int64(math.Round(requestedSeekSeconds * 1000)),
+			segmentDuration: segmentDuration,
+		}
+		canCache = true
+		copySeekAnchorCacheMu.RLock()
+		if cached, ok := copySeekAnchorCache[cacheKey]; ok {
+			copySeekAnchorCacheMu.RUnlock()
+			return cached.seconds, cached.segment, nil
+		}
+		copySeekAnchorCacheMu.RUnlock()
+	}
 	key := strings.Join([]string{
 		resolvedFFmpegPath,
 		inputPath,
@@ -76,7 +108,16 @@ func ResolveCopySeekAnchor(
 			return copySeekAnchor{}, probeCtx.Err()
 		}
 		seconds, segment, err := resolveCopySeekAnchor(probeCtx, resolvedFFmpegPath, inputPath, requestedSeekSeconds, segmentDuration)
-		return copySeekAnchor{seconds: seconds, segment: segment}, err
+		anchor := copySeekAnchor{seconds: seconds, segment: segment}
+		if err == nil && canCache {
+			copySeekAnchorCacheMu.Lock()
+			if len(copySeekAnchorCache) >= maxCopySeekAnchorCacheEntries {
+				clear(copySeekAnchorCache)
+			}
+			copySeekAnchorCache[cacheKey] = anchor
+			copySeekAnchorCacheMu.Unlock()
+		}
+		return anchor, err
 	})
 
 	select {
@@ -99,11 +140,12 @@ func resolveCopySeekAnchor(
 	segmentDuration int,
 ) (float64, int, error) {
 
+	analyzeDuration, probeSize := inputProbeBudget(inputPath, false)
 	cmd := fspath.CommandContext(ctx, ffmpegPath,
 		"-v", "error",
 		"-fflags", "+genpts+fastseek",
-		"-analyzeduration", "3000000",
-		"-probesize", "5000000",
+		"-analyzeduration", analyzeDuration,
+		"-probesize", probeSize,
 		"-ss", fmt.Sprintf("%.3f", requestedSeekSeconds),
 		"-i", inputPath,
 		// Match the remux transport's 0:V:0 map. Uppercase V excludes attached

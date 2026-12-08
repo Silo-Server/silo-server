@@ -135,6 +135,12 @@ func TestRequestExecutionFingerprintBindsRecipeButNotArtifactHandle(t *testing.T
 	if got := handleOnly.ExecutionFingerprint(); got != want {
 		t.Fatalf("artifact handle changed execution fingerprint: %q != %q", got, want)
 	}
+	// Artifacts prepared before the progressive flag existed keep their keys.
+	progressive := base
+	progressive.SourceVideoProgressive = true
+	if got := progressive.ExecutionFingerprint(); got != want {
+		t.Fatalf("progressive source flag changed execution fingerprint: %q != %q", got, want)
+	}
 	changed := base
 	changed.SoftwareVideoDecode = false
 	if got := changed.ExecutionFingerprint(); got == want {

@@ -52,24 +52,40 @@ type AdminAccountCapabilitiesOutput struct {
 
 type AdminAccountCapabilitiesOutputBody struct {
 	Capability
-	Available            bool `json:"available"`
-	GuardedConfiguration bool `json:"guarded_configuration"`
-	DefaultProfile       bool `json:"default_profile"`
-	ExactIdentityFilter  bool `json:"exact_identity_filter"`
-	AccessGroups         bool `json:"access_groups"`
-	ProfileLimits        bool `json:"profile_limits" doc:"Whether access groups and account policy overrides take max_profiles, the household profile limit; null on an account inherits its group's limit"`
-	PasswordResetLink    bool `json:"password_reset_link" doc:"Whether createAdminUserPasswordReset can return a link to share; needs the server's public URL"`
-	PasswordResetEmail   bool `json:"password_reset_email" doc:"Whether createAdminUserPasswordReset can email the link; needs the public URL and a configured mail server"`
-	OwnershipTransfer    bool `json:"ownership_transfer" doc:"Whether transferAdminUserOwnership can make another enabled admin the server Owner"`
-	AccountDevices       bool `json:"account_devices" doc:"Whether listAdminUserDevices can list an account's registered devices"`
-	LoginSessions        bool `json:"login_sessions" doc:"Whether administrators can inspect and revoke a user's login sessions; separate from playback sessions and device registrations"`
-	WatchSummary         bool `json:"watch_summary" doc:"Whether getAdminUserWatchSummary can total an account's finalized plays"`
-	AccountDownloads     bool `json:"account_downloads" doc:"Whether listAdminUserDownloads, getAdminUserDownloadSummary and listAdminUserDownloadSubscriptions are available"`
-	RequestUsage         bool `json:"request_usage" doc:"Whether getAdminRequestUserUsage can report an account's request quota use"`
-	PolicyDefaults       bool `json:"policy_defaults" doc:"Whether getAdminUserPolicyDefaults reports the policy an admin or a regular account with no access group uses for fields it does not override"`
-	ProfileAvatars       bool `json:"profile_avatars" doc:"Whether listAdminUserProfiles returns each profile's avatar, avatar_url and avatar_source as listProfiles does"`
-	ProfileSections      bool `json:"profile_sections" doc:"Whether listAdminUserProfileSectionOverrides, getAdminUserProfileSectionSettings, replaceAdminUserProfileSectionOverrides and resetAdminUserProfileSectionOverrides can read and change one profile's page layout"`
-	ProfileManagement    bool `json:"profile_management" doc:"Whether getAdminUserProfile, createAdminUserProfile, updateAdminUserProfile and deleteAdminUserProfile can read and change an account's profiles, including setting or removing a profile's PIN, and whether listAdminUserProfiles reports has_pin, is_primary and is_child"`
+	Available                  bool `json:"available"`
+	GuardedConfiguration       bool `json:"guarded_configuration"`
+	DefaultProfile             bool `json:"default_profile"`
+	ExactIdentityFilter        bool `json:"exact_identity_filter"`
+	AccessGroups               bool `json:"access_groups"`
+	ProfileLimits              bool `json:"profile_limits" doc:"Whether access groups and account policy overrides take max_profiles, the household profile limit; null on an account inherits its group's limit"`
+	PasswordResetLink          bool `json:"password_reset_link" doc:"Whether createAdminUserPasswordReset can return a link to share; needs the server's public URL"`
+	PasswordResetEmail         bool `json:"password_reset_email" doc:"Whether createAdminUserPasswordReset can email the link; needs the public URL and a configured mail server"`
+	OwnershipTransfer          bool `json:"ownership_transfer" doc:"Whether transferAdminUserOwnership can make another enabled admin the server Owner"`
+	AccountDevices             bool `json:"account_devices" doc:"Whether listAdminUserDevices can list an account's registered devices"`
+	LoginSessions              bool `json:"login_sessions" doc:"Whether administrators can inspect and revoke a user's login sessions; separate from playback sessions and device registrations"`
+	WatchSummary               bool `json:"watch_summary" doc:"Whether getAdminUserWatchSummary can total an account's finalized plays"`
+	AccountDownloads           bool `json:"account_downloads" doc:"Whether listAdminUserDownloads, getAdminUserDownloadSummary and listAdminUserDownloadSubscriptions are available"`
+	RequestUsage               bool `json:"request_usage" doc:"Whether getAdminRequestUserUsage can report an account's request quota use"`
+	PolicyDefaults             bool `json:"policy_defaults" doc:"Whether getAdminUserPolicyDefaults reports the policy an admin or a regular account with no access group uses for fields it does not override"`
+	ProfileAvatars             bool `json:"profile_avatars" doc:"Whether listAdminUserProfiles returns each profile's avatar, avatar_url and avatar_source as listProfiles does"`
+	ProfileSections            bool `json:"profile_sections" doc:"Whether listAdminUserProfileSectionOverrides, getAdminUserProfileSectionSettings, replaceAdminUserProfileSectionOverrides and resetAdminUserProfileSectionOverrides can read and change one profile's page layout"`
+	ProfileManagement          bool `json:"profile_management" doc:"Whether getAdminUserProfile, createAdminUserProfile, updateAdminUserProfile and deleteAdminUserProfile can read and change an account's profiles, including setting or removing a profile's PIN, and whether listAdminUserProfiles reports has_pin, is_primary and is_child"`
+	ProfileCollections         bool `json:"profile_collections" doc:"Whether the operations under /admin/users/{id}/profiles/{profile_id}/collections (listAdminUserProfileCollections and the rest) can read and change one profile's personal collections, their items, posters, imports and sort preferences, and list the server collections that profile can see"`
+	ProfileCatalog             bool `json:"profile_catalog" doc:"Whether listAdminUserProfileCatalogItems, queryAdminUserProfileCatalogItems, getAdminUserProfileCatalogFilters and getAdminUserProfileCatalogItem can search and read the catalog as one profile of an account sees it, with that profile's access and watch state. False without a pagination signing secret, which the catalog pages need; the filters and item reads work without one"`
+	ProfileLibraries           bool `json:"profile_libraries" doc:"Whether listAdminUserProfileLibraries lists the libraries one profile of an account sees, resolved by the server, with include_hidden and hidden_by_profile"`
+	SettingsEffective          bool `json:"settings_effective" doc:"Whether listAdminUserEffectiveSettings and resolveAdminUserEffectiveSettings resolve an account's or profile's effective settings, with server policy constraints"`
+	SettingsBatch              bool `json:"settings_batch" doc:"Whether updateAdminUserSettingValues stores and clears up to 200 setting values in one all-or-nothing request"`
+	SettingsFilters            bool `json:"settings_filters" doc:"Whether listAdminUserSettingValues takes the scope, profile_id and keys filters"`
+	NavigationShortcuts        bool `json:"navigation_shortcuts" doc:"Whether updateAdminUserProfileNavigationShortcut adds or removes one navigation shortcut of a profile"`
+	PluginSettings             bool `json:"plugin_settings" doc:"Whether listAdminUserPluginSettings, getAdminUserPluginSettings and updateAdminUserPluginSettings read and replace an account's plugin settings; secret values are withheld"`
+	ProfileSectionPreview      bool `json:"profile_section_preview" doc:"Whether previewAdminUserProfileSection previews a section definition as one profile of an account would see it"`
+	ProfileSectionBaseline     bool `json:"profile_section_baseline" doc:"Whether getAdminUserProfileSectionBaseline answers one profile's pre-override section baseline, with tokens bound to that profile; false when layout baseline signing is not configured"`
+	ProfileSectionVisibility   bool `json:"profile_section_visibility" doc:"Whether getAdminUserProfileSectionSettings rows carry visible_to_profile"`
+	ProfileSectionValidation   bool `json:"profile_section_validation" doc:"Whether replaceAdminUserProfileSectionOverrides refuses a row naming a collection the profile cannot see with 422 at that reference"`
+	ProfileAvatarWrites        bool `json:"profile_avatar_writes" doc:"Whether uploadAdminUserProfileAvatar and deleteAdminUserProfileAvatar upload and remove a profile's avatar"`
+	TitleAllowances            bool `json:"title_allowances" doc:"Whether the /admin/users/{id}/profiles/{profile_id}/allowed-titles and allowed-collections operations and listAdminUserTitleAllowanceProfiles read and change the titles and personal collections a profile is allowed above its limits. False on a server whose user store cannot keep allowances, where those operations answer 503"`
+	ServerCollectionAllowances bool `json:"server_collection_allowances" doc:"Whether the /admin/users/{id}/profiles/{profile_id}/allowed-server-collections operations read and change the server collections a profile is allowed live above its limits. False on a server whose user store cannot keep allowances, where those operations answer 503"`
+	HomeDismissals             bool `json:"home_dismissals" doc:"Whether listAdminUserProfileHomeDismissals, dismissAdminUserProfileHomeItem and undismissAdminUserProfileHomeItem list, dismiss and restore a profile's Continue Watching and Next Up cards"`
 }
 
 type AdminAccountPolicyInput struct {
@@ -269,8 +285,9 @@ func registerAdminAccounts(reg *Registry) {
 		out.Body.RequestUsage = reg.deps.AdminRequestUsage != nil
 		out.Body.PolicyDefaults = true
 		out.Body.ProfileAvatars = reg.deps.AdminAccounts != nil
-		out.Body.ProfileSections = reg.deps.AdminAccounts != nil && reg.deps.AdminProfileSections != nil
+		out.Body.ProfileSections = reg.deps.AdminAccounts != nil && reg.deps.ViewerAccess != nil && reg.deps.AdminProfileSections != nil
 		out.Body.ProfileManagement = reg.deps.AdminAccounts != nil && reg.deps.Profiles != nil
+		reg.adminProfileCapabilities(&out.Body)
 		if resets := reg.deps.PasswordResets; resets != nil {
 			caps := resets.PasswordResetCapabilities(ctx)
 			out.Body.PasswordResetLink, out.Body.PasswordResetEmail = caps.Link, caps.Email

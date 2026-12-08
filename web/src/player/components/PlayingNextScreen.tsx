@@ -1,3 +1,4 @@
+import { ClampedText } from "@/components/ClampedText";
 import "@/styles/player-hud.css";
 import {
   AIR_DATE_TITLE_SEPARATOR,
@@ -329,12 +330,14 @@ function PlayingNextContent({
                   )}
                 </div>
                 {nextEpisode.overview && !hideOverview && (
-                  <p
-                    className="mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed text-[var(--hud-ash)]"
+                  // Centered like the lines above it on a phone while it fits. Chrome
+                  // clips the "…" of a centered cut line that nearly fills the box, so
+                  // cut text that runs the other way aligns to its own start (app.css).
+                  <ClampedText
+                    text={nextEpisode.overview}
                     title={nextEpisode.overview}
-                  >
-                    {nextEpisode.overview}
-                  </p>
+                    className="mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed text-[var(--hud-ash)]"
+                  />
                 )}
                 {nextEpisode.overview &&
                   !hideOverview &&

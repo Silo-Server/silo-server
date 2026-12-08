@@ -29,13 +29,14 @@ import (
 func newTestHandler(t *testing.T, deps Dependencies) http.Handler {
 	t.Helper()
 	deps.testRegister = registerProbes
+	deps.probeSchemas = true
 	return NewHandler(deps)
 }
 
 // sharedTransportHandler serves only stateless transport probes and discovery reads.
 // Tests that mutate guarded probes or change dependencies build a fresh handler.
 var sharedTransportHandler = sync.OnceValue(func() http.Handler {
-	return NewHandler(Dependencies{testRegister: registerProbes})
+	return NewHandler(Dependencies{testRegister: registerProbes, probeSchemas: true})
 })
 
 type problemDoc struct {
@@ -159,9 +160,11 @@ func TestCommittedArtifactMatchesRouter(t *testing.T) {
 			t.Errorf("document carries %q", forbidden)
 		}
 	}
-	// The home routes (/api/v2/home/...) are a real path segment, not a
-	// Unix home directory; strip that prefix before the leak check.
+	// The home routes (/api/v2/home/... and a profile's
+	// .../{profile_id}/home/...) are a real path segment, not a Unix home
+	// directory; strip them before the leak check.
 	scrubbed := bytes.ReplaceAll(generated, []byte(Prefix+"/home/"), nil)
+	scrubbed = bytes.ReplaceAll(scrubbed, []byte("{profile_id}/home/"), nil)
 	for _, needle := range []string{"/Users/", "/home/", "localhost"} {
 		if bytes.Contains(scrubbed, []byte(needle)) {
 			t.Errorf("document contains %s", needle)

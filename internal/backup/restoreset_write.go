@@ -574,8 +574,8 @@ func sectionCollectionID(config json.RawMessage) string {
 	return c.ID
 }
 
-// readItemArtwork reads the uploaded images items and seasons show: the
-// slots an admin can upload to.
+// readItemArtwork reads the uploaded images items, seasons and episodes show:
+// the slots an admin can upload to.
 func readItemArtwork(ctx context.Context, tx pgx.Tx) ([]ItemArtworkEntry, error) {
 	var out []ItemArtworkEntry
 	type slot struct{ image, path, source, thumb string }
@@ -641,6 +641,11 @@ func readItemArtwork(ctx context.Context, tx pgx.Tx) ([]ItemArtworkEntry, error)
 	if err := read(`SELECT s.content_id, s.series_id, COALESCE(m.title, '') || ' season ' || s.season_number, 'season', `+columns("s", seasonSlots)+`
 		FROM seasons s LEFT JOIN media_items m ON m.content_id = s.series_id WHERE `+where("s", seasonSlots)+` ORDER BY s.content_id`, "season", seasonSlots, true); err != nil {
 		return nil, fmt.Errorf("reading uploaded season artwork: %w", err)
+	}
+	episodeSlots := []slot{{"still", "still_path", "still_source_path", "still_thumbhash"}}
+	if err := read(`SELECT e.content_id, e.series_id, COALESCE(m.title, '') || ' S' || e.season_number || 'E' || e.episode_number, 'episode', `+columns("e", episodeSlots)+`
+		FROM episodes e LEFT JOIN media_items m ON m.content_id = e.series_id WHERE `+where("e", episodeSlots)+` ORDER BY e.content_id`, "episode", episodeSlots, true); err != nil {
+		return nil, fmt.Errorf("reading uploaded episode artwork: %w", err)
 	}
 	return out, nil
 }

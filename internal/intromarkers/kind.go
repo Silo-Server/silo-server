@@ -1,6 +1,7 @@
 package intromarkers
 
 import (
+	"math"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/markers"
@@ -42,9 +43,10 @@ func (m candidateMarker) present() bool {
 	return m.Start != nil && m.End != nil
 }
 
-// overlaps reports whether the present marker m shares any time with segment.
-func (m candidateMarker) overlaps(segment Segment) bool {
-	return *m.Start < segment.End && segment.Start < *m.End
+// startsAt reports whether the present marker m starts where segment does,
+// within storedMarkerTolerance.
+func (m candidateMarker) startsAt(segment Segment) bool {
+	return math.Abs(*m.Start-segment.Start) <= storedMarkerTolerance
 }
 
 // providerAbsent reports whether m is an online provider's answer that the

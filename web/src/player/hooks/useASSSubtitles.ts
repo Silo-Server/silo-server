@@ -281,7 +281,7 @@ export function useASSSubtitles(
       let fallbackFontData: Uint8Array[] | null = null;
       if (fallbackFont) {
         try {
-          fallbackFontData = await loadSubtitleFallbackFontData(fallbackFont);
+          fallbackFontData = await loadSubtitleFallbackFontData(fallbackFont, subContent);
         } catch (err) {
           if (!cancelled) {
             console.error(

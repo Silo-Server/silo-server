@@ -16,7 +16,6 @@ import { useMissingSeasonsRequestable } from "@/hooks/useCanRequest";
 import { RequestSeasonsDialog } from "@/components/RequestSeasonsDialog";
 import CastCarousel from "@/components/CastCarousel";
 import { buildCrewGroups } from "@/components/castCrewGroups";
-import EditMetadataDialog from "@/components/EditMetadataDialog";
 import EpisodeOrderDialog from "@/components/EpisodeOrderDialog";
 import EpisodeOrderSummary from "@/components/EpisodeOrderSummary";
 import MatchItemDialog from "@/components/MatchItemDialog";
@@ -45,6 +44,7 @@ import { cn } from "@/lib/utils";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useT } from "@/i18n";
+import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 /** Series lead with their creators; one without Creator credits keeps showing its directors. */
 const SERIES_LEAD_JOBS = ["Creator", "Director"] as const;
@@ -146,24 +146,28 @@ export default function SeriesContent({
   // The party's default episode is the one the play button starts. The server
   // resolves each season's target with the same rule as the series target, so
   // the season holding it is the one whose own target matches. Its episode
-  // list (shared with the grid on single-season shows) names the episode.
+  // list (shared with the grid on single-season shows) names the episode, or
+  // the multi-episode row that plays it when the list folds it into one.
   const nextUpSeason = item.play_content_id
     ? seasons.find((season) => season.play_content_id === item.play_content_id)
     : undefined;
   const nextUpEpisode = useItemEpisodes(nextUpSeason?.content_id, libraryId).data?.episodes.find(
-    (episode) => episode.content_id === item.play_content_id,
+    (episode) =>
+      episode.content_id === item.play_content_id ||
+      episode.spanned_episodes?.some((part) => part.content_id === item.play_content_id),
   );
   const watchTogether = useDetailWatchTogether({
     item,
     target: nextUpEpisode
       ? {
-          content_id: nextUpEpisode.content_id,
+          content_id: item.play_content_id ?? nextUpEpisode.content_id,
           title: nextUpEpisode.title,
           subtitle: episodeSubtitle(
             item.episode_labels,
             nextUpEpisode.air_date,
             nextUpEpisode.season_number,
             nextUpEpisode.episode_number,
+            nextUpEpisode.episode_number_end,
           ),
           poster_url: item.poster_url,
           poster_thumbhash: item.poster_thumbhash,
@@ -321,8 +325,8 @@ export default function SeriesContent({
       }
       overlays={
         <>
-          {canCurateMetadata && (
-            <EditMetadataDialog item={item} open={editOpen} onOpenChange={setEditOpen} />
+          {canCurateMetadata && editOpen && (
+            <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
           )}
           {canCurateMetadata && (
             <MatchItemDialog

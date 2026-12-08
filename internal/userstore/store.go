@@ -260,7 +260,11 @@ type UserStore interface {
 
 	// Section Overrides
 	ListSectionOverrides(ctx context.Context, profileID, scope, libraryID string) ([]SectionOverride, error)
-	SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, overrides []SectionOverride) error
+	// SaveSectionOverrides stores the profile's overrides for one page. A nil
+	// listed replaces the whole page; otherwise it replaces only the entries
+	// listed or named by a write (see MergeSectionOverrides) and keeps the rest.
+	// A refused merge returns its sentinel and leaves the stored set unchanged.
+	SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []SectionOverride) error
 	ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) error
 	// RenameCollectionRows retitles the account's profile-built rows for one
 	// collection (kind is CollectionKindLibrary or CollectionKindUser) whose

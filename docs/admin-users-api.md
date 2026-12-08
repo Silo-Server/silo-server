@@ -18,6 +18,12 @@ It also reports the account projections below that depend on optional services:
 and series monitors), `request_usage`, `profile_sections` (profile page layouts) and
 `profile_management` (profile reads and writes, below). A read whose flag is false answers 503.
 `profile_avatars` reports that the profile collection below carries avatars.
+The flags for managing one profile on another account (`profile_collections`,
+`profile_catalog`, `profile_libraries`, `settings_effective`, `settings_batch`,
+`settings_filters`, `navigation_shortcuts`, `plugin_settings`,
+`profile_section_preview`, `profile_section_baseline`, `profile_section_visibility`,
+`profile_section_validation`, `profile_avatar_writes`, `title_allowances`,
+`server_collection_allowances` and `home_dismissals`) are described [below](#managing-one-profile-on-another-account).
 Unsupported services return a capability or dependency Problem Details response.
 The existing paginated account list remains at `GET /api/v2/admin/users`.
 
@@ -278,6 +284,13 @@ account the Owner, enables it, and grants it the administrator role if needed; a
 role or status change signs the account out. The previous Owner stays an
 administrator.
 
+The Audiobookshelf listener's user routes (beta, `/api/users`) change accounts
+through the same account administration, so these rules apply there too: an
+Audiobookshelf user is a login account, and the server Owner is its `root` user.
+An account created there gets a default profile and, without an email, a
+reserved `.invalid` placeholder address that the listener reports as no email.
+Its library permissions change only the account's audiobook libraries.
+
 ## Access groups
 
 `/api/v2/admin/access-groups` supports bounded list and create operations; the
@@ -289,6 +302,13 @@ ETag; delete returns 204. Missing/stale guards return 428/412.
 default group in the same transaction and advances their
 `access_policy_revision`. Members stay signed in and get the default group's
 access on their next request, as for a single account moved between groups.
+A group that a sign-in provider's group mapping uses, as a rule's target or its
+fallback, is not deleted: 409 `conflict` names the plugin. Change the mapping
+first ([Access groups from provider groups](architecture/external-sign-in.md#access-groups-from-provider-groups)).
+
+Changing an account's `access_group_id` pins it: a linked sign-in provider's
+group rules leave the account alone until an administrator hands it back with
+`updateAdminUserAccessGroupManagement` or adoption ([auth-api.md](auth-api.md#external-sign-in)).
 
 Group configuration changes advance a monotonic revision, including default-group
 changes. Canonical editor responses exclude changing membership counts; list
@@ -389,7 +409,7 @@ routes, so a client reuses its types and editor:
 | --- | --- |
 | `GET /sections` | The profile's saved overrides (`listAdminUserProfileSectionOverrides`), as `listProfileSectionOverrides` |
 | `GET /sections/settings` | The page as the profile's layout orders it (`getAdminUserProfileSectionSettings`), as `getProfileSectionSettings` |
-| `PUT /sections` | Replaces the override set (`replaceAdminUserProfileSectionOverrides`); 204 |
+| `PUT /sections` | Replaces the override set (`replaceAdminUserProfileSectionOverrides`); with `listed_ids` present it replaces only the listed and named rows and keeps every other saved override, and refuses with 422 a page that would exceed 500 entries after the merge, a write that reuses the `id` of a row the save keeps, a listed id that names both a section on the page and a profile-built row, and a profile-built row with no `id`; 204 |
 | `DELETE /sections` | Deletes the override set, so the profile follows the admin layout again (`resetAdminUserProfileSectionOverrides`); 204 |
 
 A profile that is not one of the account's answers 404, as does an unknown account
@@ -397,16 +417,299 @@ or, for a library page, a library that does not exist or is disabled. The
 administrator's own library access does not limit which library pages they can address.
 Each write acts on that one profile; other profiles on the account and on the
 server keep their layouts. `PUT` runs the profile route's validation and recipe
-gate with the account's own role, not the administrator's: the profile re-saves
-its whole set on every change, so a section it could not save itself would make
-its later saves fail. The settings read applies no library-access
+gate with the account's own role, not the administrator's: the profile can send
+any saved row again on a later save, so a section it could not save itself would
+make that save fail. The settings read applies no library-access
 filter: it lists every section the layout orders, including ones the account cannot
-currently see, so a full-replacement save keeps their positions.
+currently see, so the editor can list them and a save keeps their positions.
 
 A write or reset for a profile other than the caller's acting profile logs the
 same structured audit record as an administrator's setting write (`settings changed
 for another profile`, identity only), with `setting_key` `profile_sections`, `scope`
 set to the page scope, and `library_id` for a library page. Account capabilities advertise `profile_sections`.
+
+`PUT` and `DELETE` follow the Owner rules: only the server Owner may change the
+layout of a profile on the Owner's account or another admin account (403
+`permission_denied`).
+
+A row's config can name collections: `library_collection_id` or
+`user_collection_id` at the top of the config (a collection row), or in each entry
+of `collections` (a row of collections). Only what the row reads counts: a
+collection row reads the ids at the top of its config, a row of collections its
+`collections` list, and other rows neither. When both ids are set, a collection
+row reads `user_collection_id` and an entry of a row of collections
+`library_collection_id`. A collection row reads
+`library_collection_id` as sent, untrimmed. `PUT` requires each reference a row did
+not already hold to name a collection the profile can see and the row would show
+(`profile_section_validation`):
+
+- a personal collection that is the profile's own or shared on its login, except
+  in a row of collections that overrides an admin section, which shows server
+  collections only;
+- a server collection held by an enabled library the profile may access (a library
+  it only hides counts); on a library page, held by that page's library. A
+  collection row may also name one held by no library when the profile's library
+  access is unrestricted;
+- in a row of collections, additionally a server collection the collection lists
+  show (not a hidden one), never one held by no library.
+
+A reference that fails is refused with 422 `validation_failed`, code `invalid`, at
+the reference (for example `body.overrides[0].user_config.user_collection_id`); a
+reference whose value is not a string is refused there with code `invalid_type`,
+on any row.
+A profile-built collection row or row of collections reads its ids as strings in
+its own config check first, so there a value that is not a string is refused with
+code `invalid` at `body.overrides`. Nothing is saved. A reference is accepted again on the row that already held it
+(the override of the same admin section, or the profile-built row with the same
+id), so a client can resend a saved layout whose collection was since deleted;
+another row may not newly name that collection. An override of an admin section may
+also resend what that admin section's own config names, when the admin section is
+on the page being saved.
+
+The profile's own `PUT /api/v2/profile/sections` does not check references: the web
+layout import sends server collection references it has no list to check, and a row
+never shows a collection the profile cannot see.
+
+Each row of `GET /sections/settings` carries `visible_to_profile`
+(`profile_section_visibility`): whether the
+profile actually sees it, by the rule its own `getProfileSectionSettings` filters
+with. The read still lists every row so an editor can send a complete `listed_ids`.
+
+| Route below `/api/v2/admin/users/{id}/profiles/{profile_id}` | Response |
+| --- | --- |
+| `POST /sections/preview` | A section definition previewed as the profile would see the row (`previewAdminUserProfileSection`, `profile_section_preview`), with the body and answer of `previewAdminSection` |
+| `GET /sections/baseline` | The profile's pre-override baseline (`getAdminUserProfileSectionBaseline`, `profile_section_baseline`), as `getProfileSectionBaseline`; 503 when layout baseline signing is not configured |
+
+The preview uses the profile's library access, hidden libraries, rating limits and
+metadata language, and its own watch state, progress and Next Up; the cards come
+back in the profile's language, never the administrator's. On Home, a profile that
+hides watched titles (`home.hide_watched_items`) gets them left out of the
+preview, as its own Home leaves them out. A `library_id` the
+profile cannot open, or a disabled library, answers 404 `not_found`, as the
+baseline does, and `library_ids` keeps only the libraries the profile may open. It checks the
+definition as a new row the profile builds, with the account's own role, the way
+`PUT` does: 403 `permission_denied` for a recipe only admins may add (Editor's
+picks) on an account that is not an admin, and 422 `validation_failed` for a type no
+row may be added of (`next_up`). Collection references follow the rules above, with
+`library_id` as the page and the row as one the profile builds: a reference that
+fails answers 422 `validation_failed` at `body.config.<path>`, code `invalid`, or
+`invalid_type` for one that is not a string (code `invalid` at `body` where the
+recipe's own config check refuses it first). It
+saves nothing, including the watchlist promotion the profile's own watchlist row
+runs, and is safe to retry. The baseline's tokens are bound to the profile,
+so they compare with a layout export the profile made itself.
+
+### Managing one profile on another account
+
+The routes in this section let an administrator, or an outside tool holding an
+unscoped admin API key, manage one household profile of another account without
+impersonating it. They answer what the profile's own routes answer, using that
+profile's access, limits and per-profile state, never the administrator's. The
+request's identity is not swapped: audit records and rate limits name the
+administrator. The routes take the same bodies and return the same shapes as the
+profile's own routes, so a client reuses its types.
+
+Common rules:
+
+- An unknown account, or a profile that is not one of the account's, answers 404;
+  a malformed account id answers 422.
+- Reads are open to every acting administrator. Writes follow the Owner rules: only
+  the server Owner may change the Owner's account or another admin account (403
+  `permission_denied`). `GET .../collections/import/mdblist/mine` applies the Owner
+  rules too, because it reads with the profile's stored MDBList connection.
+- Writes are audited like other admin mutations and keep the demo write guard.
+- Cursors, and the ETags of routes that return one, are bound to the account, the
+  profile and the profile's access policy, under the administrator routes. A cursor
+  or validator from the profile's own routes, from another profile, or minted before
+  the profile's access changed is refused (400 `invalid_cursor`, or 412).
+- A scoped `admin:users` key does not reach these routes; they need an unscoped
+  admin key or an admin session, as profile management does.
+- Each family has a flag on `GET /api/v2/admin/users/capabilities`, true only when
+  its services are configured.
+
+Unless a route says otherwise, catalog, collection and allowance routes use the
+profile's content access: libraries the profile only hides from its own browsing
+still count, because hiding a library is a browsing preference, not an access
+limit. Home and section routes use its browsing view.
+
+#### Personal collections (`profile_collections`)
+
+| Route below `/api/v2/admin/users/{id}/profiles/{profile_id}/collections` | As |
+| --- | --- |
+| `GET /`, `POST /` | `listCollections` (with `contains_item`), `createCollection`; `Location` names the admin route |
+| `GET /order`, `PUT /order` | `getCollectionOrder`, `reorderCollections` |
+| `GET /{collection_id}`, `PATCH`, `DELETE` | `getCollection`, `updateCollection`, `deleteCollection` |
+| `GET /{collection_id}/items` | `getCollectionItems` |
+| `PUT`, `DELETE /{collection_id}/items/{item_id}` | `addCollectionItem`, `removeCollectionItem` |
+| `PUT /{collection_id}/items/batch` | Adds up to 500 titles in one write (`addAdminUserProfileCollectionItems`) |
+| `GET`, `PUT /{collection_id}/items/order` | `getCollectionItemsOrder`, `reorderCollectionItems` |
+| `PUT /{collection_id}/poster`, `DELETE /{collection_id}/image` | `uploadCollectionPoster`, `deleteCollectionImage` |
+| `POST /{collection_id}/sync` | `syncCollection` |
+| `POST /import/mdblist`, `/import/tmdb`, `/import/tmdb-list` | the three import operations |
+| `GET /import/mdblist/mine`, `/import/mdblist/search`, `/import/mdblist/top` | `listMyMDBListLists`, `searchMDBListLists`, `listTopMDBListLists` |
+| `POST /preview` | `previewCollection` |
+| `PUT`, `DELETE /sort-preference` | the sort-preference operations |
+| `GET /sort-preferences` | The profile's saved sorts (`listAdminUserProfileCollectionSortPreferences`) |
+| `GET /server` | `listServerCollections`, filtered to the libraries the profile can open |
+
+Item counts, collages, preview results and the titles a collection can take follow
+what the profile can access. Only the profile's own collections change; another
+profile's shared collection answers 403, as it does for the profile itself.
+Personal collection groups are not offered.
+
+The batch add takes `{"item_ids": [...]}` (1 to 500 content ids, no repeats) and
+adds them to the profile's manual collection after its last title, in the order
+sent, in one write. The answer lists each id once: in `added`, in
+`already_present` (left where it was), or in `skipped` with reason `not_found`
+(missing, or outside the profile's access; the two are not told apart). A
+repeated id is 422 at `body.item_ids[i]`; a smart or synced collection is 409, a
+collection another profile shared is 403, and one the profile cannot see is 404.
+Repeating the request changes nothing. Like the single add, it takes no `If-Match`
+and returns no validator.
+
+The sort-preference list answers the sorts the profile saved, in the shape
+`PUT /sort-preference` takes, so a tool can copy them to another profile. Only
+preferences the profile could save again are listed: its watchlist and favorites,
+and collections it can still open.
+
+The three imports also take `include_in_server_collections`, set on the collection
+as it is created: false when omitted, and `null` is 422 as on `PATCH`.
+
+`GET /server` lists at most 20 collections per library and leaves out hidden ones.
+To pick from all of them, `GET /api/v2/admin/users/{id}/profiles/{profile_id}/libraries/{library_id}/collections`
+(`listAdminUserProfileLibraryCollections`, same flag) pages every server collection
+of one library as the profile may see it, with `getLibraryCollections`' rows,
+`limit` and `cursor`. It uses the profile's content access, and rating limits apply:
+a collection whose titles the profile can open none of is left out, and
+`item_count` is the profile's. `include_hidden=true` also lists collections hidden
+from the collection lists (`visibility: "hidden"`). A library the profile may not
+access is 404. Cursors are bound to the account, profile, library, `include_hidden`
+and access policy.
+
+#### Catalog and libraries (`profile_catalog`, `profile_libraries`)
+
+| Route below `/api/v2/admin/users/{id}/profiles/{profile_id}` | As |
+| --- | --- |
+| `GET /catalog` | `listCatalogItems`, including `q`, `type`, `library_id`, `sort` and the cursor |
+| `POST /catalog/query` | `queryCatalogItems`; a read, safe to retry |
+| `GET /catalog/filters` | `getCatalogFilters` |
+| `GET /catalog/items/{item_id}` | `getCatalogItem` |
+| `GET /libraries` | The libraries the profile browses (`listAdminUserProfileLibraries`) |
+
+The catalog routes answer with the profile's libraries, rating limits, playback
+ceiling and metadata language, and its own watch state, favorites, watchlist and
+rating. `source=section` is refused with 422, because section rows come from the
+caller's own page. Reading another profile's catalog changes nothing for the profile: the
+profile's own item reads and `source=watchlist` reads first move watchlisted titles
+the library has since gained onto its library watchlist, and the admin reads skip
+that step. `in_watchlist` and `source=watchlist` report the watchlist as stored, so
+a title the profile watchlisted before the library had it shows as not on the
+watchlist until the profile itself opens it or its watchlist. A search keeps its
+ranking session with the administrator's searches, so it never evicts the sessions
+the account's own profiles are paging. Catalog pages answer 503
+`dependency_unavailable` when the server has no pagination signing secret, and
+`profile_catalog` is then false even though the filters and item reads still work. The
+item read follows the profile's non-device playback preferences and
+shows file paths only when the account holds metadata curation; an administrator
+account's role does not count.
+
+The library list is resolved by the server from the account's access group and
+overrides, the profile's library limit and the libraries it hides
+(`ui.disabled_library_ids`), so a client never intersects them itself. Hidden
+libraries are left out, for unrestricted profiles too; `include_hidden=true` lists
+them with `hidden_by_profile: true`. When the profile's settings cannot be read,
+the list answers 503 `dependency_unavailable` rather than show its hidden libraries
+as browsed.
+
+#### Settings (`settings_effective`, `settings_batch`, `settings_filters`, `navigation_shortcuts`, `plugin_settings`)
+
+| Route below `/api/v2/admin/users/{id}` | Response |
+| --- | --- |
+| `GET /settings/values?scope=&profile_id=&keys=` | The stored values, narrowed by the optional filters; a cursor is valid only with the filter it was issued under |
+| `GET`, `POST /settings/values/effective` | `listEffectiveSettings`, `resolveEffectiveSettings` for the account or one profile |
+| `PUT /settings/values/batch` | Stores and clears up to 200 values in one all-or-nothing request (`updateAdminUserSettingValues`) |
+| `PUT /profiles/{profile_id}/settings/values/nav.shortcuts/item` | `updateNavigationShortcut` for the profile |
+| `GET /settings/plugins` | `listPluginSettings`; the same for every account |
+| `GET`, `PUT /settings/plugins/{installation_id}` | `getPluginSettings`, `updatePluginSettings` for the account |
+
+The effective reads resolve every scope from the default to the series, with server
+policy constraints (`constrained`, `constrained_by`, `permitted_values`), under the
+profile's own access policy. `profile_id`, `device_id` and `client_family`, and on
+`GET` also `keys`, `library_ids` and `series_ids`, are query parameters. Without
+`profile_id` only the account scope and the defaults take part, under the account's
+own policy (its access group and overrides). Without `device_id` the per-device
+layer takes no part; the profile's own route refuses that case.
+
+A setting value's identity is its key, its scope, and exactly the members that
+scope uses: `profile_id` for every scope but `account`, plus `client_family`
+(`profile_client`), `device_id` (`profile_device`), `library_id`
+(`profile_library`) or `series_id` (`profile_series`). `PUT` and
+`DELETE /settings/values/{key}` take them as query parameters, batch entries as
+members. A member the scope does not use is refused rather than ignored, and so is
+one the scope needs but the request lacks: 422 `validation_failed` with one error
+per member, at `query.<member>` or `body.entries[i].<member>`. An unknown key is
+422 at `path.key`. A profile that is not on the account is 404 on the single routes.
+
+Each batch entry names a key, a scope and the identity members that scope needs,
+plus either `value` or `"delete": true`. Every entry is validated before anything is
+written, then all are written in one transaction. A refused entry answers 422 at
+`body.entries[i]`, whatever the single write would answer, and nothing is written.
+Clearing a value that is not stored changes nothing, so repeating a batch is safe.
+Two entries may not change the same stored value, including the two halves of a
+mirrored pair. A store that cannot write atomically answers 501.
+
+An administrator never sees a plugin's secret values: settings whose schema says
+`writeOnly` or `format: password`, and stored values the current schema no longer
+declares, are left out of `values`. `configured_secrets` lists, sorted, the secret
+settings that hold a non-empty value, so a tool can show "set" or "not set". A
+plugin `PUT` that leaves a secret out of `values` keeps whatever value is stored
+when the write runs; the kept value is never read and written back, so a secret the
+account rotates meanwhile keeps its new value. A stored value the current schema no
+longer declares is kept the same way, since the administrator never saw it. Sending
+the key replaces it. Naming an optional secret in `clear_secrets` removes its value;
+naming a required secret, a
+non-secret setting, or a key also in `values` is 422 at `body.clear_secrets[i]`. A
+required setting left without a value is 422 at `body.values.<key>`. A failure to
+store is 500, not a validation error. A plugin `PUT` is 409 `conflict` and writes
+nothing when a plugin upgrade changed which settings are declared, required or secret
+between the server's first read of the schema and its check just before storing;
+reload the settings and build the write again from the reloaded values: a full
+replace that resent the original body would clear a stored value the upgrade now
+declares and the reload shows. Other schema changes, such as a new default, and an
+upgrade that lands after that check are not detected.
+
+#### Profile avatars, allowances and home cards (`profile_avatar_writes`, `title_allowances`, `server_collection_allowances`, `home_dismissals`)
+
+| Route below `/api/v2/admin/users/{id}` | As |
+| --- | --- |
+| `PUT`, `DELETE /profiles/{profile_id}/avatar` | `uploadProfileAvatar`, `deleteProfileAvatar` |
+| `GET /profiles/{profile_id}/allowed-titles`, `PUT`/`DELETE .../allowed-titles/{item_id}` | `listAllowedTitles`, `allowTitle`, `disallowTitle` |
+| `POST /profiles/{profile_id}/allowed-titles/copy-collection` | `allowCollectionTitles` |
+| `GET /profiles/{profile_id}/allowed-collections`, `PUT`/`DELETE .../allowed-collections/{collection_id}` | `listAllowedCollections`, `allowCollection`, `disallowCollection` |
+| `GET /profiles/{profile_id}/allowed-server-collections`, `PUT`/`DELETE .../allowed-server-collections/{collection_id}` | `listAllowedServerCollections`, `allowServerCollection`, `disallowServerCollection` |
+| `GET /catalog/items/{item_id}/title-allowances` | `listTitleAllowanceProfiles`, listing every profile, the primary included |
+| `PUT`, `DELETE /profiles/{profile_id}/home/dismissals/{surface}/{item_id}` | `dismissHomeItem`, `undismissHomeItem` |
+| `GET /profiles/{profile_id}/home/dismissals` | What currently hides the profile's home cards (`listAdminUserProfileHomeDismissals`) |
+
+The household-manager check and its PIN do not apply. Whether a title can be allowed
+depends on the account: a title outside the account's libraries is 404, and one the
+account reaches but the profile does not is 422 `no_library_access`. A live personal collection allowance needs a manual collection the account's
+primary profile created. A live server collection allowance needs a visible
+server collection the account can access (manual, synced, or smart); the
+administrator's own library access does not count. Allowances need the
+PostgreSQL user store: on a server without it, `title_allowances` and
+`server_collection_allowances` are false and the allowance routes answer 503. A
+dismissed show the profile cannot see is 404, judged by its browsing view.
+
+The dismissal list is complete and not paged, newest first. It holds Continue
+Watching cards not played since they were dismissed, Next Up card dismissals
+(each hides its card only while that episode is still the show's next one), and
+shows the profile dropped (`dropped_series: true`), which leave both rows until the profile
+watches an episode again; ended dismissals are left out. Each row carries
+`surface`, `item_id`, `series_id`, `dismissed_at`, `dropped_series` and, for
+Continue Watching, `progress_updated_at`. Restore a row with
+`DELETE .../home/dismissals/{surface}/{item_id}` using its `surface` and `item_id`;
+for a dropped show either surface works.
 
 ### Account downloads
 

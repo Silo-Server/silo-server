@@ -108,11 +108,13 @@
 ./migrations TestEpisodeSearchRefreshMigrationPostgres
 ./migrations TestSkipUnchangedEpisodeCatalogRefreshMigrationPostgres
 ./migrations TestSkipUnchangedEpisodeSearchEventsMigrationPostgres
+./migrations TestSkipStillOnlyEpisodeSearchEventsMigrationPostgres
 ./migrations TestEpisodeExactSearchIndexMigrationPostgres
 ./internal/catalog TestMediaSearchDocumentsPostgres
 ./internal/catalog TestSearchOptimizedAccuracyPostgres
 ./internal/catalog TestSearchSparseProbeReusePostgres
 ./internal/catalog TestSearchUsesCustomPlansPostgres
+./internal/catalog TestCatalogFiltersUsesCustomPlansPostgres
 ./internal/catalog TestSearchCursorPostgres
 ./internal/catalog TestSearchCursorMixedAndGroupsPostgres
 ./internal/catalog TestEpisodeSearchPostgresAndDocumentSource
@@ -121,9 +123,18 @@
 ./internal/catalog TestEpisodeExactTierCursorAndPlanPostgres
 ./internal/catalog TestSearchYearSuffixedTitleIsExactPostgres
 
+# Meilisearch event outbox: the once-a-minute pending check reads the oldest
+# pending row from the ready index, not the processed history, after a burst of
+# events.
+./internal/catalog TestSearchIndexPendingCheckUsesReadyIndexDB
+
 # People search: each query is planned for its own words, exact names rank
 # first, and viewer access applies before the limit.
 ./internal/catalog TestPersonSearchRanksExactNamesFirstWithCustomPlansPostgres
+
+# Seasonal rows, trending snapshots and collection sync: each external-ID
+# lookup of a long list is planned for its own IDs, never a generic plan.
+./internal/catalog TestGetByExternalIDsPlansEachLookupDB
 
 # Card play targets: leaf cards and a validated anchor hint resolve without a
 # watch-progress query, a page of cards reads the profile's resumable progress
@@ -142,6 +153,10 @@
 # Home Recently Added TV: the newest cards take one round trip for the cutoff
 # and one for the window, with the JIT guard in the same batches.
 ./internal/catalog TestRecentTVListNewestRoundTrips
+
+# Home Recently Added TV: a window groups the arrivals near its cutoff, not each
+# active show's whole history, and still matches the full query.
+./internal/catalog TestRecentTVListNewestReadsRecentArrivalsOnly
 
 # Continue Watching: only an in-progress episode sets how far back the
 # superseded walk reads the profile's completed rows.
@@ -175,8 +190,10 @@
 
 # Metadata refresh: season and episode writes cost the same number of
 # statements for 1 and 100 episodes; episode refresh debt the same for 1, 100
-# and 1000, with one DELETE per sync.
+# and 1000, with one DELETE per sync; an episode rewrite that changes nothing
+# writes no row.
 ./internal/metadata TestPersistSeasonsAndEpisodes_QueryCountIsBounded
+./internal/catalog TestEpisodeUpsertsWriteOnlyChangedRowsDB
 ./internal/metadata TestRefreshSeriesEpisodeMetadataStateDebtQueries
 ./internal/metadata TestRefreshSeriesEpisodeMetadataStateRetainsFailureDuringIncompleteSync
 
@@ -232,6 +249,9 @@
 # it on their indexes instead of reading every file in the library.
 ./internal/themesongs TestDirectoriesReadsOnlyTheScannedSubtreeDB
 ./internal/scanner TestScopedPathRangesMatchLiteralPathsWithGenericPlans
+
+# The theme orphan prune probes the path index and deletes only scoped orphans.
+./internal/themesongs TestPruneOrphansKeepsOwnedThemesDB
 
 # Book scans (beta): unchanged files skip without per-file or literary-works
 # queries.
@@ -329,6 +349,9 @@
 # Operational log pages: a cursor prunes the partitions newer than it.
 ./internal/opslog TestListCursorPrunesNewerPartitionsDB
 
+# The operational log bucket cutoff reads its index in order without a sort.
+./internal/opslog TestCutoffQueryReadsBucketIndexWithoutSortDB
+
 # Local metadata runs ahead of remote providers, is on by default, and an
 # admin's Identify choice is recorded on the item.
 ./migrations TestLocalMetadataDefaultOnMigrationPostgres
@@ -372,3 +395,7 @@
 # Skipped-root upsert: descendant file_count bounds file_path on the folder path
 # index under a generic plan instead of scanning every file in the library.
 ./internal/metadata TestUpsertObservedFileUsesPathRangeUnderGenericPlanDB
+
+# Series root queue scoped sync: root discovery bounds file_path on the folder path
+# index under a generic plan instead of reading every file in the folder.
+./internal/metadata TestSeriesRootSyncInScopeUsesPathRangeUnderGenericPlanDB

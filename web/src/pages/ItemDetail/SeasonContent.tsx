@@ -12,7 +12,6 @@ import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import CastCarousel from "@/components/CastCarousel";
 import CrewList from "@/components/CrewList";
-import EditMetadataDialog from "@/components/EditMetadataDialog";
 import PageBack from "@/components/PageBack";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import DetailHero from "./DetailHero";
@@ -28,6 +27,7 @@ import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useEpisodePlaybackList } from "./useEpisodePlaybackList";
 import { useT } from "@/i18n";
+import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 export default function SeasonContent({
   item,
@@ -98,6 +98,7 @@ export default function SeasonContent({
             firstUnwatched.air_date,
             firstUnwatched.season_number,
             firstUnwatched.episode_number,
+            firstUnwatched.episode_number_end,
           ),
           poster_url: item.poster_url,
           poster_thumbhash: item.poster_thumbhash,
@@ -254,8 +255,8 @@ export default function SeasonContent({
           </div>
         )}
       </div>
-      {canCurateMetadata && (
-        <EditMetadataDialog item={item} open={editOpen} onOpenChange={setEditOpen} />
+      {canCurateMetadata && editOpen && (
+        <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
       )}
       {watchTogether.sheet}
     </div>

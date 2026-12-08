@@ -719,6 +719,13 @@ func libraryCollectionColumnSets(input UpdateLibraryCollectionInput) (sets []str
 		args = append(args, *input.NextSyncAt)
 		argIdx++
 	}
+	if len(input.QueryDefinition) > 0 || input.CollectionType != nil {
+		// Advance smart_rule_generation in the same UPDATE so any
+		// materialized smart-collection allowance rows from the old rule
+		// stop matching reads immediately (even under SERIALIZABLE guarded
+		// edits, without acquiring the smart-members lock).
+		sets = append(sets, "smart_rule_generation = smart_rule_generation + 1")
+	}
 
 	return sets, args, argIdx
 }

@@ -100,8 +100,9 @@ var excludedUserTables = map[string]string{
 	// grants them again rather than a single-account restore or a profile
 	// import bringing them in. A full restore carries them, checked by
 	// profileLimits.looserThan.
-	"profile_title_allowances":      excludedAllowances,
-	"profile_collection_allowances": excludedAllowances,
+	"profile_title_allowances":             excludedAllowances,
+	"profile_collection_allowances":        excludedAllowances,
+	"profile_server_collection_allowances": excludedAllowances,
 	// Downloads, playback, and logs.
 	tableDownloads:                       excludedDownloads,
 	"user_downloads":                     excludedDownloads,
@@ -148,10 +149,14 @@ var excludedUserTables = map[string]string{
 	"user_profile_onboarding":          "a restored profile repeats onboarding tours",
 	"media_request_follows":            "media requests are not restored",
 	"media_issue_reports":              "reported issues belong to the server's queue, not the profile",
+	"media_issue_tracker_shares":       "issue reporting's daily limit on this server",
 	"request_user_limits":              "request limits are administered per server",
 	"admin_dashboard_layouts":          excludedDashboard,
 	"admin_dashboard_layout_revisions": excludedDashboard,
 	"abs_bookmarks":                    excludedBooks,
+	"abs_ereader_devices":              excludedBooks,
+	"abs_media_item_shares":            excludedBooks,
+	"abs_hidden_continue_series":       excludedBooks,
 	"abs_playback_sessions":            excludedBooks,
 	"abs_rss_feeds":                    excludedBooks,
 	"abs_sessions":                     excludedBooks,

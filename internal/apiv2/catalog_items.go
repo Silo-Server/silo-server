@@ -377,16 +377,16 @@ type PlaybackVariant struct {
 	PresentationGroupKey string                `json:"presentation_group_key,omitempty"`
 	PartCount            int                   `json:"part_count"`
 	TotalDuration        int                   `json:"total_duration,omitempty" doc:"Seconds"`
-	DefaultFileID        ID                    `json:"default_file_id,omitempty"`
-	Parts                []PlaybackVariantPart `json:"parts" doc:"Empty, never null"`
+	DefaultFileID        ID                    `json:"default_file_id,omitempty" doc:"Recommended file_id for this variant (its first part's default_file_id)"`
+	Parts                []PlaybackVariantPart `json:"parts" doc:"Ordered by part_index; empty, never null"`
 }
 
 // PlaybackVariantPart is one part of a multi-part presentation.
 type PlaybackVariantPart struct {
 	PartIndex     int           `json:"part_index"`
-	DefaultFileID ID            `json:"default_file_id,omitempty"`
+	DefaultFileID ID            `json:"default_file_id,omitempty" doc:"Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])"`
 	TotalDuration int           `json:"total_duration,omitempty"`
-	Versions      []FileVersion `json:"versions" doc:"Empty, never null"`
+	Versions      []FileVersion `json:"versions" doc:"Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null"`
 }
 
 // CatalogItemDetail is the detail page of an item: the card plus everything
@@ -419,8 +419,8 @@ type CatalogItemDetail struct {
 	IsSpecials                      bool                                 `json:"is_specials,omitempty"`
 	UserData                        *WatchRollup                         `json:"user_data,omitempty"`
 	UserRating                      *int                                 `json:"user_rating,omitempty" minimum:"1" maximum:"10" doc:"The profile's rating, 1 to 10, which clients show as five stars with half stars; absent when unrated"`
-	Versions                        []FileVersion                        `json:"versions" doc:"Empty, never null"`
-	PlaybackVariants                []PlaybackVariant                    `json:"playback_variants,omitempty"`
+	Versions                        []FileVersion                        `json:"versions" doc:"Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null"`
+	PlaybackVariants                []PlaybackVariant                    `json:"playback_variants,omitempty" doc:"Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap"`
 	Videos                          []catalogpkg.ItemVideoInfo           `json:"videos,omitempty" doc:"Trailers and clips"`
 	RatingSources                   []CatalogRatingSource                `json:"rating_sources,omitempty" doc:"Per-source ratings on a 0-100 scale for movies and series; absent when there are none. Only the sources clients show, in the same order as ratings, except for a viewer who curates the item's metadata, who gets every stored source. Title pages render ratings, not this list."`
 	Ratings                         []CatalogRating                      `json:"ratings" doc:"The external ratings a title page shows, in display order: IMDb and TMDB, plus the sources an administrator turned on. Render every entry as its name and display text. Empty, never null"`
@@ -571,6 +571,17 @@ type Episode struct {
 	OverlaySummary             *CatalogItemOverlay `json:"overlay_summary,omitempty"`
 	MachineTranslatedFields    []string            `json:"machine_translated_fields,omitempty" enum:"overview" doc:"Localized fields whose text was machine-translated by AI; absent when none were"`
 	PendingTranslationLanguage string              `json:"pending_translation_language,omitempty" doc:"The language (BCP 47 tag, such as en or pt-BR) this profile reads here (its metadata language, or the library's when it sets none) when the episode's description is not available in it yet; translating the episode's season fills it"`
+	EpisodeNumberEnd           int                 `json:"episode_number_end,omitempty" doc:"The last episode number this row plays when its video holds several episodes (a multi-episode file such as S01E02-E03). Absent for a single episode."`
+	SpannedEpisodes            []SpannedEpisode    `json:"spanned_episodes,omitempty" doc:"The later episodes this row's video also plays, in episode order. They are listed here instead of as rows of their own, and marking this row watched or unwatched marks them too. Absent for a single episode."`
+}
+
+// SpannedEpisode is an episode a multi-episode row plays after its first one.
+type SpannedEpisode struct {
+	ContentID               string   `json:"content_id" example:"episode:severance-s01e03"`
+	EpisodeNumber           int      `json:"episode_number"`
+	Title                   string   `json:"title"`
+	Overview                string   `json:"overview,omitempty"`
+	MachineTranslatedFields []string `json:"machine_translated_fields,omitempty" enum:"overview" doc:"Localized fields of this episode whose text was machine-translated by AI; absent when none were"`
 }
 
 // EpisodeCollection is the episodes of one season.
@@ -711,11 +722,28 @@ func (reg *Registry) itemViewerOnDevice(ctx context.Context, deviceID string, ar
 	if p != nil {
 		return handlers.ItemViewer{}, p
 	}
-	opts := handlers.AccessFilterOptions{DeviceID: handlers.NewDeviceMetadata(deviceID, "", "").DeviceID}
+	opts, p := reg.itemAccessOptions(ctx, libraryID, fileID)
+	if p != nil {
+		return handlers.ItemViewer{}, p
+	}
+	opts.DeviceID = handlers.NewDeviceMetadata(deviceID, "", "").DeviceID
+	filter, err := reg.deps.CatalogAccess.ContextAccessFilter(ctx, opts)
+	if err != nil {
+		return handlers.ItemViewer{}, NewProblem(TypeInternalError, "An unexpected error occurred.")
+	}
+	filter.ImageSize = art.Size
+	filter.ImageWidths = art.Widths
+	return handlers.ItemViewer{Access: filter, ProfileID: profileID, IncludeCardAvailability: cardAvailabilityWanted(ctx)}, nil
+}
+
+// itemAccessOptions parses the presentation hints of an item read: the
+// library it is viewed in and the version the viewer selected.
+func (reg *Registry) itemAccessOptions(ctx context.Context, libraryID, fileID ID) (handlers.AccessFilterOptions, *Problem) {
+	var opts handlers.AccessFilterOptions
 	if libraryID != "" {
 		n, p := libraryID.positive("query.library_id")
 		if p != nil {
-			return handlers.ItemViewer{}, p
+			return handlers.AccessFilterOptions{}, p
 		}
 		opts.PresentationLibraryID = &n
 		opts.ScopeFilesToLibrary = reg.versionsScopedToLibrary(ctx)
@@ -724,17 +752,11 @@ func (reg *Registry) itemViewerOnDevice(ctx context.Context, deviceID string, ar
 	if fileID != "" {
 		n, p := fileID.positive("query.file_id")
 		if p != nil {
-			return handlers.ItemViewer{}, p
+			return handlers.AccessFilterOptions{}, p
 		}
 		opts.SelectedFileID = n
 	}
-	filter, err := reg.deps.CatalogAccess.ContextAccessFilter(ctx, opts)
-	if err != nil {
-		return handlers.ItemViewer{}, NewProblem(TypeInternalError, "An unexpected error occurred.")
-	}
-	filter.ImageSize = art.Size
-	filter.ImageWidths = art.Widths
-	return handlers.ItemViewer{Access: filter, ProfileID: profileID, IncludeCardAvailability: cardAvailabilityWanted(ctx)}, nil
+	return opts, nil
 }
 
 // readWithLibraryFallback runs read with the request's library_id and, when
@@ -889,19 +911,12 @@ func (in *CatalogBrowseInput) catalogValues() (url.Values, *Problem) {
 	return v, nil
 }
 
-// ratingSortSources maps each sort field that orders by a rating an
-// administrator can hide to that rating's source.
-var ratingSortSources = map[string]string{
-	"rating_rt_critic":   models.RatingSourceRTCritic,
-	"rating_rt_audience": models.RatingSourceRTAudience,
-}
-
 // dropHiddenRatingSort removes an explicit sort by a rating clients are not
 // shown, so the browse orders as if no sort was asked for (the saved or
 // default order, reported as effective_sort) instead of ranking titles by a
 // score their cards leave out.
 func dropHiddenRatingSort(values url.Values, sel ratingsources.Selection) {
-	if source, ok := ratingSortSources[values.Get("sort")]; ok && !sel.Shows(source) {
+	if catalogpkg.HiddenRatingSort(sel, values.Get("sort")) {
 		values.Del("sort")
 		values.Del("order")
 	}
@@ -995,6 +1010,19 @@ func (reg *Registry) listCatalogItems(ctx context.Context, cursors *Cursors, in 
 	if p != nil {
 		return nil, p
 	}
+	security := strconv.Itoa(claimsFrom(ctx).UserID) + "/" + viewer.ProfileID + "/" + viewerScopeDigest(ctx)
+	return reg.browseCatalog(ctx, cursors, svc, viewer, security, in)
+}
+
+// browseCatalog pages the catalog as viewer sees it. security is the
+// viewer's cursor binding (CursorScope.Security), so a page cursor never
+// continues under another viewer or another access policy.
+func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc CatalogBrowseService, viewer handlers.ItemViewer, security string, in *CatalogBrowseInput) (*CatalogBrowseOutput, error) {
+	// Every page carries a window cursor, so without a signing secret no
+	// page can be answered: refuse before resolving anything.
+	if p := cursors.Unconfigured(); p != nil {
+		return nil, p
+	}
 	values, p := in.catalogValues()
 	if p != nil {
 		return nil, p
@@ -1025,10 +1053,9 @@ func (reg *Registry) listCatalogItems(ctx context.Context, cursors *Cursors, in 
 	}
 	values.Del("include_total")
 	values.Set("limit", strconv.Itoa(in.Limit))
-	claims := claimsFrom(ctx)
 	scope := CursorScope{
 		OperationID: operationID,
-		Security:    strconv.Itoa(claims.UserID) + "/" + viewer.ProfileID + "/" + viewerScopeDigest(ctx),
+		Security:    security,
 		Filter:      values.Encode() + "&group=" + in.Group + "&image_size=" + in.ImageSize + in.widthsCursorFilter(),
 		Sort:        req.Query.Sort.Field + "," + req.Query.Sort.Order,
 		Tiebreaker:  tiebreakerOffset,
@@ -1156,6 +1183,11 @@ func (reg *Registry) getCatalogFilters(ctx context.Context, in *CatalogFiltersIn
 	if p != nil {
 		return nil, p
 	}
+	return catalogFilters(ctx, svc, viewer, in)
+}
+
+// catalogFilters answers the facet document of a scope as viewer sees it.
+func catalogFilters(ctx context.Context, svc CatalogBrowseService, viewer handlers.ItemViewer, in *CatalogFiltersInput) (*CatalogFiltersOutput, error) {
 	req, p := in.catalogRequest()
 	if p != nil {
 		return nil, p
@@ -1203,6 +1235,16 @@ func (reg *Registry) searchCatalogFacet(ctx context.Context, in *CatalogFacetSea
 }
 
 func (reg *Registry) queryCatalogItems(ctx context.Context, cursors *Cursors, in *CatalogQueryInput) (*CatalogBrowseOutput, error) {
+	browse, p := in.browseInput(opQueryCatalogItems)
+	if p != nil {
+		return nil, p
+	}
+	return withQueryBodyLocations(reg.listCatalogItems(ctx, cursors, browse))
+}
+
+// browseInput is the listCatalogItems form of a query body; operationID
+// keys its cursors.
+func (in *CatalogQueryInput) browseInput(operationID string) (*CatalogBrowseInput, *Problem) {
 	body := in.Body
 	limit := body.Limit
 	if limit == 0 {
@@ -1216,14 +1258,19 @@ func (reg *Registry) queryCatalogItems(ctx context.Context, cursors *Cursors, in
 	if err != nil {
 		return nil, NewProblem(TypeValidationFailed, "Invalid structured filters.")
 	}
-	output, err := reg.listCatalogItems(ctx, cursors, &CatalogBrowseInput{
+	return &CatalogBrowseInput{
 		Source: body.Source, Scope: body.Scope, SectionID: body.SectionID,
 		LibraryID: body.LibraryID, CollectionID: body.CollectionID, PersonID: body.PersonID,
 		Q: body.Q, NamePrefix: body.NamePrefix, Match: body.Match, Type: body.Type,
 		Sort: sort, Group: body.Group, SkipTotal: body.SkipTotal, ArtworkQuery: in.ArtworkQuery,
 		LimitParam: LimitParam{Limit: limit}, Cursor: body.Cursor, Groups: string(groups),
-		QueryLimit: body.QueryLimit, Seek: body.Seek, operationID: opQueryCatalogItems,
-	})
+		QueryLimit: body.QueryLimit, Seek: body.Seek, operationID: operationID,
+	}, nil
+}
+
+// withQueryBodyLocations reports a browse problem on the body members a
+// query sent rather than on the query parameters the browse reads.
+func withQueryBodyLocations(output *CatalogBrowseOutput, err error) (*CatalogBrowseOutput, error) {
 	if p, ok := errors.AsType[*Problem](err); ok {
 		for i := range p.Errors {
 			if strings.HasPrefix(p.Errors[i].Location, "query.") && !isArtworkQueryLocation(p.Errors[i].Location) {
@@ -1243,9 +1290,14 @@ func (reg *Registry) getCatalogItem(ctx context.Context, in *CatalogItemDeviceIn
 	if p != nil {
 		return nil, p
 	}
+	return reg.catalogItemDetail(ctx, svc, viewer, in.ID)
+}
+
+// catalogItemDetail answers the detail page of item id as viewer sees it.
+func (reg *Registry) catalogItemDetail(ctx context.Context, svc CatalogItemService, viewer handlers.ItemViewer, id string) (*CatalogItemDetailOutput, error) {
 	detail, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) (*catalogpkg.ItemDetail, error) {
 		viewer = v
-		return svc.ItemDetail(ctx, v, in.ID)
+		return svc.ItemDetail(ctx, v, id)
 	})
 	if err != nil {
 		return nil, serviceProblem(err)
@@ -1256,7 +1308,7 @@ func (reg *Registry) getCatalogItem(ctx context.Context, in *CatalogItemDeviceIn
 		// its owner fields, so the theme lookup repeats neither.
 		themes, err := reg.deps.ThemeSongs.Discover(ctx, themeItemOf(detail), true, viewer.Access)
 		if err != nil {
-			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "catalog theme lookup failed", "component", "apiv2", "item_id", in.ID, "error", err)
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "catalog theme lookup failed", "component", "apiv2", "item_id", id, "error", err)
 			return &CatalogItemDetailOutput{Body: out}, nil
 		}
 		out.Themes = &ThemeSongSet{OwnerID: themes.OwnerID, Items: []ThemeSong{}}
@@ -1553,6 +1605,11 @@ func episodesOf(views []handlers.EpisodeView) []Episode {
 			AirDate: datePtr(e.AirDate), Runtime: e.Runtime, ImdbID: e.ImdbID, TmdbID: e.TmdbID, TvdbID: e.TvdbID, StillIsEpisodeStill: e.StillIsEpisodeStill, StillURL: e.StillURL, StillThumbhash: e.StillThumbhash,
 			Ratings:  builtRatingsOf(ratingsources.Item{IMDB: e.RatingIMDB, TMDB: e.RatingTMDB}, ratingsources.Selection{}),
 			UserData: watchRollupOf(e.UserData), OverlaySummary: catalogOverlayOf(e.OverlaySummary), MachineTranslatedFields: e.MachineTranslatedFields, PendingTranslationLanguage: e.PendingTranslationLanguage}
+		ep.EpisodeNumberEnd = e.EpisodeNumberEnd
+		for _, part := range e.SpannedEpisodes {
+			ep.SpannedEpisodes = append(ep.SpannedEpisodes, SpannedEpisode{ContentID: part.ContentID, EpisodeNumber: part.EpisodeNumber, Title: part.Title, Overview: part.Overview,
+				MachineTranslatedFields: part.MachineTranslatedFields})
+		}
 		for _, f := range e.Files {
 			ep.Files = append(ep.Files, EpisodeFile{FileID: IDFromInt(int64(f.FileID)), Resolution: f.Resolution, CodecVideo: f.CodecVideo, HDR: f.HDR,
 				AudioChannels: f.AudioChannels, Container: f.Container, FileSize: f.FileSize, Unreadable: f.Unreadable})

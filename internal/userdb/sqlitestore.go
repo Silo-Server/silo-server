@@ -374,6 +374,18 @@ func (s *SQLiteUserStore) AddCollectionItem(_ context.Context, collectionID, med
 	return AddCollectionItem(s.db, collectionID, mediaItemID, position)
 }
 
+var _ userstore.CollectionItemsAppender = (*SQLiteUserStore)(nil)
+
+func (s *SQLiteUserStore) AppendCollectionItems(ctx context.Context, collectionID string, mediaItemIDs []string) ([]string, error) {
+	var added []string
+	err := s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
+		var err error
+		added, err = AppendCollectionItems(ctx, exec, collectionID, mediaItemIDs)
+		return err
+	})
+	return added, err
+}
+
 func (s *SQLiteUserStore) RemoveCollectionItem(_ context.Context, collectionID, mediaItemID string) error {
 	return RemoveCollectionItem(s.db, collectionID, mediaItemID)
 }
@@ -429,8 +441,11 @@ func (s *SQLiteUserStore) ListSectionOverrides(_ context.Context, profileID, sco
 	return ListSectionOverrides(s.db, profileID, scope, libraryID)
 }
 
-func (s *SQLiteUserStore) SaveSectionOverrides(_ context.Context, profileID, scope, libraryID string, overrides []userstore.SectionOverride) error {
-	return SaveSectionOverrides(s.db, profileID, scope, libraryID, overrides)
+func (s *SQLiteUserStore) SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride) error {
+	if listed == nil {
+		return SaveSectionOverrides(s.db, profileID, scope, libraryID, overrides)
+	}
+	return s.saveScopedSectionOverrides(ctx, profileID, scope, libraryID, listed, overrides)
 }
 
 func (s *SQLiteUserStore) RenameCollectionRows(ctx context.Context, kind, collectionID, oldTitle, newTitle string, visibleTo func(profileID string) bool) error {
@@ -555,6 +570,12 @@ func (s *SQLiteUserStore) GetCollectionSortPreference(_ context.Context, profile
 	return GetCollectionSortPreference(s.db, profileID, collectionKind, collectionID)
 }
 
+var _ userstore.CollectionSortPreferenceLister = (*SQLiteUserStore)(nil)
+
+func (s *SQLiteUserStore) ListCollectionSortPreferences(ctx context.Context, profileID string) ([]userstore.CollectionSortPreference, error) {
+	return ListCollectionSortPreferences(ctx, s.db, profileID)
+}
+
 func (s *SQLiteUserStore) ClearCollectionSortPreference(_ context.Context, profileID, collectionKind, collectionID string) error {
 	return ClearCollectionSortPreference(s.db, profileID, collectionKind, collectionID)
 }
@@ -643,6 +664,6 @@ func (s *SQLiteUserStore) DeleteExpiredSettingMutations(_ context.Context, befor
 	return DeleteExpiredSettingMutations(s.db, before)
 }
 
-func (s *SQLiteUserStore) ListAdminSettingValuesPage(ctx context.Context, after userstore.SettingIdentity, limit int) ([]userstore.SettingValue, bool, error) {
-	return listAdminSettingValuesPage(ctx, s.db, after, limit)
+func (s *SQLiteUserStore) ListAdminSettingValuesPage(ctx context.Context, filter userstore.AdminSettingValueFilter, after userstore.SettingIdentity, limit int) ([]userstore.SettingValue, bool, error) {
+	return listAdminSettingValuesPage(ctx, s.db, filter, after, limit)
 }

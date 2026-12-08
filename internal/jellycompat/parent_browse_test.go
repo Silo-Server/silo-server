@@ -113,10 +113,3 @@ func (f *fakeSeasonEpisodeRepo) ListAdjacentInSeriesFor(ctx context.Context, ser
 	}
 	return all[start:end], nil
 }
-
-// parentFilterCase is one ParentId filter and the number of episodes it must
-// list. A filter the parent cannot satisfy lists none.
-type parentFilterCase struct {
-	filter    string
-	wantItems int
-}

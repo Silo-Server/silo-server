@@ -59,7 +59,15 @@ import {
 
 import { changedFields, draftRules } from "./draft";
 import { isOwnCollection } from "./personalOwnership";
-import { cleanMDBListLink, emptySyncedDraft, franchiseIdOf, type SyncedDraft } from "./synced";
+import {
+  cleanMDBListLink,
+  emptySyncedDraft,
+  franchiseIdOf,
+  mdblistOrderOf,
+  withMDBListOrder,
+  type MDBListFeedOrder,
+  type SyncedDraft,
+} from "./synced";
 import {
   chartOfSourceConfig,
   chartSource,
@@ -90,8 +98,17 @@ export type ArtworkDraft = Partial<Record<ArtworkSlot, ArtworkSlotDraft>>;
  */
 export interface ListDraft {
   source: SyncedSource;
-  /** The MDBList or TMDB list link, as typed. */
+  /** The MDBList or TMDB list link: as stored, with an MDBList link's order taken out, or as typed. */
   link: string;
+  /** An MDBList list's order, kept apart from its link. */
+  mdblistOrder: MDBListFeedOrder;
+  /** The MDBList link as stored, sent back unchanged while neither link nor order changes. */
+  storedLink: string;
+  /**
+   * The stored source_url. Rows from older builds can name another list there
+   * than in their source config; sync falls back to it, so an unchanged save keeps it.
+   */
+  storedSourceUrl: string;
   /** The chart a TMDB chart list follows. */
   chart?: TMDBChart;
   /** A franchise list's TMDB collection ID, as typed; "" when it has none yet. */
@@ -404,7 +421,10 @@ async function createServerSynced(draft: SyncedCreateDraft) {
     switch (list.source) {
       case "mdblist":
         return v2("POST /api/v2/admin/collections/import/mdblist", {
-          body: adminImportBody({ ...common, url: list.url }),
+          body: adminImportBody({
+            ...common,
+            url: withMDBListOrder(list.url, draft.synced.mdblistOrder),
+          }),
         });
       case "tmdb_list":
         return v2("POST /api/v2/admin/collections/import/tmdb-list", {
@@ -472,7 +492,10 @@ async function createPersonalSynced(draft: SyncedCreateDraft) {
     switch (list.source) {
       case "mdblist":
         return v2("POST /api/v2/collections/import/mdblist", {
-          body: importBodyToV2({ ...common, url: list.url }),
+          body: importBodyToV2({
+            ...common,
+            url: withMDBListOrder(list.url, draft.synced.mdblistOrder),
+          }),
         });
       case "tmdb_list":
         return v2("POST /api/v2/collections/import/tmdb-list", {
@@ -521,13 +544,24 @@ function listDraftOf(view: CollectionView, schedule: string): ListDraft | undefi
   const stored = view.raw.source_config ?? {};
   const sourceUrl = view.raw.source_url ?? "";
   let link = "";
+  let mdblistOrder: MDBListFeedOrder = "rank";
+  let storedLink = "";
   // A chart's source_url is an internal tmdb:// name, never a link.
-  if (view.source === "mdblist") link = sourceUrl || textOf(stored.url);
+  if (view.source === "mdblist") {
+    // Sync reads source_config's link first, so a save builds on that one.
+    const followed = textOf(stored.url) || sourceUrl;
+    storedLink = followed.trim();
+    mdblistOrder = mdblistOrderOf(followed);
+    link = withMDBListOrder(followed, "rank");
+  }
   if (view.source === "tmdb_list") link = textOf(stored.url) || sourceUrl;
   const franchise = positiveLimit(stored.collection_id);
   return {
     source: view.source,
     link,
+    mdblistOrder,
+    storedLink,
+    storedSourceUrl: sourceUrl.trim(),
     chart: view.source === "tmdb_chart" ? chartOfSourceConfig(stored) : undefined,
     franchiseId: view.source === "tmdb_franchise" && franchise ? String(franchise) : "",
     limit: positiveLimit(stored.limit),
@@ -544,17 +578,29 @@ function storedWithLimit(list: ListDraft): Partial<StoredSource> {
 }
 
 /**
+ * The MDBList link a saved list sends: the stored link while neither its link
+ * nor its order changed; otherwise the link, cleaned when newly typed, with the
+ * chosen order put on it and its other query parameters kept.
+ */
+function sentMDBListLink(list: ListDraft, base: ListDraft | undefined): string {
+  const linkChanged = base?.link !== list.link;
+  if (!linkChanged && base?.mdblistOrder === list.mdblistOrder) return list.storedLink;
+  const link = linkChanged ? cleanMDBListLink(list.link) : list.link.trim();
+  return withMDBListOrder(link, list.mdblistOrder);
+}
+
+/**
  * What a saved list's PATCH sends for its source. MDBList, chart, TMDB list
  * and franchise sources are rebuilt whole; a Discover list, and a franchise
  * list with no ID yet, send their stored config only when Max titles changed.
  */
-function editedSource(list: ListDraft, linkChanged: boolean): Partial<StoredSource> {
+function editedSource(list: ListDraft, base: ListDraft | undefined): Partial<StoredSource> {
   switch (list.source) {
     case "mdblist": {
-      // A stored link is sent back as it is; only a newly typed one is cleaned.
-      const url = linkChanged ? cleanMDBListLink(list.link) : list.link.trim();
+      const url = sentMDBListLink(list, base);
+      const unchanged = url === list.storedLink;
       return {
-        source_url: url,
+        source_url: unchanged ? list.storedSourceUrl || url : url,
         source_config: withLimit({ mode: "mdblist_json", url }, list.limit),
       };
     }
@@ -592,7 +638,7 @@ function serverListRequest(
     visibility: draft.server?.visibility ?? "visible",
     sort_config: draft.rawSortConfig ?? {},
     sync_schedule: draft.list.schedule.trim(),
-    ...editedSource(draft.list, changedFields(base, draft).includes("list")),
+    ...editedSource(draft.list, base.list),
     poster_source_url: trimmedSource(draft.artwork.poster),
     backdrop_source_url: trimmedSource(draft.artwork.backdrop),
   };
@@ -616,7 +662,7 @@ function personalListRequest(draft: ListEditDraft, base: CollectionDraft): Updat
   if (changed.has("description")) body.description = draft.description;
   if (changed.has("rawSortConfig")) body.sort_config = draft.rawSortConfig ?? {};
   if (changed.has("list") && list.source === "mdblist") {
-    body.source_url = cleanMDBListLink(list.link);
+    body.source_url = sentMDBListLink(list, base.list);
   }
   if (changed.has("list") && list.source === "tmdb_list") body.source_url = list.link.trim();
   if (changed.has("limit")) body.max_items = list.limit ?? 0;

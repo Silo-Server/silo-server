@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
 	"strconv"
@@ -95,10 +96,13 @@ type SectionOverrideWrite struct {
 	UserTitle       *string       `json:"user_title,omitempty" nullable:"false" maxLength:"200" example:"Hidden gems"`
 }
 
-// SectionOverrideSet is the replaceProfileSectionOverrides body: the whole
-// override set for the addressed page. An empty array clears it.
+// SectionOverrideSet is the replaceProfileSectionOverrides body: the override
+// set for the addressed page. Without listed_ids it is the whole set and an
+// empty array clears it; with listed_ids it replaces only the rows the editor
+// listed and the rows it names.
 type SectionOverrideSet struct {
-	Overrides []SectionOverrideWrite `json:"overrides" doc:"The page's complete override set; replaces what was saved" maxItems:"500"`
+	Overrides []SectionOverrideWrite `json:"overrides" doc:"The page's override set. Without listed_ids it is the complete set and replaces what was saved; with listed_ids it replaces only the saved overrides of the listed rows and of the rows it names, and every other saved override stays" maxItems:"500"`
+	ListedIDs []string               `json:"listed_ids,omitempty" nullable:"false" maxItems:"5000" maxLength:"128" doc:"The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate. A listed id that names both an admin section the profile may see (on the admin route, any section on the page) and a profile-built row on the page is refused with duplicate at listed_ids, and in a save with listed_ids a profile-built row with no id is refused with required" example:"[\"s-continue-watching\",\"c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30\"]"`
 }
 
 // SectionOverridesScopeInput addresses one override set.
@@ -151,6 +155,7 @@ type ProfileSectionSettingCollectionOutput struct {
 type ProfileSectionFlags struct {
 	AllowProfileCustomSections bool `json:"allow_profile_custom_sections" doc:"Deprecated; always true. Profiles may always add rule rows (custom_filter). Whether a profile that is not an admin may add a new row of a recipe is that recipe's admin_only in listSectionRecipes; follow it instead of this flag. Kept for clients that still read it." example:"true" deprecated:"true"`
 	HomeLayoutBaseline         bool `json:"home_layout_baseline" doc:"True when this server serves getProfileSectionBaseline, so a home layout export can record the server's rows and an import on this server can offer to hide rows added since." example:"true"`
+	ScopedOverrideReplace      bool `json:"scoped_override_replace" doc:"Always true. This server accepts listed_ids on replaceProfileSectionOverrides and replaceAdminUserProfileSectionOverrides, which replaces only the listed and named rows." example:"true"`
 }
 
 // ProfileSectionFlagsOutput is the getProfileSectionFlags response.
@@ -185,6 +190,7 @@ const (
 	locationScope     = "query.scope"
 	locationLibraryID = "query.library_id"
 	locationOverrides = locationBody + ".overrides"
+	locationListedIDs = locationBody + ".listed_ids"
 )
 
 // The two page scopes an override set can address.
@@ -327,14 +333,17 @@ func (reg *Registry) replaceProfileSectionOverrides(ctx context.Context, in *Sec
 	if p != nil {
 		return nil, p
 	}
-	if err := reg.deps.ProfileSections.SaveProfileOverrides(ctx, q, writes); err != nil {
+	if err := reg.deps.ProfileSections.SaveProfileOverrides(ctx, q, in.Body.ListedIDs, writes); err != nil {
 		return nil, sectionProblem(err)
 	}
 	return nil, nil
 }
 
 // sectionOverrideWritesOf lowers a replacement override set onto the v1
-// member shape after the omitted-versus-null checks.
+// member shape after the omitted-versus-null checks. A scoped save (listed_ids
+// present, even empty) refuses a profile-built row with no id: the store would
+// give it a new id, so replaying a save whose response was lost would add a
+// second row. A whole-page save replaces the page, so it keeps generating ids.
 func sectionOverrideWritesOf(in *SectionOverridesReplaceInput) ([]handlers.SectionOverrideWrite, *Problem) {
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
@@ -347,6 +356,10 @@ func sectionOverrideWritesOf(in *SectionOverridesReplaceInput) ([]handlers.Secti
 		w, p := o.toWrite(i)
 		if p != nil {
 			return nil, p
+		}
+		if in.Body.ListedIDs != nil && w.SectionID == "" && w.ID == "" {
+			return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+				WithErrors(ProblemError{Location: locationOverrides + "[" + strconv.Itoa(i) + "].id", Code: codeRequired, Detail: "a profile-built row in a save with listed_ids needs an id"})
 		}
 		writes = append(writes, w)
 	}
@@ -424,6 +437,7 @@ func (reg *Registry) getProfileSectionFlags(context.Context, *struct{}) (*Profil
 	return &ProfileSectionFlagsOutput{Body: ProfileSectionFlags{
 		AllowProfileCustomSections: true,
 		HomeLayoutBaseline:         reg.deps.ProfileSections != nil && len(reg.deps.CursorSecret) > 0,
+		ScopedOverrideReplace:      true,
 	}}, nil
 }
 
@@ -496,23 +510,60 @@ func baselineSectionToken(secret []byte, profileID, scope, libraryID, sectionID 
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
 }
 
-// sectionProblem maps the v1 decision onto problem types: a rejected recipe
-// or config is a validation failure at the override set, and the
-// custom-sections refusal keeps its 403.
+// sectionProblem maps the v1 decision onto problem types: a row naming a
+// collection the profile cannot see, or a collection reference that is not a
+// string, is a validation failure at that reference, a rejected recipe or
+// config is a validation failure at the override set, a scoped save the
+// merge refused reports its own code there, a listed id that names both an
+// admin section and a profile-built row is a duplicate at listed_ids, and the
+// custom-sections refusal keeps its 403. The messages name no rejected value.
 func sectionProblem(err error) *Problem {
+	if refErr, ok := errors.AsType[*handlers.SectionCollectionRefError](err); ok {
+		return sectionCollectionRefProblem(locationOverrides+"["+strconv.Itoa(refErr.Index)+"].", refErr)
+	}
 	apiErr, ok := err.(*handlers.APIError) //nolint:errorlint // SaveProfileOverrides returns the value directly
 	if !ok {
 		return serviceProblem(err)
 	}
 	switch {
+	case apiErr.Code == "override_id_in_use":
+		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationOverrides, Code: codeDuplicate, Detail: apiErr.Message})
+	case apiErr.Code == "listed_id_collision":
+		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationListedIDs, Code: codeDuplicate, Detail: apiErr.Message})
+	case apiErr.Code == "override_limit":
+		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationOverrides, Code: codeOutOfRange, Detail: apiErr.Message})
 	case apiErr.Status == http.StatusBadRequest:
 		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 			WithErrors(ProblemError{Location: locationOverrides, Code: codeInvalid, Detail: apiErr.Message})
-	case apiErr.Code == "custom_disabled":
-		// v1 keeps the message from when a server setting decided this.
-		return NewProblem(TypePermissionDenied, "Only an admin can add an Editor's picks row.")
+	case apiErr.Code == customSectionsDisabledCode:
+		return adminOnlySectionProblem()
 	}
 	return serviceProblem(err)
+}
+
+// customSectionsDisabledCode is the handlers code of the refusal of a new
+// row of an admin-only recipe on an account that is not an admin.
+const customSectionsDisabledCode = "custom_disabled"
+
+// adminOnlySectionProblem refuses a new row of an admin-only recipe on an
+// account that is not an admin. v1 keeps the message from when a server
+// setting decided this.
+func adminOnlySectionProblem() *Problem {
+	return NewProblem(TypePermissionDenied, "Only an admin can add an Editor's picks row.")
+}
+
+// sectionCollectionRefProblem is the validation failure for a collection
+// reference a section row may not hold, at prefix followed by the reference's
+// member path.
+func sectionCollectionRefProblem(prefix string, refErr *handlers.SectionCollectionRefError) *Problem {
+	field := ProblemError{Location: prefix + refErr.Member, Code: codeInvalid, Detail: "no collection the profile can see has this id"}
+	if refErr.WrongType {
+		field.Code, field.Detail = codeInvalidType, "a collection id is a string"
+	}
+	return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(field)
 }
 
 // rejectOverrideNulls is the omitted-versus-null rule for the members of

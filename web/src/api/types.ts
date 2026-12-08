@@ -444,6 +444,7 @@ export interface HistoryImportRun {
   history_created: number;
   watchlist_added: number;
   favorites_imported: number;
+  ratings_imported: number;
   skipped: number;
   warnings: string[];
   unmatched_samples: HistoryImportUnmatchedSample[];
@@ -1437,6 +1438,20 @@ export interface EpisodeListItem {
   machine_translated_fields?: string[];
   /** This profile's language when the episode's description is not in it yet. */
   pending_translation_language?: string;
+  /** The last episode number a multi-episode file's row plays (S01E02-E03 gives 3). */
+  episode_number_end?: number;
+  /** The later episodes a multi-episode row plays, listed here instead of as rows. */
+  spanned_episodes?: SpannedEpisode[];
+}
+
+/** An episode a multi-episode row plays after its first one. */
+export interface SpannedEpisode {
+  content_id: string;
+  episode_number: number;
+  title: string;
+  overview?: string;
+  /** Fields of this episode machine-translated by AI, labeled in its tab. */
+  machine_translated_fields?: string[];
 }
 
 export interface EpisodesResponse {
@@ -4435,8 +4450,10 @@ export interface HostGPUStats {
 
 /**
  * A node's most recent resource sample, written by the same health check that
- * writes `active_jobs` — so it is exactly as old as `last_health_check` and
- * never fresher. Absent on a node that reports none, and on every server
+ * writes `active_jobs`, from the answer to the check `last_health_check`
+ * records. That field is when the check was sent, so the sample can be up to
+ * the check's five-second timeout newer than it. Absent on a node that reports
+ * none, and on every server
  * predating resource sampling.
  */
 export interface NodeLastStats {
@@ -4787,6 +4804,11 @@ export interface ResolvedSection extends SectionTitleKey {
    * (see homeRowLimit). Absent when false.
    */
   has_more?: boolean;
+  /**
+   * The one library the row's filter names. Home opens the row's cards in it,
+   * so their detail pages honor the "versions from all libraries" setting.
+   */
+  library_id?: number;
 }
 
 export interface SectionsResponse {

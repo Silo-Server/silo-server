@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"testing"
 
@@ -66,24 +65,6 @@ func (f *fakeMarkerAnalysisRunner) record(call string) {
 	if f.calls != nil {
 		*f.calls = append(*f.calls, call)
 	}
-}
-
-// recordingLock records its acquisition and release in a shared call log.
-type recordingLock struct {
-	fakeClusterLock
-	calls *[]string
-}
-
-func (l *recordingLock) TryAcquire(ctx context.Context) (func(), bool, error) {
-	release, acquired, err := l.fakeClusterLock.TryAcquire(ctx)
-	*l.calls = append(*l.calls, fmt.Sprintf("lock acquired=%t", acquired))
-	if !acquired {
-		return release, acquired, err
-	}
-	return func() {
-		*l.calls = append(*l.calls, "unlock")
-		release()
-	}, true, nil
 }
 
 func (f *fakeMarkerAnalysisRunner) result(ctx context.Context) (intromarkers.RunSummary, error) {

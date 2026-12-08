@@ -305,6 +305,12 @@
       "value": "Αυτή η διεύθυνση email χρησιμοποιείται ήδη."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Μόνο μια μη αυτόματη συλλογή που δημιουργήσατε εσείς μπορεί να παραμένει επιτρεπτή καθώς αλλάζει. Αντί για αυτό, αντιγράψτε τους τίτλους της."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +375,24 @@
     {
       "type": 0,
       "value": "Αυτή η τιμή λείπει."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Αυτό το προφίλ δεν έχει πρόσβαση στη βιβλιοθήκη όπου βρίσκεται αυτός ο τίτλος."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Αυτό το προφίλ δεν έχει όριο καταλληλότητας ή ηλικίας στο οποίο να γίνει εξαίρεση."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Μόνο ταινίες και σειρές μπορούν να επιτραπούν. Επιτρέψτε τη σειρά για να συμπεριληφθούν οι σεζόν και τα επεισόδιά της."
     }
   ],
   "error.field.out_of_range": [
@@ -29940,6 +29964,12 @@
       "value": "Ιστορικό δεικτών"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Διαχείριση μεταδεδομένων"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -30142,6 +30172,12 @@
     {
       "type": 0,
       "value": "Διαχείριση: Ιστορικό δεικτών"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Διαχείριση: Διαχείριση μεταδεδομένων"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -45917,6 +45953,12 @@
       "value": "Για να μεταφερθούν και αυτά, κάθε χρήστης κάνει εισαγωγή από τον δικό του λογαριασμό Plex στις Ρυθμίσεις → Εισαγωγή ιστορικού."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Βαθμολογίες"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46235,6 +46277,12 @@
     {
       "type": 0,
       "value": "Αντιστοιχίστηκαν"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Βαθμολογίες"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -48181,6 +48229,306 @@
       "value": "» βρίσκεται στον πίνακα ελέγχου σας. Άνοιγμα του πίνακα ελέγχου."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Ανά λειτουργία"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Ανά μοντέλο"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Κανένα token σε αυτό το διάστημα"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Είσοδος"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "Token AI ανά ημέρα"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Έξοδος"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Token εισόδου και εξόδου σε όλους τους παρόχους AI"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Token ανά ημέρα"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Σύνολο"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Από κρυφή μνήμη"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Λειτουργία"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Είσοδος"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Μοντέλο"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Μοντέλα"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Έξοδος"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Αιτήματα"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Ποσοστό"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Σύνολο"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Χρήση"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Καμία χρήση AI σε αυτό το διάστημα."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Προτάσεις και αναζήτηση"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Μετάφραση μεταδεδομένων"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Μετάφραση υποτίτλων"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Μεταγραφή ομιλίας σε υπότιτλους"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Άλλα"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ήχου"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Ανά λειτουργία"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Ήχος που μεταγράφηκε"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Τα μοντέλα ομιλίας μετρούν ήχο, όχι token"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Αιτήματα"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Κατά μέσο όρο "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " ανά ημέρα"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "Είσοδος: "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · Έξοδος: "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Μοντέλο με τη μεγαλύτερη χρήση"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " των token · Πάροχος: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Συνολικά token"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ήχου"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Τοπικό"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Η είσοδος από την κρυφή μνήμη περιλαμβάνεται στην είσοδο. Τα token συλλογισμού περιλαμβάνονται στην έξοδο."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Πάροχος που αφαιρέθηκε"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Ανά μοντέλο"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " token"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Η χρήση AI καταμετράται από "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Τα προηγούμενα αιτήματα δεν καταγράφηκαν."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -50115,6 +50463,12 @@
       "value": "Αναπαραγωγή"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Χρήση AI"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -50815,6 +51169,30 @@
       "value": "Φιλτράρισμα σε έναν τίτλο"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Δεν στάλθηκε στο σύστημα παρακολούθησης"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Δεν επιβεβαιώθηκε από το σύστημα παρακολούθησης"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Αποστολή στο σύστημα παρακολούθησης…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Στάλθηκε στο σύστημα παρακολούθησης"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -50945,6 +51323,140 @@
       "value": "Προβλήματα"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "Εμφανίζονται όλες οι τρέχουσες εκδόσεις στον δίσκο."
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "Ο σύνδεσμος του προβλήματος αντιγράφηκε"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "Ο σύνδεσμος του στοιχείου αντιγράφηκε"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "Η διαδρομή αντιγράφηκε"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "Οι διαδρομές αντιγράφηκαν"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "Η σύνοψη αντιγράφηκε"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αντιγραφή στο πρόχειρο."
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αντιγραφή διαδρομής αρχείου"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αντιγραφή διαδρομών αρχείων"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αντιγραφή διαδρομής φακέλου"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αντιγραφή διαδρομών φακέλων"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή συνδέσμου προβλήματος"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή συνδέσμου στοιχείου"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "Περισσότερες επιλογές αντιγραφής"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή διαδρομής"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή διαδρομής: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή σύνοψης"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -50973,6 +51485,64 @@
     {
       "type": 0,
       "value": "Απόρριψη"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "Λείπει"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αρχείο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αρχεία"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φάκελος"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φάκελοι"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -51021,6 +51591,28 @@
     {
       "type": 0,
       "value": "Λεπτομέρειες εφαρμογής"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "Άνοιγμα σελίδας "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -51083,6 +51675,24 @@
     {
       "type": 0,
       "value": "Χρονολόγιο"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -51153,6 +51763,226 @@
     {
       "type": 0,
       "value": "Επίλυση του ζητήματος;"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "Σχόλια:"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "Αρχείο: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "Αρχείο: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "Αρχεία:"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "Φάκελος: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "Φάκελοι:"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " — "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "Αναγνωριστικά: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "Σημείωση επίλυσης: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αναφορά ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αναφορές ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "Κατάσταση: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "Σύστημα παρακολούθησης: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "Έκδοση: "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -51317,6 +52147,20 @@
       "value": "Αποθηκευμένο"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Κατηγορίες προβλημάτων που δέχεται αυτό το σύστημα παρακολούθησης: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Τα υπόλοιπα προβλήματα παραμένουν σε αυτόν τον διακομιστή."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51385,6 +52229,18 @@
       "value": "Όνομα"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Κοινή χρήση σχολίων με το σύστημα παρακολούθησης"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Στέλνονται επίσης στο σύστημα παρακολούθησης τα σχόλια όσων ανέφεραν το πρόβλημα, το κείμενο των αναφορών που προστίθενται σε πρόβλημα που έχει ήδη, καθώς και οι απαντήσεις σας προς όλους όσοι το ανέφεραν. Οι απαντήσεις προς έναν μόνο χρήστη που το ανέφερε παραμένουν εδώ. Όσοι κάνουν αναφορές ενημερώνονται για το πού γράφουν."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51419,6 +52275,18 @@
     {
       "type": 0,
       "value": "Αποθήκευση…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση των μηνυμάτων του συστήματος παρακολούθησης σε όσους ανέφεραν το πρόβλημα"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Όσοι ανέφεραν το πρόβλημα βλέπουν τα μηνύματα που έγραψε για αυτούς το σύστημα παρακολούθησης, ως απάντηση των διαχειριστών. Εσείς βλέπετε πάντα όλα τα μηνύματα."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -54499,6 +55367,420 @@
     {
       "type": 0,
       "value": "Επιτυχής σύνδεση με τον πάροχο δεικτών"
+    }
+  ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Όλες οι βιβλιοθήκες"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Όλες οι εικόνες είναι κλειδωμένες."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Όλες οι εικόνες είναι κλειδωμένες, μαζί με των σεζόν και των επεισοδίων."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Φόντο"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Αλλαγή"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Κλειδώστε μια εικόνα για να διατηρείται στις ανανεώσεις μεταδεδομένων. Η επιλογή ή η μεταφόρτωση μιας εικόνας την κλειδώνει."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Κλείδωμα όλων των εικόνων"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Λογότυπο"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Εικόνες ταινίας"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Καμία"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Αφίσα"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Φόντα σεζόν"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Αφίσες σεζόν"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Εικόνες σειράς"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Ξεκλείδωμα όλων των εικόνων"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Όλοι οι τίτλοι"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Αλλαγή εικόνων"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Αλλαγή στιγμιότυπου"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Τίτλοι: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Τίτλοι: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία επεισοδίου"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία σεζόν"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Επεξεργαστείτε το κείμενο και τις εικόνες του και κλειδώστε ό,τι αλλάζετε, ώστε να διατηρείται σε μια ανανέωση μεταδεδομένων."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε μια ταινία ή σειρά"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Επεισόδια: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "Ε"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Επεισόδια"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Όλα"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Με κλειδώματα"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Ελλιπείς εικόνες"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Ταινίες"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Σειρές"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Βιβλιοθήκη"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των τίτλων."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση αυτού του τίτλου."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Κλειδώθηκε από την επιλογή «Κλείδωμα όλων των εικόνων»"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένη"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένη: οι ανανεώσεις διατηρούν αυτή την εικόνα. Κάντε κλικ για ξεκλείδωμα."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Κλείδωμα: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Κλείδωμα στιγμιότυπου"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένο: οι ανανεώσεις διατηρούν αυτό το στιγμιότυπο. Κάντε κλικ για ξεκλείδωμα."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Ξεκλείδωτο: μια ανανέωση μπορεί να αντικαταστήσει αυτό το στιγμιότυπο. Κάντε κλικ για κλείδωμα."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Ξεκλείδωτη: μια ανανέωση μπορεί να αντικαταστήσει αυτή την εικόνα. Κάντε κλικ για κλείδωμα."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένα: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένα πεδία: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Κανένα κλειδωμένο πεδίο"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Κανένας τίτλος δεν ταιριάζει με αυτά τα φίλτρα."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Χωρίς περίληψη."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Αυτή η σειρά δεν έχει ακόμη σεζόν."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Άνοιγμα σελίδας τίτλου"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Επεξεργαστείτε τα στοιχεία και τις εικόνες κάθε ταινίας και σειράς και κλειδώστε ό,τι πρέπει να διατηρείται σε μια ανανέωση."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Διαχείριση μεταδεδομένων"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Ανανέωση μεταδεδομένων"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Νέα προσπάθεια"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση τίτλων"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Εικόνες"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Στοιχεία"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Σεζόν και επεισόδια"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Ταινία"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Σειρά"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Χωρίς αντιστοίχιση"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -58566,6 +59848,18 @@
       "value": "Το αποθετήριο αφαιρέθηκε"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος της σύνδεσης με το αποθετήριο."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε ένα προφίλ διαχειριστή πριν από τον έλεγχο ενός αποθετηρίου."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59066,16 +60360,134 @@
       "value": "Προσθήκη αποθετηρίου"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Προσθήκη αποθετηρίου πρόσθετων"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Με έλεγχο ταυτότητας"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Αποστέλλεται ως κεφαλίδα Authorization: Bearer στον κεντρικό υπολογιστή του αποθετηρίου."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήστε ένα token πρόσβασης Forgejo ή Gitea με εύρος read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήστε ένα προσωπικό token πρόσβασης GitHub (fine-grained) με πρόσβαση Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήστε ένα token πρόσβασης GitLab έργου, ομάδας ή προσωπικό, με ρόλο Reporter και εύρος read_api (τα Deploy Tokens δεν υποστηρίζουν το Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Κωδικός πρόσβασης ή token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Ο κεντρικός υπολογιστής του αποθετηρίου άλλαξε. Εισαγάγετε ξανά τα διαπιστευτήρια για αποθήκευση."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Αφήστε κενό για διατήρηση των αποθηκευμένων διαπιστευτηρίων"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Token πρόσβασης"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Έλεγχος ταυτότητας"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Κανένας (δημόσιο)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Token πρόσβασης"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Όνομα χρήστη"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Πού βρίσκει πρόσθετα το Silo."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Προσθέστε ένα URL ευρετηρίου καταλόγου Silo ή ένα απευθείας αποθετήριο πρόσθετων GitHub, GitLab, Forgejo ή Gitea για αυτόματες ενημερώσεις."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Απενεργοποίηση"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία του αποθετηρίου "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία αποθετηρίου πρόσθετων"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59088,6 +60500,12 @@
     {
       "type": 0,
       "value": "Ενεργοποίηση"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Το Silo διαβάζει εκδόσεις (releases) που περιέχουν εκτελέσιμα αρχεία ανά πλατφόρμα (για παράδειγμα, plugin-linux-amd64), το checksums.txt και το manifest.json (συνημμένο στην έκδοση ή στο αποθετήριο στο tag της έκδοσης)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59124,10 +60542,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Ευρετήριο καταλόγου (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Αποθετήριο Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Αποθετήριο Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Αποθετήριο GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Αποθετήριο GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Τύπος πηγής"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Προσθήκη"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Έλεγχος σύνδεσης"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Έλεγχος…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -64870,6 +66336,12 @@
       "value": "Συνδέστε κάθε πάροχο AI μία φορά και, στη συνέχεια, ορίστε παρόχους και μοντέλα για κείμενο, μετατροπή ομιλίας σε κείμενο και ενσωματώσεις παρακάτω."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων AI. Επιλέξτε «Νέα προσπάθεια» πριν από την επεξεργασία."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -66135,7 +67607,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Αγνοεί τις επαναλαμβανόμενες αναφορές για ένα αμετάβλητο αρχείο μέσα σε αυτό το χρονικό διάστημα. Τα αρχεία που άλλαξαν ή διαγράφηκαν σαρώνονται κανονικά."
+      "value": "Αγνοεί τις επαναλαμβανόμενες αναφορές μέσα σε αυτό το χρονικό διάστημα για ένα αρχείο του οποίου το μέγεθος και ο χρόνος τροποποίησης δεν έχουν αλλάξει. Τα αρχεία που διαγράφηκαν, καθώς και τα αρχεία με νέο μέγεθος ή χρόνο τροποποίησης, σαρώνονται κανονικά."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -69516,6 +70988,90 @@
       "value": "Συγχρονισμός διαδικτυακών δεικτών"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", καταχώριση "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Κάθε διεύθυνση εμφανίζεται στην πηγή που τη βρήκε πρώτη, οπότε μια καταχώρισή σας μπορεί να εμφανίζεται σε άλλη ομάδα και μια διεύθυνση που άλλαξε μπορεί να εμφανίζεται δύο φορές για περίπου πέντε λεπτά."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Τα ανακοινωμένα τελικά σημεία σας"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Προέκυψαν από τη θύρα UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Εντοπίστηκαν σε αυτόν τον διακομιστή"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Δική σας καταχώριση"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Διεύθυνση κεντρικού υπολογιστή"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Αντιστοίχιση θύρας δρομολογητή"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Δημόσια διεύθυνση μέσω STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Εκτίμηση από STUN και τη θύρα"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Διευθύνσεις που προσφέρει αυτός ο διακομιστής στις συσκευές"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -69554,6 +71110,24 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Προσθήκη διεύθυνσης"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Έως 8 πρόσθετες διευθύνσεις που μπορούν να δοκιμάσουν οι συσκευές, καθεμία με διεύθυνση IP ή όνομα DNS και την εξωτερική θύρα που προωθεί ο δρομολογητής ή το τείχος προστασίας σας, η οποία μπορεί να διαφέρει από τη θύρα UDP του διακομιστή."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Ανακοινωμένα τελικά σημεία"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69582,22 +71156,94 @@
       "value": "Συσκευή"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Δεν υπάρχει συσκευή με απευθείας σύνδεση."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,
       "value": "Δεν υπάρχει συσκευή συνδεδεμένη απευθείας σε αυτόν τον διακομιστή."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Καμία συσκευή δεν αντιστοιχεί στην αναζήτηση «"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Απομακρυσμένη διεύθυνση"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση με βάση συσκευή ή λογαριασμό"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφάνιση "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " από "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " συσκευή"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφάνιση "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " από "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " συσκευές"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -69696,10 +71342,28 @@
       "value": "Προσωρινή μνήμη αποστολής socket"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Δίκτυο"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Αυτός ο διακομιστής"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Βελτιστοποίηση κεντρικού υπολογιστή"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Βελτιστοποίηση κεντρικού υπολογιστή και listener"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -69782,6 +71446,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Τελευταία απευθείας σύνδεση από εξωτερικό δίκτυο: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69792,6 +71466,16 @@
     {
       "type": 0,
       "value": "Αντιστοίχιση θυρών"
+    }
+  ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Δημόσια IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
     }
   ],
   "web.admin.settings.network.direct.range": [
@@ -69815,7 +71499,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Η ενεργοποίηση αυτής της ρύθμισης ανοίγει μια θύρα UDP για απευθείας συνδέσεις και ζητά από τον δρομολογητή σας να την προωθήσει όταν είναι ενεργή η «Αντιστοίχιση θύρας». Η «Εκτέλεση ελέγχου» εξετάζει μόνο την τρέχουσα κατάσταση."
+      "value": "Η «Εκτέλεση ελέγχου» ζητά από τους διακομιστές STUN τη δημόσια διεύθυνση αυτού του διακομιστή και, όταν η «Αντιστοίχιση θύρας» είναι ενεργή, αναζητά δρομολογητή που μπορεί να αντιστοιχίσει θύρες, χωρίς να αλλάζει τίποτα."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -69948,6 +71632,12 @@
     {
       "type": 0,
       "value": "Λείπει η δυνατότητα NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Καμία εξωτερική συσκευή τις τελευταίες 7 ημέρες"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -70132,16 +71822,56 @@
       "value": "Άγνωστο"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Προσθήκη διακομιστή"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Έως 8 καταχωρίσεις host:port, χωρισμένες με κόμμα. Αφήστε το κενό για να χρησιμοποιηθούν οι προεπιλογές."
+      "value": "Έως 8 διακομιστές που ενημερώνουν το Silo για τη δημόσια διεύθυνσή του. Αν δεν οριστεί κανένας, το Silo χρησιμοποιεί τις προεπιλογές του."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Διακομιστές STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " συσκευή με απευθείας σύνδεση"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " συσκευές με απευθείας σύνδεση"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -71582,6 +73312,12 @@
       "value": "Προσθήκη καναλιού διακομιστή"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Ρυθμίσεις email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71656,6 +73392,12 @@
       "value": "Δημοσιεύει συμβάντα για ολόκληρο τον διακομιστή σε ένα κοινόχρηστο κανάλι χωρίς φιλτράρισμα με βάση την πρόσβαση λογαριασμού ή βιβλιοθήκης. Τα URL webhook του Discord δημοσιεύονται ως embed, ενώ τα άλλα URL HTTPS λαμβάνουν υπογεγραμμένο JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Στέλνει ειδοποιήσεις για προβλήματα πολυμέσων σε μία διεύθυνση email με τις ρυθμίσεις SMTP του διακομιστή."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71696,16 +73438,64 @@
       "value": "»"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Διεύθυνση email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Τα κανάλια email στέλνουν μόνο ειδοποιήσεις για προβλήματα πολυμέσων."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Απαιτείται διεύθυνση email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Δεν υπάρχουν ακόμη κανάλια διακομιστή. Δημιουργήστε ένα για να μεταδίδετε νέο περιεχόμενο και δραστηριότητα αιτημάτων."
+      "value": "Δεν υπάρχουν ακόμη κανάλια διακομιστή. Δημιουργήστε ένα για να μεταδίδετε νέο περιεχόμενο, δραστηριότητα αιτημάτων ή προβλήματα πολυμέσων."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Ενεργό"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Αναφέρθηκε πρόβλημα"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Το πρόβλημα απορρίφθηκε"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Το πρόβλημα άνοιξε ξανά"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Το πρόβλημα επιλύθηκε"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Προβλήματα πολυμέσων"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71784,6 +73574,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Συμπερίληψη ονόματος και σημείωσης του χρήστη που έκανε την αναφορά"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει στοιχεία αναφέροντος"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Ανενεργό από προεπιλογή. Αν δεν ενεργοποιηθεί, αποστέλλονται μόνο ο τίτλος, η κατηγορία και η κατάσταση. Όσο είναι ενεργό, οι χρήστες που κάνουν αναφορά ενημερώνονται ότι η αναφορά τους μπορεί να κοινοποιηθεί σε κανάλια ειδοποιήσεων."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71796,6 +73604,42 @@
     {
       "type": 0,
       "value": ". Ελέγξτε το URL του webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Τελευταία αποτυχία: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Ελέγξτε τις ρυθμίσεις email και τη διεύθυνση του παραλήπτη."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Τελευταία αποτυχία ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Ελέγξτε τις ρυθμίσεις email και τη διεύθυνση του παραλήπτη."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71864,6 +73708,12 @@
     {
       "type": 0,
       "value": "Αποθήκευση…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "Το SMTP δεν έχει ρυθμιστεί. Οι ειδοποιήσεις email θα αναμένουν μέχρι να ρυθμιστεί η αποστολή email."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -72108,6 +73958,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Τύπος προορισμού"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord ή γενικό)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -73092,6 +74960,18 @@
     {
       "type": 0,
       "value": "Μεγάλη επιβάρυνση για τα περισσότερα συστήματα."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπεται η κωδικοποίηση AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Όταν η επιλογή είναι ενεργή, οι διακωδικοποιήσεις χρησιμοποιούν AV1 για προγράμματα-πελάτες που υποστηρίζουν AV1 μέσω HLS, σε διακομιστές και κόμβους διακωδικοποίησης με κωδικοποιητή υλικού AV1. Οι υπόλοιπες διακωδικοποιήσεις χρησιμοποιούν HEVC ή H.264."
     }
   ],
   "web.admin.settings.playback.transcoding.allowHevc": [
@@ -79132,6 +81012,12 @@
       "value": "Να επιτρέπεται η διακωδικοποίηση 4K"
     }
   ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπεται η κωδικοποίηση AV1"
+    }
+  ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
     {
       "type": 0,
@@ -80806,6 +82692,518 @@
     {
       "type": 0,
       "value": "Δεν ήταν δυνατή η αποθήκευση των αλλαγών."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsLabel": [
+    {
+      "type": 0,
+      "value": "Λογαριασμοί"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsManaged": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός ακολουθεί αυτούς τους κανόνες."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί ακολουθούν αυτούς τους κανόνες."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsPinned": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " συνδεδεμένος λογαριασμός διατηρεί την ομάδα που όρισε ένας διαχειριστής."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " συνδεδεμένοι λογαριασμοί διατηρούν την ομάδα που όρισε ένας διαχειριστής."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.addRule": [
+    {
+      "type": 0,
+      "value": "Προσθήκη κανόνα"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAccountLine": [
+    {
+      "type": 0,
+      "value": "Τώρα: "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " · οι κανόνες δίνουν: "
+    },
+    {
+      "type": 1,
+      "value": "expected"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAction": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Μεταβίβαση "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμού"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Μεταβίβαση "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμών"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptDescription": [
+    {
+      "type": 0,
+      "value": "Αυτοί οι συνδεδεμένοι λογαριασμοί διατηρούν την ομάδα πρόσβασης που όρισε ένας διαχειριστής. Όσοι επιλέξετε θα ακολουθούν τους κανόνες από εδώ και στο εξής."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η μεταβίβαση των λογαριασμών."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptNone": [
+    {
+      "type": 0,
+      "value": "Όλοι οι συνδεδεμένοι λογαριασμοί ακολουθούν ήδη τους κανόνες."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptTitle": [
+    {
+      "type": 0,
+      "value": "Μεταβίβαση λογαριασμών στους κανόνες ομάδων"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseAccounts": [
+    {
+      "type": 0,
+      "value": "Επιλογή λογαριασμών…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseGroup": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε ομάδα"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.description": [
+    {
+      "type": 0,
+      "value": "Τοποθετήστε άτομα σε ομάδα πρόσβασης με βάση τις ομάδες που αναφέρει για αυτά ο πάροχος "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.discard": [
+    {
+      "type": 0,
+      "value": "Απόρριψη"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Σε κάθε σύνδεση και προγραμματισμένο έλεγχο, οι ομάδες του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " καθορίζουν την ομάδα πρόσβασης των λογαριασμών που διαχειρίζεται. Αν το απενεργοποιήσετε, αυτοί οι λογαριασμοί μεταφέρονται αμέσως στην εναλλακτική ομάδα."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledLabel": [
+    {
+      "type": 0,
+      "value": "Ορισμός ομάδων πρόσβασης από ομάδες"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackDescription": [
+    {
+      "type": 0,
+      "value": "Για άτομα που δεν ανήκουν σε καμία από τις παρακάτω ομάδες και για άτομα των οποίων τις ομάδες το Silo δεν μπόρεσε να επιβεβαιώσει εντός της διάρκειας ισχύος του refresh token."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackLabel": [
+    {
+      "type": 0,
+      "value": "Εναλλακτική ομάδα"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.inNoGroups": [
+    {
+      "type": 0,
+      "value": "Σε καμία ομάδα"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των κανόνων ομάδων. Ανανεώστε τη σελίδα για να δοκιμάσετε ξανά."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadMore": [
+    {
+      "type": 0,
+      "value": "Φόρτωση περισσότερων"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveDown": [
+    {
+      "type": 0,
+      "value": "Μετακίνηση του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " προς τα κάτω"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveUp": [
+    {
+      "type": 0,
+      "value": "Μετακίνηση του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " προς τα πάνω"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noAccessGroup": [
+    {
+      "type": 0,
+      "value": "καμία ομάδα"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noGroupsYet": [
+    {
+      "type": 0,
+      "value": "Δεν έχουν αναφερθεί ομάδες ακόμη"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noRules": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν κανόνες ακόμη, οπότε κάθε λογαριασμός που διαχειρίζονται οι κανόνες λαμβάνει την εναλλακτική ομάδα."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmAction": [
+    {
+      "type": 0,
+      "value": "Απενεργοποίηση"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmDescription": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός μεταφέρεται τώρα στην ομάδα "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": ". Οι λογαριασμοί που τοποθέτησε ένας διαχειριστής διατηρούν την ομάδα τους."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί μεταφέρονται τώρα στην ομάδα "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": ". Οι λογαριασμοί που τοποθέτησε ένας διαχειριστής διατηρούν την ομάδα τους."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmTitle": [
+    {
+      "type": 0,
+      "value": "Απενεργοποίηση των κανόνων ομάδων;"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupLabel": [
+    {
+      "type": 0,
+      "value": "Ομάδα παρόχου του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupPlaceholder": [
+    {
+      "type": 0,
+      "value": "Ομάδα παρόχου"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerOff": [
+    {
+      "type": 0,
+      "value": "Ενεργοποιήστε πρώτα τον πάροχο "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " παραπάνω."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.releasing": [
+    {
+      "type": 0,
+      "value": "Μεταφορά λογαριασμών στην εναλλακτική ομάδα…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.removeRule": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
+    {
+      "type": 0,
+      "value": "Ομάδα πρόσβασης του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesDescription": [
+    {
+      "type": 0,
+      "value": "Την ομάδα πρόσβασης ενός ατόμου την ορίζει ο πρώτος κανόνας με ομάδα στην οποία ανήκει το άτομο. Τα αναγνωριστικά ομάδων πρέπει να ταιριάζουν ακριβώς."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesLabel": [
+    {
+      "type": 0,
+      "value": "Κανόνες"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση των κανόνων ομάδων."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saved": [
+    {
+      "type": 0,
+      "value": "Αποθηκεύτηκε."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.seenGroupOption": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.sourceChanged": [
+    {
+      "type": 0,
+      "value": "Ο πάροχος "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " αναφέρει πλέον ομάδες από διαφορετική πηγή από αυτή για την οποία γράφτηκαν αυτοί οι κανόνες, οπότε οι λογαριασμοί διατηρούν την ομάδα πρόσβασής τους. Ελέγξτε τους κανόνες, επιλέξτε «Χρήση της νέας πηγής» και αποθηκεύστε."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.title": [
+    {
+      "type": 0,
+      "value": "Ομάδες πρόσβασης από ομάδες παρόχου"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unchanged": [
+    {
+      "type": 0,
+      "value": "δεν είναι γνωστό ακόμη"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unsupported": [
+    {
+      "type": 0,
+      "value": "Ο πάροχος "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " δεν αναφέρει τις ομάδες στις οποίες ανήκουν τα άτομα. Ενημερώστε το πρόσθετό του σε έκδοση που το υποστηρίζει, για να ορίζετε ομάδες πρόσβασης από αυτές."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.useNewSource": [
+    {
+      "type": 0,
+      "value": "Χρήση της νέας πηγής"
     }
   ],
   "web.admin.settings.signIn.network.autoProvisionDescription": [
@@ -83816,6 +86214,18 @@
       "value": "Δείκτες"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία στοιχείων και εικόνων κάθε ταινίας και σειράς και κλείδωμά τους έναντι ανανεώσεων"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Διαχείριση μεταδεδομένων"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -85691,7 +88101,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Στέλνει τις κατάλληλες εισαγωγές και τίτλους τέλους που ανιχνεύθηκαν σε αυτόν τον διακομιστή στους παρόχους με ενεργή την αυτόματη κοινή χρήση, καθώς και τις χειροκίνητες διορθώσεις που δεν ήταν δυνατό να παραδοθούν κατά την αποθήκευση στους παρόχους που δέχονται διορθώσεις."
+      "value": "Στέλνει τις επιλέξιμες εισαγωγές και τους τίτλους τέλους που ανιχνεύθηκαν σε αυτόν τον διακομιστή στους παρόχους με ενεργή την αυτόματη κοινή χρήση και στέλνει ξανά τους χειροκίνητους δείκτες που δεν ήταν δυνατό να παραδοθούν κατά την αποθήκευση."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -85950,6 +88360,18 @@
     {
       "type": 0,
       "value": "Ανανέωση ημερομηνιών προβολής σειρών"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "Μετρά πόσα προφίλ παρακολούθησαν κάθε τίτλο τις τελευταίες 180 ημέρες, κάτι που καθορίζει τη σειρά των τίτλων που προτείνονται στην οθόνη «Επιλέξτε τι αγαπάτε»"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "Ανανέωση κατάταξης επιλογέα προτιμήσεων"
     }
   ],
   "web.admin.tasks.task.refresh_trending_discover.description": [
@@ -87136,6 +89558,132 @@
     {
       "type": 0,
       "value": "Ο διακομιστής μετατρέπει ένα μικρότερο αντίγραφο για λήψη"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αλλαγή του ποιος ορίζει αυτή την ομάδα."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση του τι ορίζει αυτή την ομάδα πρόσβασης."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedByRule": [
+    {
+      "type": 0,
+      "value": "Ορίστηκε από τους κανόνες ομάδων του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedFallback": [
+    {
+      "type": 0,
+      "value": "Οι κανόνες ομάδων του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " δίνουν την εναλλακτική ομάδα: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.mappingOff": [
+    {
+      "type": 0,
+      "value": "Οι κανόνες ομάδων του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " είναι απενεργοποιημένοι."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pending": [
+    {
+      "type": 0,
+      "value": "Μια αλλαγή από τους κανόνες ομάδων απέτυχε και θα επιχειρηθεί ξανά."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pin": [
+    {
+      "type": 0,
+      "value": "Διατήρηση αυτής της ομάδας"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pinned": [
+    {
+      "type": 0,
+      "value": "Αυτή την ομάδα την όρισε ένας διαχειριστής, οπότε οι κανόνες ομάδων του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " δεν την αλλάζουν."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Νέα προσπάθεια"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.sourceChanged": [
+    {
+      "type": 0,
+      "value": "Ο πάροχος "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " αναφέρει πλέον ομάδες από διαφορετική πηγή, οπότε αυτή η ομάδα παραμένει μέχρι ένας διαχειριστής να ελέγξει τους κανόνες."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.unpin": [
+    {
+      "type": 0,
+      "value": "Απόφαση από τις ομάδες του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
     }
   ],
   "web.admin.users.detail.access.inherited.default": [
@@ -109641,6 +112189,30 @@
       "value": "Ακολουθεί"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Σειρά MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένη σειρά"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Η επιλογή «Προσαρμοσμένη σειρά» ακολουθεί τη σειρά που ορίστηκε χειροκίνητα με το Custom Order στη σελίδα της λίστας στο MDBList. Διατηρήστε την επιλογή «Κατάταξη MDBList» για λίστες που δεν έχει αναδιατάξει κανείς. Οι ιδιωτικές λίστες έρχονται πάντα με την κατάταξη MDBList. Για να εμφανίζονται οι τίτλοι με αυτή τη σειρά, αφήστε το πεδίο «Σειρά» στην επιλογή «Σειρά λίστας»."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Κατάταξη MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -113985,6 +116557,12 @@
       "value": "Αφαίρεση από τη λίστα παρακολούθησης"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Αναφορά προβλήματος"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -114815,6 +117393,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "Σ"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "Ε"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–Ε"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -114839,6 +117443,20 @@
       "value": "Προβάλλεται τώρα"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -114847,6 +117465,92 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Επεισόδια "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "Ε"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Μέρος του βίντεο "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "Σε αυτό το βίντεο"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -114875,6 +117579,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "Σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", επεισόδια "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " έως "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "Σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", επεισόδια "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " έως "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -118314,6 +121078,16 @@
     {
       "type": 1,
       "value": "rule"
+    }
+  ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Δεν είναι δυνατή η προεπισκόπηση αυτής της γραμμής: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "web.home.addRow.preview.untitled": [
@@ -125448,6 +128222,12 @@
       "value": "Αποστολή σχολίου"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Τα σχόλια στέλνονται επίσης στο σύστημα παρακολούθησης προβλημάτων που χρησιμοποιούν οι διαχειριστές του διακομιστή σας."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -125785,13 +128565,25 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν."
+      "value": "Μόνο εσείς και οι διαχειριστές μπορείτε να δείτε την αναφορά σας."
+    }
+  ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν στο Silo, αλλά αποστέλλεται επίσης, μαζί με το όνομά σας, στα κανάλια ειδοποιήσεων που χρησιμοποιούν οι διαχειριστές."
     }
   ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν. Αποστέλλεται επίσης, μαζί με το όνομά σας, στο σύστημα παρακολούθησης προβλημάτων που χρησιμοποιούν οι διαχειριστές."
+      "value": "Μόνο εσείς και οι διαχειριστές μπορείτε να δείτε την αναφορά σας στο Silo. Αποστέλλεται επίσης, μαζί με το όνομά σας, στο σύστημα παρακολούθησης προβλημάτων που χρησιμοποιούν οι διαχειριστές."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν στο Silo, αλλά αποστέλλεται επίσης, μαζί με το όνομά σας, στο σύστημα παρακολούθησης προβλημάτων και στα κανάλια ειδοποιήσεων που χρησιμοποιούν οι διαχειριστές."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -125865,7 +128657,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Οι λεπτομέρειες αναπαραγωγής (έκδοση και χρονική σήμανση) συμπεριλαμβάνονται για τους διαχειριστές."
+      "value": "Συμπεριλαμβάνονται οι λεπτομέρειες αναπαραγωγής (έκδοση και χρονική σήμανση)."
     }
   ],
   "web.issues.report.send": [
@@ -125916,6 +128708,12 @@
     {
       "type": 0,
       "value": "Αναφορά προβλήματος"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Συμπεριλαμβάνονται λεπτομέρειες για αυτόν τον τίτλο."
     }
   ],
   "web.issues.report.versionLabel": [
@@ -127159,6 +129957,28 @@
       "value": "Διάρκεια (λεπτά)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Μη αποθηκευμένες αλλαγές στο στοιχείο "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Αποθήκευση"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Μη αποθηκευμένες αλλαγές"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -128163,6 +130983,12 @@
       "value": "Εφαρμογή αφίσας"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή στιγμιότυπου"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -128233,6 +131059,12 @@
       "value": "Βλέπετε μόνο μία αφίσα; Ελέγξτε για ενημερώσεις των πρόσθετων και ενημερώστε τα πρόσθετα TMDB και TVDB, ώστε να φορτώνονται πλήρεις συλλογές εικόνων για τις σεζόν."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Στιγμιότυπα"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -128267,6 +131099,12 @@
     {
       "type": 0,
       "value": "Μεταφόρτωση αφίσας"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Μεταφόρτωση στιγμιότυπου"
     }
   ],
   "web.item.images.uploading": [
@@ -130661,6 +133499,18 @@
     {
       "type": 0,
       "value": "Αποτυχία αποθήκευσης δεικτών"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Επεξεργαστείτε τα στοιχεία των ταινιών και των σειρών στις βιβλιοθήκες σας και κλειδώστε ό,τι πρέπει να διατηρείται σε μια ανανέωση."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Διαχείριση μεταδεδομένων"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -135317,6 +138167,12 @@
       "value": "Κανένα άλλο προφίλ δεν έχει όριο καταλληλότητας ή ηλικίας."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Τα επιλεγμένα προφίλ μπορούν να παρακολουθούν κάθε τίτλο αυτής της συλλογής, ακόμη κι αν ξεπερνά το όριό τους. Επιτρέπονται και οι τίτλοι που προστίθενται όταν ενημερώνεται η συλλογή."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -135507,6 +138363,90 @@
     {
       "type": 0,
       "value": "Αναζήτηση…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Συλλογή διακομιστή · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " τίτλος"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Συλλογή διακομιστή · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " τίτλοι"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Συλλογή διακομιστή · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " τίτλος · Σε παύση: αυτή η συλλογή διακομιστή είναι κρυφή"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Συλλογή διακομιστή · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " τίτλοι · Σε παύση: αυτή η συλλογή διακομιστή είναι κρυφή"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -139397,6 +142337,12 @@
     {
       "type": 0,
       "value": "Ταινία"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [
@@ -143311,6 +146257,12 @@
       "value": "Πρόοδος"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Βαθμολογίες"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -144746,7 +147698,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Αντιγραφή ιστορικού παρακολούθησης, λίστας παρακολούθησης και αγαπημένων από το Emby, το Plex ή το Jellyfin, μία φορά."
+      "value": "Αντιγραφή του ιστορικού παρακολούθησης μία φορά από το Emby, το Plex ή το Jellyfin, μαζί με τη λίστα παρακολούθησης, τα αγαπημένα και τις βαθμολογίες που διατηρεί η πηγή."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -145566,13 +148518,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Γενικός διακόπτης για αυτό το προφίλ"
+      "value": "Γενικός διακόπτης για αυτό το προφίλ, μαζί με τις ενημερώσεις για προβλήματα που αναφέρατε"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Λάβετε ειδοποίηση όταν φτάνει νέο επεισόδιο μιας σειράς της οποίας έχετε δει όλα τα επεισόδια ή όταν φτάνει ένα στοιχείο που προσθέσατε στη λίστα παρακολούθησης ή ζητήσατε."
+      "value": "Λάβετε ειδοποίηση όταν φτάνει νέο επεισόδιο μιας σειράς της οποίας έχετε δει όλα τα επεισόδια, όταν φτάνει ένα στοιχείο που προσθέσατε στη λίστα παρακολούθησης ή ζητήσατε ή όταν ένας διαχειριστής ενημερώνει ένα πρόβλημα πολυμέσων που αναφέρατε."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145853,6 +148805,12 @@
     {
       "type": 0,
       "value": "Αγαπημένα"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Προβλήματα που αναφέρατε"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -154207,6 +157165,12 @@
     {
       "type": 0,
       "value": "Κύρια πλοήγηση"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Διαχείριση μεταδεδομένων"
     }
   ],
   "web.shell.sidebar.notifications": [

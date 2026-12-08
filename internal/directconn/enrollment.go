@@ -1,6 +1,7 @@
 package directconn
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -205,6 +206,12 @@ func (c *Coordination) Enroll(ctx context.Context, req EnrollRequest) (Enrollmen
 	carried := previous == req.NodeKey && policyAudited(stored.Policy)
 	written := devicePolicy{ConnectionPath: req.ConnectionPath, ProfileID: req.ProfileID, SessionID: req.SessionID, Revision: rand.Text(), Audited: carried}
 	policy := marshalPolicy(written)
+	// A write that displaces another node key stores this policy instead: the
+	// audit marker read above belongs to the displaced key, so the replacing
+	// entry never stands marked as audited.
+	unaudited := written
+	unaudited.Audited = false
+	replacing := marshalPolicy(unaudited)
 	now := c.clock()
 	// The ticket carries whole seconds, so the lease end is cut to match: the
 	// ticket, the reported expiry and the stored lease then end together.
@@ -214,7 +221,7 @@ func (c *Coordination) Enroll(ctx context.Context, req EnrollRequest) (Enrollmen
 	}
 	// The write returns the key it replaced, which a concurrent enrollment may
 	// have stored after the read above.
-	replaced, err := c.cfg.Store.PutDeviceReplacing(ctx, server.Device{Ref: ref, NodeKey: req.NodeKey, Policy: policy, LeaseExpires: expires}, maxDirectDevicesPerAccount, now)
+	replaced, err := c.cfg.Store.PutDeviceReplacing(ctx, server.Device{Ref: ref, NodeKey: req.NodeKey, Policy: policy, LeaseExpires: expires}, replacing, maxDirectDevicesPerAccount, now)
 	if err != nil {
 		if errors.Is(err, server.ErrDeviceLimit) {
 			c.log.WarnContext(ctx, "direct connections: device limit reached")
@@ -227,7 +234,13 @@ func (c *Coordination) Enroll(ctx context.Context, req EnrollRequest) (Enrollmen
 		// replaced. If the store cannot take the withdrawal either, the entry lapses
 		// at its lease end.
 		if errors.Is(err, server.ErrUnavailable) {
+			// The caller cannot know which bytes the write stored: its own policy,
+			// or the replacing one when it displaced a key. Each carries this
+			// request's revision, so the withdrawal still matches only this request.
 			c.withdrawWritten(ctx, ref, req.NodeKey, policy)
+			if !bytes.Equal(policy, replacing) {
+				c.withdrawWritten(ctx, ref, req.NodeKey, replacing)
+			}
 		}
 		return Enrollment{}, fmt.Errorf("enroll device: %w", err)
 	}
@@ -236,22 +249,13 @@ func (c *Coordination) Enroll(ctx context.Context, req EnrollRequest) (Enrollmen
 		c.log.InfoContext(ctx, "direct connections: enrollment replaced")
 		c.removed(replaced, req.NodeKey)
 		// The audit marker read before the write belongs to the key that write
-		// displaced, so this enrollment is a key replacement and audits. The entry
-		// the write stored still holds that marker, and no audit row stands behind
-		// it: it is cleared now, so that no request takes the entry for an audited
-		// one until this enrollment's audit commits (markAudited). The write that
-		// reported the displaced key is the first point that knows to clear it, so
-		// the entry is marked for one store round trip.
+		// displaced, so this enrollment is a key replacement and audits. The store
+		// kept the replacing policy in the same write, so the entry already stands
+		// unaudited and no request takes it for an audited one until this
+		// enrollment's audit commits (markAudited). The compare-before-write calls
+		// below match the bytes the store holds.
 		carried = false
-		if written.Audited {
-			unaudited := written
-			unaudited.Audited = false
-			if _, err := c.cfg.Store.SwapDevicePolicy(ctx, ref, req.NodeKey, policy, marshalPolicy(unaudited), c.clock()); err != nil {
-				c.withdrawWritten(ctx, ref, req.NodeKey, policy)
-				return Enrollment{}, fmt.Errorf("clear the audit marker of a replaced key: %w", err)
-			}
-			written, policy = unaudited, marshalPolicy(unaudited)
-		}
+		written, policy = unaudited, replacing
 	}
 	// A revocation of the login session lists entries after it commits. A write
 	// that this check sees as live therefore came before that commit, and the
@@ -412,18 +416,52 @@ func (c *Coordination) removed(old, current protocol.NodeKey) {
 }
 
 // Withdraw deletes the device's entry. Withdrawing a device with no entry
-// succeeds.
+// succeeds and invalidates nothing. It deletes only the entry it read: when a
+// concurrent enrollment replaces or renews the entry first, it reads again and
+// deletes that one. It invalidates the key of every entry it read and left
+// behind, as well as the key of the entry it removed. A read that fails with
+// any other error, and a delete the store cannot take, return the error
+// wrapped, so a store outage reads as server.ErrUnavailable. An entry that
+// keeps changing past revokeAttempts returns errEntryChanging, wrapped to match
+// server.ErrUnavailable as well. A delete that the store applied but whose
+// reply was lost can come back from the client's own retry as not removed; the
+// reread then finds either no entry, and Withdraw succeeds, or a later
+// enrollment's entry, and Withdraw deletes that one too. Either way the key it
+// read first is invalidated.
 func (c *Coordination) Withdraw(ctx context.Context, userID int, deviceID string) error {
 	ref := deviceRef(userID, deviceID)
-	var key protocol.NodeKey
-	if d, err := c.cfg.Store.Device(ctx, ref, c.clock()); err == nil {
-		key = d.NodeKey
+	d, err := c.cfg.Store.Device(ctx, ref, c.clock())
+	if errors.Is(err, server.ErrNotFound) {
+		return nil
 	}
-	if err := c.srv.Withdraw(ctx, ref); err != nil {
-		return err
+	if err != nil {
+		return fmt.Errorf("read enrolled device: %w", err)
 	}
-	c.removed(key, protocol.NodeKey{})
-	return nil
+	for range revokeAttempts {
+		removed, err := c.cfg.Store.DeleteDeviceIf(ctx, ref, d.NodeKey, d.Policy, c.clock())
+		if err != nil {
+			return fmt.Errorf("withdraw enrolled device: %w", err)
+		}
+		if !removed {
+			var next server.Device
+			next, err = c.cfg.Store.Device(ctx, ref, c.clock())
+			if err == nil {
+				// The delete may have applied with its reply lost, and the entry
+				// now read may be a later enrollment's, so the key read before
+				// is invalidated now rather than dropped with d.
+				c.removed(d.NodeKey, next.NodeKey)
+				d = next
+				continue
+			}
+			if !errors.Is(err, server.ErrNotFound) {
+				return fmt.Errorf("read changed enrolled device: %w", err)
+			}
+		}
+		c.srv.Wake(ref)
+		c.removed(d.NodeKey, protocol.NodeKey{})
+		return nil
+	}
+	return fmt.Errorf("%w: %w", errEntryChanging, server.ErrUnavailable)
 }
 
 // Authorize checks a ticket and the store entry it names. The entry must also

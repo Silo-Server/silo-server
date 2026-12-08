@@ -31,8 +31,8 @@ import (
 // and the user collections handler. The S3 prefix differs so the two
 // namespaces don't collide.
 const (
-	adminCollectionImagePrefix = "collection-images"
-	userCollectionImagePrefix  = "user-collection-images"
+	adminCollectionImagePrefix = blobstore.CollectionImageNamespace
+	userCollectionImagePrefix  = blobstore.UserCollectionImageNamespace
 	collectionTemplateImageDir = "/images/collection-templates/"
 
 	collectionImageMaxBytes = 10 << 20 // 10 MB

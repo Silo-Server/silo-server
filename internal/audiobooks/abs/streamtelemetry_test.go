@@ -13,7 +13,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
@@ -79,20 +78,6 @@ func (s *absServer) trackInFlight(next http.Handler) http.Handler {
 	})
 }
 
-// settledSweep sweeps the registry once the server has finished every request
-// the test sent — the only point at which the totals are final.
-func (s *absServer) settledSweep(t testing.TB) streamtelemetry.Snapshot {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for s.inFlight.Load() != 0 {
-		if time.Now().After(deadline) {
-			t.Fatalf("%d request(s) still in flight after 10s", s.inFlight.Load())
-		}
-		time.Sleep(time.Millisecond)
-	}
-	return s.registry.Sweep()
-}
-
 func absPublicTrackDeps(t testing.TB, sid, contentID, userID string, body []byte) Dependencies {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "track.mp3")
@@ -108,52 +93,4 @@ func absPublicTrackDeps(t testing.TB, sid, contentID, userID string, body []byte
 		MediaStore:           &filesMediaStore{contentID: contentID, files: []*models.MediaFile{{ID: 77, FilePath: path}}},
 		PlaybackSessionStore: store,
 	}
-}
-
-// absResponse carries just what the assertions need. Returning the live
-// *http.Response instead would leak an unclosed body past this helper.
-type absResponse struct {
-	status int
-	header http.Header
-	body   []byte
-}
-
-// feedMediaStore serves one item with one media file for the RSS feed-file
-// route.
-type feedMediaStore struct {
-	noopMediaStore
-	file *models.MediaFile
-}
-
-func (f *feedMediaStore) GetAudiobookByID(_ context.Context, id string, _ catalog.AccessFilter) (*models.MediaItem, error) {
-	if f.file == nil || f.file.ContentID != id {
-		return nil, nil
-	}
-	return &models.MediaItem{ContentID: id}, nil
-}
-
-func (f *feedMediaStore) GetMediaFiles(_ context.Context, id string, _ catalog.AccessFilter) ([]*models.MediaFile, error) {
-	if f.file == nil || f.file.ContentID != id {
-		return nil, nil
-	}
-	return []*models.MediaFile{f.file}, nil
-}
-
-type feedStore struct {
-	feed RSSFeed
-}
-
-func (f *feedStore) GetFeedBySlug(_ context.Context, slug string) (RSSFeed, error) {
-	if f.feed.Slug != slug {
-		return RSSFeed{}, ErrNotFound
-	}
-	return f.feed, nil
-}
-func (f *feedStore) CreateFeed(context.Context, RSSFeed) error { return nil }
-func (f *feedStore) CloseFeed(context.Context, string) error   { return nil }
-func (f *feedStore) GetFeed(context.Context, string) (RSSFeed, error) {
-	return RSSFeed{}, ErrNotFound
-}
-func (f *feedStore) ListUserFeeds(context.Context, string, string) ([]RSSFeed, error) {
-	return nil, nil
 }

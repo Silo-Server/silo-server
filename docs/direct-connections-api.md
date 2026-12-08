@@ -14,7 +14,7 @@ Jellyfin-compatible surface has no matching operation.
 | `registerDirectConnectionPeer` | POST `/api/v2/direct-connections/registration` | enrollment ticket | `204` |
 | `getDirectConnectionNetmap` | GET `/api/v2/direct-connections/netmap` | enrollment ticket | `200` netmap |
 | `connectDirectConnectionSignal` | GET `/api/v2/direct-connections/signal` | enrollment ticket | `101` WebSocket |
-| `listAdminDirectConnectionPeers` | GET `/api/v2/admin/direct-connections/peers` | acting administrator | `200` peer list |
+| `listAdminDirectConnectionPeers` | GET `/api/v2/admin/direct-connections/peers` | acting administrator | `200` peer page |
 | `getAdminDirectConnectionsStatus`, `getAdminDirectConnectionsCapabilities` | GET `/api/v2/admin/direct-connections/status` and `/capabilities` | acting administrator | `200` |
 
 The playback operations `startPlayback`, `replanPlayback`,
@@ -241,9 +241,27 @@ the next pass, and ticket expiry stays the backstop. The
 
 `GET /api/v2/admin/direct-connections/peers` (`listAdminDirectConnectionPeers`)
 lists the devices that have a direct path to the API host now. It requires the
-acting administrator; no other caller sees an endpoint. The response is `{items}`,
-ordered by `user_id` and then `device_id`, with no pagination because the list
-is bounded by the host's peer cache. Each item has:
+acting administrator; no other caller sees an endpoint. The response is
+`{items, page, total, engine_running}`, ordered by `user_id` and then
+`device_id`. The query takes:
+
+| Parameter | Meaning |
+|---|---|
+| `limit` | Page size; default 50, maximum 200. |
+| `cursor` | The `page.next_cursor` of the previous page. A cursor is bound to the acting administrator, the active profile, `q` and `limit`; a malformed, tampered or other-query cursor answers `400` with the invalid-cursor type. |
+| `q` | At most 200 characters, trimmed. A device matches when `q` is a case-insensitive substring of its account's username, its name or its device ID. Empty after trimming means no search. |
+
+`page` is the shared page state: `next_cursor` is present only when more rows
+follow, and `has_more` says the same. `total` is the number of devices that match
+`q` (all of them without `q`), counted when the page is read; it is not a snapshot
+of the page, so a device that connects between two page reads can shift the rows.
+`engine_running` is `true` when the replica that answered runs the engine with
+its coordination service attached, and `false` when it does not. Every page
+carries it: the first page, a continuation and a search. The flag and the list
+come from one engine: if that engine stops while the list is read, the page is
+empty and the flag is `false`.
+A client that read the whole list before now gets the first 50 rows unless it
+pages. Each item has:
 
 | Field | Meaning |
 |---|---|
@@ -257,10 +275,27 @@ is bounded by the host's peer cache. Each item has:
 | `connected_at` | When the device's path last became direct. |
 
 The list shows the answering replica's view: it holds the devices that have a
-direct path to the engine on that replica. It is empty while that engine is off,
-and a replica that does not run the engine always returns an empty list, which
-means only that. The item has no rate field. A missing service answers `503
+direct path to the engine on that replica. A replica that does not run the engine
+(the engine is off, another replica holds it, or it has no coordination service)
+answers every read, first page and continuation and search alike, with no
+items, a `total` of 0, no cursor and
+`engine_running: false`. That says nothing about the devices on the other
+replicas, so a client that has rows keeps them and keeps its cursor, and reads
+again. An empty page with `engine_running: true` is the engine's own answer: no
+device past the cursor, or matching the search, has a direct path to that engine
+now, and the list ends there. Right after an engine starts on a replica, devices
+appear as they reconnect, so a page read in that window can be empty before they
+do. The item has no rate field. A missing service answers `503
 dependency_unavailable`.
+
+A page without `q` reads the names of the accounts on that page only, and a name
+read never fails it. When the read fails, the page has empty names. When the read is
+incomplete, because an account's name or its device names could not be read, the
+page keeps the names it did read and leaves the others empty. A search reads the
+names of every account in the list, since a name can match, and answers `503
+dependency_unavailable` when there is no name service, when the read fails, or
+when the read is incomplete; an account that does not exist is a missing name, not
+a failure.
 
 ## Problem Codes
 
@@ -327,8 +362,14 @@ and the start or replan ends in the final `routing_policy_unsatisfied`; a start 
 replan whose enrollment cannot be read answers `503` `dependency_unavailable` with
 `Retry-After` and stores no decision, so the client sends the same request again.
 A replay of a start or a completed replan made before the device switched to
-`direct_only` returns the stored decision, which can still hold a proxy URL; every
-new start, replan and seek follows the rule.
+`direct_only` follows the rule too, by the stored decision's primary `stream.url`
+alone. A relative URL is the API host's, so the decision replays as stored. An
+absolute `http` or `https` URL is a proxy's: once the device is `direct_only` the
+replay answers the terminal `replacement_required` with `retryable: true`, inside
+the usual `201` (start) or `200` (replan), and the stored attempt and the session
+stay as they were. A replay for a device whose enrollment cannot be read answers
+`503` `dependency_unavailable` with `Retry-After`. The terminal's `message` is
+diagnostic English text, not for display.
 
 A seek of a session whose plan is `direct` is planned without proxy shapes: it stays
 on the API host when a legal API route exists and ends in the final
@@ -425,6 +466,10 @@ follows the wire rule.
    active local route covers. Otherwise it stops and tells the user, with a
    one-tap switch to Automatic. A failure of a `direct_only` client does not
    lower its learned bandwidth limit.
+   When a start replay or a replan replay answers the terminal
+   `replacement_required`, the client shows no error. After a replan replay it
+   stops that session (`stopPlayback`) and starts a new attempt with a fresh ID;
+   after a start replay it starts a new attempt.
 6. Probe: a client that runs the paired bandwidth test uses the receipt rules in
    [Probe Receipt](#probe-receipt).
 7. Path labels: a client that shows the path uses Local, Direct, Direct (mapped
@@ -504,23 +549,67 @@ identify the replica.
 Generated [OpenAPI](../contracts/api/v2/openapi.json) defines the exact schemas
 and additive feature, state, and reason vocabularies.
 
+A host can also carry `endpoint_candidates`, `{items}` with one `{endpoint, source}`
+per address the engine registers, in the engine's order and capped at 64 entries.
+`endpoint` is `host:port`. `source` is `announced` (an entry of the announced
+endpoints setting), `stun`, `port_mapping`, `stun_local_port`, `local` or
+`unknown`; a client treats a value it does not know as `unknown`. The field is
+present only while `enabled` is true, the replica that answers holds the running
+engine with a valid lease, and that engine has reported a list. Otherwise it is
+absent, which says nothing about the other replicas. After direct connections turn
+on it appears once a check has completed and the engine has reported. After they
+turn off it disappears as soon as the replica applies the setting and stops its
+engine, and `enabled` turns false when the next check completes, up to 15 seconds
+later, so a read in between can show `enabled: true` without the field. The replica
+applies a saved setting when it receives the settings-change event, and rereads the
+settings within a minute if it missed the event; a read before then still shows the
+state from before the save. An address shows under
+the first source that found it, so an announced entry equal to another source's
+address shows under that source. When an address changes, the old and the new can
+both show for about five minutes.
+
+The administrator setting `direct_connections.announced_endpoints` lists the
+`host:port` entries the server announces to devices beside the endpoints it
+discovers. It is empty by default. An entry is an IP literal or a DNS name with a
+port from 1 to 65535; the list holds at most eight entries, and the engine uses at
+most 16 resolved candidates. A save checks syntax only. The replica that runs the
+engine resolves each name every 5 minutes, keeps a name's last good answers for up
+to 1 hour, and logs one Warn record each time a name changes state. A change applies
+to the running engine without a restart. When the engine's endpoint list reaches its
+64-entry cap, the announced entries share the first priority group with the STUN,
+router-mapped and guessed addresses. The
+[architecture notes](architecture/direct-connections.md#announced-endpoints-and-outside-reachability)
+state the rules.
+
 Each feature contains `feature`, `kind` (`local` or `network`), `state`, and
-optional `reason`, `requested`, `granted`, and `detail`. Byte counts in feature
+optional `reason`, `requested`, `granted`, `detail`, and `observed_at` (an
+Instant, present only on a row that reports when it last observed something; today
+only `reachability`). Byte counts in feature
 rows are decimal strings; Linux socket-buffer grants report the usable size,
 half the kernel's doubled readback (socket(7)).
 Disabled network rows are `off` with reason `disabled`, with no network probes.
-When enabled but router discovery is disabled, `port_mapping` is `off` with
-reason `admin_off`. Probe errors and timeouts produce `degraded/probe_failed`
-for the affected observations. A probe that gets no STUN reply leaves
-`nat_mapping`, `ipv4`, and `ipv6` at `off/probe_failed`. When a NAT probe
-succeeds but a family has no available address, its `ipv4` or `ipv6` row is
-`off/not_available`, except for a family that no configured STUN server can
-answer in. The prober sends to an IP literal only in its own family, so a list
-of IPv4 literals cannot show whether IPv6 works. That family's row reads
-`unknown/not_measured`. A host name, or an entry that does not parse, covers both
-families.
-Hairpin and mapped-address reachability remain
-`unknown/not_measured`; reachability includes a mapped address when observed.
+When enabled but `direct_connections.port_mapping` is false, router service
+discovery and port mapping are off and `port_mapping` is `off` with reason
+`admin_off`. Probe errors and timeouts produce `degraded/probe_failed`
+for the affected observations. A probe that sends and gets no STUN reply in either
+family leaves `nat_mapping`, `ipv4`, and `ipv6` at `off/probe_failed`.
+Otherwise the `ipv4` and `ipv6` rows follow the probe's evidence for their family.
+A reply in the family makes the row `on`, with the address. A family the probe did
+not send in, where the host has no address, is `off/not_available`. A family the
+probe did not send in, where the host has an address, is `unknown/not_measured`,
+also when no reply came at all: a list of IPv4 literals cannot show whether IPv6
+works. A family the probe sent in, with a reply only in the other family, is
+`off/not_available`.
+The `reachability` row is a passive estimate and sends no probe. It is `on` while an
+enrolled device outside the server's networks reached this server directly within the
+last 7 days, with `observed_at` set to the latest such time and `detail` listing the
+server's STUN-observed endpoints. After 7 days without one it is
+`unknown/no_outside_peer`, still carrying `observed_at`. It is `unknown/not_measured`
+on a replica that does not run the engine, and on an engine that no outside device has
+reached yet. The row never names which server address a device used. Hairpin and
+unsolicited inbound reachability remain unmeasured. The
+[architecture notes](architecture/direct-connections.md#outside-reachability) state
+how the estimate is made and when it is wrong.
 On a non-Linux platform the probe's local rows, including `direct`, are
 `off/unsupported_platform`. The `engine` row is added by the engine lifecycle and
 does not follow that rule.

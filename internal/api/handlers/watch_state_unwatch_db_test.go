@@ -374,9 +374,11 @@ func testABSReportDuringReset(t *testing.T, pool *pgxpool.Pool, dsn string) {
 	go func() { resetDone <- resetStore.DeleteProgress(ctx, uid, f.profileID, f.book) }()
 	waitForABSDatabaseLock(t, ctx, pool, resetName)
 	go func() {
-		reportDone <- reportStore.UpsertProgress(ctx, abs.ProgressRow{
-			UserID: uid, ProfileID: f.profileID, ContentID: f.book, CurrentSeconds: 120, DurationSeconds: 4200,
+		position, duration := 120.0, 4200.0
+		_, err := reportStore.ApplyProgress(ctx, abs.ProgressPatch{
+			UserID: uid, ProfileID: f.profileID, ContentID: f.book, CurrentTime: &position, Duration: &duration,
 		})
+		reportDone <- err
 	}()
 	waitForABSDatabaseLock(t, ctx, pool, reportName)
 	if err := blocker.Commit(ctx); err != nil {
@@ -432,13 +434,17 @@ func testABSProgressAfterFutureHistoryReset(t *testing.T, pool *pgxpool.Pool, fi
 	if err := absStore.DeleteProgress(ctx, uid, f.profileID, f.book); err != nil {
 		t.Fatal(err)
 	}
-	if err := absStore.UpsertProgress(ctx, abs.ProgressRow{
-		UserID: uid, ProfileID: f.profileID, ContentID: f.book,
-		CurrentSeconds: 120, DurationSeconds: 4200, IsFinished: finished,
-	}); err != nil {
-		t.Fatal(err)
+	report := func(position float64, finished *bool) {
+		t.Helper()
+		duration := 4200.0
+		if _, err := absStore.ApplyProgress(ctx, abs.ProgressPatch{
+			UserID: uid, ProfileID: f.profileID, ContentID: f.book,
+			CurrentTime: &position, Duration: &duration, IsFinished: finished,
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	check := func(when string, position float64) {
+	check := func(when string, position float64, finished bool) {
 		t.Helper()
 		native, err := userstore.GetProgressWithCompletedHistory(ctx, f.store, f.profileID, f.book)
 		if err != nil || native == nil || native.Completed != finished || native.PositionSeconds != position {
@@ -449,18 +455,15 @@ func testABSProgressAfterFutureHistoryReset(t *testing.T, pool *pgxpool.Pool, fi
 			t.Fatalf("ABS progress %s = %+v, %v; want position %v, completed %v", when, progress, err, position, finished)
 		}
 	}
+	report(120, &finished)
 	position := 120.0
 	if finished {
 		position = 0
 	}
-	check("after report", position)
-	if err := absStore.UpdateProgressPosition(ctx, uid, f.profileID, f.book, 180); err != nil {
-		t.Fatal(err)
-	}
-	if !finished {
-		position = 180
-	}
-	check("after session tick", position)
+	check("after report", position, finished)
+	// A session tick moves the position, which un-finishes a finished book.
+	report(180, nil)
+	check("after session tick", 180, false)
 }
 
 type audiobookMarkFixture struct {
@@ -552,4 +555,138 @@ func (f audiobookMarkFixture) manualPlays(t *testing.T) []userstore.WatchHistory
 		}
 	}
 	return manual
+}
+
+// A season list shows a multi-episode file's later episodes inside its first
+// episode's row, so marking that row watched or unwatched covers them too:
+// otherwise Next Up offers an episode the list no longer shows, playing the
+// same video again.
+func TestMarkingMultiEpisodeRowCoversItsFoldedEpisodesPostgres(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prefix := fmt.Sprintf("multi-episode-mark-%d", time.Now().UnixNano())
+	series := prefix + "-series"
+	e1, e2, e3 := prefix+"-s01e01", prefix+"-s01e02", prefix+"-s01e03"
+	var folder, userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type,name,enabled) VALUES ('series',$1,true) RETURNING id`, prefix).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username,role) VALUES ($1,'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, userID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE media_folder_id=$1`, folder)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id=$1`, series)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, folder)
+	})
+	exec(`INSERT INTO media_items (content_id,type,title) VALUES ($1,'series','Multi-episode Series')`, series)
+	exec(`INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2)`, series, folder)
+	exec(`INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES
+		($1,$4,1,1,'Part one'), ($2,$4,1,2,'Part two'), ($3,$4,1,3,'Next')`, e1, e2, e3, series)
+	exec(`INSERT INTO episode_libraries (episode_id,media_folder_id) VALUES ($1,$4), ($2,$4), ($3,$4)`, e1, e2, e3, folder)
+	exec(`INSERT INTO media_files (episode_id,media_folder_id,file_path,file_size,duration,multi_episode_start,multi_episode_end) VALUES ($1,$2,$3,1,2640,1,2)`, e1, folder, "/"+e1)
+	exec(`INSERT INTO media_files (episode_id,media_folder_id,file_path,file_size,duration) VALUES ($1,$2,$3,1,1320)`, e3, folder, "/"+e3)
+	profileID := fmt.Sprintf("00000000-0000-4000-8000-%012d", time.Now().UnixNano()%1_000_000_000_000)
+	exec(`INSERT INTO user_profiles (id,user_id,name) VALUES ($1,$2,'Multi-episode fixture')`, profileID, userID)
+
+	provider := pgstore.NewPostgresProvider(pool)
+	watch := watchstate.NewService(provider)
+	handler := &ItemsHandler{
+		itemRepo:    catalog.NewItemRepository(pool),
+		seasonRepo:  catalog.NewSeasonRepository(pool),
+		episodeRepo: catalog.NewEpisodeRepository(pool),
+		fileRepo:    scanner.NewFileRepository(pool),
+		watchState:  watch,
+	}
+	completed := func(id string) bool {
+		t.Helper()
+		progress, err := watch.Progress(ctx, userID, profileID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return progress != nil && progress.Completed
+	}
+	nextUp := catalog.NewNextUpRepository(pool, provider)
+
+	view, err := handler.SetWatchedState(ctx, userID, profileID, e1, true, false, catalog.AccessFilter{})
+	if err != nil {
+		t.Fatalf("mark watched: %v", err)
+	}
+	if !completed(e1) || !completed(e2) || completed(e3) || view.AffectedCount != 2 {
+		t.Fatalf("after marking the E1-E2 row watched: e1=%v e2=%v e3=%v affected=%d, want E1 and E2 only", completed(e1), completed(e2), completed(e3), view.AffectedCount)
+	}
+	results, err := nextUp.ListNextUp(ctx, catalog.NextUpQuery{UserID: userID, ProfileID: profileID, SeriesID: series, Limit: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].ContentID != e3 {
+		t.Fatalf("next up = %+v, want %s", results, e3)
+	}
+
+	if _, err := handler.SetWatchedState(ctx, userID, profileID, e1, false, false, catalog.AccessFilter{}); err != nil {
+		t.Fatalf("mark unwatched: %v", err)
+	}
+	if completed(e1) || completed(e2) {
+		t.Fatalf("after marking the E1-E2 row unwatched: e1=%v e2=%v, want neither", completed(e1), completed(e2))
+	}
+
+	assertRenumberedMultiEpisodeFoldAndWatch(t, pool, handler, completed, exec, prefix, folder, userID, profileID)
+}
+
+func assertRenumberedMultiEpisodeFoldAndWatch(
+	t *testing.T,
+	pool *pgxpool.Pool,
+	handler *ItemsHandler,
+	completed func(string) bool,
+	exec func(string, ...any),
+	prefix string,
+	folder, userID int,
+	profileID string,
+) {
+	t.Helper()
+	ctx := t.Context()
+	// Alternate episode order: a file named S01E01-E02 (multi_episode_start=1,
+	// multi_episode_end=2) displayed at S01E04-E05 folds and marks both rows.
+	renumberedSeries := prefix + "-renumbered"
+	r4, r5 := prefix+"-s01e04", prefix+"-s01e05"
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id=$1`, renumberedSeries)
+	})
+	exec(`INSERT INTO media_items (content_id,type,title) VALUES ($1,'series','Renumbered Multi-episode Series')`, renumberedSeries)
+	exec(`INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2)`, renumberedSeries, folder)
+	exec(`INSERT INTO episodes (content_id,series_id,season_number,episode_number,file_season_number,file_episode_number,title) VALUES
+		($1,$3,1,4,1,1,'Renumbered one'), ($2,$3,1,5,1,2,'Renumbered two')`, r4, r5, renumberedSeries)
+	exec(`INSERT INTO episode_libraries (episode_id,media_folder_id) VALUES ($1,$3), ($2,$3)`, r4, r5, folder)
+	exec(`INSERT INTO media_files (episode_id,media_folder_id,file_path,file_size,duration,multi_episode_start,multi_episode_end) VALUES ($1,$2,$3,1,2640,1,2)`, r4, folder, "/"+r4)
+
+	renumberedEps, err := handler.episodeRepo.ListBySeason(ctx, renumberedSeries, 1)
+	if err != nil {
+		t.Fatalf("list renumbered season: %v", err)
+	}
+	rows := handler.buildEpisodeResponses(ctx, ItemViewer{UserID: userID, ProfileID: profileID}, renumberedEps)
+	if len(rows) != 1 || rows[0].ContentID != r4 || rows[0].EpisodeNumberEnd != 5 || len(rows[0].SpannedEpisodes) != 1 || rows[0].SpannedEpisodes[0].ContentID != r5 {
+		t.Fatalf("renumbered season rows = %+v; want r4 folding r5 (episode_number_end=5)", rows)
+	}
+	rView, err := handler.SetWatchedState(ctx, userID, profileID, r4, true, false, catalog.AccessFilter{})
+	if err != nil {
+		t.Fatalf("mark renumbered row watched: %v", err)
+	}
+	if !completed(r4) || !completed(r5) || rView.AffectedCount != 2 {
+		t.Fatalf("after marking renumbered E4-E5 row watched: r4=%v r5=%v affected=%d; want both", completed(r4), completed(r5), rView.AffectedCount)
+	}
 }

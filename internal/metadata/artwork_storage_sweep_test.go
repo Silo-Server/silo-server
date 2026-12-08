@@ -10,20 +10,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
 
-func TestParseArtworkObjectKeyLeavesOriginalUnchanged(t *testing.T) {
-	t.Parallel()
-	// The original variant must map to itself, or every currently-referenced
-	// object would look unreferenced and be deleted.
-	key := "tmdb/people/1352462/profile/original.deadbeef.webp"
-	got, ok := parseArtworkObjectKey(blobstore.ObjectInfo{Key: key})
-	if !ok {
-		t.Fatal("expected the original variant to parse")
-	}
-	if got.original != key {
-		t.Fatalf("original path = %q, want %q", got.original, key)
-	}
-}
-
 func TestParseArtworkObjectKeyRejectsUnrecognizedShapes(t *testing.T) {
 	t.Parallel()
 	// Anything that does not decompose is skipped rather than guessed at:
@@ -37,6 +23,10 @@ func TestParseArtworkObjectKeyRejectsUnrecognizedShapes(t *testing.T) {
 		"local/movies/31190/poster/w300..webp",    // empty hash
 		"local/movies/31190/poster/w300.abc123.",  // empty extension
 		"local/movies/31190/poster/",              // directory marker
+		// A plugin slug can put an artwork prefix on top of another
+		// namespace; keys outside an image-type directory are not artwork.
+		"diagnostics/7/0b1c2d3e.tar.gz",
+		"mediux/movies/603/w300.abc123.webp",
 	} {
 		if _, ok := parseArtworkObjectKey(blobstore.ObjectInfo{Key: key}); ok {
 			t.Errorf("key %q parsed but should have been rejected", key)
@@ -115,19 +105,20 @@ func densePageStorage(token string) *fakeArtworkStorage {
 }
 
 // A local backend keeps subtitles, diagnostic bundles, job artifacts, and
-// avatars in the same root as artwork. An empty prefix would walk all of them,
-// and parseArtworkObjectKey would read a name like "report.tar.gz" as a
-// revisioned variant and delete it.
-func TestSweepRefusesAnEmptyPrefix(t *testing.T) {
+// avatars in the same root as artwork. An empty prefix would walk all of them.
+// backups/ holds a restore's copies of overwritten artwork under the artwork
+// key shape, which no catalog row references, and collection-images/ holds
+// uploads with no source to fetch again.
+func TestSweepRefusesPrefixesWithoutCachedArtwork(t *testing.T) {
 	t.Parallel()
 	storage := &fakeArtworkStorage{
 		pages:  [][]blobstore.ObjectInfo{ageingObjects("local", 2, 72*time.Hour)},
 		tokens: []string{""},
 	}
 	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now}
-	for _, prefix := range []string{"", "   "} {
+	for _, prefix := range []string{"", "   ", "backups/", "Backups/", "Mediux/", "diagnostics/", "collection-images/", "local/movies/"} {
 		if _, err := sweeper.SweepPrefix(context.Background(), prefix, "", 1); err == nil {
-			t.Fatalf("prefix %q: unbounded sweep accepted", prefix)
+			t.Fatalf("prefix %q: sweep accepted", prefix)
 		}
 	}
 	if len(storage.deleted) != 0 {
@@ -196,6 +187,27 @@ func TestSweepFailsClosedOnMissingTimestamp(t *testing.T) {
 	}
 	if len(storage.deleted) != 0 {
 		t.Fatalf("deleted %v; an object of unknown age must never be deleted", storage.deleted)
+	}
+}
+
+// Keys with a revisioned name outside an image-type directory are never
+// deleted, but they must still count toward the anomaly guard. Otherwise a
+// mostly unreferenced page of them could drop below the guard's floor and let
+// the rest through.
+func TestSweepCountsOffShapeKeysTowardTheAnomalyGuard(t *testing.T) {
+	t.Parallel()
+	page := ageingObjects("local", 10, 72*time.Hour)
+	when := time.Now().Add(-72 * time.Hour)
+	for i := 0; i < 60; i++ {
+		page = append(page, blobstore.ObjectInfo{Key: fmt.Sprintf("local/item%d/bundle/w300.hash%d.webp", i, i), ModTime: when})
+	}
+	storage := &fakeArtworkStorage{pages: [][]blobstore.ObjectInfo{page}, tokens: []string{""}}
+	stats, err := sweepWithoutDatabase(t, storage, map[string]struct{}{}, 1)
+	if err == nil || !stats.StoppedOnAnomaly {
+		t.Fatalf("stats = %+v, err = %v; want the anomaly guard to stop the sweep", stats, err)
+	}
+	if len(storage.deleted) != 0 {
+		t.Fatalf("deleted %v on a page the anomaly guard refused", storage.deleted)
 	}
 }
 

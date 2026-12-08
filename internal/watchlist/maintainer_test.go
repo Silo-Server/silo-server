@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
 type fakeStore struct {
@@ -45,15 +44,6 @@ func (f fakeItems) GetByIDs(_ context.Context, ids []string) ([]*models.MediaIte
 		}
 	}
 	return out, nil
-}
-
-type fakeDispatcher struct {
-	events []watchsync.LocalListEvent
-}
-
-func (f *fakeDispatcher) HandleLocalListEvent(_ context.Context, event watchsync.LocalListEvent) error {
-	f.events = append(f.events, event)
-	return nil
 }
 
 // One movie's failed removal must not leave the batch's other watched movies

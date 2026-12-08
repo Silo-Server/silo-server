@@ -27,6 +27,7 @@ import { parseWatchHref } from "@/pages/watchRouteHelpers";
 import { markPlaybackIntent } from "@/player/first-frame";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
+import { useTitleLogo } from "@/hooks/useTitleArt";
 import { isEpisodeStill, isEpisodeUnwatched } from "@/lib/episodeSpoilers";
 import { RatingEntry } from "@/components/ratings/RatingEntry";
 import MachineTranslatedLabel from "@/pages/ItemDetail/components/MachineTranslatedLabel";
@@ -177,6 +178,8 @@ export default function HeroBanner({
   // The details line comes from a plain helper; follow language changes.
   useAppLanguage();
   const spoilerPrefs = useEpisodeSpoilerPrefs();
+  // Logos that failed to load; their slides fall back to the text title.
+  const [failedLogos, setFailedLogos] = useState<ReadonlySet<string>>(() => new Set());
   const slides = useMemo(() => items.slice(0, maxSlides), [items, maxSlides]);
   const pendingSlideIds = useMemo(
     () =>
@@ -309,6 +312,23 @@ export default function HeroBanner({
 
   const current = slides[activeIndex] ?? slides[0];
   useAmbientColor(current?.backdrop_thumbhash);
+  // A slide's logo, unless it already failed to load. An episode's logo_url
+  // is its series' logo, so an episode keeps its own title in text, as its
+  // item page does.
+  const usableLogo = (slide: SectionItem | undefined) =>
+    slide?.logo_url && slide.type !== "episode" && !failedLogos.has(slide.logo_url)
+      ? slide.logo_url
+      : undefined;
+  // The slide is named by its logo, as on the item page.
+  const { titleLogoUrl, holdTitle } = useTitleLogo(usableLogo(current));
+  // Fetch the next slide's logo along with its backdrop, so its title is
+  // ready when the slide changes.
+  const nextIndex = (activeIndex + 1) % Math.max(slides.length, 1);
+  const nextSlide = shown && slides.length > 1 ? slides[nextIndex] : undefined;
+  const nextLogoUrl = useTitleLogo(usableLogo(nextSlide)).titleLogoUrl;
+  useEffect(() => {
+    if (nextLogoUrl) new Image().src = nextLogoUrl;
+  }, [nextLogoUrl]);
   if (slides.length === 0) return null;
   if (!current) return null;
   const overviewShown =
@@ -426,7 +446,7 @@ export default function HeroBanner({
             })
           }
           isActive={i === activeIndex}
-          shouldLoad={i === activeIndex || (shown && i === (activeIndex + 1) % slideCount)}
+          shouldLoad={i === activeIndex || (shown && i === nextIndex)}
         />
       ))}
 
@@ -451,14 +471,33 @@ export default function HeroBanner({
       >
         <div className="w-full max-w-[1380px]">
           <div className="max-w-3xl">
-            <h1
-              key={current.content_id}
-              className="bidi-text font-display mb-4 max-w-4xl text-4xl font-extrabold tracking-[-0.04em] text-balance sm:text-5xl lg:text-6xl xl:text-7xl"
-              data-cursive={hasArabicScript(current.title) || undefined}
-              style={{ textShadow: "var(--hero-text-shadow, none)" }}
-            >
-              {current.title}
-            </h1>
+            {titleLogoUrl || holdTitle ? (
+              // A fixed box, so the details below do not move while the logo loads.
+              <div
+                key={current.content_id}
+                className="mb-5 h-20 w-full max-w-[420px] sm:h-24 lg:h-28 lg:max-w-[480px]"
+              >
+                <h1 className="sr-only">{current.title}</h1>
+                {titleLogoUrl && (
+                  <img
+                    src={titleLogoUrl}
+                    alt=""
+                    decoding="async"
+                    className="h-full w-full object-contain object-left rtl:object-right"
+                    onError={() => setFailedLogos((failed) => new Set(failed).add(titleLogoUrl))}
+                  />
+                )}
+              </div>
+            ) : (
+              <h1
+                key={current.content_id}
+                className="bidi-text font-display mb-4 max-w-4xl text-4xl font-extrabold tracking-[-0.04em] text-balance sm:text-5xl lg:text-6xl xl:text-7xl"
+                data-cursive={hasArabicScript(current.title) || undefined}
+                style={{ textShadow: "var(--hero-text-shadow, none)" }}
+              >
+                {current.title}
+              </h1>
+            )}
             {metadata.length > 0 && (
               <div className="hero-meta-track mb-5 text-white/85">
                 {metadata.map((entry) =>

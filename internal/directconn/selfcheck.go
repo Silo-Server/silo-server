@@ -262,12 +262,12 @@ func (s *Service) readAndStart(ctx context.Context, refresh, event bool) (*check
 		return nil, err
 	}
 	if s.running != nil {
-		if values != s.running.values {
+		if values.withoutAnnounced() != s.running.values.withoutAnnounced() {
 			s.followUp = true
 		}
 		return s.running, nil
 	}
-	if !refresh && s.last != nil && values == s.last.values {
+	if !refresh && s.last != nil && values.withoutAnnounced() == s.last.values.withoutAnnounced() {
 		return s.last, nil
 	}
 	return s.startLocked(values), nil
@@ -346,6 +346,9 @@ func (s *Service) Status(ctx context.Context, refresh bool) (Status, error) {
 	out := run.status
 	out.Features = append([]Feature(nil), out.Features...)
 	s.projectDirect(out.Features, out.Enabled)
+	if out.Enabled {
+		out.EndpointCandidates = s.endpointCandidates()
+	}
 	out.Features = append(out.Features, s.engineFeature())
 	out.Listeners = append([]Listener(nil), s.listeners...)
 	out.Knobs = statusKnobs(s.cfg.Tuning, s.cfg.Adjustments)

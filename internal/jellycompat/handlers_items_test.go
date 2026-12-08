@@ -96,20 +96,6 @@ func (s *countingContentService) ListItemFilters(context.Context, *Session, url.
 func (s *countingContentService) EnrichSeriesUserData(context.Context, *Session, []upstreamListItem) {
 }
 
-type recordingSearchContentService struct {
-	countingContentService
-	options []SearchItemsOptions
-	result  *upstreamBrowseResponse
-}
-
-func (s *recordingSearchContentService) SearchItems(_ context.Context, _ *Session, opts SearchItemsOptions) (*upstreamBrowseResponse, error) {
-	s.options = append(s.options, opts)
-	if s.result != nil {
-		return s.result, nil
-	}
-	return &upstreamBrowseResponse{Items: []upstreamListItem{}}, nil
-}
-
 func performEpisodesRequest(t *testing.T, h *ItemsHandler, target, seriesID string) queryResultDTO {
 	t.Helper()
 	req := httptest.NewRequest("GET", target, nil)

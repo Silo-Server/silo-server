@@ -2,7 +2,6 @@ package jellycompat
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,7 +12,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/jackc/pgx/v5"
 )
 
 func TestHandleItemImageServesCurrentImageForTagSignedWithOldSecret(t *testing.T) {
@@ -73,36 +71,6 @@ func TestRedirectImageURLRejectsNonHTTPURL(t *testing.T) {
 	}
 }
 
-type recordingImageResolver struct {
-	path    string
-	variant string
-}
-
-func (r *recordingImageResolver) ResolveImageURL(_ context.Context, path string, variant string) string {
-	r.path = path
-	r.variant = variant
-	return "https://cdn.example.test/" + path
-}
-
-func (r *recordingImageResolver) ResolveImageURLs(ctx context.Context, paths []string, variant string) map[string]string {
-	out := make(map[string]string, len(paths))
-	for _, path := range paths {
-		out[path] = r.ResolveImageURL(ctx, path, variant)
-	}
-	return out
-}
-
-type fakeImagePersonRepo struct {
-	person *models.Person
-}
-
-func (r fakeImagePersonRepo) Get(_ context.Context, id int64) (*models.Person, error) {
-	if r.person != nil && r.person.ID == id {
-		return r.person, nil
-	}
-	return nil, errors.New("person not found")
-}
-
 func assertImageRedirect(t *testing.T, rec *httptest.ResponseRecorder, wantLocation string) {
 	t.Helper()
 	if rec.Code != http.StatusFound {
@@ -129,17 +97,6 @@ func (r fakeImageItemRepo) GetByID(_ context.Context, contentID string) (*models
 
 func (r fakeImageItemRepo) EnsureAccessible(context.Context, string, catalog.AccessFilter) error {
 	return nil
-}
-
-type fakeImageFolderRepo struct {
-	folder *models.MediaFolder
-}
-
-func (r fakeImageFolderRepo) GetByID(_ context.Context, id int) (*models.MediaFolder, error) {
-	if r.folder != nil && r.folder.ID == id {
-		return r.folder, nil
-	}
-	return nil, catalog.ErrFolderNotFound
 }
 
 type fakeLibraryPosterPresigner struct {
@@ -173,13 +130,6 @@ func withImageRouteParams(r *http.Request, routeID, imageType string) *http.Requ
 	routeCtx.URLParams.Add("id", routeID)
 	routeCtx.URLParams.Add("imageType", imageType)
 	return r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, routeCtx))
-}
-
-func (r fakeImagePersonRepo) EnsureAccessible(_ context.Context, id int64, filter catalog.AccessFilter) error {
-	if r.person == nil || r.person.ID != id || (filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0) {
-		return pgx.ErrNoRows
-	}
-	return nil
 }
 
 type countingImageResolver struct {

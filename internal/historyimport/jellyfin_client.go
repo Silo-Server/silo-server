@@ -22,10 +22,17 @@ const (
 	// episode numbers, series IDs, runtime, and user data are default DTO
 	// members. MediaSources and Path would make every page much heavier.
 	jellyfinItemFields = "ProviderIds"
-	// Jellyfin favorites cover more kinds than Silo can store: seasons have no
-	// favorite in Silo, so only movies, shows, and episodes are requested.
+	// Jellyfin favorites and ratings cover more kinds than Silo can store:
+	// seasons have no favorite or rating in Silo, so only movies, shows, and
+	// episodes are requested. Silo keeps no episode rating either; episode
+	// ratings are read so the run can report them.
 	jellyfinPlayableItemTypes = "Movie,Episode"
 	jellyfinFavoriteItemTypes = "Movie,Series,Episode"
+	jellyfinLikedItemTypes    = "Movie,Series,Episode"
+	// The unfiltered read for ratings below a like (see jellyfinDisliked)
+	// leaves out episodes: they far outnumber movies and shows, and Silo keeps
+	// none of their ratings.
+	jellyfinDislikedItemTypes = "Movie,Series"
 	jellyfinVideoMediaType    = "Video"
 )
 
@@ -80,12 +87,37 @@ type jellyfinUserData struct {
 	LastPlayedDate        *time.Time `json:"LastPlayedDate"`
 	Played                bool       `json:"Played"`
 	IsFavorite            bool       `json:"IsFavorite"`
+	// Rating is the user's own 0-to-10 rating; nil when unrated. A thumbs up
+	// stores 10 and a thumbs down 1, and Likes reports Rating >= 6.5, the
+	// threshold the Likes filter uses (Jellyfin's UserItemData.MinLikeValue).
+	Rating *float64 `json:"Rating"`
+	Likes  *bool    `json:"Likes"`
+}
+
+// score is the user's rating as a Silo score, or zero when unrated.
+func (d jellyfinUserData) score() int {
+	if d.Rating == nil {
+		return 0
+	}
+	return sourceRatingScore(*d.Rating)
+}
+
+// liked reports whether Jellyfin counts the rating as a like. The liked and
+// below-a-like listings split rated items on it, so none arrives from both.
+func (d jellyfinUserData) liked() bool {
+	return d.Likes != nil && *d.Likes
 }
 
 func (item jellyfinItem) retainedSize() int64 {
 	size := sizeOf[jellyfinItem]() + stringBytes(item.ID, item.Name, item.Type, item.SeriesName, item.SeriesID) + stringMapBytes(item.ProviderIDs)
 	if item.UserData.LastPlayedDate != nil {
 		size += sizeOf[time.Time]()
+	}
+	if item.UserData.Rating != nil {
+		size += sizeOf[float64]()
+	}
+	if item.UserData.Likes != nil {
+		size += sizeOf[bool]()
 	}
 	return size
 }
@@ -129,12 +161,15 @@ func (c *JellyfinClient) AuthenticateServerUser(ctx context.Context, baseURL, us
 }
 
 // itemsQuery is the listing of the user's items of the given types that match
-// a Jellyfin filter such as IsPlayed or IsFavorite. It uses /Items?userId=
-// because Jellyfin 12 dropped /Users/{userId}/Items from its API contract.
+// a Jellyfin filter such as IsPlayed or IsFavorite, or all of them when filter
+// is empty. It uses /Items?userId= because Jellyfin 12 dropped
+// /Users/{userId}/Items from its API contract.
 func itemsQuery(auth jellyfinLocalAuth, filter, includeItemTypes string) url.Values {
 	query := url.Values{}
 	query.Set("UserId", auth.UserID)
-	query.Set("Filters", filter)
+	if filter != "" {
+		query.Set("Filters", filter)
+	}
 	query.Set("IncludeItemTypes", includeItemTypes)
 	query.Set("Recursive", "true")
 	query.Set("EnableUserData", "true")
@@ -142,11 +177,12 @@ func itemsQuery(auth jellyfinLocalAuth, filter, includeItemTypes string) url.Val
 	return query
 }
 
-// forEachItemsPage visits a filtered item listing page by page from startIndex.
+// forEachItemsPage visits an item listing (see itemsQuery) page by page from
+// startIndex.
 func (c *JellyfinClient) forEachItemsPage(ctx context.Context, auth jellyfinLocalAuth, filter, includeItemTypes string, startIndex int, visit func(items []jellyfinItem, pageStart int) error) error {
 	err := c.forEachPage(ctx, auth, auth.endpoint("/Items"), itemsQuery(auth, filter, includeItemTypes), startIndex, visit)
 	if err != nil && !isSinkError(err) {
-		return fmt.Errorf("fetching Jellyfin items with filter %s: %w", filter, err)
+		return fmt.Errorf("fetching Jellyfin %s items with filter %q: %w", includeItemTypes, filter, err)
 	}
 	return err
 }

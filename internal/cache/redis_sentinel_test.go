@@ -183,6 +183,20 @@ func (s *respTestServer) endedConnections() int {
 	return s.ended
 }
 
+// openConnections returns how many connections are currently open on the server.
+func (s *respTestServer) openConnections() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.conns) - s.ended
+}
+
+// totalConnections returns how many connections the server has accepted.
+func (s *respTestServer) totalConnections() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.conns)
+}
+
 // connectionThatReceived returns every command of the first connection that
 // received command.
 func (s *respTestServer) connectionThatReceived(command string) []string {
@@ -368,27 +382,35 @@ func TestEventBusLeavesAMasterThatStoppedAnswering(t *testing.T) {
 	var master atomic.Pointer[respTestServer]
 	master.Store(silent)
 	bus, _ := sentinelTestBus(t, &master, time.Second, 0)
-	events := make(chan Event, 64)
+	// Subscribe two handlers on ChannelAdmin so Sentinel failover also proves
+	// every handler attached to a shared channel receives events from the new master.
+	eventsA := make(chan Event, 64)
+	eventsB := make(chan Event, 64)
 	// Callers subscribe with contexts that end long before the bus is closed,
 	// and the subscription has to reconnect after that too.
 	callerCtx, callerDone := context.WithCancel(ctx)
-	err := bus.Subscribe(callerCtx, ChannelAdmin, func(event Event) { events <- event })
+	err := bus.Subscribe(callerCtx, ChannelAdmin, func(event Event) { eventsA <- event })
+	if err == nil {
+		err = bus.Subscribe(callerCtx, ChannelAdmin, func(event Event) { eventsB <- event })
+	}
 	callerDone()
 	if err != nil {
 		t.Fatalf("subscribe through Sentinel: %v", err)
 	}
-	if got := silent.received(); !slices.Contains(got, "SUBSCRIBE "+ChannelAdmin) {
-		t.Fatalf("the first master received %q, want the subscription", got)
+	if got := silent.count("SUBSCRIBE " + ChannelAdmin); got != 1 {
+		t.Fatalf("the first master received %d SUBSCRIBE commands for %s, want 1", got, ChannelAdmin)
 	}
 
 	master.Store(promoted)
-	select {
-	case got := <-events:
-		if got != want {
-			t.Fatalf("received %+v, want the event the new master published", got)
+	for name, ch := range map[string]chan Event{"first": eventsA, "second": eventsB} {
+		select {
+		case got := <-ch:
+			if got != want {
+				t.Fatalf("%s handler received %+v, want the event the new master published", name, got)
+			}
+		case <-ctx.Done():
+			t.Fatalf("%s handler stayed on the silent master; the new master received %q", name, promoted.received())
 		}
-	case <-ctx.Done():
-		t.Fatalf("the subscription stayed on the silent master; the new master received %q", promoted.received())
 	}
 }
 
@@ -479,13 +501,12 @@ func TestEventBusRefusesASubscriptionOnceCloseHasBegun(t *testing.T) {
 		bus.once.Do(func() { close(bus.done) })
 		t.Cleanup(func() { _ = bus.client.Close() })
 
-		ended := server.endedConnections()
 		if err := bus.Subscribe(ctx, ChannelAdmin, func(Event) {}); err == nil {
 			t.Fatalf("%s: Subscribe succeeded on a bus that Close had begun to close", name)
 		}
-		waitFor(t, ctx, name+": the refused subscription's connection to close", func() error {
-			if server.endedConnections() == ended {
-				return errors.New("it is still open")
+		waitFor(t, ctx, name+": no open connection left after refused subscription", func() error {
+			if open := server.openConnections(); open != 0 {
+				return fmt.Errorf("%d connections still open", open)
 			}
 			return nil
 		})
@@ -500,7 +521,7 @@ func requireNoSubscriptionGoroutines(t *testing.T, ctx context.Context, when str
 	waitFor(t, ctx, "the subscription goroutines to end "+when, func() error {
 		stacks := make([]byte, 4<<20)
 		stacks = stacks[:runtime.Stack(stacks, true)]
-		for _, running := range []string{"RedisEventBus).keepAlive", "RedisEventBus).listenToMaster"} {
+		for _, running := range []string{"RedisEventBus).keepAlive", "RedisEventBus).listenToMaster", "RedisEventBus).deliver"} {
 			if strings.Contains(string(stacks), running) {
 				return fmt.Errorf("%s is still running", running)
 			}
@@ -549,18 +570,18 @@ func TestEventBusCloseDoesNotWaitForRedials(t *testing.T) {
 	var master atomic.Pointer[respTestServer]
 	master.Store(silent)
 	bus, sentinel := sentinelTestBus(t, &master, 200*time.Millisecond, 0)
-	const subscriptions = 4
-	for range subscriptions {
-		if err := bus.Subscribe(ctx, ChannelAdmin, func(Event) {}); err != nil {
+	channels := []string{ChannelAdmin, ChannelCatalog, ChannelPlayback, ChannelEvents}
+	for _, ch := range channels {
+		if err := bus.Subscribe(ctx, ch, func(Event) {}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	sentinel.stop()
 	// go-redis closes a connection whose receive deadline passed, so every
-	// subscription is redialling once the silent master has lost them all.
-	waitFor(t, ctx, "every subscription to leave the silent master", func() error {
-		if got := silent.endedConnections(); got < subscriptions {
-			return fmt.Errorf("%d of %d connections have closed", got, subscriptions)
+	// channel connection is redialling once the silent master has lost them all.
+	waitFor(t, ctx, "every channel subscription to leave the silent master", func() error {
+		if got := silent.endedConnections(); got < len(channels) {
+			return fmt.Errorf("%d of %d connections have closed", got, len(channels))
 		}
 		return nil
 	})

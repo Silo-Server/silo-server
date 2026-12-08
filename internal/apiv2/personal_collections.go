@@ -623,6 +623,12 @@ func (reg *Registry) listCollections(ctx context.Context, in *PersonalCollection
 			return nil, collectionProblem(err)
 		}
 	}
+	return personalCollectionListOutput(view, profileID, marking, holding), nil
+}
+
+// personalCollectionListOutput renders the collections profileID sees; when
+// marking, each of its own manual collections carries contains from holding.
+func personalCollectionListOutput(view handlers.PersonalCollectionListView, profileID string, marking bool, holding map[string]bool) *PersonalCollectionCollectionOutput {
 	items := make([]PersonalCollection, 0, len(view.Collections))
 	for _, c := range view.Collections {
 		item := personalCollectionOf(c)
@@ -637,7 +643,7 @@ func (reg *Registry) listCollections(ctx context.Context, in *PersonalCollection
 	for _, g := range view.Groups {
 		groups = append(groups, collectionGroupOf(g))
 	}
-	return &PersonalCollectionCollectionOutput{Body: PersonalCollectionCollection{Collection: NewCollection(items), Groups: groups}}, nil
+	return &PersonalCollectionCollectionOutput{Body: PersonalCollectionCollection{Collection: NewCollection(items), Groups: groups}}
 }
 
 func (reg *Registry) getCollectionCapabilities(ctx context.Context, _ *CapabilityInput) (*CollectionCapabilitiesOutput, error) {
@@ -697,30 +703,9 @@ func (reg *Registry) createCollection(ctx context.Context, in *PersonalCollectio
 	if p != nil {
 		return nil, p
 	}
-	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
+	req, p := personalCollectionCreateRequest(in.Body, in.RawBody)
+	if p != nil {
 		return nil, p
-	}
-	b := in.Body
-	req := handlers.PersonalCollectionCreateRequest{
-		Name:                   b.Name,
-		QueryDefinition:        b.QueryDefinition,
-		SortConfig:             b.SortConfig,
-		DisplayQueryDefinition: b.DisplayQueryDefinition,
-	}
-	if b.Description != nil {
-		req.Description = *b.Description
-	}
-	if b.CollectionType != nil {
-		req.CollectionType = *b.CollectionType
-	}
-	if b.IsShared != nil {
-		req.IsShared = *b.IsShared
-	}
-	if b.IncludeInServerCollections != nil {
-		req.IncludeInServerCollections = *b.IncludeInServerCollections
-	}
-	if b.PosterSourceURL != nil {
-		req.PosterSourceURL = *b.PosterSourceURL
 	}
 	view, err := svc.CreatePersonalCollection(ctx, handlers.PersonalCollectionCreateCommand{
 		UserID: userID, ProfileID: profileFrom(ctx), Request: req,
@@ -853,9 +838,15 @@ func collectionSyncResultOf(r *usercollections.SyncResult) *CollectionSyncResult
 }
 
 func importOutput(view handlers.UserImportView) *CollectionImportOutput {
+	return importOutputAt(Prefix+"/collections/", view)
+}
+
+// importOutputAt is importOutput with the created collection's Location under
+// base.
+func importOutputAt(base string, view handlers.UserImportView) *CollectionImportOutput {
 	c := personalCollectionOf(view.Collection)
 	return &CollectionImportOutput{
-		Location: Prefix + "/collections/" + string(c.ID),
+		Location: base + string(c.ID),
 		Body:     CollectionImportResult{Collection: c, Sync: collectionSyncResultOf(view.Sync)},
 	}
 }
@@ -889,16 +880,9 @@ func (reg *Registry) importTMDBCollection(ctx context.Context, in *TMDBCollectio
 	if p != nil {
 		return nil, p
 	}
-	shared, p := importSharedFields(in.Body.CollectionImportBase)
+	req, p := tmdbImportRequest(in.Body)
 	if p != nil {
 		return nil, p
-	}
-	req := handlers.UserImportTMDBRequest{UserImportSharedFields: shared, Preset: in.Body.Preset}
-	if in.Body.MediaType != nil {
-		req.MediaType = *in.Body.MediaType
-	}
-	if in.Body.TimeWindow != nil {
-		req.TimeWindow = *in.Body.TimeWindow
 	}
 	view, err := svc.ImportTMDB(ctx, userID, profileFrom(ctx), req)
 	if err != nil {

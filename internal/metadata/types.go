@@ -46,6 +46,24 @@ const (
 	// First/LastAirDate so a refresh (or an NFO at priority 1) cannot
 	// overwrite manual corrections.
 	FieldReleaseDates
+	// FieldPoster, FieldBackdrop, FieldLogo and FieldStill each lock one
+	// image on the row that holds the lock: a movie or series (poster,
+	// backdrop, logo), a season (poster, backdrop) or an episode (still).
+	// An admin image pick sets the one it fills. FieldImages still locks
+	// every image of a movie or series, and of a series' seasons and
+	// episodes. Their values (14-17) are part of the API contract.
+	FieldPoster
+	FieldBackdrop
+	FieldLogo
+	FieldStill
+	// FieldSeries locks an audiobook's series and its position in it, which
+	// a scan otherwise reads from the tags. Its value (18) is part of the API
+	// contract.
+	FieldSeries
+	// FieldLanguage locks an item's original_language so a scan does not
+	// overwrite a manual edit (including clearing it). Its value (19) is part
+	// of the API contract.
+	FieldLanguage
 )
 
 // RefreshPriority controls queue ordering.

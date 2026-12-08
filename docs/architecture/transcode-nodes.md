@@ -675,7 +675,11 @@ through unread. A `200` (`nodecontrol.Resolution`) carries the recipe card, the
 playback identity (`playback_session_id`, `user_id`, `profile_id`,
 `media_file_id`), `started_at` and `started_at_source` when the token or stored
 recipe names a start, `theme` for a theme conversion, and `source_grant`, a
-fresh grant for the recipe's file naming the calling node.
+fresh grant for the recipe's file naming the calling node. For an audiobook
+stream's card (`play_method` `audiobook_hls_v1`, see
+[Audiobook streams](#audiobook-streams)), `audiobook_source_grants` holds a
+grant for each of its `audiobook_files` in order instead, and `source_grant`
+is empty, so a node that predates audiobook streams rebuilds nothing.
 
 What the core checks:
 
@@ -757,7 +761,8 @@ resolve and never deletes from it.
 - **Writes.** A header-authenticated native start (no client URL carries a
   token), every Jellyfin-compatible start and in-place switch, the authority
   record a transcode-executed progressive remux needs before its URL is
-  published (`putRequiredNodeRecipeV3`), and every dead-node move.
+  published (`putRequiredNodeRecipeV3`), every audiobook stream placed on a
+  node, and every dead-node move.
 - **Stop.** `TranscodeManager.StopRemoteTranscode`, which native and
   Jellyfin-compatible stops use, deletes the transport's card with a
   five-second bound before it sends the node `DELETE /transcode/{id}`, so a
@@ -852,6 +857,7 @@ transcode node checks it first:
 | Relay | Check |
 |---|---|
 | Native API manifest and segment relays | `remoteTransportDenied` (the transport id); `loadTranscodeServeSession` already checks the playback session |
+| Audiobookshelf-compatible `/hls` segment relay | its `abs_playback_sessions` row, open and unexpired; the stream runs under its own transport id (`<session id>-abs`), which no deny marker names, since it lives as long as the Audiobookshelf session and not native playback's copy of it |
 | Proxy token and grant routes | `sessionDenied`: the playback session, then the transport |
 | Jellyfin-compatible master manifest, playlist and segment relays | `remoteCompatDenied`: the transport, and the recipe's playback session when it differs |
 
@@ -970,7 +976,11 @@ the caller runs the job elsewhere. A chapter thumbnail job refused for those
 two reasons, or because the node is draining or re-probing its hardware,
 carries reason `transcode_node_unavailable`, which the core's chapter client
 answers by extracting the frame itself under `prefer_transcode_nodes`
-(`chapterthumbs.IsInfrastructureRemoteFailure`). Each job holds its source for its life (a
+(`chapterthumbs.IsInfrastructureRemoteFailure`). Under that setting, after a
+`409` the core process that saw it sends no more of that file's frames to that
+node for an hour (`chapterthumbs.mountRefusals`, in memory, so each replica
+learns it once): a mismatch holds for the node's mount, not for one frame. Under `transcode_nodes_only` the node is still asked, so each frame
+fails with its answer for that file alone. Each job holds its source for its life (a
 transcode session across FFmpeg restarts and seeks, one remux request, one
 preparation, one trickplay, chapter or sample run) and derives its context from
 it, so a source the core withdraws ends the job (`watchSessionSource` for HLS
@@ -1180,15 +1190,23 @@ relayed input the list opens with `-protocol_whitelist http,tcp,pipe
 followed by `option protocol_whitelist http,tcp`, `option http_proxy direct`
 (an ffconcat option cannot be empty, and FFmpeg uses a proxy only for a value
 starting with `http://`) and `option format_whitelist` of the admitted
-demuxers, which replace what the entry inherits from the list.
+demuxers, which replace what the entry inherits from the list. The repair
+of missing seek-preview cells adds `-auto_convert 0` to the list's options,
+as it does for a local input ([media sampling](media-sampling.md)).
 `mediasample.Capabilities` checks that form against a URL nothing listens on
 (`checkRelayedConcatSamples`). An FFmpeg that cannot read it refuses a relayed
 sample run as `unsupported`, which is not permanent, so the caller moves the
 work.
 
+An audiobook stream reads its book's parts through an ffconcat list in its
+output directory ([Audiobook streams](#audiobook-streams)). With relayed parts
+the list opens with `-protocol_whitelist file,http,tcp -format_whitelist
+concat`, and each entry is followed by the same three options
+(`nodesource.ConcatEntryOptions`, which the Samples list uses too).
+
 No other ffconcat list may name a relayed input: `fspath.FFConcatFileURL`
-refuses one with `fspath.ErrRelayed`, and the Samples list names it itself
-(`mediasample.concatPath`). The progressive remux's IDR primer for macOS
+refuses one with `fspath.ErrRelayed`, and the Samples and audiobook lists name
+it themselves (`mediasample.concatPath`, `playback.audiobookConcatEntry`). The progressive remux's IDR primer for macOS
 Firefox HEVC resumes (see [playback protocol v3](playback-protocol-v3.md))
 takes its video from such a list, so a relayed input gets the plain seeked
 copy without the primer.
@@ -1214,6 +1232,55 @@ A relay URL is a bearer capability on the node host and never reaches a log.
 the operational log shipped to the core through `opslog.Ship` all see redacted
 records), the FFmpeg argv logs, the FFmpeg log sink, and the error bodies of
 the trickplay, media sample and chapter routes.
+
+## Audiobook streams
+
+Audiobookshelf-compatible transcoded playback (beta) streams a whole book,
+often several files, as one AAC HLS timeline (`playback.TranscodeOpts.AudiobookFiles`;
+the API side is `internal/audiobooks/abs/hls_nodes.go`). With transcode nodes it is
+placed as an HLS remux that converts audio: the routing resolver, the remux
+execution preference, the planner's capacity, drain and health rules, and only
+nodes whose capability report advertises the transport feature
+`audiobook_hls_v1`. The client talks only to the API's Audiobookshelf
+listener, so the API is always the egress and the remux egress preference does
+not apply.
+
+- **Start.** The `/play` that creates the session sends the node
+  `POST /transcode/start` with `audiobook_files`: each part's
+  `media_file_id`, its own `source_grant` and `duration_seconds`, its length
+  on the timeline, which FFmpeg cuts or pads with silence to. The node opens
+  every part's grant (eight at a time) and holds them as one source: a part
+  the core withdraws ends the stream. It runs in software whatever its
+  acceleration, counts the job as an audio transcode, and confirms with
+  `audiobook_files`, the number of parts it runs. A node that predates the
+  field ignores it; the API stops a job whose answer does not confirm the
+  parts and tries the next node, then the API servers when the policy allows,
+  then plays the book directly.
+- **Records.** The session's `abs_playback_sessions` row names the node
+  (`transcode_node_id`, `transcode_node_url`; both NULL while the API servers
+  transcode it), and the recipe store holds the card, bound to the node by
+  id, under the stream's transport id, `<session id>-abs`. The start names
+  the session as `playback_session_id`; a rebuild files the stream under its
+  transport id. A node that lost the stream rebuilds it through
+  resolve at the requested segment.
+- **Relay and moves.** Every API server relays a segment to the node the row
+  names. A node that cannot be reached, or that answers `404` or `503` while
+  the pool no longer gives it work, loses the session: the first API server to
+  see it moves the stream with one compare-and-set on the row, rewrites the
+  card for the new node (or deletes it for the API servers), releases the old
+  node with `fence=0`, and serves the request from the new executor, which
+  rebuilds the stream at that segment. A server whose compare-and-set loses
+  follows the winner. A draining node's sessions move at their next segment.
+- **Stop.** Closing the session deletes the card and sends the node a fenced
+  stop. The stream lives as long as the Audiobookshelf session, as one the API
+  servers run does: the native session records the route for the live views
+  but not the node, so its expiry or end does not stop the stream, and the
+  node's ten-minute idle reap ends a stream nobody asks for (the card stays,
+  so the next request rebuilds it).
+
+Known limits: a rebuild after a move skips the node's own job cap, as a
+Jellyfin-compatible move does; a book of more than 1,000 parts runs on the
+API servers, since a rebuild's resolve answer would outgrow what a node reads.
 
 ## Failure behavior
 

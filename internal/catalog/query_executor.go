@@ -2,8 +2,10 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 const (
@@ -56,6 +59,74 @@ type QueryExecutor struct {
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
 	items, total, _, err := e.PreviewPage(ctx, def, access, limit, 0, true)
 	return items, total, err
+}
+
+// MatchTitleIDs returns up to limit movie and series content IDs matching def
+// under access (honoring def.Limit when smaller). Scopes that cannot hold
+// movies or series (episode, audiobook, ebook, manga) still validate def and
+// return an empty slice without querying.
+func (e *QueryExecutor) MatchTitleIDs(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]string, error) {
+	if e == nil || e.Pool == nil {
+		return nil, errors.New("query executor requires a database pool")
+	}
+	return e.MatchTitleIDsWith(ctx, e.Pool, def, access, limit)
+}
+
+// MatchTitleIDsWith runs MatchTitleIDs against q (for example a *pgxpool.Pool
+// or an open pgx.Tx snapshot).
+func (e *QueryExecutor) MatchTitleIDsWith(ctx context.Context, q rowQuerier, def QueryDefinition, access AccessFilter, limit int) ([]string, error) {
+	if e == nil || q == nil {
+		return nil, errors.New("query executor requires a database queryer")
+	}
+	explicitLimit := def.Limit != nil && *def.Limit > 0 && *def.Limit < DefaultSmartCollectionItemLimit
+	def = ApplySmartCollectionItemLimit(def.Normalize())
+	allowPersonalized := strings.TrimSpace(access.ProfileID) != ""
+	if err := def.ValidateWithOptions(allowPersonalized, allowPersonalized); err != nil {
+		return nil, err
+	}
+	effectiveScope := e.Scope
+	if effectiveScope == "" {
+		effectiveScope = def.MediaScope
+	}
+	if effectiveScope != "" && effectiveScope != MediaScopeVideo && !userstore.AllowableTitleType(effectiveScope) {
+		return []string{}, nil
+	}
+	if limit <= 0 {
+		return []string{}, nil
+	}
+	effectiveLimit := limit
+	if def.Limit != nil && *def.Limit > 0 && *def.Limit < effectiveLimit {
+		effectiveLimit = *def.Limit
+	}
+	plan, err := e.buildPreviewPagePlan(def, access, effectiveLimit, 0)
+	if err != nil {
+		return nil, err
+	}
+	// For an uncapped mixed-scope query, narrow to movies and series in SQL so
+	// non-allowable types (ebooks, audiobooks, manga) cannot fill the scan cap
+	// before Go filters them out. An explicit def.Limit keeps exact top-N order.
+	filterTitleTypes := effectiveScope == "" && !explicitLimit
+	sql, args := plan.titleIDsSQL(filterTitleTypes)
+	rows, err := q.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("querying matched title ids: %w", err)
+	}
+	defer rows.Close()
+
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id, itemType string
+		if err := rows.Scan(&id, &itemType); err != nil {
+			return nil, fmt.Errorf("scanning matched title id: %w", err)
+		}
+		if userstore.AllowableTitleType(itemType) {
+			ids = append(ids, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating matched title ids: %w", err)
+	}
+	return ids, nil
 }
 
 // Count answers how many items def matches for the viewer, capped at def.Limit,
@@ -205,8 +276,11 @@ type previewPagePlan struct {
 	fromClausePaged string
 	// fromClauseCount is the FROM clause for exact totals. It includes filter
 	// joins, but intentionally excludes sort-only joins.
-	fromClauseCount       string
-	whereClause           string
+	fromClauseCount string
+	whereClause     string
+	// typeWheres, when set, are whereClause narrowed to each of the scope's
+	// types, which cursorSQL pages one at a time (see buildPreviewPagePlan).
+	typeWheres            []string
 	args                  []any
 	orderBy               string
 	sortArgs              []any
@@ -218,6 +292,9 @@ type previewPagePlan struct {
 	// titleKey is the scope's title sort key, which title order sorts by and
 	// the letter index files items under. It binds no arguments.
 	titleKey string
+	// titleOrder is true when the plan sorts by the scope's title key with no
+	// source ordering. Seek anchors apply only to it.
+	titleOrder bool
 }
 
 // countSQL renders a count-only query that returns the total number of rows
@@ -248,6 +325,36 @@ func (p previewPagePlan) countSQL() (string, []any) {
 	sql := fmt.Sprintf(
 		"%sSELECT COUNT(*) FROM (SELECT 1 %s %s) sub",
 		withClause, p.fromClauseCount, p.whereClause,
+	)
+	return sql, args
+}
+
+func (p previewPagePlan) titleIDsSQL(filterTitleTypes bool) (string, []any) {
+	args := append([]any{}, p.cteArgs...)
+	args = append(args, p.args...)
+	args = append(args, p.sortArgs...)
+	args = append(args, p.limit)
+	whereClause := p.whereClause
+	if filterTitleTypes {
+		typeArgIdx := len(args) + 1
+		args = append(args, userstore.AllowanceTitleTypes)
+		if strings.TrimSpace(whereClause) == "" {
+			whereClause = fmt.Sprintf("WHERE mi.type = ANY($%d)", typeArgIdx)
+		} else {
+			whereClause = fmt.Sprintf("%s AND mi.type = ANY($%d)", whereClause, typeArgIdx)
+		}
+	}
+	withClause := ""
+	if len(p.ctes) > 0 {
+		withClause = "WITH " + strings.Join(p.ctes, ",\n") + "\n"
+	}
+	sql := fmt.Sprintf(
+		`%sSELECT mi.content_id, mi.type %s %s %s LIMIT $%d`,
+		withClause,
+		p.fromClausePaged,
+		whereClause,
+		p.orderBy,
+		p.limitArgIdx,
 	)
 	return sql, args
 }
@@ -392,12 +499,14 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		// match-any OR arm escape them.
 		conditions = append(conditions, filterWhere)
 	}
+	var typeTest *scopeTypeTest
 	if def.MediaScope != "" && !isEpisodeCatalogScope(def.MediaScope) {
 		scopeTypes := MediaScopeItemTypes(def.MediaScope)
 		if len(scopeTypes) == 1 {
 			conditions = append(conditions, fmt.Sprintf("mi.type = $%d", argIdx))
 			args = append(args, scopeTypes[0])
 		} else {
+			typeTest = &scopeTypeTest{position: len(conditions), argIdx: argIdx, types: len(scopeTypes)}
 			conditions = append(conditions, fmt.Sprintf("mi.type = ANY($%d)", argIdx))
 			args = append(args, scopeTypes)
 		}
@@ -501,6 +610,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		fromClausePaged += " " + strings.Join(sortPlan.Joins, " ")
 	}
 	limitArgIdx := argIdx + len(sortPlan.Args)
+	typeWheres := e.perTypeWheres(typeTest, conditions, baseRelation, sourceJoin, sortPlan)
 
 	var ctes []string
 	var cteArgs []any
@@ -522,6 +632,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		fromClausePaged = rebindSQLPlaceholders(fromClausePaged, cteShift)
 		fromClauseCount = rebindSQLPlaceholders(fromClauseCount, cteShift)
 		whereClause = rebindSQLPlaceholders(whereClause, cteShift)
+		rebindEachSQLPlaceholders(typeWheres, cteShift)
 		sortPlan.OrderBy = rebindSQLPlaceholders(sortPlan.OrderBy, cteShift)
 		for i := range sortPlan.terms {
 			sortPlan.terms[i].expression = rebindSQLPlaceholders(sortPlan.terms[i].expression, cteShift)
@@ -531,6 +642,8 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		limitArgIdx += cteShift
 	}
 
+	titleOrder := NormalizeQuerySort(def.Sort).Field == querySortTitle && len(e.SourceOrder) == 0
+
 	plan := previewPagePlan{
 		cursorTerms:     sortPlan.terms,
 		ctes:            ctes,
@@ -538,6 +651,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		fromClausePaged: fromClausePaged,
 		fromClauseCount: fromClauseCount,
 		whereClause:     whereClause,
+		typeWheres:      typeWheres,
 		args:            args,
 		orderBy:         sortPlan.OrderBy,
 		sortArgs:        sortPlan.Args,
@@ -546,13 +660,13 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		maxResults:      maxResults,
 		limitArgIdx:     limitArgIdx,
 		titleKey:        builder.normalizedTitleExpr(),
+		titleOrder:      titleOrder,
 		// Keep non-episode relations, sort joins, history CTEs and source-ordered
 		// plans on their existing paths. Only the built-in episode relation
 		// guarantees the unique IDs and simple, deterministic title sort required
 		// by deferred hydration.
 		deferEpisodeHydration: isEpisodeCatalogScope(effectiveScope) && offset > 0 &&
-			NormalizeQuerySort(def.Sort).Field == querySortTitle && len(sortPlan.Joins) == 0 && len(ctes) == 0 &&
-			len(e.SourceOrder) == 0 && e.SourceJoin == "",
+			titleOrder && len(sortPlan.Joins) == 0 && len(ctes) == 0 && e.SourceJoin == "",
 	}
 	if e.GroupByWork {
 		return plan.groupedByWork(), nil
@@ -724,4 +838,40 @@ func rebindSQLPlaceholders(sql string, offset int) string {
 		}
 		return fmt.Sprintf("$%d", value+offset)
 	})
+}
+
+// scopeTypeTest is where a several-type scope's test sits in a plan's
+// conditions and the argument that binds the scope's types as one array.
+type scopeTypeTest struct {
+	position, argIdx, types int
+}
+
+// perTypeWheres returns conditions as one WHERE clause per type of the
+// scope, each testing a single type in place of the scope's test, when a page
+// of the plan is read one type at a time; nil otherwise. No index orders several types' rows by created_at together, so a
+// several-type page in that order would sort every match. Each type's own
+// rows come in that order from (type, created_at), and the page's rows are
+// among the first of their type, so cursorSQL pages each type separately
+// and merges them. The merge rejoins media_items, so only a plan whose order
+// reads media_items alone qualifies.
+func (e *QueryExecutor) perTypeWheres(test *scopeTypeTest, conditions []string, baseRelation, sourceJoin string, sortPlan QuerySortPlan) []string {
+	if test == nil || e.GroupByWork || baseRelation != mediaItemsBaseRelation || sourceJoin != "" ||
+		len(e.SourceOrder) > 0 || len(sortPlan.Joins) > 0 || len(sortPlan.terms) == 0 ||
+		sortPlan.terms[0].expression != "mi.created_at" {
+		return nil
+	}
+	wheres := make([]string, test.types)
+	for i := range wheres {
+		typeConditions := slices.Clone(conditions)
+		typeConditions[test.position] = fmt.Sprintf("mi.type = ($%d::text[])[%d]", test.argIdx, i+1)
+		wheres[i] = "WHERE " + strings.Join(typeConditions, " AND ")
+	}
+	return wheres
+}
+
+// rebindEachSQLPlaceholders shifts the placeholders of every fragment by shift.
+func rebindEachSQLPlaceholders(fragments []string, shift int) {
+	for i := range fragments {
+		fragments[i] = rebindSQLPlaceholders(fragments[i], shift)
+	}
 }

@@ -15,8 +15,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -42,86 +40,6 @@ func (f *fakeFilesystemItemWriter) Upsert(_ context.Context, item *models.MediaI
 	return nil
 }
 
-type fakeAudiobookPosterExec struct {
-	calls int
-	query string
-	args  []any
-}
-
-func (f *fakeAudiobookPosterExec) Exec(_ context.Context, query string, args ...any) (pgconn.CommandTag, error) {
-	f.calls++
-	f.query = query
-	f.args = append([]any(nil), args...)
-	return pgconn.CommandTag{}, nil
-}
-
-type fakeAudiobookPosterReader struct {
-	posterPath string
-	err        error
-	calls      int
-}
-
-func (f *fakeAudiobookPosterReader) GetPosterPath(context.Context, string) (string, error) {
-	f.calls++
-	return f.posterPath, f.err
-}
-
-type fakeScannerCoverCacher struct {
-	calls     int
-	data      []byte
-	contentID string
-}
-
-func (f *fakeScannerCoverCacher) CacheAudiobookCover(_ context.Context, data []byte, contentID string) (string, string, error) {
-	f.calls++
-	f.data = append([]byte(nil), data...)
-	f.contentID = contentID
-	return "local/audiobooks/" + contentID + "/poster/original.test-revision.webp", "thumbhash", nil
-}
-
-func TestApplyAudiobookEmbeddedCoverStoresPosterDuringScan(t *testing.T) {
-	dir := t.TempDir()
-	ffmpegPath := filepath.Join(dir, "ffmpeg")
-	writeFakeTool(t, ffmpegPath, "#!/bin/sh\nprintf cover-bytes\n")
-
-	exec := &fakeAudiobookPosterExec{}
-	cacher := &fakeScannerCoverCacher{}
-
-	applied, err := applyAudiobookEmbeddedCover(
-		context.Background(),
-		&fakeAudiobookPosterReader{},
-		exec,
-		ffmpegPath,
-		cacher,
-		"/library/Author/Book/book.m4b",
-		"content-1",
-	)
-	if err != nil {
-		t.Fatalf("applyAudiobookEmbeddedCover: %v", err)
-	}
-	if !applied {
-		t.Fatal("applied = false, want true")
-	}
-	if string(cacher.data) != "cover-bytes" || cacher.contentID != "content-1" {
-		t.Fatalf("cacher got data=%q contentID=%q", string(cacher.data), cacher.contentID)
-	}
-	if exec.calls != 1 {
-		t.Fatalf("Exec calls = %d, want 1", exec.calls)
-	}
-	if len(exec.args) != 3 {
-		t.Fatalf("Exec args = %#v, want 3 args", exec.args)
-	}
-	if exec.args[0] != "local/audiobooks/content-1/poster/original.test-revision.webp" {
-		t.Fatalf("poster arg = %#v", exec.args[0])
-	}
-	if exec.args[1] != "thumbhash" || exec.args[2] != "content-1" {
-		t.Fatalf("thumb/content args = %#v", exec.args)
-	}
-	if !strings.Contains(exec.query, "poster_path = $1") {
-		t.Fatalf("query did not update poster_path: %s", exec.query)
-	}
-}
-
 // A missing or misconfigured ffprobe binary must not look like an empty
 // folder: exec wraps fs.ErrNotExist when the binary does not exist, so a
 // reconcile that skipped on os.ErrNotExist silently indexed nothing while
@@ -132,7 +50,7 @@ func TestParseAudiobookFolderUnusableFFprobeIsNotSkippable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := parseAudiobookFolder(t.Context(), "/nonexistent/bin/ffprobe", dir, nil, nil)
+	_, err := parseAudiobookFolder(t.Context(), "/nonexistent/bin/ffprobe", dir, nil, nil, nil)
 	if err == nil {
 		t.Fatal("parseAudiobookFolder with an unusable ffprobe returned no error")
 	}
@@ -146,7 +64,7 @@ func TestParseAudiobookFolderUnusableFFprobeIsNotSkippable(t *testing.T) {
 func TestParseAudiobookFolderVanishedFolderSignalsNoMedia(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "renamed-away")
 
-	_, err := parseAudiobookFolder(t.Context(), "ffprobe", gone, nil, nil)
+	_, err := parseAudiobookFolder(t.Context(), "ffprobe", gone, nil, nil, nil)
 	if !errors.Is(err, errFolderHasNoMedia) {
 		t.Fatalf("vanished folder error = %v, want errFolderHasNoMedia", err)
 	}
@@ -500,7 +418,7 @@ func TestParseAudiobookFolderSkipsRejectedPart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := parseAudiobookFolder(t.Context(), "ffprobe", dir, nil, nil)
+	got, err := parseAudiobookFolder(t.Context(), "ffprobe", dir, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("parseAudiobookFolder: %v", err)
 	}
@@ -522,7 +440,7 @@ func TestParseAudiobookFolderSkipsRejectedPart(t *testing.T) {
 	}
 	// The caller retires rows indexed for these files, so the error must
 	// carry them.
-	_, err = parseAudiobookFolder(t.Context(), "ffprobe", dir, nil, nil)
+	_, err = parseAudiobookFolder(t.Context(), "ffprobe", dir, nil, nil, nil)
 	var unreadable *noReadableAudiobookPartError
 	if !errors.As(err, &unreadable) || !reflect.DeepEqual(unreadable.paths, []string{bad}) {
 		t.Fatalf("book with no readable part: err = %v, want noReadableAudiobookPartError for %s", err, bad)

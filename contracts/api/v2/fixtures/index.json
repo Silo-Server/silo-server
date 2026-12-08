@@ -548,7 +548,7 @@
         "Content-Type": "application/json"
       },
       "response_media_type": "application/json",
-      "schema": "#/components/schemas/ProfileSectionSettingCollection",
+      "schema": "#/components/schemas/AdminProfileSectionSettingCollection",
       "body_file": "admin_account_profile_section_settings.json"
     },
     {
@@ -1343,6 +1343,27 @@
       "body_file": "admin_devices.json"
     },
     {
+      "name": "admin_direct_connections_peers_invalid_cursor",
+      "operation_id": "listAdminDirectConnectionPeers",
+      "scenario": "A cursor that was not minted for this query is refused as invalid.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/peers?cursor=not-a-cursor",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 400,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_direct_connections_peers_invalid_cursor.json"
+    },
+    {
       "name": "admin_direct_connections_peers_ok",
       "operation_id": "listAdminDirectConnectionPeers",
       "scenario": "An acting administrator lists the devices that have a direct path to the API host: one device with its observed address and ports.",
@@ -1361,6 +1382,66 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/DirectConnectionPeerCollection",
       "body_file": "admin_direct_connections_peers_ok.json"
+    },
+    {
+      "name": "admin_direct_connections_peers_page",
+      "operation_id": "listAdminDirectConnectionPeers",
+      "scenario": "The first page of the devices that have a direct path to the API host, ordered by account and device, with the count of all of them and a cursor for the next page.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/peers?limit=2",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionPeerCollection",
+      "body_file": "admin_direct_connections_peers_page.json"
+    },
+    {
+      "name": "admin_direct_connections_peers_search",
+      "operation_id": "listAdminDirectConnectionPeers",
+      "scenario": "A search over the account's name, the device's name and the device ID: one match, and a total that counts only the matches.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/peers?q=zz",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionPeerCollection",
+      "body_file": "admin_direct_connections_peers_search.json"
+    },
+    {
+      "name": "admin_direct_connections_status_endpoint_candidates",
+      "operation_id": "getAdminDirectConnectionsStatus",
+      "scenario": "An acting administrator reads the API host's readiness while direct connections are on and the engine has reported its addresses: each address with the source that found it.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/status",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionsStatus",
+      "body_file": "admin_direct_connections_status_endpoint_candidates.json"
     },
     {
       "name": "admin_direct_connections_status_ok",
@@ -2686,6 +2767,25 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminMatchCandidates",
       "body_file": "admin_match_search.json"
+    },
+    {
+      "name": "admin_metadata_items",
+      "operation_id": "listAdminMetadataItems",
+      "scenario": "Metadata Manager rows carry lock and artwork facts with a filter-bound cursor.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/metadata/items?limit=1&filter=locked",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminMetadataItemCollection",
+      "body_file": "admin_metadata_items.json"
     },
     {
       "name": "admin_metadata_translation_cancel",
@@ -6747,6 +6847,27 @@
       "body_file": "get_admin_insights_activity_ok.json"
     },
     {
+      "name": "get_admin_insights_ai_ok",
+      "operation_id": "getAdminInsightsAI",
+      "scenario": "Administrator insights AI usage returns token and audio totals per model, feature and UTC day.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/ai?range=30d",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsAI",
+      "body_file": "get_admin_insights_ai_ok.json"
+    },
+    {
       "name": "get_admin_insights_bandwidth_ok",
       "operation_id": "getAdminInsightsBandwidth",
       "scenario": "Administrator insights bandwidth returns daily archive + live egress totals and per-node breakdown.",
@@ -6783,7 +6904,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"ea9d806298fc07f74f668bef1fafe6cb0204503eb347122814111a4e25688ccc\""
+        "ETag": "\"28557ec14946924c708f540561fff32f88b5aaa61e795d84dcd7a454112804fc\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",
@@ -13792,7 +13913,7 @@
       "response_headers": {
         "Cache-Control": "no-store",
         "Content-Type": "application/json",
-        "ETag": "\"36bc1c558a5afd82c49c81e81dfef12e38603a9a8b9d952da9a1ebed777a533f\"",
+        "ETag": "\"f319e07f584af70ee6a10678284b421f75e14bf1f652da1f20996c233ccf592e\"",
         "Location": "/api/v2/history-imports/runs/run-3",
         "Retry-After": "2"
       },
@@ -13815,7 +13936,7 @@
       "expected_status": 304,
       "response_headers": {
         "Cache-Control": "no-store",
-        "ETag": "\"36bc1c558a5afd82c49c81e81dfef12e38603a9a8b9d952da9a1ebed777a533f\"",
+        "ETag": "\"f319e07f584af70ee6a10678284b421f75e14bf1f652da1f20996c233ccf592e\"",
         "Location": "/api/v2/history-imports/runs/run-3",
         "Retry-After": "2"
       },
@@ -13838,7 +13959,7 @@
       "response_headers": {
         "Cache-Control": "no-store",
         "Content-Type": "application/json",
-        "ETag": "\"c0969e617628320855aeb3f207369a5d0eb7d924e277ffd5757ea6f3a3b15a20\"",
+        "ETag": "\"28da826c50c823823b034a37b6da4f28d7f4321b5a8cb5a5471acedbbf95f969\"",
         "Location": "/api/v2/history-imports/runs/run-1"
       },
       "response_media_type": "application/json",

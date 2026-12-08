@@ -1,5 +1,5 @@
 {
-  "revision": "2abe3d7a286c970d2cb2d73918fca1583fd349ad6b8849686017077de46f2a71",
+  "revision": "5c92b9b880fbc784d734927b3223f3119358f6a761bbf38f91cada0616ca69b6",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -19,5 +19,21 @@
   "policy_defaults": true,
   "profile_avatars": true,
   "profile_sections": true,
-  "profile_management": true
+  "profile_management": true,
+  "profile_collections": false,
+  "profile_catalog": true,
+  "profile_libraries": false,
+  "settings_effective": false,
+  "settings_batch": false,
+  "settings_filters": false,
+  "navigation_shortcuts": true,
+  "plugin_settings": false,
+  "profile_section_preview": true,
+  "profile_section_baseline": true,
+  "profile_section_visibility": true,
+  "profile_section_validation": true,
+  "profile_avatar_writes": true,
+  "title_allowances": false,
+  "server_collection_allowances": false,
+  "home_dismissals": false
 }

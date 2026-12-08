@@ -27,13 +27,13 @@ import (
 
 // GOOS names this package and its tests compare runtime.GOOS against.
 const (
-	darwinGOOS  = "darwin"
-	linuxGOOS   = "linux"
-	windowsGOOS = "windows"
+	darwinGOOS = "darwin"
+	linuxGOOS  = "linux"
 )
 
 const (
 	ffmpegFlagHideBanner = "-hide_banner"
+	ffmpegFlagNoStdin    = "-nostdin"
 	pixelFormatYUV420P   = "yuv420p"
 	ffmpegFlagLogLevel   = "-loglevel"
 	ffmpegLogLevelError  = "error"
@@ -1455,6 +1455,190 @@ func probeFFmpegNVENCContext(ctx context.Context, ffmpegPath, device string, com
 	}
 
 	return smokeEncodeResult(ctx, ffmpegPath, transcodeHWNVENC, device, commandTimeout)
+}
+
+const (
+	overlayCUDAProbeBackend = "nvenc_overlay_cuda"
+	// overlayCUDAProbeCommandMultiplier widens the single CUDA overlay smoke
+	// command beyond the ordinary 3s probe timeout so cold CUDA driver/PTX
+	// initialization on older cards succeeds while tests overriding
+	// hwProbeCommandTimeout remain fast.
+	overlayCUDAProbeCommandMultiplier = 3
+)
+
+// supportsOverlayCUDA reports whether the configured FFmpeg binary and CUDA
+// device can run Silo's GPU bitmap subtitle composite (scale_cuda to yuv420p,
+// yuva420p hwupload, overlay_cuda, and scale_cuda back to nv12). Positive
+// results are cached for the process lifetime (until InvalidateHWProbeCache);
+// failures expire after hwProbeNegativeTTL so transient driver contention
+// recovers without a restart. A caller whose ctx ends stops waiting; the probe
+// itself finishes and fills the cache.
+func supportsOverlayCUDA(ctx context.Context, ffmpegPath, hwDevice string) bool {
+	device := ParseHWDeviceSet(hwDevice).First()
+	if device != "" && !isCUDADeviceIdentity(device) {
+		return false
+	}
+	probe := hwBackendProbe{
+		commandCount: overlayCUDAProbeCommandMultiplier,
+		run:          probeFFmpegOverlayCUDAContext,
+	}
+	available, _ := cachedHardwareProbeContext(ctx, overlayCUDAProbeBackend, ffmpegPath, device, probe)
+	return available
+}
+
+func probeFFmpegOverlayCUDAContext(ctx context.Context, ffmpegPath, device string, commandTimeout time.Duration) hwProbeResult {
+	timeout := time.Duration(overlayCUDAProbeCommandMultiplier) * commandTimeout
+	output, err := runFFmpegProbe(ctx, timeout, ffmpegPath, overlayCUDASmokeArgs(device)...)
+	if err != nil {
+		reason := "overlay_cuda smoke test failed: " + FormatFFmpegProbeFailure(err, output)
+		slog.WarnContext(ctx, "overlay_cuda verification failed; NVENC bitmap subtitle burn-in will fall back to CPU overlay",
+			"ffmpeg", ffmpegPath, "device", device, "reason", reason)
+		return hwProbeResult{reason: reason}
+	}
+	return hwProbeResult{available: true}
+}
+
+// overlayCUDASmokeArgs builds the single-frame lavfi verification graph for
+// CUDA GPU bitmap subtitle compositing. It exercises the exact CUDA device
+// init, hwupload, yuv420p/yuva420p format negotiation, overlay_cuda kernel launch,
+// and NV12 output conversion without consuming an NVENC encoder session. The
+// main frame is tagged BT.601 on the GPU, as a decoded SD frame is, so the
+// colorspace negotiation FFmpeg 7.1+ runs on the real graph runs here too.
+func overlayCUDASmokeArgs(device string) []string {
+	args := []string{ffmpegFlagHideBanner, ffmpegFlagNoStdin, ffmpegFlagLogLevel, ffmpegLogLevelError}
+	args = append(args, tonemap.CUDAInitDeviceArgs(nvencFilterDeviceAlias, device)...)
+	return append(args,
+		"-filter_hw_device", nvencFilterDeviceAlias,
+		"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=64x64:d=0.04",
+		"-f", ffmpegInputFormatLavfiV3, "-i", "color=c=red@0.5:s=32x32:d=0.04",
+		"-filter_complex",
+		"[0:v]format=nv12,hwupload,setparams=colorspace=smpte170m:range=tv,scale_cuda=format=yuv420p[m];"+
+			"[1:v]"+cudaBitmapSubtitleUploadFilter+"[s];"+
+			"[m][s]overlay_cuda=eof_action=pass,scale_cuda=format=nv12[out]",
+		"-map", "[out]",
+		"-frames:v", "1",
+		"-f", ffmpegNullMuxer, "-",
+	)
+}
+
+const (
+	siloSubtitlesCUDAProbeBackend = "nvenc_silo_subtitles_cuda"
+	siloSubtitlesVTProbeBackend   = "videotoolbox_silo_subtitles_vt"
+	siloSubtitlesCUDAFilterName   = "silo_subtitles_cuda"
+	siloSubtitlesVTFilterName     = "silo_subtitles_vt"
+)
+
+// supportsSiloSubtitlesCUDA reports whether the configured FFmpeg binary and
+// CUDA device can burn in text subtitles directly on GPU surfaces via
+// silo_subtitles_cuda with full libavformat stream_index support.
+func supportsSiloSubtitlesCUDA(ctx context.Context, ffmpegPath, hwDevice string) bool {
+	device := ParseHWDeviceSet(hwDevice).First()
+	if device != "" && !isCUDADeviceIdentity(device) {
+		return false
+	}
+	probe := hwBackendProbe{
+		commandCount: 1 + overlayCUDAProbeCommandMultiplier,
+		run:          probeFFmpegSiloSubtitlesCUDAContext,
+	}
+	available, _ := cachedHardwareProbeContext(ctx, siloSubtitlesCUDAProbeBackend, ffmpegPath, device, probe)
+	return available
+}
+
+func probeFFmpegSiloSubtitlesCUDAContext(ctx context.Context, ffmpegPath, device string, commandTimeout time.Duration) hwProbeResult {
+	filters, err := runFFmpegProbe(ctx, commandTimeout, ffmpegPath, ffmpegFlagHideBanner, "-filters")
+	if err != nil {
+		return hwProbeResult{reason: "filters probe failed: " + FormatFFmpegProbeFailure(err, filters)}
+	}
+	if !tonemap.FilterListingHas(filters, siloSubtitlesCUDAFilterName) {
+		return hwProbeResult{reason: siloSubtitlesCUDAFilterName + " filter unavailable"}
+	}
+	srtPath, cleanup, err := writeSiloSubtitleProbeFixture()
+	if err != nil {
+		return hwProbeResult{reason: "create subtitle smoke fixture: " + err.Error()}
+	}
+	defer cleanup()
+
+	timeout := time.Duration(overlayCUDAProbeCommandMultiplier) * commandTimeout
+	args := []string{ffmpegFlagHideBanner, ffmpegFlagNoStdin, ffmpegFlagLogLevel, ffmpegLogLevelError}
+	args = append(args, tonemap.CUDAInitDeviceArgs(nvencFilterDeviceAlias, device)...)
+	args = append(args,
+		"-filter_hw_device", nvencFilterDeviceAlias,
+		"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=64x64:d=0.04",
+		videoFilterOption, fmt.Sprintf("format=nv12,hwupload,%s=filename='%s':si=0", siloSubtitlesCUDAFilterName, escapeFilterPath(srtPath)),
+		"-frames:v", "1",
+		"-f", ffmpegNullMuxer, "-",
+	)
+	output, err := runFFmpegProbe(ctx, timeout, ffmpegPath, args...)
+	if err != nil {
+		reason := siloSubtitlesCUDAFilterName + " smoke test failed: " + FormatFFmpegProbeFailure(err, output)
+		slog.WarnContext(ctx, "silo_subtitles_cuda verification failed; NVENC text subtitle burn-in will fall back to CPU subtitles",
+			"ffmpeg", ffmpegPath, "device", device, "reason", reason)
+		return hwProbeResult{reason: reason}
+	}
+	return hwProbeResult{available: true}
+}
+
+// supportsSiloSubtitlesVT reports whether the configured FFmpeg binary can
+// burn in text subtitles directly on VideoToolbox IOSurfaces via
+// silo_subtitles_vt (Metal) with full libavformat stream_index support.
+func supportsSiloSubtitlesVT(ctx context.Context, ffmpegPath string) bool {
+	probe := hwBackendProbe{
+		commandCount: 2,
+		run:          probeFFmpegSiloSubtitlesVTContext,
+	}
+	available, _ := cachedHardwareProbeContext(ctx, siloSubtitlesVTProbeBackend, ffmpegPath, "", probe)
+	return available
+}
+
+func probeFFmpegSiloSubtitlesVTContext(ctx context.Context, ffmpegPath, _ string, commandTimeout time.Duration) hwProbeResult {
+	filters, err := runFFmpegProbe(ctx, commandTimeout, ffmpegPath, ffmpegFlagHideBanner, "-filters")
+	if err != nil {
+		return hwProbeResult{reason: "filters probe failed: " + FormatFFmpegProbeFailure(err, filters)}
+	}
+	if !tonemap.FilterListingHas(filters, siloSubtitlesVTFilterName) || !tonemap.FilterListingHas(filters, tonemap.HardwareFilterVideoToolbox) {
+		return hwProbeResult{reason: siloSubtitlesVTFilterName + " filter unavailable"}
+	}
+	srtPath, cleanup, err := writeSiloSubtitleProbeFixture()
+	if err != nil {
+		return hwProbeResult{reason: "create subtitle smoke fixture: " + err.Error()}
+	}
+	defer cleanup()
+
+	args := []string{
+		ffmpegFlagHideBanner, ffmpegFlagNoStdin, ffmpegFlagLogLevel, ffmpegLogLevelError,
+		"-init_hw_device", "videotoolbox=vt", "-filter_hw_device", "vt",
+		"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=64x64:d=0.04",
+		videoFilterOption, fmt.Sprintf("format=nv12,hwupload,%s=filename='%s':si=0", siloSubtitlesVTFilterName, escapeFilterPath(srtPath)),
+		"-frames:v", "1",
+		"-f", ffmpegNullMuxer, "-",
+	}
+	output, err := runFFmpegProbe(ctx, commandTimeout, ffmpegPath, args...)
+	if err != nil {
+		reason := siloSubtitlesVTFilterName + " smoke test failed: " + FormatFFmpegProbeFailure(err, output)
+		slog.WarnContext(ctx, "silo_subtitles_vt verification failed; VideoToolbox text subtitle burn-in will fall back to CPU subtitles",
+			"ffmpeg", ffmpegPath, "reason", reason)
+		return hwProbeResult{reason: reason}
+	}
+	return hwProbeResult{available: true}
+}
+
+func writeSiloSubtitleProbeFixture() (string, func(), error) {
+	file, err := os.CreateTemp("", "silo-sub-probe-*.srt")
+	if err != nil {
+		return "", func() {}, err
+	}
+	path := file.Name()
+	cleanup := func() { _ = os.Remove(path) }
+	if _, err := file.WriteString("1\n00:00:00,000 --> 00:00:02,000\nSilo\n"); err != nil {
+		_ = file.Close()
+		cleanup()
+		return "", func() {}, err
+	}
+	if err := file.Close(); err != nil {
+		cleanup()
+		return "", func() {}, err
+	}
+	return path, cleanup, nil
 }
 
 // probeFFmpegQSVContext verifies the VAAPI-derived QSV chain against a

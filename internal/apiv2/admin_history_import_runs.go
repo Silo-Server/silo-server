@@ -25,7 +25,7 @@ const adminHistoryMaxLookbackHours = 8760
 
 // AdminHistoryImportRunCreate is the optional body of run and bulk-run.
 type AdminHistoryImportRunCreate struct {
-	LookbackHours *int `json:"lookback_hours,omitempty" nullable:"true" minimum:"1" maximum:"8760" doc:"Import only items last played within this many hours before the run is queued. Resume positions and favorites are still read in full. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import." example:"72"`
+	LookbackHours *int `json:"lookback_hours,omitempty" nullable:"true" minimum:"1" maximum:"8760" doc:"Import only items last played within this many hours before the run is queued. Resume positions, favorites, and liked items (rated 6.5 or more) are still read in full, and every item read brings its rating. Only the read that finds the other movies and shows rated below 6.5 is skipped; a full import brings those in. Silo keeps movie and show ratings only. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import." example:"72"`
 }
 type AdminHistoryImportRunCreateInput struct {
 	AdminHistoryImportIDInput
@@ -210,13 +210,9 @@ func registerAdminHistoryImportRuns(reg *Registry, op func(string, string, strin
 		if p != nil {
 			return nil, p
 		}
-		var source *int
-		if in.SourceID != "" {
-			id, p := adminHistoryID(in.SourceID)
-			if p != nil {
-				return nil, p
-			}
-			source = &id
+		source, p := adminHistoryOptionalID(in.SourceID)
+		if p != nil {
+			return nil, p
 		}
 		scope := adminHistoryCursorScope(ctx, "listAdminHistoryImportRuns", string(in.SourceID))
 		scope.Sort = "-created_at,-id"

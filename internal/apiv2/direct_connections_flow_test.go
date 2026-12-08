@@ -31,9 +31,11 @@ import (
 	"github.com/darthShadow/shunpike/coordination/server"
 	"github.com/darthShadow/shunpike/engine"
 	"github.com/darthShadow/shunpike/engine/coordclient"
+	"github.com/redis/go-redis/v9"
 	"tailscale.com/derp"
 	"tailscale.com/types/key"
 
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/tuning"
@@ -408,14 +410,35 @@ type directStaticSettings map[string]string
 
 func (s directStaticSettings) GetAll(context.Context) (map[string]string, error) { return s, nil }
 
+// directRedis is the Redis setup of a service whose store is the Redis store:
+// the client and the process presence the service's replica monitor takes the
+// engine lease with. The store's fence must be the presence's ID, or every host
+// and confirmation write is refused. The redislab tests build it with
+// newDirectRedis.
+type directRedis struct {
+	client   *redis.Client
+	presence *cache.APIReplicaPresence
+}
+
 // startDirectService starts the API engine on a real UDP socket with the real
 // directconn service over store, and returns it once the engine is up. Its
 // coordination service reads clock. It opens UDP sockets, so a test that calls it
 // runs on the host. The secret derives the API node key, so a restart that keeps
-// it keeps the key. The service runs no replica census or engine lease, which
-// only the memory store accepts.
-func startDirectService(t *testing.T, store directconn.CoordinationStore, clock func() time.Time, secret [32]byte) *directService {
+// it keeps the key. With rds, the service runs the replica census and engine
+// lease on rds's client and presence, and a fresh grant waits out the lease hold
+// before the engine starts, so the start deadline is 120 s; without it, there is
+// no lease, which only the memory store accepts, and the deadline is 10 s.
+func startDirectService(t *testing.T, store directconn.CoordinationStore, clock func() time.Time, secret [32]byte, rds ...directRedis) *directService {
 	t.Helper()
+	var (
+		redisClient *redis.Client
+		presence    *cache.APIReplicaPresence
+		startWithin = 10 * time.Second
+	)
+	if len(rds) > 0 {
+		redisClient, presence = rds[0].client, rds[0].presence
+		startWithin = 120 * time.Second
+	}
 	tune, _ := tuning.Parse(func(string) string { return "" })
 	tune.DirectUDPPort = freeUDPPort(t)
 	logs := &lockedBuffer{}
@@ -436,6 +459,7 @@ func startDirectService(t *testing.T, store directconn.CoordinationStore, clock 
 		Capabilities: func(context.Context, *slog.Logger) (engine.CapabilityReport, error) {
 			return engine.CapabilityReport{Platform: "linux"}, nil
 		},
+		RedisClient: redisClient, ReplicaPresence: presence,
 	})
 	coord, err := directconn.NewCoordination(directconn.CoordinationConfig{Store: store, AuthSecret: directTestSecret, Clock: clock, Host: svc, TLSPin: directTestPin,
 		Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
@@ -457,7 +481,7 @@ func startDirectService(t *testing.T, store directconn.CoordinationStore, clock 
 		t.Fatal(err)
 	}
 	var host directconn.CapabilityHost
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(startWithin)
 	for !host.Available {
 		var err error
 		if host, err = svc.CapabilityHost(t.Context()); err != nil {
@@ -924,46 +948,13 @@ func (f *directFlow) watchConfirmation(d *directDevice) <-chan protocol.Netmap {
 }
 
 // startFlow starts the API engine and serves the real registry over TLS.
-func startFlow(t *testing.T, store directconn.CoordinationStore, clock *directTestClock, secret [32]byte) (*directService, *directFlow) {
+func startFlow(t *testing.T, store directconn.CoordinationStore, clock *directTestClock, secret [32]byte, rds ...directRedis) (*directService, *directFlow) {
 	t.Helper()
-	ds := startDirectService(t, store, clock.Now, secret)
+	ds := startDirectService(t, store, clock.Now, secret, rds...)
 	e := newDirectTestEnv(t)
 	e.coord, e.clock = ds.coord, clock
 	e.deps.DirectCoordination = ds.coord
 	return ds, newDirectFlow(t, e)
-}
-
-// TestSignalUpgradeOverWebSocket: a real device engine opens its signaling stream
-// through the real registry with the engine's own WebSocket dialer, which refuses
-// any 101 that does not select derp, and a discovery frame crosses the region to
-// the API engine and comes back. It opens UDP sockets, so it runs on the host.
-func TestSignalUpgradeOverWebSocket(t *testing.T) {
-	ds, f := startFlow(t, directconn.NewCoordinationStore(nil, ""), newDirectLiveClock(), newDirectSecret(t))
-	d := f.newDevice("tv")
-	d.enroll()
-	d.start()
-	d.ready(ds.host.NodeKey, 30*time.Second)
-	// The region holds two streams: the API engine's own and the device's. The
-	// device engine may still be redialing its stream after a rebind when Ready
-	// returns, so wait for the second stream instead of reading the count once.
-	directWait(t, "the API engine's and the device's region connections", 5*time.Second, func() bool {
-		st := ds.coord.RegionStats()
-		if st.Connections != 2 {
-			t.Logf("region stats: connections %d, closes %v, drops %v", st.Connections, st.Closes, st.Drops)
-		}
-		return st.Connections == 2
-	})
-	// The device registers its endpoints after its first netcheck, about when
-	// Ready returns. The API engine then drops its confirmation of the device
-	// and revalidates the path, so its view is briefly not ready; wait for it
-	// instead of reading it once.
-	directWait(t, "the API engine's ready direct path to the device", 5*time.Second, func() bool {
-		st, ok, err := ds.svc.Device(t.Context(), 1, "tv")
-		if err != nil || !ok {
-			t.Fatalf("API engine's view of the device = %+v, ok %v, %v; want an enrolled device", st, ok, err)
-		}
-		return st.APIReady
-	})
 }
 
 // TestDirectSignalingSequence runs the signaling sequence against a real API

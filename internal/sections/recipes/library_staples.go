@@ -31,7 +31,7 @@ func (l *libStaple) Validate(raw json.RawMessage) error {
 		ContinueType string `json:"continue_type"`
 	}
 	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &params); err != nil {
+		if err := decodeParams(l.typ, raw, &params); err != nil {
 			return err
 		}
 	}

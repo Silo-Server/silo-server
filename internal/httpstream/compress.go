@@ -16,7 +16,8 @@ import (
 // listener names none. HLS playlists and SRT/ASS subtitles are deliberately
 // absent: their handlers state Content-Length, and a ranged reader such as
 // AetherEngine on Apple platforms opens a length-less 200 as a non-seekable
-// stream.
+// stream. Playlists are gzipped by playback.WriteHLSManifest instead, which
+// holds the whole body and states its encoded length.
 var defaultCompressibleTypes = []string{
 	"text/html",
 	"text/css",
@@ -158,11 +159,53 @@ func (b *heldBody) Write(p []byte) (int, error) {
 // malformed weight is ignored (RFC 9110 12.5.3). A missing or empty field gets
 // identity. identityRefused reports a field that weights identity q=0.
 func negotiate(values []string) (best *coding, identityRefused bool) {
-	var weights [len(codings)]float64
+	weights, star, identity := acceptWeights(values)
+	bestQ := 0.0
+	for i, q := range weights {
+		if q < 0 {
+			q = star
+		}
+		if q > bestQ {
+			best, bestQ = codings[i], q
+		}
+	}
+	if identity < 0 {
+		identity = star
+	}
+	if identity > bestQ {
+		best = nil
+	}
+	return best, identity == 0
+}
+
+// AcceptsGzip reports whether Accept-Encoding field lines admit a gzip body
+// over identity, by the rules negotiate applies: a positive gzip weight (named,
+// as x-gzip, or through `*`) that identity does not outweigh. It is for a
+// handler that encodes one body itself and can offer only gzip.
+func AcceptsGzip(values []string) bool {
+	weights, star, identity := acceptWeights(values)
+	gzipQ := -1.0
+	for i, c := range codings {
+		if c.name == codingGzip {
+			gzipQ = weights[i]
+		}
+	}
+	if gzipQ < 0 {
+		gzipQ = star
+	}
+	if identity < 0 {
+		identity = star
+	}
+	return gzipQ > 0 && identity <= gzipQ
+}
+
+// acceptWeights reads Accept-Encoding field lines into a weight per offered
+// coding, the `*` weight, and the identity weight; -1 marks one not named.
+func acceptWeights(values []string) (weights [len(codings)]float64, star, identity float64) {
 	for i := range weights {
 		weights[i] = -1
 	}
-	star, identity := -1.0, -1.0
+	star, identity = -1.0, -1.0
 	for _, value := range values {
 		for element := range strings.SplitSeq(value, ",") {
 			name, params, _ := strings.Cut(element, ";")
@@ -186,22 +229,7 @@ func negotiate(values []string) (best *coding, identityRefused bool) {
 			}
 		}
 	}
-	bestQ := 0.0
-	for i, q := range weights {
-		if q < 0 {
-			q = star
-		}
-		if q > bestQ {
-			best, bestQ = codings[i], q
-		}
-	}
-	if identity < 0 {
-		identity = star
-	}
-	if identity > bestQ {
-		best = nil
-	}
-	return best, identity == 0
+	return weights, star, identity
 }
 
 // qValue reads the weight from an element's parameters: 1 when it has none,

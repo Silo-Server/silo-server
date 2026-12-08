@@ -108,6 +108,7 @@ func (p speechPlan) requests(input string, background bool) []mediasample.Reques
 			Window:     &window,
 			Audio:      &mediasample.AudioOutput{Speech: &mediasample.SpeechParams{AudioStream: p.AudioStream, CenterChannel: p.CenterChannel}},
 			Attempts:   []mediasample.Attempt{{TimeoutSeconds: windowTimeoutSeconds}},
+			Threads:    1,
 			Background: background,
 		}
 	}

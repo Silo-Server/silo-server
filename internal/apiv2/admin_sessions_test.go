@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
-	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 )
@@ -51,18 +50,6 @@ func (f *fakeAdminPlaybackSessions) ReadAdminPlaybackSummary(ctx context.Context
 		rows[i].ProfileName = "Private profile"
 	}
 	return rows[:min(len(rows), limit)], len(rows), err
-}
-
-type fakeAdminNodeSessions struct{ calls, node int }
-
-func (*fakeAdminNodeSessions) Available() bool { return true }
-func (f *fakeAdminNodeSessions) Read(_ context.Context, node int) (nodesessions.ListResult, error) {
-	f.calls++
-	f.node = node
-	return nodesessions.ListResult{Undecodable: 1, Sessions: []nodesessions.SessionInfo{
-		{NodeURL: "https://node.invalid", SessionID: "second", AuthUserID: 7, MediaFileID: 42},
-		{NodeURL: "https://node.invalid", SessionID: "first", AuthUserID: 7, MediaFileID: 42},
-	}}, nil
 }
 
 func adminSessionFixtureCases() []fixtureCase {

@@ -310,7 +310,7 @@ func escapeRegexLiteral(s string) string {
 // scanFacetValues reads (name, count) rows, trimming names and skipping
 // blank ones.
 func scanFacetValues(ctx context.Context, pool *pgxpool.Pool, query string, args []any) ([]FacetValue, error) {
-	rows, err := pool.Query(ctx, query, args...)
+	rows, err := pool.Query(ctx, query, facetPlanArgs(pool, args)...)
 	if err != nil {
 		return nil, err
 	}

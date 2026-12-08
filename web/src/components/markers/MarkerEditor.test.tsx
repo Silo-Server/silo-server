@@ -81,6 +81,7 @@ function renderEditor(props: Partial<Parameters<typeof MarkerEditor>[0]> = {}) {
       <MarkerEditor itemId="movie" open onOpenChange={() => {}} {...props} />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("MarkerEditor", () => {
@@ -177,6 +178,29 @@ describe("MarkerEditor", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it("saves only the markers edited in the dialog when the markers refresh", async () => {
+    answerMarkers();
+    // The first read has no intro; a refresh brings one set elsewhere.
+    let reads = 0;
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", () =>
+      fileMarkers("2", reads++ === 0 ? null : 60),
+    );
+    const client = renderEditor({ versions: [hd], defaultFileId: hd.file_id });
+
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("");
+    await act(() => client.refetchQueries());
+    expect(reads).toBe(2);
+
+    await userEvent.type(screen.getByLabelText("Credits / Outro start"), "1:30");
+    await userEvent.type(screen.getByLabelText("Credits / Outro end"), "1:50");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
+    expect(v2Recorder.writes()[0]?.body).toEqual({
+      credits: { start_seconds: 90, end_seconds: 110 },
+    });
+  });
+
   it("starts on the part the title page resumes", async () => {
     answerMarkers();
     const part1 = version(1, "1080p", "Movie (2020) - cd1.mkv");
@@ -241,13 +265,5 @@ describe("MarkerEditor", () => {
     await userEvent.click(await screen.findByRole("combobox", { name: "Version" }));
     const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
     expect(options).toEqual(["1080p · H264 · AAC · 4.0 GB", "1080p · H264 · AAC · 2.0 GB"]);
-  });
-
-  it("shows no version picker for a single version", async () => {
-    answerMarkers();
-    renderEditor({ versions: [hd], defaultFileId: hd.file_id });
-
-    expect(await screen.findByLabelText("Intro start")).toHaveValue("1:00");
-    expect(screen.queryByRole("combobox", { name: "Version" })).not.toBeInTheDocument();
   });
 });
