@@ -563,6 +563,7 @@ build compiles.
 | `~/Library/Application Support/Silo/node/silo` | The binary. |
 | `~/Library/Application Support/Silo/node/node.env` | Mode 0600. The installer manages `MODE=transcode`, `SILO_CORE_URL`, `SILO_NODE_KEY_FILE` naming `node-key`, and `PORT` (default 8100, since Docker Desktop often publishes 8080). Any other variable in the file, such as one from [Startup and environment](#startup-and-environment), is kept across reruns, except `SILO_NODE_KEY`, which would clash with the key file. |
 | `~/Library/Application Support/Silo/node/node-key` | Mode 0600: the node key. |
+| `~/Library/Application Support/Silo/node/ffmpeg-<version>/` | Silo FFmpeg for macOS (`internal/siloffmpeg`): `bin/ffmpeg`, `bin/ffprobe`, and the Homebrew libraries it was built with in `lib/`, so it needs no Homebrew. Named for its release, so an upgrade and its rollback each keep their own copy. |
 | `~/Library/LaunchAgents/org.siloserver.node.plist` | Runs the binary with `-env` and `node.env`, `RunAtLoad`, `KeepAlive` with `SuccessfulExit` false (launchd restarts the node after a crash or a non-zero exit, not after the clean exit that ends a drain), and an `ExitTimeOut` of the drain timeout `node.env` sets plus a minute (660 seconds with the default). Current macOS caps `ExitTimeOut` at 60 seconds, so a logout or shutdown stops the node's streams a minute after SIGTERM; the installer's own stop does not depend on it. |
 | `~/Library/Application Support/Silo/node-install.lock` | Mode 0600, in a 0700 folder: the lock every install and uninstall holds. It sits outside the node's folder, which uninstall removes while it holds the lock, and is never removed, so two runs always lock the same file. |
 | `~/Library/Logs/Silo/node.log` | The node's output. Uninstall keeps it. |
@@ -575,14 +576,31 @@ a hidden prompt, or read it from standard input when that isn't a terminal. It c
 flags and key (`--server` must be a plain `http` or `https` URL: no userinfo,
 which would go out as Basic auth, and no query or fragment, which would swallow
 the paths joined onto it), a `SILO_NODE_DRAIN_TIMEOUT` the node would ignore
-(`transcodenode.ParseDrainTimeout`, which the node parses it with), FFmpeg (Homebrew's `ffmpeg-full`, as `playback`'s discovery
-finds it), the server's `GET /api/v1/ready` (joined onto the URL's path, so a
+(`transcodenode.ParseDrainTimeout`, which the node parses it with), the server's `GET /api/v1/ready` (joined onto the URL's path, so a
 server behind a path prefix works; a `200` within five seconds, no redirects,
 so a server that is restarting or migrating stops the run), and the
 port (nothing else may answer on it). It then takes the lock, reads the
-install again under it, stages the new files beside the old ones, stops the
-old job, swaps the files in, bootstraps the job, and waits up to 60 seconds
-for the node's `GET /api/v1/health`.
+install again under it, and sets up FFmpeg. It stages the new files beside the
+old ones, stops the old job, swaps the files in, bootstraps the job, and waits
+up to 60 seconds for the node's `GET /api/v1/health`.
+
+**FFmpeg.** The node binary pins one Silo FFmpeg release
+(`siloffmpeg.MacOSVersion`, its URL on the silo-ffmpeg GitHub release, and the
+tarball's SHA-256). Unless `ffmpeg-<version>/` already runs, the installer
+downloads the tarball, refuses it on a hash mismatch, unpacks only folders and
+regular files under its `silo-ffmpeg/` folder into `ffmpeg-<version>.new/`,
+runs `ffmpeg -filters` there and requires `silo_tonemap_vt`, and only then
+renames it into place. On a Mac, `playback`'s discovery looks for
+`ffmpeg-<version>/bin/ffmpeg` beside the running binary before
+`playback.MacOSFFmpegPaths` (Silo FFmpeg installed by hand under
+`/opt/silo-ffmpeg`, then Homebrew's `ffmpeg-full`). When the download fails, an
+install that finds one of those removes a copy of this release that doesn't run,
+continues with the one it found, and says so; without one it stops before
+changing anything. An install that rolls back removes the copy it
+unpacked, and one that succeeds removes other releases' copies, which only a
+rollback to an older node could have needed. The cluster's
+`playback.ffmpeg_path` still wins when it names a path other than the Silo or
+jellyfin-ffmpeg default.
 
 The stop drains before it boots the job out. `launchctl bootout` returns at
 once and launchd kills the job a minute after it, whatever `ExitTimeOut` asks,

@@ -29,7 +29,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
 	"github.com/Silo-Server/silo-server/internal/nodebuild"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
@@ -60,6 +59,9 @@ type nodeInstaller struct {
 	// newDrain is the drain the node.env being installed sets, which the new
 	// plist records.
 	newDrain time.Duration
+	// addedFFmpeg is the Silo FFmpeg folder this run unpacked, which an
+	// install that rolls back removes again.
+	addedFFmpeg string
 }
 
 func newNodeInstaller(out io.Writer) (nodeInstaller, error) {
@@ -115,9 +117,6 @@ func installNode(args []string, in io.Reader, out io.Writer) error {
 	}
 	if _, err := nodeEnvDrainTimeout(extra); err != nil {
 		return err
-	}
-	if !playback.HomebrewFFmpegFull(playback.ResolveFFmpegPath("")) {
-		return errors.New("ffmpeg-full from Homebrew is not installed: run `brew install ffmpeg-full`, then run this again")
 	}
 	ctx, stopSignals := nodeSignalContext()
 	defer stopSignals()
@@ -185,6 +184,9 @@ func (n nodeInstaller) installLocked(ctx context.Context, given nodeInstallSetti
 	}
 	if ours := loaded && stored.port == settings.port; !ours && nodePortTaken(ctx, settings.port) {
 		return fmt.Errorf("another program listens on port %d; choose a free one with --port", settings.port)
+	}
+	if n.addedFFmpeg, err = n.prepareFFmpeg(ctx); err != nil {
+		return err
 	}
 	return n.install(ctx, settings, stored.port, extra)
 }
@@ -485,6 +487,7 @@ func (n nodeInstaller) install(ctx context.Context, settings nodeInstallSettings
 	if err := n.commitSwap(); err != nil {
 		return err
 	}
+	n.dropOtherFFmpeg()
 	return n.reportInstalled(settings, oldPort, drained)
 }
 
@@ -605,9 +608,9 @@ func discardStaged(swaps []nodeInstallSwap) {
 	}
 }
 
-// rollback stops the new job, puts the previous files back, and starts the
-// previous job again when launchd had it (oldLoaded); without one, it removes
-// what the install added. Until the new job is known to be gone it touches no
+// rollback stops the new job, puts the previous files back, removes the Silo
+// FFmpeg this run unpacked, and starts the previous job again when launchd had
+// it (oldLoaded); without one, it removes what the install added. Until the new job is known to be gone it touches no
 // file, so a node that may still run keeps its files, and the backups stay.
 func (n nodeInstaller) rollback(ctx context.Context, swaps []nodeInstallSwap, oldPlist []byte, oldLoaded bool) error {
 	if _, err := n.stop(ctx, io.Discard); err != nil {
@@ -673,6 +676,11 @@ func (n nodeInstaller) rollback(ctx context.Context, swaps []nodeInstallSwap, ol
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
+	}
+	// Remove the Silo FFmpeg this run unpacked before the previous job
+	// starts, so its FFmpeg discovery can't pick a folder about to go.
+	if n.addedFFmpeg != "" {
+		_ = os.RemoveAll(n.addedFFmpeg)
 	}
 	// The previous install is whole again, so the swap is over.
 	markerErr := os.Remove(n.paths.swapPending())
