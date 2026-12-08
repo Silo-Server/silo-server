@@ -37,6 +37,15 @@ func (s *S3) Put(ctx context.Context, key string, data []byte) error {
 	}
 	return s.client.PutObjectWith(ctx, s.client.Bucket(), key, data, putOptionsFor(key))
 }
+
+// PutChecked writes data as Put does, running check once after the client's
+// mutation semaphore is taken, before the request is sent.
+func (s *S3) PutChecked(ctx context.Context, key string, data []byte, check func(context.Context) error) error {
+	if err := ValidateKey(key); err != nil {
+		return err
+	}
+	return s.client.PutObjectChecked(ctx, s.client.Bucket(), key, data, putOptionsFor(key), check)
+}
 func (s *S3) PutStream(ctx context.Context, key string, r io.Reader, contentType string) error {
 	if err := ValidateKey(key); err != nil {
 		return err
@@ -86,6 +95,17 @@ func (s *S3) Delete(ctx context.Context, keys []string) (int, error) {
 		}
 	}
 	return s.client.DeleteObjects(ctx, s.client.Bucket(), keys)
+}
+
+// DeleteChecked deletes keys as Delete does, running check before each batch
+// request the client sends.
+func (s *S3) DeleteChecked(ctx context.Context, keys []string, check func(context.Context) error) (int, error) {
+	for _, key := range keys {
+		if err := ValidateKey(key); err != nil {
+			return 0, err
+		}
+	}
+	return s.client.DeleteObjectsChecked(ctx, s.client.Bucket(), keys, check)
 }
 func (s *S3) DeletePrefix(ctx context.Context, prefix string) (int, error) {
 	prefix = strings.TrimSuffix(prefix, "/")

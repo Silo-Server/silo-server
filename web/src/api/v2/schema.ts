@@ -6499,7 +6499,7 @@ export interface paths {
     post?: never;
     /**
      * Manage login accounts and their household configuration.
-     * @description Deleting the last usable break-glass admin while local password sign-in is off (auth.local_password_login) is 409 break_glass_required.
+     * @description Deleting the last usable break-glass admin while local password sign-in is off (auth.local_password_login) is 409 break_glass_required. On a server with an avatar store, the delete first takes the account's avatar lock: while an avatar write on the account holds it for 30 seconds, the account is not deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. Deleting the account also removes its uploaded avatar files, on a best-effort basis.
      */
     delete: operations["deleteAdminUser"];
     options?: never;
@@ -6765,14 +6765,14 @@ export interface paths {
     post?: never;
     /**
      * Delete one profile of an account.
-     * @description Removes the profile and its per-profile data, as deleteProfile does. The primary profile cannot be deleted (409 conflict); delete the account instead. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
+     * @description Removes the profile and its per-profile data, as deleteProfile does. The primary profile cannot be deleted (409 conflict); delete the account instead. The delete takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, nothing is deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
      */
     delete: operations["deleteAdminUserProfile"];
     options?: never;
     head?: never;
     /**
      * Update one profile of an account; omitted members are unchanged.
-     * @description Takes the updateProfile body, every member included. "pin": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
+     * @description Takes the updateProfile body, every member included. "pin": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that sets avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
      */
     patch: operations["updateAdminUserProfile"];
     trace?: never;
@@ -6939,13 +6939,13 @@ export interface paths {
     get?: never;
     /**
      * Replace one profile's avatar with an uploaded image.
-     * @description Takes the uploadProfileAvatar multipart form (part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB) and answers the profile, as uploadProfileAvatar does for the signed-in account. An unsupported or unreadable image is 422 validation_failed at body.avatar, a larger file 413, and a server with no avatar store 503. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
+     * @description Takes the uploadProfileAvatar multipart form (part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB) and answers the profile, as uploadProfileAvatar does for the signed-in account. An unsupported or unreadable image is 422 validation_failed at body.avatar, a larger file 413, and a server with no avatar store 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account, and for an upload that waited behind the deletion of the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
      */
     put: operations["uploadAdminUserProfileAvatar"];
     post?: never;
     /**
      * Remove one profile's uploaded avatar.
-     * @description Removes the profile's uploaded avatar, as deleteProfileAvatar does for the signed-in account; a preset avatar is left as is, and a profile with no upload is unchanged. Not retried automatically: a delayed retry would remove an avatar uploaded after the first success. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
+     * @description Removes the profile's uploaded avatar, as deleteProfileAvatar does for the signed-in account; a preset avatar is left as is, and a profile with no upload is unchanged. Not retried automatically: a delayed retry would remove an avatar uploaded after the first success. It takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30, which is safe to follow because nothing changed. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
      */
     delete: operations["deleteAdminUserProfileAvatar"];
     options?: never;
@@ -12985,11 +12985,17 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Delete a household profile; the primary profile cannot be deleted. */
+    /**
+     * Delete a household profile; the primary profile cannot be deleted.
+     * @description The delete takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing is deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then.
+     */
     delete: operations["deleteProfile"];
     options?: never;
     head?: never;
-    /** Update a household profile; omitted members are unchanged. */
+    /**
+     * Update a household profile; omitted members are unchanged.
+     * @description Only an update that sets avatar takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then.
+     */
     patch: operations["updateProfile"];
     trace?: never;
   };
@@ -13123,10 +13129,16 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Replace a profile's avatar with an uploaded image (multipart form, part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB). */
+    /**
+     * Replace a profile's avatar with an uploaded image (multipart form, part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB).
+     * @description A server with no avatar store answers 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. An upload that waited behind the deletion of its account is 404 not_found.
+     */
     put: operations["uploadProfileAvatar"];
     post?: never;
-    /** Remove a profile's uploaded avatar; a preset avatar is left as is. */
+    /**
+     * Remove a profile's uploaded avatar; a preset avatar is left as is.
+     * @description Takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30; that answer is safe to repeat, because nothing changed.
+     */
     delete: operations["deleteProfileAvatar"];
     options?: never;
     head?: never;

@@ -48,12 +48,22 @@ library, and server IDs keep the dashed form.
 The user DTO carries `PrimaryImageTag` when the profile has an uploaded avatar
 and the caller signed in (a session for an `sa_` API key is never stored, so
 its avatar could not be served).
-The tag changes whenever the profile row changes, so a new upload busts client
-caches. Preset avatars are SVGs that most Jellyfin clients cannot draw, so they
-get no tag. `GET`/`HEAD /UserImage?userId=` and `/Users/{id}/Images/Primary`
-are anonymous, as in Jellyfin. They resolve the ID through the stored compat
-sessions, so any replica answers. They return the 256px WebP with
-`Last-Modified`, or `404` for a user with no uploaded avatar, an unknown ID, or
+The tag of an avatar stored in a version directory
+(`profile-avatars/{user}/{profile}/{revision}/original.webp`) is derived from
+that key alone, so it changes with each new picture and not when the profile is
+renamed or edited. The tag of an avatar an older build stored as a flat pair
+(`profile-avatars/{user}/{profile}/original.webp`) also changes whenever the
+profile row changes, because that pair can be overwritten in place. Either way a
+new upload busts client caches. Preset avatars are SVGs that most Jellyfin
+clients cannot draw, so they get no tag. `GET`/`HEAD /UserImage?userId=` and
+`/Users/{id}/Images/Primary` are anonymous, as in Jellyfin. They resolve the ID
+through the stored compat sessions, so any replica answers. They return the
+256px WebP with `Last-Modified`, a strong `ETag` (a quoted digest of the
+bytes), and `Cache-Control`: `private, max-age=604800, immutable` for a
+versioned avatar requested with its current tag, and `private, no-cache` for
+every other request (a legacy avatar, no tag, or a stale tag), which a client
+revalidates with `If-None-Match` and gets `304` when the bytes are unchanged.
+They answer `404` for a user with no uploaded avatar, an unknown ID, or
 no live session. A compat session whose login session was signed out or
 expired does not count as live. Seerr falls back to its default avatar on that
 `404`. Unlike item artwork, these routes spend the per-IP rate-limit budget,

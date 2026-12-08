@@ -2044,3 +2044,14 @@
 # Localized image candidates: every language a slot can show, by the catalog's own
 # lock, sidecar and parent-image rules.
 ./internal/catalog TestLocalizedSlotPathsDB
+
+# Avatar writes: one writer per account at a time, one connection per write, a
+# dead lock leaves nothing a later holder cannot trust, an account delete and an
+# upload never overlap, and every file goes with the write that retires it.
+./internal/api/handlers TestAvatarWritersSerializeDB
+./internal/api/handlers TestAvatarWritesUseOneConnectionDB
+./internal/api/handlers TestAvatarLockDeathDB
+./internal/api/handlers TestAccountDeleteAgainstAvatarUploadDB
+./internal/api/handlers TestAvatarRemovalAtOnceDB
+./internal/api/handlers TestAvatarPutQueuedAtFenceLockDeathDB
+./internal/api/handlers TestAvatarProfileUpdateEventsFollowTheLockDB

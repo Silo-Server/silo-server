@@ -66,9 +66,15 @@ func TestCacheControlAndURLWindow(t *testing.T) {
 		{"trickplay sheet", trickplay.SheetKey(7, 12, 0), wantMonth, wantWindow},
 		{"trickplay dotted revision that differs from its directory", "trickplay/7/12/0.13.jpg", "", wantWindow},
 
-		// Avatars (internal/api/handlers/profile_avatars.go: profileAvatarPrefix)
-		// are overwritten at one name and get no long header.
-		{"legacy avatar", "profile-avatars/1/p/w256.webp", "", wantShort},
+		// A versioned avatar's directory is the hash of its bytes: Week, with the
+		// full URL window. Every other key under the namespace stays mutable, gets
+		// no long header and no URL window; malformedAvatarKeys has the near
+		// misses, run after this table. The keys here are literals, so a change to
+		// AvatarKey cannot move the expected value.
+		{"versioned avatar w256", "profile-avatars/1/p/" + hexA + "/w256.webp", wantWeek, wantWindow},
+		{"versioned avatar original", "profile-avatars/1/p/" + hexA + "/original.webp", wantWeek, wantWindow},
+		{"legacy avatar", "profile-avatars/1/p/w256.webp", "", 0},
+		{"legacy avatar original", "profile-avatars/1/p/original.webp", "", 0},
 
 		// Keys no family claims.
 		{"library poster", "library-posters/3.webp", "", 0},
@@ -103,6 +109,44 @@ func TestCacheControlAndURLWindow(t *testing.T) {
 			}
 		})
 	}
+
+	for name, key := range malformedAvatarKeys {
+		t.Run("malformed avatar "+name, func(t *testing.T) {
+			if got := artworkkey.CacheControl(key); got != "" {
+				t.Errorf("CacheControl(%q) = %q, want none", key, got)
+			}
+			if got := artworkkey.URLWindow(key); got != 0 {
+				t.Errorf("URLWindow(%q) = %s, want 0", key, got)
+			}
+		})
+	}
+}
+
+// malformedAvatarKeys are keys under profile-avatars/ that are not an avatar
+// image in either shape: each has one part wrong. The key is a literal, not a
+// call to AvatarKey.
+var malformedAvatarKeys = map[string]string{
+	"short digest":        "profile-avatars/1/p/" + hexA[1:] + "/w256.webp",
+	"uppercase digest":    "profile-avatars/1/p/" + strings.ToUpper(hexA) + "/w256.webp",
+	"other width":         "profile-avatars/1/p/" + hexA + "/w300.webp",
+	"extra directory":     "profile-avatars/1/p/" + hexA + "/x/w256.webp",
+	"non-numeric user":    "profile-avatars/a/p/" + hexA + "/w256.webp",
+	"padded user":         "profile-avatars/01/p/" + hexA + "/w256.webp",
+	"signed user":         "profile-avatars/+1/p/" + hexA + "/w256.webp",
+	"oversized user":      "profile-avatars/99999999999999999999/p/" + hexA + "/w256.webp",
+	"dot-dot profile":     "profile-avatars/1/../" + hexA + "/w256.webp",
+	"empty profile":       "profile-avatars/1//" + hexA + "/w256.webp",
+	"leading space":       "profile-avatars/1/ p/" + hexA + "/w256.webp",
+	"trailing space":      "profile-avatars/1/p /" + hexA + "/w256.webp",
+	"retired marker":      "profile-avatars/1/p/retired/" + hexA,
+	"legacy marker":       "profile-avatars/1/p/retired/legacy",
+	"dotted name":         "profile-avatars/1/p/w256." + hexA + ".webp",
+	"dotted original":     "profile-avatars/1/p/original." + hexA + ".webp",
+	"wrong extension":     "profile-avatars/1/p/" + hexA + "/w256.png",
+	"no file":             "profile-avatars/1/p/" + hexA + "/",
+	"user only":           "profile-avatars/1/w256.webp",
+	"unrelated file":      "profile-avatars/1/p/notes.txt",
+	"catalog-shaped tail": "profile-avatars/1/p/movies/poster/original." + hexA + ".webp",
 }
 
 // TestResponseRulesForKeys pins the rules the serving routes share: which keys
@@ -115,6 +159,7 @@ func TestResponseRulesForKeys(t *testing.T) {
 	catalogKey := artworkkey.Build("tmdb/movies/550/poster", "w500", hexA, ".webp")
 	chapter := "chapter-images/7/3-" + hexA + "/w320.webp"
 	avatar := "profile-avatars/1/p/w256.webp"
+	versionedAvatar := "profile-avatars/1/p/" + hexA + "/w256.webp"
 	versionedLibrary := "library-posters/5/poster/original." + hexA + ".webp"
 	malformedLibrary := []string{
 		"library-posters/5/poster/original." + hexA[1:] + ".webp",
@@ -133,6 +178,7 @@ func TestResponseRulesForKeys(t *testing.T) {
 			"collage revisioned key":   "collection-images/c1/collage/original.0123456789abcdef.webp",
 			"trickplay dotted sheet":   "trickplay/7/12/0.12.jpg",
 			"local sidecar revisioned": artworkkey.Build("local/movies/42/abcd1234/backdrop", "w1280", hexA, ".webp"),
+			"versioned avatar":         versionedAvatar,
 		} {
 			if !artworkkey.Immutable(key) {
 				t.Errorf("%s: Immutable(%q) = false, want true", name, key)
@@ -147,6 +193,9 @@ func TestResponseRulesForKeys(t *testing.T) {
 		}
 		for i, key := range malformedLibrary {
 			notImmutable["malformed library key "+string(rune('a'+i))] = key
+		}
+		for name, key := range malformedAvatarKeys {
+			notImmutable["malformed avatar key, "+name] = key
 		}
 		for name, key := range notImmutable {
 			if artworkkey.Immutable(key) {
@@ -164,6 +213,9 @@ func TestResponseRulesForKeys(t *testing.T) {
 		}{
 			"catalog Month key":                   {catalogKey, now.Add(2 * time.Hour), wantMonth},
 			"avatar":                              {avatar, now.Add(2 * time.Hour), "private, no-cache"},
+			"versioned avatar":                    {versionedAvatar, now.Add(2 * time.Hour), wantWeek},
+			"versioned avatar, unknown expiry":    {versionedAvatar, time.Time{}, wantWeek},
+			"dotted avatar":                       {malformedAvatarKeys["dotted name"], now.Add(2 * time.Hour), "private, no-cache"},
 			"versioned library poster":            {versionedLibrary, now.Add(2 * time.Hour), wantMonth},
 			"collage with two hours left":         {collage, now.Add(2 * time.Hour), "private, max-age=7200, immutable"},
 			"collage with 1500 ms left":           {collage, now.Add(1500 * time.Millisecond), "private, max-age=1, immutable"},
@@ -172,6 +224,11 @@ func TestResponseRulesForKeys(t *testing.T) {
 		} {
 			if got := artworkkey.ResponseCacheControl(tc.key, tc.link, now); got != tc.want {
 				t.Errorf("%s: ResponseCacheControl(%q) = %q, want %q", name, tc.key, got, tc.want)
+			}
+		}
+		for name, key := range malformedAvatarKeys {
+			if got := artworkkey.ResponseCacheControl(key, now.Add(2*time.Hour), now); got != "private, no-cache" {
+				t.Errorf("malformed avatar key, %s: ResponseCacheControl(%q) = %q, want %q", name, key, got, "private, no-cache")
 			}
 		}
 	})
@@ -188,6 +245,7 @@ func TestResponseRulesForKeys(t *testing.T) {
 		for name, key := range map[string]string{
 			"admin collection upload": "collection-images/c1/poster/original." + hexA + ".webp",
 			"avatar":                  avatar,
+			"versioned avatar":        versionedAvatar,
 			"versioned library key":   versionedLibrary,
 			"trickplay sheet":         trickplay.SheetKey(7, 12, 0),
 			"chapter digest key":      chapter,
@@ -270,6 +328,40 @@ func TestResponseRulesForKeys(t *testing.T) {
 		} {
 			if got := artworkkey.CollectionRenditions(key); got != nil {
 				t.Errorf("%s: CollectionRenditions(%q) = %v, want nil", name, key, got)
+			}
+		}
+	})
+
+	t.Run("avatar_key", func(t *testing.T) {
+		for _, variant := range []string{"original", "w256"} {
+			literal := "profile-avatars/7/p-1/" + hexA + "/" + variant + ".webp"
+			if got := artworkkey.AvatarKey(7, "p-1", hexA, variant); got != literal {
+				t.Errorf("AvatarKey(7, p-1, rev, %q) = %q, want %q", variant, got, literal)
+			}
+			want := artworkkey.AvatarKeyParts{UserID: 7, ProfileID: "p-1", Revision: hexA, Variant: variant}
+			if got, ok := artworkkey.ParseAvatarKey(literal); !ok || got != want {
+				t.Errorf("ParseAvatarKey(%q) = %+v, %v, want %+v, true", literal, got, ok, want)
+			}
+		}
+
+		flat := "profile-avatars/7/p-1/original.webp"
+		wantFlat := artworkkey.AvatarKeyParts{UserID: 7, ProfileID: "p-1", Variant: "original"}
+		if got, ok := artworkkey.ParseAvatarKey(flat); !ok || got != wantFlat {
+			t.Errorf("ParseAvatarKey(%q) = %+v, %v, want %+v, true", flat, got, ok, wantFlat)
+		}
+
+		for name, key := range malformedAvatarKeys {
+			if got, ok := artworkkey.ParseAvatarKey(key); ok {
+				t.Errorf("malformed avatar key, %s: ParseAvatarKey(%q) = %+v, true, want false", name, key, got)
+			}
+		}
+		for name, key := range map[string]string{
+			"other namespace":   "library-posters/7/p-1/" + hexA + "/w256.webp",
+			"missing separator": "profile-avatars7/p-1/" + hexA + "/w256.webp",
+			"empty":             "",
+		} {
+			if got, ok := artworkkey.ParseAvatarKey(key); ok {
+				t.Errorf("%s: ParseAvatarKey(%q) = %+v, true, want false", name, key, got)
 			}
 		}
 	})

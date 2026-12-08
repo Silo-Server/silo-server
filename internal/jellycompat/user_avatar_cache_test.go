@@ -1,0 +1,164 @@
+package jellycompat
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+)
+
+// The keys are literals, not AvatarKey calls, so a change to AvatarKey cannot
+// move the keys this test serves.
+const (
+	avatarRevision    = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	versionedAvatar   = "profile-avatars/1/profile-1/" + avatarRevision + "/w256.webp"
+	versionedOriginal = "profile-avatars/1/profile-1/" + avatarRevision + "/original.webp"
+	legacyAvatar      = "profile-avatars/1/profile-1/w256.webp"
+	legacyOriginal    = "profile-avatars/1/profile-1/original.webp"
+
+	avatarWeek       = "private, max-age=604800, immutable"
+	avatarRevalidate = "private, no-cache"
+)
+
+// avatarRouteFixture is one profile whose avatar the /UserImage route serves
+// from an in-memory store.
+type avatarRouteFixture struct {
+	pseudoID uuid.UUID
+	store    userstore.UserStore
+	avatars  *compatUserAvatars
+	handler  *ImagesHandler
+}
+
+func newAvatarRouteFixture(t *testing.T) *avatarRouteFixture {
+	t.Helper()
+	pseudoID := PseudoUserID(1, "profile-1")
+	sessions := NewSessionStore(time.Hour, nil)
+	if err := sessions.Put(Session{Token: "token", ProfileID: "profile-1", PseudoUserID: pseudoID, StreamAppUserID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	blobs := blobstoretest.New()
+	for key, body := range map[string]string{versionedAvatar: "versioned bytes", legacyAvatar: "legacy bytes"} {
+		if err := blobs.Put(t.Context(), key, []byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := newJellycompatUserStore(t)
+	avatars := newCompatUserAvatars(sessions, compatTestUserStoreProvider{store: store}, blobs)
+	return &avatarRouteFixture{
+		pseudoID: pseudoID, store: store, avatars: avatars,
+		handler: &ImagesHandler{userAvatars: avatars, now: time.Now},
+	}
+}
+
+// setAvatar points the profile at ref and returns the row as stored.
+func (f *avatarRouteFixture) setAvatar(t *testing.T, ref string) *userstore.Profile {
+	t.Helper()
+	if err := f.store.UpdateProfile(t.Context(), "profile-1", userstore.UpdateProfileInput{Avatar: &ref}); err != nil {
+		t.Fatal(err)
+	}
+	profile, err := f.store.GetProfile(t.Context(), "profile-1")
+	if err != nil || profile == nil {
+		t.Fatalf("GetProfile = %v, %v", profile, err)
+	}
+	return profile
+}
+
+// fetch requests the avatar with an image tag and an If-None-Match value, each
+// left out when empty.
+func (f *avatarRouteFixture) fetch(t *testing.T, tag, ifNoneMatch string) *httptest.ResponseRecorder {
+	t.Helper()
+	query := url.Values{"userId": {compatUserID(f.pseudoID)}}
+	if tag != "" {
+		query.Set("tag", tag)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/UserImage?"+query.Encode(), nil)
+	if ifNoneMatch != "" {
+		req.Header.Set("If-None-Match", ifNoneMatch)
+	}
+	rec := httptest.NewRecorder()
+	f.handler.HandleUserImage(rec, req)
+	return rec
+}
+
+// TestJellyfinUserAvatarCacheHeaders pins the cache headers of /UserImage: a
+// versioned avatar fetched with its current PrimaryImageTag may be kept for a
+// week, everything else revalidates, and the strong ETag turns a revalidation
+// into a 304. The tag of a versioned avatar follows its key alone.
+func TestJellyfinUserAvatarCacheHeaders(t *testing.T) {
+	f := newAvatarRouteFixture(t)
+
+	t.Run("versioned avatar with its current tag", func(t *testing.T) {
+		tag := f.avatars.primaryImageTag(f.setAvatar(t, "upload:"+versionedOriginal))
+		rec := f.fetch(t, tag, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Cache-Control"); got != avatarWeek {
+			t.Errorf("Cache-Control = %q, want %q", got, avatarWeek)
+		}
+		etag := rec.Header().Get("ETag")
+		if etag == "" {
+			t.Fatal("no ETag")
+		}
+		if again := f.fetch(t, tag, etag); again.Code != http.StatusNotModified {
+			t.Errorf("a repeat with If-None-Match %s answered %d, want 304", etag, again.Code)
+		}
+	})
+
+	t.Run("versioned avatar without a current tag", func(t *testing.T) {
+		f.setAvatar(t, "upload:"+versionedOriginal)
+		for name, tag := range map[string]string{"untagged": "", "stale tag": "0000000000000000"} {
+			rec := f.fetch(t, tag, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s: status = %d, want 200", name, rec.Code)
+			}
+			if got := rec.Header().Get("Cache-Control"); got != avatarRevalidate {
+				t.Errorf("%s: Cache-Control = %q, want %q", name, got, avatarRevalidate)
+			}
+			if rec.Header().Get("ETag") == "" {
+				t.Errorf("%s: no ETag", name)
+			}
+		}
+	})
+
+	t.Run("legacy avatar with its current tag", func(t *testing.T) {
+		tag := f.avatars.primaryImageTag(f.setAvatar(t, "upload:"+legacyOriginal))
+		rec := f.fetch(t, tag, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != avatarRevalidate {
+			t.Errorf("Cache-Control = %q, want %q", got, avatarRevalidate)
+		}
+	})
+
+	// The two profile rows of each case differ only in UpdatedAt, an hour apart,
+	// so the SQLite store's one-second precision plays no part.
+	t.Run("tag follows the key for a versioned avatar only", func(t *testing.T) {
+		earlier := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+		for _, tc := range []struct {
+			name    string
+			ref     string
+			sameTag bool
+		}{
+			{"versioned", "upload:" + versionedOriginal, true},
+			{"legacy", "upload:" + legacyOriginal, false},
+		} {
+			a := &userstore.Profile{ID: "profile-1", Avatar: tc.ref, UpdatedAt: earlier.Format(time.RFC3339)}
+			b := &userstore.Profile{ID: "profile-1", Avatar: tc.ref, UpdatedAt: earlier.Add(time.Hour).Format(time.RFC3339)}
+			tagA, tagB := f.avatars.primaryImageTag(a), f.avatars.primaryImageTag(b)
+			if tagA == "" || tagB == "" {
+				t.Fatalf("%s: empty tag (%q, %q)", tc.name, tagA, tagB)
+			}
+			if (tagA == tagB) != tc.sameTag {
+				t.Errorf("%s: tags %q and %q for profiles an hour apart: same = %v, want %v", tc.name, tagA, tagB, tagA == tagB, tc.sameTag)
+			}
+		}
+	})
+}

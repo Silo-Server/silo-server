@@ -3,6 +3,8 @@ package jellycompat
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -51,10 +54,10 @@ type pseudoUserTokenLookup interface {
 // re-encoded to a 256px WebP, a few tens of kilobytes.
 const maxUserAvatarBytes = 2 << 20
 
-// userAvatarCacheControl lets clients and proxies keep an avatar briefly.
-// Clients that carry the PrimaryImageTag in the URL pick up a new upload at
-// once; the rest within the hour.
-const userAvatarCacheControl = "public, max-age=3600"
+// userAvatarRevalidate is the Cache-Control of a response a client may keep
+// only after it revalidates: a request without the current PrimaryImageTag, and
+// an avatar stored at a name that a later upload can overwrite.
+const userAvatarRevalidate = "private, no-cache"
 
 // compatUserAvatars serves a Jellyfin user's avatar. A Jellyfin user is a
 // Silo household profile (the pseudo-user id hashes the account and profile),
@@ -76,8 +79,10 @@ func newCompatUserAvatars(owners *SessionStore, stores userstore.UserStoreProvid
 }
 
 // primaryImageTag returns the PrimaryImageTag for a profile, or "" when it has
-// no avatar this listener serves. The tag changes with the profile row, so a
-// new upload under the same blob key still busts client caches.
+// no avatar this listener serves. A versioned avatar key names the hash of its
+// bytes, so the key alone is the tag and a profile edit leaves it alone. A
+// legacy key is overwritten in place by an older build's upload, so the tag
+// also follows the profile row's edit time.
 func (a *compatUserAvatars) primaryImageTag(profile *userstore.Profile) string {
 	if a == nil || profile == nil {
 		return ""
@@ -85,6 +90,9 @@ func (a *compatUserAvatars) primaryImageTag(profile *userstore.Profile) string {
 	key, ok := userstore.UploadedAvatarDisplayKey(profile.Avatar)
 	if !ok {
 		return ""
+	}
+	if parts, ok := artworkkey.ParseAvatarKey(key); ok && parts.Revision != "" {
+		return tagValue("user-avatar:" + key)
 	}
 	return tagValue("user-avatar:" + key + ":" + profile.UpdatedAt)
 }
@@ -97,6 +105,10 @@ type userAvatarImage struct {
 	data        []byte
 	contentType string
 	modTime     time.Time
+	// key is the blob the bytes came from. tag is the PrimaryImageTag of the
+	// profile read that chose key.
+	key string
+	tag string
 }
 
 func (a *compatUserAvatars) load(ctx context.Context, id uuid.UUID) (userAvatarImage, error) {
@@ -145,7 +157,7 @@ func (a *compatUserAvatars) load(ctx context.Context, id uuid.UUID) (userAvatarI
 	if contentType == "" {
 		contentType = http.DetectContentType(data)
 	}
-	return userAvatarImage{data: data, contentType: contentType, modTime: info.ModTime}, nil
+	return userAvatarImage{data: data, contentType: contentType, modTime: info.ModTime, key: key, tag: a.primaryImageTag(profile)}, nil
 }
 
 // HandleUserImage serves a Jellyfin user's avatar.
@@ -155,6 +167,13 @@ func (a *compatUserAvatars) load(ctx context.Context, id uuid.UUID) (userAvatarI
 // /UserImage?UserId= server-side. The pseudo-user id is resolved through the
 // compat session rows, so any replica can answer. A user without an uploaded
 // avatar answers 404, which clients and Seerr treat as "draw the default".
+//
+// The response carries a strong ETag of its bytes. A request that names the
+// profile's current PrimaryImageTag may keep a versioned avatar for a week
+// (artworkkey.ResponseCacheControl); any other request, and any legacy avatar,
+// revalidates, and a matching If-None-Match answers 304. A request tagged by an
+// image proxy (compatImageProxyTagSuffix) never equals the current tag and so
+// always revalidates.
 func (h *ImagesHandler) HandleUserImage(w http.ResponseWriter, r *http.Request) {
 	raw := chiURLParam(r, "id")
 	if raw == "" {
@@ -176,7 +195,13 @@ func (h *ImagesHandler) HandleUserImage(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusServiceUnavailable, "ServiceUnavailable", "User image unavailable")
 		return
 	}
+	cacheControl := userAvatarRevalidate
+	if image.tag != "" && image.tag == compatImageRequestTag(r) {
+		cacheControl = artworkkey.ResponseCacheControl(image.key, time.Time{}, h.clock())
+	}
+	sum := sha256.Sum256(image.data)
 	w.Header().Set("Content-Type", image.contentType)
-	w.Header().Set("Cache-Control", userAvatarCacheControl)
+	w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
+	w.Header().Set("Cache-Control", cacheControl)
 	http.ServeContent(w, r, "", image.modTime, bytes.NewReader(image.data))
 }

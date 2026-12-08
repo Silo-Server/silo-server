@@ -250,10 +250,32 @@ func (c *Client) PutObject(ctx context.Context, bucket, key string, data []byte)
 
 // PutObjectWith is PutObject with options.
 func (c *Client) PutObjectWith(ctx context.Context, bucket, key string, data []byte, opts PutOptions) error {
+	return c.putObject(ctx, bucket, key, data, opts, nil)
+}
+
+// PutObjectChecked is PutObjectWith with a guard: after taking the client's
+// mutation semaphore it runs check once, before it sends the request. A check
+// error writes nothing and comes back unchanged. A request already sent, an
+// SDK retry of it included, is not covered.
+func (c *Client) PutObjectChecked(ctx context.Context, bucket, key string, data []byte, opts PutOptions, check func(context.Context) error) error {
+	if check == nil {
+		return errors.New("s3 PutObjectChecked: no check")
+	}
+	return c.putObject(ctx, bucket, key, data, opts, check)
+}
+
+// putObject uploads data to key. A non-nil check runs after the mutation
+// semaphore is taken, before the request is sent.
+func (c *Client) putObject(ctx context.Context, bucket, key string, data []byte, opts PutOptions, check func(context.Context) error) error {
 	if err := c.mutations.Acquire(ctx, 1); err != nil {
 		return err
 	}
 	defer c.mutations.Release(1)
+	if check != nil {
+		if err := check(ctx); err != nil {
+			return err
+		}
+	}
 	body := newBytesReadSeeker(data)
 	objectKey := c.prefixedKey(key)
 
@@ -810,7 +832,7 @@ func (c *Client) DeletePrefix(ctx context.Context, bucket, prefix string) (int, 
 	if len(keys) == 0 {
 		return 0, nil
 	}
-	return c.deleteObjects(ctx, bucket, keys)
+	return c.deleteObjects(ctx, bucket, keys, nil)
 }
 
 // DeleteObjects deletes the given keys in batches of up to 1000 (the S3 API
@@ -822,10 +844,29 @@ func (c *Client) DeleteObjects(ctx context.Context, bucket string, keys []string
 		return 0, err
 	}
 	defer c.mutations.Release(1)
-	return c.deleteObjects(ctx, bucket, keys)
+	return c.deleteObjects(ctx, bucket, keys, nil)
 }
 
-func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string) (int, error) {
+// DeleteObjectsChecked is DeleteObjects with a guard: after taking the
+// client's mutation semaphore it runs check before each DeleteObjects request
+// (one per 1000 keys) and before each single-key request of the fallback for a
+// backend without batch delete. A check error stops the deletion before that
+// request and comes back unchanged with the count already deleted. A request
+// already sent, an SDK retry of it included, is not covered.
+func (c *Client) DeleteObjectsChecked(ctx context.Context, bucket string, keys []string, check func(context.Context) error) (int, error) {
+	if check == nil {
+		return 0, errors.New("s3 DeleteObjectsChecked: no check")
+	}
+	if err := c.mutations.Acquire(ctx, 1); err != nil {
+		return 0, err
+	}
+	defer c.mutations.Release(1)
+	return c.deleteObjects(ctx, bucket, keys, check)
+}
+
+// deleteObjects deletes keys in batches. A non-nil check runs before every
+// request it sends.
+func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string, check func(context.Context) error) (int, error) {
 	const batchSize = 1000
 	deleted := 0
 	failed := 0
@@ -846,6 +887,11 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 			end = len(keys)
 		}
 		batch := keys[i:end]
+		if check != nil {
+			if err := check(ctx); err != nil {
+				return deleted, err
+			}
+		}
 
 		objects := make([]s3types.ObjectIdentifier, len(batch))
 		for j, key := range batch {
@@ -869,19 +915,24 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 				code := s3ErrorCode(err)
 				slog.WarnContext(ctx, "s3 DeleteObjects: batch request failed", "component", "s3client",
 					"keys", len(batch), "code", code)
-				return deleted, fmt.Errorf("s3 DeleteObjects %s: %s", bucket, code)
+				return deleted, withThrottle(fmt.Errorf("s3 DeleteObjects %s: %s", bucket, code), err)
 			}
 			// Fall back to individual deletes if batch is not supported.
 			for _, key := range batch {
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					return deleted, ctxErr
 				}
+				if check != nil {
+					if err := check(ctx); err != nil {
+						return deleted, err
+					}
+				}
 				if delErr := c.deleteObject(ctx, bucket, key); delErr != nil {
 					if ctxErr := ctx.Err(); ctxErr != nil {
 						return deleted, ctxErr
 					}
 					slog.WarnContext(ctx, "s3 DeleteObjects fallback: failed to delete", "component", "s3client", "key", key, "code", s3ErrorCode(delErr))
-					recordFailure(fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, s3ErrorCode(delErr)))
+					recordFailure(withThrottle(fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, s3ErrorCode(delErr)), delErr))
 					continue
 				}
 				deleted++
@@ -921,6 +972,17 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 		return deleted, fmt.Errorf("s3 DeleteObjects %s: %d of %d objects not deleted: %w", bucket, failed, len(keys), firstErr)
 	}
 	return deleted, nil
+}
+
+// withThrottle returns err with ErrThrottled in its chain when cause is a
+// provider rate limit that outlasted every SDK retry. Only the sentinel is
+// attached, not cause: the SDK error carries the backend's free-form message,
+// which deleteObjects keeps out of what it returns.
+func withThrottle(err, cause error) error {
+	if errors.Is(cause, ErrThrottled) {
+		return fmt.Errorf("%w: %w", err, ErrThrottled)
+	}
+	return err
 }
 
 // ErrorCode returns the backend's error code for err, such as "AccessDenied"
