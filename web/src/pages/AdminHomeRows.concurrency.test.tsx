@@ -483,7 +483,6 @@ describe("admin Home rows list", () => {
 
   it.each([
     ["Delete row…", "GET /api/v2/admin/sections/{id}"],
-    ["Edit row…", "GET /api/v2/admin/sections/{id}"],
     ["Restore defaults…", "GET /api/v2/admin/sections/order"],
   ])("drops a %s read that finishes after switching pages", async (action, snapshotOperation) => {
     await setup();

@@ -105,9 +105,6 @@ func (erroringSubtitleRepository) ListDownloadedSubtitles(context.Context, int) 
 	return nil, errors.New("subtitle store unavailable")
 }
 
-// noRoute marks a case PlaybackInfo answers with Jellyfin's NoCompatibleStream.
-const noRoute = -1
-
 // A server cap above the file's bitrate isn't why a sidecar the profile takes
 // only embedded has no route, so the answer is NoCompatibleStream, not the
 // bitrate-limit error: the check without the cap applies subtitle delivery too.

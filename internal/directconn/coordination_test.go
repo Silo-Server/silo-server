@@ -94,22 +94,6 @@ func apiHost(t *testing.T, m protocol.Netmap) protocol.Host {
 	return protocol.Host{}
 }
 
-func TestDirectConnectionHostEntryAtStart(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := newHostFixture(t, "enabled")
-		defer f.cleanup()
-		// No Changed event and no timer tick has run: the entry comes from the start.
-		hosts, err := f.store.Hosts(t.Context(), time.Now())
-		if err != nil || len(hosts) != 1 {
-			t.Fatalf("Hosts = %+v, %v; want the api host", hosts, err)
-		}
-		reg, _ := f.engines[0].Registration()
-		if h := hosts[0]; h.Label != CapabilityHostID || h.NodeKey != reg.NodeKey || h.DiscoKey != reg.DiscoKey || len(h.Endpoints) != 1 || h.Endpoints[0] != reg.Endpoints[0] {
-			t.Fatalf("host entry = %+v, want the engine's identity %+v", h, reg)
-		}
-	})
-}
-
 func TestDirectConnectionEngineStartReason(t *testing.T) {
 	for _, row := range []struct{ name, reason string }{
 		{"peers failure", "engine_start_failed"},

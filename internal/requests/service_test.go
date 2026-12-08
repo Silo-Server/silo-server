@@ -165,23 +165,6 @@ func TestCreateRequestDoesNotTrustCallerIMDbIDForTVDBLookup(t *testing.T) {
 	}
 }
 
-// refreshingTMDBClient layers RefreshExternalIDs onto fakeTMDBClient and
-// answers it with fresh data, standing in for an ID just added on TMDB.
-type refreshingTMDBClient struct {
-	*fakeTMDBClient
-	fresh        *tmdb.ExternalIDs
-	refreshErr   error
-	refreshCalls int
-}
-
-func (c *refreshingTMDBClient) RefreshExternalIDs(context.Context, string, int) (*tmdb.ExternalIDs, error) {
-	c.refreshCalls++
-	if c.refreshErr != nil {
-		return nil, c.refreshErr
-	}
-	return c.fresh, nil
-}
-
 func TestRetryKeepsFailedTargetWhenResolvedTVDBIDCannotBeSaved(t *testing.T) {
 	store := newFakeStore()
 	store.integrations = []Integration{routerInst("router-1")}
@@ -2422,15 +2405,4 @@ func TestSubmitApprovedDedupesDuplicateQualityTargets(t *testing.T) {
 	if len(targets) != 1 {
 		t.Fatalf("targets = %d, want 1 (duplicate quality deduped)", len(targets))
 	}
-}
-
-type fakeRequesterIdentity struct {
-	email, username string
-	err             error
-	gotUserID       int
-}
-
-func (f *fakeRequesterIdentity) ResolveRequester(_ context.Context, userID int) (string, string, error) {
-	f.gotUserID = userID
-	return f.email, f.username, f.err
 }

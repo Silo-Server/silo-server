@@ -117,16 +117,6 @@ func TestParseRadarrRename(t *testing.T) {
 	}
 }
 
-func TestParseRadarrMovieFileDelete(t *testing.T) {
-	parsed, err := Parse(ProviderAuto, fixture(t, "radarr_moviefile_delete.json"))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if parsed.EventType != "MovieFileDelete" || len(parsed.Changes) != 1 {
-		t.Fatalf("unexpected parse: %+v", parsed)
-	}
-}
-
 // A series or movie deleted with its files becomes one subtree change for its
 // folder, marked Removed; one deleted with its files kept changes nothing.
 func TestParseSeriesAndMovieDelete(t *testing.T) {

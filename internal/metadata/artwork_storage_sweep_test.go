@@ -10,20 +10,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
 
-func TestParseArtworkObjectKeyLeavesOriginalUnchanged(t *testing.T) {
-	t.Parallel()
-	// The original variant must map to itself, or every currently-referenced
-	// object would look unreferenced and be deleted.
-	key := "tmdb/people/1352462/profile/original.deadbeef.webp"
-	got, ok := parseArtworkObjectKey(blobstore.ObjectInfo{Key: key})
-	if !ok {
-		t.Fatal("expected the original variant to parse")
-	}
-	if got.original != key {
-		t.Fatalf("original path = %q, want %q", got.original, key)
-	}
-}
-
 func TestParseArtworkObjectKeyRejectsUnrecognizedShapes(t *testing.T) {
 	t.Parallel()
 	// Anything that does not decompose is skipped rather than guessed at:

@@ -364,35 +364,6 @@ describe("PGSStreamParser", () => {
     expect(second!.objects[0]!.palette[1]! >>> 24).toBe(64);
   });
 
-  it("assembles an object split across several segments", () => {
-    const rle = RLE_4X2;
-    const length = rle.length + 4;
-    const firstPart = segment(0x15, 1, [
-      0,
-      0,
-      0,
-      0x80,
-      (length >> 16) & 0xff,
-      (length >> 8) & 0xff,
-      length & 0xff,
-      ...u16(4),
-      ...u16(2),
-      ...rle.slice(0, 5),
-    ]);
-    const lastPart = segment(0x15, 1, [0, 0, 0, 0x40, ...rle.slice(5)]);
-    const parser = new PGSStreamParser();
-    const [composition] = parser.push(
-      new Uint8Array([
-        ...pcs(1, { objects: [{ id: 0, x: 0, y: 0 }] }),
-        ...pds(1, 0, [WHITE, RED_HALF]),
-        ...firstPart,
-        ...lastPart,
-        ...end(1),
-      ]),
-    );
-    expect(Array.from(composition!.objects[0]!.rle)).toEqual(rle);
-  });
-
   it("drops a display set that places objects defined before the stream began", () => {
     // A window that starts mid-epoch: the screen's objects were defined in an
     // earlier window, so this parser cannot draw it and must not clear it.

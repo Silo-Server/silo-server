@@ -17,7 +17,6 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/netguard"
 )
@@ -154,32 +153,6 @@ func (m *mockS3) keys() []string {
 	return keys
 }
 
-func (m *mockS3) objectData(key string) []byte {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, c := range m.calls {
-		if c.key == key {
-			return c.data
-		}
-	}
-	return nil
-}
-
-func (m *mockS3) checkedKeys() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	keys := make([]string, len(m.existsCalls))
-	copy(keys, m.existsCalls)
-	return keys
-}
-
-func (m *mockS3) resetCalls() {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.calls = nil
-	m.existsCalls = nil
-}
-
 func TestCacheBytesTracksPendingThenExactRevision(t *testing.T) {
 	s3 := &mockS3{bucket: "artwork"}
 	tracker := &recordingRevisionTracker{}
@@ -262,17 +235,6 @@ func TestCacheBytesDoesNotUploadWhenRevisionTrackingFails(t *testing.T) {
 	}
 	if got := len(s3.keys()); got != 0 {
 		t.Fatalf("uploaded objects = %d, want 0", got)
-	}
-}
-
-func (m *mockS3) setExisting(keys ...string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.existing == nil {
-		m.existing = make(map[string]bool)
-	}
-	for _, key := range keys {
-		m.existing[key] = true
 	}
 }
 
@@ -443,27 +405,6 @@ func TestCache_LocalizedPosterUsesLanguageScopedPath(t *testing.T) {
 	if !hasKey(s3.keys(), result.OriginalPath) {
 		t.Errorf("missing localized original in %v", s3.keys())
 	}
-}
-
-type stubResolver struct {
-	httpURL string
-}
-
-func (s stubResolver) ResolveImageURL(_ context.Context, _ string, _ string) string {
-	return s.httpURL
-}
-
-type countingArtworkStore struct {
-	*blobstore.Filesystem
-	mu     sync.Mutex
-	writes int
-}
-
-func (s *countingArtworkStore) Put(ctx context.Context, key string, data []byte) error {
-	s.mu.Lock()
-	s.writes++
-	s.mu.Unlock()
-	return s.Filesystem.Put(ctx, key, data)
 }
 
 func newWithHTTPClient(s3 ObjectPutter, client *http.Client) *Cacher {
