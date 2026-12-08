@@ -59,7 +59,7 @@ func TestResolvedListCacheInvalidationReleasesSupersededEntries(t *testing.T) {
 
 	prime := func(key string) {
 		t.Helper()
-		if _, _, err := getOrRefresh(context.Background(), key, clock, 0, staticLoader(mediaItems("cached"), nil)); err != nil {
+		if _, _, err := getOrRefresh(context.Background(), key, clock, 0, resolvedListMaxStale, staticLoader(mediaItems("cached"), nil)); err != nil {
 			t.Fatalf("prime %q: %v", key, err)
 		}
 		if _, ok := resolvedListGet(key); !ok {
@@ -184,7 +184,7 @@ func TestResolvedListCacheInvalidationIsolatesInflightRefresh(t *testing.T) {
 	resolved := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
 	base := time.Unix(1_700_000_000, 0)
 	oldKey := resolvedListCacheKey(resolved, nil, []int{7}, catalog.AccessFilter{})
-	if _, _, err := getOrRefresh(context.Background(), oldKey, base, 0, staticLoader(mediaItems("old"), nil)); err != nil {
+	if _, _, err := getOrRefresh(context.Background(), oldKey, base, 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil)); err != nil {
 		t.Fatalf("prime old generation: %v", err)
 	}
 
@@ -197,14 +197,14 @@ func TestResolvedListCacheInvalidationIsolatesInflightRefresh(t *testing.T) {
 		close(refreshDone)
 		return mediaItems("late-stale"), 1, nil
 	}
-	if items, _, err := getOrRefresh(context.Background(), oldKey, base.Add(6*time.Minute), 0, oldRefresh); err != nil || itemIDs(items)[0] != "old" {
+	if items, _, err := getOrRefresh(context.Background(), oldKey, base.Add(6*time.Minute), 0, resolvedListMaxStale, oldRefresh); err != nil || itemIDs(items)[0] != "old" {
 		t.Fatalf("start old refresh: items %v, err %v", itemIDs(items), err)
 	}
 	<-refreshStarted
 
 	InvalidateResolvedListCache()
 	newKey := resolvedListCacheKey(resolved, nil, []int{7}, catalog.AccessFilter{})
-	if _, _, err := getOrRefresh(context.Background(), newKey, base.Add(6*time.Minute), 0, staticLoader(mediaItems("fresh"), nil)); err != nil {
+	if _, _, err := getOrRefresh(context.Background(), newKey, base.Add(6*time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil)); err != nil {
 		t.Fatalf("load active generation: %v", err)
 	}
 	close(releaseRefresh)
@@ -216,7 +216,7 @@ func TestResolvedListCacheInvalidationIsolatesInflightRefresh(t *testing.T) {
 	}) {
 		t.Fatal("old generation refresh did not finish")
 	}
-	active, _, err := getOrRefresh(context.Background(), newKey, base.Add(6*time.Minute), 0, func(context.Context) ([]*models.MediaItem, int, error) {
+	active, _, err := getOrRefresh(context.Background(), newKey, base.Add(6*time.Minute), 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
 		t.Fatal("late old-generation refresh repopulated the active key")
 		return nil, 0, nil
 	})
@@ -333,13 +333,13 @@ func TestResolvedListCacheDefensiveCopy(t *testing.T) {
 	key := "defensive-copy"
 	now := time.Unix(1_700_000_000, 0)
 
-	got, _, err := getOrRefresh(context.Background(), key, now, 0, staticLoader(mediaItems("x1", "x2"), nil))
+	got, _, err := getOrRefresh(context.Background(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("x1", "x2"), nil))
 	if err != nil {
 		t.Fatalf("initial load: %v", err)
 	}
 	got[0] = &models.MediaItem{ContentID: "tampered"}
 
-	reGot, _, err := getOrRefresh(context.Background(), key, now, 0, func(context.Context) ([]*models.MediaItem, int, error) {
+	reGot, _, err := getOrRefresh(context.Background(), key, now, 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
 		t.Fatalf("loader should not run while entry is fresh")
 		return nil, 0, nil
 	})
@@ -400,7 +400,7 @@ func TestResolvedListCacheStampede(t *testing.T) {
 		go func() {
 			defer finished.Done()
 			started.Done()
-			items, _, err := getOrRefresh(context.Background(), key, now, 0, loader)
+			items, _, err := getOrRefresh(context.Background(), key, now, 0, resolvedListMaxStale, loader)
 			if err != nil {
 				t.Errorf("stampede read: %v", err)
 				return
@@ -481,7 +481,7 @@ func TestBlockingRebuildDetachedFromLeaderCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	leaderDone := make(chan error, 1)
 	go func() {
-		_, _, err := getOrRefresh(ctx, "detach-key", now, 0, loader)
+		_, _, err := getOrRefresh(ctx, "detach-key", now, 0, resolvedListMaxStale, loader)
 		leaderDone <- err
 	}()
 	select {
@@ -502,7 +502,7 @@ func TestBlockingRebuildDetachedFromLeaderCancellation(t *testing.T) {
 	}
 
 	// A caller whose context is already done starts no second build.
-	if _, _, err := getOrRefresh(ctx, "detach-key", now, 0, loader); !errors.Is(err, context.Canceled) {
+	if _, _, err := getOrRefresh(ctx, "detach-key", now, 0, resolvedListMaxStale, loader); !errors.Is(err, context.Canceled) {
 		t.Fatalf("pre-canceled caller returned %v, want context.Canceled", err)
 	}
 
@@ -523,7 +523,7 @@ func TestBlockingRebuildDetachedFromLeaderCancellation(t *testing.T) {
 	}
 
 	// A later caller reads the shared result without another build.
-	items, total, err := getOrRefresh(context.Background(), "detach-key", now, 0, loader)
+	items, total, err := getOrRefresh(context.Background(), "detach-key", now, 0, resolvedListMaxStale, loader)
 	if err != nil {
 		t.Fatalf("later caller: %v", err)
 	}
@@ -542,7 +542,7 @@ func TestBlockingRebuildPanicBecomesError(t *testing.T) {
 	resetResolvedListCacheForTest()
 	defer resetResolvedListCacheForTest()
 
-	_, _, err := getOrRefresh(context.Background(), "panic-key", time.Unix(1_700_000_000, 0), 0, func(context.Context) ([]*models.MediaItem, int, error) {
+	_, _, err := getOrRefresh(context.Background(), "panic-key", time.Unix(1_700_000_000, 0), 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
 		panic("loader exploded")
 	})
 	if err == nil {
@@ -583,7 +583,7 @@ func TestResolvedListCacheScanRefreshServesBoundedMembership(t *testing.T) {
 		}
 	}()
 	for range 100 {
-		items, _, err := getOrRefresh(t.Context(), key, now, 0, loader)
+		items, _, err := getOrRefresh(t.Context(), key, now, 0, resolvedListMaxStale, loader)
 		if err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
 			t.Fatalf("during refresh: %v, %v", itemIDs(items), err)
 		}
@@ -623,7 +623,7 @@ func TestResolvedListCacheScanGraceExpiresAfterFailedRefresh(t *testing.T) {
 	resolvedListSet(key, mediaItems("old"), 1, now, resolvedListTTL, resolvedListEvictionEpoch.Load())
 	InvalidateResolvedListCache()
 	key = resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	_, _, err := getOrRefresh(t.Context(), key, now, 0, func(context.Context) ([]*models.MediaItem, int, error) {
+	_, _, err := getOrRefresh(t.Context(), key, now, 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
 		return nil, 0, errors.New("test refresh failure")
 	})
 	if err != nil {
@@ -639,7 +639,7 @@ func TestResolvedListCacheScanGraceExpiresAfterFailedRefresh(t *testing.T) {
 	}
 	// Even when refreshes have produced no replacement, the grace deadline is
 	// a hard boundary. A blocking load must supply the result after it.
-	items, _, err := getOrRefresh(t.Context(), key, now.Add(resolvedListInvalidationGrace), 0, staticLoader(mediaItems("fresh"), nil))
+	items, _, err := getOrRefresh(t.Context(), key, now.Add(resolvedListInvalidationGrace), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
 	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
 		t.Fatalf("after deadline: %v, %v", itemIDs(items), err)
 	}
@@ -688,7 +688,7 @@ func TestEvictResolvedListItemsRebuildsOnlyListsWithTheItem(t *testing.T) {
 		episodes: {"episode-tvdb-296762-1-5"},
 		other:    {"c", "episode-tvdb-81189-1-1"},
 	} {
-		if _, _, err := getOrRefresh(context.Background(), key, now, 0, staticLoader(mediaItems(ids...), nil)); err != nil {
+		if _, _, err := getOrRefresh(context.Background(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems(ids...), nil)); err != nil {
 			t.Fatalf("prime %q: %v", key, err)
 		}
 	}
@@ -697,7 +697,7 @@ func TestEvictResolvedListItemsRebuildsOnlyListsWithTheItem(t *testing.T) {
 
 	var rebuilds int64
 	for _, key := range []string{added, released, episodes} {
-		items, _, err := getOrRefresh(context.Background(), key, now.Add(time.Minute), 0, staticLoader(mediaItems("rebuilt"), &rebuilds))
+		items, _, err := getOrRefresh(context.Background(), key, now.Add(time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("rebuilt"), &rebuilds))
 		if err != nil || len(items) != 1 || items[0].ContentID != "rebuilt" {
 			t.Fatalf("list with the edited item served %v, err %v; want a rebuild", itemIDs(items), err)
 		}
@@ -705,7 +705,7 @@ func TestEvictResolvedListItemsRebuildsOnlyListsWithTheItem(t *testing.T) {
 	if rebuilds != 3 {
 		t.Fatalf("rebuilds = %d, want 3", rebuilds)
 	}
-	items, _, err := getOrRefresh(context.Background(), other, now.Add(time.Minute), 0, func(context.Context) ([]*models.MediaItem, int, error) {
+	items, _, err := getOrRefresh(context.Background(), other, now.Add(time.Minute), 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
 		t.Fatal("list without the edited item was rebuilt")
 		return nil, 0, nil
 	})
@@ -723,7 +723,7 @@ func TestEvictResolvedListItemsDropsLoadStartedBeforeTheEdit(t *testing.T) {
 
 	base := time.Unix(1_700_000_000, 0)
 	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionRecentlyReleased, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
-	if _, _, err := getOrRefresh(context.Background(), key, base, 0, staticLoader(mediaItems("edited"), nil)); err != nil {
+	if _, _, err := getOrRefresh(context.Background(), key, base, 0, resolvedListMaxStale, staticLoader(mediaItems("edited"), nil)); err != nil {
 		t.Fatalf("prime: %v", err)
 	}
 
@@ -735,7 +735,7 @@ func TestEvictResolvedListItemsDropsLoadStartedBeforeTheEdit(t *testing.T) {
 		return mediaItems("edited", "read-before-edit"), 2, nil
 	}
 	// Past refreshAfter: serves the cached list and starts a background load.
-	if _, _, err := getOrRefresh(context.Background(), key, base.Add(6*time.Minute), 0, staleRefresh); err != nil {
+	if _, _, err := getOrRefresh(context.Background(), key, base.Add(6*time.Minute), 0, resolvedListMaxStale, staleRefresh); err != nil {
 		t.Fatalf("start refresh: %v", err)
 	}
 	<-refreshStarted
@@ -768,7 +768,7 @@ func TestEvictResolvedListItemsRetriesCallerThatJoinedAnOlderRebuild(t *testing.
 	release := make(chan struct{})
 	staleDone := make(chan []string, 1)
 	go func() {
-		items, _, _ := getOrRefresh(context.Background(), key, now, 0, func(context.Context) ([]*models.MediaItem, int, error) {
+		items, _, _ := getOrRefresh(context.Background(), key, now, 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
 			close(started)
 			<-release
 			return mediaItems("read-before-edit"), 1, nil
@@ -780,7 +780,7 @@ func TestEvictResolvedListItemsRetriesCallerThatJoinedAnOlderRebuild(t *testing.
 
 	freshDone := make(chan []string, 1)
 	go func() {
-		items, _, _ := getOrRefresh(context.Background(), key, now, 0, staticLoader(mediaItems("fresh"), nil))
+		items, _, _ := getOrRefresh(context.Background(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
 		freshDone <- itemIDs(items)
 	}()
 	// Give the second caller time to join the in-flight rebuild. If it hasn't
@@ -828,7 +828,7 @@ func TestEmptyNonSeasonalRowIsRebuiltOnEveryRead(t *testing.T) {
 		return nil, 0, nil
 	}
 	for range 2 {
-		if _, _, err := getOrRefresh(t.Context(), "trending-empty", now, 0, empty); err != nil {
+		if _, _, err := getOrRefresh(t.Context(), "trending-empty", now, 0, resolvedListMaxStale, empty); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -873,7 +873,7 @@ func TestResolvedListCacheServesStaleRowDuringRebuild(t *testing.T) {
 			// A reader that waits on the rebuild instead fails here.
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			defer cancel()
-			items, _, err := getOrRefresh(ctx, key, stale, 0, loader)
+			items, _, err := getOrRefresh(ctx, key, stale, 0, resolvedListMaxStale, loader)
 			if err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
 				t.Errorf("stale read = %v, %v; want [old]", itemIDs(items), err)
 			}
@@ -897,10 +897,27 @@ func TestResolvedListCacheServesStaleRowDuringRebuild(t *testing.T) {
 	}
 
 	// The staleness bound: an entry built resolvedListMaxStale ago is not served.
-	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
-	items, _, err := getOrRefresh(t.Context(), key, base.Add(resolvedListMaxStale), 0, staticLoader(mediaItems("fresh"), nil))
+	other := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{2}, catalog.AccessFilter{})
+	resolvedListSet(other, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	items, _, err := getOrRefresh(t.Context(), other, base.Add(resolvedListMaxStale), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
 	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
 		t.Fatalf("read past the staleness bound = %v, %v; want [fresh]", itemIDs(items), err)
+	}
+}
+
+// TestResolvedListSetKeepsNewerBuild covers a background refresh and a
+// blocking rebuild of one key overlapping: the load that started first must
+// not replace the newer list when it finishes last.
+func TestResolvedListSetKeepsNewerBuild(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+
+	base := time.Unix(1_700_000_000, 0)
+	epoch := resolvedListEvictionEpoch.Load()
+	resolvedListSet("key", mediaItems("newer"), 1, base.Add(time.Minute), resolvedListTTL, epoch)
+	resolvedListSet("key", mediaItems("older"), 1, base, resolvedListTTL, epoch)
+	if entry, _ := resolvedListGet("key"); !slices.Equal(itemIDs(entry.items), []string{"newer"}) {
+		t.Fatalf("cached = %v, want [newer]", itemIDs(entry.items))
 	}
 }
 
@@ -917,7 +934,7 @@ func TestResolvedListCacheEmptyRefreshDropsExpiredRow(t *testing.T) {
 
 	stale := base.Add(resolvedListTTL + 10*time.Minute)
 	empty := staticLoader(mediaItems(), nil)
-	items, _, err := getOrRefresh(t.Context(), key, stale, 0, empty)
+	items, _, err := getOrRefresh(t.Context(), key, stale, 0, resolvedListMaxStale, empty)
 	if err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
 		t.Fatalf("stale read = %v, %v; want [old]", itemIDs(items), err)
 	}
@@ -930,16 +947,30 @@ func TestResolvedListCacheEmptyRefreshDropsExpiredRow(t *testing.T) {
 		t.Fatal("background refresh did not finish")
 	}
 
-	items, _, err = getOrRefresh(t.Context(), key, stale, 0, empty)
+	items, _, err = getOrRefresh(t.Context(), key, stale, 0, resolvedListMaxStale, empty)
 	if err != nil || len(items) != 0 {
 		t.Fatalf("read after empty refresh = %v, %v; want no items", itemIDs(items), err)
+	}
+
+	// A refresh started before the hard expiry that comes back empty after it
+	// drops the entry too.
+	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListNow = func() time.Time { return base.Add(resolvedListTTL) }
+	if _, _, err := getOrRefresh(t.Context(), key, base.Add(resolvedListTTL-time.Second), 0, resolvedListMaxStale, empty); err != nil {
+		t.Fatal(err)
+	}
+	if !waitFor(2*time.Second, func() bool {
+		_, cached := resolvedListGet(key)
+		return !cached
+	}) {
+		t.Fatal("an empty refresh finishing after expiry kept the old list")
 	}
 }
 
 // TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows covers the
 // rows that must never be served past their hard expiry: Recently Added, whose
-// key carries the scan generation, and an entry cached for less than the full
-// TTL (an empty seasonal row).
+// key carries the scan generation, an entry cached for less than the full TTL
+// (an empty seasonal row), and any row read by a viewer with maturity limits.
 func TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows(t *testing.T) {
 	resetResolvedListCacheForTest()
 	defer resetResolvedListCacheForTest()
@@ -954,9 +985,19 @@ func TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows(t *testing.T)
 		recent:   base.Add(resolvedListTTL),
 		seasonal: base.Add(seasonalEmptyRowTTL),
 	} {
-		items, _, err := getOrRefresh(t.Context(), key, expired, 0, staticLoader(mediaItems("fresh"), nil))
+		items, _, err := getOrRefresh(t.Context(), key, expired, 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
 		if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
 			t.Fatalf("%s past expiry = %v, %v; want [fresh]", key, itemIDs(items), err)
 		}
+	}
+
+	// A viewer with maturity limits never gets a stale-servable row past its
+	// hard expiry: only a rebuild applies a raised rating.
+	limited := catalog.AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}}
+	trending := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{1}, limited)
+	resolvedListSet(trending, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	items, _, err := getOrRefresh(t.Context(), trending, base.Add(resolvedListTTL), 0, resolvedListStaleBound(limited), staticLoader(mediaItems("fresh"), nil))
+	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
+		t.Fatalf("maturity-limited row past expiry = %v, %v; want [fresh]", itemIDs(items), err)
 	}
 }

@@ -443,7 +443,7 @@ func (f *Fetcher) fetchOne(ctx context.Context, resolved ResolvedSection, librar
 		if err != nil {
 			return SectionWithItems{}, err
 		}
-		items, total, err = getOrRefresh(ctx, key, f.now(), resolvedListEmptyTTL(resolved.SectionType), func(loadCtx context.Context) ([]*models.MediaItem, int, error) {
+		items, total, err = getOrRefresh(ctx, key, f.now(), resolvedListEmptyTTL(resolved.SectionType), resolvedListStaleBound(filter), func(loadCtx context.Context) ([]*models.MediaItem, int, error) {
 			return f.fetchSection(loadCtx, resolved, libraryID, libraryIDs, userID, profileID, filter)
 		})
 	} else {
