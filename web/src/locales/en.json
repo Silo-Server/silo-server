@@ -2217,6 +2217,12 @@
       "value": "Off"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Brightness is saved only on this device. Other devices use the profile’s settings."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

@@ -2250,6 +2250,12 @@
       "value": "Disattivato"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "La luminosità viene salvata solo su questo dispositivo. Gli altri dispositivi usano le impostazioni del profilo."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

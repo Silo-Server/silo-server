@@ -2217,6 +2217,12 @@
       "value": "Ki"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "A fényerő csak ezen az eszközön van mentve. A többi eszköz a profil beállításait használja."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

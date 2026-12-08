@@ -2237,6 +2237,12 @@
       "value": "बंद"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "ब्राइटनेस सिर्फ़ इस डिवाइस पर सेव की जाती है। दूसरे डिवाइस प्रोफ़ाइल की सेटिंग इस्तेमाल करते हैं।"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

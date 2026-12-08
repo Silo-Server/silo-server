@@ -2283,6 +2283,12 @@
       "value": "Izklopljeno"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Svetlost je shranjena samo v tej napravi. Druge naprave uporabljajo nastavitve profila."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

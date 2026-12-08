@@ -2225,6 +2225,12 @@
       "value": "Aus"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Die Helligkeit wird nur auf diesem Gerät gespeichert. Andere Geräte verwenden die Einstellungen des Profils."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

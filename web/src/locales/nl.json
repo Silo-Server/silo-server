@@ -2225,6 +2225,12 @@
       "value": "Uit"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "De helderheid wordt alleen op dit apparaat opgeslagen. Andere apparaten gebruiken de instellingen van het profiel."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

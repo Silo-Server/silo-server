@@ -2192,6 +2192,12 @@
       "value": "關閉"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "亮度只會儲存在此裝置上。其他裝置會使用個人檔案的設定。"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

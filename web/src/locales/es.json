@@ -2250,6 +2250,12 @@
       "value": "Desactivado"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "El brillo se guarda solo en este dispositivo. Los demás dispositivos usan la configuración del perfil."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

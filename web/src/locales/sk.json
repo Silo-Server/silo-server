@@ -2283,6 +2283,12 @@
       "value": "Vypnuté"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Jas sa ukladá iba v tomto zariadení. Ostatné zariadenia používajú nastavenia profilu."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

@@ -5,9 +5,12 @@ import {
   useEffectiveSettings,
   useSetSettingValue,
   useSettingsCapabilities,
-  type SettingIdentity,
 } from "@/hooks/queries/settingValues";
-import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
+import {
+  DEVICE_SCOPE,
+  PROFILE_SCOPE,
+  useProfileDefaultWriter,
+} from "@/hooks/queries/profileDefaults";
 import {
   captureProfileRequestContext,
   getProfileTokenGeneration,
@@ -22,8 +25,6 @@ import { parseSubtitleBrightness, type SubtitleBrightness } from "@/lib/subtitle
 
 const KEY = SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS;
 const KEYS = [KEY];
-const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
-const DEVICE_SCOPE: SettingIdentity = { scope: "profile_device" };
 
 // The settings page and the player edit the same document. Keep their reads
 // and writes in order even if one of the editors unmounts mid-request.
@@ -122,6 +123,8 @@ export function useSubtitleBrightnessSetting() {
     brightness,
     isSupported,
     isCustomized: entry !== undefined && entry.source !== "default",
+    /** Edits go to this device's own row, not the profile's. */
+    isDeviceOverride: entry?.source === "profile_device",
     isReady: entry !== undefined,
     isSaving: writer.isSaving || setValue.isPending,
     canReset,

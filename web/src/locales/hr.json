@@ -2250,6 +2250,12 @@
       "value": "Isključeno"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Svjetlina se sprema samo na ovom uređaju. Drugi uređaji upotrebljavaju postavke profila."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

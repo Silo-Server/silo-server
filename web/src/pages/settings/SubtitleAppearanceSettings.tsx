@@ -559,6 +559,11 @@ function ProfileSubtitleAppearanceSettings() {
               })
             }
           />
+          {brightnessSetting.isDeviceOverride && (
+            <p className="text-muted-foreground text-[0.8125rem] leading-relaxed">
+              {t("settings.subtitles.brightnessScopeDeviceOnly")}
+            </p>
+          )}
         </SettingsGroup>
       )}
 

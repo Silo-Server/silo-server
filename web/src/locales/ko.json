@@ -2192,6 +2192,12 @@
       "value": "끔"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "밝기는 이 기기에만 저장돼요. 다른 기기에서는 프로필 설정을 사용해요."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

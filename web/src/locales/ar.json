@@ -2331,6 +2331,12 @@
       "value": "معطّل"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "يُحفظ السطوع على هذا الجهاز فقط. تستخدم الأجهزة الأخرى إعدادات الملف الشخصي."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

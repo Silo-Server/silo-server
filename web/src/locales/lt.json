@@ -2299,6 +2299,12 @@
       "value": "Išjungta"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Ryškumas išsaugomas tik šiame įrenginyje. Kituose įrenginiuose naudojami profilio nustatymai."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

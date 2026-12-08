@@ -2319,6 +2319,12 @@
       "value": "Вимк."
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Яскравість збережено лише на цьому пристрої. Інші пристрої використовують налаштування профілю."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

@@ -2237,6 +2237,12 @@
       "value": "Kapalı"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Parlaklık yalnızca bu cihazda kaydedilir. Diğer cihazlar profilin ayarlarını kullanır."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

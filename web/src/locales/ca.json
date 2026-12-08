@@ -2250,6 +2250,12 @@
       "value": "Desactivat"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "La brillantor només es desa en aquest dispositiu. Els altres dispositius utilitzen la configuració del perfil."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

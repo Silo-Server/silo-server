@@ -2217,6 +2217,12 @@
       "value": "Av"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Lysstyrken lagres bare på denne enheten. Andre enheter bruker profilens innstillinger."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

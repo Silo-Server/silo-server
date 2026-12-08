@@ -2217,6 +2217,12 @@
       "value": "Pois"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Kirkkaus tallennetaan vain tälle laitteelle. Muut laitteet käyttävät profiilin asetuksia."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

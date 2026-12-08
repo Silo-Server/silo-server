@@ -2184,6 +2184,12 @@
       "value": "Mati"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Kecerahan disimpan pada peranti ini sahaja. Peranti lain menggunakan tetapan profil."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

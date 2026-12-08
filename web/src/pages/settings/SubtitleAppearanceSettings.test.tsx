@@ -163,3 +163,26 @@ it("discards unsaved brightness when the active profile changes with an identica
   fireEvent.click(save);
   expect(v2Mock).not.toHaveBeenCalledWith("PUT /api/v2/settings/values/{key}", expect.anything());
 });
+
+it.each([
+  ["shows", true],
+  ["hides", false],
+])("%s the device-only note for this device's own brightness", async (_, override) => {
+  const rows = serveCustomizedSubtitles(32);
+  if (override) {
+    rows.push({
+      key: brightnessKey,
+      scope: "profile_device",
+      profileId: "profile-1",
+      deviceId: "device-1",
+      value: { sdr: 70, hdr: 90, dolbyVision: 95 },
+    });
+  }
+  const { wrapper } = createHarness();
+  render(<SubtitleAppearanceSettings />, { wrapper });
+
+  await waitFor(() => expect(screen.getByRole("button", { name: resetLabel })).toBeEnabled());
+  const note = screen.queryByText(/saved only on this device/);
+  if (override) expect(note).toBeInTheDocument();
+  else expect(note).not.toBeInTheDocument();
+});

@@ -2266,6 +2266,12 @@
       "value": "Izslēgts"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Spilgtums tiek saglabāts tikai šajā ierīcē. Citās ierīcēs tiek izmantoti profila iestatījumi."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

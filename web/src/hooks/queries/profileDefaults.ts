@@ -24,8 +24,8 @@ import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
  * this is that logic with the key as a parameter.
  */
 
-const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
-const DEVICE_SCOPE: SettingIdentity = { scope: "profile_device" };
+export const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
+export const DEVICE_SCOPE: SettingIdentity = { scope: "profile_device" };
 
 /** Whether the contract lets this key be overridden per device. */
 export function isDeviceOverridable(key: SettingKey): boolean {

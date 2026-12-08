@@ -2217,6 +2217,12 @@
       "value": "Tắt"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Độ sáng chỉ được lưu trên thiết bị này. Các thiết bị khác dùng cài đặt của hồ sơ."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

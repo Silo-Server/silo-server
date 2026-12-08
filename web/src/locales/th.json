@@ -2184,6 +2184,12 @@
       "value": "ปิด"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "บันทึกความสว่างไว้ในอุปกรณ์นี้เท่านั้น อุปกรณ์อื่นใช้การตั้งค่าของโปรไฟล์"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

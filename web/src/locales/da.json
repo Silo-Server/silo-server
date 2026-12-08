@@ -2217,6 +2217,12 @@
       "value": "Fra"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Lysstyrken gemmes kun på denne enhed. Andre enheder bruger profilens indstillinger."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

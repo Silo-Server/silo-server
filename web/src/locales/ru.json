@@ -2331,6 +2331,12 @@
       "value": "Выкл."
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Яркость сохраняется только на этом устройстве. На других устройствах используются настройки профиля."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
