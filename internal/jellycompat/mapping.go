@@ -302,6 +302,12 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		return allFields || requestedFields[name]
 	}
 
+	// An episode detail's poster is its still (buildEpisodeDetail), the image
+	// the episode's Primary route shows, so its Primary tag names the still.
+	stillPath := ""
+	if item.Type == compatEpisodeType {
+		stillPath = item.PosterPath
+	}
 	dto := m.itemFromList(upstreamListItem{
 		ContentID:        item.ContentID,
 		Type:             item.Type,
@@ -317,6 +323,7 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		PosterURL:        item.PosterURL,
 		BackdropURL:      item.BackdropURL,
 		PosterPath:       item.PosterPath,
+		StillPath:        stillPath,
 		BackdropPath:     item.BackdropPath,
 		LogoURL:          item.LogoURL,
 		LogoPath:         item.LogoPath,

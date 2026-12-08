@@ -12,10 +12,7 @@ import (
 // row's Primary tag must name that image, or the route never finds the tag and
 // every request for it is revalidated and reads the item's stored languages.
 func TestEpisodeRowPrimaryTagNamesTheImageTheRouteShows(t *testing.T) {
-	codec := NewResourceIDCodec()
-	cfg := &config.Config{}
-	cfg.Auth.JWTSecret = "episode-row-tag-secret"
-	m := newMapper(codec, cfg)
+	m := episodeTagMapper()
 
 	const (
 		seasonPoster   = "local/season-1/poster/original.r1.webp"
@@ -56,9 +53,7 @@ func TestEpisodeRowPrimaryTagNamesTheImageTheRouteShows(t *testing.T) {
 // An episode advertises its series' thumb only when the Thumb route can show
 // the image the tag names: the series' own thumb, or a backdrop that resolved.
 func TestEpisodeParentThumbNeedsAnImageTheRouteShows(t *testing.T) {
-	cfg := &config.Config{}
-	cfg.Auth.JWTSecret = "episode-row-tag-secret"
-	m := newMapper(NewResourceIDCodec(), cfg)
+	m := episodeTagMapper()
 	const (
 		thumb    = "local/series-1/thumb/original.r1.webp"
 		backdrop = "local/series-1/backdrop/original.r1.webp"
@@ -88,4 +83,32 @@ func TestEpisodeParentThumbNeedsAnImageTheRouteShows(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An episode detail carries its still as its poster. Its Primary tag names the
+// still, the tag the episode's list rows carry and its route accepts, not the
+// series backdrop.
+func TestEpisodeDetailPrimaryTagNamesItsStill(t *testing.T) {
+	m := episodeTagMapper()
+	const (
+		still          = "local/episode-1/still/original.r1.webp"
+		seriesBackdrop = "local/series-1/backdrop/original.r1.webp"
+	)
+	dto := m.itemFromDetail(upstreamItemDetail{
+		ContentID:    "episode-1",
+		Type:         compatEpisodeType,
+		PosterURL:    "https://images.example/still.webp",
+		PosterPath:   still,
+		BackdropURL:  "https://images.example/backdrop.webp",
+		BackdropPath: seriesBackdrop,
+	}, false, nil)
+	if got, want := dto.ImageTags[compatImagePrimary], itemImageTag(m.imageTagSigner, "episode-1", compatImagePrimary, still); got != want {
+		t.Fatalf("Primary tag = %q, want the still's tag %q; the backdrop's tag is %q",
+			got, want, itemImageTag(m.imageTagSigner, "episode-1", compatImagePrimary, seriesBackdrop))
+	}
+}
+
+// episodeTagMapper is a mapper that signs tags with a fixed test secret.
+func episodeTagMapper() *mapper {
+	return newMapper(NewResourceIDCodec(), &config.Config{Auth: config.AuthConfig{JWTSecret: "episode-row-tag-secret"}})
 }
