@@ -53,7 +53,7 @@ import { useSubtitleSyncFeedback } from "../hooks/useSubtitleSyncFeedback";
 import { syncKeyOf } from "../utils/subtitleSync";
 import { SubtitleSyncIndicator } from "./SubtitleSyncIndicator";
 import { useSubtitleAppearance } from "../hooks/useSubtitleAppearance";
-import { useCodecDetection } from "../hooks/useCodecDetection";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useSubtitleBrightnessSetting } from "@/hooks/queries/subtitleBrightness";
 import { isWebKitEngine } from "@/hooks/useImmediateSidebarCollapse";
 import { brightnessForRange, subtitleBrightnessFilter } from "@/lib/subtitleBrightness";
@@ -4042,12 +4042,14 @@ export function VideoPlayer({
 
   // -- Subtitle appearance --
   const { settings: subtitleSettings, containerStyle, cueStyle } = useSubtitleAppearance();
-  const codecCapabilities = useCodecDetection();
+  // The same output queries the capability probe reads, without a second probe.
+  const hdrOutput = useMediaQuery("(dynamic-range: high)");
+  const hdrVideoOutput = useMediaQuery("(video-dynamic-range: high)");
   const { brightness } = useSubtitleBrightnessSetting();
   const activeDynamicRange = resolveWebSubtitleDynamicRange({
     browserEngineActive,
     plan,
-    displaySupportsHdr: codecCapabilities.hdr,
+    displaySupportsHdr: hdrOutput || hdrVideoOutput,
     isWebKit: typeof navigator !== "undefined" && isWebKitEngine(navigator.userAgent),
   });
   const activeBrightness = brightnessForRange(brightness, activeDynamicRange);
