@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"cmp"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -247,4 +249,130 @@ func TestAcceptsGzipNegotiatesLikeTheCompressor(t *testing.T) {
 			t.Errorf("AcceptsGzip(%q) = %v, want %v", tc.values, got, tc.want)
 		}
 	}
+}
+
+// A body over brotli's 16 MiB meta-block limit, written in one call the way
+// the subtitle fonts handler writes its JSON, must not panic when the client
+// goes away early, and must decode intact when it stays.
+func TestBrotliWriterLargeSingleWrite(t *testing.T) {
+	body := make([]byte, 17<<20)
+	_, _ = rand.NewChaCha8([32]byte{}).Read(body)
+	for _, tc := range []struct {
+		name   string
+		failAt int
+	}{
+		{name: "client stays"},
+		{name: "client gone from the first block", failAt: 1 << 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			dst := &failingWriter{w: &out, failAt: tc.failAt}
+			e := newBrotliEncoder()
+			e.Reset(dst)
+			_, writeErr := e.Write(body)
+			closeErr := e.Close()
+			if tc.failAt > 0 {
+				if writeErr == nil || closeErr == nil {
+					t.Fatalf("Write err = %v, Close err = %v; want both to report the failed client", writeErr, closeErr)
+				}
+				return
+			}
+			if writeErr != nil || closeErr != nil {
+				t.Fatalf("Write err = %v, Close err = %v", writeErr, closeErr)
+			}
+			decoded, err := io.ReadAll(brotli.NewReader(&out))
+			if err != nil || !bytes.Equal(decoded, body) {
+				t.Fatalf("stream does not decode to the body (%d of %d bytes): %v", len(decoded), len(body), err)
+			}
+		})
+	}
+}
+
+// failingWriter, when failAt is positive, fails every write that would take
+// it past failAt bytes.
+type failingWriter struct {
+	w       io.Writer
+	failAt  int
+	written int
+}
+
+func (f *failingWriter) Write(p []byte) (int, error) {
+	if f.failAt > 0 && f.written+len(p) > f.failAt {
+		return 0, io.ErrClosedPipe
+	}
+	f.written += len(p)
+	return f.w.Write(p)
+}
+
+// Releasing a held response bypasses the encoder. A failed release must still
+// stop later writes and trailers, even if the destination accepts another write.
+func TestCompressHeldResponseWriteFailure(t *testing.T) {
+	body := make([]byte, 3*brotliBlock)
+	_, _ = rand.NewChaCha8([32]byte{2}).Read(body)
+	for _, c := range codings {
+		for _, flush := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/flush=%v", c.name, flush), func(t *testing.T) {
+				dst := &failOnceResponseWriter{ResponseRecorder: httptest.NewRecorder()}
+				compress := CompressWithExclusions(nil, nil)
+				h := compress(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+					if _, err := w.Write(body); err != nil {
+						t.Fatal(err)
+					}
+					if dst.writes != 0 {
+						t.Fatal("response was not held")
+					}
+					if flush {
+						w.(http.Flusher).Flush()
+					} else if n, err := w.Write([]byte("overflow")); n != 0 || !errors.Is(err, io.ErrClosedPipe) {
+						t.Fatalf("overflow Write = %d, %v; want 0, ErrClosedPipe", n, err)
+					}
+					if n, err := w.Write([]byte("more")); n != 0 || !errors.Is(err, io.ErrClosedPipe) {
+						t.Errorf("Write after failure = %d, %v; want 0, ErrClosedPipe", n, err)
+					}
+					w.(http.Flusher).Flush()
+				}))
+				req := httptest.NewRequest(http.MethodGet, "/", nil)
+				req.Header.Set("Accept-Encoding", c.name)
+				h.ServeHTTP(dst, req)
+				if dst.writes != 1 {
+					t.Errorf("output attempts including Close = %d, want 1", dst.writes)
+				}
+				if hdr := dst.Result().Header; hdr.Get("Content-Encoding") != c.name || hdr.Get("Content-Length") != "" {
+					t.Errorf("streamed response headers = %v", hdr)
+				}
+
+				// The failed response's pooled encoder and hold must remain reusable.
+				rec := httptest.NewRecorder()
+				compress(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+					if _, err := w.Write(body); err != nil {
+						t.Fatal(err)
+					}
+				})).ServeHTTP(rec, req)
+				got, err := decodeBody(rec.Header().Get("Content-Encoding"), rec.Body.Bytes())
+				if err != nil || got != string(body) {
+					t.Fatalf("next response does not decode to its body (%d of %d bytes): %v", len(got), len(body), err)
+				}
+				if length := rec.Header().Get("Content-Length"); length != strconv.Itoa(rec.Body.Len()) {
+					t.Errorf("next response Content-Length = %q, want %d", length, rec.Body.Len())
+				}
+			})
+		}
+	}
+}
+
+type failOnceResponseWriter struct {
+	*httptest.ResponseRecorder
+	writes int
+}
+
+func (w *failOnceResponseWriter) Write(p []byte) (int, error) {
+	w.writes++
+	if w.writes == 1 {
+		return 0, io.ErrClosedPipe
+	}
+	return w.ResponseRecorder.Write(p)
 }

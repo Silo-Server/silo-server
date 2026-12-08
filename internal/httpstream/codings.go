@@ -120,11 +120,14 @@ type brotliWriter struct {
 	held      []byte
 	block     *matchfinder.Writer
 	blockMode bool
-	stream    *brotli.Writer
+	// blockErr is the block encoder's first write error; Close returns it
+	// rather than end a body that is missing data.
+	blockErr error
+	stream   *brotli.Writer
 }
 
 func (b *brotliWriter) Reset(dst io.Writer) {
-	b.dst, b.held, b.blockMode, b.stream = dst, b.held[:0], false, nil
+	b.dst, b.held, b.blockMode, b.blockErr, b.stream = dst, b.held[:0], false, nil, nil
 }
 
 func (b *brotliWriter) Write(p []byte) (int, error) {
@@ -132,7 +135,7 @@ func (b *brotliWriter) Write(p []byte) (int, error) {
 	case b.stream != nil:
 		return b.stream.Write(p)
 	case b.blockMode:
-		return b.block.Write(p)
+		return b.writeBlocks(p)
 	case len(b.held)+len(p) <= brotliBlock:
 		b.held = append(b.held, p...)
 		return len(p), nil
@@ -140,7 +143,32 @@ func (b *brotliWriter) Write(p []byte) (int, error) {
 	if err := b.startBlocks(); err != nil {
 		return 0, err
 	}
-	return b.block.Write(p)
+	return b.writeBlocks(p)
+}
+
+// writeBlocks feeds p to the block encoder at most brotliBlock bytes at a
+// time. matchfinder.Writer appends a whole Write to its input before encoding
+// it, and stops encoding at the first failed write to its destination, keeping
+// the rest; its Close then encodes that rest as one meta-block, and brotli
+// panics on a meta-block over 16 MiB. The subtitle font list, written in one
+// call, hit that whenever its client left mid-body. Fed a block at a time, the
+// encoder holds less than a block once a write fails, and nothing more is
+// encoded after the first error.
+func (b *brotliWriter) writeBlocks(p []byte) (int, error) {
+	if b.blockErr != nil {
+		return 0, b.blockErr
+	}
+	var n int
+	for len(p) > 0 {
+		chunk := p[:min(len(p), brotliBlock)]
+		if _, err := b.block.Write(chunk); err != nil {
+			b.blockErr = err
+			return n, err
+		}
+		n += len(chunk)
+		p = p[len(chunk):]
+	}
+	return n, nil
 }
 
 func (b *brotliWriter) startBlocks() error {
@@ -148,10 +176,7 @@ func (b *brotliWriter) startBlocks() error {
 	b.blockMode = true
 	held := b.held
 	b.held = b.held[:0]
-	if len(held) == 0 {
-		return nil
-	}
-	_, err := b.block.Write(held)
+	_, err := b.writeBlocks(held)
 	return err
 }
 
@@ -189,5 +214,8 @@ func (b *brotliWriter) Close() error {
 		}
 	}
 	b.dst = nil
+	if b.blockErr != nil {
+		return b.blockErr
+	}
 	return b.block.Close()
 }

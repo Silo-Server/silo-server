@@ -142,11 +142,17 @@ var heldBodies sync.Pool
 type heldBody struct {
 	buf bytes.Buffer
 	out io.Writer
+	err error
 }
 
 func (b *heldBody) Write(p []byte) (int, error) {
+	if b.err != nil {
+		return 0, b.err
+	}
 	if b.out != nil {
-		return b.out.Write(p)
+		n, err := b.out.Write(p)
+		b.err = err
+		return n, err
 	}
 	return b.buf.Write(p)
 }
@@ -335,7 +341,7 @@ func (w *compressWriter) stream() error {
 	if w.held.buf.Len() == 0 {
 		return nil
 	}
-	_, err := w.ResponseWriter.Write(w.held.buf.Bytes())
+	_, err := w.held.Write(w.held.buf.Bytes())
 	w.held.buf.Reset()
 	return err
 }
@@ -345,6 +351,9 @@ func (w *compressWriter) Write(p []byte) (int, error) {
 		w.WriteHeader(http.StatusOK)
 	}
 	if w.enc != nil {
+		if w.held != nil && w.held.err != nil {
+			return 0, w.held.err
+		}
 		if w.holding() {
 			// A body longer than its declared length streams, so the hold
 			// stays bounded by maxHeldLength.
@@ -367,7 +376,9 @@ func (w *compressWriter) Flush() {
 		w.WriteHeader(http.StatusOK)
 	}
 	if w.enc != nil {
-		_ = w.stream()
+		if err := w.stream(); err != nil {
+			return
+		}
 		_ = w.enc.Flush()
 	}
 	_ = http.NewResponseController(w.ResponseWriter).Flush()
@@ -418,6 +429,6 @@ func (w *compressWriter) close() {
 	} else {
 		b.buf.Reset()
 	}
-	b.out = nil
+	b.out, b.err = nil, nil
 	heldBodies.Put(b)
 }
