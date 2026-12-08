@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -136,5 +137,96 @@ func TestFetchCompatItemsByContentIDsFallback_LibraryOutsideAllowlistShortCircui
 	}
 	if repo.getByIDsWithAccessCalls != 0 {
 		t.Errorf("expected zero GetByIDsWithAccess calls; got %d", repo.getByIDsWithAccessCalls)
+	}
+}
+
+// callCountingImageResolver counts resolver invocations, not paths: each call
+// stands for one plugin round trip.
+type callCountingImageResolver struct {
+	calls int
+}
+
+func (r *callCountingImageResolver) ResolveImageURL(ctx context.Context, path, variant string) string {
+	return r.ResolveImageURLWithExpiry(ctx, path, variant).URL
+}
+
+func (r *callCountingImageResolver) ResolveImageURLs(ctx context.Context, paths []string, variant string) map[string]string {
+	out := make(map[string]string, len(paths))
+	for path, value := range r.ResolveImageURLsWithExpiry(ctx, paths, variant) {
+		out[path] = value.URL
+	}
+	return out
+}
+
+func (r *callCountingImageResolver) ResolveImageURLWithExpiry(_ context.Context, path, _ string) catalog.ResolvedImageURL {
+	r.calls++
+	return catalog.ResolvedImageURL{URL: "https://cdn.example.test/" + path}
+}
+
+func (r *callCountingImageResolver) ResolveImageURLsWithExpiry(_ context.Context, paths []string, _ string) map[string]catalog.ResolvedImageURL {
+	r.calls++
+	out := make(map[string]catalog.ResolvedImageURL, len(paths))
+	for _, path := range paths {
+		out[path] = catalog.ResolvedImageURL{URL: "https://cdn.example.test/" + path}
+	}
+	return out
+}
+
+// TestPresignCompatEpisodeTargetsBatchesPerImageType guards the episode-target
+// loaders against a per-row presign: every image on a page, here each from a
+// different series and season, resolves in one call per image type.
+func TestPresignCompatEpisodeTargetsBatchesPerImageType(t *testing.T) {
+	presign := func(n int) (int, map[string]compatEpisodeTarget) {
+		scanned := make([]compatEpisodeTarget, 0, n)
+		for i := range n {
+			id := strconv.Itoa(i)
+			scanned = append(scanned, compatEpisodeTarget{
+				Item: upstreamListItem{
+					ContentID:    "episode-" + id,
+					PosterPath:   "tvdb://still-" + id,
+					StillPath:    "tvdb://still-" + id,
+					BackdropPath: "tmdb://backdrop-" + id,
+					LogoPath:     "tmdb://logo-" + id,
+				},
+				SeriesImages: seriesImageSet{
+					ContentID:    "series-" + id,
+					PosterPath:   "tvdb://poster-" + id,
+					BackdropPath: "tmdb://backdrop-" + id,
+					LogoPath:     "tmdb://logo-" + id,
+				},
+				SeasonImages: seriesImageSet{ContentID: "season-" + id, PosterPath: "tvdb://season-" + id},
+				SeasonID:     "season-" + id,
+			})
+		}
+		resolver := &callCountingImageResolver{}
+		detailSvc := &catalog.DetailService{}
+		detailSvc.SetImageResolver(resolver)
+		targets := presignCompatEpisodeTargets(context.Background(), detailSvc, scanned)
+		return resolver.calls, targets
+	}
+
+	oneCalls, _ := presign(1)
+	pageCalls, targets := presign(200)
+	if oneCalls != 4 || pageCalls != oneCalls {
+		t.Fatalf("resolver calls: 1 row = %d, 200 rows = %d; want 4 for both (still, backdrop, logo, poster)", oneCalls, pageCalls)
+	}
+	if len(targets) != 200 {
+		t.Fatalf("targets = %d, want 200", len(targets))
+	}
+
+	got := targets["episode-7"]
+	for field, pair := range map[string][2]string{
+		"Item.PosterURL":           {got.Item.PosterURL, "tvdb://still-7"},
+		"Item.StillURL":            {got.Item.StillURL, "tvdb://still-7"},
+		"Item.BackdropURL":         {got.Item.BackdropURL, "tmdb://backdrop-7"},
+		"Item.LogoURL":             {got.Item.LogoURL, "tmdb://logo-7"},
+		"SeriesImages.PosterURL":   {got.SeriesImages.PosterURL, "tvdb://poster-7"},
+		"SeriesImages.BackdropURL": {got.SeriesImages.BackdropURL, "tmdb://backdrop-7"},
+		"SeriesImages.LogoURL":     {got.SeriesImages.LogoURL, "tmdb://logo-7"},
+		"SeasonImages.PosterURL":   {got.SeasonImages.PosterURL, "tvdb://season-7"},
+	} {
+		if pair[0] != "https://cdn.example.test/"+pair[1] {
+			t.Errorf("%s = %q, want the resolved URL of %s", field, pair[0], pair[1])
+		}
 	}
 }
