@@ -1906,9 +1906,9 @@ type PersonSearchOptions struct {
 }
 
 // SearchVisibleWithOptions lists the people the viewer can see through a
-// credit on a video item, ordered by name. Visibility is the person-detail
-// rule (GetVisible), narrowed to videoCreditTypes, so an episode credit counts
-// when the viewer can see the parent series.
+// credit on a video item, each page ordered by name. Visibility is the
+// person-detail rule (GetVisible), narrowed to videoCreditTypes, so an episode
+// credit counts when the viewer can see the parent series.
 //
 // A search term matches anywhere in the name, except that a one- or
 // two-character term matches only the start of the name or of a word after a
@@ -1972,17 +1972,13 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	}
 	const columns = `p.id, p.name, p.sort_name, p.bio, p.birth_date, p.death_date, p.birthplace, p.homepage,
 	p.photo_path, p.photo_source_path, p.photo_thumbhash, p.tmdb_id, p.imdb_id, p.tvdb_id, p.plex_guid, p.created_at, p.updated_at, p.metadata_refresh_attempted_at`
-	var query string
+	args = append(args, limit, offset)
+	page := fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
+	query := `SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where + ` ORDER BY p.name, p.id` + page
 	if searchPage {
 		// The page is sorted after the limit, in the database's collation
 		// like every other page.
-		args = append(args, limit, offset)
-		query = `SELECT ` + columns + ` FROM (SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where +
-			fmt.Sprintf(" LIMIT $%d OFFSET $%d", argIdx, argIdx+1) + `) p ORDER BY p.name, p.id`
-	} else {
-		args = append(args, limit, offset)
-		query = `SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where +
-			fmt.Sprintf(" ORDER BY p.name, p.id LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
+		query = `SELECT ` + columns + ` FROM (SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where + page + `) p ORDER BY p.name, p.id`
 	}
 	if opts.Term != "" {
 		// A term can match a handful of names or most of the table, so each
