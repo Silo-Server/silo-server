@@ -11,7 +11,6 @@ import {
   type SubtitleDynamicRange,
   subtitleBrightnessFilter,
 } from "@/lib/subtitleBrightness";
-import { ProfileDefaultOverrideClearError } from "@/hooks/queries/profileDefaults";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { LanguageSelect } from "@/components/settings/LanguageSelect";
 import { MetadataLanguageSetting } from "@/components/settings/MetadataLanguageSetting";
@@ -265,11 +264,7 @@ function ProfileSubtitleAppearanceSettings() {
       toast.success(t("web.settings.subtitleAppearance.saved"));
     } catch (error) {
       if (error instanceof StaleApiRequestContextError) return;
-      if (error instanceof ProfileDefaultOverrideClearError) {
-        toast.error(t("web.settings.device.settingResetFailed"));
-      } else {
-        toast.error(t("web.settings.subtitleAppearance.saveFailed"));
-      }
+      toast.error(t("web.settings.subtitleAppearance.saveFailed"));
     } finally {
       setPending(false);
     }

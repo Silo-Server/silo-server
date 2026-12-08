@@ -24,12 +24,6 @@ import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
  * this is that logic with the key as a parameter.
  */
 
-export class ProfileDefaultOverrideClearError extends Error {
-  constructor(cause: unknown) {
-    super("Couldn't clear this device's override", { cause });
-  }
-}
-
 const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
 const DEVICE_SCOPE: SettingIdentity = { scope: "profile_device" };
 
@@ -63,7 +57,7 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
         if (isSettingValueMissing(error)) return;
         // The profile value is already stored, so callers must not read this
         // as a change that wasn't saved; the settings re-read decides.
-        throw new ProfileDefaultOverrideClearError(error);
+        throw new Error("Couldn't clear this device's override", { cause: error });
       }
     },
     [clearValue, effective, setValue],
