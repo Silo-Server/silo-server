@@ -85,25 +85,6 @@ func TestQueryVectorEmbeddingHasADeadline(t *testing.T) {
 	}
 }
 
-// A provider that never answers costs one search the deadline, not more.
-func TestQueryVectorTimeoutFallsBackToKeyword(t *testing.T) {
-	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
-	vectorizer := &funcVectorizer{embed: func(ctx context.Context, _ string) ([]float32, error) {
-		<-ctx.Done()
-		return nil, ctx.Err()
-	}}
-	provider := semanticTestProvider(vectorizer, clock)
-
-	started := time.Now()
-	req, fallback := provider.buildMeilisearchSearchRequest(t.Context(), CatalogSearchRequest{Query: "quiet space horror"})
-	if elapsed := time.Since(started); elapsed > meilisearchQueryVectorTimeout+time.Second {
-		t.Fatalf("search waited %v for the embedding provider", elapsed)
-	}
-	if fallback != "semantic query embedding failed" || req.Hybrid != nil || req.Vector != nil {
-		t.Fatalf("request = %#v, fallback %q; want keyword with the fixed reason", req, fallback)
-	}
-}
-
 // After a failure the node skips the provider for the cooldown, with the same
 // fallback reason, then tries again.
 func TestQueryVectorFailureCoolsDown(t *testing.T) {

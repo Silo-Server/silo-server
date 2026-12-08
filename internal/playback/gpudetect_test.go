@@ -430,13 +430,6 @@ func (e *hwAccelTestEnv) addRenderDevice(t *testing.T, name string, vendor strin
 	}
 }
 
-func (e *hwAccelTestEnv) addNVIDIADevice(t *testing.T, name string) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(e.devDir, name), []byte{}, 0o600); err != nil {
-		t.Fatalf("create nvidia device: %v", err)
-	}
-}
-
 func writeFakeFFmpeg(t *testing.T, probe fakeFFmpegProbe) fakeFFmpegBinary {
 	t.Helper()
 	dir := t.TempDir()

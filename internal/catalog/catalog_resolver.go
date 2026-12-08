@@ -2214,6 +2214,14 @@ func normalizeCatalogSectionLibraryIDs(single *int, multiple []int) []int {
 	return result
 }
 
+// ParseCatalogCollectionQueryDefinition decodes a server smart collection's
+// stored query_definition JSON, translating legacy section filter payloads
+// (filter_type, filter_library_id, filter_library_ids) into a normalized,
+// validated QueryDefinition.
+func ParseCatalogCollectionQueryDefinition(config json.RawMessage) (QueryDefinition, error) {
+	return parseCatalogCollectionQueryDefinition(config)
+}
+
 func parseCatalogCollectionQueryDefinition(config json.RawMessage) (QueryDefinition, error) {
 	if len(bytesTrimSpace(config)) == 0 || string(bytesTrimSpace(config)) == "{}" || string(bytesTrimSpace(config)) == "null" {
 		return QueryDefinition{}.Normalize(), nil

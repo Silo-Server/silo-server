@@ -31,15 +31,6 @@ func TestSignerRejectsExpiryAndTamper(t *testing.T) {
 	}
 }
 
-type fakeDirect struct{}
-
-func (fakeDirect) DirectURL(_ context.Context, key string, ttl, _ time.Duration) (string, time.Time, error) {
-	if key == "missing" {
-		return "", time.Time{}, errors.New("unavailable")
-	}
-	return "https://example/" + key, time.Now().Add(ttl), nil
-}
-
 func TestSignerRejectsWrongSecretAndExpiryTamper(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 7, 0, 0, time.UTC)
 	signer := NewSigner("secret", time.Hour)

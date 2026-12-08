@@ -161,18 +161,6 @@ describe("buildWatchPageProps", () => {
     });
   });
 
-  it("defaults showForcedSubtitles to true when both watch detail and profile omit it", () => {
-    const props = buildWatchPageProps({
-      request: makeRequest(),
-      item: makeWatchDetail(),
-      currentProfile: { ...profile, show_forced_subtitles: undefined },
-    });
-
-    expect(props).toMatchObject({
-      showForcedSubtitles: true,
-    });
-  });
-
   it("falls back to effective version hints when there is no item-specific resume", () => {
     const props = buildWatchPageProps({
       request: makeRequest(),

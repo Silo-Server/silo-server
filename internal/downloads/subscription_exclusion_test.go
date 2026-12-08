@@ -14,7 +14,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -206,31 +205,6 @@ func TestMonitorSyncSkipsWatchedEpisodesPostgres(t *testing.T) {
 			}
 		})
 	}
-}
-
-type chunkedProgressStore struct {
-	userstore.UserStore
-	completed map[string]bool
-	calls     []int
-	err       error
-}
-
-func (s *chunkedProgressStore) ListProgressByMediaItems(_ context.Context, _ string, ids []string) (map[string]userstore.WatchProgress, error) {
-	s.calls = append(s.calls, len(ids))
-	if s.err != nil {
-		return nil, s.err
-	}
-	out := map[string]userstore.WatchProgress{}
-	for _, id := range ids {
-		out[id] = userstore.WatchProgress{MediaItemID: id, Completed: s.completed[id]}
-	}
-	return out, nil
-}
-
-type chunkedProgressStores struct{ store *chunkedProgressStore }
-
-func (p chunkedProgressStores) ForUser(context.Context, int) (userstore.UserStore, error) {
-	return p.store, nil
 }
 
 // TestConcurrentPreparedMonitorSyncsShareFreeSlotsDB pins that monitors of one

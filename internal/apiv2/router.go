@@ -536,6 +536,11 @@ type Dependencies struct {
 	uploadPartReadTimeout time.Duration
 	// testRegister registers probe operations; tests only.
 	testRegister func(*Registry)
+	// probeSchemas lets testRegister run against the shared base schemas,
+	// adding only the probes' own types, for tests that neither inspect nor
+	// mutate the schema map. Building every base schema again costs about
+	// 200 ms per handler.
+	probeSchemas bool
 }
 
 // sealedHandler is what NewHandler hands out: the finished router behind an
@@ -579,7 +584,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	newConfig := runtimeHumaConfig
 	fromSnapshot := true
-	if deps.testRegister != nil {
+	switch {
+	case deps.testRegister != nil && deps.probeSchemas:
+		newConfig = probeHumaConfig
+	case deps.testRegister != nil:
 		// Test callbacks register extra routes and may inspect or mutate the
 		// schema map, so build them against a fresh uncached Huma registry and
 		// keep runtimeSchemaRegistry strictly read-only.
@@ -692,7 +700,7 @@ func nameMultipartForm(oapi *huma.OpenAPI, op *huma.Operation, media *huma.Media
 	if name == "" || media.Schema == nil || media.Schema.Ref != "" {
 		return
 	}
-	if reg, ok := oapi.Components.Schemas.(*runtimeSchemaRegistry); ok {
+	if reg, ok := oapi.Components.Schemas.(interface{ claimBaseFormSchema(string) bool }); ok {
 		if reg.claimBaseFormSchema(name) {
 			media.Schema = &huma.Schema{Ref: schemaRefPrefix + name}
 			return

@@ -116,8 +116,13 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	}
 	// Raw allowance rows, uncapped: no Profile field carries them.
 	compared["allowedCollections"] = true
+	compared["allowedServerCollections"] = true
+	compared["allowedLiveServerCollections"] = true
+	compared["allowedServerDefs"] = true
 	compared["directTitles"] = true
 	compared["collectionTitles"] = true
+	compared["evaluatedSmartTitles"] = true
+	compared["smartEvalFailed"] = true
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		if !compared[f.Name] {
 			t.Errorf("profileLimits field %s maps to no profile field", f.Name)
@@ -128,20 +133,27 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	strict := profileLimits{pin: true, child: true, ceiling: "PG", advisoryAge: &age, requireAdvisoryAge: true, requestsBlocked: true,
 		restricted: true, libraries: []int{1}, quality: quality}
 	profileWidenings := map[string]func(*profileLimits){
-		"pin":                func(p *profileLimits) { p.pin = false },
-		"primary":            func(p *profileLimits) { p.primary = true },
-		"child":              func(p *profileLimits) { p.child = false },
-		"ceiling":            func(p *profileLimits) { p.ceiling = "" },
-		"advisoryAge":        func(p *profileLimits) { p.advisoryAge = nil },
-		"requireAdvisoryAge": func(p *profileLimits) { p.requireAdvisoryAge = false },
-		"requestsBlocked":    func(p *profileLimits) { p.requestsBlocked = false },
-		"restricted":         func(p *profileLimits) { p.restricted = false },
-		"libraries":          func(p *profileLimits) { p.libraries = []int{1, 2} },
-		"quality":            func(p *profileLimits) { p.quality = "" },
-		"allowedTitles":      func(p *profileLimits) { p.allowedTitles = []string{"movie-r"} },
-		"allowedCollections": func(p *profileLimits) { p.allowedCollections = []string{"family-night"} },
-		"directTitles":       func(p *profileLimits) { p.directTitles = []string{"movie-r"} },
-		"collectionTitles":   func(p *profileLimits) { p.collectionTitles = []string{"movie-r"} },
+		"pin":                          func(p *profileLimits) { p.pin = false },
+		"primary":                      func(p *profileLimits) { p.primary = true },
+		"child":                        func(p *profileLimits) { p.child = false },
+		"ceiling":                      func(p *profileLimits) { p.ceiling = "" },
+		"advisoryAge":                  func(p *profileLimits) { p.advisoryAge = nil },
+		"requireAdvisoryAge":           func(p *profileLimits) { p.requireAdvisoryAge = false },
+		"requestsBlocked":              func(p *profileLimits) { p.requestsBlocked = false },
+		"restricted":                   func(p *profileLimits) { p.restricted = false },
+		"libraries":                    func(p *profileLimits) { p.libraries = []int{1, 2} },
+		"quality":                      func(p *profileLimits) { p.quality = "" },
+		"allowedTitles":                func(p *profileLimits) { p.allowedTitles = []string{"movie-r"} },
+		"allowedCollections":           func(p *profileLimits) { p.allowedCollections = []string{"family-night"} },
+		"allowedServerCollections":     func(p *profileLimits) { p.allowedServerCollections = []string{"server-family"} },
+		"allowedLiveServerCollections": func(p *profileLimits) { p.allowedLiveServerCollections = []string{"server-family"} },
+		"allowedServerDefs": func(p *profileLimits) {
+			p.allowedServerDefs = []string{`["server-synced","mdblist",{},"https://mdblist.com/lists/example",{},"daily"]`}
+		},
+		"directTitles":         func(p *profileLimits) { p.directTitles = []string{"movie-r"} },
+		"collectionTitles":     func(p *profileLimits) { p.collectionTitles = []string{"movie-r"} },
+		"evaluatedSmartTitles": func(p *profileLimits) { p.evaluatedSmartTitles = []string{"server-smart:movie-r"} },
+		"smartEvalFailed":      func(p *profileLimits) { p.smartEvalFailed = true },
 	}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		widen, ok := profileWidenings[f.Name]
@@ -154,6 +166,13 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 		if !loose.looserThan(strict) {
 			t.Errorf("looserThan misses a looser %s", f.Name)
 		}
+	}
+	// An unevaluable smart collection on the restored side must fail closed
+	// even when live also failed to evaluate the same smart collection.
+	bothFailed := strict
+	bothFailed.smartEvalFailed = true
+	if !bothFailed.looserThan(bothFailed) {
+		t.Error("looserThan carried credentials when both sides had unevaluable smart collections")
 	}
 	// A household manager without a PIN, where the live one has one, under
 	// another profile id too.

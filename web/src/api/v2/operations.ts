@@ -50,6 +50,8 @@ export const v2Operations = {
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}": "deleteAdminUserProfile",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections/{collection_id}":
     "disallowAdminUserProfileCollection",
+  "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections/{collection_id}":
+    "disallowAdminUserProfileServerCollection",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/{item_id}":
     "disallowAdminUserProfileTitle",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/avatar": "deleteAdminUserProfileAvatar",
@@ -106,6 +108,8 @@ export const v2Operations = {
   "DELETE /api/v2/profile/sections": "resetProfileSectionOverrides",
   "DELETE /api/v2/profiles/{id}": "deleteProfile",
   "DELETE /api/v2/profiles/{id}/allowed-collections/{collection_id}": "disallowCollection",
+  "DELETE /api/v2/profiles/{id}/allowed-server-collections/{collection_id}":
+    "disallowServerCollection",
   "DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}": "disallowTitle",
   "DELETE /api/v2/profiles/{id}/avatar": "deleteProfileAvatar",
   "DELETE /api/v2/progress/{media_item_id}/position": "clearResumePosition",
@@ -363,6 +367,8 @@ export const v2Operations = {
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}": "getAdminUserProfile",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections":
     "listAdminUserProfileAllowedCollections",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections":
+    "listAdminUserProfileAllowedServerCollections",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles":
     "listAdminUserProfileAllowedTitles",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/catalog": "listAdminUserProfileCatalogItems",
@@ -589,6 +595,7 @@ export const v2Operations = {
   "GET /api/v2/profiles": "listProfiles",
   "GET /api/v2/profiles/household/sessions": "listHouseholdSessions",
   "GET /api/v2/profiles/{id}/allowed-collections": "listAllowedCollections",
+  "GET /api/v2/profiles/{id}/allowed-server-collections": "listAllowedServerCollections",
   "GET /api/v2/profiles/{id}/allowed-titles": "listAllowedTitles",
   "GET /api/v2/progress": "listProgress",
   "GET /api/v2/progress/capabilities": "getProgressCapabilities",
@@ -1102,6 +1109,8 @@ export const v2Operations = {
   "PUT /api/v2/admin/users/{id}/access-group-management": "updateAdminUserAccessGroupManagement",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections/{collection_id}":
     "allowAdminUserProfileCollection",
+  "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections/{collection_id}":
+    "allowAdminUserProfileServerCollection",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/{item_id}":
     "allowAdminUserProfileTitle",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/avatar": "uploadAdminUserProfileAvatar",
@@ -1157,6 +1166,7 @@ export const v2Operations = {
   "PUT /api/v2/onboarding/progress": "updateOnboardingProgress",
   "PUT /api/v2/profile/sections": "replaceProfileSectionOverrides",
   "PUT /api/v2/profiles/{id}/allowed-collections/{collection_id}": "allowCollection",
+  "PUT /api/v2/profiles/{id}/allowed-server-collections/{collection_id}": "allowServerCollection",
   "PUT /api/v2/profiles/{id}/allowed-titles/{item_id}": "allowTitle",
   "PUT /api/v2/profiles/{id}/avatar": "uploadProfileAvatar",
   "PUT /api/v2/ratings/{item_id}": "setRating",

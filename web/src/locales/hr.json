@@ -2250,6 +2250,12 @@
       "value": "Isključeno"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Svjetlina se sprema samo na ovom uređaju. Drugi uređaji upotrebljavaju postavke profila."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2770,6 +2776,18 @@
     {
       "type": 0,
       "value": "Izgled titlova"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Postavite zasebnu svjetlinu titlova za reprodukciju sadržaja SDR, HDR i Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Svjetlina titlova"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -40300,6 +40318,12 @@
       "value": " za prelazak na drugu administratorsku stranicu."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Svjetlina titlova"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -51138,6 +51162,12 @@
       "value": "Da bi se i to prenijelo, svaka osoba uvozi iz vlastitog Plex računa u odjeljku Postavke → Uvoz povijesti."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Ocjene"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -51496,6 +51526,12 @@
     {
       "type": 0,
       "value": "Upareno"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Ocjene"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -78106,6 +78142,90 @@
       "value": "Sinkroniziraj online oznake"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", unos "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Ukloni"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Svaka je adresa navedena pod izvorom koji ju je prvi pronašao, pa se neki od vaših unosa može prikazati u drugoj grupi, a promijenjena adresa može se oko pet minuta prikazivati dvaput."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Vaše najavljene krajnje točke"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Izvedeno iz UDP priključka "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Otkriveno na ovom poslužitelju"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Vaš unos"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Adresa hosta"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Mapiranje priključka na usmjerivaču"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Javna adresa putem STUN-a"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Procijenjeno iz STUN-a i priključka"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adrese koje ovaj poslužitelj nudi uređajima"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -78144,10 +78264,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Dodaj adresu"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Dodatne adrese putem kojih uređaji mogu pokušati izravno pristupiti ovom poslužitelju: do osam unosa host:port, odvojenih zarezima, u obliku IP adresa ili DNS naziva. Upotrijebite vanjski port koji prosljeđuje vaš usmjerivač ili vatrozid; može se razlikovati od UDP porta samog poslužitelja."
+      "value": "Do 8 dodatnih adresa koje uređaji mogu pokušati, svaka u obliku IP adrese ili DNS naziva s vanjskim priključkom koji prosljeđuje vaš usmjerivač ili vatrozid, a koji se može razlikovati od UDP priključka poslužitelja."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -78190,10 +78316,112 @@
       "value": "Nijedan uređaj nije izravno povezan s ovim poslužiteljem."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Nijedan uređaj ne odgovara upitu „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Udaljena adresa"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Pretraži po uređaju ili računu"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " uređaja"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " uređaja"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prikazano "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " od "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " uređaja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -78292,10 +78520,28 @@
       "value": "Međuspremnik socketa za slanje"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Mreža"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Ovaj poslužitelj"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Podešavanje hosta"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Prilagodba hosta i slušatelji"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -78400,6 +78646,16 @@
       "value": "Mapiranje portova"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Javna IP adresa: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -78421,7 +78677,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Uključivanjem ove postavke otvara se UDP priključak za izravne veze te se od usmjerivača traži njegovo prosljeđivanje kada je uključena opcija „Mapiranje priključaka“. „Pokreni provjeru“ samo provjerava trenutačno stanje."
+      "value": "„Pokreni provjeru“ traži od STUN poslužitelja javnu adresu ovog poslužitelja i, kada je uključeno „Mapiranje priključaka“, traži usmjerivač koji može mapirati priključke, a pritom ništa ne mijenja."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -78744,16 +79000,68 @@
       "value": "Nepoznato"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Dodaj poslužitelj"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Do 8 unosa host:port odvojenih zarezom. Ostavite prazno za korištenje zadanih vrijednosti."
+      "value": "Do 8 poslužitelja koji Silu javljaju njegovu javnu adresu; ako ih nema, Silo koristi zadane."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN poslužitelji"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " uređaj povezan je izravno"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " uređaja povezana su izravno"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " uređaja povezano je izravno"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -121718,6 +122026,30 @@
       "value": "Prati"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Redoslijed na MDBListu"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Prilagođeni redoslijed"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Prilagođeni redoslijed prati redoslijed koji je ručno postavljen opcijom Custom Order na stranici popisa na MDBListu. Za popise koje nitko nije preuredio zadržite rangiranje MDBLista. Privatni popisi uvijek dolaze prema rangiranju MDBLista. Da bi se naslovi prikazivali ovim redoslijedom, ostavite Redoslijed postavljen na Redoslijed popisa."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Rangiranje MDBLista"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -149253,6 +149585,12 @@
       "value": "Nijedan drugi profil nema ograničenje dobne oznake ili preporučene dobi."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Označeni profili mogu gledati svaki naslov u ovoj kolekciji čak i ako je iznad njihova ograničenja. Naslovi dodani pri ažuriranju kolekcije također su dopušteni."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -149443,6 +149781,122 @@
     {
       "type": 0,
       "value": "Pretraživanje…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslov"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslov · Pauzirano: ova kolekcija poslužitelja je skrivena"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova · Pauzirano: ova kolekcija poslužitelja je skrivena"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcija poslužitelja · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " naslova · Pauzirano: ova kolekcija poslužitelja je skrivena"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -156261,6 +156715,12 @@
       "value": "Nije moguće provjeriti kompatibilnost postavki"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Promijeni svjetlinu"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -157757,6 +158217,12 @@
       "value": "Napredak"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Ocjene"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -159230,7 +159696,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednokratno kopirajte povijest gledanja, popis za gledanje i favorite iz Embyja, Plexa ili Jellyfina."
+      "value": "Jednokratno kopirajte povijest gledanja iz Embyja, Plexa ili Jellyfina, zajedno s popisom za gledanje, favoritima i ocjenama koje izvor čuva."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -164162,6 +164628,60 @@
       "value": "Pozadina i položaj"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Postavite zasebnu svjetlinu titlova za reprodukciju sadržaja SDR, HDR i Dolby Vision. Zatamnjuje tekstne, ASS i PGS titlove bez prozirnosti."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Svjetlina za reprodukciju sadržaja Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Svjetlina za Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Svjetlina za reprodukciju sadržaja HDR10, HDR10+ i HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Svjetlina za HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Raspon za pregled"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Svjetlina za reprodukciju sadržaja standardnog dinamičkog raspona."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Svjetlina za SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Svjetlina"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -164642,6 +165162,46 @@
     {
       "type": 0,
       "value": "Neprozirnost pozadine"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Svjetlina"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Reproducira se: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Zatamnjuje tekstne, ASS i PGS titlove, ali ih ne čini prozirnima."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

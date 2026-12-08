@@ -2283,6 +2283,12 @@
       "value": "Wył."
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Jasność jest zapisywana tylko na tym urządzeniu. Inne urządzenia używają ustawień profilu."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2803,6 +2809,18 @@
     {
       "type": 0,
       "value": "Wygląd napisów"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Ustaw osobną jasność napisów dla odtwarzania SDR, HDR i Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Jasność napisów"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -44858,6 +44876,12 @@
       "value": ", aby przejść do innej strony administracyjnej."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Jasność napisów"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -57037,6 +57061,12 @@
       "value": "Aby je przenieść, każda osoba importuje dane z własnego konta Plex w sekcji Ustawienia → Import historii."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Oceny"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -57435,6 +57465,12 @@
     {
       "type": 0,
       "value": "Dopasowano"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Oceny"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -86190,6 +86226,90 @@
       "value": "Synchronizuj znaczniki online"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", wpis "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Usuń"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Każdy adres jest wymieniony przy źródle, które wykryło go jako pierwsze, więc jeden z twoich wpisów może pojawić się w innej grupie, a zmieniony adres może być widoczny dwukrotnie przez około pięć minut."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Twoje ogłaszane punkty końcowe"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Wyznaczone na podstawie portu UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Wykryte na tym serwerze"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Twój wpis"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Adres hosta"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Mapowanie portów routera"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Adres publiczny przez STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Odgadnięty na podstawie STUN i portu"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adresy oferowane urządzeniom przez ten serwer"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -86228,10 +86348,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Dodaj adres"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Dodatkowe adresy, pod którymi urządzenia mogą próbować łączyć się bezpośrednio z tym serwerem: do ośmiu wpisów host:port rozdzielonych przecinkami, jako adresy IP lub nazwy DNS. Użyj portu zewnętrznego przekierowanego przez router lub zaporę; może się on różnić od portu UDP samego serwera."
+      "value": "Do 8 dodatkowych adresów, które urządzenia mogą wypróbować, każdy jako adres IP lub nazwa DNS z portem zewnętrznym przekierowanym przez router lub zaporę; może się on różnić od portu UDP serwera."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -86274,10 +86400,136 @@
       "value": "Żadne urządzenie nie jest połączone bezpośrednio z tym serwerem."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Żadne urządzenie nie pasuje do „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Zdalny adres"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Szukaj według urządzenia lub konta"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokazano "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " urządzenia"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokazano "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " urządzeń"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokazano "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " urządzeń"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokazano "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " z "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " urządzenia"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -86376,10 +86628,28 @@
       "value": "Bufor wysyłania gniazda"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Sieć"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Ten serwer"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Dostrajanie hosta"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Dostrajanie hosta i gniazda nasłuchujące"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -86484,6 +86754,16 @@
       "value": "Mapowanie portów"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Publiczny adres IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -86505,7 +86785,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Włączenie tej opcji otwiera port UDP dla połączeń bezpośrednich i prosi router o jego przekierowanie, gdy włączone jest mapowanie portów. Sprawdzenie odczytuje tylko bieżący stan."
+      "value": "Przycisk „Uruchom sprawdzenie” pyta serwery STUN o publiczny adres tego serwera, a gdy włączone jest „Mapowanie portów”, szuka routera, który może mapować porty, niczego nie zmieniając."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -86828,16 +87108,80 @@
       "value": "Nieznane"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Dodaj serwer"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Do 8 wpisów host:port rozdzielonych przecinkami. Pozostaw puste, aby użyć wartości domyślnych."
+      "value": "Do 8 serwerów, które podają aplikacji Silo jej publiczny adres; bez nich Silo używa serwerów domyślnych."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Serwery STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " urządzenie połączone bezpośrednio"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " urządzenia połączone bezpośrednio"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " urządzeń połączonych bezpośrednio"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " urządzenia połączonego bezpośrednio"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -132487,6 +132831,30 @@
       "value": "Śledzi"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Kolejność MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Kolejność własna"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Kolejność własna odpowiada kolejności ustawionej ręcznie opcją Custom Order na stronie listy w serwisie MDBList. Dla list, których nikt nie uporządkował, zostaw ranking MDBList. Listy prywatne zawsze mają kolejność według rankingu MDBList. Aby wyświetlać tytuły w tej kolejności, zostaw w polu Kolejność wartość Kolejność listy."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Ranking MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -161817,6 +162185,12 @@
       "value": "Żaden inny profil nie ma limitu kategorii wiekowej ani wieku odbiorców."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Zaznaczone profile mogą oglądać każdy tytuł z tej kolekcji, nawet jeśli przekracza ich limit. Tytuły dodawane podczas aktualizacji kolekcji też będą dozwolone."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -162007,6 +162381,154 @@
     {
       "type": 0,
       "value": "Wyszukiwanie…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcja serwera · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tytuł"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcja serwera · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tytuły"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcja serwera · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tytułów"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcja serwera · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tytułu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcja serwera · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tytuł · Wstrzymano: ta kolekcja serwera jest ukryta"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcja serwera · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tytuły · Wstrzymano: ta kolekcja serwera jest ukryta"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcja serwera · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tytułów · Wstrzymano: ta kolekcja serwera jest ukryta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kolekcja serwera · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " tytułu · Wstrzymano: ta kolekcja serwera jest ukryta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -169203,6 +169725,12 @@
       "value": "Nie udało się sprawdzić zgodności ustawień"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Zmień jasność"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -170811,6 +171339,12 @@
       "value": "Postęp"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Oceny"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -172306,7 +172840,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Jednorazowo skopiuj historię oglądania, listę do obejrzenia i ulubione z serwera Emby, Plex lub Jellyfin."
+      "value": "Jednorazowo skopiuj historię oglądania z serwera Emby, Plex lub Jellyfin wraz z listą do obejrzenia, ulubionymi i ocenami, które przechowuje to źródło."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -177369,6 +177903,60 @@
       "value": "Tło i położenie"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Ustaw osobną jasność napisów dla odtwarzania SDR, HDR i Dolby Vision. Przyciemnia napisy tekstowe, ASS i PGS bez dodawania przezroczystości."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Jasność podczas odtwarzania Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Jasność Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Jasność podczas odtwarzania HDR10, HDR10+ i HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Jasność HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Zakres podglądu"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Jasność podczas odtwarzania w standardowym zakresie dynamiki."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Jasność SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Jasność"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -177849,6 +178437,46 @@
     {
       "type": 0,
       "value": "Krycie tła"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Jasność"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Odtwarzanie: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Przyciemnia napisy tekstowe, ASS i PGS bez dodawania przezroczystości."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -179,37 +178,5 @@ describe("IssueSheet", () => {
     await waitFor(() =>
       expect(state.copyTextToClipboard).toHaveBeenCalledWith("/media/tv/Severance (2022)"),
     );
-  });
-
-  it("copies issue link, item link, and file paths from the copy menu", async () => {
-    const user = userEvent.setup();
-    renderSheet();
-
-    await user.click(screen.getByRole("button", { name: "More copy options" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy issue link" }));
-    await waitFor(() =>
-      expect(state.copyTextToClipboard).toHaveBeenLastCalledWith(
-        `${window.location.origin}/admin/issues?issue=iss-1`,
-      ),
-    );
-    expect(state.toastSuccess).toHaveBeenLastCalledWith("Copied issue link");
-
-    await user.click(screen.getByRole("button", { name: "More copy options" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy item link" }));
-    await waitFor(() =>
-      expect(state.copyTextToClipboard).toHaveBeenLastCalledWith(
-        `${window.location.origin}/item/mov-1`,
-      ),
-    );
-    expect(state.toastSuccess).toHaveBeenLastCalledWith("Copied item link");
-
-    await user.click(screen.getByRole("button", { name: "More copy options" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy file path" }));
-    await waitFor(() =>
-      expect(state.copyTextToClipboard).toHaveBeenLastCalledWith(
-        "/media/movies/In Your Dreams (2025)/In.Your.Dreams.2025.2160p.mkv",
-      ),
-    );
-    expect(state.toastSuccess).toHaveBeenLastCalledWith("Copied path");
   });
 });

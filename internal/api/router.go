@@ -2695,6 +2695,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		historyImportSvc.SetLocalNetworkAccess(localNetworkAccess)
 		historyIdentity := watchstate.NewStableIdentityResolver(itemRepo, episodeRepo, providerIDRepo)
 		historyImportSvc.SetStableIdentityResolver(historyIdentity)
+		historyImportSvc.SetRatingsWriter(ratingsRepo)
 		// Shows hidden from the source's Continue Watching are dropped through
 		// the same tracker as Home dismissals, so interest recomputes.
 		historyImportSvc.SetContinueWatchingStores(
@@ -3474,9 +3475,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// the user store is PostgreSQL in the same database.
 		if viewerResolver != nil && deps.DB != nil {
 			if shared, ok := deps.UserStoreProvider.(interface{ StoresAccountsIn(*pgxpool.Pool) bool }); ok && shared.StoresAccountsIn(deps.DB) {
+				smartQuery := &catalog.QueryExecutor{Pool: deps.DB}
 				v2deps.TitleAllowances = handlers.NewTitleAllowanceHandler(personalDataHandler, viewerResolver, pgstore.NewTitleAllowances(deps.DB)).
-					WithSmartCollections(&catalog.QueryExecutor{Pool: deps.DB}).
-					WithCollectionOwners(collectionOwners)
+					WithSmartCollections(smartQuery).
+					WithCollectionOwners(collectionOwners).
+					WithServerCollections(catalog.NewLibraryCollectionRepository(deps.DB)).
+					WithSmartMemberRefresher(&catalog.SmartCountRefresher{Pool: deps.DB, Executor: smartQuery})
 			}
 		}
 	}

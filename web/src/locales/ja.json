@@ -2192,6 +2192,12 @@
       "value": "オフ"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "明るさはこのデバイスにのみ保存されます。他のデバイスではプロフィールの設定が使用されます。"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2712,6 +2718,18 @@
     {
       "type": 0,
       "value": "字幕の外観"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR、HDR、Dolby Visionの再生ごとに字幕の明るさを設定します。"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "字幕の明るさ"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -32836,6 +32854,12 @@
       "value": "を押すと別の管理ページに移動できます。"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "字幕の明るさ"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -40687,6 +40711,12 @@
       "value": "これらを移行するには、各ユーザーが設定 → 履歴インポートで自分のPlexアカウントからインポートしてください。"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "評価"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -40969,6 +40999,12 @@
     {
       "type": 0,
       "value": "一致"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "評価"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -63629,6 +63665,94 @@
       "value": "オンラインマーカーを同期"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": "、エントリー"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "各アドレスは最初に検出したソースの下に表示されます。そのため、入力したエントリーが別のグループに表示されたり、変更されたアドレスが約5分間重複して表示されたりすることがあります。"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "アナウンスするエンドポイント"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "UDPポート"
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "から導出"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "このサーバーで検出"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "入力したエントリー"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "ホストアドレス"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "ルーターのポートマッピング"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "STUN経由のパブリックアドレス"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "STUNとポートから推測"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "このサーバーがデバイスに提供するアドレス"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -63667,10 +63791,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "アドレスを追加"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "デバイスがこのサーバーへの直接接続を試みるための追加アドレスです。IPアドレスまたはDNS名で、host:port形式のエントリを最大8件までカンマ区切りで入力してください。ルーターまたはファイアウォールが転送する外部ポートを使用してください。サーバー自身のUDPポートとは異なる場合があります。"
+      "value": "デバイスが試行できる追加アドレスを最大8件まで指定します。各エントリーは、IPアドレスまたはDNS名と、ルーターやファイアウォールが転送する外部ポートの組み合わせです。外部ポートはサーバーのUDPポートと異なる場合があります。"
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -63713,10 +63843,60 @@
       "value": "このサーバーに直接接続しているデバイスはありません。"
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」に一致するデバイスはありません。"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "リモートアドレス"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "デバイスまたはアカウントで検索"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "台中"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "台を表示"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -63815,10 +63995,28 @@
       "value": "ソケット送信バッファー"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "ネットワーク"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "このサーバー"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "ホストのチューニング"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "ホストのチューニングとリスナー"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -63923,6 +64121,16 @@
       "value": "ポートマッピング"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "パブリックIP："
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -63944,7 +64152,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "これをオンにするとダイレクト接続用のUDPポートが開き、「ポートマッピング」がオンの場合はルーターにポート転送をリクエストします。「チェックを実行」では現在の状態を確認するだけです。"
+      "value": "「チェックを実行」では、STUNサーバーにこのサーバーのパブリックアドレスを問い合わせ、「ポートマッピング」がオンの場合はポートをマッピングできるルーターを探します。設定は何も変更しません。"
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -64267,16 +64475,44 @@
       "value": "不明"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "サーバーを追加"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "host:port形式のエントリーをカンマ区切りで最大8件まで指定します。デフォルトを使用する場合は空欄にしてください。"
+      "value": "Siloにパブリックアドレスを通知するサーバーを最大8件まで指定します。指定しない場合は、Siloのデフォルトが使用されます。"
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUNサーバー"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "台のデバイスが直接接続中"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -101252,6 +101488,30 @@
       "value": "フォロー対象"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBListの並び順"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "カスタム順"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "カスタム順は、リストのMDBListページでCustom Orderを使って手動で設定した順序に従います。誰も並べ替えていないリストでは、MDBListランキングのままにしてください。非公開リストは常にMDBListランキング順になります。この順序でタイトルを表示するには、「並び順」を「リストの順序」のままにしてください。"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBListランキング"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -125084,6 +125344,12 @@
       "value": "年齢制限が設定されているプロフィールは他にありません。"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "チェックしたプロフィールは、制限を超えていてもこのコレクションのすべてのタイトルを視聴できます。コレクションの更新で追加されたタイトルも許可されます。"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -125270,6 +125536,58 @@
     {
       "type": 0,
       "value": "検索中…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "サーバーのコレクション · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "タイトル"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "サーバーのコレクション · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "タイトル · 一時停止中：このサーバーのコレクションは非表示です"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -131338,6 +131656,12 @@
       "value": "設定の互換性を確認できませんでした"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "明るさを変更"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -132416,6 +132740,12 @@
     {
       "type": 0,
       "value": "進行状況"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "評価"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -133823,7 +134153,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby、Plex、Jellyfinから視聴履歴、ウォッチリスト、お気に入りを一度だけコピーします。"
+      "value": "Emby、Plex、Jellyfinから視聴履歴を、ソースにあるウォッチリスト、お気に入り、評価とともに一度だけコピーします。"
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -138301,6 +138631,60 @@
       "value": "背景と位置"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR、HDR、Dolby Visionの再生ごとに字幕の明るさを設定します。テキスト、ASS、PGS字幕を透明にせずに暗くします。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision再生時の明るさです。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Visionの明るさ"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10、HDR10+、HLG再生時の明るさです。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDRの明るさ"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "プレビューのダイナミックレンジ"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "標準ダイナミックレンジ（SDR）再生時の明るさです。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDRの明るさ"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "明るさ"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -138781,6 +139165,46 @@
     {
       "type": 0,
       "value": "背景の不透明度"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "明るさ"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 1,
+      "value": "range"
+    },
+    {
+      "type": 0,
+      "value": "で再生中"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "テキスト、ASS、PGS字幕を透明にせずに暗くします。"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

@@ -2217,6 +2217,12 @@
       "value": "Изключено"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Яркостта се запазва само на това устройство. Другите устройства използват настройките на профила."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2743,18 @@
     {
       "type": 0,
       "value": "Изглед на субтитрите"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Задайте отделна яркост на субтитрите за възпроизвеждане в SDR, HDR и Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Яркост на субтитрите"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36472,6 +36490,12 @@
       "value": ", за да отидете на друга администраторска страница."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Яркост на субтитрите"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -45825,6 +45849,12 @@
       "value": "За да ги прехвърли, всеки човек импортира от собствения си акаунт в Plex в „Настройки → Импортиране на история“."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46143,6 +46173,12 @@
     {
       "type": 0,
       "value": "Съпоставени"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -70912,6 +70948,90 @@
       "value": "Синхронизиране на онлайн маркери"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", запис "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Премахване"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Всеки адрес е посочен под източника, който пръв го е открил, така че някой от вашите записи може да се покаже в друга група, а променен адрес може да се показва два пъти за около пет минути."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Вашите обявени крайни точки"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Изведени от UDP порт "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Открити на този сървър"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Ваш запис"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Адрес на хоста"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Пренасочване на порт в рутера"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Публичен адрес чрез STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Предположен от STUN и порта"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Адреси, които този сървър предлага на устройствата"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70950,10 +71070,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Добавяне на адрес"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Допълнителни адреси, на които устройствата могат да опитат да се свържат директно с този сървър: до осем записа host:port, разделени със запетаи, като IP адреси или DNS имена. Използвайте външния порт, който рутерът или защитната стена пренасочва; той може да се различава от собствения UDP порт на сървъра."
+      "value": "До 8 допълнителни адреса, които устройствата могат да опитат – всеки е IP адрес или DNS име с външния порт, който рутерът или защитната стена пренасочва; той може да се различава от UDP порта на сървъра."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -70996,10 +71122,88 @@
       "value": "Няма устройство, свързано директно с този сървър."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Няма устройство, което да отговаря на „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Отдалечен адрес"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Търсене по устройство или акаунт"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показани "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " от "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " устройство"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показани "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " от "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " устройства"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -71098,10 +71302,28 @@
       "value": "Буфер за изпращане на сокета"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Мрежа"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Този сървър"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Настройка на хоста"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Настройка на хоста и слушатели"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -71206,6 +71428,16 @@
       "value": "Пренасочване на портове"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Публичен IP адрес: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -71227,7 +71459,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Включването на тази опция отваря UDP порт за директни връзки и изисква от рутера да го пренасочи, когато опцията „Пренасочване на портове“ е включена. Бутонът „Изпълнение на проверка“ само проверява текущото състояние."
+      "value": "Бутонът „Изпълнение на проверка“ пита STUN сървърите за публичния адрес на този сървър и когато „Пренасочване на портове“ е включено, търси рутер, който може да пренасочва портове, без да променя нищо."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71550,16 +71782,56 @@
       "value": "Неизвестно"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Добавяне на сървър"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "До 8 записа host:port, разделени със запетаи. Оставете празно, за да се използват стойностите по подразбиране."
+      "value": "До 8 сървъра, които съобщават на Silo публичния му адрес; ако няма такива, Silo използва стойностите си по подразбиране."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN сървъри"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " устройство е свързано директно"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " устройства са свързани директно"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -111793,6 +112065,30 @@
       "value": "Следва"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Подредба в MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Персонализирана подредба"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Опцията „Персонализирана подредба“ следва реда, зададен ръчно с Custom Order на страницата на списъка в MDBList. Оставете „Класиране в MDBList“ за списъци, които никой не е пренареждал. Частните списъци винаги идват по класирането в MDBList. За да се показват заглавията в този ред, оставете за „Подредба“ стойността „Ред в списъка“."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Класиране в MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -137721,6 +138017,12 @@
       "value": "Никой друг профил няма възрастово ограничение или ограничение по препоръчителна възраст."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Отметнатите профили могат да гледат всяко заглавие в тази колекция, дори ако е над ограничението им. Заглавията, добавени при обновяване на колекцията, също са разрешени."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137911,6 +138213,90 @@
     {
       "type": 0,
       "value": "Търси се…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекция на сървъра · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " заглавие"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекция на сървъра · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " заглавия"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекция на сървъра · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " заглавие · На пауза: тази колекция на сървъра е скрита"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекция на сървъра · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " заглавия · На пауза: тази колекция на сървъра е скрита"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -144409,6 +144795,12 @@
       "value": "Не можа да се провери съвместимостта на настройките"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Промяна на яркостта"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -145703,6 +146095,12 @@
     {
       "type": 0,
       "value": "Напредък"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -147140,7 +147538,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Еднократно копиране на историята на гледане, списъка за гледане и любимите от Emby, Plex или Jellyfin."
+      "value": "Еднократно копиране на историята на гледане от Emby, Plex или Jellyfin заедно със списъка за гледане, любимите и оценките, които източникът съхранява."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -151881,6 +152279,60 @@
       "value": "Фон и позиция"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Задайте отделна яркост на субтитрите за възпроизвеждане в SDR, HDR и Dolby Vision. Затъмнява текстови, ASS и PGS субтитри без прозрачност."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Яркост при възпроизвеждане в Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Яркост за Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Яркост при възпроизвеждане в HDR10, HDR10+ и HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Яркост за HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Обхват за визуализацията"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Яркост при възпроизвеждане със стандартен динамичен обхват."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Яркост за SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Яркост"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -152361,6 +152813,46 @@
     {
       "type": 0,
       "value": "Непрозрачност на фона"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Яркост"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Възпроизвежда се в "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Затъмнява текстови, ASS и PGS субтитри, без да ги прави прозрачни."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

@@ -91,6 +91,10 @@ shares a prefix is never read as a revisioned variant. Within those prefixes it
 keeps an object only while a column listed in `artworkSweepSurfaces()`
 (`internal/metadata/artwork_reconcile.go`) references it, as the revision GC
 does, so a new column or table that holds cached artwork must be listed there.
+The sweep deletes under the collector's row locks (`deleteUnlessRecached`) and
+leaves an unreferenced object alone while its revision's collector row has
+`not_before` in the future, so replaced art inside its retention (see "Replaced
+art outlives its links" below) is the collector's to delete, not the sweep's.
 If its source can be a provider URL, it must also be in the provider-artwork
 backfill and repair queries (`imageCacheDiscoverySourceQuery` and
 `enqueueArtworkRepair` in `internal/metadata/image_cache_job_repo.go`):
@@ -530,7 +534,9 @@ most one bucket longer; a token link works for the token lifetime from the
 start of its bucket, so up to one bucket less. A capability requested for less than the default, such as an avatar or
 a pushed chapter thumbnail, takes no Window and keeps its extra lifetime within
 its own TTL: a local link works between its TTL and one bucket past it, an S3
-link for exactly its TTL, a token link for the token lifetime.
+link for exactly its TTL, a token link for the token lifetime. An avatar is
+never a token link: it lives in the operational store, which signs with SigV4
+or the local route.
 
 **Replaced art outlives its links.** Artwork a row stops naming waits in the
 revision collector for `artworkkey.ReplacedRetention` (76 hours: the Window plus

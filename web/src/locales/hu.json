@@ -2217,6 +2217,12 @@
       "value": "Ki"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "A fényerő csak ezen az eszközön van mentve. A többi eszköz a profil beállításait használja."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2743,18 @@
     {
       "type": 0,
       "value": "Felirat megjelenése"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Külön feliratfényerő beállítása SDR-, HDR- és Dolby Vision-lejátszáshoz."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Feliratfényerő"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36448,6 +36466,12 @@
       "value": "."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Feliratfényerő"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -45613,6 +45637,12 @@
       "value": "Ezek átviteléhez mindenki a saját Plex-fiókjából importáljon itt: Beállítások → Előzmények importálása."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Értékelések"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45931,6 +45961,12 @@
     {
       "type": 0,
       "value": "Egyeztetve"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Értékelések"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -70500,6 +70536,94 @@
       "value": "Online jelölők szinkronizálása"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": ". bejegyzés"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Eltávolítás"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Minden cím annál a forrásnál jelenik meg, amely elsőként találta meg, így egy saját bejegyzése másik csoportban is megjelenhet, egy megváltozott cím pedig körülbelül öt percig kétszer is szerepelhet."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Saját bejelentett végpontok"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "UDP-portból származtatva: "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Ezen a szerveren észlelve"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Saját bejegyzés"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Gazdagép címe"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Porttovábbítás az útválasztón"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Nyilvános cím STUN-on keresztül"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "STUN és a port alapján becsülve"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "A szerver által az eszközöknek kínált címek"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70538,10 +70662,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Cím hozzáadása"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "További címek, amelyeken az eszközök megpróbálhatják közvetlenül elérni ezt a szervert: legfeljebb nyolc host:port bejegyzés vesszővel elválasztva, IP-címként vagy DNS-névként. Azt a külső portot adja meg, amelyet az útválasztó vagy a tűzfal továbbít; ez eltérhet a szerver saját UDP-portjától."
+      "value": "Legfeljebb 8 további cím, amelyet az eszközök megpróbálhatnak; mindegyik egy IP-cím vagy DNS-név azzal a külső porttal, amelyet az útválasztó vagy a tűzfal továbbít, és amely eltérhet a szerver UDP-portjától."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -70584,10 +70714,80 @@
       "value": "Ehhez a szerverhez egyetlen eszköz sem csatlakozik közvetlenül."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Nincs egyező eszköz: „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Távoli cím"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Keresés eszköz vagy fiók szerint"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " eszköz megjelenítve"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " eszköz megjelenítve"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -70686,10 +70886,28 @@
       "value": "Socket-küldőpuffer"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Hálózat"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Ez a szerver"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Gazdagép hangolása"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Gazdagép-hangolás és figyelők"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -70794,6 +71012,16 @@
       "value": "Portleképezés"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Nyilvános IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -70819,7 +71047,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "A bekapcsolás megnyit egy UDP-portot a közvetlen kapcsolatokhoz, és ha a Porttovábbítás be van kapcsolva, porttovábbítást kér az útválasztótól. Az Ellenőrzés futtatása csak az aktuális állapotot vizsgálja meg."
+      "value": "Az Ellenőrzés futtatása lekéri a STUN-szerverektől a szerver nyilvános címét, és ha a Porttovábbítás be van kapcsolva, porttovábbításra képes útválasztót keres, anélkül, hogy bármit módosítana."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71142,16 +71370,56 @@
       "value": "Ismeretlen"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Szerver hozzáadása"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Legfeljebb 8 vesszővel elválasztott host:port bejegyzés. Hagyja üresen az alapértelmezett értékek használatához."
+      "value": "Legfeljebb 8 szerver, amely közli a Silóval a nyilvános címét; ha egy sincs megadva, a Silo az alapértelmezett szervereit használja."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-szerverek"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " eszköz csatlakozik közvetlenül"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " eszköz csatlakozik közvetlenül"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -111071,6 +111339,30 @@
       "value": "Követi"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-sorrend"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Egyéni sorrend"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Az Egyéni sorrend azt a sorrendet követi, amelyet a lista MDBList-oldalán kézzel állítottak be a Custom Order funkcióval. Olyan listáknál, amelyeket senki nem rendezett át, hagyja meg az MDBList-rangsort. A privát listák mindig MDBList-rangsorban érkeznek. Ha a címeket ebben a sorrendben szeretné megjeleníteni, hagyja a Sorrend mezőt a Lista sorrendje értéken."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-rangsor"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -136849,6 +137141,12 @@
       "value": "Más profilnak nincs korhatár-besorolási vagy életkori korlátja."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "A bejelölt profilok a gyűjtemény minden címét megnézhetik, akkor is, ha az a korlátjuk felett van. A gyűjtemény frissülésekor hozzáadott címek is engedélyezve lesznek."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137035,6 +137333,90 @@
     {
       "type": 0,
       "value": "Keresés…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím · Szüneteltetve: ez a szervergyűjtemény rejtett"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Szervergyűjtemény · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " cím · Szüneteltetve: ez a szervergyűjtemény rejtett"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -143513,6 +143895,12 @@
       "value": "Nem sikerült ellenőrizni a beállítások kompatibilitását"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Fényerő módosítása"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -144763,6 +145151,12 @@
     {
       "type": 0,
       "value": "Haladás"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Értékelések"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -146192,7 +146586,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Megtekintési előzmények, figyelőlista és kedvencek egyszeri átmásolása Embyből, Plexből vagy Jellyfinből."
+      "value": "Megtekintési előzmények egyszeri átmásolása Embyből, Plexből vagy Jellyfinből, a forrásban tárolt figyelőlistával, kedvencekkel és értékelésekkel együtt."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -150885,6 +151279,60 @@
       "value": "Háttér és helyzet"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Külön feliratfényerő beállítása SDR-, HDR- és Dolby Vision-lejátszáshoz. Átlátszóság nélkül halványítja el a szöveges, ASS- és PGS-feliratokat."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Fényerő Dolby Vision-lejátszáshoz."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision-fényerő"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Fényerő HDR10, HDR10+ és HLG formátumú lejátszáshoz."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR-fényerő"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Előnézeti tartomány"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Fényerő normál dinamikatartományú lejátszáshoz."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR-fényerő"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Fényerő"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -151365,6 +151813,46 @@
     {
       "type": 0,
       "value": "Háttér átlátszatlansága"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Fényerő"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Lejátszás: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Elhalványítja a szöveges, ASS- és PGS-feliratokat anélkül, hogy átlátszóvá tenné őket."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

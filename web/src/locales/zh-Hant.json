@@ -2192,6 +2192,12 @@
       "value": "關閉"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "亮度只會儲存在此裝置上。其他裝置會使用個人檔案的設定。"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2712,6 +2718,18 @@
     {
       "type": 0,
       "value": "字幕外觀"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "為 SDR、HDR 和 Dolby Vision 播放分別設定字幕亮度。"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "字幕亮度"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -33002,6 +33020,12 @@
       "value": " 可跳至其他管理頁面。"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "字幕亮度"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -41025,6 +41049,12 @@
       "value": "若要匯入這些項目，每個人需在「設定 → 觀看紀錄匯入」中從自己的 Plex 帳號匯入。"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "評分"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -41315,6 +41345,12 @@
     {
       "type": 0,
       "value": "已比對"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "評分"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -64207,6 +64243,98 @@
       "value": "同步線上標記"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": "，第 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " 個項目"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "每個位址都會列在最先找到它的來源下，因此你輸入的項目可能會顯示在其他群組中，而變更過的位址可能會重複顯示約五分鐘。"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "你公告的端點"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "從 UDP 連接埠 "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": " 推導"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "在此伺服器上偵測到"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "你的項目"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "主機位址"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "路由器連接埠對應"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "透過 STUN 取得的公用位址"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "根據 STUN 和連接埠推測"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "此伺服器提供給裝置的位址"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -64245,10 +64373,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "新增位址"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "裝置可嘗試用來直接連線至此伺服器的額外位址：最多 8 個 host:port 項目，以逗號分隔，可使用 IP 位址或 DNS 名稱。請使用路由器或防火牆轉送的外部連接埠；它可能與伺服器本身的 UDP 連接埠不同。"
+      "value": "最多 8 個裝置可嘗試的額外位址，每個都是 IP 位址或 DNS 名稱，加上路由器或防火牆轉送的外部連接埠；該連接埠可能與伺服器的 UDP 連接埠不同。"
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -64291,10 +64425,64 @@
       "value": "沒有裝置直接連線到此伺服器。"
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "沒有符合「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」的裝置。"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "遠端位址"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "依裝置或帳號搜尋"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "正在顯示 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " 個裝置中的 "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " 個"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -64393,10 +64581,28 @@
       "value": "Socket 傳送緩衝區"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "網路"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "此伺服器"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "主機調校"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "主機調校與監聽器"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -64501,6 +64707,16 @@
       "value": "連接埠對應"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "公用 IP："
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -64522,7 +64738,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "開啟此設定會為直接連線開啟 UDP 連接埠，並在「連接埠對應」開啟時請求路由器轉送該連接埠。「執行檢查」只會檢視目前狀態。"
+      "value": "「執行檢查」會向 STUN 伺服器查詢此伺服器的公用位址，並在「連接埠對應」開啟時尋找可對應連接埠的路由器，不會變更任何設定。"
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -64845,16 +65061,44 @@
       "value": "不明"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "新增伺服器"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "最多 8 個以逗號分隔的 host:port 項目。留空即可使用預設值。"
+      "value": "最多 8 個用來告知 Silo 其公用位址的伺服器；若未設定，Silo 會使用預設伺服器。"
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN 伺服器"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " 個裝置已直接連線"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -102488,6 +102732,30 @@
       "value": "追蹤"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList 排序"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "自訂順序"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "自訂順序會依照清單擁有者在 MDBList 清單頁面上以 Custom Order 手動排列的順序。沒有人重新排列過的清單，請保留 MDBList 排名。私人清單一律使用 MDBList 排名。若要依此順序顯示作品，請將「排序」保持設為「清單順序」。"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList 排名"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -126898,6 +127166,12 @@
       "value": "沒有其他個人檔案設有分級或建議年齡限制。"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "勾選的個人檔案可觀看此合輯中的所有作品，即使超出其限制。合輯更新時新增的作品也會被允許。"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -127084,6 +127358,58 @@
     {
       "type": 0,
       "value": "正在搜尋……"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "伺服器合輯 · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " 部作品"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "伺服器合輯 · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " 部作品 · 已暫停：此伺服器合輯已隱藏"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -133292,6 +133618,12 @@
       "value": "無法檢查設定相容性"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "變更亮度"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -134390,6 +134722,12 @@
     {
       "type": 0,
       "value": "進度"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "評分"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -135817,7 +136155,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "從 Emby、Plex 或 Jellyfin 一次性複製觀看記錄、待看清單和最愛。"
+      "value": "從 Emby、Plex 或 Jellyfin 一次性複製觀看記錄，以及來源保留的待看清單、最愛和評分。"
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -140323,6 +140661,60 @@
       "value": "背景與位置"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "為 SDR、HDR 和 Dolby Vision 播放分別設定字幕亮度。調暗文字、ASS 及 PGS 字幕，但不會讓字幕變透明。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision 播放時的亮度。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision 亮度"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10、HDR10+ 和 HLG 播放時的亮度。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR 亮度"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "預覽動態範圍"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "標準動態範圍播放時的亮度。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR 亮度"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "亮度"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -140803,6 +141195,50 @@
     {
       "type": 0,
       "value": "背景不透明度"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "亮度"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "正在以 "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    },
+    {
+      "type": 0,
+      "value": " 播放"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "調暗文字、ASS 及 PGS 字幕，但不會讓字幕變透明。"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

@@ -168,7 +168,7 @@ least one second after the last gets a new URL, and a local link changes every
 default lifetime, such as a profile avatar (15 minutes) or a chapter thumbnail
 pushed in a playback event, takes no window: a local link works for that lifetime plus up to one 15-minute
 bucket, an S3 link for exactly that lifetime, and a token link for the token
-lifetime.
+lifetime. A profile avatar is never a token link.
 
 A link's `exp` limits cold reads at the origin. It does not recall bytes a
 client or a shared cache already holds, so each response carries its own

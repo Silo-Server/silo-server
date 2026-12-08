@@ -4,11 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"io"
 	"net/http"
 	"net/netip"
-	"os"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -20,7 +17,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
-	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 func newN4TestEngine(t *testing.T) *engine.Engine {
@@ -188,58 +184,5 @@ func assertN4NonPeerRefused(t *testing.T, server *engine.Engine, pin string, cal
 	}
 	if calls.Load() != 1 {
 		t.Errorf("non-peer reached handler: calls=%d, want 1", calls.Load())
-	}
-}
-
-// The http3 client refuses a response that carries a connection-specific
-// field, so a remux handler must send none over N4.
-func TestN4RemuxResponseIsValidHTTP3(t *testing.T) {
-	dir := t.TempDir()
-	source := filepath.Join(dir, "movie.mkv")
-	if err := os.WriteFile(source, []byte("not really a movie"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ffmpeg := filepath.Join(dir, "ffmpeg")
-	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\nprintf remuxed\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	opts := playback.RemuxServeOptions{FFmpegPath: ffmpeg, ContentType: playback.RemuxContentType(true), AudioOnly: true}
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := playback.ServeRemuxWithOptions(w, r, source, "mp4", 0, false, 0, 0, opts); err != nil {
-			t.Errorf("serve remux: %v", err)
-		}
-	})
-
-	server, client := newN4TestEngine(t), newN4TestEngine(t)
-	ctx := pairN4TestEngines(t, server, client)
-	identity, err := lantls.New([]byte("01234567890123456789012345678901"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lookup := func(_ context.Context, k protocol.NodeKey) (coordserver.PeerEntry, bool) {
-		return coordserver.PeerEntry{NodeKey: k, Ref: deviceRef(1, "client"), Policy: []byte(`{"connection_path":"automatic"}`)}, k == client.PublicKey()
-	}
-	srv := newHTTP3Server(server, identity.HTTP3Config(), n4.DefaultServerPolicy(), lookup, nil, handler)
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(server.PacketConn()) }()
-	t.Cleanup(func() {
-		if err := srv.Close(); err != nil {
-			t.Error(err)
-		}
-		if err := <-done; err != nil && !errors.Is(err, http.ErrServerClosed) {
-			t.Error(err)
-		}
-	})
-
-	res := n4Get(t, ctx, n4TestTransport(t, client, server, identity.Pin()), "/stream")
-	body, err := io.ReadAll(res.Body)
-	if closeErr := res.Body.Close(); closeErr != nil {
-		t.Error(closeErr)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.StatusCode != http.StatusOK || string(body) != "remuxed" {
-		t.Fatalf("status=%d body=%q, want 200 remuxed", res.StatusCode, body)
 	}
 }

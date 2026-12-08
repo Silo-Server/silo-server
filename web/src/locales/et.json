@@ -2217,6 +2217,12 @@
       "value": "Väljas"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Heledus salvestatakse ainult selles seadmes. Teised seadmed kasutavad profiili seadeid."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2743,18 @@
     {
       "type": 0,
       "value": "Subtiitrite välimus"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Määrake subtiitrite heledus eraldi SDR-, HDR- ja Dolby Visioni esituse jaoks."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Subtiitrite heledus"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36868,6 +36886,12 @@
       "value": "."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Subtiitrite heledus"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -46209,6 +46233,12 @@
       "value": "Nende ülekandmiseks impordib iga inimene need oma Plexi kontolt jaotises „Seaded → Ajaloo import“."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Hinnangud"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46527,6 +46557,12 @@
     {
       "type": 0,
       "value": "Sobitatud"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Hinnangud"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -71308,6 +71344,90 @@
       "value": "Sünkrooni veebimarkerid"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", kirje "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Eemalda"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Iga aadress on loetletud selle allika all, mis selle esimesena leidis, nii et mõni teie kirje võib olla teises rühmas ja muutunud aadress võib umbes viie minuti jooksul ilmuda kaks korda."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Teie avaldatud lõpp-punktid"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Tuletatud UDP-pordist "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Tuvastatud selles serveris"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Teie kirje"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Hosti aadress"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Ruuteri pordisuunamine"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Avalik aadress STUN-i kaudu"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Oletatud STUN-i ja pordi põhjal"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Aadressid, mida see server seadmetele pakub"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -71346,10 +71466,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Lisa aadress"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Lisaaadressid, mille kaudu seadmed võivad proovida selle serverini otse jõuda: kuni kaheksa kirjet kujul host:port, komadega eraldatult, IP-aadresside või DNS-nimedena. Kasutage välist porti, mille teie ruuter või tulemüür edasi suunab; see võib erineda serveri enda UDP-pordist."
+      "value": "Kuni 8 lisaaadressi, mida seadmed võivad proovida; igaüks on IP-aadress või DNS-nimi koos välise pordiga, mille teie ruuter või tulemüür edasi suunab ja mis võib serveri UDP-pordist erineda."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -71392,10 +71518,80 @@
       "value": "Selle serveriga pole ühtegi seadet otse ühendatud."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Ükski seade ei vasta päringule „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Kaugaadress"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Otsi seadme või konto järgi"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuvatakse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " seadmest "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuvatakse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " seadmest "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -71494,10 +71690,28 @@
       "value": "Sokli saatepuhver"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Võrk"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "See server"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Hosti häälestus"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Hosti häälestus ja kuulajad"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -71602,6 +71816,16 @@
       "value": "Pordivastendus"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Avalik IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -71623,7 +71847,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Selle sisselülitamine avab otseühenduste jaoks UDP-pordi ja küsib ruuterilt selle suunamist, kui valik „Pordisuunamine“ on sees. Nupp „Käivita kontroll“ kontrollib ainult praegust olekut."
+      "value": "Nupp „Käivita kontroll“ küsib STUN-serveritelt selle serveri avalikku aadressi ja otsib, kui valik „Pordivastendus“ on sees, ruuterit, mis suudab porte suunata, midagi muutmata."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71946,16 +72170,56 @@
       "value": "Teadmata"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Lisa server"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Kuni 8 komadega eraldatud kirjet kujul host:port. Vaikeväärtuste kasutamiseks jätke tühjaks."
+      "value": "Kuni 8 serverit, mis teatavad Silole selle avaliku aadressi; kui ühtegi pole, kasutab Silo oma vaikeservereid."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-serverid"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " seade on otse ühendatud"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " seadet on otse ühendatud"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -112155,6 +112419,30 @@
       "value": "Jälgib"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBListi järjestus"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Kohandatud järjestus"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Kohandatud järjestus järgib järjekorda, mis on loendi MDBListi lehel käsitsi määratud valikuga Custom Order. Loendite puhul, mida keegi pole ümber järjestanud, jätke valituks MDBListi pingerida. Privaatsed loendid tulevad alati MDBListi pingereas. Kui soovite pealkirju selles järjekorras näidata, jätke välja „Järjestus“ väärtuseks „Loendi järjestus“."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBListi pingerida"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -138175,6 +138463,12 @@
       "value": "Ühelgi teisel profiilil pole vanusepiirangut ega soovitusliku vanuse piirangut."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Märgitud profiilid saavad vaadata kõiki selle kollektsiooni pealkirju, isegi kui need ületavad nende piirangut. Ka kollektsiooni värskendamisel lisatud pealkirjad on lubatud."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -138365,6 +138659,90 @@
     {
       "type": 0,
       "value": "Otsimine…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkiri"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkirja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkiri · Peatatud: see serveri kollektsioon on peidetud"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkirja · Peatatud: see serveri kollektsioon on peidetud"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -144883,6 +145261,12 @@
       "value": "Seadistuste ühilduvuse kontrollimine ebaõnnestus"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Muuda heledust"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -146149,6 +146533,12 @@
     {
       "type": 0,
       "value": "Edenemine"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Hinnangud"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -147606,7 +147996,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopeerige vaatamisajalugu, vaatamisloend ja lemmikud ühekordselt Embyst, Plexist või Jellyfinist."
+      "value": "Kopeerige vaatamisajalugu ühekordselt Embyst, Plexist või Jellyfinist koos vaatamisloendi, lemmikute ja hinnangutega, mida allikas säilitab."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -152343,6 +152733,60 @@
       "value": "Taust ja asukoht"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Määrake subtiitrite heledus eraldi SDR-, HDR- ja Dolby Visioni esituse jaoks. Tuhmendab tekstisubtiitreid, ASS- ja PGS-subtiitreid neid läbipaistvaks muutmata."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Heledus Dolby Visioni esitusel."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Visioni heledus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Heledus esitusel vormingus HDR10, HDR10+ või HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR-heledus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Eelvaate dünaamiline ulatus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Heledus standardse dünaamilise ulatusega esitusel."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR-heledus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Heledus"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -152823,6 +153267,46 @@
     {
       "type": 0,
       "value": "Tausta läbipaistmatus"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Heledus"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Esitusvorming: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Tuhmendab tekstisubtiitreid, ASS- ja PGS-subtiitreid neid läbipaistvaks muutmata."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

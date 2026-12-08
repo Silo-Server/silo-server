@@ -2192,6 +2192,12 @@
       "value": "끔"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "밝기는 이 기기에만 저장돼요. 다른 기기에서는 프로필 설정을 사용해요."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2712,6 +2718,18 @@
     {
       "type": 0,
       "value": "자막 모양"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR, Dolby Vision 재생 시 자막 밝기를 각각 설정하세요."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "자막 밝기"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -33024,6 +33042,12 @@
       "value": " 키를 누르세요."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "자막 밝기"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -40955,6 +40979,12 @@
       "value": "이 항목을 가져오려면 각 사용자가 설정 → 기록 가져오기에서 자신의 Plex 계정으로 가져와야 해요."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "평점"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -41237,6 +41267,12 @@
     {
       "type": 0,
       "value": "일치"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "평점"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -64025,6 +64061,94 @@
       "value": "온라인 마커 동기화"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", 항목 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "제거"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "각 주소는 해당 주소를 처음 찾은 소스 아래에 표시돼요. 따라서 직접 입력한 항목이 다른 그룹에 표시될 수 있고, 변경된 주소는 약 5분 동안 두 번 표시될 수 있어요."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "직접 입력한 공개 엔드포인트"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "UDP 포트 "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "에서 도출"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "이 서버에서 감지됨"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "직접 입력"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "호스트 주소"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "라우터 포트 매핑"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "STUN으로 확인한 공개 주소"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "STUN과 포트로 추정"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "이 서버가 기기에 제공하는 주소"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -64063,10 +64187,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "주소 추가"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "기기가 이 서버에 직접 연결을 시도할 수 있는 추가 주소예요. host:port 항목을 최대 8개까지 쉼표로 구분해 IP 주소나 DNS 이름으로 입력하세요. 라우터나 방화벽이 포워딩하는 외부 포트를 사용하세요. 이 포트는 서버 자체의 UDP 포트와 다를 수 있어요."
+      "value": "기기가 시도할 수 있는 추가 주소를 최대 8개까지 입력하세요. 각 주소는 IP 주소나 DNS 이름과 라우터나 방화벽이 포워딩하는 외부 포트로 이루어지며, 이 포트는 서버의 UDP 포트와 다를 수 있어요."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -64109,10 +64239,64 @@
       "value": "이 서버에 직접 연결된 기기가 없어요."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”에 해당하는 기기가 없어요."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "원격 주소"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "기기 또는 계정으로 검색"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "기기 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "대 중 "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "대 표시 중"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -64215,10 +64399,28 @@
       "value": "소켓 송신 버퍼"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "네트워크"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "이 서버"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "호스트 튜닝"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "호스트 튜닝 및 리스너"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -64323,6 +64525,16 @@
       "value": "포트 매핑"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "공개 IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -64344,7 +64556,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "이 설정을 켜면 직접 연결용 UDP 포트를 열고, 포트 매핑이 켜져 있으면 라우터에 포트 포워딩을 요청해요. 확인 실행은 현재 상태만 점검해요."
+      "value": "확인 실행은 STUN 서버에 이 서버의 공개 주소를 요청하고, 포트 매핑이 켜져 있으면 포트를 매핑할 수 있는 라우터를 찾아요. 아무것도 변경하지 않아요."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -64667,16 +64879,48 @@
       "value": "알 수 없음"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "서버 추가"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "host:port 항목을 쉼표로 구분해 최대 8개까지 입력하세요. 비워 두면 기본값을 사용해요."
+      "value": "Silo에 공개 주소를 알려 주는 서버를 최대 8개까지 입력하세요. 비워 두면 Silo의 기본 서버를 사용해요."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN 서버"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "직접 연결된 기기 "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "대"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -101886,6 +102130,30 @@
       "value": "연동 대상"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList 순서"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "사용자 지정 순서"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "사용자 지정 순서는 목록의 MDBList 페이지에서 Custom Order로 직접 정한 순서를 따라요. 아무도 순서를 바꾸지 않은 목록은 MDBList 순위를 유지하세요. 비공개 목록은 항상 MDBList 순위로 가져와요. 이 순서대로 작품을 표시하려면 순서를 목록 순서로 유지하세요."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList 순위"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -126156,6 +126424,12 @@
       "value": "관람 등급이나 권장 연령 제한이 있는 다른 프로필이 없어요."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "선택한 프로필은 제한을 넘는 작품이라도 이 컬렉션의 모든 작품을 볼 수 있어요. 컬렉션이 업데이트되면서 추가되는 작품도 허용돼요."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -126342,6 +126616,58 @@
     {
       "type": 0,
       "value": "검색 중…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서버 컬렉션 · 작품 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서버 컬렉션 · 작품 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개 · 일시정지됨: 이 서버 컬렉션이 숨겨져 있어요"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -132450,6 +132776,12 @@
       "value": "설정 호환성을 확인할 수 없어요"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "밝기 변경"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -133540,6 +133872,12 @@
     {
       "type": 0,
       "value": "진행 상황"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "평점"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -134959,7 +135297,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex, Jellyfin에서 시청 기록, 보고 싶은 목록, 즐겨찾기를 한 번 복사해요."
+      "value": "Emby, Plex, Jellyfin에서 시청 기록을 한 번 복사하고, 소스에 있는 보고 싶은 목록, 즐겨찾기, 평점도 함께 가져와요."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -139441,6 +139779,60 @@
       "value": "배경 및 위치"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR, Dolby Vision 재생 시 자막 밝기를 각각 설정하세요. 텍스트, ASS, PGS 자막을 투명하게 만들지 않고 어둡게 해요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision 재생 시 밝기예요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision 밝기"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10, HDR10+, HLG 재생 시 밝기예요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR 밝기"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "미리보기 다이내믹 레인지"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "표준 다이내믹 레인지(SDR) 재생 시 밝기예요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR 밝기"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "밝기"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -139921,6 +140313,46 @@
     {
       "type": 0,
       "value": "배경 불투명도"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "밝기"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 1,
+      "value": "range"
+    },
+    {
+      "type": 0,
+      "value": " 재생 중"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "텍스트, ASS, PGS 자막을 투명하게 만들지 않고 어둡게 해요."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

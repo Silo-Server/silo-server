@@ -2266,6 +2266,12 @@
       "value": "Izslēgts"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Spilgtums tiek saglabāts tikai šajā ierīcē. Citās ierīcēs tiek izmantoti profila iestatījumi."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2786,6 +2792,18 @@
     {
       "type": 0,
       "value": "Subtitru izskats"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Iestatiet atsevišķu subtitru spilgtumu SDR, HDR un Dolby Vision atskaņošanai."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Subtitru spilgtums"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -41092,6 +41110,12 @@
       "value": ", lai pārietu uz citu administrēšanas lapu."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Subtitru spilgtums"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -51953,6 +51977,12 @@
       "value": "Lai tos pārnestu, katrs lietotājs importē datus no sava Plex konta sadaļā „Iestatījumi → Vēstures importēšana”."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Vērtējumi"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -52311,6 +52341,12 @@
     {
       "type": 0,
       "value": "Saskaņoti"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Vērtējumi"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -79169,6 +79205,90 @@
       "value": "Sinhronizēt tiešsaistes atzīmes"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", ieraksts "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Noņemt"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Katra adrese ir norādīta pie avota, kas to atrada pirmais, tāpēc kāds no jūsu ierakstiem var tikt parādīts citā grupā, un mainīta adrese aptuveni piecas minūtes var tikt parādīta divreiz."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Jūsu paziņotie galapunkti"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Iegūtas no UDP porta "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Noteiktas šajā serverī"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Jūsu ieraksts"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Resursdatora adrese"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Maršrutētāja portu kartēšana"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Publiskā adrese, izmantojot STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Uzminēta no STUN un porta"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adreses, ko šis serveris piedāvā ierīcēm"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -79207,10 +79327,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Pievienot adresi"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Papildu adreses, kuras ierīces var izmantot, lai mēģinātu tieši sasniegt šo serveri: līdz astoņiem host:port ierakstiem, atdalītiem ar komatiem, kā IP adreses vai DNS nosaukumi. Izmantojiet ārējo portu, ko pāradresē jūsu maršrutētājs vai ugunsmūris; tas var atšķirties no paša servera UDP porta."
+      "value": "Līdz 8 papildu adresēm, kuras ierīces var izmēģināt; katra ir IP adrese vai DNS nosaukums ar ārējo portu, ko pāradresē jūsu maršrutētājs vai ugunsmūris un kas var atšķirties no servera UDP porta."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -79253,10 +79379,112 @@
       "value": "Ar šo serveri nav tieši savienota neviena ierīce."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Neviena ierīce neatbilst vaicājumam „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Attālā adrese"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Meklēt pēc ierīces vai konta"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tiek rādītas "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ierīcēm"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tiek rādītas "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ierīces"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tiek rādītas "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ierīcēm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -79355,10 +79583,28 @@
       "value": "Ligzdas sūtīšanas buferis"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Tīkls"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Šis serveris"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Resursdatora noskaņošana"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Resursdatora pielāgošana un klausītāji"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -79463,6 +79709,16 @@
       "value": "Portu kartēšana"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Publiskā IP adrese: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -79484,7 +79740,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Ieslēdzot šo iestatījumu, tiek atvērts UDP ports tiešajiem savienojumiem, un, ja ir ieslēgts iestatījums „Portu kartēšana”, maršrutētājam tiek pieprasīta tā pāradresācija. Poga „Palaist pārbaudi” tikai nolasa pašreizējo statusu."
+      "value": "Poga „Palaist pārbaudi” vaicā STUN serveriem šī servera publisko adresi un, ja ir ieslēgts iestatījums „Portu kartēšana”, meklē maršrutētāju, kas var kartēt portus, neko nemainot."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -79807,16 +80063,68 @@
       "value": "Nezināms"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Pievienot serveri"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Līdz 8 ar komatiem atdalītiem host:port ierakstiem. Atstājiet tukšu, lai izmantotu noklusējuma vērtības."
+      "value": "Līdz 8 serveriem, kas paziņo Silo tā publisko adresi; ja to nav, Silo izmanto noklusējuma serverus."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN serveri"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " ierīces savienotas tieši"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " ierīce savienota tieši"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " ierīces savienotas tieši"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -123186,6 +123494,30 @@
       "value": "Seko"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList secība"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Pielāgota secība"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Opcija „Pielāgota secība” ievēro secību, kas manuāli iestatīta ar Custom Order saraksta MDBList lapā. Sarakstiem, kurus neviens nav pārkārtojis, saglabājiet MDBList ranžējumu. Privātie saraksti vienmēr tiek iegūti MDBList ranžējumā. Lai vienumus rādītu šādā secībā, laukā „Secība” atstājiet opciju „Saraksta secība”."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList ranžējums"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -151195,6 +151527,12 @@
       "value": "Nevienam citam profilam nav vērtējuma vai ieteicamā vecuma ierobežojuma."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Atzīmētie profili var skatīties visus šīs kolekcijas nosaukumus, pat ja tie pārsniedz profila ierobežojumu. Arī nosaukumi, kas tiek pievienoti, kolekcijai atjauninoties, tiek atļauti."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -151385,6 +151723,122 @@
     {
       "type": 0,
       "value": "Notiek meklēšana…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukumi"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukums"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukumi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukumi · Apturēts: šī servera kolekcija ir paslēpta"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukums · Apturēts: šī servera kolekcija ir paslēpta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukumi · Apturēts: šī servera kolekcija ir paslēpta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -158303,6 +158757,12 @@
       "value": "Neizdevās pārbaudīt iestatījumu saderību"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Mainīt spilgtumu"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -159799,6 +160259,12 @@
       "value": "Progress"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Vērtējumi"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -161284,7 +161750,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Vienreiz kopējiet skatīšanās vēsturi, skatīšanās sarakstu un izlasi no Emby, Plex vai Jellyfin."
+      "value": "Vienreiz kopējiet skatīšanās vēsturi no Emby, Plex vai Jellyfin kopā ar skatīšanās sarakstu, izlasi un vērtējumiem, ko glabā avots."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -166224,6 +166690,60 @@
       "value": "Fons un novietojums"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Iestatiet atsevišķu subtitru spilgtumu SDR, HDR un Dolby Vision atskaņošanai. Aptumšo teksta, ASS un PGS subtitrus bez caurspīdīguma."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums Dolby Vision atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums HDR10, HDR10+ un HLG atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Priekšskatījuma diapazons"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums standarta dinamiskā diapazona atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Spilgtums"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -166704,6 +167224,46 @@
     {
       "type": 0,
       "value": "Fona necaurredzamība"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Spilgtums"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Tiek atskaņots formātā "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Aptumšo teksta, ASS un PGS subtitrus, nepadarot tos caurspīdīgus."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

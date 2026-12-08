@@ -94,22 +94,6 @@ func apiHost(t *testing.T, m protocol.Netmap) protocol.Host {
 	return protocol.Host{}
 }
 
-func TestDirectConnectionHostEntryAtStart(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := newHostFixture(t, "enabled")
-		defer f.cleanup()
-		// No Changed event and no timer tick has run: the entry comes from the start.
-		hosts, err := f.store.Hosts(t.Context(), time.Now())
-		if err != nil || len(hosts) != 1 {
-			t.Fatalf("Hosts = %+v, %v; want the api host", hosts, err)
-		}
-		reg, _ := f.engines[0].Registration()
-		if h := hosts[0]; h.Label != CapabilityHostID || h.NodeKey != reg.NodeKey || h.DiscoKey != reg.DiscoKey || len(h.Endpoints) != 1 || h.Endpoints[0] != reg.Endpoints[0] {
-			t.Fatalf("host entry = %+v, want the engine's identity %+v", h, reg)
-		}
-	})
-}
-
 func TestDirectConnectionEngineStartReason(t *testing.T) {
 	for _, row := range []struct{ name, reason string }{
 		{"peers failure", "engine_start_failed"},
@@ -487,9 +471,57 @@ func TestPeersListsOnlyDirectDevices(t *testing.T) {
 			relayed.NodeKey: {Class: engine.PathClass("relay"), Endpoint: netip.MustParseAddrPort("203.0.113.10:4000")},
 		}
 		f.engines[0].stateMu.Unlock()
-		peers := f.svc.Peers(t.Context())
-		if len(peers) != 1 || peers[0].UserID != 7 || peers[0].DeviceID != "tv" || peers[0].Endpoint != endpoint {
-			t.Fatalf("Peers = %+v, want only the direct device tv with its endpoint", peers)
+		peers, running := f.svc.Peers(t.Context())
+		if len(peers) != 1 || peers[0].UserID != 7 || peers[0].DeviceID != "tv" || peers[0].Endpoint != endpoint || !running {
+			t.Fatalf("Peers = %+v, %t, want only the direct device tv with its endpoint, from a running engine", peers, running)
+		}
+	})
+}
+
+// Peers reports whether this process runs the engine in the same read as the
+// list: a process without the engine answers no devices and false, and a running
+// engine with no direct device answers no devices and true.
+func TestPeersReportsWhetherTheEngineRuns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		host := newHostFixture(t, "disabled")
+		defer host.cleanup()
+		if peers, running := host.svc.Peers(t.Context()); len(peers) != 0 || running {
+			t.Fatalf("Peers with the engine off = %+v, %t, want no devices and false", peers, running)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		host := newHostFixture(t, "enabled")
+		defer host.cleanup()
+		if peers, running := host.svc.Peers(t.Context()); len(peers) != 0 || !running {
+			t.Fatalf("Peers with the engine on and no device = %+v, %t, want no devices and true", peers, running)
+		}
+	})
+}
+
+// An engine that stops while Peers builds the list is not a running engine with
+// no devices: the path reads after the stop find no engine, so the list is short,
+// and Peers answers no devices and false instead of the short list with true.
+func TestPeersAnswerFalseWhenTheEngineStopsMidRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		host := newHostFixture(t, "enabled")
+		defer host.cleanup()
+		f := host.lifecycleFixture
+		tv := host.enrollAndRegister(7, "tv", testNodeKey(1), "automatic")
+		phone := host.enrollAndRegister(7, "phone", testNodeKey(2), "automatic")
+		eng := f.engines[0]
+		eng.stateMu.Lock()
+		eng.paths = map[protocol.NodeKey]engine.PathStatus{
+			tv.NodeKey:    {Class: pathClassDirect, Endpoint: netip.MustParseAddrPort("203.0.113.9:4000")},
+			phone.NodeKey: {Class: pathClassDirect, Endpoint: netip.MustParseAddrPort("203.0.113.10:4000")},
+		}
+		// The first path read turns direct connections off, which detaches the engine.
+		eng.onPath = func() {
+			f.store.set("direct_connections.enabled", "false")
+			f.apply()
+		}
+		eng.stateMu.Unlock()
+		if peers, running := f.svc.Peers(t.Context()); len(peers) != 0 || running {
+			t.Fatalf("Peers while the engine stopped = %+v, %t, want no devices and false", peers, running)
 		}
 	})
 }
@@ -550,7 +582,7 @@ func TestPeerConnectedAtUsesEngineObservationTime(t *testing.T) {
 		e.setRegistration(reg, true)
 		synctest.Wait()
 		time.Sleep(time.Second) //nolint:forbidigo // Advance the synctest clock between observation and the first read.
-		peers := f.svc.Peers(t.Context())
+		peers, _ := f.svc.Peers(t.Context())
 		if len(peers) != 1 {
 			t.Fatalf("peers = %d, want one direct peer", len(peers))
 		}

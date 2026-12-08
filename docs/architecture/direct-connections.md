@@ -313,6 +313,12 @@ share the first priority group with the STUN, router-mapped and guessed addresse
   A refusal of the list by the engine, other than a closed engine, logs one Warn
   record, and the next computation is the retry.
 
+The status read lists the engine's registered endpoints with their sources
+(`endpoint_candidates`). The labels come from the engine, because magicsock keeps
+only the first source that found an address, and the events worker stores the list
+in the engine's outside-reachability record beside the STUN endpoints, so the read
+shows it only while that record's grant fence is open.
+
 ### Outside Reachability
 
 The `reachability` row of the admin status is passive; it sends no probe and names no

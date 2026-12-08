@@ -35,6 +35,8 @@ export interface RequestLimitFieldsProps {
   disabled?: boolean;
   /** One field under the other, for a narrow panel; side by side from `sm` otherwise. */
   stacked?: boolean;
+  /** False hides the limit, for an admin account, which no request limit caps. */
+  showLimit?: boolean;
 }
 
 /** Space-separated ids for aria-describedby, or undefined when there are none. */
@@ -56,6 +58,7 @@ export function RequestLimitFields({
   errors,
   disabled,
   stacked = false,
+  showLimit = true,
 }: RequestLimitFieldsProps) {
   const t = useT();
   const approvalId = useId();
@@ -122,109 +125,111 @@ export function RequestLimitFields({
         ) : null}
       </div>
 
-      <div className="min-w-0 space-y-2">
-        <Label htmlFor={limitId}>{t("web.admin.common.requestLimits.limit")}</Label>
-        <Select
-          value={draft.limit}
-          onValueChange={(limit) => setLimit(limit as RequestLimitChoice)}
-          disabled={disabled}
-        >
-          <SelectTrigger
-            id={limitId}
-            className="w-full"
-            aria-describedby={describedBy(limitHint !== undefined && limitHintId)}
+      {showLimit ? (
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor={limitId}>{t("web.admin.common.requestLimits.limit")}</Label>
+          <Select
+            value={draft.limit}
+            onValueChange={(limit) => setLimit(limit as RequestLimitChoice)}
+            disabled={disabled}
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className={TOUCH_TARGETS}>
-            <SelectItem value="inherit">{inheritLabel}</SelectItem>
-            <SelectItem value="custom">
-              {t("web.admin.common.requestLimits.limitCustom")}
-            </SelectItem>
-            <SelectItem value="unlimited">
-              {t("web.admin.common.requestLimits.limitNone")}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        {custom ? (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            {t("web.admin.common.requestLimits.customLimit", {
-              max: () => (
-                <>
-                  <Label htmlFor={maxId} className="sr-only">
-                    {t("web.admin.common.requestLimits.maxRequestsLabel")}
-                  </Label>
-                  <Input
-                    id={maxId}
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    step={1}
-                    className="w-20"
-                    value={draft.maxRequests}
-                    onChange={(event) => editNumbers({ maxRequests: event.target.value })}
-                    aria-invalid={errors.maxRequests ? true : undefined}
-                    aria-describedby={describedBy(
-                      Boolean(errors.maxRequests) && maxErrorId,
-                      zero && zeroHintId,
-                    )}
-                    disabled={disabled}
-                  />
-                </>
-              ),
-              window: () => (
-                <>
-                  <Label htmlFor={windowId} className="sr-only">
-                    {t("web.admin.common.requestLimits.windowDaysLabel")}
-                  </Label>
-                  <Input
-                    id={windowId}
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    step={1}
-                    className="w-20"
-                    value={draft.windowDays}
-                    onChange={(event) => editNumbers({ windowDays: event.target.value })}
-                    aria-invalid={errors.windowDays ? true : undefined}
-                    aria-describedby={describedBy(Boolean(errors.windowDays) && windowErrorId)}
-                    disabled={disabled}
-                  />
-                </>
-              ),
-              unit: (chunks) => <span className="text-muted-foreground">{chunks}</span>,
-            })}
-          </div>
-        ) : null}
-        {limitHint !== undefined ? (
-          <p id={limitHintId} className="text-muted-foreground text-xs">
-            {limitHint}
-          </p>
-        ) : null}
-        {zero ? (
-          <p id={zeroHintId} className="text-muted-foreground text-xs">
-            {t("web.admin.common.requestLimits.zeroHint", { subject })}
-          </p>
-        ) : null}
-        {custom && errors.maxRequests ? (
-          <p
-            id={maxErrorId}
-            role={edited ? "alert" : undefined}
-            className="text-destructive text-xs"
-          >
-            {errors.maxRequests}
-          </p>
-        ) : null}
-        {custom && errors.windowDays ? (
-          <p
-            id={windowErrorId}
-            role={edited ? "alert" : undefined}
-            className="text-destructive text-xs"
-          >
-            {errors.windowDays}
-          </p>
-        ) : null}
-      </div>
+            <SelectTrigger
+              id={limitId}
+              className="w-full"
+              aria-describedby={describedBy(limitHint !== undefined && limitHintId)}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className={TOUCH_TARGETS}>
+              <SelectItem value="inherit">{inheritLabel}</SelectItem>
+              <SelectItem value="custom">
+                {t("web.admin.common.requestLimits.limitCustom")}
+              </SelectItem>
+              <SelectItem value="unlimited">
+                {t("web.admin.common.requestLimits.limitNone")}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          {custom ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              {t("web.admin.common.requestLimits.customLimit", {
+                max: () => (
+                  <>
+                    <Label htmlFor={maxId} className="sr-only">
+                      {t("web.admin.common.requestLimits.maxRequestsLabel")}
+                    </Label>
+                    <Input
+                      id={maxId}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      step={1}
+                      className="w-20"
+                      value={draft.maxRequests}
+                      onChange={(event) => editNumbers({ maxRequests: event.target.value })}
+                      aria-invalid={errors.maxRequests ? true : undefined}
+                      aria-describedby={describedBy(
+                        Boolean(errors.maxRequests) && maxErrorId,
+                        zero && zeroHintId,
+                      )}
+                      disabled={disabled}
+                    />
+                  </>
+                ),
+                window: () => (
+                  <>
+                    <Label htmlFor={windowId} className="sr-only">
+                      {t("web.admin.common.requestLimits.windowDaysLabel")}
+                    </Label>
+                    <Input
+                      id={windowId}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      className="w-20"
+                      value={draft.windowDays}
+                      onChange={(event) => editNumbers({ windowDays: event.target.value })}
+                      aria-invalid={errors.windowDays ? true : undefined}
+                      aria-describedby={describedBy(Boolean(errors.windowDays) && windowErrorId)}
+                      disabled={disabled}
+                    />
+                  </>
+                ),
+                unit: (chunks) => <span className="text-muted-foreground">{chunks}</span>,
+              })}
+            </div>
+          ) : null}
+          {limitHint !== undefined ? (
+            <p id={limitHintId} className="text-muted-foreground text-xs">
+              {limitHint}
+            </p>
+          ) : null}
+          {zero ? (
+            <p id={zeroHintId} className="text-muted-foreground text-xs">
+              {t("web.admin.common.requestLimits.zeroHint", { subject })}
+            </p>
+          ) : null}
+          {custom && errors.maxRequests ? (
+            <p
+              id={maxErrorId}
+              role={edited ? "alert" : undefined}
+              className="text-destructive text-xs"
+            >
+              {errors.maxRequests}
+            </p>
+          ) : null}
+          {custom && errors.windowDays ? (
+            <p
+              id={windowErrorId}
+              role={edited ? "alert" : undefined}
+              className="text-destructive text-xs"
+            >
+              {errors.windowDays}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

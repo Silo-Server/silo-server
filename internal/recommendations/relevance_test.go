@@ -439,29 +439,3 @@ func (r personaRows) share(items []ScoredItem, genre string) float64 {
 func (r personaRows) tasteCount(items []ScoredItem, genre string) int {
 	return int(math.Round(r.share(items, genre) * float64(len(items))))
 }
-
-// anchorCounts returns, for each of the persona's main-row anchors, its share
-// of the served window in slots and how many served items lie nearer it than
-// any other anchor. A persona without anchors gets nil.
-func (r personaRows) anchorCounts() (want, got []int) {
-	anchors := mainRowAnchors(r.store.clusters)
-	if len(anchors) == 0 {
-		return nil, nil
-	}
-	weights := make([]float64, len(anchors))
-	for i, a := range anchors {
-		weights[i] = a.weight
-	}
-	want = allocateAnchorSlots(weights, ServedRowSize)
-	got = make([]int, len(anchors))
-	for _, item := range served(r.main) {
-		best, bestSim := 0, -2.0
-		for i, a := range anchors {
-			if sim := cosineSimilarity(a.embedding, r.catalog.byID[item.MediaItemID].vec); sim > bestSim {
-				best, bestSim = i, sim
-			}
-		}
-		got[best]++
-	}
-	return want, got
-}

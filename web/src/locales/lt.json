@@ -2299,6 +2299,12 @@
       "value": "Išjungta"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Ryškumas išsaugomas tik šiame įrenginyje. Kituose įrenginiuose naudojami profilio nustatymai."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2819,6 +2825,18 @@
     {
       "type": 0,
       "value": "Subtitrų išvaizda"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Nustatykite atskirą subtitrų ryškumą SDR, HDR ir Dolby Vision atkūrimui."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Subtitrų ryškumas"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -44648,6 +44666,12 @@
       "value": ", kad pereitumėte į kitą administravimo puslapį."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Subtitrų ryškumas"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -57006,6 +57030,12 @@
       "value": "Kad juos perkeltų, kiekvienas asmuo importuoja iš savo „Plex“ paskyros skiltyje „Nustatymai → Istorijos importas“."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Įvertinimai"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -57404,6 +57434,12 @@
     {
       "type": 0,
       "value": "Suderinta"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Įvertinimai"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -86287,6 +86323,90 @@
       "value": "Sinchronizuoti internetines žymes"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", įrašas "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Pašalinti"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Kiekvienas adresas pateikiamas prie šaltinio, kuris jį rado pirmas, todėl vienas jūsų įrašų gali būti rodomas kitoje grupėje, o pasikeitęs adresas apie penkias minutes gali būti rodomas du kartus."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Jūsų skelbiami galiniai taškai"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Nustatyti pagal UDP prievadą "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Aptikti šiame serveryje"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Jūsų įrašas"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Serverio adresas"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Maršruto parinktuvo prievadų susiejimas"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Viešasis adresas per STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Spėta pagal STUN ir prievadą"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adresai, kuriuos šis serveris siūlo įrenginiams"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -86325,10 +86445,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Pridėti adresą"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Papildomi adresai, kuriais įrenginiai gali bandyti tiesiogiai pasiekti šį serverį: iki aštuonių host:port įrašų, atskirtų kableliais, nurodytų kaip IP adresai arba DNS vardai. Naudokite išorinį prievadą, kurį persiunčia jūsų maršruto parinktuvas arba ugniasienė; jis gali skirtis nuo paties serverio UDP prievado."
+      "value": "Iki 8 papildomų adresų, kuriuos gali bandyti įrenginiai: kiekvienas – IP adresas arba DNS vardas su išoriniu prievadu, kurį persiunčia jūsų maršruto parinktuvas arba ugniasienė; jis gali skirtis nuo serverio UDP prievado."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -86371,10 +86497,136 @@
       "value": "Prie šio serverio tiesiogiai neprijungtas joks įrenginys."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Joks įrenginys neatitinka „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Nuotolinis adresas"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Ieškoti pagal įrenginį arba paskyrą"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " įrenginio"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " įrenginių"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " įrenginio"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rodoma "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " iš "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " įrenginių"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -86473,10 +86725,28 @@
       "value": "Lizdo siuntimo buferis"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Tinklas"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Šis serveris"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Pagrindinio kompiuterio derinimas"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Serverio derinimas ir klausytuvai"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -86581,6 +86851,16 @@
       "value": "Prievadų susiejimas"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Viešasis IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -86602,7 +86882,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Įjungus šią parinktį, atidaromas UDP prievadas tiesioginiams ryšiams, o kai įjungta parinktis „Prievadų susiejimas“, maršruto parinktuvo paprašoma jį peradresuoti. Mygtukas „Paleisti patikrą“ tik patikrina esamą būseną."
+      "value": "Mygtukas „Paleisti patikrą“ paklausia STUN serverių šio serverio viešojo adreso, o kai įjungta parinktis „Prievadų susiejimas“, ieško maršruto parinktuvo, galinčio susieti prievadus, nieko nekeisdamas."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -86925,16 +87205,80 @@
       "value": "Nežinoma"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Pridėti serverį"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Iki 8 kableliais atskirtų host:port įrašų. Palikite tuščią, kad būtų naudojami numatytieji."
+      "value": "Iki 8 serverių, kurie praneša „Silo“ jo viešąjį adresą; jei jų nėra, „Silo“ naudoja numatytuosius."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN serveriai"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " įrenginys prijungtas tiesiogiai"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " įrenginiai prijungti tiesiogiai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " įrenginio prijungta tiesiogiai"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " įrenginių prijungta tiesiogiai"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -133169,6 +133513,30 @@
       "value": "Seka"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "„MDBList“ tvarka"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Pasirinktinė tvarka"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Pasirinktinė tvarka atitinka tvarką, rankiniu būdu nustatytą funkcija „Custom Order“ sąrašo „MDBList“ puslapyje. Sąrašams, kurių niekas neperrikiavo, palikite „MDBList“ reitingą. Privatūs sąrašai visada pateikiami pagal „MDBList“ reitingą. Kad pavadinimai būtų rodomi šia tvarka, lauke „Tvarka“ palikite parinktį „Sąrašo tvarka“."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "„MDBList“ reitingas"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -162896,6 +163264,12 @@
       "value": "Jokiam kitam profiliui nenustatyta amžiaus cenzo ar rekomenduojamo amžiaus riba."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Pažymėti profiliai gali žiūrėti visus šios kolekcijos kūrinius, net jei jie viršija jų ribą. Kūriniai, pridėti atnaujinant kolekciją, taip pat leidžiami."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -163086,6 +163460,154 @@
     {
       "type": 0,
       "value": "Ieškoma…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinys"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūriniai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinio"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinių"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinys · Pristabdyta: ši serverio kolekcija paslėpta"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūriniai · Pristabdyta: ši serverio kolekcija paslėpta"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinio · Pristabdyta: ši serverio kolekcija paslėpta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serverio kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kūrinių · Pristabdyta: ši serverio kolekcija paslėpta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -170386,6 +170908,12 @@
       "value": "Nepavyko patikrinti nustatymų suderinamumo"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Keisti ryškumą"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -172074,6 +172602,12 @@
       "value": "Eiga"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Įvertinimai"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -173601,7 +174135,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Vieną kartą nukopijuokite žiūrėjimo istoriją, žiūrėjimo sąrašą ir mėgstamiausius iš „Emby“, „Plex“ arba „Jellyfin“."
+      "value": "Vieną kartą nukopijuokite žiūrėjimo istoriją iš „Emby“, „Plex“ arba „Jellyfin“ kartu su šaltinyje saugomu žiūrėjimo sąrašu, mėgstamiausiais ir įvertinimais."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -178752,6 +179286,60 @@
       "value": "Fonas ir padėtis"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Nustatykite atskirą subtitrų ryškumą SDR, HDR ir Dolby Vision atkūrimui. Tekstiniai, ASS ir PGS subtitrai pritemdomi, bet netampa permatomi."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Ryškumas atkuriant Dolby Vision turinį."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision ryškumas"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Ryškumas atkuriant HDR10, HDR10+ ir HLG turinį."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR ryškumas"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Peržiūros diapazonas"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Ryškumas atkuriant standartinio dinaminio diapazono turinį."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR ryškumas"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Ryškumas"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -179232,6 +179820,46 @@
     {
       "type": 0,
       "value": "Fono neskaidrumas"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Ryškumas"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Leidžiama: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Tekstiniai, ASS ir PGS subtitrai pritemdomi, bet netampa permatomi."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

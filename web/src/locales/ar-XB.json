@@ -2241,6 +2241,12 @@
       "value": "\u200F\u202EOff\u202C"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness is saved only on this device. Other devices use the profile’s settings.\u202C"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2761,6 +2767,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ESubtitle appearance\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet separate subtitle brightness for SDR, HDR, and Dolby Vision playback.\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle brightness\u202C"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -38664,6 +38682,12 @@
       "value": "\u202E to jump to another admin page.\u202C"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle brightness\u202C"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -48513,6 +48537,12 @@
       "value": "\u200F\u202ETo bring those over, each person imports from their own Plex account in Settings → History Import.\u202C"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERatings\u202C"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -48871,6 +48901,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EMatched\u202C"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERatings\u202C"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -74600,6 +74636,94 @@
       "value": "\u200F\u202ESync online markers\u202C"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, entry \u202C"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach address is listed under the source that found it first, so one of your entries can show in another group, and a changed address can show twice for about five minutes.\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour announced endpoints\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDerived from UDP port \u202C"
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDetected on this server\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour entry\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHost address\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERouter port mapping\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPublic address via STUN\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuessed from STUN and the port\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAddresses this server offers devices\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -74638,10 +74762,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd address\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EExtra addresses devices can try to reach this server directly: up to eight host:port entries, separated by commas, as IP addresses or DNS names. Use the outside port your router or firewall forwards; it can differ from the server's own UDP port.\u202C"
+      "value": "\u200F\u202EUp to 8 extra addresses devices can try, each an IP address or DNS name with the outside port your router or firewall forwards, which can differ from the server’s UDP port.\u202C"
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -74684,10 +74814,88 @@
       "value": "\u200F\u202ENo device is connected directly to this server.\u202C"
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo device matches “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”.\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "\u200F\u202ERemote address\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESearch by device or account\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EShowing \u202C"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "\u202E of \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E device\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EShowing \u202C"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "\u202E of \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E devices\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -74786,10 +74994,28 @@
       "value": "\u200F\u202ESocket send buffer\u202C"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENetwork\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis server\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "\u200F\u202EHost tuning\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHost tuning and listeners\u202C"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -74894,6 +75120,16 @@
       "value": "\u200F\u202EPort mapping\u202C"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPublic IP: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -74915,7 +75151,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "\u200F\u202ETurning this on opens a UDP port for direct connections and asks your router to forward it when Port mapping is on. Run check only inspects current status.\u202C"
+      "value": "\u200F\u202ERun check asks the STUN servers for this server’s public address and, when Port mapping is on, looks for a router that can map ports, without changing anything.\u202C"
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -75242,16 +75478,64 @@
       "value": "\u200F\u202EUnknown\u202C"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd server\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EUp to 8 comma-separated host:port entries. Leave blank to use the defaults.\u202C"
+      "value": "\u200F\u202EUp to 8 servers that tell Silo its public address; with none, Silo uses its defaults.\u202C"
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "\u200F\u202ESTUN servers\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "\u202E device connected directly\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "\u202E devices connected directly\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -117019,6 +117303,30 @@
       "value": "\u200F\u202EFollows\u202C"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMDBList order\u202C"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom order\u202C"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom order follows the order set by hand with Custom Order on the list's MDBList page. Keep MDBList ranking for lists nobody reordered. Private lists always come in MDBList ranking. To show titles in this order, keep Order set to List order.\u202C"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMDBList ranking\u202C"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -144159,6 +144467,12 @@
       "value": "\u200F\u202ENo other profile has a rating or advisory-age limit.\u202C"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETicked profiles can watch every title in this collection even if it is above their limit. Titles added as the collection updates are allowed too.\u202C"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -144353,6 +144667,90 @@
     {
       "type": 0,
       "value": "\u200F\u202ESearching…\u202C"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EServer collection · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E title\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EServer collection · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E titles\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EServer collection · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E title · Paused: this server collection is hidden\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EServer collection · \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E titles · Paused: this server collection is hidden\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -151055,6 +151453,12 @@
       "value": "\u200F\u202ECouldn't check settings compatibility\u202C"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChange brightness\u202C"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -152409,6 +152813,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EProgress\u202C"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERatings\u202C"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -153914,7 +154324,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ECopy watch history, watchlist, and favorites from Emby, Plex, or Jellyfin once.\u202C"
+      "value": "\u200F\u202ECopy watch history once from Emby, Plex, or Jellyfin, with the watchlist, favorites, and ratings the source keeps.\u202C"
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -158723,6 +159133,60 @@
       "value": "\u200F\u202EBackground & Position\u202C"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet separate subtitle brightness for SDR, HDR, and Dolby Vision playback. Dims text, ASS, and PGS subtitles without transparency.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for Dolby Vision playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDolby Vision brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for HDR10, HDR10+, and HLG playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHDR brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreview range\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for standard dynamic range playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESDR brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness\u202C"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -159207,6 +159671,46 @@
     {
       "type": 0,
       "value": "\u200F\u202EBackground opacity\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlaying in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDims text, ASS, and PGS subtitles without making them transparent.\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDolby Vision\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHDR\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESDR\u202C"
     }
   ],
   "web.settings.subtitlePanel.close": [

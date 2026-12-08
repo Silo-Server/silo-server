@@ -2331,6 +2331,12 @@
       "value": "Выкл."
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Яркость сохраняется только на этом устройстве. На других устройствах используются настройки профиля."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2851,6 +2857,18 @@
     {
       "type": 0,
       "value": "Вид субтитров"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Задайте отдельную яркость субтитров для воспроизведения SDR, HDR и Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Яркость субтитров"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -44906,6 +44924,12 @@
       "value": ", чтобы перейти на другую страницу администрирования."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Яркость субтитров"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -57196,6 +57220,12 @@
       "value": "Чтобы перенести эти данные, каждый пользователь выполняет импорт из своего аккаунта Plex в разделе «Настройки → Импорт истории»."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -57594,6 +57624,12 @@
     {
       "type": 0,
       "value": "Сопоставлено"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -86433,6 +86469,90 @@
       "value": "Синхронизировать онлайн-метки"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", запись "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Удалить"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Каждый адрес указан в группе источника, который нашёл его первым, поэтому одна из ваших записей может оказаться в другой группе, а изменившийся адрес может отображаться дважды около пяти минут."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Ваши объявленные конечные точки"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "На основе UDP-порта "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Обнаружено на этом сервере"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Ваша запись"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Адрес хоста"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Проброс порта на роутере"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Публичный адрес через STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Предположение по STUN и порту"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Адреса, которые сервер предлагает устройствам"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -86471,10 +86591,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Добавить адрес"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Дополнительные адреса, по которым устройства могут попытаться подключиться к этому серверу напрямую: до восьми записей host:port через запятую, в виде IP-адресов или DNS-имён. Укажите внешний порт, который перенаправляет ваш маршрутизатор или брандмауэр; он может отличаться от собственного UDP-порта сервера."
+      "value": "До 8 дополнительных адресов, по которым устройства могут попытаться подключиться: IP-адрес или DNS-имя с внешним портом, который перенаправляет ваш роутер или брандмауэр; он может отличаться от UDP-порта сервера."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -86517,10 +86643,136 @@
       "value": "Нет устройств, подключённых к этому серверу напрямую."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Нет устройств, соответствующих запросу «"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Удалённый адрес"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Поиск по устройству или аккаунту"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " из "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " устройства"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " из "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " устройств"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " из "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " устройств"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показано "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " из "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " устройства"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -86619,10 +86871,28 @@
       "value": "Буфер отправки сокета"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Сеть"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Этот сервер"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Настройка хоста"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Настройка хоста и прослушиватели"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -86727,6 +86997,16 @@
       "value": "Проброс портов"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Публичный IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -86748,7 +87028,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "При включении открывается UDP-порт для прямых подключений, а если включён параметр «Проброс портов», роутеру отправляется запрос на его проброс. Кнопка «Запустить проверку» только проверяет текущее состояние."
+      "value": "Кнопка «Запустить проверку» запрашивает у STUN-серверов публичный адрес этого сервера и, если включён параметр «Проброс портов», ищет роутер, который может пробрасывать порты. При этом ничего не меняется."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -87071,16 +87351,80 @@
       "value": "Неизвестно"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Добавить сервер"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "До 8 записей в формате host:port через запятую. Оставьте поле пустым, чтобы использовать значения по умолчанию."
+      "value": "До 8 серверов, которые сообщают Silo его публичный адрес; если список пуст, Silo использует серверы по умолчанию."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-серверы"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " устройство подключено напрямую"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " устройства подключены напрямую"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " устройств подключено напрямую"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " устройства подключено напрямую"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -133047,6 +133391,30 @@
       "value": "Отслеживает"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Порядок MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Свой порядок"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "«Свой порядок» повторяет порядок, заданный вручную через Custom Order на странице списка в MDBList. Для списков, которые никто не переупорядочивал, оставьте «Рейтинг MDBList». Приватные списки всегда приходят в порядке рейтинга MDBList. Чтобы названия показывались в этом порядке, оставьте в поле «Порядок» значение «Порядок списка»."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Рейтинг MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -162430,6 +162798,12 @@
       "value": "Ни у одного другого профиля нет ограничения по рейтингу или возрасту."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Отмеченные профили могут смотреть все фильмы и сериалы из этой коллекции, даже если они выше их ограничения. Фильмы и сериалы, добавленные при обновлении коллекции, тоже будут разрешены."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -162620,6 +162994,138 @@
     {
       "type": 0,
       "value": "Поиск…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Коллекция сервера · Фильмов и сериалов: "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " · Приостановлено: эта коллекция сервера скрыта"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -169844,6 +170350,12 @@
       "value": "Не удалось проверить совместимость настроек"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Изменить яркость"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -171452,6 +171964,12 @@
       "value": "Прогресс"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -172955,7 +173473,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Однократно скопируйте историю просмотра, список просмотра и избранное из Emby, Plex или Jellyfin."
+      "value": "Однократно скопируйте историю просмотра из Emby, Plex или Jellyfin вместе со списком просмотра, избранным и оценками, которые хранит источник."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -178058,6 +178576,60 @@
       "value": "Фон и положение"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Задайте отдельную яркость субтитров для воспроизведения SDR, HDR и Dolby Vision. Приглушает текстовые субтитры, ASS и PGS без прозрачности."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Яркость при воспроизведении Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Яркость Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Яркость при воспроизведении HDR10, HDR10+ и HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Яркость HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Диапазон для предпросмотра"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Яркость при воспроизведении со стандартным динамическим диапазоном."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Яркость SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Яркость"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -178538,6 +179110,46 @@
     {
       "type": 0,
       "value": "Непрозрачность фона"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Яркость"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Динамический диапазон: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Приглушает текстовые субтитры, ASS и PGS, не делая их прозрачными."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

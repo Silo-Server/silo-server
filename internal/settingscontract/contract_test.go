@@ -844,6 +844,45 @@ func TestObjectValuesValidateAgainstTheirSchema(t *testing.T) {
 	}
 }
 
+func TestSubtitleBrightnessValuesValidateAgainstSchema(t *testing.T) {
+	manifest, err := Load()
+	if err != nil {
+		t.Fatalf("loading manifest: %v", err)
+	}
+	def, ok := manifest.Lookup("playback.subtitle_brightness")
+	if !ok {
+		t.Fatal("playback.subtitle_brightness is not registered")
+	}
+
+	for _, tc := range []struct {
+		name    string
+		value   string
+		wantErr bool
+	}{
+		{name: "full", value: `{"sdr":100,"hdr":70,"dolbyVision":60}`},
+		{name: "sparse", value: `{"hdr":70}`},
+		{name: "minimum", value: `{"sdr":10,"hdr":10,"dolbyVision":10}`},
+		{name: "maximum", value: `{"sdr":100,"hdr":100,"dolbyVision":100}`},
+		{name: "below minimum", value: `{"sdr":9}`, wantErr: true},
+		{name: "zero", value: `{"hdr":0}`, wantErr: true},
+		{name: "above maximum", value: `{"dolbyVision":101}`, wantErr: true},
+		{name: "empty", value: `{}`, wantErr: true},
+		{name: "unknown field", value: `{"sdr":100,"extra":50}`, wantErr: true},
+		{name: "fractional", value: `{"hdr":70.5}`, wantErr: true},
+		{name: "null", value: `{"hdr":null}`, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := def.ValueSchema.ValidateValue(json.RawMessage(tc.value), objSchemas)
+			if tc.wantErr && err == nil {
+				t.Fatalf("%s accepted, want rejection", tc.value)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("%s rejected: %v", tc.value, err)
+			}
+		})
+	}
+}
+
 // TestValidateRejectsMalformedManifests exercises the invariant checks against
 // hand-built manifests, since the checked-in one is expected to be valid.
 func TestValidateRejectsMalformedManifests(t *testing.T) {

@@ -198,6 +198,11 @@ type TranscodeOpts struct {
 	// overlay_cuda (0 = unset, 1 = disabled, 2 = enabled) so appendHWAccelArgs
 	// and appendVideoFilterArgs always agree within a single command build.
 	nvencOverlayCUDAState uint8
+	// gpuTextSubtitleState snapshots whether this command build renders text
+	// subtitles directly on GPU surfaces via silo_subtitles_cuda or
+	// silo_subtitles_vt (0 = unset, 1 = disabled, 2 = enabled) so
+	// appendHWAccelArgs, appendVideoArgs, and appendVideoFilterArgs agree.
+	gpuTextSubtitleState uint8
 	// bitmapFitResolved and bitmapFit record, once per start, whether bitmap
 	// burn-in fits the PGS canvas to the frame (see fitsBitmapSubtitle), so a
 	// seek restart cannot move the subtitle when a scale probe that gave no
@@ -632,6 +637,10 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		releaseHWDevice()
 		return nil, encoderErr
 	}
+	if opts, encoderErr = resolveGPUTextSubtitleContext(ctx, opts); encoderErr != nil {
+		releaseHWDevice()
+		return nil, encoderErr
+	}
 	opts = resolveBitmapSubtitleFit(opts)
 	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
 		releaseHWDevice()
@@ -1006,27 +1015,27 @@ func validateToneMapOpts(opts TranscodeOpts) error {
 	}
 	switch opts.ToneMapMode {
 	case tonemap.ModeSoftware:
-		if opts.ToneMapFilter != tonemap.SoftwareFilterBT2390 && opts.ToneMapFilter != tonemap.SoftwareFilterHable {
+		if !tonemap.IsSoftwareFilter(opts.ToneMapFilter) {
 			return fmt.Errorf("unsupported software tone-map filter %q", opts.ToneMapFilter)
 		}
 	case tonemap.ModeHardware:
 		switch opts.HWAccel {
 		case transcodeHWQSV:
-			if opts.ToneMapFilter != tonemap.HardwareFilterOpenCL {
+			if !tonemap.IsOpenCLFilter(opts.ToneMapFilter) {
 				return fmt.Errorf("unsupported qsv tone-map filter %q", opts.ToneMapFilter)
 			}
 		case transcodeHWVAAPI:
-			// The probe picks tonemap_opencl on Intel GPUs, whose own VAAPI
+			// The probe picks an OpenCL filter on Intel GPUs, whose own VAAPI
 			// tone mapper gives wrong colors, and tonemap_vaapi elsewhere.
-			if opts.ToneMapFilter != tonemap.HardwareFilterVAAPI && opts.ToneMapFilter != tonemap.HardwareFilterOpenCL {
+			if opts.ToneMapFilter != tonemap.HardwareFilterVAAPI && !tonemap.IsOpenCLFilter(opts.ToneMapFilter) {
 				return fmt.Errorf("unsupported vaapi tone-map filter %q", opts.ToneMapFilter)
 			}
 		case transcodeHWNVENC:
-			if opts.ToneMapFilter != tonemap.HardwareFilterCUDA {
+			if !tonemap.IsCUDAFilter(opts.ToneMapFilter) {
 				return fmt.Errorf("unsupported nvenc tone-map filter %q", opts.ToneMapFilter)
 			}
 		case transcodeHWVideoToolbox:
-			if opts.ToneMapFilter != tonemap.HardwareFilterVideoToolbox {
+			if !tonemap.IsVideoToolboxFilter(opts.ToneMapFilter) {
 				return fmt.Errorf("unsupported videotoolbox tone-map filter %q", opts.ToneMapFilter)
 			}
 		default:
@@ -1202,6 +1211,7 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	}
 	opts = normalizeTranscodeOpts(opts)
 	opts = resolveNVENCOverlayCUDA(opts)
+	opts = resolveGPUTextSubtitle(opts)
 
 	isVideoCopy := strings.EqualFold(opts.TargetCodecVideo, "copy")
 	isAudioCopy := opts.TargetCodecAudio == "copy"
@@ -1579,7 +1589,7 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		}
 		// VAAPI→QSV hardware pipeline: derive QSV from VAAPI device.
 		args = append(args, tonemap.QSVInitDeviceArgs(hwDevice)...)
-		if opts.ToneMapMode == tonemap.ModeHardware && opts.ToneMapFilter == tonemap.HardwareFilterOpenCL {
+		if opts.ToneMapMode == tonemap.ModeHardware && tonemap.IsOpenCLFilter(opts.ToneMapFilter) {
 			args = append(args, "-init_hw_device", "opencl=ocl@va")
 		}
 		args = append(args, "-filter_hw_device", "va")
@@ -1645,7 +1655,7 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-init_hw_device", "videotoolbox=vt", "-filter_hw_device", "vt")
 		} else if !opts.SoftwareVideoDecode {
 			args = append(args, "-hwaccel", "videotoolbox")
-			if opts.ToneMapMode == tonemap.ModeHardware {
+			if videoToolboxUsesHardwareSurface(opts) {
 				args = append(args, "-hwaccel_output_format", "videotoolbox_vld")
 			}
 		}
@@ -1845,21 +1855,24 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 	case opts.HWAccel == transcodeHWVideoToolbox && codec == transcodeCodecH264:
 		// 8-bit output for browser MSE compatibility (mirrors the libx264
 		// path); VideoToolbox has no 10-bit H.264 encode. Hardware tone
-		// mapping already emits NV12. Re-requesting yuv420p at the encoder
-		// boundary makes FFmpeg 9.0.1 crash on 2160p scale_vt output.
+		// mapping and GPU text subtitles already emit NV12. Re-requesting
+		// yuv420p at the encoder boundary forces a download or makes FFmpeg
+		// 9.0.1 crash on 2160p scale_vt output.
 		args = append(args, "-c:v", "h264_videotoolbox")
-		if opts.ToneMapMode != tonemap.ModeHardware {
+		if !videoToolboxUsesHardwareSurface(opts) {
 			args = append(args, "-pix_fmt", "yuv420p")
 		}
 		args = append(args, "-profile:v", "high")
 		args = appendVideoToolboxRateControl(args, opts)
 	case opts.HWAccel == transcodeHWVideoToolbox && codec == transcodeCodecHEVC:
 		// HLS HEVC delivery promises Main 8-bit SDR output. Hardware tone
-		// mapping already produces an NV12 frame, so do not add a second
-		// format/profile request at the encoder boundary.
+		// mapping and GPU text subtitles already produce an 8-bit NV12 frame,
+		// so omit -pix_fmt yuv420p on those surface paths.
 		args = append(args, "-c:v", "hevc_videotoolbox")
-		if opts.ToneMapMode != tonemap.ModeHardware {
+		if !videoToolboxUsesHardwareSurface(opts) {
 			args = append(args, "-pix_fmt", pixelFormatYUV420P, "-profile:v", hevcMainProfileV3)
+		} else if opts.ToneMapMode != tonemap.ModeHardware {
+			args = append(args, "-profile:v", hevcMainProfileV3)
 		}
 		args = appendVideoToolboxRateControl(args, opts)
 	default:
@@ -2019,10 +2032,11 @@ func appendSDRVideoFilterArgs(args []string, opts TranscodeOpts) []string {
 func appendToneMapFilterArgs(args []string, opts TranscodeOpts) []string {
 	start := len(args)
 	args = appendToneMapExecutorFilterArgs(args, opts)
-	if opts.softwareEncode && opts.HWAccel != transcodeHWVideoToolbox {
-		// Each GPU graph ends in NV12 surfaces. VideoToolbox already returns
-		// CPU frames; the other executors download only after conversion,
-		// scaling, subtitle composition, and HDR metadata removal.
+	if opts.softwareEncode && toneMapGraphOutputsHardwareSurface(opts) {
+		// Each GPU graph ends in NV12 surfaces (including silo_tonemap_vt when
+		// no CPU subtitle filter downloaded it). Download only after
+		// conversion, scaling, GPU subtitle composition, and HDR metadata
+		// removal.
 		const download = ",hwdownload,format=nv12"
 		for i := start; i+1 < len(args); i++ {
 			switch args[i] {
@@ -2034,6 +2048,21 @@ func appendToneMapFilterArgs(args []string, opts TranscodeOpts) []string {
 		}
 	}
 	return args
+}
+
+// toneMapGraphOutputsHardwareSurface reports whether the tone-map filter graph
+// for opts ends on a hardware GPU surface rather than system-memory frames.
+func toneMapGraphOutputsHardwareSurface(opts TranscodeOpts) bool {
+	if opts.ToneMapMode != tonemap.ModeHardware {
+		return false
+	}
+	if opts.HWAccel != transcodeHWVideoToolbox {
+		return true
+	}
+	if !tonemap.VideoToolboxOutputsHardwareNV12(opts.ToneMapFilter) || bitmapBurnInActive(opts) {
+		return false
+	}
+	return !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0 || vtGPUTextSubtitleActive(opts)
 }
 
 func appendToneMapExecutorFilterArgs(args []string, opts TranscodeOpts) []string {
@@ -2055,74 +2084,109 @@ func appendToneMapExecutorFilterArgs(args []string, opts TranscodeOpts) []string
 	}
 }
 
+// softwareToneMapScaledFilter returns the software tone-map graph scaled to
+// opts.TargetResolution when set, pre-scaling non-Dolby-Vision sources before
+// tone mapping, fusing scaling inside silo_tonemap for all source kinds
+// including Dolby Vision, and scaling legacy Dolby Vision after RPU reshaping.
+func softwareToneMapScaledFilter(opts TranscodeOpts, filterName string) string {
+	if height, ok := scaleTargetHeight(opts.TargetResolution); ok &&
+		(opts.ToneMapSourceKind != tonemap.SourceDolbyVision || filterName == tonemap.SoftwareFilterSilo) {
+		return tonemap.SoftwareFilterScaled(opts.ToneMapSourceKind, filterName, height)
+	}
+	filter := tonemap.SoftwareFilter(opts.ToneMapSourceKind, filterName)
+	if scale := resolutionToScale(opts.TargetResolution); scale != "" {
+		filter += "," + scale
+	}
+	return filter
+}
+
 // toneMapScaleFilter builds the subtitle-free graph for the frozen software or
 // hardware executor, including output scaling and HDR metadata removal.
 func toneMapScaleFilter(opts TranscodeOpts) string {
 	switch opts.ToneMapMode {
 	case tonemap.ModeSoftware:
-		if height, ok := scaleTargetHeight(opts.TargetResolution); ok && opts.ToneMapSourceKind != tonemap.SourceDolbyVision {
-			return tonemap.SoftwareFilterScaled(opts.ToneMapSourceKind, opts.ToneMapFilter, height)
-		}
-		filter := tonemap.SoftwareFilter(opts.ToneMapSourceKind, opts.ToneMapFilter)
-		if scale := resolutionToScale(opts.TargetResolution); scale != "" {
-			filter += "," + scale
-		}
-		return filter
+		return softwareToneMapScaledFilter(opts, opts.ToneMapFilter)
 	case tonemap.ModeHardware:
 		switch opts.HWAccel {
 		case transcodeHWQSV:
 			height, _ := scaleTargetHeight(opts.TargetResolution)
-			return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapSourceKind, height) + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter()
+			return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWVAAPI:
 			if vaapiOpenCLToneMap(opts) {
 				height, _ := scaleTargetHeight(opts.TargetResolution)
-				return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
+				return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
 			}
 			return softwareToneMapUploadFilter(opts) + tonemap.VAAPIFilter(opts.ToneMapSourceKind) + "," + vaapiScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWNVENC:
-			if tonemap.IsSDRSource(opts.ToneMapSourceKind) {
-				filter := nvencSDRFallbackDownload(opts) + "," + tonemap.SoftwareFilter(opts.ToneMapSourceKind, "")
-				if scale := resolutionToScale(opts.TargetResolution); scale != "" {
-					filter += "," + scale
-				}
-				return filter + ",format=nv12,hwupload_cuda"
+			if tonemap.IsSDRSource(opts.ToneMapSourceKind) && !tonemap.CUDASupportsSDR(opts.ToneMapFilter) {
+				return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "") + ",format=nv12,hwupload_cuda"
 			}
-			return tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind) + "," + nvencScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
+			height, scaled := scaleTargetHeight(opts.TargetResolution)
+			stage := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
+			if !scaled && opts.ToneMapFilter != tonemap.HardwareFilterSiloCUDA {
+				stage += "," + nvencScaleFilter("")
+			}
+			return stage + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWVideoToolbox:
+			if tonemap.VideoToolboxOutputsHardwareNV12(opts.ToneMapFilter) {
+				return videoToolboxToneMapHardwareFilter(opts) + "," + tonemap.HDRMetadataRemovalFilter()
+			}
 			return videoToolboxToneMapCPUFilter(opts) + "," + tonemap.HDRMetadataRemovalFilter()
 		}
 	}
 	return ""
 }
 
-// toneMappedTextSubtitleFilter places CPU subtitle rendering after conversion
-// and downloads or uploads frames only where the selected backend requires it.
+// intelTextSubtitleFilter builds the Intel GPU tone-map and scale prefix ahead
+// of hwdownload for CPU text subtitle rendering. Non-Dolby-Vision sources and
+// silo_tonemap_opencl (which fuses scaling after RPU reshaping internally) use
+// tonemap.IntelFilter directly; legacy tonemap_opencl keeps SourceDolbyVision
+// at source resolution through RPU reshaping and scales on OpenCL before
+// returning to VAAPI.
+func intelTextSubtitleFilter(filter string, kind tonemap.SourceKind, targetResolution string) string {
+	height, scaled := scaleTargetHeight(targetResolution)
+	if scaled && kind == tonemap.SourceDolbyVision && filter != tonemap.HardwareFilterSiloOpenCL {
+		return tonemap.IntelOpenCLToneMapFilter(filter, kind, 0) +
+			fmt.Sprintf(",scale_opencl=w=-2:h=%d,", height) +
+			tonemap.IntelOpenCLReturnFilter()
+	}
+	return tonemap.IntelFilter(filter, kind, height)
+}
+
+// toneMappedTextSubtitleFilter renders text subtitles after tone mapping,
+// compositing directly on CUDA/Metal surfaces when Silo FFmpeg's GPU subtitle
+// filters are verified, or scaling on the GPU before downloading to CPU memory
+// for libass so PCIe transfers run at target resolution.
 func toneMappedTextSubtitleFilter(opts TranscodeOpts) string {
 	subFilter := textSubtitleFilter(opts)
-	scale := resolutionToScale(opts.TargetResolution)
-	cpuTail := subFilter
-	if scale != "" {
-		cpuTail = scale + "," + subFilter
-	}
-
 	if opts.ToneMapMode == tonemap.ModeSoftware {
-		return tonemap.SoftwareFilter(opts.ToneMapSourceKind, opts.ToneMapFilter) + "," + cpuTail
+		return softwareToneMapScaledFilter(opts, opts.ToneMapFilter) + "," + subFilter
 	}
 	switch opts.HWAccel {
 	case transcodeHWQSV:
-		return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapSourceKind, 0) + ",hwdownload,format=nv12," + cpuTail + ",format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv," + tonemap.HDRMetadataRemovalFilter()
+		return softwareToneMapUploadFilter(opts) + intelTextSubtitleFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, opts.TargetResolution) + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWVAAPI:
-		filter := tonemap.VAAPIFilter(opts.ToneMapSourceKind)
+		var filter string
 		if vaapiOpenCLToneMap(opts) {
-			filter = tonemap.IntelFilter(opts.ToneMapSourceKind, 0)
+			filter = intelTextSubtitleFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, opts.TargetResolution)
+		} else {
+			filter = joinFilters(tonemap.VAAPIFilter(opts.ToneMapSourceKind), vaapiTargetScaleFilter(opts.TargetResolution))
 		}
-		return softwareToneMapUploadFilter(opts) + filter + ",hwdownload,format=nv12," + cpuTail + ",format=nv12,hwupload," + tonemap.HDRMetadataRemovalFilter()
+		return softwareToneMapUploadFilter(opts) + filter + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWNVENC:
-		if tonemap.IsSDRSource(opts.ToneMapSourceKind) {
-			return nvencSDRFallbackDownload(opts) + "," + tonemap.SoftwareFilter(opts.ToneMapSourceKind, "") + "," + cpuTail + ",format=nv12,hwupload_cuda"
+		if tonemap.IsSDRSource(opts.ToneMapSourceKind) && !tonemap.CUDASupportsSDR(opts.ToneMapFilter) {
+			return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "") + "," + subFilter + ",format=nv12,hwupload_cuda"
 		}
-		return tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind) + ",hwdownload,format=nv12," + cpuTail + ",format=nv12,hwupload_cuda," + tonemap.HDRMetadataRemovalFilter()
+		height, _ := scaleTargetHeight(opts.TargetResolution)
+		gpuFilter := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
+		if nvencGPUTextSubtitleActive(opts) {
+			return gpuFilter + "," + namedTextSubtitleFilter(siloSubtitlesCUDAFilterName, opts) + "," + tonemap.HDRMetadataRemovalFilter()
+		}
+		return gpuFilter + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload_cuda," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWVideoToolbox:
+		if vtGPUTextSubtitleActive(opts) {
+			return videoToolboxToneMapHardwareFilter(opts) + "," + namedTextSubtitleFilter(siloSubtitlesVTFilterName, opts) + "," + tonemap.HDRMetadataRemovalFilter()
+		}
 		return videoToolboxToneMapCPUFilter(opts) + "," + subFilter + "," + tonemap.HDRMetadataRemovalFilter()
 	default:
 		return ""
@@ -2135,9 +2199,15 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 	subInput := fmt.Sprintf("[0:s:%d]", opts.SubtitleTrackIndex)
 	var graph string
 	before, after := bitmapSubtitleScale(opts)
+	scaleBeforeOverlay := before != ""
 	if opts.ToneMapMode == tonemap.ModeSoftware {
-		filters := tonemap.SoftwareFilter(opts.ToneMapSourceKind, opts.ToneMapFilter)
-		graph = bitmapSubtitleGraph(opts, subInput, joinFilters(filters, before), after)
+		var mainFilters string
+		if scaleBeforeOverlay {
+			mainFilters = softwareToneMapScaledFilter(opts, opts.ToneMapFilter)
+		} else {
+			mainFilters = tonemap.SoftwareFilter(opts.ToneMapSourceKind, opts.ToneMapFilter)
+		}
+		graph = bitmapSubtitleGraph(opts, subInput, mainFilters, after)
 		return append(args, "-filter_complex", graph)
 	}
 
@@ -2151,7 +2221,7 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 				height, _ = scaleTargetHeight(opts.TargetResolution)
 				postScale = ""
 			}
-			mainPrefix := softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapSourceKind, height)
+			mainPrefix := softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
 			postTail := qsvToneMapScaleFilter(postScale) + "," + tonemap.HDRMetadataRemovalFilter()
 			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit)
 		} else {
@@ -2171,17 +2241,13 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fit)
 		}
 	case transcodeHWNVENC:
-		if !tonemap.IsSDRSource(opts.ToneMapSourceKind) && nvencGPUOverlayActive(opts) {
+		cudaHandlesSource := tonemap.CUDASupportsSDR(opts.ToneMapFilter) || !tonemap.IsSDRSource(opts.ToneMapSourceKind)
+		if cudaHandlesSource && nvencGPUOverlayActive(opts) {
 			graph = cudaToneMappedBitmapSubtitleGraph(opts, subInput)
 			break
 		}
-		var filters string
-		if tonemap.IsSDRSource(opts.ToneMapSourceKind) {
-			filters = nvencSDRFallbackDownload(opts) + "," + tonemap.SoftwareFilter(opts.ToneMapSourceKind, "")
-		} else {
-			filters = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind) + ",hwdownload,format=nv12"
-		}
-		graph = bitmapSubtitleGraph(opts, subInput, joinFilters(filters, before),
+		mainFilters := nvencToneMappedCPUBitmapMainFilters(opts, cudaHandlesSource, scaleBeforeOverlay)
+		graph = bitmapSubtitleGraph(opts, subInput, mainFilters,
 			joinFilters(after, "format=nv12,hwupload_cuda", tonemap.HDRMetadataRemovalFilter()))
 	case transcodeHWVideoToolbox:
 		// The VideoToolbox filter already scales to the target.
@@ -2193,6 +2259,20 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 	return append(args, "-filter_complex", graph)
 }
 
+func nvencToneMappedCPUBitmapMainFilters(opts TranscodeOpts, cudaHandlesSource, scaleBeforeOverlay bool) string {
+	if !cudaHandlesSource {
+		if scaleBeforeOverlay {
+			return nvencSDRFallbackDownload(opts) + "," + softwareToneMapScaledFilter(opts, "")
+		}
+		return nvencSDRFallbackDownload(opts) + "," + tonemap.SoftwareFilter(opts.ToneMapSourceKind, "")
+	}
+	height := 0
+	if scaleBeforeOverlay {
+		height, _ = scaleTargetHeight(opts.TargetResolution)
+	}
+	return tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + ",hwdownload,format=nv12"
+}
+
 // cudaToneMappedBitmapSubtitleGraph tone-maps HDR frames on CUDA, composites
 // the bitmap subtitle directly on CUDA via overlay_cuda, and returns an NV12
 // CUDA surface with HDR metadata stripped. Fitted PGS tracks scale to the
@@ -2200,13 +2280,17 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 // other bitmap codecs overlay at source resolution and scale after.
 func cudaToneMappedBitmapSubtitleGraph(opts TranscodeOpts, subInput string) string {
 	fit := fitsBitmapSubtitle(opts)
-	toneMapPrefix := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind)
 	var mainPrefix, postTail string
 	if fit {
-		mainPrefix = toneMapPrefix + "," + nvencOverlayScaleFilter(opts.TargetResolution)
+		if opts.ToneMapFilter == tonemap.HardwareFilterSiloCUDA {
+			height, _ := scaleTargetHeight(opts.TargetResolution)
+			mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + nvencOverlayScaleFilter("")
+		} else {
+			mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0) + "," + nvencOverlayScaleFilter(opts.TargetResolution)
+		}
 		postTail = nvencScaleFilter("") + "," + tonemap.HDRMetadataRemovalFilter()
 	} else {
-		mainPrefix = toneMapPrefix + "," + nvencOverlayScaleFilter("")
+		mainPrefix = tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilterWith(opts.ToneMapFilter, opts.ToneMapSourceKind, 0) + "," + nvencOverlayScaleFilter("")
 		postTail = nvencScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 	}
 	return gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fit)
@@ -2222,9 +2306,9 @@ func cudaToneMappedBitmapSubtitleGraph(opts TranscodeOpts, subInput string) stri
 // converted with the BT.709 matrix and limited range of the tone-mapped frame.
 //
 // scale_opencl, overlay_opencl's eof_action and YUVA overlays, and a shared
-// OpenCL device for both hwupload and hwmap come from Jellyfin FFmpeg, which
-// the OpenCL tone-map path already requires for tonemap_opencl's bt2390 curve.
-// The probe's listing gate checks that both filters exist.
+// OpenCL device for both hwupload and hwmap come from Jellyfin/Silo FFmpeg,
+// which the OpenCL tone-map path already requires. The probe's listing gate
+// checks that both filters exist.
 func openCLBitmapSubtitleGraph(opts TranscodeOpts, subInput string) string {
 	fit := fitsBitmapSubtitle(opts)
 	tail := tonemap.IntelOpenCLReturnFilter()
@@ -2234,14 +2318,14 @@ func openCLBitmapSubtitleGraph(opts TranscodeOpts, subInput string) string {
 	var mainPrefix, postTail string
 	if fit {
 		height, _ := scaleTargetHeight(opts.TargetResolution)
-		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilter(opts.ToneMapSourceKind, height)
+		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
 		postTail = tail + "," + tonemap.HDRMetadataRemovalFilter()
 	} else {
 		scale := ""
 		if height, ok := scaleTargetHeight(opts.TargetResolution); ok {
 			scale = fmt.Sprintf("scale_opencl=w=-2:h=%d", height)
 		}
-		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilter(opts.ToneMapSourceKind, 0)
+		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, 0)
 		postTail = joinFilters(scale, tail, tonemap.HDRMetadataRemovalFilter())
 	}
 	return gpuBitmapSubtitleGraph(mainPrefix, subInput, openCLBitmapSubtitleUploadFilter, overlayOpenCLFilter, postTail, fit)
@@ -2268,17 +2352,41 @@ func nvencSDRFallbackDownload(opts TranscodeOpts) string {
 	return "hwdownload,format=" + tonemap.NVENCSoftwareFallbackPixelFormat(opts.SourceVideoBitDepth)
 }
 
+// videoToolboxToneMapHardwareFilter converts HDR frames directly into an 8-bit
+// NV12 VideoToolbox IOSurface via silo_tonemap_vt with fused scaling, avoiding
+// any CPU download when feeding VideoToolbox hardware encoders or
+// silo_subtitles_vt.
+func videoToolboxToneMapHardwareFilter(opts TranscodeOpts) string {
+	height, _ := scaleTargetHeight(opts.TargetResolution)
+	if opts.SoftwareVideoDecode {
+		return tonemap.VideoToolboxUploadFilter(opts.ToneMapSourceKind, opts.SourceVideoBitDepth) + "," +
+			tonemap.VideoToolboxToneMapFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
+	}
+	return tonemap.SourceParameters(opts.ToneMapSourceKind) + "," +
+		tonemap.VideoToolboxToneMapFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height)
+}
+
 // videoToolboxToneMapCPUFilter converts on an IOSurface, integrates scaling,
-// then returns an 8-bit software frame for VideoToolbox H.264 encoding or CPU
-// subtitle composition. Software-decoded sources are uploaded with explicit
-// source color attachments first.
+// then returns an 8-bit NV12 software frame for VideoToolbox H.264 encoding
+// (scale_vt) or CPU subtitle composition. Software-decoded sources are
+// uploaded with explicit source color attachments first.
 func videoToolboxToneMapCPUFilter(opts TranscodeOpts) string {
+	if tonemap.VideoToolboxOutputsHardwareNV12(opts.ToneMapFilter) {
+		return videoToolboxToneMapHardwareFilter(opts) + ",hwdownload,format=nv12"
+	}
 	width, height := videoToolboxScaleDimensions(opts.TargetResolution)
 	filter := ""
 	if opts.SoftwareVideoDecode {
 		filter = tonemap.VideoToolboxUploadFilter(opts.ToneMapSourceKind, opts.SourceVideoBitDepth) + ","
 	}
 	return filter + tonemap.VideoToolboxFilter(width, height) + "," + tonemap.VideoToolboxDownloadFilter(opts.SourceVideoBitDepth)
+}
+
+// videoToolboxUsesHardwareSurface reports whether VideoToolbox decode keeps
+// frames as hardware videotoolbox_vld IOSurfaces instead of landing them in
+// system memory.
+func videoToolboxUsesHardwareSurface(opts TranscodeOpts) bool {
+	return opts.ToneMapMode == tonemap.ModeHardware || vtGPUTextSubtitleActive(opts)
 }
 
 func videoToolboxScaleDimensions(resolution string) (string, string) {
@@ -2431,6 +2539,11 @@ var (
 	// overlayCUDASupported is the probe NVENC bitmap burn-in consults before
 	// selecting the GPU overlay_cuda graph; tests replace it for fake paths.
 	overlayCUDASupported = supportsOverlayCUDA
+	// siloSubtitlesCUDASupported and siloSubtitlesVTSupported are the probes
+	// text subtitle burn-in consults before compositing directly on CUDA or
+	// VideoToolbox GPU surfaces; tests replace them for fake paths.
+	siloSubtitlesCUDASupported = supportsSiloSubtitlesCUDA
+	siloSubtitlesVTSupported   = supportsSiloSubtitlesVT
 )
 
 // scaleReferenceRetryAfter is how long a probe that gave no answer waits
@@ -2567,7 +2680,105 @@ func nvencGPUOverlayEligible(opts TranscodeOpts) bool {
 	if opts.HWAccel != transcodeHWNVENC || opts.SoftwareVideoDecode || opts.gpuCompositeFailed || !bitmapBurnInActive(opts) {
 		return false
 	}
-	return opts.ToneMapMode == "" || (opts.ToneMapMode == tonemap.ModeHardware && !tonemap.IsSDRSource(opts.ToneMapSourceKind))
+	return opts.ToneMapMode == "" || (opts.ToneMapMode == tonemap.ModeHardware && (tonemap.CUDASupportsSDR(opts.ToneMapFilter) || !tonemap.IsSDRSource(opts.ToneMapSourceKind)))
+}
+
+const (
+	gpuTextSubtitleUnset    uint8 = 0
+	gpuTextSubtitleDisabled uint8 = 1
+	gpuTextSubtitleEnabled  uint8 = 2
+)
+
+// resolveGPUTextSubtitleContext decides once per start whether text subtitle
+// burn-in composites directly on CUDA (silo_subtitles_cuda) or VideoToolbox
+// Metal (silo_subtitles_vt). Mirrors resolveNVENCOverlayCUDAContext.
+func resolveGPUTextSubtitleContext(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, error) {
+	opts.gpuTextSubtitleState = gpuTextSubtitleDisabled
+	switch {
+	case nvencGPUTextSubtitleEligible(opts):
+		supported := siloSubtitlesCUDASupported(ctx, ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice)
+		if err := ctx.Err(); err != nil {
+			return opts, err
+		}
+		if supported {
+			opts.gpuTextSubtitleState = gpuTextSubtitleEnabled
+		}
+	case vtGPUTextSubtitleEligible(opts):
+		supported := siloSubtitlesVTSupported(ctx, ResolveFFmpegPath(opts.FFmpegPath))
+		if err := ctx.Err(); err != nil {
+			return opts, err
+		}
+		if supported {
+			opts.gpuTextSubtitleState = gpuTextSubtitleEnabled
+		}
+	}
+	return opts, nil
+}
+
+// resolveGPUTextSubtitle snapshots GPU text subtitle availability once per
+// command build so appendHWAccelArgs, appendVideoArgs, and
+// appendVideoFilterArgs always agree.
+func resolveGPUTextSubtitle(opts TranscodeOpts) TranscodeOpts {
+	if gpuTextSubtitleActive(opts) {
+		opts.gpuTextSubtitleState = gpuTextSubtitleEnabled
+	} else {
+		opts.gpuTextSubtitleState = gpuTextSubtitleDisabled
+	}
+	return keepNVENCOverlayDeinterlaced(opts)
+}
+
+func gpuTextSubtitleActive(opts TranscodeOpts) bool {
+	return nvencGPUTextSubtitleActive(opts) || vtGPUTextSubtitleActive(opts)
+}
+
+func nvencGPUTextSubtitleActive(opts TranscodeOpts) bool {
+	if opts.gpuCompositeFailed || opts.HWAccel != transcodeHWNVENC {
+		return false
+	}
+	switch opts.gpuTextSubtitleState {
+	case gpuTextSubtitleEnabled:
+		return true
+	case gpuTextSubtitleDisabled:
+		return false
+	}
+	return nvencGPUTextSubtitleEligible(opts) &&
+		siloSubtitlesCUDASupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice)
+}
+
+func vtGPUTextSubtitleActive(opts TranscodeOpts) bool {
+	if opts.gpuCompositeFailed || opts.HWAccel != transcodeHWVideoToolbox {
+		return false
+	}
+	switch opts.gpuTextSubtitleState {
+	case gpuTextSubtitleEnabled:
+		return true
+	case gpuTextSubtitleDisabled:
+		return false
+	}
+	return vtGPUTextSubtitleEligible(opts) &&
+		siloSubtitlesVTSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath))
+}
+
+func textSubtitleBurnInActive(opts TranscodeOpts) bool {
+	return opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0 && !bitmapBurnInActive(opts)
+}
+
+func nvencGPUTextSubtitleEligible(opts TranscodeOpts) bool {
+	if opts.HWAccel != transcodeHWNVENC || opts.SoftwareVideoDecode || opts.gpuCompositeFailed || !textSubtitleBurnInActive(opts) {
+		return false
+	}
+	return opts.ToneMapMode == "" || (opts.ToneMapMode == tonemap.ModeHardware && (tonemap.CUDASupportsSDR(opts.ToneMapFilter) || !tonemap.IsSDRSource(opts.ToneMapSourceKind)))
+}
+
+func vtGPUTextSubtitleEligible(opts TranscodeOpts) bool {
+	if opts.HWAccel != transcodeHWVideoToolbox || opts.gpuCompositeFailed || !textSubtitleBurnInActive(opts) {
+		return false
+	}
+	if opts.ToneMapMode == tonemap.ModeHardware {
+		return tonemap.VideoToolboxOutputsHardwareNV12(opts.ToneMapFilter)
+	}
+	return opts.ToneMapMode == "" && !opts.SoftwareVideoDecode && !opts.softwareEncode &&
+		opts.SourceVideoProgressive && opts.SourceVideoBitDepth > 0 && opts.SourceVideoBitDepth <= 8
 }
 
 // gpuBitmapSubtitleGraph builds the GPU bitmap subtitle burn-in filter graph
@@ -2852,9 +3063,25 @@ func appendSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
 			vf := "format=yuv420p," + cpuFilters + ",format=nv12,hwupload"
 			return append(args, "-vf", vf)
 		}
+		if nvencGPUTextSubtitleActive(opts) {
+			// GPU text subtitle burn-in via Silo FFmpeg's silo_subtitles_cuda:
+			// scale and normalize to NV12 on CUDA first so subtitles render at
+			// target resolution without any CPU roundtrip.
+			vf := nvencScaleFilter(opts.TargetResolution) + "," + namedTextSubtitleFilter(siloSubtitlesCUDAFilterName, opts)
+			return append(args, "-vf", vf)
+		}
 		// NVENC/CUDA: download to CPU for subtitle rendering, then upload back.
 		vf := hwSurfaceToCPUFilter(opts) + "," + cpuFilters + ",format=nv12,hwupload_cuda"
 		args = append(args, "-vf", vf)
+	case transcodeHWVideoToolbox:
+		if vtGPUTextSubtitleActive(opts) {
+			vtSub := namedTextSubtitleFilter(siloSubtitlesVTFilterName, opts)
+			if height, ok := scaleTargetHeight(opts.TargetResolution); ok {
+				vtSub = fmt.Sprintf("scale_vt=w=-2:h=%d,%s", height, vtSub)
+			}
+			return append(args, "-vf", vtSub)
+		}
+		args = append(args, "-vf", cpuFilters)
 	default:
 		// CPU encoding: filters run directly on decoded frames.
 		args = append(args, "-vf", cpuFilters)
@@ -3006,15 +3233,19 @@ var ErrRelayedSubtitleBurnIn = errors.New("subtitle burn-in: the track cannot be
 // staged track, the only stream of its file, with its fonts, or else the
 // track's index in the media file.
 func textSubtitleFilter(opts TranscodeOpts) string {
+	return namedTextSubtitleFilter("subtitles", opts)
+}
+
+func namedTextSubtitleFilter(filterName string, opts TranscodeOpts) string {
 	if opts.subtitleFilterFontsDir != "" {
-		return fmt.Sprintf("subtitles=filename='%s':fontsdir='%s'",
-			escapeFilterPath(opts.subtitleFilterInputPath), escapeFilterPath(opts.subtitleFilterFontsDir))
+		return fmt.Sprintf("%s=filename='%s':fontsdir='%s'",
+			filterName, escapeFilterPath(opts.subtitleFilterInputPath), escapeFilterPath(opts.subtitleFilterFontsDir))
 	}
 	subtitleInputPath := opts.InputPath
 	if opts.subtitleFilterInputPath != "" {
 		subtitleInputPath = opts.subtitleFilterInputPath
 	}
-	return fmt.Sprintf("subtitles=filename='%s':si=%d", escapeFilterPath(subtitleInputPath), opts.SubtitleTrackIndex)
+	return fmt.Sprintf("%s=filename='%s':si=%d", filterName, escapeFilterPath(subtitleInputPath), opts.SubtitleTrackIndex)
 }
 
 // prepareSubtitleFilterInput gives the libass subtitles filter of a text

@@ -2548,8 +2548,16 @@ omitted or `null`, a run imports the full history; any other body must be
 imports only items last played in the N hours before the run was queued: the
 cutoff is fixed at admission and stored with the run, so a run that waits in the
 queue still reads its window, and a bulk start gives every run one cutoff.
-Resume positions and favorites are still read in full. A lookback never removes
-or un-marks anything: items outside the window are left as they are. Because
+Resume positions, favorites, and liked items (Jellyfin likes, rated 6.5 or more) are
+still read in full, and every item read brings its rating, so a rating below 6.5 still
+arrives on a favorite, an item in progress, or an item played inside the window. Only the
+read of every movie and show that finds the other ratings below 6.5 is skipped; a full
+import brings those in. Silo keeps movie and show ratings only, so no episode rating is
+written, liked or not. A lookback never removes or un-marks anything. Outside the window
+it adds only what those full reads bring: favorites, ratings, and each resume item's state
+as Jellyfin reports it, including a played mark Jellyfin keeps on an item with a leftover
+position. Other plays outside the window come in only when the run falls back to the full
+played history (below). Because
 favorites are read in full, an item un-favorited in Silo but still a favorite in
 Jellyfin is favorited again by every run, as a full import already does;
 scheduled lookback runs make that more noticeable. If Jellyfin does not return
@@ -2573,7 +2581,8 @@ captured execution configuration rather than retargeting its run. A stale or int
 execution with a checkpoint returns to `queued` and resumes near where it stopped, with its
 counts so far; one without a checkpoint, or past five restarts without progress, fails.
 While a run is active, `fetched` counts the source items read so far, not the listing's
-total. See [History import execution](architecture/history-import-execution.md)
+total. `ratings_imported` counts the movie and show ratings a run added; a title the
+profile had already rated keeps its rating (see [Ratings](architecture/history-import-execution.md#ratings)). See [History import execution](architecture/history-import-execution.md)
 for the persistence and cancellation boundaries. Run monitor errors and warnings use safe summaries; stored source
 credentials are never returned. The explicit Plex login exchange returns its newly
 issued token so the administrator can assign it to a source.
@@ -4023,7 +4032,7 @@ identifies the acting administrator. Actor filters use
 | `user.login_sessions_revoked` | `deleteAdminUserLoginSessions` | `revoked_login_sessions` count; recorded when the call ended any login session or Audiobookshelf, Jellyfin-compatible or device sign-in |
 | `api_key.created`, `api_key.updated`, `api_key.deleted` | `createAdminAPIKey`, `updateAdminAPIKeyTier`, `deleteAdminAPIKey`, `createPersonalAPIKey`, `revokePersonalAPIKey` | `user_id` (owner), `label`, `rate_tier`, `scopes` (an empty list is an unscoped key with its owner's full access) |
 | `profile.created`, `profile.updated`, `profile.deleted` | `createProfile`, `updateProfile`, `deleteProfile` | `name`, `is_child`, `is_primary`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `library_restrictions_enabled`, `allowed_library_ids`, `max_playback_quality`, `pin` |
-| `profile.updated` | `allowTitle`, `disallowTitle`, `allowCollection`, `disallowCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title` or `allowed_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy |
+| `profile.updated` | `allowTitle`, `disallowTitle`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy |
 | `direct_connection.enrolled` | `enrollDirectConnectionDevice`; target is the device ID; recorded for the first enrollment of a node key for a device (a key replacement included), not for a renewal of the same key | `device_id`, `node_key` (after); never the signaling ticket |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional

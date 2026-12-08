@@ -29,6 +29,7 @@ import (
 )
 
 const (
+	siloFFmpegPath                 = "/opt/silo-ffmpeg/bin/ffmpeg"
 	jellyfinFFmpegPath             = "/usr/lib/jellyfin-ffmpeg/ffmpeg"
 	homebrewFFmpegFullAppleSilicon = "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg"
 	homebrewFFmpegFullIntel        = "/usr/local/opt/ffmpeg-full/bin/ffmpeg"
@@ -80,12 +81,14 @@ func ffmpegBinary() string {
 }
 
 func discoverFFmpegPath(goos string, lookPath func(string) (string, error)) string {
-	candidates := []string{jellyfinFFmpegPath}
+	candidates := []string{siloFFmpegPath, jellyfinFFmpegPath}
 	if goos == darwinGOOS {
-		// Homebrew's regular FFmpeg omits libass and other filters Silo uses.
-		// Prefer the keg-only full build on both Apple Silicon and Intel Macs
-		// when it is installed; PATH remains the final portable fallback.
+		// Prefer Silo FFmpeg when installed, then Homebrew's keg-only full
+		// build on Apple Silicon and Intel Macs (Homebrew's regular FFmpeg
+		// omits libass and other filters Silo uses); PATH remains the final
+		// portable fallback.
 		candidates = []string{
+			siloFFmpegPath,
 			homebrewFFmpegFullAppleSilicon,
 			homebrewFFmpegFullIntel,
 			jellyfinFFmpegPath,
@@ -107,9 +110,10 @@ func HomebrewFFmpegFull(path string) bool {
 
 // ResolveFFmpegPath returns the ffmpeg binary the playback pipeline executes
 // for the given configured path: the configured path when set, otherwise the
-// process-global discovery (jellyfin-ffmpeg install, then PATH). Capability
-// probes must resolve through this same function so a feature advertised at
-// planning time is guaranteed present in the binary that later runs.
+// process-global discovery (Silo FFmpeg, jellyfin-ffmpeg install, then PATH).
+// Capability probes must resolve through this same function so a feature
+// advertised at planning time is guaranteed present in the binary that later
+// runs.
 func ResolveFFmpegPath(configured string) string {
 	return resolveFFmpegPath(configured, exec.LookPath, ffmpegBinary)
 }
@@ -123,10 +127,11 @@ func resolveFFmpegPath(
 	if configured == "" {
 		return discover()
 	}
-	// Older and container-oriented settings use Jellyfin's Linux-only path as
-	// the default. Treat that conventional default as discovery only when it is
-	// absent; genuinely custom invalid paths must still fail loudly.
-	if configured == jellyfinFFmpegPath {
+	// Older and container-oriented settings use Silo's or Jellyfin's default
+	// install path. Treat those conventional defaults as discovery only when
+	// absent on this host so upgrades and mixed macOS/Linux clusters switch
+	// cleanly; genuinely custom invalid paths must still fail loudly.
+	if configured == siloFFmpegPath || configured == jellyfinFFmpegPath {
 		if _, err := lookPath(configured); err != nil {
 			return discover()
 		}

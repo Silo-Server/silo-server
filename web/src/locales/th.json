@@ -2184,6 +2184,12 @@
       "value": "ปิด"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "บันทึกความสว่างไว้ในอุปกรณ์นี้เท่านั้น อุปกรณ์อื่นใช้การตั้งค่าของโปรไฟล์"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2704,6 +2710,18 @@
     {
       "type": 0,
       "value": "ลักษณะคำบรรยาย"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าความสว่างของคำบรรยายแยกกันสำหรับการเล่นแบบ SDR HDR และ Dolby Vision"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "ความสว่างของคำบรรยาย"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -33268,6 +33286,12 @@
       "value": " เพื่อไปยังหน้าผู้ดูแลอื่น"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "ความสว่างของคำบรรยาย"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -41351,6 +41375,12 @@
       "value": "หากต้องการนำข้อมูลเหล่านั้นมา ผู้ใช้แต่ละคนต้องนำเข้าจากบัญชี Plex ของตนเองใน การตั้งค่า → การนำเข้าประวัติ"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "คะแนน"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -41637,6 +41667,12 @@
     {
       "type": 0,
       "value": "ตรงกัน"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "คะแนน"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -64565,6 +64601,90 @@
       "value": "ซิงค์มาร์กเกอร์ออนไลน์"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": " รายการที่ "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "นำออก"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "ที่อยู่แต่ละรายการจะแสดงในกลุ่มของแหล่งที่มาที่พบที่อยู่นั้นก่อน รายการที่คุณป้อนจึงอาจแสดงในกลุ่มอื่น และที่อยู่ที่เปลี่ยนไปอาจแสดงซ้ำสองครั้งนานประมาณห้านาที"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "เอนด์พอยต์ที่ประกาศไว้ของคุณ"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "อนุมานจากพอร์ต UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "ตรวจพบบนเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "รายการที่คุณป้อน"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ของโฮสต์"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "การแมปพอร์ตของเราเตอร์"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "ที่อยู่สาธารณะผ่าน STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "คาดคะเนจาก STUN และพอร์ต"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ที่เซิร์ฟเวอร์นี้เสนอให้อุปกรณ์"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -64603,10 +64723,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "เพิ่มที่อยู่"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "ที่อยู่เพิ่มเติมที่อุปกรณ์ลองใช้เพื่อเข้าถึงเซิร์ฟเวอร์นี้โดยตรงได้: รายการ host:port สูงสุดแปดรายการ คั่นด้วยเครื่องหมายจุลภาค เป็นที่อยู่ IP หรือชื่อ DNS ใช้พอร์ตภายนอกที่เราเตอร์หรือไฟร์วอลล์ส่งต่อ ซึ่งอาจต่างจากพอร์ต UDP ของเซิร์ฟเวอร์เอง"
+      "value": "ที่อยู่เพิ่มเติมสูงสุด 8 รายการที่อุปกรณ์ลองใช้ได้ แต่ละรายการเป็นที่อยู่ IP หรือชื่อ DNS พร้อมพอร์ตภายนอกที่เราเตอร์หรือไฟร์วอลล์ส่งต่อ ซึ่งอาจต่างจากพอร์ต UDP ของเซิร์ฟเวอร์"
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -64649,10 +64775,64 @@
       "value": "ไม่มีอุปกรณ์ที่เชื่อมต่อกับเซิร์ฟเวอร์นี้โดยตรง"
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ที่ตรงกับ “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "ที่อยู่ระยะไกล"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "ค้นหาตามอุปกรณ์หรือบัญชี"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "แสดงอุปกรณ์ "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " จาก "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เครื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -64751,10 +64931,28 @@
       "value": "บัฟเฟอร์ส่งของซ็อกเก็ต"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "เครือข่าย"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์นี้"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "การปรับแต่งโฮสต์"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "การปรับแต่งโฮสต์และลิสเทนเนอร์"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -64859,6 +65057,16 @@
       "value": "การแมปพอร์ต"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "IP สาธารณะ: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -64880,7 +65088,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "การเปิดตัวเลือกนี้จะเปิดพอร์ต UDP สำหรับการเชื่อมต่อโดยตรง และขอให้เราเตอร์ส่งต่อพอร์ตเมื่อเปิด “การแมปพอร์ต” อยู่ ส่วน “เรียกใช้การตรวจสอบ” จะตรวจสอบสถานะปัจจุบันเท่านั้น"
+      "value": "“เรียกใช้การตรวจสอบ” จะสอบถามที่อยู่สาธารณะของเซิร์ฟเวอร์นี้จากเซิร์ฟเวอร์ STUN และเมื่อเปิด “การแมปพอร์ต” อยู่ จะค้นหาเราเตอร์ที่แมปพอร์ตได้ โดยไม่เปลี่ยนแปลงสิ่งใด"
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -65203,16 +65411,48 @@
       "value": "ไม่ทราบ"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "เพิ่มเซิร์ฟเวอร์"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "รายการ host:port สูงสุด 8 รายการ คั่นด้วยจุลภาค เว้นว่างไว้เพื่อใช้ค่าเริ่มต้น"
+      "value": "เซิร์ฟเวอร์สูงสุด 8 เครื่องที่แจ้งที่อยู่สาธารณะให้ Silo ทราบ หากไม่มี Silo จะใช้ค่าเริ่มต้น"
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "เซิร์ฟเวอร์ STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "อุปกรณ์ "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " เครื่องเชื่อมต่อโดยตรงอยู่"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -102680,6 +102920,30 @@
       "value": "ติดตาม"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "ลำดับของ MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "ลำดับที่กำหนดเอง"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "“ลำดับที่กำหนดเอง” เป็นไปตามลำดับที่จัดเองด้วย Custom Order ในหน้า MDBList ของรายการ ใช้ “การจัดอันดับของ MDBList” สำหรับรายการที่ไม่มีใครจัดลำดับใหม่ รายการส่วนตัวใช้การจัดอันดับของ MDBList เสมอ หากต้องการแสดงชื่อเรื่องตามลำดับนี้ ให้ตั้ง “ลำดับ” เป็น “ลำดับในรายการ” ไว้"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "การจัดอันดับของ MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -126960,6 +127224,12 @@
       "value": "ไม่มีโปรไฟล์อื่นที่มีขีดจำกัดเรตหรืออายุที่แนะนำ"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่เลือกไว้ดูได้ทุกเรื่องในคอลเลกชันนี้แม้จะเกินขีดจำกัดของโปรไฟล์ เรื่องที่เพิ่มเข้ามาเมื่อคอลเลกชันอัปเดตจะได้รับอนุญาตด้วย"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -127150,6 +127420,58 @@
     {
       "type": 0,
       "value": "กำลังค้นหา…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คอลเลกชันของเซิร์ฟเวอร์ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คอลเลกชันของเซิร์ฟเวอร์ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง · หยุดชั่วคราว: คอลเลกชันของเซิร์ฟเวอร์นี้ถูกซ่อนอยู่"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -133350,6 +133672,12 @@
       "value": "ตรวจสอบความเข้ากันได้ของการตั้งค่าไม่ได้"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนความสว่าง"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -134448,6 +134776,12 @@
     {
       "type": 0,
       "value": "ความคืบหน้า"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "คะแนน"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -135879,7 +136213,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "คัดลอกประวัติการดู รายการที่อยากดู และรายการโปรดจาก Emby Plex หรือ Jellyfin ครั้งเดียว"
+      "value": "คัดลอกประวัติการดูจาก Emby Plex หรือ Jellyfin ครั้งเดียว พร้อมรายการที่อยากดู รายการโปรด และคะแนนที่แหล่งที่มานั้นเก็บไว้"
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -140429,6 +140763,60 @@
       "value": "พื้นหลังและตำแหน่ง"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าความสว่างของคำบรรยายแยกกันสำหรับการเล่นแบบ SDR HDR และ Dolby Vision หรี่คำบรรยายแบบข้อความ ASS และ PGS โดยไม่ทำให้โปร่งใส"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "ความสว่างสำหรับการเล่นแบบ Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "ความสว่าง Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "ความสว่างสำหรับการเล่นแบบ HDR10 HDR10+ และ HLG"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "ความสว่าง HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "ช่วงไดนามิกของตัวอย่าง"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "ความสว่างสำหรับการเล่นแบบช่วงไดนามิกมาตรฐาน"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "ความสว่าง SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "ความสว่าง"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -140909,6 +141297,46 @@
     {
       "type": 0,
       "value": "ความทึบของพื้นหลัง"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "ความสว่าง"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "กำลังเล่นแบบ "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "หรี่คำบรรยายแบบข้อความ ASS และ PGS โดยไม่ทำให้โปร่งใส"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [
