@@ -6,7 +6,6 @@ import { SETTING_KEYS } from "@/lib/settingsContract";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import type { V2Result } from "@/api/v2/request";
 import { type StoredSettingRow } from "@/lib/settingsResolve";
-import { ProfileDefaultOverrideClearError } from "./profileDefaults";
 import { createHarness, fakeSettingsServer } from "./settingsServer.test-support";
 import { useSubtitleBrightnessSetting } from "./subtitleBrightness";
 
@@ -104,7 +103,7 @@ describe("useSubtitleBrightnessSetting", () => {
     expect(v2Mock).not.toHaveBeenCalledWith("PUT /api/v2/settings/values/{key}", expect.anything());
   });
 
-  it("displays the override and preserves the profile's untouched HDR and DV values on save", async () => {
+  it("edits this device's override in place and keeps its other ranges", async () => {
     const rows = fakeSettingsServer(v2Mock, KEY, [profile, override], 32);
     const { wrapper } = createHarness();
     const { result } = renderHook(() => useSubtitleBrightnessSetting(), { wrapper });
@@ -113,37 +112,10 @@ describe("useSubtitleBrightnessSetting", () => {
 
     await result.current.save({ sdr: 25 });
 
-    expect(v2Mock).toHaveBeenCalledWith(
-      "GET /api/v2/settings/values",
-      expect.objectContaining({
-        query: expect.objectContaining({ scope: "profile", keys: [KEY] }),
-      }),
-    );
-    expect(rows).toEqual([{ ...profile, value: { ...profile.value, sdr: 25 } }]);
+    expect(rows).toEqual([profile, { ...override, value: { ...override.value, sdr: 25 } }]);
     await waitFor(() =>
-      expect(result.current.brightness).toEqual({ sdr: 25, hdr: 60, dolbyVision: 45 }),
+      expect(result.current.brightness).toEqual({ sdr: 25, hdr: 90, dolbyVision: 95 }),
     );
-  });
-
-  it("reports the failed clear after the profile save lands", async () => {
-    const rows = fakeSettingsServer(v2Mock, KEY, [profile, override], 32);
-    const server = v2Mock.getMockImplementation()!;
-    const failure = v2Problem(403, "forbidden", "The device row could not be cleared");
-    v2Mock.mockImplementation((operation, options) =>
-      String(operation).startsWith("DELETE ")
-        ? Promise.reject(failure)
-        : server(operation, options),
-    );
-    const { wrapper } = createHarness();
-    const { result } = renderHook(() => useSubtitleBrightnessSetting(), { wrapper });
-
-    await waitFor(() => expect(result.current.brightness).toEqual(override.value));
-    await expect(result.current.save({ sdr: 25 })).rejects.toBeInstanceOf(
-      ProfileDefaultOverrideClearError,
-    );
-
-    expect(rows).toEqual([{ ...profile, value: { ...profile.value, sdr: 25 } }, override]);
-    expect(result.current.brightness).toEqual(override.value);
   });
 
   it("merges overlapping edits from two editors against the last saved value", async () => {
@@ -216,7 +188,7 @@ describe("useSubtitleBrightnessSetting", () => {
     expect(rows).toEqual([{ ...profile, value: { ...inherited, hdr: 50 } }]);
   });
 
-  it("drops queued edits and the pending device clear when the active profile changes", async () => {
+  it("drops queued edits when the active profile changes", async () => {
     const rows = fakeSettingsServer(v2Mock, KEY, [profile, override], 32);
     const server = v2Mock.getMockImplementation()!;
     const firstWrite = deferred();
@@ -243,11 +215,11 @@ describe("useSubtitleBrightnessSetting", () => {
     firstWrite.resolve();
 
     expect((await results).map((result) => result.status)).toEqual([
-      "rejected",
+      "fulfilled",
       "rejected",
       "rejected",
     ]);
-    expect(rows).toEqual([{ ...profile, value: { ...profile.value, sdr: 25 } }, override]);
+    expect(rows).toEqual([profile, { ...override, value: { ...override.value, sdr: 25 } }]);
     expect(
       v2Mock.mock.calls.filter(([operation]) => /^(PUT|DELETE) /.test(operation)),
     ).toHaveLength(1);

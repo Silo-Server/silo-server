@@ -5,7 +5,6 @@ import {
   useSetSettingValue,
   type EffectiveSettingsMap,
   type SettingIdentity,
-  type SettingSource,
 } from "@/hooks/queries/settingValues";
 import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
 
@@ -44,27 +43,19 @@ export function isDeviceOverridable(key: SettingKey): boolean {
  * device. Pass the effective map the screen already reads so the clear is
  * skipped when the resolved value did not come from a device row — the common
  * case, and a DELETE for a row that does not exist is a wasted round trip.
- * An editor that resolves the current source when saving can pass it to save.
  */
 export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefined) {
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
 
   const save = useCallback(
-    async (
-      key: SettingKey,
-      value: unknown,
-      source: SettingSource | undefined = effective?.[key]?.source,
-      assertActive?: () => void,
-    ) => {
+    async (key: SettingKey, value: unknown) => {
       // The profile value is the durable expression, so it is written first: a
       // failed clear leaves the choice stored rather than losing it.
-      assertActive?.();
       await setValue.mutateAsync({ key, value, identity: PROFILE_SCOPE });
 
       if (!isDeviceOverridable(key)) return;
-      if (source !== "profile_device") return;
-      assertActive?.();
+      if (effective?.[key]?.source !== "profile_device") return;
       try {
         await clearValue.mutateAsync({ key, identity: DEVICE_SCOPE });
       } catch (error) {

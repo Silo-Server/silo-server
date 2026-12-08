@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import { captureProfileRequestContext, StaleApiRequestContextError } from "@/api/client";
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
 import { useSubtitleBrightnessSetting } from "@/hooks/queries/subtitleBrightness";
-import { ProfileDefaultOverrideClearError } from "@/hooks/queries/profileDefaults";
 import { useAutosavedDraft } from "@/hooks/useAutosavedDraft";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
@@ -48,11 +47,7 @@ function ProfileAppearancePanel({
         return await brightnessSetting.save(edits, authority);
       } catch (error) {
         if (error instanceof StaleApiRequestContextError) throw error;
-        toast.error(
-          error instanceof ProfileDefaultOverrideClearError
-            ? t("web.settings.device.settingResetFailed")
-            : t("web.settings.subtitleAppearance.saveFailed"),
-        );
+        toast.error(t("web.settings.subtitleAppearance.saveFailed"));
         throw error;
       }
     });

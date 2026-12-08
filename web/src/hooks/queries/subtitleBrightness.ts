@@ -3,7 +3,9 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   settingsCapabilitiesSupportKey,
   useEffectiveSettings,
+  useSetSettingValue,
   useSettingsCapabilities,
+  type SettingIdentity,
 } from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import {
@@ -20,6 +22,8 @@ import { parseSubtitleBrightness, type SubtitleBrightness } from "@/lib/subtitle
 
 const KEY = SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS;
 const KEYS = [KEY];
+const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
+const DEVICE_SCOPE: SettingIdentity = { scope: "profile_device" };
 
 // The settings page and the player edit the same document. Keep their reads
 // and writes in order even if one of the editors unmounts mid-request.
@@ -72,8 +76,9 @@ export function useSubtitleBrightnessSetting() {
   const isSupported = settingsCapabilitiesSupportKey(capabilities.data, KEY);
   const query = useEffectiveSettings({ keys: KEYS, enabled: isSupported });
   const queryClient = useQueryClient();
+  const setValue = useSetSettingValue();
   const writer = useProfileDefaultWriter(undefined);
-  const { save: saveKey, reset: resetKey } = writer;
+  const { reset: resetKey } = writer;
   const entry = isSupported ? query.data?.[KEY] : undefined;
   const brightness = useMemo(() => parseSubtitleBrightness(entry?.value), [entry?.value]);
   const canReset = capabilities.data !== undefined && (!isSupported || entry !== undefined);
@@ -87,21 +92,17 @@ export function useSubtitleBrightnessSetting() {
         // an untouched range since this editor's query last ran.
         const read = await readEffectiveBrightness(profileContext);
         assertActive();
-        const hasDeviceOverride = read.source === "profile_device";
-        let base = read.value;
-        if (hasDeviceOverride) {
-          const { items } = await v2("GET /api/v2/settings/values", {
-            query: { scope: "profile", keys: KEYS },
-            profileContext,
-          });
-          base = items.find((item) => item.key === KEY && item.is_set)?.value;
-        }
-        const next = { ...parseSubtitleBrightness(base), ...patch };
-        await saveKey(KEY, next, hasDeviceOverride ? "profile_device" : undefined, assertActive);
+        // A device override wins as a whole object, so an edit made where one
+        // applies goes into that row. Writing the profile and clearing the
+        // device row would drop the device's other ranges, which is what an
+        // override for one screen (an OLED TV's HDR, say) exists to keep.
+        const identity = read.source === "profile_device" ? DEVICE_SCOPE : PROFILE_SCOPE;
+        const next = { ...parseSubtitleBrightness(read.value), ...patch };
+        await setValue.mutateAsync({ key: KEY, value: next, identity });
         return next;
       });
     },
-    [isSupported, queryClient, saveKey],
+    [isSupported, queryClient, setValue],
   );
   const reset = useCallback(
     async (authority = captureProfileRequestContext()) => {
@@ -122,7 +123,7 @@ export function useSubtitleBrightnessSetting() {
     isSupported,
     isCustomized: entry !== undefined && entry.source !== "default",
     isReady: entry !== undefined,
-    isSaving: writer.isSaving,
+    isSaving: writer.isSaving || setValue.isPending,
     canReset,
     loadFailure: !canReset && loadQuery.isError ? loadQuery : null,
     save,
