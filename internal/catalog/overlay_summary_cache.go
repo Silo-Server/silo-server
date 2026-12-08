@@ -27,8 +27,9 @@ import (
 //
 //   - subtitle-only changes: subtitle_tracks and external_subtitles are not in
 //     the trigger, so the subtitle badge can lag until the entry expires;
-//   - episode renumbering, which moves the episodes a multi-episode file
-//     covers without touching the file;
+//   - episode renumbering or scan finalization updates limited to
+//     media_files.multi_episode_start/multi_episode_end: both can change which
+//     episodes a multi-episode file covers without queuing an event;
 //   - episodes whose content ID names no series (an unanchored series), whose
 //     change cannot reach the series card;
 //   - files of items the outbox skips (books, podcasts);
@@ -165,9 +166,8 @@ func (c *overlaySummaryCache) store(scope string, contentIDs []string, loaded ma
 	if c.epoch != epoch {
 		return
 	}
-	c.pruneLocked(now, false)
+	c.pruneLocked(now)
 	if c.entries+len(contentIDs) > overlaySummaryCacheMaxEntries {
-		c.pruneLocked(now, true)
 		c.dropArbitraryLocked(c.entries + len(contentIDs) - overlaySummaryCacheMaxEntries)
 	}
 	cards := c.scopes[scope]
@@ -259,10 +259,9 @@ func (c *overlaySummaryCache) removeCardLocked(scope string, cards map[string]ov
 	}
 }
 
-// pruneLocked sweeps expired entries at most once per prune interval unless
-// force is set.
-func (c *overlaySummaryCache) pruneLocked(now time.Time, force bool) {
-	if !force && !c.lastPrune.IsZero() && now.Sub(c.lastPrune) < overlaySummaryCachePruneInterval {
+// pruneLocked sweeps expired entries at most once per prune interval.
+func (c *overlaySummaryCache) pruneLocked(now time.Time) {
+	if !c.lastPrune.IsZero() && now.Sub(c.lastPrune) < overlaySummaryCachePruneInterval {
 		return
 	}
 	c.lastPrune = now
