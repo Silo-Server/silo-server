@@ -437,14 +437,15 @@ describe("app boot request budget", () => {
     // The old account's cache is dropped before the new account renders, so
     // none of the new account's cached reads is thrown away and sent again.
     // The one repeated GET is /profiles: AuthProvider's sole-profile check
-    // reads the list directly, beside the picker's cached read.
+    // reads the list directly, beside the picker's cached read. No settings
+    // read goes out while the picker is up: it needs a profile to act as.
     expect(measureBoot(viewedAccount), log).toEqual({
       requestsBeforeHomeLayout: -1,
       wavesBeforeHomeLayout: -1,
       unauthorized: 0,
       refreshes: 0,
       duplicateGets: 1,
-      total: 6,
+      total: 5,
     });
     expect(
       viewedAccount.filter((request) => request.operation === "GET /api/v2/profiles"),

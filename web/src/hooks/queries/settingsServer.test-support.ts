@@ -5,8 +5,12 @@ import type { vi } from "vitest";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import { SETTINGS_API_VERSION } from "@/lib/settingsContract";
 import { resolveSettingValues, type StoredSettingRow } from "@/lib/settingsResolve";
+import { storage } from "@/utils/storage";
 
 export function createHarness() {
+  // Effective reads wait for an active profile; the fake server answers as
+  // profile-1, so the harness acts as it.
+  storage.set(storage.KEYS.PROFILE_ID, "profile-1");
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
