@@ -503,11 +503,6 @@ export function DeviceDetailPanel({
           <div className="text-foreground text-sm font-medium">
             {t("web.admin.devices.detail.loadErrorTitle")}
           </div>
-          {storedSettingsError && (
-            <div className="text-muted-foreground max-w-xs text-xs">
-              {t("web.admin.devices.detail.loadErrorBody")}
-            </div>
-          )}
           <Button
             type="button"
             variant="outline"
