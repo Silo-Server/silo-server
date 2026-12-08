@@ -904,6 +904,38 @@ func TestResolvedListCacheServesStaleRowDuringRebuild(t *testing.T) {
 	}
 }
 
+// TestResolvedListCacheEmptyRefreshDropsExpiredRow covers a row that really
+// became empty: once the background rebuild past hard expiry confirms it, the
+// stale list stops being served.
+func TestResolvedListCacheEmptyRefreshDropsExpiredRow(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+
+	base := time.Unix(1_700_000_000, 0)
+	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
+	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+
+	stale := base.Add(resolvedListTTL + 10*time.Minute)
+	empty := staticLoader(mediaItems(), nil)
+	items, _, err := getOrRefresh(t.Context(), key, stale, 0, empty)
+	if err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
+		t.Fatalf("stale read = %v, %v; want [old]", itemIDs(items), err)
+	}
+	if !waitFor(2*time.Second, func() bool {
+		resolvedListRefreshMu.Lock()
+		defer resolvedListRefreshMu.Unlock()
+		_, inflight := resolvedListRefreshing[key]
+		return !inflight
+	}) {
+		t.Fatal("background refresh did not finish")
+	}
+
+	items, _, err = getOrRefresh(t.Context(), key, stale, 0, empty)
+	if err != nil || len(items) != 0 {
+		t.Fatalf("read after empty refresh = %v, %v; want no items", itemIDs(items), err)
+	}
+}
+
 // TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows covers the
 // rows that must never be served past their hard expiry: Recently Added, whose
 // key carries the scan generation, and an entry cached for less than the full

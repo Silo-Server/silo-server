@@ -398,9 +398,14 @@ func scheduleResolvedListRefresh(key string, now time.Time, loader resolvedListL
 			slog.Warn("resolved list cache refresh failed", "key_hash", resolvedListLogKey(key), "error", err)
 			return
 		}
-		// A transiently empty refresh preserves the existing (stale-but-usable)
-		// entry rather than overwriting a good rail with nothing.
+		// An empty refresh keeps the existing entry before hard expiry;
+		// past it, drop the entry so the next read rebuilds with emptyTTL.
 		if len(items) == 0 {
+			resolvedListCacheMu.Lock()
+			if entry, ok := resolvedListCache[key]; ok && !now.Before(entry.expiresAt) {
+				delete(resolvedListCache, key)
+			}
+			resolvedListCacheMu.Unlock()
 			return
 		}
 		resolvedListSet(key, items, total, now, resolvedListTTL, epoch)
