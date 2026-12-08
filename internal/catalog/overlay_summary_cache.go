@@ -232,14 +232,18 @@ func (c *overlaySummaryCache) evict(contentIDs ...string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.epoch++
-	if len(c.evictedAt)+len(targets) > overlaySummaryEvictionMemory {
-		// Forget every evicted ID; loads that started before now can no longer
-		// be checked card by card, so store rejects them.
+	// Past the bound, forget every evicted ID: loads that started before now
+	// can no longer be checked card by card, so store rejects them, and that
+	// covers this eviction too, so its targets need no record either.
+	record := len(c.evictedAt)+len(targets) <= overlaySummaryEvictionMemory
+	if !record {
 		c.evictedAt = make(map[string]uint64)
 		c.evictedFloor = c.epoch
 	}
 	for _, target := range targets {
-		c.evictedAt[target] = c.epoch
+		if record {
+			c.evictedAt[target] = c.epoch
+		}
 		c.deleteCardLocked(target)
 		for card := range c.seriesCards[target] {
 			c.deleteCardLocked(card)
