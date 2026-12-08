@@ -1015,13 +1015,17 @@ query cap, and requested sort. Changing these inputs starts a new traversal.
 cursor retains a resolved saved sort so later pages do not reread a changed
 preference. A nonexact total is an estimate or lower bound, not a verified final result count.
 
-An `episode` query sorted by `date_viewed` whose rules require `watched` to be
-`true` does not count its result, because counting reads the profile's whole
-watch history. Its `total` is an estimate: the items returned so far, plus one
-while more remain, with `total_exact: false`. A result whose first page holds
-every item answers its exact total with `total_exact: true`. A later page does
-not see plays recorded after the traversal began ahead of its cursor, so the
-estimate can miss them.
+Cursor pages of a plain `episode` query sorted by `date_viewed`, whose rules
+require `watched` to be `true`, do not count their result, because counting
+reads the profile's whole watch history. Such a query has the `watched is true`
+rule in a group every row must match and no `last_watched` rule, and it is not
+a search, a collection, or grouped by work; any other query counts as described
+above. Its `total` is an estimate: the result position after this page (the
+rows before it, which a `seek` sets, plus the rows it returned), plus one while
+more remain, with `total_exact: false`. A result whose first page holds every
+item answers its exact total with `total_exact: true`. A later page does not see
+plays recorded after the traversal began ahead of its cursor, so the estimate
+can miss them.
 
 SQL query continuation retains the complete typed ordering tuple, including the
 unique item identity and explicit null ordering. Page rows and an optional count

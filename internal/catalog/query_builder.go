@@ -40,6 +40,8 @@ type QueryBuilder struct {
 	requireUserHistoryCTE bool
 	// dateViewedStream is set by WithDateViewedStream.
 	dateViewedStream bool
+	// perRowCompletion is set by WithPerRowCompletion.
+	perRowCompletion bool
 }
 
 type QuerySortPlan struct {

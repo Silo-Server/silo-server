@@ -485,6 +485,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		if baseRelation == mediaItemsBaseRelation {
 			builder.WithMediaItemsRelation()
 		}
+		if e.restrictsSource() {
+			builder.WithPerRowCompletion()
+		}
 		return builder
 	}
 	builder := newBuilder()

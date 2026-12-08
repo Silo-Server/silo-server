@@ -28,6 +28,18 @@ func (qb *QueryBuilder) WithDateViewedStream() *QueryBuilder {
 	return qb
 }
 
+// WithPerRowCompletion keeps the watched rule in its correlated per-row form
+// in every scope. buildPreviewPagePlan sets it for an executor whose source
+// already limits the rows to a candidate set, such as a search's candidates or
+// a collection's members. There the array of userStateCompletedClause would
+// still read the whole history, and PostgreSQL compares a row against a
+// computed array one element at a time, so a few candidates are cheaper to
+// probe one by one, as they were before the array form.
+func (qb *QueryBuilder) WithPerRowCompletion() *QueryBuilder {
+	qb.perRowCompletion = true
+	return qb
+}
+
 // userStateCompletedClause is the watched-is-true predicate. In a leaf scope
 // it lists the profile's finished plays once, as an array the row's content ID
 // must be in, so PostgreSQL probes the catalog by primary key for those IDs.
@@ -39,7 +51,7 @@ func (qb *QueryBuilder) WithDateViewedStream() *QueryBuilder {
 // predicate is the per-row form, a recheck of the page's few rows. Both forms
 // bind the same two placeholders.
 func (qb *QueryBuilder) userStateCompletedClause() string {
-	if qb.dateViewedStream || !slices.Contains(leafCompletionScopes, qb.mediaScope) {
+	if qb.dateViewedStream || qb.perRowCompletion || !slices.Contains(leafCompletionScopes, qb.mediaScope) {
 		return qb.userStateCompletionClause()
 	}
 	qb.args = append(qb.args, qb.userID, qb.profileID)
@@ -188,13 +200,22 @@ func dateViewedStreamFrom(source, baseRelation string) string {
 // 2.5 s on the general plan. An episode page runs the same risk for a profile
 // that mostly watches movies.
 func (e *QueryExecutor) streamsDateViewed(def QueryDefinition, scope string, access AccessFilter) bool {
-	if e.GroupByWork || len(e.SourceOrder) > 0 || e.SourceCTE != "" || e.SourceJoin != "" {
+	if e.GroupByWork || e.restrictsSource() {
 		return false
 	}
 	if !isEpisodeCatalogScope(scope) || access.UserID == 0 || strings.TrimSpace(access.ProfileID) == "" {
 		return false
 	}
 	return NormalizeQuerySort(def.Sort).Field == querySortDateViewed && requiresWatched(def)
+}
+
+// restrictsSource reports whether the executor's source limits the rows to a
+// candidate set or orders them itself: search candidates, collection members,
+// a smart collection's own rules. Such a query keeps the general plan, because
+// the stream would read plays until it found a page of candidates, the whole
+// history for a sparse set, and keeps the per-row watched rule.
+func (e *QueryExecutor) restrictsSource() bool {
+	return e.SourceWhere != "" || e.SourceJoin != "" || e.SourceCTE != "" || len(e.SourceOrder) > 0
 }
 
 // requiresWatched reports whether every row def matches must satisfy watched
