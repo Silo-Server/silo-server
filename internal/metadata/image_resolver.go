@@ -82,6 +82,7 @@ type pluginImageResolverSourceEntry struct {
 // It implements catalog.ImageResolver and the catalog expiry-aware resolver extension.
 type PluginImageResolver struct {
 	mu                  sync.RWMutex
+	generation          uint64
 	sources             map[string][]pluginImageResolverSourceEntry
 	artworkResolver     artworkurl.Resolver
 	urlCache            *cache.TTLCache[catalog.ResolvedImageURL]
@@ -110,6 +111,7 @@ func (r *PluginImageResolver) RegisterSource(pluginID string, source PluginImage
 		kind:   PluginImageResolverSourceLegacy,
 	})
 	sortImageResolverSources(r.sources[pluginID])
+	r.generation++
 	r.urlCache.InvalidatePrefix("")
 }
 
@@ -138,6 +140,7 @@ func (r *PluginImageResolver) ReplaceSources(registrations []PluginImageResolver
 
 	r.mu.Lock()
 	r.sources = sources
+	r.generation++
 	r.mu.Unlock()
 	r.urlCache.InvalidatePrefix("")
 }
@@ -154,6 +157,7 @@ func ValidImageResolverScheme(scheme string) bool {
 func (r *PluginImageResolver) SetArtworkResolver(resolver artworkurl.Resolver) {
 	r.mu.Lock()
 	r.artworkResolver = resolver
+	r.generation++
 	r.mu.Unlock()
 	r.urlCache.InvalidatePrefix("")
 }
@@ -167,6 +171,7 @@ func (r *PluginImageResolver) SetArtworkResolver(resolver artworkurl.Resolver) {
 func (r *PluginImageResolver) SetArtworkAvailabilityReader(reader ArtworkAvailabilityReader) {
 	r.mu.Lock()
 	r.artworkAvailability = reader
+	r.generation++
 	r.mu.Unlock()
 	r.urlCache.InvalidatePrefix("")
 }
@@ -238,6 +243,7 @@ func (r *PluginImageResolver) ResolveImageURLsWithExpiry(ctx context.Context, pa
 	}
 
 	r.mu.RLock()
+	generation := r.generation
 	artworkResolver := r.artworkResolver
 	sourcesSnapshot := make(map[string][]pluginImageResolverSourceEntry, len(grouped))
 	for pluginID := range grouped {
@@ -255,12 +261,12 @@ func (r *PluginImageResolver) ResolveImageURLsWithExpiry(ctx context.Context, pa
 			return result
 		}
 		entries := sortedResolveEntries(groupedEntries)
-		flightKey := resolvedImageBatchFlightKey(pluginID, variant, entries)
-		// Every caller asking for this batch shares the flight, so it runs
+		flightKey := fmt.Sprintf("%d|%s", generation, resolvedImageBatchFlightKey(pluginID, variant, entries))
+		// Callers asking for this batch in the same generation share a flight
 		// detached from the caller that started it: that caller leaving must
 		// not empty the batch for the rest. Each caller still stops waiting
-		// when its own context ends. Results are cached inside the flight, so
-		// they are kept even when every caller has gone.
+		// when its own context ends. Results are cached inside the flight only
+		// if its generation is still current, even when every caller has gone.
 		flight := r.group.DoChan(flightKey, func() (value any, err error) {
 			defer func() {
 				// The flight runs on its own goroutine, out of reach of the
@@ -272,10 +278,14 @@ func (r *PluginImageResolver) ResolveImageURLsWithExpiry(ctx context.Context, pa
 				}
 			}()
 			resolved := r.resolveBatch(context.WithoutCancel(ctx), pluginID, entries, variant, artworkResolver, sourcesSnapshot[pluginID])
-			now := time.Now()
-			for path, resolvedURL := range resolved {
-				if ttl := cacheTTLForResolvedURL(resolvedURL, now); ttl > 0 {
-					r.urlCache.Set(resolvedImageCacheKey(variant, path), resolvedURL, ttl)
+			r.mu.RLock()
+			defer r.mu.RUnlock()
+			if r.generation == generation {
+				now := time.Now()
+				for path, resolvedURL := range resolved {
+					if ttl := cacheTTLForResolvedURL(resolvedURL, now); ttl > 0 {
+						r.urlCache.Set(resolvedImageCacheKey(variant, path), resolvedURL, ttl)
+					}
 				}
 			}
 			return resolved, nil

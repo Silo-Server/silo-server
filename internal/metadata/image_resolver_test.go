@@ -209,3 +209,38 @@ func TestPluginImageResolverFollowerSurvivesLeaderCancellation(t *testing.T) {
 		}
 	})
 }
+
+// A plugin call that was in flight when the sources changed must not put its
+// URL back into the cache the change just cleared.
+func TestPluginImageResolverReplacementDoesNotCacheOldFlight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		oldSource := &blockingImageSource{release: make(chan struct{})}
+		resolver := NewPluginImageResolver()
+		defer resolver.Close()
+		resolver.RegisterSource("plug", oldSource)
+
+		var oldResult catalog.ResolvedImageURL
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			oldResult = resolver.ResolveImageURLWithExpiry(t.Context(), "plug://a.jpg", "card")
+		}()
+		synctest.Wait() // the old source's plugin call is in flight
+
+		newSource := &fakeExpiringImageSource{}
+		resolver.ReplaceSources([]PluginImageResolverSourceRegistration{{Scheme: "plug", Source: newSource}})
+		close(oldSource.release)
+		<-done
+		if oldResult.URL != "resolved:a.jpg" {
+			t.Fatalf("old flight resolved URL = %q", oldResult.URL)
+		}
+
+		got := resolver.ResolveImageURLWithExpiry(t.Context(), "plug://a.jpg", "card")
+		if got.URL != "plugin:card:a.jpg" {
+			t.Errorf("resolved URL after replacement = %q", got.URL)
+		}
+		if calls := newSource.calls.Load(); calls != 1 {
+			t.Fatalf("new source calls = %d, want 1", calls)
+		}
+	})
+}
