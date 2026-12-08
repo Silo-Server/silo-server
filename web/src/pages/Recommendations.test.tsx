@@ -1,17 +1,11 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { setProfileId } from "@/api/client";
-import { installPolicyStorageMocks } from "@/pages/admin-policy/policyTestUtils";
 import Recommendations from "./Recommendations";
 
 describe("For You while offline", () => {
-  beforeEach(() => {
-    installPolicyStorageMocks();
-    setProfileId("p-owner");
-  });
   afterEach(() => {
     cleanup();
     onlineManager.setOnline(true);
