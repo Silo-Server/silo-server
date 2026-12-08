@@ -488,8 +488,7 @@ func buildImageArgs(req Request, attempt Attempt, hw hardwareDecode, plan imageT
 	}
 	args := []string{hideBanner, logLevelOption, errorLogLevel, "-max_pixels", strconv.Itoa(decodeMaxPixels)}
 	if req.Threads > 0 {
-		threads := strconv.Itoa(req.Threads)
-		args = append(args, "-threads", threads, "-filter_threads", threads)
+		args = append(args, "-filter_threads", strconv.Itoa(req.Threads))
 	}
 	if attempt.Hardware {
 		if !SupportsHardwareImages(hw.Accel) {
@@ -559,10 +558,20 @@ func buildImageArgs(req Request, attempt Attempt, hw hardwareDecode, plan imageT
 		return nil, fmt.Errorf("unknown image tone-map mode %d", plan.mode)
 	}
 
-	return append(args,
+	args = append(args,
 		"-ss", fmt.Sprintf("%.3f", req.At.Seconds),
 		"-i", req.Input,
 		videoFilterOption, strings.Join(filters, ","),
+	)
+	// Threads bounds the filter graph and the encoder, never the decoder: an
+	// accurate seek decodes every frame from the previous keyframe, and with
+	// a capped decoder that runs several times past the extraction budgets.
+	// libavcodec already limits its automatic decoder threads to 16. After
+	// -i, -threads is an output option.
+	if req.Threads > 0 {
+		args = append(args, "-threads", strconv.Itoa(req.Threads))
+	}
+	return append(args,
 		"-frames:v", "1",
 		"-f", "image2pipe",
 		"-vcodec", "mjpeg",
