@@ -61,6 +61,53 @@ func TestTranscodeServeReconstructsPlainTranscodeFromTokenOnLiveSession(t *testi
 	}
 }
 
+// The plan's HLS URL carries the token as a path segment. The server rebuilds
+// from it exactly as from ?st=, and the playlist repeats no token: its relative
+// URIs resolve under the token path, so a long title's playlist stays small for
+// a client without EXT-X-DEFINE support.
+func TestTranscodeServeReconstructsFromAPathToken(t *testing.T) {
+	sessionMgr := playback.NewSessionManager(0, 0)
+	handler := newKeyedPlaybackHandler(sessionMgr)
+	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegSleep(t, "30"), t.TempDir())
+	handler.JWTSecret = "test-secret"
+	handler.NodeKeys = nodeauthtest.SameKey("test-secret")
+
+	live, err := sessionMgr.StartSession(1, "profile-1", 42, playback.PlayTranscode, true)
+	if err != nil {
+		t.Fatalf("start live session: %v", err)
+	}
+	card := playback.NewRecipeCard(1, "profile-1", 42, "", playback.TranscodeOpts{
+		SessionID: live.ID, InputPath: "/media/movie.mkv",
+		TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+		AudioTrackIndex: -1, SubtitleTrackIndex: -1,
+	})
+	token := handler.signSessionToken(card, false)
+	if token == "" {
+		t.Fatal("sign stream token returned empty")
+	}
+
+	rec := httptest.NewRecorder()
+	handler.HandleGetTranscodeManifest(rec, playbackTestRequest(http.MethodGet,
+		"/api/v2"+transcodeManifestURL(live.ID, token, false),
+		nil, map[string]string{"session_id": live.ID, streamTokenParam: token}))
+	t.Cleanup(func() {
+		if ts := handler.tm.GetTranscodeSession(live.ID); ts != nil {
+			_ = ts.Close()
+		}
+	})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s, want reconstructed manifest", rec.Code, rec.Body.String())
+	}
+	if handler.tm.GetTranscodeSession(live.ID) == nil {
+		t.Fatal("live plain transcode was not reconstructed from its path token")
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, token) || strings.Contains(body, streamTokenParam+"=") || !strings.Contains(body, "segment/") {
+		t.Fatalf("playlist repeats the token or lists no segments:\n%s", body)
+	}
+}
+
 // Without session affinity, a replica can keep the copy of a session it
 // started (direct play, or an earlier local transcode) after another replica
 // replans it onto a transcode node. The client's new token names that node.

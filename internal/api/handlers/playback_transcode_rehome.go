@@ -285,7 +285,7 @@ func (h *PlaybackHandler) relayOrRehomeTranscode(
 	if card == nil {
 		// A live session is served without decoding its token, so the recipe the
 		// client carries has not been read yet.
-		card, _ = verifiedStreamCardFromToken(r.URL.Query().Get(streamTokenParam), session.ID, h.JWTSecret)
+		card, _ = verifiedStreamCardFromToken(streamTokenFromRequest(r), session.ID, h.JWTSecret)
 	}
 	moveErr := h.tm.RehomeTranscode(r.Context(), session.ID, func(ctx context.Context) error {
 		return h.moveTranscodeOffNodeV3(ctx, session.ID, dead, card, requestedSegment)
