@@ -2217,6 +2217,12 @@
       "value": "Ki"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "A fényerő csak ezen az eszközön van mentve. A többi eszköz a profil beállításait használja."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2743,18 @@
     {
       "type": 0,
       "value": "Felirat megjelenése"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Külön feliratfényerő beállítása SDR-, HDR- és Dolby Vision-lejátszáshoz."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Feliratfényerő"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36446,6 +36464,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Feliratfényerő"
     }
   ],
   "web.admin.devices.title": [
@@ -143871,6 +143895,12 @@
       "value": "Nem sikerült ellenőrizni a beállítások kompatibilitását"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Fényerő módosítása"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -151249,6 +151279,60 @@
       "value": "Háttér és helyzet"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Külön feliratfényerő beállítása SDR-, HDR- és Dolby Vision-lejátszáshoz. Átlátszóság nélkül halványítja el a szöveges, ASS- és PGS-feliratokat."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Fényerő Dolby Vision-lejátszáshoz."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision-fényerő"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Fényerő HDR10, HDR10+ és HLG formátumú lejátszáshoz."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR-fényerő"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Előnézeti tartomány"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Fényerő normál dinamikatartományú lejátszáshoz."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR-fényerő"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Fényerő"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -151729,6 +151813,46 @@
     {
       "type": 0,
       "value": "Háttér átlátszatlansága"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Fényerő"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Lejátszás: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Elhalványítja a szöveges, ASS- és PGS-feliratokat anélkül, hogy átlátszóvá tenné őket."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

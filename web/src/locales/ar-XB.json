@@ -2241,6 +2241,12 @@
       "value": "\u200F\u202EOff\u202C"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness is saved only on this device. Other devices use the profile’s settings.\u202C"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2761,6 +2767,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ESubtitle appearance\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet separate subtitle brightness for SDR, HDR, and Dolby Vision playback.\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle brightness\u202C"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -3373,6 +3391,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ECard quick actions enabled\u202C"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow how many episodes a series or season has on its poster before you start watching it.\u202C"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEpisode counts on unstarted shows\u202C"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -38662,6 +38692,12 @@
     {
       "type": 0,
       "value": "\u202E to jump to another admin page.\u202C"
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle brightness\u202C"
     }
   ],
   "web.admin.devices.title": [
@@ -150727,6 +150763,12 @@
       "value": "\u200F\u202ECouldn't reset shortcuts\u202C"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't save this setting\u202C"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -151427,6 +151469,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECouldn't check settings compatibility\u202C"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChange brightness\u202C"
     }
   ],
   "web.settings.device.changedCount": [
@@ -159103,6 +159151,60 @@
       "value": "\u200F\u202EBackground & Position\u202C"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet separate subtitle brightness for SDR, HDR, and Dolby Vision playback. Dims text, ASS, and PGS subtitles without transparency.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for Dolby Vision playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDolby Vision brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for HDR10, HDR10+, and HLG playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHDR brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreview range\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for standard dynamic range playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESDR brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness\u202C"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -159587,6 +159689,46 @@
     {
       "type": 0,
       "value": "\u200F\u202EBackground opacity\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlaying in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDims text, ASS, and PGS subtitles without making them transparent.\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDolby Vision\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHDR\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESDR\u202C"
     }
   ],
   "web.settings.subtitlePanel.close": [

@@ -282,6 +282,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.cardOverlay.shortcutsTitle",
           "web.settings.cardOverlay.badgesTitle",
           "web.settings.cardOverlay.showBadges",
+          "settingsManifest.ui.card_unstarted_episode_counts.label",
           "web.settings.cardOverlay.style",
           "web.settings.nav.setting.mediaInfo",
           "web.settings.nav.setting.ratingsCertifications",

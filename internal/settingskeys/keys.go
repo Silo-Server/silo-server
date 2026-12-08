@@ -9,7 +9,7 @@
 package settingskeys
 
 // Revision is the manifest revision these bindings were generated from.
-const Revision = 31
+const Revision = 33
 
 // Setting keys, one constant per definition.
 const (
@@ -131,6 +131,8 @@ const (
 	UiCardQuickActions = "ui.card_quick_actions"
 	// Card quick actions enabled
 	UiCardQuickActionsEnabled = "ui.card_quick_actions_enabled"
+	// Episode counts on unstarted shows
+	UiCardUnstartedEpisodeCounts = "ui.card_unstarted_episode_counts"
 	// Custom CSS
 	UiCustomCss = "ui.custom_css"
 	// Custom theme variables
@@ -223,6 +225,7 @@ var Remote = []string{
 	UiCardPresentation,
 	UiCardQuickActions,
 	UiCardQuickActionsEnabled,
+	UiCardUnstartedEpisodeCounts,
 	UiCustomCss,
 	UiCustomThemeVars,
 	UiDateFormat,
