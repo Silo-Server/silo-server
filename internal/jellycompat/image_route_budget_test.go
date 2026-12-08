@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -109,5 +110,47 @@ func TestImageRouteStoredReadBudget(t *testing.T) {
 				t.Errorf("status = %d, body = %q, want 200 serving %s", rec.Code, rec.Body.String(), poster)
 			}
 		})
+	})
+}
+
+// lateMissingStore answers a Get of each key in late with not-found after
+// delay, and stalls on any other key, as a slow store that holds a BoxSet's
+// original but not its rendition.
+type lateMissingStore struct {
+	*fakeImageStore
+	late  map[string]bool
+	delay time.Duration
+}
+
+func (s lateMissingStore) Get(ctx context.Context, key string) (io.ReadCloser, blobstore.ObjectInfo, error) {
+	if !s.late[key] {
+		return nil, blobstore.ObjectInfo{}, stall(ctx)
+	}
+	select {
+	case <-ctx.Done():
+		return nil, blobstore.ObjectInfo{}, ctx.Err()
+	case <-time.After(s.delay):
+		return nil, blobstore.ObjectInfo{}, blobstore.ErrNotFound
+	}
+}
+
+// A BoxSet whose rendition is missing falls back to its original within the
+// same 30 seconds: the original's read does not get a budget of its own.
+func TestImageRouteFallbackSharesTheBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, original, routeID, tag := boxSetRoute(true)
+		f.h.artworkStore = lateMissingStore{
+			fakeImageStore: f.store,
+			late:           map[string]bool{artworkkey.Variant(original, "w300"): true},
+			delay:          29 * time.Second,
+		}
+		start := time.Now()
+		rec := f.do(routeRequest{routeID: routeID, imageType: "Primary", query: tagQuery(tag)})
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want 503; body = %q", rec.Code, rec.Body.String())
+		}
+		if waited := time.Since(start); waited != 30*time.Second {
+			t.Errorf("answered after %v, want 30s", waited)
+		}
 	})
 }
