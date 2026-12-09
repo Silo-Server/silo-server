@@ -246,6 +246,8 @@ added since the last build until it is built. A scan that changes a library
 rebuilds its snapshot about five minutes later, together with the snapshots of
 libraries that share a title with it, and every library is rebuilt hourly,
 which catches metadata edits; a value can take that long to appear or leave.
+Only the node that ran the scan rebuilds after it, so without Redis the other
+nodes keep their snapshots until their own hourly build.
 Any other scope is read live, and its `technical` lists are kept on each node
 for five minutes, keyed by the scope's full SQL and arguments like the typeahead
 lists below, so viewers with different access never share them. Pass

@@ -172,11 +172,15 @@ func mergeFirstFacetKeys(lists [][]facetSortKey) []string {
 		if best < 0 {
 			break
 		}
-		heads[best]++
+		// Every list holding the value moves past it, so a value many
+		// libraries share costs one pass rather than one per library.
 		value := bestKey.value
-		if len(out) == 0 || out[len(out)-1] != value {
-			out = append(out, value)
+		for i, list := range lists {
+			for heads[i] < len(list) && list[heads[i]].value == value {
+				heads[i]++
+			}
 		}
+		out = append(out, value)
 	}
 	return slices.Clip(out)
 }
