@@ -314,6 +314,27 @@ func artworkViewUnlistableExtrafanart(t *testing.T, provider *Provider, root str
 	}
 }
 
+// A folder that can be searched but not listed (execute-only) still shows the
+// art an exact-name lookup finds there, so that slot is known. A slot whose
+// lookup found nothing stays unknown (a spelling in another case went
+// unchecked), and so does the backdrop, whose list needs the listing.
+func artworkViewExecuteOnlyFolder(t *testing.T, provider *Provider, root string) {
+	skipIfPermissionsIgnored(t)
+	dir := filepath.Join(root, "o", "Film")
+	writeFile(t, filepath.Join(dir, "Film.mkv"), "video")
+	writeFile(t, filepath.Join(dir, "poster.jpg"), "poster")
+	setMode(t, dir, 0o311)
+	view := provider.ItemArtworkView(context.Background(), artworkImageRequest(dir, []string{"Film.mkv"}))
+	if got := view[metadata.ArtworkSlotPoster]; !got.Known || len(got.Candidates) != 1 {
+		t.Errorf("poster = %+v, want known with the poster an exact lookup found", got)
+	}
+	for _, slot := range []metadata.ArtworkSlot{metadata.ArtworkSlotBanner, metadata.ArtworkSlotBackdrop} {
+		if got := view[slot]; got.Known {
+			t.Errorf("%s = %+v, want unknown", slot, got)
+		}
+	}
+}
+
 // A link whose target is missing reads as a missing folder, but the target may
 // only be unavailable, so the backdrop slot is not known to be empty.
 func artworkViewDanglingExtrafanart(t *testing.T, provider *Provider, root string) {
@@ -490,6 +511,7 @@ func TestArtworkViewTierAndAuthority(t *testing.T) {
 		{"an unreadable folder leaves the slots that reach it unknown", artworkViewUnreadableFolder},
 		{"an unlistable extrafanart folder leaves the backdrop unknown", artworkViewUnlistableExtrafanart},
 		{"a dangling extrafanart link leaves the backdrop unknown", artworkViewDanglingExtrafanart},
+		{"an execute-only folder shows the art an exact lookup finds", artworkViewExecuteOnlyFolder},
 		{"an unreadable NFO leaves the slots it could name unknown", artworkViewUnreadableNFO},
 		{"an NFO image that cannot be examined leaves its slot unknown", artworkViewUnexaminableNFOImage},
 		{"an NFO image folder that cannot be searched leaves its slot unknown", artworkViewUnsearchableNFOImageFolder},

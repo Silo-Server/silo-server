@@ -135,14 +135,20 @@ func (p *Provider) discoverItemArt(ctx context.Context, req metadata.ImageReques
 	var images []metadata.RemoteImage
 	for _, imageType := range itemImageTypes(req.ContentType) {
 		suffixes, names := itemArtworkNames(req.ContentType, imageType)
-		mark := finder.faultMark()
+		mark, unlistedMark := finder.faultMark(), finder.unlistedMark()
 		var hits []artworkHit
 		if imageType == metadata.ImageBackdrop {
 			hits = finder.findBackdropHits(req.ContentType, searchDirs, mediaFiles)
 		} else if hit, ok := finder.findItemArtworkHit(suffixes, names, searchDirs, mediaFiles); ok {
 			hits = []artworkHit{hit}
 		}
-		slot := metadata.LocalArtworkSlot{Known: !finder.faultedSince(mark)}
+		// A folder searched by exact name (execute-only) still shows the art
+		// it holds, so a slot whose lookup found it there is known; only a
+		// spelling in another case went unchecked. A backdrop list needs the
+		// listing, and a lookup that found nothing proves nothing.
+		known := !finder.faultedSince(mark) ||
+			(len(hits) > 0 && imageType != metadata.ImageBackdrop && finder.onlyUnlistedSince(mark, unlistedMark))
+		slot := metadata.LocalArtworkSlot{Known: known}
 		for _, hit := range hits {
 			images = append(images, metadata.RemoteImage{
 				ProviderID: p.Slug(),
@@ -254,6 +260,11 @@ type sidecarFinder struct {
 	// found": a folder that could not be listed, a file that could not be
 	// examined. A slot whose walk saw one cannot say it holds no art.
 	faults int
+	// unlisted counts, among those faults, the folders that refused a listing
+	// for permission (execute-only) and are searched by exact name instead;
+	// unlistable names them.
+	unlisted   int
+	unlistable map[string]bool
 }
 
 // faultMark and faultedSince bracket one slot's walk.
@@ -261,14 +272,23 @@ func (f *sidecarFinder) faultMark() int { return f.faults }
 
 func (f *sidecarFinder) faultedSince(mark int) bool { return f.faults != mark }
 
+// unlistedMark and onlyUnlistedSince bracket a slot's walk for the faults of
+// folders searched by exact name: onlyUnlistedSince reports that every fault
+// since the marks was such a folder's.
+func (f *sidecarFinder) unlistedMark() int { return f.unlisted }
+
+func (f *sidecarFinder) onlyUnlistedSince(mark, unlistedMark int) bool {
+	return f.faults-mark == f.unlisted-unlistedMark
+}
+
 func newSidecarFinder(ctx context.Context) *sidecarFinder {
-	return &sidecarFinder{ctx: ctx, listings: make(map[string]map[string][]string)}
+	return &sidecarFinder{ctx: ctx, listings: make(map[string]map[string][]string), unlistable: make(map[string]bool)}
 }
 
 func (f *sidecarFinder) listing(dir string) map[string][]string {
 	if listing, ok := f.listings[dir]; ok {
 		if listing == nil {
-			f.faults++
+			f.fault(dir)
 		}
 		return listing
 	}
@@ -281,10 +301,19 @@ func (f *sidecarFinder) listing(dir string) map[string][]string {
 		slog.DebugContext(f.ctx, "nfo: cannot list folder for sidecar artwork; looking up exact names", "component", "metadata",
 			"dir", dir, "error", err)
 		listing = nil
-		f.faults++
+		f.unlistable[dir] = errors.Is(err, fs.ErrPermission)
+		f.fault(dir)
 	}
 	f.listings[dir] = listing
 	return listing
+}
+
+// fault counts a folder that could not be listed.
+func (f *sidecarFinder) fault(dir string) {
+	f.faults++
+	if f.unlistable[dir] {
+		f.unlisted++
+	}
 }
 
 // isSymlink reports whether path is a link. A link whose target is missing
@@ -306,6 +335,10 @@ func (f *sidecarFinder) find(dir, name string) string {
 		for _, ext := range localArtworkExtensions {
 			path := filepath.Join(dir, name+ext)
 			if _, err := fspath.Lstat(path); err != nil {
+				if !errors.Is(err, fs.ErrNotExist) {
+					// Not even searchable: no lookup here proves anything.
+					f.faults++
+				}
 				continue
 			}
 			if source := f.usableSource(path); source != "" {
