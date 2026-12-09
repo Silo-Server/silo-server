@@ -5,6 +5,7 @@ package imageutil
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -43,6 +44,22 @@ const (
 func init() {
 	bimg.VipsCacheSetMax(0)
 	bimg.VipsCacheSetMaxMem(0)
+}
+
+// outputProfile is libvips' built-in sRGB profile, the color space of every
+// image this package writes.
+const outputProfile = "srgb"
+
+// process encodes data with opts after converting it to sRGB. Every encode
+// strips metadata, embedded ICC profile included, so a source tagged with
+// another profile (Adobe RGB, Display P3) is converted from it first or it
+// would be read as sRGB and look washed out. libvips converts only a source
+// with a profile, and ignores a corrupt profile or one that does not match
+// the image's bands. A source with a grey profile has been converted already
+// (prepareSource).
+func process(data []byte, opts bimg.Options) ([]byte, error) {
+	opts.OutputICC = outputProfile
+	return bimg.NewImage(data).Process(opts)
 }
 
 // maxGoDecodePixels bounds the raster this package lets the standard library
@@ -90,7 +107,7 @@ func SourceUnusable(err error, data []byte) bool {
 // than a target width are re-encoded without upscaling. All resizes operate on
 // the original bytes to avoid compounding quality loss.
 func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
-	size, release, err := reserveSource(data)
+	src, size, release, err := openSource(data)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +123,7 @@ func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
 		StripMetadata: true,
 	}
 	fitWithin(&originalOptions, size, MaxCachedOriginalDimension)
-	original, err := bimg.NewImage(data).Process(originalOptions)
+	original, err := process(src, originalOptions)
 	if err != nil {
 		return nil, fmt.Errorf("imageutil: encode original: %w", err)
 	}
@@ -134,7 +151,7 @@ func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
 			// own buffer. Compare both dimensions: tall originals may be capped.
 			out = bytes.Clone(previousOutput)
 		} else {
-			out, err = bimg.NewImage(data).Process(opts)
+			out, err = process(src, opts)
 			if err != nil {
 				return nil, fmt.Errorf("imageutil: resize to w%d: %w", w, err)
 			}
@@ -172,7 +189,7 @@ func CheckImage(data []byte) error {
 // for callers that store that one variant and no original. Narrower sources
 // keep their width.
 func EncodeWebPWidth(data []byte, width int) ([]byte, error) {
-	size, release, err := reserveSource(data)
+	src, size, release, err := openSource(data)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +202,7 @@ func EncodeWebPWidth(data []byte, width int) ([]byte, error) {
 	if size.Width > width {
 		opts.Width = width
 	}
-	out, err := bimg.NewImage(data).Process(opts)
+	out, err := process(src, opts)
 	if err != nil {
 		return nil, fmt.Errorf("imageutil: resize to w%d: %w", width, err)
 	}
@@ -220,7 +237,7 @@ func RasterizeWithin(data []byte, maxDim int) ([]byte, error) {
 	defer release()
 	opts := bimg.Options{Type: bimg.PNG, StripMetadata: true}
 	fitWithin(&opts, size, maxDim)
-	out, err := bimg.NewImage(data).Process(opts)
+	out, err := process(data, opts)
 	if err != nil {
 		return nil, fmt.Errorf("imageutil: rasterize: %w", err)
 	}
@@ -242,16 +259,120 @@ func EncodeWebPWithin(data []byte, maxWidth, maxHeight int) (out []byte, width, 
 	return encodeWithin(data, bimg.Options{Type: bimg.WEBP, Quality: webpQuality, StripMetadata: true}, "webp", maxWidth, maxHeight)
 }
 
+// KeepOrEncodeWebPWithin returns the bytes an upload is stored as and their
+// media type. A still JPEG, PNG or WebP that fits within maxWidth×maxHeight
+// as drawn is kept byte for byte, metadata included, once its pixel data
+// decodes (checkKept). Anything else is re-encoded as EncodeWebPWithin does
+// and is image/webp.
+func KeepOrEncodeWebPWithin(data []byte, maxWidth, maxHeight int) (out []byte, mediaType string, err error) {
+	meta, err := readHeader(data)
+	if err != nil {
+		return nil, "", err
+	}
+	if mediaType, ok := keepableType(data, meta, maxWidth, maxHeight); ok {
+		if err := checkKept(data, meta.Size); err != nil {
+			return nil, "", err
+		}
+		return data, mediaType, nil
+	}
+	src, size, release, err := prepareSource(data, meta)
+	if err != nil {
+		return nil, "", err
+	}
+	defer release()
+	out, _, _, err = encodeSourceWithin(src, size, bimg.Options{Type: bimg.WEBP, Quality: webpQuality, StripMetadata: true}, "webp", maxWidth, maxHeight)
+	if err != nil {
+		// Pixel data that does not decode is the upload's fault, not the
+		// encoder's. Checked only now, while the reservation still holds, so
+		// an encode that works decodes once.
+		if decodeErr := decodeAll(data); decodeErr != nil {
+			return nil, "", decodeErr
+		}
+		return nil, "", err
+	}
+	return out, "image/webp", nil
+}
+
+// keepableType returns the media type of data, whose header is meta, when
+// data is a still JPEG, PNG or WebP that fits within maxWidth×maxHeight after
+// EXIF auto-rotation.
+func keepableType(data []byte, meta bimg.ImageMetadata, maxWidth, maxHeight int) (string, bool) {
+	var still bool
+	switch bimg.DetermineImageType(data) {
+	case bimg.JPEG:
+		still = true
+	case bimg.PNG:
+		still = !animatedPNG(data)
+	case bimg.WEBP:
+		still = !animatedWebP(data)
+	}
+	size := drawnSize(meta)
+	if !still || size.Width > maxWidth || size.Height > maxHeight {
+		return "", false
+	}
+	return "image/" + meta.Type, true
+}
+
+// checkKept checks an upload stored as uploaded, inside a reservation in the
+// decode budget for its stored size: libvips decodes all its pixel data,
+// and a JPEG or PNG also passes PixelDataUndecodable, which is stricter about
+// damaged data. A failure wraps ErrInvalidImage, or is ErrBusy.
+func checkKept(data []byte, size bimg.ImageSize) error {
+	release, err := decodes().reserve(size)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if err := decodeAll(data); err != nil {
+		return err
+	}
+	if PixelDataUndecodable(data) {
+		return fmt.Errorf("%w: its pixel data does not decode", ErrInvalidImage)
+	}
+	return nil
+}
+
+// animatedWebP reports whether data is a WebP whose VP8X header, which must
+// be its first chunk, sets the animation flag.
+func animatedWebP(data []byte) bool {
+	return len(data) > 20 && string(data[12:16]) == "VP8X" && data[20]&0x02 != 0
+}
+
+// animatedPNG reports whether data is an APNG: a PNG with an acTL chunk,
+// which must come before its first IDAT.
+func animatedPNG(data []byte) bool {
+	for rest := data[min(len(data), 8):]; len(rest) >= 8; {
+		switch string(rest[4:8]) {
+		case "acTL":
+			return true
+		case "IDAT":
+			return false
+		}
+		next := 12 + int64(binary.BigEndian.Uint32(rest))
+		if next > int64(len(rest)) {
+			return false
+		}
+		rest = rest[next:]
+	}
+	return false
+}
+
 // encodeWithin re-encodes data with opts so it fits within
 // maxWidth×maxHeight, never upscaling, and returns the encoded dimensions. A
 // source libvips cannot read, or of a size the node does not accept, wraps
 // ErrInvalidImage.
 func encodeWithin(data []byte, opts bimg.Options, format string, maxWidth, maxHeight int) (out []byte, width, height int, err error) {
-	size, release, err := reserveSource(data)
+	src, size, release, err := openSource(data)
 	if err != nil {
 		return nil, 0, 0, err
 	}
 	defer release()
+	return encodeSourceWithin(src, size, opts, format, maxWidth, maxHeight)
+}
+
+// encodeSourceWithin is encodeWithin for src, from prepareSource, whose size
+// as drawn is size.
+func encodeSourceWithin(src []byte, size bimg.ImageSize, opts bimg.Options, format string, maxWidth, maxHeight int) (out []byte, width, height int, err error) {
 	// Constrain only the binding edge so libvips keeps the aspect ratio.
 	if size.Width*maxHeight >= size.Height*maxWidth {
 		if size.Width > maxWidth {
@@ -260,7 +381,7 @@ func encodeWithin(data []byte, opts bimg.Options, format string, maxWidth, maxHe
 	} else if size.Height > maxHeight {
 		opts.Height = maxHeight
 	}
-	out, err = bimg.NewImage(data).Process(opts)
+	out, err = process(src, opts)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("imageutil: encode %s: %w", format, err)
 	}
@@ -276,7 +397,7 @@ func encodeWithin(data []byte, opts bimg.Options, format string, maxWidth, maxHe
 // original is capped at MaxCachedOriginalDimension, because libwebp holds the
 // whole picture while it encodes.
 func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
-	size, release, err := reserveSource(data)
+	src, size, release, err := openSource(data)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +406,7 @@ func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
 	squareSize := min(size.Width, size.Height)
 
 	variants := make([]Variant, 0, len(sizes)+1)
-	original, err := encodeSquare(data, min(squareSize, MaxCachedOriginalDimension), squareSize)
+	original, err := encodeSquare(src, min(squareSize, MaxCachedOriginalDimension), squareSize)
 	if err != nil {
 		return nil, fmt.Errorf("imageutil: encode square original: %w", err)
 	}
@@ -299,7 +420,7 @@ func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
 		if square <= 0 {
 			continue
 		}
-		out, err := encodeSquare(data, square, squareSize)
+		out, err := encodeSquare(src, square, squareSize)
 		if err != nil {
 			return nil, fmt.Errorf("imageutil: resize square to %d: %w", square, err)
 		}
@@ -314,7 +435,7 @@ func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
 // the square, then crops, in one pass: no full-resolution intermediate, and
 // the crop is taken after EXIF auto-rotation.
 func encodeSquare(data []byte, side, squareSize int) ([]byte, error) {
-	return bimg.NewImage(data).Process(bimg.Options{
+	return process(data, bimg.Options{
 		Type:          bimg.WEBP,
 		Quality:       webpQuality,
 		StripMetadata: true,
@@ -346,7 +467,7 @@ func CropToPoster(data []byte) ([]byte, error) {
 	if width < 1 || height < 1 {
 		return nil, fmt.Errorf("%w: a %dx%d image has no 2:3 crop", ErrInvalidImage, size.Width, size.Height)
 	}
-	out, err := bimg.NewImage(data).Process(bimg.Options{
+	out, err := process(data, bimg.Options{
 		Type:          bimg.JPEG,
 		Quality:       posterCropQuality,
 		StripMetadata: true,
@@ -426,7 +547,7 @@ func decodeWithinBudget(data []byte) (image.Image, error) {
 }
 
 func normalizeThumbhashSource(data []byte) ([]byte, error) {
-	size, release, err := reserveSource(data)
+	src, size, release, err := openSource(data)
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +557,7 @@ func normalizeThumbhashSource(data []byte) ([]byte, error) {
 		StripMetadata: true,
 	}
 	fitWithin(&opts, size, thumbhashSourceDimension)
-	out, err := bimg.NewImage(data).Process(opts)
+	out, err := process(src, opts)
 	if err != nil {
 		return nil, fmt.Errorf("imageutil: normalize thumbhash source: %w", err)
 	}
