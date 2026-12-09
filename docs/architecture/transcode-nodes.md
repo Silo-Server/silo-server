@@ -471,6 +471,31 @@ drops the report. Two replicas can pass the fence for reports n and n+1 and
 write them in the opposite order; the view is then one report old until the
 next one.
 
+### Request encoding
+
+Report and log bodies of 256 bytes or more go gzipped (`Content-Encoding:
+gzip`, `httpstream.GzipRequestBody` at `gzip.BestSpeed`) when that makes them
+smaller. The signature's `b` covers the body as sent, so the signature check
+refuses a body over 1 MiB as sent with its `401` before any handler runs.
+`HandleReport` and `HandleLogs` answer `413` when the decompressed body is over
+1 MiB, answer `415` to any other content coding, and answer with
+`Accept-Encoding: gzip` (RFC 7694), as `HandleConfig` does. A node never sends
+either: it bounds the plain body at 1 MiB, and gzip only shrinks it.
+
+The node starts with gzip on and follows each configuration read: an answer
+without that header turns gzip off, one with it turns it back on. A report or
+log batch that gets `400` or `415` without the header is sent again plain at
+once, and the node then sends plain for five minutes whatever configuration
+reads say, since during a rolling upgrade its calls reach upgraded and older
+replicas alike. An older core charges the refused gzip batch to the node's log
+byte budget, so the plain resend can get `429`. The node then resends it after
+each answer's `Retry-After` (one second) until the call's deadline, and a
+quarter second before that deadline when the next wait would pass it. While
+the node runs, that deadline is the call's ten-second bound, and a batch that
+still meets `429` goes back to the shipper's retries (see [Logs](#logs)). At
+shutdown the deadline is the shipper's own, five seconds after it starts to
+stop, so the batch arrives only if the budget refills before then.
+
 ## Logs
 
 The node's slog handler feeds the operational log buffer. `opslog.Ship` sends
@@ -479,6 +504,9 @@ it in batches of up to 100 entries, at least every two seconds, through
 (`nodecontrol.LogBatch`). A body over 1 MiB is split in half, and a single
 oversized entry is dropped. No answer, `429` and `5xx` are retried by the
 shipper (`logstream.Drain`), which drops what it cannot deliver within minutes.
+At shutdown the shipper flushes what is buffered with one attempt per batch,
+all within five seconds (`logDrainStopTimeout`), so delivery then is best
+effort.
 FFmpeg output goes through the same handler, and stderr logging continues. `HandleLogs` files every entry under `<name>#<id>`
 (`nodecontrol.LogNodeID`) whatever node the entries name, clamps timestamps to
 the last 24 hours and the next 30 seconds (`opslog.Consumer.InsertNodeBatch`),
@@ -757,9 +785,10 @@ Each API replica gives each node three in-memory token buckets and answers
   a restarted node whose 64 sessions all rebuild while their players seek sends
   about 384 calls at once (a resolve, an open and four range requests each).
   Renewals add one call per source every 20 minutes.
-- **Log bytes** (`HandleLogs`): 128 KiB of log batches a second with bursts of
-  4 MiB, on top of the background budget. The request budget alone would
-  admit the 1 MiB body bound twenty times a second into `operational_logs`.
+- **Log bytes** (`HandleLogs`): 128 KiB of log batches a second, counted after
+  decompression, with bursts of 4 MiB, on top of the background budget. The
+  request budget alone would admit the 1 MiB body bound twenty times a second
+  into `operational_logs`.
   A node's log lines come to a few kilobytes a second per session; the burst
   takes the backlog a node ships after the core was unreachable.
 

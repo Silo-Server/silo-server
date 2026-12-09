@@ -336,7 +336,13 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: [
         { find: "@", replacement: path.resolve(__dirname, "./src") },
-        { find: "@pdfjs", replacement: path.resolve(__dirname, "./public/vendor/pdfjs") },
+        // Resolve pdf.min.mjs from pdfjs-dist's legacy build so Rollup bundles
+        // it into a precompressed /assets/ chunk without shipping a duplicate
+        // uncompressed copy under public/vendor/pdfjs/.
+        {
+          find: "@pdfjs",
+          replacement: path.resolve(__dirname, "./node_modules/pdfjs-dist/legacy/build"),
+        },
         // Catalog messages arrive precompiled (src/locales), so the ICU parser
         // never runs; its no-parser build keeps it out of the bundle.
         {
