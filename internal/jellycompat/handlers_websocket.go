@@ -144,6 +144,7 @@ func serveCompatSocketWithNotices(w http.ResponseWriter, r *http.Request, valida
 	}
 	defer conn.Close()
 	checkCtx := trace.ContextWithSpanContext(r.Context(), trace.SpanContext{})
+	wsconn.ConfigureCompression(conn)
 	conn.SetReadLimit(wsMaxClientMessageBytes)
 	done := make(chan struct{})
 	defer close(done)
@@ -168,7 +169,7 @@ func serveCompatSocketWithNotices(w http.ResponseWriter, r *http.Request, valida
 			return err
 		}
 		message.MessageID = uuid.NewString()
-		return conn.WriteJSON(message)
+		return wsconn.WriteJSON(conn, message)
 	}
 	force := wsMessage{MessageType: "ForceKeepAlive", Data: json.RawMessage("60")}
 	if err := write(force); err != nil {

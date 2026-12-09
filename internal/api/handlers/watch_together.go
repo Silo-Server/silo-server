@@ -214,7 +214,7 @@ func (c *watchTogetherRoomConn) writeLoop() {
 		} else {
 			err = c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 			if err == nil {
-				err = c.conn.WriteMessage(websocket.TextMessage, frame.data)
+				err = wsconn.WriteMessage(c.conn, websocket.TextMessage, frame.data)
 			}
 		}
 		if err != nil || terminal {
@@ -281,6 +281,7 @@ func (h *WatchTogetherHandler) buildRoomResponse(
 // writer is torn down, so a close frame the caller owes the peer is sent
 // while the transport is still open.
 func (h *WatchTogetherHandler) serveRoomConnection(parent context.Context, conn *websocket.Conn, roomID string, userID int, profileID string, closeTransport func()) {
+	configureWebSocket(conn)
 	realtimeConn := newWatchTogetherRoomConn(conn)
 	defer func() {
 		closeTransport()
@@ -304,7 +305,6 @@ func (h *WatchTogetherHandler) serveRoomConnection(parent context.Context, conn 
 	}
 	defer h.Service.Disconnect(reg, false)
 
-	configureWebSocket(conn)
 	// Measure round-trip latency from protocol-level ping/pong on the server
 	// clock; client-reported timestamps are subject to clock skew and cannot
 	// be trusted for command scheduling.

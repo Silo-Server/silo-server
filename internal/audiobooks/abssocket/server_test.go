@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -377,4 +379,121 @@ func TestCloseIdempotent(t *testing.T) {
 	srv := New(newBackend(), Options{AuthorityInterval: time.Hour})
 	srv.Close()
 	srv.Close()
+}
+
+type rxCountingConn struct {
+	net.Conn
+	rx *atomic.Int64
+}
+
+func (c *rxCountingConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 {
+		c.rx.Add(int64(n))
+	}
+	return n, err
+}
+
+func TestWebSocketNegotiatesPerMessageDeflate(t *testing.T) {
+	srv := New(newBackend(), Options{AuthorityInterval: time.Hour})
+	base := serve(t, srv)
+	wsURL := "ws" + strings.TrimPrefix(base, "http") + "/socket.io/?EIO=4&transport=websocket"
+
+	var rx atomic.Int64
+	dialer := websocket.Dialer{
+		HandshakeTimeout:  5 * time.Second,
+		EnableCompression: true,
+		NetDialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			return &rxCountingConn{Conn: c, rx: &rx}, nil
+		},
+	}
+	conn, resp, err := dialer.DialContext(t.Context(), wsURL, nil)
+	if err != nil {
+		t.Fatalf("ws dial: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	defer func() { _ = resp.Body.Close() }()
+
+	if ext := resp.Header.Get("Sec-WebSocket-Extensions"); !strings.Contains(ext, "permessage-deflate") {
+		t.Fatalf("Sec-WebSocket-Extensions = %q, want permessage-deflate", ext)
+	}
+
+	readPacket := func() (string, int64) {
+		t.Helper()
+		for {
+			_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+			before := rx.Load()
+			_, data, err := conn.ReadMessage()
+			if err != nil {
+				t.Fatalf("read packet: %v", err)
+			}
+			if string(data) == "2" {
+				if err := conn.WriteMessage(websocket.TextMessage, []byte("3")); err != nil {
+					t.Fatalf("write pong: %v", err)
+				}
+				continue
+			}
+			return string(data), rx.Load() - before
+		}
+	}
+
+	if open, _ := readPacket(); !strings.HasPrefix(open, "0") {
+		t.Fatalf("first packet = %q, want Engine.IO open", open)
+	}
+	if err := conn.WriteMessage(websocket.TextMessage, []byte("40")); err != nil {
+		t.Fatalf("write connect: %v", err)
+	}
+	if ack, _ := readPacket(); !strings.HasPrefix(ack, "40") {
+		t.Fatalf("connect ack = %q, want 40", ack)
+	}
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`42["auth","parent-token"]`)); err != nil {
+		t.Fatalf("write auth: %v", err)
+	}
+	// Drain init and admin user_online notification.
+	for gotInit := false; !gotInit; {
+		pkt, _ := readPacket()
+		if strings.HasPrefix(pkt, `42["init",`) {
+			gotInit = true
+		}
+	}
+
+	// Publish a realistic multi-kilobyte item_updated event and confirm it
+	// compresses substantially on the wire.
+	largeItem := map[string]any{
+		"id":          "ab-item-001",
+		"libraryId":   "3",
+		"title":       "The Count of Monte Cristo",
+		"description": strings.Repeat("A classic audiobook chapter metadata description with repeated structured fields. ", 40),
+		"chapters": []map[string]any{
+			{"id": 0, "start": 0, "end": 1800, "title": "Chapter 1: Marseilles — The Arrival"},
+			{"id": 1, "start": 1800, "end": 3600, "title": "Chapter 2: Father and Son"},
+			{"id": 2, "start": 3600, "end": 5400, "title": "Chapter 3: The Catalans"},
+			{"id": 3, "start": 5400, "end": 7200, "title": "Chapter 4: Conspiracy"},
+		},
+	}
+	rawData, _ := json.Marshal(largeItem)
+	srv.PublishSocket(t.Context(), abs.SocketMessage{
+		Event: "item_updated",
+		To:    abs.SocketAudience{Kind: abs.SocketToAll},
+		Data:  rawData,
+	})
+
+	for {
+		pkt, wireBytes := readPacket()
+		if !strings.HasPrefix(pkt, `42["item_updated",`) {
+			continue
+		}
+		rawLen := int64(len(pkt))
+		if rawLen < 2000 {
+			t.Fatalf("raw item_updated length = %d, want >= 2000", rawLen)
+		}
+		if wireBytes >= rawLen/2 {
+			t.Fatalf("compressed item_updated wire bytes = %d vs raw %d; expected >50%% reduction", wireBytes, rawLen)
+		}
+		break
+	}
 }

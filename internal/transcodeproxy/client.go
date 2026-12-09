@@ -51,6 +51,13 @@ func newStreamTransport() *http.Transport {
 		base = &http.Transport{}
 	}
 	t := base.Clone()
+	// Explicitly enable HTTP/1.1 and HTTPS HTTP/2 even with a custom
+	// DialContext (keeping plain http:// on HTTP/1.1 for rolling-upgrade
+	// compatibility with older transcode nodes).
+	var protos http.Protocols
+	protos.SetHTTP1(true)
+	protos.SetHTTP2(true)
+	t.Protocols = &protos
 	// Only the connect is bounded (nodepool.NodeDialTimeout). Once a
 	// connection is open, the request context bounds the call, as below.
 	t.DialContext = nodepool.NodeDialContext()

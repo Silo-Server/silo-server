@@ -44,7 +44,11 @@ const (
 	// key and never evaluate the certificate's dates or names.
 	certificateLifetime = 10 * 365 * 24 * time.Hour
 
-	// alpnHTTP1 is the only application protocol the listener offers.
+	// alpnH2 and alpnHTTP1 are the application protocols the API listener
+	// offers over LAN TLS, preferring HTTP/2 for HPACK header compression and
+	// multiplexing while keeping HTTP/1.1 available for upgrades (WebSocket)
+	// and HTTP/1.1-only clients.
+	alpnH2    = "h2"
 	alpnHTTP1 = "http/1.1"
 )
 
@@ -104,14 +108,14 @@ func Pin(certificate *x509.Certificate) string {
 // Pin returns the identity's pin.
 func (i *Identity) Pin() string { return i.pin }
 
-// Config is the server TLS configuration for the API listener. HTTP/1.1 only:
-// the listener hands connections to an http.Server through Serve, which does
-// not set up HTTP/2 for connections it did not accept through ServeTLS.
+// Config is the server TLS configuration for the API listener. It offers
+// HTTP/2 (h2) and HTTP/1.1 via ALPN; http.Server.Serve automatically enables
+// HTTP/2 for accepted *tls.Conn connections that negotiate h2.
 func (i *Identity) Config() *tls.Config {
 	return &tls.Config{
 		Certificates: []tls.Certificate{i.certificate},
 		MinVersion:   tls.VersionTLS12,
-		NextProtos:   []string{alpnHTTP1},
+		NextProtos:   []string{alpnH2, alpnHTTP1},
 	}
 }
 

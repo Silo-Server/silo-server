@@ -144,3 +144,36 @@ func TestNodeClientStopsWithTheDownstreamRequest(t *testing.T) {
 		t.Fatal("relay kept waiting on the node after the downstream request ended")
 	}
 }
+
+func TestNodeClientNegotiatesHTTP2OverTLSAndHTTP1OverPlaintext(t *testing.T) {
+	client := NodeClient()
+	transport, ok := client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("transport = %T, want *http.Transport", client.Transport)
+	}
+	if transport.Protocols == nil || !transport.Protocols.HTTP1() || !transport.Protocols.HTTP2() || transport.Protocols.UnencryptedHTTP2() {
+		t.Fatalf("transport.Protocols = %v, want HTTP1 + HTTP2 (without prior-knowledge UnencryptedHTTP2)", transport.Protocols)
+	}
+
+	tlsNode := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.Proto)
+	}))
+	tlsNode.EnableHTTP2 = true
+	tlsNode.StartTLS()
+	t.Cleanup(tlsNode.Close)
+
+	cloned := transport.Clone()
+	cloned.TLSClientConfig = tlsNode.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	client.Transport = cloned
+	t.Cleanup(cloned.CloseIdleConnections)
+
+	resp, err := client.Get(tlsNode.URL)
+	if err != nil {
+		t.Fatalf("TLS GET: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.ProtoMajor != 2 || string(body) != "HTTP/2.0" {
+		t.Fatalf("TLS node: proto=%s body=%q, want HTTP/2.0", resp.Proto, body)
+	}
+}

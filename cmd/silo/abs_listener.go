@@ -56,6 +56,7 @@ func newAudiobookshelfListener(listen string, handler absMounter, artwork http.H
 	return &http.Server{
 		Addr:              listen,
 		Handler:           absRouter,
+		Protocols:         plaintextServerProtocols(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      0,

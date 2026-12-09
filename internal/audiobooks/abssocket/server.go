@@ -199,6 +199,13 @@ func New(backend Backend, opts Options) *Server {
 		Methods:        []string{http.MethodGet, http.MethodPost},
 		AllowedHeaders: []string{"Content-Type", "Authorization"},
 	})
+	// Negotiate RFC 7692 permessage-deflate for payloads >= 256 B (shrinking
+	// init/item_updated/user_updated frames while leaving tiny pings/acks
+	// uncompressed) and tighten MaxHttpBufferSize from engine.io's 1 MB
+	// default to 16 KiB because clients only send small control events (auth,
+	// ping, cancel_scan, message_all_users) and engine.io caps wire bytes.
+	ioOpts.SetPerMessageDeflate(&types.PerMessageDeflate{Threshold: 256})
+	ioOpts.SetMaxHttpBufferSize(16 * 1024)
 	s := &Server{
 		io:           socket.NewServer(nil, ioOpts),
 		backend:      backend,
