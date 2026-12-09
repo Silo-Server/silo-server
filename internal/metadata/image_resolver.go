@@ -210,7 +210,8 @@ func (r *PluginImageResolver) ResolveImageURLs(ctx context.Context, paths []stri
 // ResolveImageURLsWithExpiry resolves multiple image paths and coalesces
 // concurrent identical batch misses. It caches each resolved URL until shortly
 // before its expiry, or for defaultResolvedURLCacheTTL when it has none.
-// Failed and empty resolutions are not cached.
+// Failed and empty resolutions are not cached, nor are URLs found after a
+// source failed.
 func (r *PluginImageResolver) ResolveImageURLsWithExpiry(ctx context.Context, paths []string, variant string) map[string]catalog.ResolvedImageURL {
 	if len(paths) == 0 {
 		return map[string]catalog.ResolvedImageURL{}
@@ -277,12 +278,15 @@ func (r *PluginImageResolver) ResolveImageURLsWithExpiry(ctx context.Context, pa
 					value, err = map[string]catalog.ResolvedImageURL{}, nil
 				}
 			}()
-			resolved, cacheable := r.resolveBatch(context.WithoutCancel(ctx), pluginID, entries, variant, artworkResolver, sourcesSnapshot[pluginID])
+			resolved, uncached := r.resolveBatch(context.WithoutCancel(ctx), pluginID, entries, variant, artworkResolver, sourcesSnapshot[pluginID])
 			r.mu.RLock()
 			defer r.mu.RUnlock()
-			if cacheable && r.generation == generation {
+			if r.generation == generation {
 				now := time.Now()
 				for path, resolvedURL := range resolved {
+					if _, skip := uncached[path]; skip {
+						continue
+					}
 					if ttl := cacheTTLForResolvedURL(resolvedURL, now); ttl > 0 {
 						r.urlCache.Set(resolvedImageCacheKey(variant, path), resolvedURL, ttl)
 					}
@@ -320,18 +324,18 @@ func (r *PluginImageResolver) resolveBatch(
 	variant string,
 	artworkResolver artworkurl.Resolver,
 	sources []pluginImageResolverSourceEntry,
-) (resolved map[string]catalog.ResolvedImageURL, cacheable bool) {
+) (resolved map[string]catalog.ResolvedImageURL, uncached map[string]struct{}) {
 	if pluginID == "" {
 		if artworkResolver == nil {
-			return map[string]catalog.ResolvedImageURL{}, true
+			return map[string]catalog.ResolvedImageURL{}, nil
 		}
 		storedCtx, cancel := context.WithTimeout(ctx, storedArtworkTimeout)
 		defer cancel()
-		return r.resolveStoredBatch(storedCtx, artworkResolver, entries), true
+		return r.resolveStoredBatch(storedCtx, artworkResolver, entries), nil
 	}
 	if len(sources) == 0 {
 		slog.WarnContext(ctx, "no image resolver registered for scheme", "component", "metadata", "scheme", pluginID)
-		return map[string]catalog.ResolvedImageURL{}, true
+		return map[string]catalog.ResolvedImageURL{}, nil
 	}
 	return r.resolvePluginBatchWithFallback(ctx, pluginID, sources, entries, variant)
 }
@@ -342,12 +346,14 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 	sources []pluginImageResolverSourceEntry,
 	entries []resolveEntry,
 	variant string,
-) (resolved map[string]catalog.ResolvedImageURL, cacheable bool) {
+) (resolved map[string]catalog.ResolvedImageURL, uncached map[string]struct{}) {
 	resolved = make(map[string]catalog.ResolvedImageURL, len(entries))
 	remaining := append([]resolveEntry(nil), entries...)
-	// A batch in which a source failed is not cached: a lower-priority
-	// source's URL would otherwise stay in use after the failed one recovers.
-	cacheable = true
+	// A URL found after a source failed is returned but not cached: it would
+	// otherwise stay in use after the failed, higher-priority source recovers.
+	// URLs found before the failure came from the preferred source that
+	// answered, so they are cached as usual.
+	failed := false
 
 	for _, source := range sources {
 		if len(remaining) == 0 {
@@ -368,7 +374,7 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 					"capability_id", source.capabilityID)
 				continue
 			}
-			cacheable = false
+			failed = true
 			slog.ErrorContext(ctx, "plugin batch image resolution failed", "component", "metadata",
 				"scheme", pluginID,
 				"source_kind", source.kind,
@@ -382,6 +388,12 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 		for _, entry := range remaining {
 			if value, ok := resolvedBatch[entry.originalPath]; ok && value.URL != "" {
 				resolved[entry.originalPath] = value
+				if failed {
+					if uncached == nil {
+						uncached = make(map[string]struct{})
+					}
+					uncached[entry.originalPath] = struct{}{}
+				}
 				continue
 			}
 			nextRemaining = append(nextRemaining, entry)
@@ -389,7 +401,7 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 		remaining = nextRemaining
 	}
 
-	return resolved, cacheable
+	return resolved, uncached
 }
 
 func (r *PluginImageResolver) resolveStoredBatch(ctx context.Context, resolver artworkurl.Resolver, entries []resolveEntry) map[string]catalog.ResolvedImageURL {

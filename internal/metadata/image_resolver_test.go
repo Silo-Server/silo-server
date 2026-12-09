@@ -22,6 +22,8 @@ type fakeExpiringImageSource struct {
 	delay     time.Duration
 	err       error
 	calls     atomic.Int32
+	// only, when set, limits the paths the source resolves.
+	only map[string]bool
 }
 
 func (s *fakeExpiringImageSource) ResolveImageURL(ctx context.Context, path string, variant string) (string, error) {
@@ -63,6 +65,9 @@ func (s *fakeExpiringImageSource) ResolveImageURLsWithExpiry(ctx context.Context
 	}
 	resolved := make(map[string]catalog.ResolvedImageURL, len(paths))
 	for _, path := range paths {
+		if s.only != nil && !s.only[path] {
+			continue
+		}
 		resolved[path] = catalog.ResolvedImageURL{
 			URL:       "plugin:" + variant + ":" + path,
 			ExpiresAt: s.expiresAt,
@@ -350,6 +355,38 @@ func TestPluginImageResolverDoesNotCacheFallbackAfterFailure(t *testing.T) {
 	}
 	if calls := preferred.calls.Load(); calls != 2 {
 		t.Fatalf("preferred source calls = %d, want 2", calls)
+	}
+}
+
+// A failing lower-priority source leaves the preferred source's URLs from the
+// same batch cached; only the URLs found after the failure are asked again.
+func TestPluginImageResolverCachesURLsResolvedBeforeFailure(t *testing.T) {
+	preferred := &fakeExpiringImageSource{only: map[string]bool{"a.jpg": true}}
+	failing := &fakeExpiringImageSource{err: errors.New("plugin unavailable")}
+	fallback := &fakeExpiringImageSource{}
+	resolver := NewPluginImageResolver()
+	defer resolver.Close()
+	resolver.ReplaceSources([]PluginImageResolverSourceRegistration{
+		{Scheme: "plug", Source: preferred, Kind: PluginImageResolverSourceExplicit, Priority: 10},
+		{Scheme: "plug", Source: failing, Kind: PluginImageResolverSourceExplicit, Priority: 5},
+		{Scheme: "plug", Source: fallback, Kind: PluginImageResolverSourceExplicit, Priority: 1},
+	})
+
+	got := resolver.ResolveImageURLsWithExpiry(t.Context(), []string{"plug://a.jpg", "plug://b.jpg"}, "card")
+	if got["plug://a.jpg"].URL != "plugin:card:a.jpg" || got["plug://b.jpg"].URL != "plugin:card:b.jpg" {
+		t.Fatalf("resolved URLs = %+v", got)
+	}
+	if url := resolver.ResolveImageURLWithExpiry(t.Context(), "plug://a.jpg", "card").URL; url != "plugin:card:a.jpg" {
+		t.Fatalf("resolved a.jpg = %q", url)
+	}
+	if calls := preferred.calls.Load(); calls != 1 {
+		t.Fatalf("preferred source calls after the cached lookup = %d, want 1", calls)
+	}
+	if url := resolver.ResolveImageURLWithExpiry(t.Context(), "plug://b.jpg", "card").URL; url != "plugin:card:b.jpg" {
+		t.Fatalf("resolved b.jpg = %q", url)
+	}
+	if calls := preferred.calls.Load(); calls != 2 {
+		t.Fatalf("preferred source calls after the uncached lookup = %d, want 2", calls)
 	}
 }
 
