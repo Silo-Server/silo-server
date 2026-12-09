@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
+	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -865,11 +866,13 @@ func (s *directContentService) episodeDetailsBySeries(ctx context.Context, episo
 		i++
 		group.Go(func() error {
 			// A panic here would escape the request's recovery middleware and
-			// stop the process; treat it as this series failing instead.
+			// stop the process; treat it as this series failing instead. The
+			// panic value is masked as that middleware masks it, since an
+			// error's text can carry a credential.
 			defer func() {
 				if rv := recover(); rv != nil {
 					slog.ErrorContext(ctx, "jellycompat: episode detail build panicked", "component", "jellycompat",
-						"series_id", seriesID, "panic", rv, "stack", string(debug.Stack()))
+						"series_id", seriesID, "panic", logredact.SanitizeText(fmt.Sprint(rv)), "stack", string(debug.Stack()))
 					results[slot] = nil
 				}
 			}()
