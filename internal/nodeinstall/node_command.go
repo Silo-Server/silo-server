@@ -195,14 +195,12 @@ func parseNodeInstallFlags(args []string) (given nodeInstallSettings, help bool,
 func mergeNodeInstall(stored, given nodeInstallSettings) nodeInstallSettings {
 	merged := stored
 	if given.server != "" {
-		// A pin belongs to the server it was given with.
-		if given.server != stored.server {
+		// A pin belongs to the server it was given with, and a pairing
+		// brings its own, or none, even for the server already stored.
+		if given.server != stored.server || given.pairedServer {
 			merged.spki = given.spki
 		}
 		merged.server = given.server
-	}
-	if given.spki != "" {
-		merged.spki = given.spki
 	}
 	if given.key != "" {
 		merged.key = given.key

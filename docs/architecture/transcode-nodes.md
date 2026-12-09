@@ -674,7 +674,8 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   and issues its key. A retry from the same install before confirmation rotates the key of the
   same node. Ten wrong secrets revoke the pairing and delete its disabled node; a demo server refuses. The installer then
   installs as `node install` does, with `SILO_CORE_SPKI_SHA256` in `node.env` when the pairing
-  carries a pin, and waits up to three minutes on `GET /api/internal/nodes/self/pairing`.
+  carries a pin and without it when it carries none, whatever an earlier pairing left there, and
+  waits up to three minutes on `GET /api/internal/nodes/self/pairing`.
 - **Pinned TLS.** With `SILO_CORE_SPKI_SHA256` the node and the installer reach the core over TLS
   on the core URL's host and port, whatever its scheme (port 80 for an `http` URL that names
   none), and accept only that key (`lantls.PinnedURL`, `lantls.PinnedClientConfig`,
