@@ -18,6 +18,7 @@ const missing = [4, 5, 6, 7].map((n) => episode(n));
 const mocks = vi.hoisted(() => ({
   requestable: false,
   seasonNumber: 1,
+  pending: false,
   mutate: vi.fn(),
 }));
 
@@ -26,7 +27,7 @@ vi.mock("@/hooks/queries/catalogRead", () => ({
   useCatalogItemDetail: () => ({ data: { tmdb_id: "1416" } }),
 }));
 vi.mock("@/hooks/queries/useRequests", () => ({
-  useCreateMediaRequest: () => ({ mutate: mocks.mutate, isPending: false }),
+  useCreateMediaRequest: () => ({ mutate: mocks.mutate, isPending: mocks.pending }),
   useRequestMediaDetail: () => ({
     data: mocks.requestable
       ? {
@@ -73,6 +74,7 @@ afterEach(() => {
   cleanup();
   mocks.requestable = false;
   mocks.seasonNumber = 1;
+  mocks.pending = false;
   mocks.mutate.mockReset();
 });
 
@@ -86,7 +88,7 @@ describe("useUnavailableEpisodeCards", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /4 missing episodes/ }));
   });
 
-  it.each([/4 missing episodes/, /Show all/])(
+  it.each([/4 missing episodes/, /^Show all$/])(
     "moves focus to the leading Fold card when %s unfolds the stack",
     (name) => {
       render(<Grid />);
@@ -122,6 +124,21 @@ describe("useUnavailableEpisodeCards", () => {
     expect(screen.queryByRole("button", { name: "Request" })).toBeNull();
     expect(screen.getByText("Requested")).toBeTruthy();
     expect(mocks.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads Requesting… while the season request is being sent", () => {
+    mocks.requestable = true;
+    mocks.pending = true;
+    render(<Grid />);
+    expect(screen.getByRole("button", { name: "Requesting…" })).toBeTruthy();
+  });
+
+  it("captions a stack with its episode range and titles Fold cards above the count", () => {
+    render(<Grid />);
+    expect(screen.getByText("S01E04–E07")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /4 missing episodes/ }));
+    const [fold] = screen.getAllByRole("button", { name: "Fold 4 missing episodes" });
+    expect(fold!.textContent).toBe("Fold 4 missing episodes");
   });
 
   it("names the specials season in the request hint", () => {

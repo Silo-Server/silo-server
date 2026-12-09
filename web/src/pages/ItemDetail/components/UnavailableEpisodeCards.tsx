@@ -12,6 +12,7 @@ import type { EpisodeListItem } from "@/api/types";
 import { useT } from "@/i18n";
 import { formatDate, parseCalendarDate } from "@/lib/datetime";
 import { formatEpisodeCode } from "@/lib/episodeCardLabels";
+import { formatEpisodeRangeCode } from "@/lib/episodeRange";
 import type { UnavailableArtwork } from "@/lib/upcomingEpisodes";
 
 /*
@@ -184,7 +185,7 @@ function MissingRequestChip({ request }: { request: MissingRequestState }) {
         ) : (
           <Plus className="h-3.5 w-3.5" aria-hidden />
         )}
-        {t("web.detail.missing.request")}
+        {t(request.pending ? "web.detail.missing.requesting" : "web.detail.missing.request")}
       </button>
     );
   }
@@ -305,7 +306,10 @@ export function MissingStackCard({
       </div>
       <div className="mt-0.5 space-y-1">
         <p className="text-muted-foreground truncate text-sm font-semibold">
-          {t("web.detail.missing.stackTitle", range)}
+          {formatEpisodeRangeCode(first.season_number, {
+            episode_number: first.episode_number,
+            episode_number_end: last.episode_number,
+          })}
         </p>
         <p className="flex items-center gap-2 text-xs">
           <Tag tone="missing">{t("web.detail.missing.tag")}</Tag>
@@ -347,7 +351,10 @@ export function MissingFoldCard({
       className={`flex aspect-video w-full flex-col items-center justify-center gap-2 border-2 border-dashed border-amber-500/50 px-3 text-center text-sm font-semibold text-amber-500 transition-colors hover:border-amber-500 hover:bg-amber-500/10 ${CARD_FRAME}`}
     >
       <ChevronsRightLeft className="h-6 w-6" aria-hidden />
-      {t("web.detail.missing.fold", { count })}
+      <span>{t("web.detail.missing.fold")}</span>{" "}
+      <span className="text-xs font-medium text-amber-500/80">
+        {t("web.detail.missing.stackCount", { count })}
+      </span>
     </button>
   );
 }
