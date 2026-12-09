@@ -9,7 +9,7 @@ import {
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
 import { v2 } from "@/api/v2/request";
-import { artworkQuery, type ArtworkWidthQuery } from "@/lib/artworkWidths";
+import { artworkQuery } from "@/lib/artworkWidths";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 import { notInterestedKeys } from "./keys";
 import {
@@ -59,12 +59,6 @@ const NOT_INTERESTED_PAGE_SIZE = 50;
 interface NotInterestedPage {
   items: BrowseItem[];
   next_cursor?: string;
-  artwork?: ArtworkWidthQuery;
-}
-
-interface NotInterestedPageParam {
-  cursor: string;
-  artwork?: ArtworkWidthQuery;
 }
 
 /** The acting profile's marked titles, newest mark first, a page at a time. */
@@ -75,29 +69,24 @@ export function useNotInterestedList() {
       pageParam,
       signal,
     }: {
-      pageParam: NotInterestedPageParam;
+      pageParam: string;
       signal: AbortSignal;
     }): Promise<NotInterestedPage> => {
-      const artwork = pageParam.artwork ?? artworkQuery("searchThumb");
       const page = await v2("GET /api/v2/not-interested", {
         query: {
           limit: NOT_INTERESTED_PAGE_SIZE,
-          cursor: pageParam.cursor || undefined,
-          ...artwork,
+          cursor: pageParam || undefined,
+          ...artworkQuery("searchThumb"),
         },
         signal,
       });
       return {
         items: page.items.map(catalogItemFromV2),
         next_cursor: page.page?.has_more ? page.page.next_cursor : undefined,
-        artwork,
       };
     },
-    initialPageParam: { cursor: "" } as NotInterestedPageParam,
-    getNextPageParam: (lastPage): NotInterestedPageParam | undefined =>
-      lastPage.next_cursor
-        ? { cursor: lastPage.next_cursor, artwork: lastPage.artwork }
-        : undefined,
+    initialPageParam: "",
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
   });
 }
 
