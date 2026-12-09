@@ -15,35 +15,47 @@ var serverOrder = func() (order [len(codings)]int) {
 	return order
 }()
 
+// Codings returns the content codings the compressor produces, most preferred
+// first: zstd, br, gzip. Passed to NegotiateCoding as the offer, it
+// negotiates as the compressor does.
+func Codings() []string {
+	names := make([]string, len(codings))
+	for i, c := range codings {
+		names[i] = c.name
+	}
+	return names
+}
+
 // NegotiateCoding returns the content coding for a response to a request
 // with these Accept-Encoding field lines, by the rules the compressor
-// applies, or "" for identity. offered names the codings the caller can
-// produce, most preferred first, from zstd, br and gzip; with none it offers
-// all three in that order. A handler holding precompressed br and gzip copies
-// passes "br", "gzip". ok is false when the client accepts neither an offered
-// coding nor identity, which the compressor answers 406.
+// applies, or "" for identity, and whether the request accepts identity.
+// offered names the codings the caller can produce, most preferred first,
+// from those Codings returns; a handler holding precompressed br and gzip
+// copies offers []string{"br", "gzip"}, and an empty offer leaves identity
+// alone. identityOK lets a caller that picked a coding still send identity
+// where it must, such as for a Range request or a body too short to gain.
+// An empty coding with identityOK false means the request accepts nothing
+// offered; RFC 9110 12.5.3 lets the caller send identity anyway, as the
+// compressor does, or answer 406 before acting on the request.
 //
 // The coding is the offered one the client weights highest, ties going to
 // the earlier offer, unless identity outweighs it. A coding weighted q=0 is
 // refused, `*` sets the weight of every coding the field does not name
 // (identity included), x-gzip names gzip, and an element with a malformed
 // weight is ignored (RFC 9110 12.5.3). A missing or empty field gets identity.
-func NegotiateCoding(acceptEncoding []string, offered ...string) (codingName string, ok bool) {
-	order := serverOrder[:]
-	if len(offered) > 0 {
-		var picked [len(codings)]int
-		order = picked[:0]
-		for _, name := range offered {
-			if i := codingIndex(name); i >= 0 && !slices.Contains(order, i) {
-				order = append(order, i)
-			}
+func NegotiateCoding(acceptEncoding, offered []string) (codingName string, identityOK bool) {
+	var picked [len(codings)]int
+	order := picked[:0]
+	for _, name := range offered {
+		if i := codingIndex(name); i >= 0 && !slices.Contains(order, i) {
+			order = append(order, i)
 		}
 	}
 	best, identityRefused := negotiate(acceptEncoding, order)
-	if best == nil {
-		return "", !identityRefused
+	if best != nil {
+		codingName = best.name
 	}
-	return best.name, true
+	return codingName, !identityRefused
 }
 
 // negotiate is NegotiateCoding over indexes into codings: it returns the
@@ -73,7 +85,7 @@ func negotiate(values []string, order []int) (best *coding, identityRefused bool
 // AcceptsGzip reports whether Accept-Encoding field lines admit a gzip body
 // over identity: NegotiateCoding with gzip as the only offer picks it.
 func AcceptsGzip(values []string) bool {
-	c, _ := NegotiateCoding(values, codingGzip)
+	c, _ := NegotiateCoding(values, []string{codingGzip})
 	return c == codingGzip
 }
 

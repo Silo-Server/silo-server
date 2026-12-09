@@ -113,7 +113,7 @@ func TestCompressWithExclusionsWriterSupportsFlush(t *testing.T) {
 // zstd, then br, then gzip, marks every negotiated response Vary, and leaves
 // excluded responses identity-encoded without it. An encoded body the handler
 // declared a length for goes out with its encoded length, and a request that
-// accepts neither a coding the server has nor identity is answered 406.
+// accepts neither a coding the server has nor identity gets identity.
 func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 	var large strings.Builder
 	for i := range 2000 {
@@ -124,7 +124,7 @@ func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 	for _, tc := range []struct {
 		name, accept, path, contentType string
 		status                          int
-		etag, noVary, notAcceptable     bool
+		etag, noVary                    bool
 		body                            string
 		want                            string
 	}{
@@ -142,9 +142,7 @@ func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 		{name: "wildcard covers only unnamed codings", accept: "zstd;q=0, *;q=0.5", want: "br"},
 		{name: "wildcard below a named coding", accept: "*;q=0.2, gzip;q=0.5", want: "gzip"},
 		{name: "malformed weights are ignored", accept: "br;q=2, gzip;q=x, zstd;q=0.1", want: "zstd"},
-		{name: "everything refused", accept: "*;q=0", notAcceptable: true},
-		{name: "identity refused and no coding offered", accept: "deflate, identity;q=0", notAcceptable: true},
-		{name: "the handler's own 406", accept: "*;q=0", contentType: "application/problem+json", status: http.StatusNotAcceptable, body: problem},
+		{name: "everything refused", accept: "*;q=0"},
 		{name: "identity only", accept: "identity"},
 		{name: "identity weighted above every coding", accept: "identity;q=1, gzip;q=0.1"},
 		{name: "identity tied with a coding", accept: "gzip, identity", want: "gzip"},
@@ -180,13 +178,6 @@ func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, r)
 
-			if tc.notAcceptable {
-				if rec.Code != http.StatusNotAcceptable || rec.Body.Len() != 0 || rec.Header().Get("Content-Type") != "" ||
-					rec.Header().Get("Vary") != "Accept-Encoding" {
-					t.Fatalf("status %d, %d body bytes, header %v; want an empty 406 that varies on Accept-Encoding", rec.Code, rec.Body.Len(), rec.Header())
-				}
-				return
-			}
 			got := rec.Header().Get("Content-Encoding")
 			if got != tc.want {
 				t.Fatalf("Content-Encoding = %q, want %q", got, tc.want)
@@ -253,8 +244,7 @@ func TestCompressWithExclusionsHoldsUndeclaredShortBodies(t *testing.T) {
 }
 
 // A HEAD response carries the header its GET would, with a Content-Length
-// only when the response stays identity and its length is known, and a
-// request that accepts no coding the server has is 406 for both methods.
+// only when the response stays identity and its length is known.
 // The server is real: net/http fills in the length of a HEAD body a handler
 // writes, so bytes an encoder produced for HEAD would surface as a length.
 func TestCompressWithExclusionsAnswersHeadLikeGet(t *testing.T) {
@@ -262,7 +252,6 @@ func TestCompressWithExclusionsAnswersHeadLikeGet(t *testing.T) {
 	for _, tc := range []struct {
 		name, accept, body string
 		declared, headless bool
-		wantStatus         int
 		wantCoding         string
 		wantLength         string
 	}{
@@ -275,7 +264,7 @@ func TestCompressWithExclusionsAnswersHeadLikeGet(t *testing.T) {
 		// A HEAD handler that writes nothing leaves the GET's coding and
 		// length unknown, so neither is claimed.
 		{name: "undeclared and unwritten", accept: "br", body: long, headless: true, wantCoding: "br"},
-		{name: "nothing acceptable", accept: "deflate, identity;q=0", body: long, declared: true, wantStatus: http.StatusNotAcceptable, wantLength: "0"},
+		{name: "nothing acceptable", accept: "deflate, identity;q=0", body: long, declared: true, wantLength: strconv.Itoa(len(long))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -301,11 +290,11 @@ func TestCompressWithExclusionsAnswersHeadLikeGet(t *testing.T) {
 				if tc.headless && method == http.MethodHead {
 					wantCoding = ""
 				}
-				if resp.StatusCode != cmp.Or(tc.wantStatus, http.StatusOK) || coding != wantCoding || resp.Header.Get("Vary") != "Accept-Encoding" {
+				if resp.StatusCode != http.StatusOK || coding != wantCoding || resp.Header.Get("Vary") != "Accept-Encoding" {
 					t.Fatalf("%s: status %d, Content-Encoding %q, Vary %q", method, resp.StatusCode, coding, resp.Header.Get("Vary"))
 				}
 				if method == http.MethodGet {
-					if decoded, err := decodeBody(coding, body); resp.StatusCode == http.StatusOK && (err != nil || decoded != tc.body) {
+					if decoded, err := decodeBody(coding, body); err != nil || decoded != tc.body {
 						t.Fatalf("GET body decodes to %d bytes, %v", len(decoded), err)
 					}
 					continue
@@ -313,6 +302,135 @@ func TestCompressWithExclusionsAnswersHeadLikeGet(t *testing.T) {
 				if length := resp.Header.Get("Content-Length"); length != tc.wantLength {
 					t.Fatalf("HEAD Content-Length = %q, want %q", length, tc.wantLength)
 				}
+			}
+		})
+	}
+}
+
+// A request that accepts nothing the server produces still gets the
+// handler's response, identity-encoded: by the time the compressor sees it,
+// a mutation has taken effect, and replacing it with a 406 would lose the
+// created resource's token or the problem explaining a failure.
+func TestCompressWithExclusionsSendsIdentityWhenNothingIsAcceptable(t *testing.T) {
+	created := `{"access_token":"` + strings.Repeat("t", 300) + `"}`
+	problem := `{"type":"https://example.test/problems/conflict","title":"Conflict","status":409}`
+	for _, tc := range []struct {
+		name, contentType, body string
+		status                  int
+		declared                bool
+	}{
+		{name: "mutation", contentType: "application/json", status: http.StatusCreated, body: created},
+		{name: "problem", contentType: "application/problem+json", status: http.StatusConflict, body: problem, declared: true},
+	} {
+		for _, accept := range []string{"deflate, identity;q=0", "*;q=0"} {
+			h := CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", tc.contentType)
+				w.Header().Set("Location", "/api/v2/things/1")
+				w.Header().Set("Set-Cookie", "session=1")
+				if tc.declared {
+					w.Header().Set("Content-Length", strconv.Itoa(len(tc.body)))
+				}
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			r := httptest.NewRequest(http.MethodPost, "/api", nil)
+			r.Header.Set("Accept-Encoding", accept)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			if rec.Code != tc.status || rec.Body.String() != tc.body || rec.Header().Get("Content-Encoding") != "" ||
+				rec.Header().Get("Content-Type") != tc.contentType || rec.Header().Get("Location") == "" || rec.Header().Get("Set-Cookie") == "" {
+				t.Errorf("%s with %q: status %d, header %v, body %q", tc.name, accept, rec.Code, rec.Header(), rec.Body.String())
+			}
+		}
+	}
+}
+
+// A handler that panics sends nothing the compressor held, so a recoverer
+// outside it can still answer 500 rather than finding a truncated 200
+// already committed.
+func TestCompressWithExclusionsSendsNothingHeldOnPanic(t *testing.T) {
+	long := strings.Repeat(`{"title":"Title"},`, 64)
+	for _, tc := range []struct {
+		name, body string
+		declared   bool
+	}{
+		{name: "declared and held encoded", body: long, declared: true},
+		{name: "undeclared and held raw", body: "{}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			compressed := CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if tc.declared {
+					w.Header().Set("Content-Length", strconv.Itoa(len(tc.body)))
+				}
+				_, _ = io.WriteString(w, tc.body[:len(tc.body)/2])
+				panic("handler failed")
+			}))
+			h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer func() {
+					if recover() != nil {
+						w.WriteHeader(http.StatusInternalServerError)
+					}
+				}()
+				compressed.ServeHTTP(w, r)
+			})
+			r := httptest.NewRequest(http.MethodGet, "/api", nil)
+			r.Header.Set("Accept-Encoding", "gzip")
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			if rec.Code != http.StatusInternalServerError || rec.Body.Len() != 0 || rec.Header().Get("Content-Encoding") != "" {
+				t.Fatalf("status %d, Content-Encoding %q, %d body bytes; want the recoverer's empty 500",
+					rec.Code, rec.Header().Get("Content-Encoding"), rec.Body.Len())
+			}
+		})
+	}
+}
+
+// Trailers reach the client whether the handler declared them in a Trailer
+// field or set them late under http.TrailerPrefix, so the compressor neither
+// drops their values nor gives their response a length that would rule out
+// the chunked body net/http sends them after.
+func TestCompressWithExclusionsKeepsTrailers(t *testing.T) {
+	long := strings.Repeat(`{"title":"Title"},`, 64)
+	for _, tc := range []struct {
+		name, body     string
+		declared, late bool
+	}{
+		{name: "declared trailer, short body", body: "{}"},
+		{name: "declared trailer, declared length", body: long, declared: true},
+		{name: "late trailer, short body", body: "{}", late: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if !tc.late {
+					w.Header().Set("Trailer", "X-Checksum")
+				}
+				if tc.declared {
+					w.Header().Set("Content-Length", strconv.Itoa(len(tc.body)))
+				}
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, tc.body)
+				if tc.late {
+					w.Header().Set(http.TrailerPrefix+"X-Checksum", "abc")
+				} else {
+					w.Header().Set("X-Checksum", "abc")
+				}
+			})))
+			t.Cleanup(server.Close)
+			r, _ := http.NewRequest(http.MethodGet, server.URL, nil)
+			r.Header.Set("Accept-Encoding", "gzip")
+			resp, err := http.DefaultClient.Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if decoded, err := decodeBody(resp.Header.Get("Content-Encoding"), body); err != nil || decoded != tc.body {
+				t.Fatalf("body decodes to %q, %v", decoded, err)
+			}
+			if got := resp.Trailer.Get("X-Checksum"); got != "abc" {
+				t.Fatalf("trailer X-Checksum = %q, want %q (Content-Length %d)", got, "abc", resp.ContentLength)
 			}
 		})
 	}
@@ -338,21 +456,27 @@ func TestAddVaryNamesEachTokenOnce(t *testing.T) {
 	}
 }
 
+// NegotiateCoding follows the caller's offer order, an empty offer leaves
+// only identity, and identityOK reports identity's acceptability whatever
+// coding wins.
 func TestNegotiateCodingHonorsTheOfferOrder(t *testing.T) {
 	for _, tc := range []struct {
 		accept, want string
 		offered      []string
-		ok           bool
+		identityOK   bool
 	}{
-		{accept: "gzip, deflate, br, zstd", want: "zstd", ok: true},
-		{accept: "gzip, deflate, br, zstd", offered: []string{"br", "gzip"}, want: "br", ok: true},
-		{accept: "zstd;q=1, br;q=0.5", offered: []string{"br", "zstd"}, want: "zstd", ok: true},
-		{accept: "zstd", offered: []string{"br", "gzip"}, ok: true},
-		{accept: "zstd, identity;q=0", offered: []string{"br", "gzip"}, ok: false},
+		{accept: "gzip, deflate, br, zstd", offered: Codings(), want: "zstd", identityOK: true},
+		{accept: "gzip, deflate, br, zstd", offered: []string{"br", "gzip"}, want: "br", identityOK: true},
+		{accept: "zstd;q=1, br;q=0.5", offered: []string{"br", "zstd"}, want: "zstd", identityOK: true},
+		{accept: "zstd", offered: []string{"br", "gzip"}, identityOK: true},
+		{accept: "zstd, identity;q=0", offered: []string{"br", "gzip"}},
+		{accept: "br, identity;q=0", offered: []string{"br", "gzip"}, want: "br"},
+		{accept: "gzip", offered: []string{}, identityOK: true},
+		{accept: "gzip, identity;q=0"},
 	} {
-		got, ok := NegotiateCoding([]string{tc.accept}, tc.offered...)
-		if got != tc.want || ok != tc.ok {
-			t.Errorf("NegotiateCoding(%q, %q) = %q, %v; want %q, %v", tc.accept, tc.offered, got, ok, tc.want, tc.ok)
+		got, identityOK := NegotiateCoding([]string{tc.accept}, tc.offered)
+		if got != tc.want || identityOK != tc.identityOK {
+			t.Errorf("NegotiateCoding(%q, %q) = %q, %v; want %q, %v", tc.accept, tc.offered, got, identityOK, tc.want, tc.identityOK)
 		}
 	}
 }

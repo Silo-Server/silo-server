@@ -649,12 +649,17 @@ operation's documented representations receives `406 Not Acceptable`.
 Response compression is negotiated through `Accept-Encoding` and emits the applicable `Vary`
 field; an operation whose `200` is negotiated sends `Vary: Accept-Encoding` on its `304` too
 (`httpstream.AddVary`), because the listener's compression layer cannot tell from a `304`. A body
-shorter than 256 bytes is sent identity-encoded unless the request refuses identity. A request
-that accepts neither a coding the listener produces (`zstd`, `br`, `gzip`) nor identity receives
-`406 Not Acceptable` with an empty body from that layer, for `GET` and `HEAD` alike, unless the
-operation already answered `406` itself, as validator-bearing operations do (below). An encoded
-`HEAD` response carries `Content-Encoding` and no `Content-Length`, since the encoded length
-exists only once a body is encoded. Compressed request bodies are rejected by default; supporting one requires an explicit
+shorter than 256 bytes is sent identity-encoded unless the request refuses identity. When a
+request accepts neither a coding the listener produces (`zstd`, `br`, `gzip`) nor identity, that
+layer sends the identity representation with the operation's status and body, as RFC 9110 12.5.3
+permits. It never turns a response into `406` after the operation has run, which would discard the
+outcome of a write that took effect. Validator-bearing operations answer such a request `406`
+before they run (below). An encoded `HEAD` response carries `Content-Encoding` and no
+`Content-Length`, since the encoded length exists only once a body is encoded. When an operation
+states no `Content-Length` up front, its coding depends on how long the body turns out to be, so
+its `HEAD` response may omit the `Content-Encoding` its `GET` carries (RFC 9110 9.3.2 lets `HEAD`
+omit fields whose value is determined only while generating the content). Compressed request
+bodies are rejected by default; supporting one requires an explicit
 operation contract, decoded-size enforcement, and decompression-bomb tests. `HEAD` exists only for
 an explicitly registered and documented operation. When registered, it has the corresponding
 `GET` status and headers without a response body; it is not enabled automatically for every read.

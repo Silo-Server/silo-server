@@ -208,8 +208,12 @@ type brotliWriter struct {
 	stream    *brotli.Writer
 }
 
+// Reset readies b for a body written to dst. The block encoder gets dst only
+// once it is used (startBlocks), so until then it points nowhere and keeps no
+// earlier destination reachable.
 func (b *brotliWriter) Reset(dst io.Writer) {
 	b.dst, b.held, b.blockMode, b.stream = dst, b.held[:0], false, nil
+	b.block.Dest = nil
 }
 
 func (b *brotliWriter) Write(p []byte) (int, error) {
@@ -290,5 +294,7 @@ func (b *brotliWriter) Close() error {
 		}
 	}
 	b.dst = nil
-	return b.block.Close()
+	err := b.block.Close()
+	b.block.Dest = nil
+	return err
 }

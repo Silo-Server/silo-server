@@ -2,6 +2,7 @@ package httpetag
 
 import (
 	"errors"
+	"regexp"
 	"testing"
 )
 
@@ -104,5 +105,43 @@ func TestEntityTagComparison(t *testing.T) {
 	}
 	if !WeakMatch(s, s) || !WeakMatch(s, w) || !WeakMatch(w, w) || WeakMatch(s, other) {
 		t.Fatal("weak comparison: equal text matches regardless of weakness")
+	}
+}
+
+func TestWeakContentTag(t *testing.T) {
+	tag := WeakContentTag([]byte("body"))
+	if wire := tag.String(); !regexp.MustCompile(`^W/"[0-9a-f]{32}"$`).MatchString(wire) {
+		t.Fatalf("WeakContentTag wire form %q, want W/\"<32 hex>\"", wire)
+	}
+	if WeakContentTag([]byte("body")) != tag || WeakContentTag([]byte("other")) == tag {
+		t.Fatal("WeakContentTag must be stable for equal bytes and differ for other bytes")
+	}
+}
+
+func TestIfNoneMatch(t *testing.T) {
+	current := EntityTag{Opaque: "v1"}
+	cases := []struct {
+		field string
+		want  bool
+		bad   bool
+	}{
+		{field: `*`, want: true},
+		{field: `W/"v1"`, want: true}, // weak comparison
+		{field: `"v0", "v1"`, want: true},
+		{field: `"v2"`},
+		{field: ``},
+		{field: `v1`, bad: true},
+	}
+	for _, c := range cases {
+		got, err := IfNoneMatch(c.field, current)
+		if c.bad {
+			if !errors.Is(err, ErrMalformed) {
+				t.Errorf("IfNoneMatch(%q) = %v, %v; want ErrMalformed", c.field, got, err)
+			}
+			continue
+		}
+		if err != nil || got != c.want {
+			t.Errorf("IfNoneMatch(%q) = %v, %v; want %v", c.field, got, err, c.want)
+		}
 	}
 }
