@@ -389,21 +389,11 @@ func (h *CatalogResourceHandler) ItemUnavailableEpisodes(ctx context.Context, v 
 		return nil, apiError(http.StatusNotFound, "not_found", "Item not found")
 	}
 	season, err := h.items.seasonRepo.GetByID(ctx, id)
+	if errors.Is(err, catalog.ErrSeasonNotFound) {
+		return []EpisodeView{}, h.ensureSyntheticSeasonVisible(ctx, v, id, failed)
+	}
 	if err != nil {
-		if !errors.Is(err, catalog.ErrSeasonNotFound) {
-			return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
-		}
-		seriesID, number, ok := parseSyntheticSeasonID(id)
-		if !ok {
-			return nil, apiError(http.StatusNotFound, "not_found", "Item not found")
-		}
-		if err := h.ensureSeriesVisible(ctx, v, seriesID, failed); err != nil {
-			return nil, err
-		}
-		if err := h.ensureSyntheticSeasonExists(ctx, seriesID, number, failed); err != nil {
-			return nil, err
-		}
-		return []EpisodeView{}, nil
+		return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
 	if err := h.ensureSeriesVisible(ctx, v, season.SeriesID, failed); err != nil {
 		return nil, err
@@ -476,6 +466,20 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 		out.Year = &year
 	}
 	return out, nil
+}
+
+// ensureSyntheticSeasonVisible checks a season ID with no season row: a
+// synthetic season ID of a series the viewer can see, with an episode in a
+// library.
+func (h *CatalogResourceHandler) ensureSyntheticSeasonVisible(ctx context.Context, v ItemViewer, id, failed string) error {
+	seriesID, number, ok := parseSyntheticSeasonID(id)
+	if !ok {
+		return apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
+	if err := h.ensureSeriesVisible(ctx, v, seriesID, failed); err != nil {
+		return err
+	}
+	return h.ensureSyntheticSeasonExists(ctx, seriesID, number, failed)
 }
 
 // ensureSyntheticSeasonExists answers 404 for a synthetic season ID whose
