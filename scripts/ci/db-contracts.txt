@@ -10,6 +10,7 @@
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
 ./internal/catalog TestGetBySeriesAndFileNumberDB
 ./internal/catalog TestGetBySeriesAndProviderNumberDB
+./internal/catalog TestListFilelessBySeasonIDDB
 ./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
 ./internal/api/handlers TestMatchSharedSeriesInLibraryDB
 ./internal/api/handlers TestExistingMatchOwnerDB
