@@ -12,12 +12,14 @@ import { configDefaults } from "vitest/config";
 /// <reference types="vitest" />
 
 const PRECOMPRESS_MIN_BYTES = 1024;
-// Large lazy JS chunks (primarily the 40 precompiled locale catalogs, ~1.2-1.5 MB
-// each) dominate Brotli-11 CPU time while barely benefiting over quality 6.
+// Large lazy JS chunks (primarily the precompiled non-core locale catalogs)
+// compress with Brotli quality 10 rather than 11: ~10% smaller than quality 6
+// (~1.1 MiB off the embedded bundle) while adding only a few seconds to release
+// builds (PR builds skip precompression via SILO_SKIP_PRECOMPRESS=1).
 // Keep quality 11 for the launch chunks, CSS, WASM, and smaller JS chunks.
 const BROTLI_FAST_JS_MIN_BYTES = 512 * 1024;
 const BROTLI_QUALITY_MAX = 11;
-const BROTLI_QUALITY_LARGE_LAZY_JS = 6;
+const BROTLI_QUALITY_LARGE_LAZY_JS = 10;
 const EAGER_OR_VENDOR_CHUNK = /(?:^|[\\/])(?:index|vendor-react)-[A-Za-z0-9_-]+\.js$/;
 
 // Exported for vite.config.test.ts.
@@ -173,34 +175,110 @@ function themeBootScript(): Plugin {
 
 /** Messages the admin area shows; src/i18n/catalog.ts loads them only when it asks. */
 const ADMIN_MESSAGE_PREFIX = "web.admin.";
-const CATALOG_PART = /[\\/]src[\\/]locales[\\/][^\\/]+\.json\?part=(app|admin)$/;
+/**
+ * Non-launch route namespaces split into `?part=extra` and loaded alongside
+ * lazy routes so initial launch never downloads settings, collections, player,
+ * watch-party, setup, reader, or curator dialog strings up front.
+ */
+const EXTRA_MESSAGE_PREFIXES = [
+  "web.settings.",
+  "web.collections.",
+  "web.watchTogether.",
+  "watchParty.",
+  "web.player.",
+  "web.setup.",
+  "web.subtitles.",
+  "subtitleSearch.",
+  "web.reader.",
+  "web.markers.",
+  "marker.",
+  "web.recommendations.",
+  "web.person.",
+  "settingsManifest.",
+  "upNext.",
+  "bufferingQuality.",
+  "introSkip.",
+  "web.downloads.",
+  "web.home.rows.",
+  "web.home.addRow.",
+  "web.item.episodeOrder.",
+  "web.item.arrangeSeasons.",
+  "web.item.editMetadata.",
+  "web.item.split.",
+  "web.item.translate.",
+  "web.item.match.",
+  "web.item.images.",
+] as const;
+
+/** Sub-prefixes inside EXTRA_MESSAGE_PREFIXES used directly by the eager launch shell. */
+const EAGER_EXTRA_EXCEPTIONS = [
+  "web.settings.overlays.",
+  "web.settings.notifications.push.error.",
+  "web.settings.offlineChangeNotSaved",
+  "web.settings.profiles.limitReached",
+  "web.collections.builder.",
+  "web.collections.guidedRules.",
+  "web.collections.personalOwnership.",
+  "web.collections.posterCard.",
+  "web.player.bar.",
+  "web.player.episode.",
+  "web.player.error.",
+  "web.player.watch.",
+] as const;
+
+export type CatalogPart = "app" | "extra" | "admin";
+
+// Exported for vite.config.test.ts.
+export function catalogPartForKey(key: string): CatalogPart {
+  if (key.startsWith(ADMIN_MESSAGE_PREFIX)) return "admin";
+  if (EAGER_EXTRA_EXCEPTIONS.some((prefix) => key === prefix || key.startsWith(prefix))) {
+    return "app";
+  }
+  if (EXTRA_MESSAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) return "extra";
+  return "app";
+}
+
+const CATALOG_PART = /[\\/]src[\\/]locales[\\/][^\\/]+\.json\?part=(app|extra|admin)$/;
 
 /**
  * Serves one part of a generated catalog: `locales/<tag>.json?part=admin` holds
- * the `web.admin.*` messages and `?part=app` the rest, so admin text never
- * rides in the launch bundle. The part is still JSON, so Vite's JSON plugin
- * turns it into a module as it does the whole file.
+ * the `web.admin.*` messages, `?part=extra` holds lazy-route namespaces, and
+ * `?part=app` holds the core launch shell messages, so admin and lazy-route
+ * text never ride in the launch bundle. Each part is still JSON, so Vite's JSON
+ * plugin turns it into a module as it does the whole file.
  */
 // Exported for vite.config.test.ts.
 export function catalogParts(): Plugin {
-  // Both ?part=app and ?part=admin read the same locale JSON file (~3 MB each).
-  // Cache the split strings per (file, mtimeMs) so builds and test workers parse
-  // each catalog once instead of twice per load.
-  const cache = new Map<string, Promise<{ mtimeMs: number; app: string; admin: string }>>();
+  // ?part=app, ?part=extra and ?part=admin read the same locale JSON file
+  // (~3 MB each). Cache the split strings per (file, mtimeMs) so builds and
+  // test workers parse each catalog once instead of three times per load.
+  const cache = new Map<
+    string,
+    Promise<{ mtimeMs: number; app: string; extra: string; admin: string }>
+  >();
 
   function splitCatalog(file: string, mtimeMs: number) {
     return readFile(file, "utf8").then((raw) => {
       const messages = JSON.parse(raw) as Record<string, unknown>;
       const app: Record<string, unknown> = {};
+      const extra: Record<string, unknown> = {};
       const admin: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(messages)) {
-        if (key.startsWith(ADMIN_MESSAGE_PREFIX)) {
+        const part = catalogPartForKey(key);
+        if (part === "admin") {
           admin[key] = value;
+        } else if (part === "extra") {
+          extra[key] = value;
         } else {
           app[key] = value;
         }
       }
-      return { mtimeMs, app: JSON.stringify(app), admin: JSON.stringify(admin) };
+      return {
+        mtimeMs,
+        app: JSON.stringify(app),
+        extra: JSON.stringify(extra),
+        admin: JSON.stringify(admin),
+      };
     });
   }
 
@@ -225,7 +303,96 @@ export function catalogParts(): Plugin {
           throw err;
         }
       }
-      return match[1] === "admin" ? entry.admin : entry.app;
+      return entry[match[1] as CatalogPart];
+    },
+  };
+}
+
+const EN_CATALOG = path.resolve(__dirname, "src/locales/en.json");
+// A quoted message id, or the static start of a computed one: a template
+// literal's head (`web.x.${…}`, `web${…}`), a quoted prefix ending in "."
+// ("web.x." + …), or any quoted operand of a following `+` ("web.x" + …).
+const MESSAGE_ID_IN_CODE = /["'`]([A-Za-z][\w-]*(?:\.[\w-]*)*)(\$\{|["'`](\s*\+)?)/g;
+
+/**
+ * Static starts of computed ids that launch code may build although some
+ * `?part=extra` id also begins with them, as they appear in the minified
+ * bundle. Each entry says why its text never needs the extra part (it is
+ * formatted only after `ensureExtraMessages()`, or shown through `serverText`,
+ * which falls back to the server's English). Prefer literal ids, or a map of
+ * them, over adding one.
+ */
+const LAUNCH_COMPUTED_ID_ALLOWLIST: readonly string[] = [];
+
+/**
+ * The `?part=extra` message ids `code` may name: quoted ids in that part, and
+ * computed ids whose static start also begins one of them, shown as
+ * `<start>${…}`. A computed id resolves only when every id it can produce is
+ * outside that part; `allowed` lists starts to accept anyway. `keys` is every
+ * id in the catalog. A start with no "." counts when it is a whole first
+ * segment of such an id (`web${…}`). An id built with no literal start
+ * (`${ns}.title`), or from part of a first segment (`we${…}`), is not seen, so
+ * launch code names its ids literally.
+ */
+// Exported for vite.config.test.ts.
+export function extraMessageIdsIn(
+  code: string,
+  keys: Iterable<string>,
+  allowed: readonly string[] = LAUNCH_COMPUTED_ID_ALLOWLIST,
+): string[] {
+  const extra = [...keys].filter((key) => catalogPartForKey(key) === "extra");
+  const extraIds = new Set(extra);
+  const extraFirstSegments = new Set(extra.map((key) => key.split(".", 1)[0]));
+  const found = new Set<string>();
+  for (const [, id = "", end, plus] of code.matchAll(MESSAGE_ID_IN_CODE)) {
+    if (end !== "${" && plus === undefined && !id.endsWith(".")) {
+      if (extraIds.has(id)) found.add(id);
+      continue;
+    }
+    if (allowed.includes(id)) continue;
+    const reachesExtra = id.includes(".")
+      ? extra.some((key) => key.startsWith(id))
+      : extraFirstSegments.has(id);
+    if (reachesExtra) found.add(`${id}\${…}`);
+  }
+  return [...found].sort();
+}
+
+/**
+ * Fails the build when the launch bundle (the entry chunk and the chunks it
+ * imports statically) names a `?part=extra` message, or computes an id that
+ * could be one (`extraMessageIdsIn`). Only lazy routes and dialogs wait for
+ * that part (`lazyWithExtraMessages`), so its text would render empty on the
+ * first screen.
+ */
+function extraTextOutOfLaunchBundle(): Plugin {
+  return {
+    name: "extra-text-out-of-launch-bundle",
+    apply: "build",
+    async generateBundle(_options, bundle) {
+      const chunks = new Map(
+        Object.values(bundle).flatMap((output) =>
+          output.type === "chunk" ? [[output.fileName, output] as const] : [],
+        ),
+      );
+      const launch = new Set<string>();
+      const visit = (fileName: string) => {
+        const chunk = chunks.get(fileName);
+        if (!chunk || launch.has(fileName)) return;
+        launch.add(fileName);
+        chunk.imports.forEach(visit);
+      };
+      for (const chunk of chunks.values()) if (chunk.isEntry) visit(chunk.fileName);
+      const code = [...launch].map((fileName) => chunks.get(fileName)!.code).join("\n");
+      const keys = Object.keys(JSON.parse(await readFile(EN_CATALOG, "utf8")) as object);
+      const found = extraMessageIdsIn(code, keys);
+      if (found.length > 0) {
+        this.error(
+          `The launch bundle uses ?part=extra messages, which render empty there: ${found.join(", ")}. ` +
+            "Add their namespace to EAGER_EXTRA_EXCEPTIONS, show them from a lazy chunk, or name " +
+            "computed ids literally (LAUNCH_COMPUTED_ID_ALLOWLIST lists the exceptions).",
+        );
+      }
     },
   };
 }
@@ -285,6 +452,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       catalogParts(),
+      extraTextOutOfLaunchBundle(),
       react(),
       tailwindcss(),
       themeBootScript(),
