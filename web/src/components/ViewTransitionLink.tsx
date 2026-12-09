@@ -86,12 +86,14 @@ const ViewTransitionLink = forwardRef<HTMLAnchorElement, ViewTransitionLinkProps
     const contentId = itemTarget?.contentId ?? null;
     const libraryId = itemTarget?.libraryId;
 
+    // One promise for the data and the code, so the speculative slot stays
+    // taken until both arrive even when the data was already cached.
     const prefetchDetail = useCallback(() => {
       if (contentId === null) return Promise.resolve();
-      void prefetchItemDetail(itemType);
-      if (onPrefetch) return onPrefetch();
-      if (!queryClient) return Promise.resolve();
-      return prefetchCatalogItemDetail(queryClient, contentId, libraryId);
+      const data = onPrefetch
+        ? onPrefetch()
+        : queryClient && prefetchCatalogItemDetail(queryClient, contentId, libraryId);
+      return Promise.all([prefetchItemDetail(itemType), data]);
     }, [onPrefetch, queryClient, contentId, libraryId, itemType]);
     const intent = useIntentPrefetch(
       queryClient || onPrefetch ? contentId : null,
