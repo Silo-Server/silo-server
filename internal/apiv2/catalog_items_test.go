@@ -190,8 +190,16 @@ func fakeEpisode(n int) handlers.EpisodeView {
 	return ep
 }
 
-func (f *fakeCatalog) ItemUnavailableEpisodes(_ context.Context, _ handlers.ItemViewer, _ string) ([]handlers.EpisodeView, error) {
-	return nil, f.err
+func (f *fakeCatalog) ItemUnavailableEpisodes(_ context.Context, _ handlers.ItemViewer, id string) ([]handlers.EpisodeView, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if id != "series:severance-S01" {
+		return nil, notFoundItem()
+	}
+	missing := handlers.EpisodeView{ContentID: "episode:severance-s01e08", SeasonNumber: 1, EpisodeNumber: 8, Title: "What's for Dinner?", AirDate: "2022-03-25"}
+	upcoming := handlers.EpisodeView{ContentID: "episode:severance-s01e10", SeasonNumber: 1, EpisodeNumber: 10, Title: "Next Week", AirDate: "2099-01-07"}
+	return []handlers.EpisodeView{missing, upcoming}, nil
 }
 
 func (f *fakeCatalog) ItemEpisodes(_ context.Context, _ handlers.ItemViewer, id string) ([]handlers.EpisodeView, error) {

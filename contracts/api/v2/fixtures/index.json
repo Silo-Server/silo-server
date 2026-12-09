@@ -9594,6 +9594,44 @@
       "body_file": "get_trailers_capability_ok.json"
     },
     {
+      "name": "get_unavailable_episodes_capability_authentication_required",
+      "operation_id": "getUnavailableEpisodesCapability",
+      "scenario": "The capability document without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/unavailable-episodes"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_unavailable_episodes_capability_authentication_required.json"
+    },
+    {
+      "name": "get_unavailable_episodes_capability_ok",
+      "operation_id": "getUnavailableEpisodesCapability",
+      "scenario": "The capability document a client reads before listing a season's episodes that have no file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnavailableEpisodesCapability",
+      "body_file": "get_unavailable_episodes_capability_ok.json"
+    },
+    {
       "name": "get_watch_state_not_playable",
       "operation_id": "getWatchState",
       "scenario": "A series is not directly playable: a validation failure naming the path parameter, where v1 answered 400 invalid_watch_target.",
@@ -10729,6 +10767,65 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/MangaFiles",
       "body_file": "list_catalog_item_manga_files_ok.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_authentication_required",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "The list without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance-S01/unavailable-episodes"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_episodes_authentication_required.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_not_found",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "A season the viewer cannot see, or that does not exist, answers 404 like the season's episode list.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:hidden-S01/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_episodes_not_found.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_ok",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "A season's dated episodes with no file: one aired and missing, one still to air. They carry no files.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:severance-S01/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/EpisodeCollection",
+      "body_file": "list_catalog_item_unavailable_episodes_ok.json"
     },
     {
       "name": "list_catalog_item_versions_ok",
