@@ -108,7 +108,8 @@ var fastRetry = backoff{initial: 5 * time.Millisecond, max: 20 * time.Millisecon
 func coreOpener(t *testing.T, c *bytesCore) *Opener {
 	t.Helper()
 	o := quietOpener(c.open)
-	o.EnableCoreAccess(CoreAccess{Fetch: c.fetch, Mode: func() string { return ModeCore }})
+	o.EnableCoreAccess(CoreAccess{Fetch: c.fetch})
+	o.SetAccess(func() Access { return Access{Mode: ModeCore} })
 	o.retry = fastRetry
 	t.Cleanup(func() { _ = o.Close() })
 	return o
@@ -249,7 +250,8 @@ func TestOpenerReadsTheModeAtEachOpen(t *testing.T) {
 	var mode atomic.Value
 	mode.Store(ModeLocal)
 	opener := quietOpener(local.open)
-	opener.EnableCoreAccess(CoreAccess{Fetch: core.fetch, Mode: func() string { s, _ := mode.Load().(string); return s }})
+	opener.EnableCoreAccess(CoreAccess{Fetch: core.fetch})
+	opener.SetAccess(func() Access { s, _ := mode.Load().(string); return Access{Mode: s} })
 	t.Cleanup(func() { _ = opener.Close() })
 	first, err := opener.Open(t.Context(), "a")
 	if err != nil || first.Input() != path {
