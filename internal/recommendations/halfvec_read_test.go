@@ -10,8 +10,9 @@ import (
 )
 
 func TestCandidateDetailUsesHalfvecAndHandlesNull(t *testing.T) {
-	if !strings.Contains(candidateDetailColumns, "e.embedding::halfvec(3072) AS embedding") {
-		t.Fatalf("candidateDetailColumns does not cast embedding to halfvec(3072): %s", candidateDetailColumns)
+	if !strings.Contains(candidateDetailColumns, "e.embedding::halfvec AS embedding") ||
+		strings.Contains(candidateDetailColumns, "halfvec(3072)") {
+		t.Fatalf("candidateDetailColumns should cast embedding to untyped halfvec: %s", candidateDetailColumns)
 	}
 
 	// Non-NULL halfvec populates CandidateDetails.Embedding.

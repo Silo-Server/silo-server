@@ -385,7 +385,7 @@ func (r *Repo) SetEmbeddingLock(ctx context.Context, lock EmbeddingLock) error {
 func (r *Repo) GetEmbedding(ctx context.Context, itemID string) ([]float32, error) {
 	var v pgvector.HalfVector
 	err := r.pool.QueryRow(ctx,
-		`SELECT embedding::halfvec(3072) FROM media_item_embeddings WHERE media_item_id = $1`,
+		`SELECT embedding::halfvec FROM media_item_embeddings WHERE media_item_id = $1`,
 		itemID,
 	).Scan(&v)
 	if err != nil {
@@ -526,7 +526,7 @@ type CandidateDetails struct {
 // media_item_embeddings e, the columns candidateDetailDest scans, named as
 // candidateDetailNames lists them.
 const candidateDetailColumns = `mi.title AS title, COALESCE(mi.year, 0) AS year, mi.genres AS genres, mi.type AS type,
-	       mi.created_at AS created_at, ` + qualityRatingSQL + ` AS quality, e.embedding::halfvec(3072) AS embedding`
+	       mi.created_at AS created_at, ` + qualityRatingSQL + ` AS quality, e.embedding::halfvec AS embedding`
 
 // candidateDetailNames are the names candidateDetailColumns selects, for a
 // query over a subquery that selected them.
@@ -1198,7 +1198,7 @@ func (r *Repo) GetTasteProfileMeta(ctx context.Context, userID int, profileID st
 func (r *Repo) GetTasteProfile(ctx context.Context, userID int, profileID string) ([]float32, error) {
 	var v pgvector.HalfVector
 	err := r.pool.QueryRow(ctx,
-		`SELECT embedding::halfvec(3072) FROM user_taste_profiles WHERE user_id = $1 AND profile_id = $2 AND embedding IS NOT NULL`,
+		`SELECT embedding::halfvec FROM user_taste_profiles WHERE user_id = $1 AND profile_id = $2 AND embedding IS NOT NULL`,
 		userID, profileID,
 	).Scan(&v)
 	if err != nil {
@@ -1517,7 +1517,7 @@ func (r *Repo) GetTasteClusterMeta(ctx context.Context, userID int, profileID st
 func (r *Repo) queryTasteClusters(ctx context.Context, userID int, profileID string, withEmbedding bool) ([]TasteCluster, error) {
 	columns := "cluster_idx, dominant_genres, label, member_count, total_weight, updated_at"
 	if withEmbedding {
-		columns += ", embedding::halfvec(3072)"
+		columns += ", embedding::halfvec"
 	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT `+columns+`
@@ -2553,7 +2553,7 @@ func (r *Repo) GetBatchEmbeddings(ctx context.Context, itemIDs []string) (map[st
 		return nil, nil
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT media_item_id, embedding::halfvec(3072)
+		SELECT media_item_id, embedding::halfvec
 		FROM   media_item_embeddings
 		WHERE  media_item_id = ANY($1)`,
 		itemIDs)
@@ -3034,7 +3034,7 @@ func (r *Repo) GetSimilarSource(ctx context.Context, itemID string) ([]float32, 
 	var v pgvector.HalfVector
 	var m ItemMetadata
 	err := r.pool.QueryRow(ctx, `
-		SELECT e.embedding::halfvec(3072), mi.title, COALESCE(mi.type, ''), mi.genres, COALESCE(mi.year, 0), mi.studios
+		SELECT e.embedding::halfvec, mi.title, COALESCE(mi.type, ''), mi.genres, COALESCE(mi.year, 0), mi.studios
 		FROM   media_item_embeddings e
 		JOIN   media_items mi ON mi.content_id = e.media_item_id
 		WHERE  e.media_item_id = $1`, itemID,

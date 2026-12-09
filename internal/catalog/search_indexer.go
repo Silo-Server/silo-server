@@ -1376,7 +1376,7 @@ func (i *CatalogSearchIndexer) countIndexedVectors(ctx context.Context, itemType
 	return countCatalogSearchVectorDocuments(ctx, i.pool, itemTypes, model)
 }
 
-const loadCatalogSearchVectorsSQL = `SELECT media_item_id, embedding::halfvec(3072) FROM media_item_embeddings WHERE media_item_id = ANY($1) AND ($2 = '' OR model = $2)`
+const loadCatalogSearchVectorsSQL = `SELECT media_item_id, embedding::halfvec FROM media_item_embeddings WHERE media_item_id = ANY($1) AND ($2 = '' OR model = $2)`
 
 // loadCatalogSearchVectors returns the stored vectors of contentIDs made by
 // model ("" => any model). An item whose vector came from another model is

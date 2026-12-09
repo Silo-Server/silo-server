@@ -387,7 +387,8 @@ func TestBatchDetailOptionsSkipFilesSideTablesAndProjections(t *testing.T) {
 }
 
 func TestLoadCatalogSearchVectorsUsesHalfvec(t *testing.T) {
-	if !strings.Contains(loadCatalogSearchVectorsSQL, "embedding::halfvec(3072)") {
-		t.Fatalf("loadCatalogSearchVectorsSQL missing halfvec(3072) cast: %s", loadCatalogSearchVectorsSQL)
+	if !strings.Contains(loadCatalogSearchVectorsSQL, "embedding::halfvec ") ||
+		strings.Contains(loadCatalogSearchVectorsSQL, "halfvec(3072)") {
+		t.Fatalf("loadCatalogSearchVectorsSQL should cast embedding to untyped halfvec: %s", loadCatalogSearchVectorsSQL)
 	}
 }
