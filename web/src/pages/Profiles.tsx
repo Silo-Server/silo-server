@@ -68,6 +68,11 @@ export default function Profiles() {
   const [searchParams] = useSearchParams();
   const redirectTarget = sanitizeAuthRedirect(searchParams.get("redirect"));
 
+  // Failures from before the picker opened (another screen's read of the same
+  // list) say nothing about the read this visit starts, so it shows the
+  // skeleton like any first read.
+  const [profilesErrorCountOnOpen] = useState(profilesErrorCount);
+
   useDocumentTitle(t("web.profiles.picker.documentTitle"));
 
   // Until one read succeeds (it failed, it is retrying after a failure, or an
@@ -76,7 +81,8 @@ export default function Profiles() {
   // successful read keeps the list it has.
   const profilesUnread = profilesLoadedAt === 0;
   const isLoading =
-    (profilesLoading && profilesErrorCount === 0) || (librariesLoading && !profilesUnread);
+    (profilesLoading && profilesErrorCount === profilesErrorCountOnOpen) ||
+    (librariesLoading && !profilesUnread);
   const pinPurposeDescription = pinRequest
     ? PIN_PURPOSE_DESCRIPTIONS[pinRequest.purpose]
     : undefined;

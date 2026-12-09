@@ -236,7 +236,7 @@ describe("Profiles", () => {
 
   it.each([
     ["the request fails", { isLoadingError: true, error: new Error("500") }],
-    // A browser that starts offline holds the first request until it reconnects.
+    // A browser that goes offline before the list loads holds the request until it reconnects.
     ["the browser is offline", { isPending: true, isPaused: true, error: null }],
   ])("offers a retry instead of the first-profile screen when %s", async (_, state) => {
     const refetch = vi.fn();
@@ -263,17 +263,22 @@ describe("Profiles", () => {
   });
 
   it("keeps the retry state and its exits while Try again is loading", async () => {
-    mocks.useProfiles.mockReturnValue({
+    // The list failed on another screen before the picker opened.
+    const unread = {
       data: [],
-      isLoading: true,
-      isFetching: true,
       dataUpdatedAt: 0,
       errorUpdateCount: 1,
-      error: null,
       refetch: vi.fn(),
       maxProfiles: null,
-    });
+    };
+    const reading = { ...unread, isLoading: true, isFetching: true, error: null };
+    mocks.useProfiles.mockReturnValue(reading);
+    await render(<Profiles />);
+    expect(container.textContent).not.toContain("Couldn't load your profiles.");
 
+    mocks.useProfiles.mockReturnValue({ ...unread, errorUpdateCount: 2, error: new Error("500") });
+    await render(<Profiles />);
+    mocks.useProfiles.mockReturnValue({ ...reading, errorUpdateCount: 2 });
     await render(<Profiles />);
 
     expect(container.textContent).toContain("Couldn't load your profiles.");
