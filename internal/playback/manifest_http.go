@@ -50,29 +50,35 @@ func RecodeRelayedManifest(r *http.Request, resp *http.Response) (playlist []byt
 	return playlist, true, err
 }
 
-// WriteHLSManifest writes an in-memory HLS playlist with an explicit
-// Content-Length, encoded in the coding the request's Accept-Encoding weights
-// highest (zstd, br or gzip, negotiated as the API compressor negotiates).
-// A playlist shorter than 256 bytes, or one the coding does not shrink, goes
-// out as identity unless the request refuses identity. It replaces any
-// Content-Encoding the caller copied from an upstream answer.
-//
-// A caller may set Content-Type first (the default is
-// application/vnd.apple.mpegurl). A caller that sets its own Cache-Control
-// includes no-transform; otherwise WriteHLSManifest sends no-store with
-// no-transform and Pragma: no-cache.
-func WriteHLSManifest(w http.ResponseWriter, r *http.Request, manifest []byte) {
-	h := w.Header()
+// SetHLSManifestHeaders sets the headers WriteHLSManifest sends with every
+// playlist apart from its coding and length: Content-Type unless the caller
+// set one (the default is application/vnd.apple.mpegurl), Vary:
+// Accept-Encoding, and, unless the caller set its own Cache-Control (which
+// then includes no-transform), no-store with no-transform and Pragma:
+// no-cache.
+func SetHLSManifestHeaders(h http.Header) {
 	if h.Get("Content-Type") == "" {
 		h.Set("Content-Type", "application/vnd.apple.mpegurl")
 	}
 	if h.Get("Cache-Control") == "" {
 		// no-transform keeps proxies and CDNs from re-encoding the playlist,
-		// which drops the Content-Length below (Cloudflare does).
+		// which drops its Content-Length (Cloudflare does).
 		h.Set("Cache-Control", "no-store, no-transform, max-age=0")
 		h.Set("Pragma", "no-cache")
 	}
 	httpstream.AddVary(h, "Accept-Encoding")
+}
+
+// WriteHLSManifest writes an in-memory HLS playlist with an explicit
+// Content-Length, encoded in the coding the request's Accept-Encoding weights
+// highest (zstd, br or gzip, negotiated as the API compressor negotiates).
+// A playlist shorter than 256 bytes, or one the coding does not shrink, goes
+// out as identity unless the request refuses identity. It sends the headers
+// SetHLSManifestHeaders sets, and replaces any Content-Encoding the caller
+// copied from an upstream answer.
+func WriteHLSManifest(w http.ResponseWriter, r *http.Request, manifest []byte) {
+	h := w.Header()
+	SetHLSManifestHeaders(h)
 	h.Del("Content-Encoding")
 
 	var acceptEncoding []string

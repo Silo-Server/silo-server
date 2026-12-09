@@ -1377,7 +1377,9 @@ func (h *PlaybackHandler) remoteCompatDenied(ctx context.Context, playSession *P
 // headMasterManifest answers a HEAD on a master playlist without starting
 // playback: 410 when the play's upstream session was denied, 404 for a missing
 // file, a retryable 503 when the file lookup fails, and otherwise the
-// playlist's headers with no body.
+// playlist's headers with no body. Those omit Content-Encoding and
+// Content-Length: the playlist exists only once a GET starts the transcode,
+// which a HEAD must not do.
 func (h *PlaybackHandler) headMasterManifest(w http.ResponseWriter, r *http.Request, playSession *PlaybackSession, fileID int) {
 	if h.remoteCompatDenied(r.Context(), playSession) {
 		writeCompatSessionEnded(w)
@@ -1391,8 +1393,7 @@ func (h *PlaybackHandler) headMasterManifest(w http.ResponseWriter, r *http.Requ
 		writeCompatFileLookupError(w, r, fileID, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Cache-Control", "no-store, max-age=0")
+	playback.SetHLSManifestHeaders(w.Header())
 	w.WriteHeader(http.StatusOK)
 }
 
