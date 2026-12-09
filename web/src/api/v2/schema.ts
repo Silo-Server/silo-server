@@ -6772,7 +6772,7 @@ export interface paths {
     head?: never;
     /**
      * Update one profile of an account; omitted members are unchanged.
-     * @description Takes the updateProfile body, every member included. "pin": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that sets avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
+     * @description Takes the updateProfile body, every member included. "pin": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
      */
     patch: operations["updateAdminUserProfile"];
     trace?: never;
@@ -12994,7 +12994,7 @@ export interface paths {
     head?: never;
     /**
      * Update a household profile; omitted members are unchanged.
-     * @description Only an update that sets avatar takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then.
+     * @description Only an update that changes avatar takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then.
      */
     patch: operations["updateProfile"];
     trace?: never;

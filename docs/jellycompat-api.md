@@ -58,11 +58,13 @@ new upload busts client caches. Preset avatars are SVGs that most Jellyfin
 clients cannot draw, so they get no tag. `GET`/`HEAD /UserImage?userId=` and
 `/Users/{id}/Images/Primary` are anonymous, as in Jellyfin. They resolve the ID
 through the stored compat sessions, so any replica answers. They return the
-256px WebP with `Last-Modified`, a strong `ETag` (a quoted digest of the
-bytes), and `Cache-Control`: `private, max-age=604800, immutable` for a
-versioned avatar requested with its current tag, and `private, no-cache` for
-every other request (a legacy avatar, no tag, or a stale tag), which a client
-revalidates with `If-None-Match` and gets `304` when the bytes are unchanged.
+256px WebP with `Last-Modified`, a strong `ETag` (a versioned avatar's
+revision, which names its bytes, or a quoted digest of a legacy avatar's bytes),
+and `Cache-Control`: `private, max-age=604800, immutable` for a versioned avatar
+requested with its current tag, and `private, no-cache` for every other request
+(a legacy avatar, no tag, or a stale tag), which a client revalidates with
+`If-None-Match` and gets `304` when the bytes are unchanged. A versioned avatar's
+`304` is answered without reading the image from storage.
 They answer `404` for a user with no uploaded avatar, an unknown ID, or
 no live session. A compat session whose login session was signed out or
 expired does not count as live. Seerr falls back to its default avatar on that

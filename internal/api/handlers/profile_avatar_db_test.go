@@ -119,6 +119,48 @@ func (e *avdbEnv) dbNow() time.Time {
 	return now
 }
 
+// holdInTx runs lock in a transaction on the observer pool and keeps the
+// transaction open until release runs or the test ends. pid is the
+// transaction's backend.
+func (e *avdbEnv) holdInTx(lock func(ctx context.Context, tx pgx.Tx) error) (pid int, release func()) {
+	e.t.Helper()
+	ctx := context.Background()
+	tx, err := e.observer.Begin(ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	release = func() { _ = tx.Rollback(context.Background()) }
+	e.t.Cleanup(release)
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := lock(ctx, tx); err != nil {
+		e.t.Fatal(err)
+	}
+	return pid, release
+}
+
+// waitBlockedBy waits until another backend waits on a lock that backend pid
+// holds.
+func (e *avdbEnv) waitBlockedBy(pid int) {
+	e.t.Helper()
+	ctx := avdbCtx(e.t, 20*time.Second)
+	for {
+		var waiting int
+		if err := e.observer.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, pid).Scan(&waiting); err != nil {
+			e.t.Fatalf("waiting for a backend blocked by %d: %v", pid, err)
+		}
+		if waiting > 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			e.t.Fatalf("no backend waited on backend %d", pid)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
 // --- the store with gates ---
 
 type avdbHolderKey struct{}
@@ -618,6 +660,36 @@ func TestAvatarWritersSerializeDB(t *testing.T) {
 	})
 }
 
+// A profile save that leaves the avatar as it is writes no avatar, so it takes
+// no lock: the web editor sends avatar with every save, and an upload on
+// another profile of the account must not make that save answer 503.
+func TestUnchangedAvatarSaveTakesNoLockDB(t *testing.T) {
+	w := newAvdbEnv(t).world("postgres", 4, 300*time.Millisecond)
+	uid := w.account("serial-same", "main", "kid")
+	ctx := avdbCtx(t, 30*time.Second)
+	if err := w.setPreset(ctx, "seed", uid, "kid"); err != nil {
+		t.Fatal(err)
+	}
+
+	gate := w.store.gate(t, "U1", "put-done", 2)
+	holder := avdbGo(func() (ProfileView, error) { return w.upload(ctx, "U1", uid, "main", 1) })
+	gate.waitReached(t)
+	renamed := "Kid renamed"
+	if _, err := w.h.UpdateProfile(w.adminCtx(ctx, "P1", false), ProfileUpdateCommand{
+		UserID: uid, ProfileID: "kid", AccountAdmin: true,
+		Request: ProfileUpdateRequest{Name: &renamed, Avatar: new("preset:avatar-1")},
+	}); err != nil {
+		t.Fatalf("a save with the avatar unchanged, while an upload held the lock: %v", err)
+	}
+	if profile := w.profile(uid, "kid"); profile == nil || profile.Name != renamed || profile.Avatar != "preset:avatar-1" {
+		t.Errorf("profile after the save = %+v, want the new name and the same preset", profile)
+	}
+	gate.open()
+	if r := avdbWait(t, "the holder", holder); r.err != nil {
+		t.Fatalf("holder: %v", r.err)
+	}
+}
+
 // Every avatar write finishes on a pool of one connection: the lock's own
 // connection carries the avatar's SQL, so nothing waits for a second one. The
 // notification purge and the recommendation worker's call run after release.
@@ -1097,6 +1169,72 @@ func TestAccountDeleteAgainstAvatarUploadDB(t *testing.T) {
 			t.Fatalf("upload: %v", r.err)
 		}
 	})
+}
+
+// A profile or account delete runs to its end however long it waits: the
+// avatar lock's hold bound starts after the delete, for the file removal.
+// Another transaction holds what each delete needs for longer than the bound,
+// as an import into the account does for a profile delete and a restore into
+// it does for an account delete.
+func TestAvatarDeletesOutlastTheHoldBoundDB(t *testing.T) {
+	const bound = 100 * time.Millisecond
+	for _, tc := range []struct {
+		name  string
+		hold  func(ctx context.Context, tx pgx.Tx, uid int) error
+		del   func(ctx context.Context, w *avdbWorld, uid int) error
+		gone  func(w *avdbWorld, uid int) bool
+		files func(uid int) string
+	}{
+		{
+			name: "profile delete",
+			hold: func(ctx context.Context, tx pgx.Tx, uid int) error { return pgstore.LockAccountForImport(ctx, tx, uid) },
+			del: func(ctx context.Context, w *avdbWorld, uid int) error {
+				return w.deleteProfile(ctx, "D1", false, uid, "kid")
+			},
+			gone:  func(w *avdbWorld, uid int) bool { return w.profile(uid, "kid") == nil },
+			files: func(uid int) string { return avdbPrefix(uid, "kid") },
+		},
+		{
+			name: "account delete",
+			hold: func(ctx context.Context, tx pgx.Tx, uid int) error {
+				_, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, uid)
+				return err
+			},
+			del:   func(ctx context.Context, w *avdbWorld, uid int) error { return w.deleteAccount(ctx, "A1", uid) },
+			gone:  func(w *avdbWorld, uid int) bool { return !w.env.accountExists(uid) },
+			files: avdbAccountPrefix,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newAvdbEnv(t).world("postgres", 4, 0)
+			w.h.Avatars = profileavatar.New(profileavatar.Config{Store: w.store, DB: w.pool, Users: w.provider, HeldBound: bound})
+			uid := w.account("slow-delete", "main", "kid")
+			ctx := avdbCtx(t, 30*time.Second)
+			if _, err := w.upload(ctx, "seed", uid, "kid", 1); err != nil {
+				t.Fatal(err)
+			}
+
+			pid, release := w.env.holdInTx(func(ctx context.Context, tx pgx.Tx) error { return tc.hold(ctx, tx, uid) })
+			deleted := avdbGo(func() (ProfileView, error) { return ProfileView{}, tc.del(ctx, w, uid) })
+			w.env.waitBlockedBy(pid)
+			select {
+			case r := <-deleted:
+				t.Fatalf("the %s ended (err %v) while it waited longer than the hold bound", tc.name, r.err)
+			case <-time.After(3 * bound):
+			}
+			release()
+
+			if r := avdbWait(t, "the "+tc.name, deleted); r.err != nil {
+				t.Fatalf("%s: %v", tc.name, r.err)
+			}
+			if !tc.gone(w, uid) {
+				t.Errorf("the %s left its row", tc.name)
+			}
+			if keys := w.store.under(tc.files(uid)); len(keys) != 0 {
+				t.Errorf("files left after the %s: %v", tc.name, keys)
+			}
+		})
+	}
 }
 
 // avdbLogs collects log lines.

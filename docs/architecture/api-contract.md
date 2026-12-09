@@ -1481,7 +1481,7 @@ PIN counts as another lockout attempt. `uploadProfileAvatar` is the first Huma m
 operation (form part `avatar`, JPEG/PNG/WebP): a JSON body is `415`, a part outside the declared
 types or an undecodable image is `422` at `body.avatar`, an oversized avatar is `413`, and a
 server without an upload store answers `503`. Every avatar write (`uploadProfileAvatar`,
-`deleteProfileAvatar`, an `updateProfile` that sets `avatar`, `deleteProfile`, their admin
+`deleteProfileAvatar`, an `updateProfile` that changes `avatar`, `deleteProfile`, their admin
 counterparts, and `deleteAdminUser`) also answers `503 dependency_unavailable` with
 `Retry-After: 30` and changes nothing when another write on the account's avatars holds the
 account's avatar lock for 30 seconds ([blob storage](blob-storage.md#delivery)). Section

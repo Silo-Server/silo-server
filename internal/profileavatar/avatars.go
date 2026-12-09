@@ -53,8 +53,10 @@ type Config struct {
 	Resolver artworkurl.Resolver
 	// LegacyTTL is the link lifetime of a legacy key. Zero takes 15 minutes.
 	LegacyTTL time.Duration
-	// LockWait bounds the wait for the lock and HeldBound the time it is held
-	// once taken. Zero takes 30 seconds and 60 seconds.
+	// LockWait bounds the wait for the lock and HeldBound the time a write
+	// holds it once taken; a profile or account delete holds it until its row
+	// delete ends, and HeldBound then bounds the file removal. Zero takes 30
+	// seconds and 60 seconds.
 	LockWait, HeldBound time.Duration
 }
 

@@ -734,6 +734,11 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 	// failure cannot leave a 500 response whose legacy values look saved while
 	// canonical readers continue serving the previous preference.
 	var syncErr error
+	if avatarRef != nil && *avatarRef == strings.TrimSpace(currentProfile.Avatar) {
+		// The web editor sends avatar with every save. An unchanged avatar
+		// writes nothing, so the update takes no avatar lock.
+		input.Avatar, avatarRef = nil, nil
+	}
 	if avatarRef != nil {
 		var lockErr error
 		syncErr, lockErr = h.syncReplacingAvatar(ctx, store, userID, profileID, input, settingsSync, acting)
@@ -896,8 +901,9 @@ func (h *ProfileHandler) DeleteProfile(ctx context.Context, cmd ProfileDeleteCom
 	// after the avatar lock is released.
 	var followUp func(context.Context)
 	// The row delete and the removal of the profile's avatar files run under
-	// the account's avatar lock; the files go only when the delete commits.
-	err = h.Avatars.WithLock(ctx, userID, store, func(ctx context.Context, held *profileavatar.Held) error {
+	// the account's avatar lock; the files go only when the delete commits. The
+	// delete itself is not cut short by the lock's hold bound.
+	err = h.Avatars.WithDeleteLock(ctx, userID, store, func(ctx context.Context, held *profileavatar.Held) error {
 		if err := held.Check(ctx); err != nil {
 			return err
 		}

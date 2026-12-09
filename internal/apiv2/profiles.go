@@ -227,7 +227,7 @@ func registerProfiles(reg *Registry) {
 
 	update := humaOp(http.MethodPatch, Prefix+"/profiles/{id}", "updateProfile", "profiles",
 		"Update a household profile; omitted members are unchanged.")
-	update.Description = "Only an update that sets avatar takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then."
+	update.Description = "Only an update that changes avatar takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then."
 	// v1 UpdateProfile answers a taken name with 409 name_conflict, which
 	// serviceProblem carries through as conflict; the status is this
 	// operation's own, not one the class implies.

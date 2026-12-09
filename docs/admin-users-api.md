@@ -401,7 +401,7 @@ cannot be deleted (409). The Owner rules apply to every write: only the Owner ma
 change the Owner's or another administrator's profiles (403 `permission_denied`
 otherwise), because a primary profile's PIN guards that account's admin access. A profile that is not one of the account's answers 404,
 as does an unknown account. Writes are audited like other admin mutations. A
-profile delete, and an update that sets `avatar`, take the account's avatar lock:
+profile delete, and an update that changes `avatar`, take the account's avatar lock:
 while another write on the account's avatars holds it for 30 seconds, nothing
 changes and the answer is 503 `dependency_unavailable` with `Retry-After: 30`.
 

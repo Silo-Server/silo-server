@@ -82,12 +82,28 @@ type Held struct {
 	// lock and conn are nil when the service is disabled. conn is captured
 	// when the lock is taken, so a call after a failed check closed the
 	// session returns an error instead of dereferencing a closed pool entry.
-	lock     *pglock.Lock
-	conn     *pgx.Conn
-	caller   userstore.UserStore
-	bound    userstore.UserStore
+	lock   *pglock.Lock
+	conn   *pgx.Conn
+	caller userstore.UserStore
+	bound  userstore.UserStore
+	// deadline bounds the work that outlives the request (Settle, Remove). A
+	// write sets it when the lock is taken; a delete leaves it zero, and the
+	// first such work after the delete sets it (detached).
 	deadline time.Time
 }
+
+// lockMode is how run holds the lock around its callback.
+type lockMode int
+
+const (
+	// modeWrite bounds the callback by HeldBound from when the lock is taken.
+	modeWrite lockMode = iota
+	// modeUpload is modeWrite plus a check that the account still exists.
+	modeUpload
+	// modeDelete runs the callback on the caller's context, so a large
+	// cascade can finish; HeldBound starts with the removal after it.
+	modeDelete
+)
 
 // WithLock takes userID's avatar lock, runs fn under it and releases it.
 // store is the caller's ordinary store, opened before the lock. fn runs on a
@@ -95,17 +111,25 @@ type Held struct {
 // release outlive the request but not that bound. A service that is disabled
 // takes no lock and runs fn at once.
 func (a *Avatars) WithLock(ctx context.Context, userID int, store userstore.UserStore, fn func(ctx context.Context, h *Held) error) error {
-	return a.run(ctx, userID, store, false, fn)
+	return a.run(ctx, userID, store, modeWrite, fn)
 }
 
 // WithUploadLock is WithLock plus a check, on the lock's connection, that the
 // account still exists; a missing account returns ErrAccountGone and runs no
 // fn.
 func (a *Avatars) WithUploadLock(ctx context.Context, userID int, store userstore.UserStore, fn func(ctx context.Context, h *Held) error) error {
-	return a.run(ctx, userID, store, true, fn)
+	return a.run(ctx, userID, store, modeUpload, fn)
 }
 
-func (a *Avatars) run(ctx context.Context, userID int, store userstore.UserStore, accountCheck bool, fn func(ctx context.Context, h *Held) error) error {
+// WithDeleteLock is WithLock for a profile delete: fn runs on ctx, without
+// the HeldBound deadline, so a delete with a large cascade can finish. A
+// waiter still gives up after its own wait. Remove after the delete gets the
+// bound from when it starts.
+func (a *Avatars) WithDeleteLock(ctx context.Context, userID int, store userstore.UserStore, fn func(ctx context.Context, h *Held) error) error {
+	return a.run(ctx, userID, store, modeDelete, fn)
+}
+
+func (a *Avatars) run(ctx context.Context, userID int, store userstore.UserStore, mode lockMode, fn func(ctx context.Context, h *Held) error) error {
 	if !a.Enabled() {
 		return fn(ctx, &Held{a: a, userID: userID, caller: store})
 	}
@@ -113,18 +137,21 @@ func (a *Avatars) run(ctx context.Context, userID int, store userstore.UserStore
 	if err != nil {
 		return err
 	}
-	deadline := time.Now().Add(a.heldBound)
 	defer a.release(ctx, lock, userID)
 
-	h := &Held{a: a, userID: userID, lock: lock, conn: lock.Conn().Conn(), caller: store, deadline: deadline}
+	h := &Held{a: a, userID: userID, lock: lock, conn: lock.Conn().Conn(), caller: store}
 	if binder, ok := a.users.(userstore.SessionBinder); ok {
 		if bound, ok := binder.BindSession(a.db, h.conn, userID); ok {
 			h.bound = bound
 		}
 	}
-	heldCtx, cancel := context.WithDeadline(ctx, deadline)
+	if mode == modeDelete {
+		return fn(ctx, h)
+	}
+	h.deadline = time.Now().Add(a.heldBound)
+	heldCtx, cancel := context.WithDeadline(ctx, h.deadline)
 	defer cancel()
-	if accountCheck {
+	if mode == modeUpload {
 		if err := h.accountExists(heldCtx); err != nil {
 			return err
 		}
@@ -133,10 +160,12 @@ func (a *Avatars) run(ctx context.Context, userID int, store userstore.UserStore
 }
 
 // WithAccountDelete takes userID's avatar lock and runs del with the lock's
-// connection, so the account's delete shares the lock's session. Only when del
-// returns nil does it remove every avatar file of the account; a failed or
-// refused delete removes none and returns del's error unchanged. It is for an
-// enabled service and returns an error on a disabled one.
+// connection, so the account's delete shares the lock's session. del runs on
+// ctx, without the HeldBound deadline, so a large cascade can finish. Only
+// when del returns nil does it remove every avatar file of the account, within
+// HeldBound from then; a failed or refused delete removes none and returns
+// del's error unchanged. It is for an enabled service and returns an error on
+// a disabled one.
 func (a *Avatars) WithAccountDelete(ctx context.Context, userID int, del func(ctx context.Context, session pglock.Session) error) error {
 	if !a.Enabled() {
 		return errors.New("profileavatar: account delete under the avatar lock needs an avatar store")
@@ -145,13 +174,10 @@ func (a *Avatars) WithAccountDelete(ctx context.Context, userID int, del func(ct
 	if err != nil {
 		return err
 	}
-	deadline := time.Now().Add(a.heldBound)
 	defer a.release(ctx, lock, userID)
 
-	h := &Held{a: a, userID: userID, lock: lock, conn: lock.Conn().Conn(), deadline: deadline}
-	heldCtx, cancel := context.WithDeadline(ctx, deadline)
-	defer cancel()
-	if err := del(heldCtx, h.conn); err != nil {
+	h := &Held{a: a, userID: userID, lock: lock, conn: lock.Conn().Conn()}
+	if err := del(ctx, h.conn); err != nil {
 		return err
 	}
 	h.removePrefix(ctx, artworkkey.AvatarPrefix+strconv.Itoa(userID)+"/", "")
@@ -214,8 +240,12 @@ func (h *Held) WriteRef(ctx context.Context, profileID, ref string) error {
 }
 
 // detached is ctx for work that must outlive the request after the reference
-// commit, bounded by the time the lock may be held.
+// commit, bounded by the time the lock may be held. After a delete, which
+// holds the lock without that bound, the bound starts here.
 func (h *Held) detached(ctx context.Context) (context.Context, context.CancelFunc) {
+	if h.deadline.IsZero() {
+		h.deadline = time.Now().Add(h.a.heldBound)
+	}
 	return context.WithDeadline(context.WithoutCancel(ctx), h.deadline)
 }
 

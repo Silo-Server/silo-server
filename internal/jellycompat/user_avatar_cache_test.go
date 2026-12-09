@@ -1,6 +1,8 @@
 package jellycompat
 
 import (
+	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -31,8 +34,20 @@ const (
 type avatarRouteFixture struct {
 	pseudoID uuid.UUID
 	store    userstore.UserStore
+	blobs    *countingBlobs
 	avatars  *compatUserAvatars
 	handler  *ImagesHandler
+}
+
+// countingBlobs counts the reads of the store it wraps.
+type countingBlobs struct {
+	blobstore.Store
+	gets int
+}
+
+func (c *countingBlobs) Get(ctx context.Context, key string) (io.ReadCloser, blobstore.ObjectInfo, error) {
+	c.gets++
+	return c.Store.Get(ctx, key)
 }
 
 func newAvatarRouteFixture(t *testing.T) *avatarRouteFixture {
@@ -42,7 +57,7 @@ func newAvatarRouteFixture(t *testing.T) *avatarRouteFixture {
 	if err := sessions.Put(Session{Token: "token", ProfileID: "profile-1", PseudoUserID: pseudoID, StreamAppUserID: 1}); err != nil {
 		t.Fatal(err)
 	}
-	blobs := blobstoretest.New()
+	blobs := &countingBlobs{Store: blobstoretest.New()}
 	for key, body := range map[string]string{versionedAvatar: "versioned bytes", legacyAvatar: "legacy bytes"} {
 		if err := blobs.Put(t.Context(), key, []byte(body)); err != nil {
 			t.Fatal(err)
@@ -51,7 +66,7 @@ func newAvatarRouteFixture(t *testing.T) *avatarRouteFixture {
 	store := newJellycompatUserStore(t)
 	avatars := newCompatUserAvatars(sessions, compatTestUserStoreProvider{store: store}, blobs)
 	return &avatarRouteFixture{
-		pseudoID: pseudoID, store: store, avatars: avatars,
+		pseudoID: pseudoID, store: store, blobs: blobs, avatars: avatars,
 		handler: &ImagesHandler{userAvatars: avatars, now: time.Now},
 	}
 }
@@ -108,6 +123,27 @@ func TestJellyfinUserAvatarCacheHeaders(t *testing.T) {
 		}
 		if again := f.fetch(t, tag, etag); again.Code != http.StatusNotModified {
 			t.Errorf("a repeat with If-None-Match %s answered %d, want 304", etag, again.Code)
+		}
+	})
+
+	// A versioned key never changes its bytes, so a client that revalidates
+	// one it holds gets its 304 without a storage read.
+	t.Run("versioned revalidation reads no bytes", func(t *testing.T) {
+		f.setAvatar(t, "upload:"+versionedOriginal)
+		etag := f.fetch(t, "", "").Header().Get("ETag")
+		reads := f.blobs.gets
+		rec := f.fetch(t, "", etag)
+		if rec.Code != http.StatusNotModified {
+			t.Fatalf("revalidation with If-None-Match %s answered %d, want 304", etag, rec.Code)
+		}
+		if f.blobs.gets != reads {
+			t.Errorf("the 304 read the avatar from storage %d time(s), want none", f.blobs.gets-reads)
+		}
+		if got := rec.Header().Get("ETag"); got != etag {
+			t.Errorf("304 ETag = %q, want %q", got, etag)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != avatarRevalidate {
+			t.Errorf("304 Cache-Control = %q, want %q", got, avatarRevalidate)
 		}
 	})
 
