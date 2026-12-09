@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strconv"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // ErrNodeKeyChanged refuses an address commit for a node whose key changed
@@ -23,8 +25,9 @@ func parkedURL(nodeID int) string {
 type AddressCommit struct {
 	NodeID int
 	URL    string
-	// KeyCiphertext is the node's key ciphertext read before the check; the
-	// commit is refused when it changed since (ErrNodeKeyChanged).
+	// KeyCiphertext is the ciphertext of the key the check proved
+	// (NodeCheckKey); the commit is refused when it changed since
+	// (ErrNodeKeyChanged).
 	KeyCiphertext string
 	// Park names automatic nodes that held URL and failed their own check
 	// there (two Macs that traded DHCP addresses); each moves to a parked URL
@@ -33,19 +36,29 @@ type AddressCommit struct {
 	Park []AddressHolder
 }
 
-// NodeKeyCiphertext reads node nodeID's sealed key, the fence for
-// CommitAddress.
-func (s *PairingStore) NodeKeyCiphertext(ctx context.Context, nodeID int) (string, error) {
-	var ciphertext *string
-	err := s.pool.QueryRow(ctx, `SELECT node_key_ciphertext FROM stream_nodes WHERE id = $1 AND type = $2`,
-		nodeID, NodeTypeTranscode).Scan(&ciphertext)
+// NodeCheckKey reads node nodeID's key for an address check from its row,
+// with the ciphertext it opened, the fence for CommitAddress. Both come from
+// one read, so a commit goes through only while the key the check proved is
+// still the node's; a key cached from before a rotation cannot prove an
+// address for the new one.
+func (s *PairingStore) NodeCheckKey(ctx context.Context, nodeID int) (key, ciphertext string, err error) {
+	var stored *string
+	err = s.pool.QueryRow(ctx, `SELECT node_key_ciphertext FROM stream_nodes WHERE id = $1 AND type = $2`,
+		nodeID, NodeTypeTranscode).Scan(&stored)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", ErrNodeNotFound
+	}
 	if err != nil {
-		return "", ErrNodeNotFound
+		return "", "", err
 	}
-	if ciphertext == nil {
-		return "", ErrNoNodeKey
+	if stored == nil {
+		return "", "", ErrNoNodeKey
 	}
-	return *ciphertext, nil
+	key, err = DecryptNodeKey(s.cipher, nodeID, *stored)
+	if err != nil {
+		return "", "", err
+	}
+	return key, *stored, nil
 }
 
 // CommitAddress gives a node the URL the server just checked, under the same

@@ -222,13 +222,11 @@ func (s *Service) follow(ctx context.Context, nodeID int, currentURL, reportedUR
 }
 
 // moveTo checks node nodeID answers at target and gives it that URL, parking
-// another automatic node that holds target but no longer answers there.
+// another automatic node that holds target but no longer answers there. The
+// check proves the key on the node's row, not the key registry's copy, and
+// the commit is fenced on that same key.
 func (s *Service) moveTo(ctx context.Context, nodeID int, target string, ranged bool) error {
-	key, err := s.keys.NodeKey(nodeID)
-	if err != nil {
-		return err
-	}
-	fence, err := s.store.NodeKeyCiphertext(ctx, nodeID)
+	key, fence, err := s.store.NodeCheckKey(ctx, nodeID)
 	if err != nil {
 		return err
 	}

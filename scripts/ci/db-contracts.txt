@@ -1782,6 +1782,7 @@
 ./internal/nodepool TestTranscodeNodeURLsAreUniqueDB
 ./internal/nodepool TestPairingRedeemAndConfirmDB
 ./internal/nodepool TestCommitAddressFencedDB
+./internal/nodepairing TestMoveToProvesTheKeyItCommitsDB
 
 # Transcode node source access: local or core is stored configuration that
 # moves the admin revision and pool generation; a proxy can only hold local,

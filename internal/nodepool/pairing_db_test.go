@@ -116,7 +116,7 @@ func TestCommitAddressFencedDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fence, err := store.NodeKeyCiphertext(ctx, redeemed.NodeID)
+	_, fence, err := store.NodeCheckKey(ctx, redeemed.NodeID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestCommitAddressFencedDB(t *testing.T) {
 		t.Fatalf("commit with a stale key = %v, want ErrNodeKeyChanged", err)
 	}
 	holder := createNodeKeyTestNode(t, admin, repo, NodeTypeProxy, target)
-	fence, _ = store.NodeKeyCiphertext(ctx, redeemed.NodeID)
+	_, fence, _ = store.NodeCheckKey(ctx, redeemed.NodeID)
 	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: holder.URL + "/", KeyCiphertext: fence}, now); !errors.Is(err, ErrTranscodeNodeURLTaken) {
 		t.Fatalf("commit onto a proxy's URL = %v, want ErrTranscodeNodeURLTaken", err)
 	}

@@ -690,16 +690,17 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   shares the registration budget and answers `202` with the state before any check; checks run
   detached, one per node per replica.
 - **Check.** The core sends `GET /identify?c=<challenge>` to the address, signed with the node's
-  key looked up by id (`nodeauth.SignWithKey`), and accepts only the answer
+  key as its row holds it now, not the key registry's copy (`PairingStore.NodeCheckKey`,
+  `nodeauth.SignWithKey`), and accepts only the answer
   `HMAC(HKDF(key, "silo node identify v1"), challenge ‖ id)`. An automatic address must be
   RFC 1918, IPv6 unique local, `100.64.0.0/10`, or `host.docker.internal`, re-checked on the
   address dialed; loopback, link-local and unspecified are refused. This is hygiene, not a
   boundary: a key holder can already declare any URL. A pinned pairing (custom) checks the
   URL the administrator typed, without the range rule.
 - **Confirm.** On success the URL is committed under `lockTranscodeURLs` with
-  `checkDeclaredURLFree`, fenced on the `node_key_ciphertext` read before the check. Another
-  automatic node holding the URL that fails its own check there is parked on a `.invalid` URL in
-  the same transaction. Then the key registry reloads, `RefreshNodeCapabilities` reads the node,
+  `checkDeclaredURLFree`, fenced on the `node_key_ciphertext` the check's key came from, so a
+  key rotated meanwhile refuses the commit. Another automatic node holding the URL that fails
+  its own check there is parked on a `.invalid` URL in the same transaction. Then the key registry reloads, `RefreshNodeCapabilities` reads the node,
   and, when they resolve to VideoToolbox, one transaction sets `confirmed_at` only while the
   pairing is still open and enables the node. Otherwise the pairing records a `failure` the
   dialog and the installer show. The sweep deletes pairings that expire unconfirmed, with their
