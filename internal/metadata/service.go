@@ -3587,6 +3587,15 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	if !isProviderIDUniqueConflict(err) {
 		return "", fmt.Errorf("persisting provider IDs for %s: %w", contentID, err)
 	}
+	// The rolled-back write took a correction's localization clear with it.
+	// Recovery may merge this row into the one holding the new identity, which
+	// copies its localization rows, the previous title's, into languages that
+	// row lacks. Clear them first, as the retry onto another row doesn't.
+	if lc := steps.clearLocalizations; lc != nil && s.itemLocalizationRepo != nil {
+		if err := s.itemLocalizationRepo.ClearMatchText(ctx, contentID, lc.keepTitle, lc.keepText); err != nil {
+			return "", err
+		}
+	}
 
 	reboundTo, dropped, recoverErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true, steps.identityChosen)
 	if recoverErr != nil {
