@@ -8883,7 +8883,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Whether the server lists a season's upcoming and missing episodes (listCatalogItemUnavailableEpisodes), so season pages can show them among the episodes the library has. */
+    /** Whether the server lists a season's upcoming and missing episodes (listCatalogItemUnavailableEpisodes) and answers a season's request state (getCatalogItemRequestState), so season pages can show them among the episodes the library has. */
     get: operations["getUnavailableEpisodesCapability"];
     put?: never;
     post?: never;
@@ -9072,6 +9072,23 @@ export interface paths {
     };
     /** The chapter files of a manga series, as file descriptors. */
     get: operations["listCatalogItemMangaFiles"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/catalog/items/{id}/request-state": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It gives the answer the series' request detail (getRequestMediaDetail) gives for that season, read from the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability. */
+    get: operations["getCatalogItemRequestState"];
     put?: never;
     post?: never;
     delete?: never;
@@ -29936,6 +29953,22 @@ export interface components {
       resolution?: string;
       /** @example H.265 */
       video_codec?: string;
+    };
+    CatalogItemRequestState: {
+      /** @description Present only when state is requestable: the createRequest body that requests exactly this season (seasons holds its number) */
+      request?: components["schemas"]["MediaRequestCreate"];
+      /**
+       * Format: int64
+       * @description The season's number
+       * @example 2
+       */
+      season_number: number;
+      /**
+       * @description requestable: the season can be requested now, by POSTing request to createRequest. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, missing seasons not requestable, the season complete, another season of the title already requested, or the series has no TMDB ID).
+       * @example requestable
+       * @enum {string}
+       */
+      state: "requestable" | "requested" | "none";
     };
     CatalogItemSortMetrics: {
       author?: string;
@@ -123005,6 +123038,119 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MangaFiles"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getCatalogItemRequestState: {
+    parameters: {
+      query?: {
+        /** @description The library the season is being viewed in; picks its presentation when the series is in several */
+        library_id?: string;
+      };
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Content id of a season item */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogItemRequestState"];
         };
       };
       /** @description Bad Request */

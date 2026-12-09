@@ -35185,6 +35185,40 @@
         },
         "type": "object"
       },
+      "CatalogItemRequestState": {
+        "additionalProperties": false,
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/MediaRequestCreate",
+            "description": "Present only when state is requestable: the createRequest body that requests exactly this season (seasons holds its number)"
+          },
+          "season_number": {
+            "description": "The season's number",
+            "examples": [
+              2
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "requestable: the season can be requested now, by POSTing request to createRequest. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, missing seasons not requestable, the season complete, another season of the title already requested, or the series has no TMDB ID).",
+            "enum": [
+              "requestable",
+              "requested",
+              "none"
+            ],
+            "examples": [
+              "requestable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "season_number"
+        ],
+        "type": "object"
+      },
       "CatalogItemSortMetrics": {
         "additionalProperties": false,
         "properties": {
@@ -184910,7 +184944,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Whether the server lists a season's upcoming and missing episodes (listCatalogItemUnavailableEpisodes), so season pages can show them among the episodes the library has.",
+        "summary": "Whether the server lists a season's upcoming and missing episodes (listCatalogItemUnavailableEpisodes) and answers a season's request state (getCatalogItemRequestState), so season pages can show them among the episodes the library has.",
         "tags": [
           "catalog"
         ],
@@ -188256,6 +188290,184 @@
           }
         ],
         "summary": "The chapter files of a manga series, as file descriptors.",
+        "tags": [
+          "catalog"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/catalog/items/{id}/request-state": {
+      "get": {
+        "operationId": "getCatalogItemRequestState",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Content id of a season item",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Content id of a season item",
+              "examples": [
+                "season-tvdb-95396-2"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The library the season is being viewed in; picks its presentation when the series is in several",
+            "explode": false,
+            "in": "query",
+            "name": "library_id",
+            "schema": {
+              "description": "The library the season is being viewed in; picks its presentation when the series is in several",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItemRequestState"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It gives the answer the series' request detail (getRequestMediaDetail) gives for that season, read from the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability.",
         "tags": [
           "catalog"
         ],

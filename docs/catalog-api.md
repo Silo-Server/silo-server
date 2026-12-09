@@ -766,9 +766,21 @@ into one card. A missing card's request asks for the episode's season, since req
 seasons; it is offered under the same conditions as requesting a missing season on the series
 page.
 
+`GET /api/v2/catalog/items/{id}/request-state` (`getCatalogItemRequestState`) answers what a
+missing card offers for a season item: `state` is `requestable`, `requested` (the title's active
+request covers the season), or `none`, with `season_number`. A `requestable` answer carries
+`request`, a `MediaRequestCreate` body naming only that season, which the client posts to
+`createRequest` unchanged. The answer matches what the series request page offers for that
+season, but is read from the database alone: no TMDB call and no watchlist update, so a season
+page can read it on every view. A series without a TMDB ID answers `none`. The read takes the same
+`library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
+open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
+`none`, read it again once a request they posted settles, and offer no Request chip for the title
+until that read answers.
+
 `GET /api/v2/capabilities/unavailable-episodes` (`getUnavailableEpisodesCapability`) reports
-`state: available` on servers that offer the list. A client checks it before calling the list and
-shows no such cards on servers without it.
+`state: available` on servers that offer the list and the request state. A client checks it before
+calling either and shows no such cards on servers without it.
 
 ## External IDs on cards
 

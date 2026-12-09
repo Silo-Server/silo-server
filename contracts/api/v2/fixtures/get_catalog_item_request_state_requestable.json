@@ -1,0 +1,15 @@
+{
+  "state": "requestable",
+  "season_number": 1,
+  "request": {
+    "media_type": "series",
+    "tmdb_id": 95396,
+    "tvdb_id": 371980,
+    "imdb_id": "tt11280740",
+    "title": "Severance",
+    "year": 2022,
+    "seasons": [
+      1
+    ]
+  }
+}
