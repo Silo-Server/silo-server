@@ -770,16 +770,19 @@ page.
 missing card offers for a season item: `state` is `requestable`, `requested` (the title's active
 request covers the season), or `none`, with `season_number`. A `requestable` answer carries
 `request`, a `MediaRequestCreate` body naming only that season, which the client posts to
-`createRequest` unchanged. The answer matches what the series request page offers for that
-season, but is read from the database alone: no TMDB call and no watchlist update, so a season
-page can read it on every view. Two things the request page also weighs are not read: TMDB's
-season list, so a season TMDB does not list (yet, or under another number) can answer `requestable`
-and `createRequest` then refuses it, and the profile's certification ceiling. A series without a
-TMDB ID answers `none`. The read takes the same
+`createRequest` unchanged. It is read from the database alone: no TMDB call and no watchlist
+update, so a season page can read it on every view. `requestable` promises that the series is in
+the library, the season is not complete there and no active request covers it, and the profile
+may request it now, as the series request page decides it. One exception: the read does not know
+TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
+`requestable`, and `createRequest` then refuses it with a 4xx. A profile with an age-rating limit
+always gets `none`, because checking the title's certification needs TMDB; it requests from the
+request page. A series without a TMDB ID answers `none`. The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
-`none`, read it again once a request they posted settles, and offer no Request chip for the title
-until that read answers.
+`none`. After posting a request, whatever its outcome, they read every loaded season of the title
+again and offer no Request chip for the title until those reads answer; a read that fails keeps the
+title held until a later read answers.
 
 `GET /api/v2/capabilities/unavailable-episodes` (`getUnavailableEpisodesCapability`) reports
 `state: available` on servers that offer the list and the request state. A client checks it before
