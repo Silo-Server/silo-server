@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 func TestEncodePreservesPathStructure(t *testing.T) {
@@ -176,6 +181,103 @@ func TestStatContextReturnsWhenContextEndsWhileStatBlocks(t *testing.T) {
 	})
 }
 
+// Opens that do not return, on a hung mount or while macOS asks whether this
+// program may read a network volume, outlast their callers, so other paths
+// opened meanwhile, such as the folders of a node's changed path mappings,
+// would each leave one more. An OpenLimit keeps at most its size: past that
+// another path is refused at once, until an open returns. A full limit refuses
+// no other caller: a node whose folder check has filled its own limit still
+// opens a healthy file for a job.
+func TestOpenLimitBoundsOpensThatDoNotReturn(t *testing.T) {
+	const size = 4
+	synctest.Test(t, func(t *testing.T) {
+		movie := filepath.Join(t.TempDir(), "movie.mkv")
+		if err := os.WriteFile(movie, []byte("movie"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		hung := make(chan struct{})
+		release := sync.OnceFunc(func() { close(hung) })
+		orig := osOpenFile
+		osOpenFile = func(name string, flag int, perm os.FileMode) (*os.File, error) {
+			if !strings.HasPrefix(name, "/media/hung/") {
+				return orig(name, flag, perm)
+			}
+			<-hung
+			return nil, os.ErrNotExist
+		}
+		defer func() { osOpenFile = orig }()
+		defer release()
+
+		folders := NewOpenLimit(size)
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		waits := make(chan error, size)
+		for i := range size {
+			go func() {
+				_, err := folders.StatOpenContext(ctx, fmt.Sprintf("/media/hung/%d", i))
+				waits <- err
+			}()
+		}
+		time.Sleep(5 * time.Second) //nolint:forbidigo // synctest: advances the bubble's fake clock
+		synctest.Wait()
+		for range size {
+			if err := <-waits; !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("caller of a hung open = %v, want its deadline", err)
+			}
+		}
+
+		another := make(chan error, 1)
+		go func() {
+			_, err := folders.StatOpenContext(t.Context(), "/media/hung/another")
+			another <- err
+		}()
+		synctest.Wait()
+		select {
+		case err := <-another:
+			if !errors.Is(err, ErrOpensBusy) {
+				t.Fatalf("open with %d hung = %v, want ErrOpensBusy", size, err)
+			}
+		default:
+			t.Fatalf("open of another path waits behind %d hung opens, want it refused at once", size)
+		}
+
+		// The hung opens hold only their own limit's slots.
+		if info, err := StatOpenContext(t.Context(), movie); err != nil || info.Size() != 5 {
+			t.Fatalf("open outside the full limit = %v, %v; want the file", info, err)
+		}
+		if info, err := NewOpenLimit(size).StatOpenContext(t.Context(), movie); err != nil || info.Size() != 5 {
+			t.Fatalf("open under another limit = %v, %v; want the file", info, err)
+		}
+
+		release()
+		synctest.Wait()
+		if _, err := folders.StatOpenContext(t.Context(), "/media/hung/another"); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("open once the hung opens returned = %v, want the open's own error", err)
+		}
+	})
+}
+
+// A FIFO, which a file on a library mount can be replaced with, opens at
+// once instead of waiting for a writer, and the stat describes it.
+func TestStatOpenContextDoesNotWaitOnAFIFO(t *testing.T) {
+	fifo := filepath.Join(t.TempDir(), "movie.mkv")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("Mkfifo unsupported: %v", err)
+	}
+	t.Cleanup(func() {
+		// Answer an open that waits for a writer, if one does.
+		if w, err := os.OpenFile(fifo, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			_ = w.Close()
+		}
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	info, err := StatOpenContext(ctx, fifo)
+	if err != nil || info.Mode()&fs.ModeNamedPipe == 0 {
+		t.Fatalf("StatOpenContext of a FIFO = %v, %v; want its named-pipe mode at once", info, err)
+	}
+}
+
 // Cancel just after the entry check observes a live context, so completion
 // and cancellation are both ready when StatContext starts waiting.
 type cancelAfterErrCheckContext struct {
@@ -197,11 +299,11 @@ func TestStatContextPrefersCancellationToCompletedStat(t *testing.T) {
 	done := make(chan struct{})
 	close(done)
 	statCallsMu.Lock()
-	statCalls[path] = &statCall{done: done, err: os.ErrNotExist}
+	statCalls[statCallKey{name: path}] = &statCall{done: done, err: os.ErrNotExist}
 	statCallsMu.Unlock()
 	t.Cleanup(func() {
 		statCallsMu.Lock()
-		delete(statCalls, path)
+		delete(statCalls, statCallKey{name: path})
 		statCallsMu.Unlock()
 	})
 

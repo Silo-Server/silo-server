@@ -19082,7 +19082,7 @@
             ]
           },
           "last_stats": {
-            "description": "Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, and artifacts members. Read GET /api/v2/admin/nodes/summary resources for the typed, path-free form."
+            "description": "Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, artifacts, and path_mappings members; path_mappings is {count, missing, denied, fingerprint}, where missing lists the positions in path_mappings of the folders that were absent or did not answer at the node's last look, denied those it sees but may not read, and fingerprint names the list the node checked; it is stored only while it describes the node's current path_mappings. GET /api/v2/admin/nodes/summary resources gives system, gpu, attribution and sampled_at in a typed, path-free form; the other members, path_mappings among them, appear only here."
           },
           "max_bandwidth_kbps": {
             "format": "int64",
@@ -19107,6 +19107,13 @@
             },
             "description": "Last network access provider status the node reported on its health check, keyed by provider slug. Omitted when the node reports no providers.",
             "type": "object"
+          },
+          "path_mappings": {
+            "description": "Where this transcode node reads folders of the API servers' library paths with local source access (see createAdminNode). Absent when it has none, and on proxies.",
+            "items": {
+              "$ref": "#/components/schemas/AdminNodePathMapping"
+            },
+            "type": "array"
           },
           "physical_gpu_keys": {
             "items": {
@@ -19187,6 +19194,10 @@
             "description": "Transcode nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows.",
             "type": "boolean"
           },
+          "path_mappings": {
+            "description": "Transcode nodes can read the library from a mount at other paths than the API servers': path_mappings on node rows and in the create and update bodies.",
+            "type": "boolean"
+          },
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
@@ -19215,6 +19226,7 @@
           "summary",
           "node_keys",
           "source_access",
+          "path_mappings",
           "env_declarations",
           "deployment_nodes",
           "mac_pairing",
@@ -19253,6 +19265,14 @@
             "maxLength": 1024,
             "minLength": 1,
             "type": "string"
+          },
+          "path_mappings": {
+            "description": "Where this transcode node reads folders of the API servers' library paths, for a node with local source access whose library mount sits elsewhere, such as a Mac that mounts the library's SMB share under /Volumes. The longest server_path that covers a file's path is replaced by its node_path; a path no mapping covers is read as it is. Ignored while the node reads through the API servers (source_access core). At most 32; a proxy accepts none. Requires the path_mappings node capability.",
+            "items": {
+              "$ref": "#/components/schemas/AdminNodePathMapping"
+            },
+            "maxItems": 32,
+            "type": "array"
           },
           "public_url": {
             "format": "uri-reference",
@@ -19591,6 +19611,28 @@
           "address_mode",
           "binary_sha256",
           "expires_at"
+        ],
+        "type": "object"
+      },
+      "AdminNodePathMapping": {
+        "additionalProperties": false,
+        "properties": {
+          "node_path": {
+            "description": "The same folder on the transcode node, such as /Volumes/media.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "server_path": {
+            "description": "A folder of the library as the API servers' paths name it, such as /mnt/media.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_path",
+          "node_path"
         ],
         "type": "object"
       },
@@ -20004,6 +20046,17 @@
             "maxLength": 1024,
             "minLength": 1,
             "type": "string"
+          },
+          "path_mappings": {
+            "description": "Replaces this transcode node's path mappings (see the create body); an empty list or null removes them. Applies to jobs the node starts after the change. Requires the path_mappings node capability.",
+            "items": {
+              "$ref": "#/components/schemas/AdminNodePathMapping"
+            },
+            "maxItems": 32,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "public_url": {
             "format": "uri-reference",
@@ -287336,6 +287389,12 @@
           "node": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_NodeIdentity"
           },
+          "path_mappings": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodesource_PathMapping"
+            },
+            "type": "array"
+          },
           "playback": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_PlaybackConfig"
           },
@@ -288210,6 +288269,28 @@
           "size",
           "mtime_ns",
           "etag"
+        ],
+        "type": "object"
+      },
+      "nodesource_PathMapping": {
+        "additionalProperties": false,
+        "properties": {
+          "node_path": {
+            "description": "The same folder on the transcode node, such as /Volumes/media.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "server_path": {
+            "description": "A folder of the library as the API servers' paths name it, such as /mnt/media.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_path",
+          "node_path"
         ],
         "type": "object"
       },

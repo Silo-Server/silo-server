@@ -3,6 +3,7 @@ package nodesource
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 // fakeCore answers open calls from a queue of outcomes; once the queue is
@@ -113,6 +116,57 @@ func TestOpenerRefusesAMountMismatch(t *testing.T) {
 	if _, err := quietOpener(core.open).Open(t.Context(), "dispatched"); !errors.Is(err, ErrMountMismatch) || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("missing on the node: %v", err)
 	}
+}
+
+// Opens that do not return, as on a hung mount or while macOS asks whether
+// the node may read a network volume, pile up at most maxLocalChecks: past
+// that the node refuses jobs at once as a mount mismatch, which runs them
+// elsewhere, also after the refused jobs stop waiting, and takes them again
+// once the opens return.
+func TestOpenerBoundsLocalChecksThatDoNotReturn(t *testing.T) {
+	movie := writeSource(t, "movie.mkv", "movie")
+	synctest.Test(t, func(t *testing.T) {
+		opener := quietOpener(func(_ context.Context, grant string) (*OpenResponse, error) {
+			// The grant names the file the core approves.
+			return &OpenResponse{Grant: "renewed", Path: grant, Size: 5, ETag: "etag-" + grant}, nil
+		})
+		defer func() { _ = opener.Close() }()
+		hung := make(chan struct{})
+		release := sync.OnceFunc(func() { close(hung) })
+		defer release()
+		opener.statOpen = func(ctx context.Context, name string) (os.FileInfo, error) {
+			if name == movie {
+				return fspath.StatOpenContext(ctx, name)
+			}
+			<-hung
+			return nil, os.ErrNotExist
+		}
+		for i := range maxLocalChecks {
+			go func() { _, _ = opener.Open(context.Background(), fmt.Sprintf("/hung/%d.mkv", i)) }()
+		}
+		synctest.Wait()
+
+		busy := func(when string) {
+			t.Helper()
+			_, err := opener.Open(t.Context(), movie)
+			if !errors.Is(err, errLocalChecksBusy) || !errors.Is(err, ErrMountMismatch) {
+				t.Fatalf("open %s = %v, want a mount mismatch naming the waiting opens", when, err)
+			}
+		}
+		busy("with every slot held")
+		// The hung jobs stop waiting; their opens, and slots, stay.
+		time.Sleep(localCheckTimeout) //nolint:forbidigo // synctest: advances the bubble's fake clock
+		synctest.Wait()
+		busy("after the hung jobs timed out")
+
+		release()
+		synctest.Wait()
+		source, err := opener.Open(t.Context(), movie)
+		if err != nil {
+			t.Fatalf("open once the hung opens returned: %v", err)
+		}
+		_ = source.Close()
+	})
 }
 
 // Mounts of storage that keeps no modification times each report a

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -69,8 +70,9 @@ type FetchFunc func(ctx context.Context, req ReadRequest) (*http.Response, error
 // Context, and Err says why.
 type Source interface {
 	// Input is what FFmpeg opens: with local access the approved,
-	// fspath-encoded catalog path; with core access the source's loopback
-	// relay URL, which internal/fspath answers for (fspath.IsRelayed).
+	// fspath-encoded catalog path where the node's path mappings place it;
+	// with core access the source's loopback relay URL, which internal/fspath
+	// answers for (fspath.IsRelayed).
 	Input() string
 	// Identity is the source revision's entity tag (Revision.ETag). It names
 	// the source in logs and may key caches.
@@ -104,8 +106,11 @@ type MountMismatchError struct {
 	Path        string
 	CoreSize    int64
 	CoreModTime time.Time
-	// NodeErr is the node's stat failure; when nil, NodeMode, NodeSize and
-	// NodeModTime are what the node's stat returned.
+	// NodePath is where the node's path mappings place Path, or "" when no
+	// mapping covers it and the node looked at Path itself.
+	NodePath string
+	// NodeErr is why the node could not open and stat Path (or NodePath);
+	// when nil, NodeMode, NodeSize and NodeModTime are what its stat returned.
 	NodeErr     error
 	NodeMode    fs.FileMode
 	NodeSize    int64
@@ -115,16 +120,24 @@ type MountMismatchError struct {
 func (e *MountMismatchError) Error() string {
 	core := fmt.Sprintf("the core approved %q as %d bytes modified %s", fspath.Display(e.Path), e.CoreSize,
 		e.CoreModTime.UTC().Format(time.RFC3339Nano))
+	fix := "mount the library at the core's paths with the same files, map this node's paths to where it mounts them, or set this node's source access to core"
+	if e.NodePath != "" {
+		core += fmt.Sprintf(", which this node's path mappings place at %q", fspath.Display(e.NodePath))
+		fix = "check that the share is mounted there and the mapping names the right folder, or set this node's source access to core"
+	}
 	var node string
 	switch {
 	case e.NodeErr != nil:
-		node = fmt.Sprintf("this node cannot stat it: %v", e.NodeErr)
+		node = fmt.Sprintf("this node cannot open it: %v", e.NodeErr)
+		if errors.Is(e.NodeErr, fs.ErrPermission) {
+			fix = "let the node read it: fix the file permissions or, on a Mac, allow the node in System Settings > Privacy & Security > Files & Folders; or set this node's source access to core"
+		}
 	case !e.NodeMode.IsRegular():
 		node = fmt.Sprintf("this node sees a %s, not a regular file", e.NodeMode.Type())
 	default:
 		node = fmt.Sprintf("this node sees %d bytes modified %s", e.NodeSize, e.NodeModTime.UTC().Format(time.RFC3339Nano))
 	}
-	return "source mount mismatch: " + core + ", but " + node + "; mount the library at the core's paths with the same files, or set this node's source access to core"
+	return "source mount mismatch: " + core + ", but " + node + "; " + fix
 }
 
 func (e *MountMismatchError) Is(target error) bool { return target == ErrMountMismatch }
@@ -135,10 +148,18 @@ func (e *MountMismatchError) Unwrap() error { return e.NodeErr }
 type CoreAccess struct {
 	// Fetch reads source bytes from the core.
 	Fetch FetchFunc
-	// Mode reports the node's configured source access, ModeLocal or
-	// ModeCore. It is read at every open, so a change applies to jobs
-	// opened after it while open sources keep their mode.
-	Mode func() string
+}
+
+// Access is how a node reads its job sources, from one reading of its
+// configuration: read separately, a reload in between could pair one
+// version's mode with another's mappings.
+type Access struct {
+	// Mode is the node's configured source access, ModeLocal or ModeCore.
+	Mode string
+	// PathMappings place folders of the catalog's paths elsewhere on the
+	// node with local access (MapPath); nil maps nothing. Core access opens
+	// no catalog path and ignores them.
+	PathMappings []PathMapping
 }
 
 // Opener opens job sources on a transcode node: it exchanges each job's grant
@@ -150,9 +171,11 @@ type Opener struct {
 	open   OpenFunc
 	logger *slog.Logger
 
-	// fetch and mode are the core access; fetch is nil without it.
+	// fetch is the core access; nil without it.
 	fetch FetchFunc
-	mode  func() string
+	// access returns the node's source access; nil opens every source with
+	// local access and no mappings.
+	access func() Access
 
 	renewInterval time.Duration
 	retryInitial  time.Duration
@@ -168,6 +191,13 @@ type Opener struct {
 	// first one.
 	relay relayListener
 
+	// localChecks holds a slot for each local check whose open has not
+	// returned (statLocal).
+	localChecks chan struct{}
+	// statOpen is fspath.StatOpenContext; tests swap it for an open that
+	// does not return.
+	statOpen func(context.Context, string) (os.FileInfo, error)
+
 	mu     sync.Mutex
 	closed bool
 	// leases are every live lease: local sources and relay entries.
@@ -179,8 +209,8 @@ type Opener struct {
 }
 
 // NewOpener returns an opener that exchanges grants through open and logs to
-// logger (slog.Default when nil). It opens every source with local access
-// until EnableCoreAccess.
+// logger (slog.Default when nil). It opens every source with local access and
+// no path mappings until SetAccess.
 func NewOpener(open OpenFunc, logger *slog.Logger) *Opener {
 	if logger == nil {
 		logger = slog.Default()
@@ -194,15 +224,39 @@ func NewOpener(open OpenFunc, logger *slog.Logger) *Opener {
 		retry:         defaultBackoff,
 		now:           time.Now,
 		relay:         newRelayListener(),
+		localChecks:   make(chan struct{}, maxLocalChecks),
+		statOpen:      fspath.StatOpenContext,
 		leases:        map[*lease]struct{}{},
 		entries:       map[string]*relayEntry{},
 	}
 }
 
 // EnableCoreAccess lets the opener read sources through the core whenever
-// access.Mode reports ModeCore. Call it before the first Open.
+// the node's Access reports ModeCore. Call it before the first Open.
 func (o *Opener) EnableCoreAccess(access CoreAccess) {
-	o.fetch, o.mode = access.Fetch, access.Mode
+	o.fetch = access.Fetch
+}
+
+// SetAccess has the opener read the node's source access through access at
+// every open: its mode and, with local access, where its path mappings place
+// each approved catalog path on this node (MapPath). A change applies to jobs
+// opened after it while open sources keep theirs. Call it before the first
+// Open.
+func (o *Opener) SetAccess(access func() Access) {
+	o.access = access
+}
+
+// currentAccess is the node's source access now: core access only when the
+// opener can fetch through the core.
+func (o *Opener) currentAccess() Access {
+	if o.access == nil {
+		return Access{Mode: ModeLocal}
+	}
+	access := o.access()
+	if access.Mode == ModeCore && o.fetch == nil {
+		access.Mode = ModeLocal
+	}
+	return access
 }
 
 // SetRenewInterval changes how often an open source renews its grant from
@@ -212,14 +266,9 @@ func (o *Opener) SetRenewInterval(interval time.Duration) {
 	o.renewInterval = interval
 }
 
-// coreMode reports whether a source opened now reads through the core.
-func (o *Opener) coreMode() bool {
-	return o.fetch != nil && o.mode != nil && o.mode() == ModeCore
-}
-
 // Open exchanges a job's grant at the core and returns its source, renewed
 // until it is closed. With local access the core's approved path must be a
-// regular file of the approved size on this node's mount
+// regular file of the approved size that this node can open on its mount
 // (*MountMismatchError otherwise); with core access the source is served on
 // the loopback relay. A refusal from the core is a *StatusError; any other
 // error is transient. The caller closes the source when the job ends.
@@ -231,16 +280,17 @@ func (o *Opener) Open(ctx context.Context, grant string) (Source, error) {
 	if o.isClosed() {
 		return nil, ErrOpenerClosed
 	}
-	core := o.coreMode()
+	// One reading of the access, before the exchange, serves the whole open.
+	access := o.currentAccess()
 	opened, err := o.exchange(ctx, grant)
 	if err != nil {
 		return nil, err
 	}
-	if core {
+	if access.Mode == ModeCore {
 		return o.openCore(opened)
 	}
-	h := &handle{lease: o.newLease(opened)}
-	h.inputModTime, err = o.checkLocal(ctx, h.lease)
+	h := &handle{lease: o.newLease(opened), input: MapPath(opened.Path, access.PathMappings)}
+	h.inputModTime, err = o.checkLocal(ctx, h.lease, h.input)
 	if err != nil {
 		h.cancel(err)
 		return nil, err
@@ -298,9 +348,61 @@ func (o *Opener) Close() error {
 	return o.relay.close()
 }
 
-// checkLocal checks that this node's mount shows l's approved path as a
-// regular file of the size the core approved, and returns the modification
-// time the mount gives it. A mismatch is logged here with what each side saw.
+// localCheckTimeout bounds checkLocal's open. A hung network mount holds the
+// open, and so does macOS while it asks the user whether the node may read a
+// network volume; the job is refused and runs on another node meanwhile.
+const localCheckTimeout = 15 * time.Second
+
+var errLocalCheckTimeout = fmt.Errorf("no answer within %s: the mount may be hung or, on a Mac, waiting for someone to allow the node to read it", localCheckTimeout)
+
+// maxLocalChecks bounds the local checks whose open has not returned. A
+// check stops waiting after localCheckTimeout, but its open goes on until the
+// kernel answers it, which a hung mount, or macOS waiting for someone to
+// allow the node to read a network volume, can put off indefinitely. Each
+// file holds its own open, so without a bound every job sent to the node
+// meanwhile would leave one more behind. At the bound the node refuses jobs
+// at once, and they run elsewhere, until an open returns.
+const maxLocalChecks = 8
+
+var errLocalChecksBusy = fmt.Errorf("%d earlier opens on this node's mount have not returned: the mount may be hung or, on a Mac, waiting for someone to allow the node to read it", maxLocalChecks)
+
+// statLocal is fspath.StatOpenContext of input, holding one of the opener's
+// local check slots until the open returns rather than until ctx ends. With
+// every slot held it fails at once with errLocalChecksBusy.
+func (o *Opener) statLocal(ctx context.Context, input string) (os.FileInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	select {
+	case o.localChecks <- struct{}{}:
+	default:
+		return nil, errLocalChecksBusy
+	}
+	type result struct {
+		info os.FileInfo
+		err  error
+	}
+	done := make(chan result, 1)
+	// The open outlives ctx, and so does its slot.
+	openCtx := context.WithoutCancel(ctx)
+	go func() {
+		info, err := o.statOpen(openCtx, input)
+		<-o.localChecks
+		done <- result{info, err}
+	}()
+	select {
+	case r := <-done:
+		return r.info, r.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// checkLocal checks that this node can open l's approved path, at input
+// where the node's path mappings place it, as a regular file of the size the
+// core approved, and returns the modification time the mount gives it.
+// Opening, not only stating, finds a file the node may see but not read
+// before FFmpeg does. A mismatch is logged here with what each side saw.
 //
 // The modification time is not compared. Hosts that mount storage keeping no
 // modification times each report a placeholder of their own, and network
@@ -308,20 +410,28 @@ func (o *Opener) Close() error {
 // often than two files. The core checks its own file against the full
 // revision at every open, renewal and read, which is what ends a job whose
 // source was replaced.
-func (o *Opener) checkLocal(ctx context.Context, l *lease) (time.Time, error) {
-	info, err := fspath.StatContext(ctx, l.path)
+func (o *Opener) checkLocal(ctx context.Context, l *lease, input string) (time.Time, error) {
+	checkCtx, cancel := context.WithTimeout(ctx, localCheckTimeout)
+	defer cancel()
+	info, err := o.statLocal(checkCtx, input)
 	if err == nil && info.Mode().IsRegular() && info.Size() == l.size {
 		if !SameModTime(info.ModTime(), l.modTime) {
-			o.noteModTimeDifference(ctx, l, info.ModTime())
+			o.noteModTimeDifference(ctx, l, input, info.ModTime())
 		}
 		return info.ModTime(), nil
 	}
 	if err != nil && ctx.Err() != nil {
-		// The job's request ended while the stat waited; that says nothing
+		// The job's request ended while the open waited; that says nothing
 		// about the mount.
 		return time.Time{}, err
 	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		err = errLocalCheckTimeout
+	}
 	mismatch := &MountMismatchError{Path: l.path, CoreSize: l.size, CoreModTime: l.modTime, NodeErr: err}
+	if input != l.path {
+		mismatch.NodePath = input
+	}
 	if err == nil {
 		mismatch.NodeMode, mismatch.NodeSize, mismatch.NodeModTime = info.Mode(), info.Size(), info.ModTime()
 	}
@@ -333,13 +443,13 @@ func (o *Opener) checkLocal(ctx context.Context, l *lease) (time.Time, error) {
 // noteModTimeDifference logs a source this node's mount dates differently
 // from the core's: as a warning the first time, since it usually holds for
 // the whole mount and would otherwise repeat at every job, then at debug.
-func (o *Opener) noteModTimeDifference(ctx context.Context, l *lease, nodeModTime time.Time) {
+func (o *Opener) noteModTimeDifference(ctx context.Context, l *lease, input string, nodeModTime time.Time) {
 	level := slog.LevelDebug
 	if o.warnedModTime.CompareAndSwap(false, true) {
 		level = slog.LevelWarn
 	}
 	o.logger.Log(ctx, level, "this node's mount gives a source another modification time than the core's; reading it by path and size",
-		"source", l.etag, "path", fspath.Display(l.path),
+		"source", l.etag, "path", fspath.Display(input),
 		"core_modified", l.modTime.UTC().Format(time.RFC3339Nano),
 		"node_modified", nodeModTime.UTC().Format(time.RFC3339Nano))
 }
@@ -545,14 +655,16 @@ func (l *lease) renew() error {
 	}
 }
 
-// handle is a local-access Source: the lease of its own revision, and the
-// modification time this node's mount gave the file when it opened.
+// handle is a local-access Source: the lease of its own revision, where this
+// node reads it, and the modification time this node's mount gave the file
+// when it opened. The lease keeps the core's path, which renewals compare.
 type handle struct {
 	*lease
+	input        string
 	inputModTime time.Time
 }
 
-func (h *handle) Input() string            { return h.path }
+func (h *handle) Input() string            { return h.input }
 func (h *handle) Identity() string         { return h.etag }
 func (h *handle) Size() int64              { return h.size }
 func (h *handle) ModTime() time.Time       { return h.modTime }

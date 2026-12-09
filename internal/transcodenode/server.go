@@ -388,6 +388,10 @@ type HealthResponse struct {
 	// shows it instead of "ready"; the core reads its own record. Absent on a
 	// node in service and on one set up by hand.
 	Pairing *PairingStatus `json:"pairing,omitempty"`
+	// PathMappings is the node's last look at the folders its path mappings
+	// name, with local source access; absent without mappings. See
+	// PathMappingsStatus.
+	PathMappings *PathMappingsStatus `json:"path_mappings,omitempty"`
 }
 
 // PairingStatus is a paired node's setup state from its last address report
@@ -452,6 +456,7 @@ type Server struct {
 	keyRejected func() bool
 	// pairing is what health reports as pairing; see SetPairingState.
 	pairing         atomic.Pointer[PairingStatus]
+	pathMappings    *pathMappingsCheck
 	ffmpegSink      playback.FFmpegLogSink
 	prepareProgress prepareProgressRegistry
 	transcodeDir    string
@@ -1645,6 +1650,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		NodeControlVersion: nodepool.NodeControlVersion,
 		KeyRejected:        s.keyRejected != nil && s.keyRejected(),
 		Pairing:            s.pairing.Load(),
+		PathMappings:       s.pathMappings.current(),
 	})
 }
 

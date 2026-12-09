@@ -104,6 +104,10 @@ func sourceRefused(err error) bool {
 	return ok && statusErr.Fatal()
 }
 
+// errSourceMountMismatch answers a job whose approved source this node's
+// mount does not show or cannot open.
+const errSourceMountMismatch = "this node cannot open the source the core approved; its log says why"
+
 // sourceFailure is how a job route answers a source it could not open: 400
 // when the job carries no grant or the core refused it, 409 when this node's
 // mount does not show the approved source (the node's fault: the caller
@@ -113,8 +117,9 @@ func sourceFailure(ctx context.Context, err error) (status int, message string) 
 	case errors.Is(err, nodesource.ErrNoGrant):
 		return http.StatusBadRequest, sourceGrantRequired
 	case errors.Is(err, nodesource.ErrMountMismatch):
-		// The opener logged what each side saw.
-		return http.StatusConflict, err.Error()
+		// The opener logged what each side saw. The answer names no path: a
+		// progressive remux relays it to the player.
+		return http.StatusConflict, errSourceMountMismatch
 	case sourceRefused(err):
 		slog.WarnContext(ctx, "core refused a job's source", "component", "transcodenode", "error", err)
 		return http.StatusBadRequest, "source_grant must name an approved media file"

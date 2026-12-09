@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 )
 
 // AdminConfigurationStore coordinates configuration writes with stored validators
@@ -176,7 +178,8 @@ func matchesCreation(node *Node, input CreateNodeInput) bool {
 		reflect.DeepEqual(node.MaxBandwidthKbps, normalizeCap(input.MaxBandwidthKbps)) &&
 		node.HWAccelOverride == nil && node.HWDeviceOverride == nil &&
 		node.DownloadArtifactDirOverride == nil && node.DownloadArtifactMaxBytesOverride == nil &&
-		node.SourceAccess == sourceAccessOrDefault(input.SourceAccess)
+		node.SourceAccess == sourceAccessOrDefault(input.SourceAccess) &&
+		reflect.DeepEqual(node.PathMappings, nodesource.NormalizePathMappings(input.PathMappings))
 }
 
 // Update evaluates the original-version guard while holding the row lock. The

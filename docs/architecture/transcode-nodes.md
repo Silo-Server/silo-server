@@ -388,6 +388,7 @@ returns the calling node's document, `nodecontrol.NodeConfig`:
   "node": {"id": 7, "name": "gpu-1", "url": "http://gpu-1:8080"},
   "drain_requested": false,
   "source_access": "local",
+  "path_mappings": [{"server_path": "/mnt/media", "node_path": "/Volumes/media"}],
   "playback": {"ffmpeg_path": "", "hw_accel": "", "hw_device": "", "transcode_dir": "",
                "segment_retention_seconds": 0, "trickplay_node_capacity": 0},
   "download": {"artifact_dir": "", "artifact_max_bytes": 0},
@@ -418,8 +419,12 @@ On the node, `nodeconfig.Remote` serves the configuration through the
 - The FFmpeg path, acceleration, segment retention, both capacities, log level
   and quiet filter apply to new work without a restart. `source_access` is not
   part of the `Config`: the source opener reads it at every open
-  (`Remote.SourceAccess`), so it applies to jobs opened after the change, and a
-  change to it alone keeps the configuration pointer. The transcode and
+  (`Remote.Access`), so it applies to jobs opened after the change, and a
+  change to it alone keeps the configuration pointer. `path_mappings` works the
+  same way and is read with it from one document, so an open never pairs one
+  version's mode with another's mappings; it is omitted when empty, so a node
+  without mappings keeps the revision it had before the field existed. The
+  transcode and
   artifact directories, log format and capture level apply when the node
   restarts.
 
@@ -1094,9 +1099,24 @@ transiently, the grant it holds stays valid until it expires, so the check can
 be up to one grant lifetime old, plus the time the core spent on that check.
 
 On the node, `nodesource.Opener` exchanges the grant through
-`nodecontrol.Client.OpenSource`. With local source access it stats the approved
-path on its own mount and requires a regular file of the same size; with core
-access it serves the source on the loopback relay instead (see
+`nodecontrol.Client.OpenSource`. With local source access it opens and stats
+the approved path on its own mount (`fspath.StatOpenContext`, at most 15
+seconds) and requires a regular file of the same size. Opening, not only
+stating, finds a file the node may see but not read before FFmpeg does, and the
+bound turns a hung network mount, or macOS holding the open while it asks the
+user whether the node may read a network volume, into a refused job that runs
+elsewhere instead of a request stuck until the core gives up. The open does
+not block on a FIFO or device, so one at the path answers at once and fails the
+regular-file check instead of waiting for a writer. The bound ends only the
+job's wait: the open itself goes on until the kernel answers it, one for each
+file. So the opener lets at most eight such opens wait at once and, while eight
+have not returned, refuses each new job at once as a mount mismatch
+(`maxLocalChecks`), instead of leaving one more open behind for every job sent
+to the node until the mount returns or someone answers macOS. These eight
+slots are the jobs' own: the folder check of path mappings (see
+[Path mappings](#path-mappings)) bounds its opens separately, so opens it
+leaves on a hung mount never refuse a job. With core access it serves the
+source on the loopback relay instead (see
 [Core source access](#core-source-access)). A mismatch is a
 `nodesource.MountMismatchError` naming both sides. The node does not compare
 the modification time: mounts of storage that keeps none each report a
@@ -1149,13 +1169,78 @@ stored in `stream_nodes.source_access` (a check constraint keeps a proxy at
 `local`), compared by the configuration trigger, and delivered in the
 configuration document. Dispatch never branches on it: the core mints the same
 grant either way. The node's `Opener` reads the mode at each open
-(`Opener.EnableCoreAccess`, `nodeconfig.Remote.SourceAccess`), so jobs opened
-after a change use the new mode and running jobs keep theirs.
+(`Opener.EnableCoreAccess`, `Opener.SetAccess`, `nodeconfig.Remote.Access`), so
+jobs opened after a change use the new mode and running jobs keep theirs.
 
 - **local** reads the approved catalog path through the node's library mount.
 - **core** reads the bytes over HTTP from the core through a loopback relay on
   the node. The node needs no library mount; every byte it reads passes
   through the API servers.
+
+### Path mappings
+
+A **local** node can mount the library at other paths than the core: a Mac
+that mounts the library's SMB share under `/Volumes`, for example.
+`stream_nodes.path_mappings` (a jsonb array of `nodesource.PathMapping`,
+`server_path` and `node_path`; empty on a proxy by check constraint) lists the
+folders it reads elsewhere. It is stored configuration like `source_access`:
+the trigger compares it, the core validates and cleans it
+(`nodesource.NormalizePathMappings`, `ValidatePathMappings`), and the
+configuration document carries it.
+
+The grant, the core's checks and every renewal name the core's path; only the
+node maps it. The opener reads the mappings with the mode, from one reading of
+the configuration (`Opener.SetAccess`), and a local open checks, and hands
+FFmpeg, `nodesource.MapPath` of the approved path: the longest `server_path` that
+covers it, at a path-segment boundary, replaced by its `node_path`. The lease
+keeps the core's path, which renewals compare with the core's answer. A
+mismatch (`MountMismatchError`) names both paths when a mapping applied.
+Mappings work on fspath-encoded paths, which match as raw paths do because the
+encoding never produces `/`. Validation refuses mapping paths holding the code
+points fspath reserves for bytes that are not UTF-8 (U+10FE80 to U+10FEFF):
+the catalog escapes such a code point in a real name, so a `server_path`
+holding one would miss its folder, and the node decodes a `node_path` holding
+one to other bytes. Every accepted mapping path is therefore the same encoded
+and raw, and names below a mapping pass through encoded and decode to their
+own bytes when the node opens them.
+
+A missing mapped folder sends every job under it elsewhere, which no routing
+column shows, so the node checks the folders in the background
+(`transcodenode.pathMappingsCheck`) and health reports `path_mappings`
+`{count, missing, denied, fingerprint}`: positions, not paths, because health
+takes no credential. Health starts a check when the last one is 30 seconds
+old. A check opens the folders one after another, each for at most five
+seconds, so with folders that do not answer it takes longer, and health
+answers with the previous check meanwhile. The check opens each folder rather
+than stating it. macOS lets a program stat a network volume it may not read,
+so only an open finds a folder the user has not allowed the node to read
+(`denied`, `EPERM`), and the open is also what makes macOS ask, soon after a
+mapping is saved rather than at the first play. While macOS waits for an
+answer the open blocks and the folder reads as missing. Opens of folders that
+do not answer outlast the check, including after the mappings change, so the
+check bounds them with an `fspath.OpenLimit` of its own, 32
+(`maxPathMappingsOpens`, one full list of mappings), apart from the opener's
+eight: the node never has more than 40 such opens waiting, and the check's
+never refuse a job. A list whose folders all hang still has each checked; only
+opens left by earlier lists fill the bound, and a folder the check cannot open
+then (`fspath.ErrOpensBusy`) reads as missing at once.
+
+Positions describe the list they were checked against, which `fingerprint`
+names without naming its paths (`nodesource.PathMappingsFingerprint`: the
+first 16 hex digits of the SHA-256 of the normalized list's JSON). Health
+leaves `path_mappings` out until a check of the node's current mappings
+finishes, which starts as soon as health sees them change. The core stores the
+report in `last_stats` only for the list the node's row holds: the health
+check keeps it when its fingerprint matches the row the check read, and the
+write keeps it only while the row still holds that list. A node that has yet
+to read a change, or a check in flight while an administrator saves new
+mappings, so leaves no report rather than one whose positions name other
+folders, and the save itself drops the stored one. Admin names the folders
+from the node's own list, and the Silo Node app counts them on the Mac.
+
+A macOS grant belongs to the program that asked. The node binary the server
+serves is ad hoc signed, so macOS asks again after every node update; a node
+signed with a Developer ID and a stable identifier keeps the grant.
 
 ### Source bytes route
 

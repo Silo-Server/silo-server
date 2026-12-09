@@ -267,6 +267,7 @@ func buildNodeConfig(node *nodepool.Node, cfg *config.Config, settings map[strin
 		Node:           NodeIdentity{ID: node.ID, Name: node.Name, URL: node.URL},
 		DrainRequested: node.DrainRequested,
 		SourceAccess:   nodeSourceAccess(node),
+		PathMappings:   node.PathMappings,
 		Playback: PlaybackConfig{
 			FFmpegPath: cfg.Playback.FFmpegPath,
 			// The same resolution dispatch names in a start request, so the
