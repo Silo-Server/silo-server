@@ -98,7 +98,7 @@ type fakeImageItemRepo struct {
 	item *models.MediaItem
 }
 
-func (r fakeImageItemRepo) GetByID(_ context.Context, contentID string) (*models.MediaItem, error) {
+func (r fakeImageItemRepo) GetArtworkByID(_ context.Context, contentID string) (*models.MediaItem, error) {
 	if r.item != nil && r.item.ContentID == contentID {
 		return r.item, nil
 	}

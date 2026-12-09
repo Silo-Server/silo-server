@@ -194,6 +194,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	playbackHandler.NodePlanner = deps.NodePlanner
 	playbackHandler.JWTSecret = deps.JWTSecret
 	playbackHandler.NodeKeys = deps.NodeKeys
+	playbackHandler.SettingsRepo = deps.SettingsRepo
 	if deps.SourceGrants != nil {
 		playbackHandler.SourceGrants = deps.SourceGrants
 	}
@@ -213,7 +214,6 @@ func NewRouter(deps Dependencies) chi.Router {
 		playbackHandler.signalsNotifier = deps.RecWorker
 	}
 	playbackHandler.completionObserver = deps.WatchCompletionObserver
-	playbackHandler.SettingsRepo = deps.SettingsRepo
 	playbackHandler.ratings = shownRatings
 	playbackHandler.RecipeNodeStore = deps.RecipeNodeStore
 	playbackHandler.StreamDeny = deps.StreamDeny

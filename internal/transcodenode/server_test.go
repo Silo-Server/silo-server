@@ -2913,3 +2913,29 @@ func TestHandleStartFilesFFmpegLogsUnderThePlaybackSession(t *testing.T) {
 		}
 	}
 }
+
+func TestReconstructOptsDefaultsLegacyPresetToBalanced(t *testing.T) {
+	srv := newTestServer(t)
+	cfg := &config.Config{Playback: config.PlaybackConfig{
+		TranscodeDir:    srv.transcodeDir,
+		TranscodePreset: playback.TranscodePresetQuality,
+	}}
+	src, err := (&pathSources{}).Open(context.Background(), "/media/movie.mkv")
+	if err != nil {
+		t.Fatalf("open test source: %v", err)
+	}
+	defer func() { _ = src.Close() }()
+
+	legacy := srv.reconstructOpts("sess-legacy", playback.RecipeCard{SessionID: "sess-legacy"}, cfg, src)
+	if legacy.TranscodePreset != playback.TranscodePresetBalanced {
+		t.Fatalf("legacy card reconstructOpts preset = %q, want %q", legacy.TranscodePreset, playback.TranscodePresetBalanced)
+	}
+
+	explicit := srv.reconstructOpts("sess-explicit", playback.RecipeCard{
+		SessionID:       "sess-explicit",
+		TranscodePreset: playback.TranscodePresetSpeed,
+	}, cfg, src)
+	if explicit.TranscodePreset != playback.TranscodePresetSpeed {
+		t.Fatalf("explicit card reconstructOpts preset = %q, want %q", explicit.TranscodePreset, playback.TranscodePresetSpeed)
+	}
+}
