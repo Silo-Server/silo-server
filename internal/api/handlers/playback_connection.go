@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"golang.org/x/text/language"
 )
 
 // connectionDeviceV3 is the X-Silo-Device-Id a connection observation is kept
@@ -391,11 +392,7 @@ func (h *PlaybackHandler) bufferedCandidateTracksV3(r *http.Request, req playbac
 			return next, 0, false
 		}
 		nextAudio := requestAudioIndexV3(candidate, next)
-		var want string
-		if desired.Audio != nil {
-			want = desired.Audio.Track.Language
-		}
-		if !sameAudioLanguageV3(want, audioTrackLanguageV3(candidate, nextAudio)) {
+		if !sameAudioLanguageV3(desiredAudioLanguageV3(desired), audioTrackLanguageV3(candidate, nextAudio)) {
 			return next, 0, false
 		}
 		return next, nextAudio, true
@@ -417,13 +414,43 @@ func (h *PlaybackHandler) bufferedCandidateTracksV3(r *http.Request, req playbac
 }
 
 // sameAudioLanguageV3 reports whether moving from one audio language to
-// another keeps what the viewer hears. A lower buffered version saves
-// bandwidth; it is never worth a dub the viewer did not pick, when the source
-// can be transcoded down in its own language instead. An unknown language
-// cannot be compared, so it does not refuse the move.
+// another keeps what the viewer hears. Another stored version saves bandwidth
+// or a transcode; it is never worth a dub the viewer did not pick. An unknown
+// language cannot be compared, so it does not refuse the move.
 func sameAudioLanguageV3(current, candidate string) bool {
-	a, b := lang.PrimaryLanguage(current), lang.PrimaryLanguage(candidate)
+	a, b := comparableAudioLanguageV3(current), comparableAudioLanguageV3(candidate)
 	return a == "" || b == "" || a == b
+}
+
+// comparableAudioLanguageV3 is value's language as sameAudioLanguageV3
+// compares it: a macrolanguage member as its macrolanguage ("cmn" as "zh",
+// "arb" as "ar"), and empty for a tag that names no single spoken language
+// (multiple, none, uncoded, or private use).
+func comparableAudioLanguageV3(value string) string {
+	primary := lang.PrimaryLanguage(value)
+	switch {
+	case primary == "", primary == "mul", primary == "zxx", primary == "mis":
+		return ""
+	case len(primary) == 3 && primary >= "qaa" && primary <= "qtz":
+		return ""
+	}
+	tag, err := language.Macro.Canonicalize(language.Make(primary))
+	if err != nil {
+		return primary
+	}
+	if base, confidence := tag.Base(); confidence != language.No {
+		return base.String()
+	}
+	return primary
+}
+
+// desiredAudioLanguageV3 is the language of the audio track a replan's viewer
+// chose, empty when the replan carries none.
+func desiredAudioLanguageV3(desired *playback.DesiredTracksV3) string {
+	if desired == nil || desired.Audio == nil {
+		return ""
+	}
+	return desired.Audio.Track.Language
 }
 
 // audioTrackLanguageV3 is the language of file's audio track at index, empty

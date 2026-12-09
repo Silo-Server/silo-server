@@ -2153,6 +2153,9 @@ type alternateFallbackV3 struct {
 	// lists last when it was passed over only to keep the subtitle. Nil for a
 	// start.
 	requestedEdition *models.MediaFile
+	// audioLanguage, when set, is the language the viewer chose to hear: a
+	// replan's desired audio track. Otherwise it is the planned file's track.
+	audioLanguage string
 }
 
 func (f alternateFallbackV3) isRequestedEdition(file *models.MediaFile) bool {
@@ -2164,13 +2167,20 @@ func (f alternateFallbackV3) isRequestedEdition(file *models.MediaFile) bool {
 // plans. A version that drops the viewer's subtitle is held back in case none
 // keeps it; when every version that plays drops it, planned's own file without
 // the subtitle comes first, and when none plays, the first refusal stands.
-// A version in another audio language is held back behind all of those and
-// behind planned's own file planned as though the item had no lower version:
-// a 4K movie whose 1080p copy carries only a dub plays the 4K file at its own
-// policy before it plays the dub, and plays the dub only when nothing else can.
+//
+// A version in another audio language than the viewer hears is held back
+// behind all of those, and behind planned's own file planned as though the
+// item had no lower version: a 4K movie whose 1080p copy carries only a dub
+// is transcoded in its own language when 4K transcoding allows it. The dub
+// plays only when nothing in the viewer's language can, keeping the subtitle
+// when one such version does.
 func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternateFallbackV3, planned alternateCandidateV3) (chosen alternateCandidateV3, subtitleDegraded, subtitleNotShown bool) {
 	var firstFailure, droppedSubtitle, otherLanguage *alternateCandidateV3
-	heard := audioTrackLanguageV3(planned.file, planned.audioIndex)
+	otherLanguageDropsSubtitle := false
+	heard := f.audioLanguage
+	if heard == "" {
+		heard = audioTrackLanguageV3(planned.file, planned.audioIndex)
+	}
 	for _, alternate := range f.alternates {
 		candidate, subtitleDropped, ok := h.planAlternateCandidateV3(ctx, f, planned.request, alternate)
 		if !ok {
@@ -2182,8 +2192,9 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 				firstFailure = &candidate
 			}
 		case !sameAudioLanguageV3(heard, audioTrackLanguageV3(candidate.file, candidate.audioIndex)):
-			if otherLanguage == nil {
-				otherLanguage = &candidate
+			// Keep the first one, or the first that keeps the subtitle.
+			if otherLanguage == nil || (otherLanguageDropsSubtitle && !subtitleDropped) {
+				otherLanguage, otherLanguageDropsSubtitle = &candidate, subtitleDropped
 			}
 		case subtitleDropped:
 			// Prefer a version that keeps the viewer's subtitle; hold this one
@@ -2198,10 +2209,12 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 	}
 	// A held-back requested edition is already the picture the viewer asked
 	// for, so it keeps its place.
-	if droppedSubtitle != nil && !f.isRequestedEdition(droppedSubtitle.file) && planned.result.SubtitleRefusal() {
+	onlyWithoutSubtitle := droppedSubtitle != nil && !f.isRequestedEdition(droppedSubtitle.file)
+	if (onlyWithoutSubtitle || (droppedSubtitle == nil && otherLanguage != nil)) && planned.result.SubtitleRefusal() {
 		// The planner pinned planned's refusal on the subtitle, and every
-		// sibling that plays drops the subtitle too. Playing planned's file
-		// without it keeps its picture, when that plan can run.
+		// sibling that plays drops the subtitle or the viewer's language.
+		// Playing planned's file without the subtitle keeps its picture and
+		// language, when that plan can run.
 		if candidate := h.planWithoutSubtitleV3(ctx, h.plannerInputV3(ctx, f.planning, planned.request, planned.file, planned.audioIndex)); candidate != nil {
 			return *candidate, true, true
 		}
@@ -2210,10 +2223,10 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 		return *droppedSubtitle, true, false
 	}
 	if otherLanguage != nil {
-		if candidate := h.planWithoutLowerVersionV3(ctx, h.plannerInputV3(ctx, f.planning, planned.request, planned.file, planned.audioIndex)); candidate != nil {
+		if candidate := h.planOwnLanguageWithoutLowerVersionV3(ctx, h.plannerInputV3(ctx, f.planning, planned.request, planned.file, planned.audioIndex)); candidate != nil {
 			return *candidate, false, false
 		}
-		return *otherLanguage, false, false
+		return *otherLanguage, otherLanguageDropsSubtitle, false
 	}
 	switch {
 	case firstFailure != nil:
@@ -2221,6 +2234,24 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 	default:
 		return planned, false, false
 	}
+}
+
+// planOwnLanguageWithoutLowerVersionV3 is planWithoutLowerVersionV3 for a
+// version that would otherwise give way to one in another language. It must
+// run as planned: a progressive remux this attempt cannot reach escalates here,
+// because the caller drops a version that already plays in favor of it.
+func (h *PlaybackHandler) planOwnLanguageWithoutLowerVersionV3(ctx context.Context, input playback.PlannerInputV3) *alternateCandidateV3 {
+	candidate := h.planWithoutLowerVersionV3(ctx, input)
+	if candidate == nil {
+		return nil
+	}
+	input.LowerVersion = nil
+	result, err := h.escalateRefusedProgressiveRemuxV3(ctx, headerAuthenticatedMediaV3(input.Request.ClientFeatures), func() playback.PlannerInputV3 { return input }, candidate.result)
+	if err != nil {
+		return nil
+	}
+	candidate.result = result
+	return candidate
 }
 
 // planAlternateCandidateV3 plans alternate with request's selection moved onto
@@ -6163,6 +6194,7 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 		},
 		selectionUnavailableMessage: "The selected subtitle track is unavailable in the fallback media version.",
 		requestedEdition:            p.requestedFile,
+		audioLanguage:               desiredAudioLanguageV3(p.desired),
 	}, planned)
 	if chosen.result.Terminal != nil {
 		if fallback := h.planWithoutLowerVersionV3(ctx, h.plannerInputV3(ctx, p.planningV3, planned.request, planned.file, planned.audioIndex)); fallback != nil {

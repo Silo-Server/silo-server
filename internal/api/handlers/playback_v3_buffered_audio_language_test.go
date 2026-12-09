@@ -149,3 +149,119 @@ func TestLowerVersionFallbackKeepsAudioLanguage(t *testing.T) {
 		})
 	}
 }
+
+func dubFallbackFixtureV3(t *testing.T, lowerLanguage string, settings map[string]string, configure func(*versionChangeFixtureV3)) *versionChangeFixtureV3 {
+	t.Helper()
+	f := newVersionChangeFixtureV3(t, func(f *versionChangeFixtureV3) {
+		f.source.AudioTracks = []models.AudioTrack{{Language: "en", Codec: "aac", Channels: 6, Layout: "5.1", Default: true}}
+		f.source.ExternalSubtitles = nil
+		f.alternate.AudioTracks = []models.AudioTrack{{Language: lowerLanguage, Codec: "aac", Channels: 2, Layout: "stereo", Default: true}}
+		f.alternate.ExternalSubtitles, f.alternate.SubtitleTracks = nil, nil
+		english := 0
+		f.startRequest.AudioTrackIndex = &english
+		f.startRequest.AudioTrackID = playback.TrackIDV3(f.source.ID, "audio", english)
+		f.startRequest.SubtitleTrackIndex, f.startRequest.SubtitleTrackID = nil, ""
+		f.handler.SettingsRepo = &mutablePlaybackSettingsV3{values: settings}
+		f.handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
+		presetLocalRegistryV3(f.handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+			{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
+			{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+		}))
+		if configure != nil {
+			configure(f)
+		}
+	})
+	t.Cleanup(func() { f.handler.tm.CloseTranscodeSession(f.started.SessionID, "") })
+	return f
+}
+
+func hasWarningV3(plan *playback.PlanV3, code string) bool {
+	for _, warning := range plan.DegradationWarnings {
+		if warning.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+// A dub played as the last resort still reports the subtitle it could not
+// carry.
+func TestLowerVersionDubLastResortReportsDroppedSubtitle(t *testing.T) {
+	f := dubFallbackFixtureV3(t, "fr", map[string]string{"allow_4k_transcode": "false"}, func(f *versionChangeFixtureV3) {
+		f.source.ExternalSubtitles = []models.ExternalSubtitle{{Path: writePlaybackTestMediaFile(t, "movie.eng.srt"), Language: "eng", Format: "srt"}}
+		subtitle := 0
+		f.startRequest.SubtitleTrackIndex = &subtitle
+		f.startRequest.SubtitleTrackID = playback.TrackIDV3(f.source.ID, "subtitle", subtitle)
+		f.startRequest.QualityPreference = "1080p"
+	})
+	plan := f.started.PlaybackPlan
+	if plan.EffectiveMediaFileID != f.alternate.ID {
+		t.Fatalf("played file %d, want the 1080p version %d as the last resort", plan.EffectiveMediaFileID, f.alternate.ID)
+	}
+	if !hasWarningV3(plan, playback.SubtitleTrackUnavailableWarningV3().Code) {
+		t.Fatalf("warnings = %+v, want %s", plan.DegradationWarnings, playback.SubtitleTrackUnavailableWarningV3().Code)
+	}
+}
+
+// When the 4K file is refused only for its subtitle, it plays without the
+// subtitle in the viewer's language before a dub that lacks the subtitle too.
+func TestSubtitleRefusalPrefersRequestedFileOverDub(t *testing.T) {
+	f := dubFallbackFixtureV3(t, "fr", map[string]string{"allow_4k_transcode": "false"}, func(f *versionChangeFixtureV3) {
+		f.source.SubtitleTracks = []models.SubtitleTrack{{Index: 3, Codec: "hdmv_pgs_subtitle", Language: "eng"}}
+		subtitle := 0
+		f.startRequest.SubtitleTrackIndex = &subtitle
+		f.startRequest.SubtitleTrackID = playback.TrackIDV3(f.source.ID, "subtitle", subtitle)
+		f.startRequest.QualityPreference = playback.QualityOriginalV3
+	})
+	plan := f.started.PlaybackPlan
+	if plan.EffectiveMediaFileID != f.source.ID || plan.SelectedTracks.Subtitle != nil {
+		t.Fatalf("played file %d with subtitle %v, want the English 4K file %d without its subtitle",
+			plan.EffectiveMediaFileID, plan.SelectedTracks.Subtitle, f.source.ID)
+	}
+	if !hasWarningV3(plan, playback.SubtitleNotShownWarningV3().Code) {
+		t.Fatalf("warnings = %+v, want %s", plan.DegradationWarnings, playback.SubtitleNotShownWarningV3().Code)
+	}
+}
+
+// A quality replan follows the same rule as a start: with the lower version
+// preferred for transcodes, a 1080p pick transcodes the English 4K file rather
+// than playing the French 1080p version.
+func TestQualityReplanPassesOverPreferredDub(t *testing.T) {
+	f := dubFallbackFixtureV3(t, "fr", map[string]string{"allow_4k_transcode": "true", "prefer_lower_version_transcode": "true"}, func(f *versionChangeFixtureV3) {
+		f.startRequest.QualityPreference = playback.QualityOriginalV3
+	})
+	if f.started.PlaybackPlan.EffectiveMediaFileID != f.source.ID {
+		t.Fatalf("start played file %d, want the 4K source %d", f.started.PlaybackPlan.EffectiveMediaFileID, f.source.ID)
+	}
+	replanned := f.replan(t, f.started, "dub-quality-0001", playback.ReplanOperationQualityChangeV3, "1080p", f.started.PlaybackPlan.SelectedTracks)
+	t.Cleanup(func() { f.handler.tm.CloseTranscodeSession(replanned.SessionID, "") })
+	plan := replanned.PlaybackPlan
+	if plan.EffectiveMediaFileID != f.source.ID || plan.Delivery != playback.DeliveryTranscodeHLSV3 {
+		t.Fatalf("1080p replan played file %d via %s, want the English 4K file %d transcoded",
+			plan.EffectiveMediaFileID, plan.Delivery, f.source.ID)
+	}
+}
+
+func TestSameAudioLanguageV3(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"en", "fr", false},
+		{"en", "eng", true},
+		{"zh", "cmn", true},
+		{"chi", "cmn", true},
+		{"zh", "yue", false},
+		{"ar", "arb", true},
+		{"en", "mul", true},
+		{"en", "zxx", true},
+		{"en", "und", true},
+		{"en", "qaa", true},
+		{"en", "", true},
+	}
+	for _, tc := range cases {
+		if got := sameAudioLanguageV3(tc.a, tc.b); got != tc.want {
+			t.Errorf("sameAudioLanguageV3(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
