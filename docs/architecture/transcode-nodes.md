@@ -701,12 +701,14 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   RFC 1918, IPv6 unique local, `100.64.0.0/10`, or `host.docker.internal`, re-checked on the
   address dialed; loopback, link-local and unspecified are refused. This is hygiene, not a
   boundary: a key holder can already declare any URL. A pinned pairing (custom) checks the
-  URL the administrator typed, without the range rule.
+  URL the administrator typed, without the range rule; once the node is pinned at a real URL
+  (an administrator edited it before confirmation, or an earlier check committed the pinned
+  URL), the check uses that URL instead of the pairing's.
 - **Confirm.** On success the URL is committed under `lockTranscodeURLs` with
   `checkDeclaredURLFree`, fenced on the `node_key_ciphertext` the check's key came from and on
-  the node's `address_mode` and `url` as the report that started the check read them, so a key
-  rotated meanwhile, or a URL an administrator or the node set during the check, refuses the
-  commit; the node's next report checks again. Another automatic node holding the URL that fails
+  the node's `address_mode`, `url`, and whether `env_managed` holds `url`, as the report that
+  started the check read them, so a key rotated meanwhile, or a URL an administrator or the node
+  set (or declared) during the check, refuses the commit; the node's next report checks again. Another automatic node holding the URL that fails
   its own check there is parked on a `.invalid` URL in the same transaction. Then the key registry reloads, `RefreshNodeCapabilities` reads the node,
   and, when they resolve to VideoToolbox and its probe passed (`detected_backends` has
   `videotoolbox` with `verified`; `resolved` alone names the configured backend even when its

@@ -107,7 +107,7 @@ func (s *Service) ReportAddress(ctx context.Context, nodeID int, reported string
 	}
 	// A check this report starts commits only while the node keeps this mode
 	// and URL, so an administrator's URL set during the check stands.
-	seen := nodepool.NodeAddress{Mode: mode, URL: currentURL}
+	seen := nodepool.NodeAddress{Mode: mode, URL: currentURL, EnvManagedURL: envManagedURL}
 	if pairing != nil && pairing.ConfirmedAt == nil {
 		return s.reportWhilePairing(ctx, nodeID, pairing, reported, seen), nil
 	}
@@ -134,8 +134,8 @@ func (s *Service) reportWhilePairing(ctx context.Context, nodeID int, pairing *n
 	if state.State != nodepool.PairingRedeemed && state.State != nodepool.PairingFailed {
 		return state
 	}
-	if pairing.AddressMode == nodepool.AddressModePinned {
-		s.startCheck(nodeID, func(ctx context.Context) { s.confirm(ctx, nodeID, pairing, pairing.PinnedURL, false, seen) })
+	if target := pinnedCheckTarget(pairing, seen); target != "" {
+		s.startCheck(nodeID, func(ctx context.Context) { s.confirm(ctx, nodeID, pairing, target, false, seen) })
 		return state
 	}
 	if reported == "" {
@@ -148,6 +148,21 @@ func (s *Service) reportWhilePairing(ctx context.Context, nodeID int, pairing *n
 	}
 	s.startCheck(nodeID, func(ctx context.Context) { s.confirm(ctx, nodeID, pairing, reportedURL, true, seen) })
 	return state
+}
+
+// pinnedCheckTarget is the URL an unconfirmed pairing's check confirms the
+// node at without looking at its report: the node's own URL once it is pinned
+// there (an administrator's URL, or the pinned URL an earlier check
+// committed), otherwise a pinned pairing's URL; "" for an automatic pairing,
+// which checks the address the node reports.
+func pinnedCheckTarget(pairing *nodepool.Pairing, seen nodepool.NodeAddress) string {
+	if seen.Mode == nodepool.AddressModePinned && !nodepool.IsPlaceholderURL(seen.URL) {
+		return seen.URL
+	}
+	if pairing.AddressMode == nodepool.AddressModePinned {
+		return pairing.PinnedURL
+	}
+	return ""
 }
 
 // PairingState is the state of the pairing that created node nodeID.

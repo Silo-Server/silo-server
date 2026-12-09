@@ -19,10 +19,12 @@ var ErrNodeKeyChanged = errors.New("the node's key changed while its address was
 // administrator or the node set meanwhile stands.
 var ErrNodeAddressChanged = errors.New("the node's address changed while it was checked")
 
-// NodeAddress is a node's address mode and URL as one read found them.
+// NodeAddress is a node's address mode and URL, and whether its environment
+// manages the URL, as one read found them.
 type NodeAddress struct {
-	Mode string
-	URL  string
+	Mode          string
+	URL           string
+	EnvManagedURL bool
 }
 
 // parkedURL is where a node whose automatic address another node now holds
@@ -41,8 +43,8 @@ type AddressCommit struct {
 	// (ErrNodeKeyChanged).
 	KeyCiphertext string
 	// Seen is the node's address when the server decided to check it; the
-	// commit is refused when its URL or mode changed since
-	// (ErrNodeAddressChanged).
+	// commit is refused when its URL, its mode, or whether its environment
+	// manages the URL changed since (ErrNodeAddressChanged).
 	Seen NodeAddress
 	// Park names automatic nodes that held URL and failed their own check
 	// there (two Macs that traded DHCP addresses); each moves to a parked URL
@@ -91,8 +93,8 @@ func (s *PairingStore) CommitAddress(ctx context.Context, c AddressCommit, now t
 	}
 	var ciphertext *string
 	var current NodeAddress
-	if err := tx.QueryRow(ctx, `SELECT node_key_ciphertext, address_mode, url FROM stream_nodes
-		WHERE id = $1 AND type = $2 FOR UPDATE`, c.NodeID, NodeTypeTranscode).Scan(&ciphertext, &current.Mode, &current.URL); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT node_key_ciphertext, address_mode, url, $3 = ANY(env_managed) FROM stream_nodes
+		WHERE id = $1 AND type = $2 FOR UPDATE`, c.NodeID, NodeTypeTranscode, FieldURL).Scan(&ciphertext, &current.Mode, &current.URL, &current.EnvManagedURL); err != nil {
 		return ErrNodeNotFound
 	}
 	if ciphertext == nil || *ciphertext != c.KeyCiphertext {

@@ -120,11 +120,11 @@ func TestCommitAddressFencedDB(t *testing.T) {
 	}
 	address := func() NodeAddress {
 		t.Helper()
-		mode, nodeURL, _, err := store.NodeAddressMode(ctx, redeemed.NodeID)
+		mode, nodeURL, envManaged, err := store.NodeAddressMode(ctx, redeemed.NodeID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return NodeAddress{Mode: mode, URL: nodeURL}
+		return NodeAddress{Mode: mode, URL: nodeURL, EnvManagedURL: envManaged}
 	}
 	seen := address()
 	_, fence, err := store.NodeCheckKey(ctx, redeemed.NodeID)
@@ -158,7 +158,7 @@ func TestCommitAddressFencedDB(t *testing.T) {
 	if _, _, err := admin.Declare(ctx, redeemed.NodeID, UpdateNodeInput{URL: &declared}); err != nil {
 		t.Fatal(err)
 	}
-	if got := address(); got != (NodeAddress{Mode: AddressModeAutomatic, URL: declared}) {
+	if got := address(); got != (NodeAddress{Mode: AddressModeAutomatic, URL: declared, EnvManagedURL: true}) {
 		t.Fatalf("after the node's declaration the address is %+v, want automatic at %s", got, declared)
 	}
 	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: nodeKeyTestURL("paired-late"), KeyCiphertext: fence, Seen: seen}, now); !errors.Is(err, ErrNodeAddressChanged) {
@@ -166,6 +166,18 @@ func TestCommitAddressFencedDB(t *testing.T) {
 	}
 	if _, _, err := admin.Declare(ctx, redeemed.NodeID, UpdateNodeInput{}); err != nil {
 		t.Fatal(err) // the variable is removed: the URL is the administrator's again
+	}
+	// The node declares the URL it already has: only its management changes,
+	// and a check in flight still doesn't commit over it.
+	seen = address()
+	if _, _, err := admin.Declare(ctx, redeemed.NodeID, UpdateNodeInput{URL: &seen.URL}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: nodeKeyTestURL("paired-late2"), KeyCiphertext: fence, Seen: seen}, now); !errors.Is(err, ErrNodeAddressChanged) {
+		t.Fatalf("commit after the URL became environment-managed = %v, want ErrNodeAddressChanged", err)
+	}
+	if _, _, err := admin.Declare(ctx, redeemed.NodeID, UpdateNodeInput{}); err != nil {
+		t.Fatal(err)
 	}
 
 	adminURL := nodeKeyTestURL("paired-admin")
