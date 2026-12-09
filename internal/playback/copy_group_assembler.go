@@ -33,13 +33,14 @@ import (
 
 // groupTimeTolerance is how far a group's start, after the run's offset, may
 // sit from the keyframe it maps to: rounding through the fMP4 timescale.
+// MPEG-TS's 90 kHz clock is finer.
 const groupTimeTolerance = 0.005
 
 // copyGroupScanInterval is how often a running FFmpeg's new groups are read.
 const copyGroupScanInterval = 50 * time.Millisecond
 
 // copyGroupFormat is the container a planned session's groups and segments
-// are packaged in: fMP4 (copy_fmp4.go).
+// are packaged in: fMP4 (copy_fmp4.go) or MPEG-TS (copy_mpegts.go).
 type copyGroupFormat struct {
 	// ext is the file extension of the groups and of the segments.
 	ext string
@@ -289,10 +290,17 @@ func (a *copyGroupAssembler) scan(final bool) error {
 	for !a.stopped.Load() || !run.anchored {
 		name := fmt.Sprintf("%s%06d%s", run.prefix, run.nextFile, a.format.ext)
 		path := filepath.Join(a.dir, name)
-		data, err := os.ReadFile(filepath.Clean(path))
+		info, err := os.Stat(filepath.Clean(path))
 		if err != nil {
 			// The next group isn't written yet. FFmpeg renames each finished
 			// group into place, so a present file is complete.
+			break
+		}
+		if info.Size() > maxPlannedSegmentBytes {
+			return a.breakRun(run, name, fmt.Errorf("%w: %d bytes", errPlannedSegmentTooLarge, info.Size()))
+		}
+		data, err := os.ReadFile(filepath.Clean(path))
+		if err != nil {
 			break
 		}
 		if err := a.mapGroupLocked(run, path, data); err != nil {
@@ -314,18 +322,79 @@ func (a *copyGroupAssembler) scan(final bool) error {
 // up here.
 var errGroupsMismatchPlan = errors.New("FFmpeg's keyframe groups don't match the keyframe playlist")
 
-// breakRun stops a run's assembly at a group it can't place. When the groups
-// show the plan is wrong, the file version it came from is rejected
-// (keyframes.Reject), so later playbacks keep FFmpeg's playlist. A plan
-// rebuilt from its record doesn't know that version and rejects nothing; the
-// next fresh playback of the file checks it again.
+// maxPlannedSegmentBytes bounds one planned segment. Assembly holds a
+// segment's groups in memory and then the joined segment, where FFmpeg's own
+// playlist streams each segment to disk, so without it a source whose
+// keyframes are far apart, such as one made with a single keyframe, could
+// make one playback take as much memory as the file. A segment of a real
+// source, a few seconds between keyframes, is far smaller.
+const maxPlannedSegmentBytes = 256 << 20
+
+// errPlannedSegmentTooLarge marks a group, or a segment's groups, larger than
+// maxPlannedSegmentBytes.
+var errPlannedSegmentTooLarge = errors.New("keyframe groups too large to assemble in memory")
+
+// rejectPlannedFile keeps later playbacks of a plan's file version on
+// FFmpeg's playlist when err shows the version can't be served from a plan.
+// Groups that don't match the plan show that its keyframe index is wrong, so
+// the index is rejected (keyframes.Reject). A segment too large to assemble
+// comes from an index that is right, which the HEVC IDR primer
+// (findRemuxIDRPrimer) still reads, so only planning skips that version
+// (plannedSegmentTooLarge). A plan rebuilt from its record doesn't know the
+// version and rejects nothing; the next fresh playback of the file checks it
+// again.
+func rejectPlannedFile(file keyframes.Version, err error) {
+	switch {
+	case errors.Is(err, errGroupsMismatchPlan):
+		keyframes.Reject(file)
+	case errors.Is(err, errPlannedSegmentTooLarge):
+		markTooLargeToPlan(file)
+	}
+}
+
+// tooLargeToPlan holds the file versions a run found a segment too large to
+// assemble in; planFromKeyframeIndex doesn't plan them. It is in memory, like
+// keyframes.Reject's record, so a restart plans such a file once more.
+var tooLargeToPlan = struct {
+	sync.Mutex
+	files map[keyframes.Version]struct{}
+}{files: map[keyframes.Version]struct{}{}}
+
+// maxTooLargeToPlan bounds tooLargeToPlan. A forgotten version is planned
+// once more and stops again at the same segment.
+const maxTooLargeToPlan = 1024
+
+func markTooLargeToPlan(file keyframes.Version) {
+	if file == (keyframes.Version{}) {
+		return
+	}
+	tooLargeToPlan.Lock()
+	defer tooLargeToPlan.Unlock()
+	if len(tooLargeToPlan.files) >= maxTooLargeToPlan {
+		for k := range tooLargeToPlan.files {
+			delete(tooLargeToPlan.files, k)
+			break
+		}
+	}
+	tooLargeToPlan.files[file] = struct{}{}
+}
+
+// plannedSegmentTooLarge reports a file version with a segment too large to
+// assemble (errPlannedSegmentTooLarge).
+func plannedSegmentTooLarge(file keyframes.Version) bool {
+	tooLargeToPlan.Lock()
+	defer tooLargeToPlan.Unlock()
+	_, ok := tooLargeToPlan.files[file]
+	return ok
+}
+
+// breakRun stops a run's assembly at a group it can't place, and keeps later
+// playbacks of the file off a plan when the error says to (rejectPlannedFile).
 func (a *copyGroupAssembler) breakRun(run *copyGroupRun, group string, err error) error {
 	slog.Warn("keyframe playlist: can't place an FFmpeg keyframe group; this run stops assembling",
 		"component", "playback", "group", group, "error", err)
 	run.broken = true
-	if errors.Is(err, errGroupsMismatchPlan) {
-		keyframes.Reject(a.plan.file)
-	}
+	rejectPlannedFile(a.plan.file, err)
 	return fmt.Errorf("place keyframe group %s: %w", group, err)
 }
 
@@ -519,6 +588,7 @@ func (a *copyGroupAssembler) assembleLocked(run *copyGroupRun) error {
 		if err := a.writeSegmentLocked(run, n, paths); err != nil {
 			slog.Warn("keyframe playlist: assemble segment", "component", "playback", "segment", n, "error", err)
 			run.broken = true
+			rejectPlannedFile(a.plan.file, err)
 			return fmt.Errorf("assemble segment %d: %w", n, err)
 		}
 		a.dropGroupsLocked(run, n)
@@ -550,6 +620,17 @@ func (a *copyGroupAssembler) dropGroupsLocked(run *copyGroupRun, n int) {
 }
 
 func (a *copyGroupAssembler) writeSegmentLocked(run *copyGroupRun, n int, paths []string) error {
+	var size int64
+	for _, p := range paths {
+		info, err := os.Stat(filepath.Clean(p))
+		if err != nil {
+			return err
+		}
+		size += info.Size()
+	}
+	if size > maxPlannedSegmentBytes {
+		return fmt.Errorf("%w: %d bytes", errPlannedSegmentTooLarge, size)
+	}
 	groups := make([][]byte, len(paths))
 	for i, p := range paths {
 		data, err := os.ReadFile(filepath.Clean(p))
@@ -600,6 +681,17 @@ func (a *copyGroupAssembler) hasSegment(n int) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return n >= 0 && n < len(a.assembled) && a.assembled[n]
+}
+
+// segmentOnDisk reports whether planned segment n is assembled and its file
+// is still there: the pruner removes the file before it reports the segment
+// (forget).
+func (a *copyGroupAssembler) segmentOnDisk(n int) bool {
+	if !a.hasSegment(n) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(a.dir, a.format.segmentName(n)))
+	return err == nil
 }
 
 func (a *copyGroupAssembler) progress() (start, head int, count int, last time.Time) {

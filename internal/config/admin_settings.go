@@ -93,9 +93,11 @@ const (
 	AccessUnratedContentAllow = "allow"
 )
 
-// PlaybackKeyframePlaylistSettingKey serves copy-remux HLS as one complete
-// playlist planned from the source's keyframes, instead of FFmpeg's growing
-// one (#1466). It is off by default until it has been tried across players.
+// PlaybackKeyframePlaylistSettingKey serves copy-remux HLS packaged as fMP4 as
+// one complete playlist planned from the source's keyframes, instead of
+// FFmpeg's growing one (#1466). It is off by default until it has been tried
+// across players. A native MPEG-TS copy, which only Roku players ask for, is
+// always planned (PlaybackConfig.KeyframePlaylistFor).
 const PlaybackKeyframePlaylistSettingKey = "playback.copy_keyframe_playlist"
 
 // The connection speed test's schedule, delivered to clients with the probe

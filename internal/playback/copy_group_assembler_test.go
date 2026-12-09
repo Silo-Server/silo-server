@@ -157,34 +157,76 @@ func TestCopyGroupAssemblerRejectsTheFileWhenGroupsMismatchThePlan(t *testing.T)
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			// Not Matroska: Load reports ErrNoIndex, and ErrIncompleteIndex
-			// only once the file is rejected.
-			source := filepath.Join(dir, "source.mkv")
-			if err := os.WriteFile(source, []byte("not matroska"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			info, err := os.Stat(source)
-			if err != nil {
-				t.Fatal(err)
-			}
-			plan := &copySegmentPlan{durations: []float64{2, 2, 2, 2}, keyframes: []float64{0, 2, 4, 6}, firstKey: []int{0, 1, 2, 3},
-				file: keyframes.Version{Path: source, Size: info.Size(), ModTime: info.ModTime()}}
-			a := newCopyGroupAssembler(dir, plan)
-			prefix := a.startRun(0, "copy", 0)
-			if err := os.WriteFile(filepath.Join(dir, "init.mp4"), testInit(), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			a, prefix, rejected := rejectableRun(t, dir)
 			for n, at := range tc.groups {
 				group := box("moof", box("traf", fullBox("tfhd", 0, 0x20000, u32(1)), fullBox("tfdt", 1, 0, u64(uint64(at*12800)))))
 				if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%s%06d.m4s", prefix, n)), group, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			err = a.scan(false)
-			_, loadErr := keyframes.Load(t.Context(), source)
-			if rejected := errors.Is(loadErr, keyframes.ErrIncompleteIndex); rejected != tc.reject || (err != nil) != tc.reject {
-				t.Fatalf("scan err %v, rejected %v (Load err %v); want rejected %v", err, rejected, loadErr, tc.reject)
+			err := a.scan(false)
+			if rejected() != tc.reject || (err != nil) != tc.reject {
+				t.Fatalf("scan err %v, rejected %v; want rejected %v", err, rejected(), tc.reject)
 			}
 		})
+	}
+}
+
+// A group too large to assemble in memory stops the run, and later playbacks
+// of the file aren't planned. Its keyframe index is right, so it isn't
+// rejected: the HEVC IDR primer still reads it.
+func TestCopyGroupAssemblerStopsPlanningAFileWhenAGroupIsTooLarge(t *testing.T) {
+	dir := t.TempDir()
+	a, prefix, rejected := rejectableRun(t, dir)
+	stubKeyframeIndex(t, keyframes.Index{Keyframes: a.plan.keyframes, VideoEnd: 8, File: a.plan.file}, nil)
+	if planOrNil(t, plannedOpts()) == nil {
+		t.Fatal("the file wasn't planned before its group was too large")
+	}
+	// Sparse: the scan stats it and never reads it.
+	group, err := os.Create(filepath.Join(dir, prefix+"000000.m4s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := group.Truncate(maxPlannedSegmentBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := group.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.scan(false); !errors.Is(err, errPlannedSegmentTooLarge) {
+		t.Fatalf("scan err %v; want errPlannedSegmentTooLarge", err)
+	}
+	if rejected() {
+		t.Error("the file's keyframe index was rejected")
+	}
+	if planOrNil(t, plannedOpts()) != nil {
+		t.Error("the file was planned again")
+	}
+}
+
+// rejectableRun starts a run of a four-segment fMP4 plan whose file version
+// Reject can mark, and reports whether it was.
+func rejectableRun(t *testing.T, dir string) (a *copyGroupAssembler, prefix string, rejected func() bool) {
+	t.Helper()
+	// Not Matroska: Load reports ErrNoIndex, and ErrIncompleteIndex only once
+	// the file is rejected.
+	source := filepath.Join(dir, "source.mkv")
+	if err := os.WriteFile(source, []byte("not matroska"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := &copySegmentPlan{durations: []float64{2, 2, 2, 2}, keyframes: []float64{0, 2, 4, 6}, firstKey: []int{0, 1, 2, 3},
+		file: keyframes.Version{Path: source, Size: info.Size(), ModTime: info.ModTime()}}
+	a = newCopyGroupAssembler(dir, plan)
+	prefix = a.startRun(0, "copy", 0)
+	if err := os.WriteFile(filepath.Join(dir, "init.mp4"), testInit(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return a, prefix, func() bool {
+		_, err := keyframes.Load(t.Context(), source)
+		return errors.Is(err, keyframes.ErrIncompleteIndex)
 	}
 }
