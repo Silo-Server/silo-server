@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -126,6 +124,12 @@ func (qb *QueryBuilder) dateViewedStreamSortPlan(dir, titleExpr string) QuerySor
 //     above the merge. Inside OR they stay per-row probes; as plain NOT
 //     EXISTS PostgreSQL turns them into anti-joins over the whole history or
 //     pushes them into the arms, both slower.
+//   - The newer-progress check tests completed IS TRUE, not = TRUE, so it
+//     never matches idx_uwp_profile_completed_cursor's predicate. A generic
+//     plan, which a connection's cached statement switches to after five
+//     calls, otherwise probes that index by profile alone and reads the
+//     profile's whole finished progress once per play: 4 s instead of 140 ms
+//     for a page that reaches the end of a 6,600-play history.
 //   - The caller joins each play to the catalog through a LATERAL subquery
 //     fenced with OFFSET 0 (see dateViewedStreamFrom).
 func (qb *QueryBuilder) dateViewedStreamSource(dir string) string {
@@ -162,7 +166,7 @@ func (qb *QueryBuilder) dateViewedStreamSource(dir string) string {
 				WHERE newer_uwp.user_id = $%[1]d
 				  AND newer_uwp.profile_id = $%[2]d
 				  AND newer_uwp.media_item_id = plays.content_id
-				  AND newer_uwp.completed = TRUE
+				  AND newer_uwp.completed IS TRUE
 				  AND (newer_uwp.updated_at > plays.viewed_at
 					OR (newer_uwp.updated_at = plays.viewed_at AND plays.history_id IS NOT NULL))
 			)
@@ -189,21 +193,6 @@ func dateViewedStreamFrom(source, baseRelation string) string {
 		"FROM %s CROSS JOIN LATERAL (SELECT * FROM %s WHERE mi.content_id = %s.content_id OFFSET 0) mi",
 		source, baseRelation, dateViewedStreamAlias,
 	)
-}
-
-// streamQueryArgs has PostgreSQL plan a streamed date-viewed statement for
-// each call's profile instead of reusing a connection's cached statement.
-// After five calls a cached statement switches to a generic plan, which looks
-// up each play's newer finished progress through the profile's completed
-// progress index, not the primary key, and so reads the profile's whole
-// finished progress once per play: on a 6,600-play profile, a page that
-// reaches the end of the history took 4 s instead of 150 ms. Other plans pass
-// args through.
-func (p previewPagePlan) streamQueryArgs(pool *pgxpool.Pool, args []any) []any {
-	if !p.streamsDateViewed {
-		return args
-	}
-	return facetPlanArgs(pool, args)
 }
 
 // streamsDateViewed reports whether a page of def can read the play stream of

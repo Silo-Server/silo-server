@@ -429,7 +429,16 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 	}
 	at, title, contentID := "2026-01-02T03:04:05Z", "pilot", "episode-1"
 	continuation := &QueryCursor{Keys: []QueryCursorValue{{Kind: cursorKindTimestamp, Value: &at}, {Kind: cursorKindText, Value: &title}, {Kind: cursorKindText, Value: &contentID}}}
-	for _, after := range []*QueryCursor{nil, continuation} {
+	// A connection's cached statement switches to a generic plan after five
+	// calls, so both plans must keep the shape.
+	for _, pass := range []struct {
+		mode  string
+		after *QueryCursor
+	}{{"force_custom_plan", nil}, {"force_custom_plan", continuation}, {"force_generic_plan", nil}, {"force_generic_plan", continuation}} {
+		after := pass.after
+		if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode = "+pass.mode); err != nil {
+			t.Fatal(err)
+		}
 		query, args, err := plan.cursorSQL(after)
 		if err != nil {
 			t.Fatal(err)
@@ -461,6 +470,10 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 				return
 			case !inSubPlan && slices.Contains([]string{"user_watch_history", "user_watch_progress", "user_history_hidden_items"}, node.Relation):
 				t.Errorf("continuation %v: %s read outside the merge and its probes: %s", after != nil, node.Relation, raw)
+			case inSubPlan && node.Index == "idx_uwp_profile_completed_cursor":
+				// Keyed by profile alone, that index reads the profile's
+				// whole finished progress for every play.
+				t.Errorf("%s, continuation %v: the newer-progress probe reads the completed-progress cursor index: %s", pass.mode, after != nil, raw)
 			}
 			for _, child := range node.Plans {
 				walk(child, inSubPlan)
