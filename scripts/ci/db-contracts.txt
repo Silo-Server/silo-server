@@ -143,6 +143,7 @@
 # re-anchors only inside their libraries.
 ./internal/catalog TestCuratedProviderIDEditsStayInCurationScopeDB
 ./internal/metadata TestCuratorRefreshReanchorStaysInScopePostgres
+./internal/metadata TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres
 
 # The artwork storage sweep walks every prefix the revision GC tracks artwork
 # under, so plugin and core fallback prefixes are swept without being named.
