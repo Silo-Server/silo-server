@@ -28,10 +28,10 @@ type RedisStore struct {
 	needFullResync bool
 	publishCount   uint64
 
-	// ingestMu guards per-publisher delta caches for IngestNodeSnapshot,
-	// kept strictly independent from this process's own Publish state.
+	// ingestMu guards ingested, what IngestNodeSnapshot last wrote for each
+	// transcode node, kept apart from this process's own Publish state.
 	ingestMu sync.Mutex
-	ingested map[string]*ingestedPublisherState
+	ingested map[string]*ingestedSnapshot
 }
 
 func NewRedisStore(client *redis.Client, cfg Config, logger *slog.Logger) *RedisStore {
@@ -167,26 +167,15 @@ func (s *RedisStore) Publish(ctx context.Context, snapshot Snapshot) error {
 			}
 		}
 		sort.Strings(setNames)
-		if len(setNames) == 0 {
-			pipe.HSet(ctx, key, publisherMetaField, sets[publisherMetaField])
-		} else {
-			for start := 0; start < len(setNames); start += redisFieldChunk {
-				end := min(start+redisFieldChunk, len(setNames))
-				lastChunk := end == len(setNames)
-				extra := 0
-				if lastChunk {
-					extra = 2
-				}
-				values := make([]any, 0, (end-start)*2+extra)
-				for _, field := range setNames[start:end] {
-					values = append(values, field, sets[field])
-				}
-				if lastChunk {
-					values = append(values, publisherMetaField, sets[publisherMetaField])
-				}
-				pipe.HSet(ctx, key, values...)
+		for start := 0; start < len(setNames); start += redisFieldChunk {
+			end := min(start+redisFieldChunk, len(setNames))
+			values := make([]any, 0, (end-start)*2)
+			for _, field := range setNames[start:end] {
+				values = append(values, field, sets[field])
 			}
+			pipe.HSet(ctx, key, values...)
 		}
+		pipe.HSet(ctx, key, publisherMetaField, sets[publisherMetaField])
 		pipe.PExpire(ctx, key, s.cfg.MembershipTTL)
 		pipe.ZAdd(ctx, s.rosterKey(), redis.Z{Score: float64(snapshot.CapturedAt.UnixNano()), Member: snapshot.PublisherID})
 		cutoff := snapshot.CapturedAt.Add(-2 * s.cfg.MembershipTTL).UnixNano()

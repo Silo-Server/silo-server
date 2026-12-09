@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"reflect"
+	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -81,89 +83,116 @@ func TestIngestNodeSnapshotStoresWhatPublishWould(t *testing.T) {
 	}
 }
 
-// Steady and partially updated reports use the atomic delta script instead of
-// DEL + full rewrite, refreshing TTLs, and self-heal immediately when another
-// API replica writes or the key is evicted between reports.
-func TestIngestNodeSnapshotDeltaAndSelfHeal(t *testing.T) {
+// A report that follows this replica's last one is written as a delta. A
+// sequence gap, left by reports another replica took, goes straight to the
+// whole-hash rewrite, and a delta the script refuses because Redis no longer
+// holds this replica's write is rewritten whole, so readers never see a mix.
+func TestIngestNodeSnapshotWritesDeltasOnlyOverItsOwnWrite(t *testing.T) {
 	mr := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
+	hook := &ingestPathHook{}
+	client.AddHook(hook)
 	ctx := context.Background()
 
 	cfg := testRedisStoreConfig("")
-	cfg.FullResyncEvery = 100
 	replicaA := NewRedisStore(client, cfg, slog.New(slog.DiscardHandler))
 	replicaB := NewRedisStore(client, cfg, slog.New(slog.DiscardHandler))
-
-	at := time.Unix(0, time.Now().UnixNano())
-	snap := nodeReportSnapshot(at)
-	toWire := func(s Snapshot) NodeSnapshot {
-		t.Helper()
-		w, omitted, err := EncodeNodeSnapshot(s, 2000, 2000)
-		if err != nil || omitted {
-			t.Fatalf("encode: omitted=%v err=%v", omitted, err)
-		}
-		return w
-	}
-
-	// Seq 1 on replica A: initial full write.
-	if err := replicaA.IngestNodeSnapshot(ctx, "node:5", "gpu-1", 77, 1, toWire(snap), at, at.Add(30*time.Second)); err != nil {
-		t.Fatalf("seq 1: %v", err)
-	}
 	key := replicaA.snapshotKey("node:5")
+	base := time.Unix(0, time.Now().UnixNano())
+	snap := nodeReportSnapshot(base)
+	oneSession := cloneSnapshot(snap)
+	oneSession.Sessions[0].BytesAccepted += 2048
+	oneSession.Sessions = oneSession.Sessions[:1]
+	twoSessions := cloneSnapshot(oneSession)
+	twoSessions.Sessions = append(twoSessions.Sessions, SessionView{SessionID: "s3", Subject: UserSubject(9), BytesAccepted: 99})
+	otherBytes := cloneSnapshot(oneSession)
+	otherBytes.Sessions[0].BytesAccepted = 1
 
-	// Seq 2 on replica A: steady snapshot (only sequence/timestamp change) applies
-	// via delta and refreshes TTL.
+	ingest := func(store *RedisStore, seq uint64, snapshot Snapshot, want string) {
+		t.Helper()
+		wire, omitted, err := EncodeNodeSnapshot(snapshot, 2000, 2000)
+		if err != nil || omitted {
+			t.Fatalf("seq %d: encode: omitted=%v err=%v", seq, omitted, err)
+		}
+		scripts, rewrites := hook.scripts.Load(), hook.rewrites.Load()
+		at := base.Add(time.Duration(seq) * time.Second)
+		if err := store.IngestNodeSnapshot(ctx, "node:5", "gpu-1", 77, seq, wire, at, at.Add(30*time.Second)); err != nil {
+			t.Fatalf("seq %d: %v", seq, err)
+		}
+		got := map[[2]bool]string{{true, false}: "delta", {false, true}: "rewrite", {true, true}: "refused delta, rewrite"}[[2]bool{hook.scripts.Load() > scripts, hook.rewrites.Load() > rewrites}]
+		if got != want {
+			t.Fatalf("seq %d took %q, want %q", seq, got, want)
+		}
+	}
+	sessionsStored := func() []string {
+		t.Helper()
+		set, err := replicaA.LoadAll(ctx)
+		if err != nil || len(set.Errors) != 0 || len(set.Snapshots) != 1 {
+			t.Fatalf("LoadAll = %+v, err=%v", set, err)
+		}
+		var stored []string
+		for _, session := range set.Snapshots[0].Sessions {
+			stored = append(stored, session.SessionID+":"+strconv.FormatInt(session.BytesAccepted, 10))
+		}
+		return stored
+	}
+
+	ingest(replicaA, 1, snap, "rewrite")
 	mr.FastForward(10 * time.Second)
-	at2 := at.Add(time.Second)
-	if err := replicaA.IngestNodeSnapshot(ctx, "node:5", "gpu-1", 77, 2, toWire(snap), at2, at2.Add(30*time.Second)); err != nil {
-		t.Fatalf("seq 2: %v", err)
-	}
+	ingest(replicaA, 2, snap, "delta")
 	if ttl := mr.TTL(key); ttl < cfg.MembershipTTL-time.Second {
-		t.Fatalf("TTL not refreshed after steady delta: got %v, want ~%v", ttl, cfg.MembershipTTL)
+		t.Fatalf("TTL after a steady delta = %v, want ~%v", ttl, cfg.MembershipTTL)
+	}
+	ingest(replicaA, 3, oneSession, "delta")
+	if got := sessionsStored(); !reflect.DeepEqual(got, []string{"s1:6144"}) {
+		t.Fatalf("after a delta that changed s1 and removed s2: %v", got)
 	}
 
-	// Seq 3 on replica A: one session changed, one removed -> delta HSET + HDEL.
-	snap3 := cloneSnapshot(snap)
-	snap3.Sessions[0].BytesAccepted += 2048
-	snap3.Sessions = snap3.Sessions[:1]
-	at3 := at.Add(2 * time.Second)
-	if err := replicaA.IngestNodeSnapshot(ctx, "node:5", "gpu-1", 77, 3, toWire(snap3), at3, at3.Add(30*time.Second)); err != nil {
-		t.Fatalf("seq 3: %v", err)
-	}
-	set, err := replicaA.LoadAll(ctx)
-	if err != nil || len(set.Errors) != 0 || len(set.Snapshots) != 1 || len(set.Snapshots[0].Sessions) != 1 || set.Snapshots[0].Sessions[0].BytesAccepted != 6144 {
-		t.Fatalf("after seq 3 delta: set=%+v err=%v", set, err)
+	// Replica B takes report 4; replica A, back at 5, sees the gap.
+	ingest(replicaB, 4, twoSessions, "rewrite")
+	ingest(replicaA, 5, oneSession, "rewrite")
+	if got := sessionsStored(); !reflect.DeepEqual(got, []string{"s1:6144"}) {
+		t.Fatalf("after the handoff back to replica A: %v", got)
 	}
 
-	// Seq 4 arrives at replica B (different replica, adds session s3).
-	snap4 := cloneSnapshot(snap3)
-	snap4.Sessions = append(snap4.Sessions, SessionView{SessionID: "s3", Subject: UserSubject(9), BytesAccepted: 99})
-	at4 := at.Add(3 * time.Second)
-	if err := replicaB.IngestNodeSnapshot(ctx, "node:5", "gpu-1", 77, 4, toWire(snap4), at4, at4.Add(30*time.Second)); err != nil {
-		t.Fatalf("seq 4 on replica B: %v", err)
-	}
-
-	// Seq 5 returns to replica A with only s1 (s3 ended): replica A's cached meta
-	// does not match Redis, so ingestDeltaScript returns 0 and replica A falls
-	// back to a full replacement without leaving stale s3 behind.
-	at5 := at.Add(4 * time.Second)
-	if err := replicaA.IngestNodeSnapshot(ctx, "node:5", "gpu-1", 77, 5, toWire(snap3), at5, at5.Add(30*time.Second)); err != nil {
-		t.Fatalf("seq 5 on replica A: %v", err)
-	}
-	if client.HExists(ctx, key, "s:s3").Val() {
-		t.Fatal("stale session s3 survived cross-replica handoff")
-	}
-
-	// Evict the key out-of-band: next report on replica A must detect missing key
-	// and restore the full hash immediately.
+	// The key is evicted between two reports replica A takes in a row.
 	client.Del(ctx, key)
-	at6 := at.Add(5 * time.Second)
-	if err := replicaA.IngestNodeSnapshot(ctx, "node:5", "gpu-1", 77, 6, toWire(snap3), at6, at6.Add(30*time.Second)); err != nil {
-		t.Fatalf("seq 6 after eviction: %v", err)
+	ingest(replicaA, 6, oneSession, "refused delta, rewrite")
+	if got := sessionsStored(); !reflect.DeepEqual(got, []string{"s1:6144"}) {
+		t.Fatalf("after eviction: %v", got)
 	}
-	set, err = replicaA.LoadAll(ctx)
-	if err != nil || len(set.Errors) != 0 || len(set.Snapshots) != 1 || len(set.Snapshots[0].Sessions) != 1 || len(set.Snapshots[0].Transfers) != 1 {
-		t.Fatalf("after eviction recovery: set=%+v err=%v", set, err)
+
+	// Two replicas pass the fence for reports 7 and 8 and write them in the
+	// opposite order. Replica B's write has as many fields as replica A's last
+	// one, so only its metadata tells replica A's delta for 7 to stand down.
+	ingest(replicaB, 8, otherBytes, "rewrite")
+	ingest(replicaA, 7, oneSession, "refused delta, rewrite")
+	if got := sessionsStored(); !reflect.DeepEqual(got, []string{"s1:6144"}) {
+		t.Fatalf("after the reordered write: %v", got)
+	}
+}
+
+// ingestPathHook counts delta script runs and whole-hash rewrites.
+type ingestPathHook struct{ scripts, rewrites atomic.Int32 }
+
+func (h *ingestPathHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (h *ingestPathHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if name := cmd.Name(); name == "evalsha" || name == "eval" {
+			h.scripts.Add(1)
+		}
+		return next(ctx, cmd)
+	}
+}
+func (h *ingestPathHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return func(ctx context.Context, cmds []redis.Cmder) error {
+		for _, cmd := range cmds {
+			if cmd.Name() == "del" {
+				h.rewrites.Add(1)
+				break
+			}
+		}
+		return next(ctx, cmds)
 	}
 }
