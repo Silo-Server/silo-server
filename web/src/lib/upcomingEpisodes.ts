@@ -68,14 +68,17 @@ export type UnavailableArtwork =
  * The art an upcoming or missing episode's card shows: the episode's own
  * still, then the season poster, then the show poster, then nothing. A still
  * the server filled in from series artwork (still_is_episode_still false) does
- * not count as the episode's own.
+ * not count as the episode's own. `hideStills` is the profile's spoiler
+ * preference for unwatched episode images, which every episode without a file
+ * is: the card then starts at the season poster.
  */
 export function unavailableArtwork(
   episode: EpisodeListItem,
   seasonPosterUrl: string | undefined,
   seriesPosterUrl: string | undefined,
+  { hideStills = false }: { hideStills?: boolean } = {},
 ): UnavailableArtwork {
-  if (episode.still_url && episode.still_is_episode_still !== false) {
+  if (!hideStills && episode.still_url && episode.still_is_episode_still !== false) {
     return { kind: "still", url: episode.still_url };
   }
   if (seasonPosterUrl) return { kind: "season", url: seasonPosterUrl };
