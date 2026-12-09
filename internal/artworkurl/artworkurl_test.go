@@ -338,7 +338,9 @@ func TestDirectResolverWindowByKeyClass(t *testing.T) {
 	}{
 		{"versioned catalog key", versioned, 0, "72h0m0s"},
 		{"library poster", "library-posters/3.webp", 0, "0s"},
-		{"legacy key", "profile-avatars/1/p/w256.webp", 0, "15m0s"},
+		{"legacy key", "tmdb/movies/550/poster/w500.webp", 0, "15m0s"},
+		{"legacy avatar", "profile-avatars/1/p/w256.webp", 0, "0s"},
+		{"versioned avatar", "profile-avatars/1/p/" + testHex64 + "/w256.webp", 0, "72h0m0s"},
 		{"versioned key at a shorter lifetime", versioned, 15 * time.Minute, "0s"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -365,7 +367,7 @@ func TestDirectResolverRealSignerByKeyClass(t *testing.T) {
 	token := sigv4
 	token.PublicEndpoint, token.URLAuth, token.TokenSecret, token.TokenTTL = "https://cdn.example.test", s3client.URLAuthCloudflareToken, "secret", 10800
 	const (
-		legacy    = "profile-avatars/1/p/w256.webp"
+		legacy    = "tmdb/movies/550/poster/w500.webp"
 		poster    = "library-posters/3.webp"
 		versioned = "tmdb/movies/550/poster/w500." + testHex64 + ".webp"
 	)

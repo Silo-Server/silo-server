@@ -15,14 +15,15 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
-	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -36,11 +37,12 @@ type ProfileHandler struct {
 	}
 	// AccessGroups resolves the profile limit an account inherits from its
 	// access group. Nil resolves every account as ungrouped.
-	AccessGroups   access.GroupPolicyProvider
-	ProfileTokens  *access.ProfileTokenService
-	AvatarStore    profileAvatarStore
-	AvatarResolver artworkurl.Resolver
-	AvatarTTL      time.Duration
+	AccessGroups  access.GroupPolicyProvider
+	ProfileTokens *access.ProfileTokenService
+	// Avatars stores uploaded avatars, serves their links, and holds the
+	// account's avatar lock for every write. Nil, as in tests, or one without
+	// a store leaves uploads unavailable and takes no lock.
+	Avatars *profileavatar.Avatars
 	// ArtworkStore holds personal collection artwork; a profile delete
 	// removes the artwork of the collections it deleted.
 	ArtworkStore blobstore.Store
@@ -109,10 +111,7 @@ type ProfileHandler struct {
 
 // NewProfileHandler creates a new ProfileHandler.
 func NewProfileHandler(provider userstore.UserStoreProvider) *ProfileHandler {
-	return &ProfileHandler{
-		storeProvider: provider,
-		AvatarTTL:     15 * time.Minute,
-	}
+	return &ProfileHandler{storeProvider: provider}
 }
 
 // --- Request/Response types ---
@@ -341,14 +340,14 @@ func (h *ProfileHandler) ListProfiles(ctx context.Context, userID int) (ProfileL
 	}
 	return ProfileListView{
 		Profiles:            h.toProfileResponses(ctx, store, profiles),
-		AvatarUploadEnabled: h.AvatarStore != nil,
+		AvatarUploadEnabled: h.Avatars.Enabled(),
 		MaxProfiles:         maxProfiles,
 	}, nil
 }
 
 // AvatarUploadEnabled reports whether an avatar store is configured, so
 // avatar uploads can succeed.
-func (h *ProfileHandler) AvatarUploadEnabled() bool { return h.AvatarStore != nil }
+func (h *ProfileHandler) AvatarUploadEnabled() bool { return h.Avatars.Enabled() }
 
 // GetProfile reads one profile of the account: 404 not_found when the
 // account has no profile with that ID, so another account's profile is
@@ -734,14 +733,34 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 	// The profile columns and their canonical projections commit together. A
 	// failure cannot leave a 500 response whose legacy values look saved while
 	// canonical readers continue serving the previous preference.
-	if err := h.applyProfileUpdateSettingsSync(
-		ctx, store, userID, profileID, input, settingsSync, acting,
-	); err != nil {
-		if errors.Is(err, access.ErrProfileUnverified) {
-			return none, profileManagementError(err)
+	var syncErr error
+	// The web editor sends avatar with every save. An avatar equal to the
+	// stored one, compared in normalized form so a bare legacy preset matches
+	// its preset: reference, writes nothing, so the update takes no avatar lock.
+	if avatarRef != nil {
+		if current, err := normalizePresetAvatarReference(currentProfile.Avatar); err == nil && current == *avatarRef {
+			input.Avatar, avatarRef = nil, nil
+		}
+	}
+	if avatarRef != nil {
+		var lockErr error
+		syncErr, lockErr = h.syncReplacingAvatar(ctx, store, userID, profileID, input, settingsSync, acting)
+		if syncErr == nil && lockErr != nil {
+			return none, avatarError(lockErr, apiError(http.StatusInternalServerError, "internal_error", "Failed to store profile preferences"))
+		}
+	} else {
+		var changedKeys []string
+		changedKeys, syncErr = h.applyProfileUpdateSettingsSync(
+			ctx, store, userID, profileID, input, settingsSync, acting,
+		)
+		h.publishProfileSettingsEvents(ctx, userID, profileID, changedKeys)
+	}
+	if syncErr != nil {
+		if errors.Is(syncErr, access.ErrProfileUnverified) {
+			return none, profileManagementError(syncErr)
 		}
 		slog.ErrorContext(ctx, "profile update failed to sync canonical settings",
-			"component", "api", "user_id", userID, "profile_id", profileID, "error", err)
+			"component", "api", "user_id", userID, "profile_id", profileID, "error", syncErr)
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to store profile preferences")
 	}
 	// A new or removed PIN starts with a clean attempt count, so a manager
@@ -756,11 +775,6 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 	if profileScopeSet(req) {
 		notifySignalsChanged(ctx, h.RecWorker, userID, profileID)
 	}
-	if currentProfile.Avatar != "" && avatarRef != nil && avatarRefReplacesUpload(currentProfile.Avatar, *avatarRef) {
-		if cleanupErr := deleteUploadedAvatarObjects(ctx, h.AvatarStore, userID, profileID); cleanupErr != nil {
-			slog.WarnContext(ctx, "profile avatar cleanup failed after update", "component", "api", "user_id", userID, "profile_id", profileID, "error", cleanupErr)
-		}
-	}
 
 	// Re-read the profile to return the updated state.
 	profile, err := store.GetProfile(ctx, profileID)
@@ -769,6 +783,39 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 	}
 
 	return h.toProfileResponse(ctx, store, *profile), nil
+}
+
+// syncReplacingAvatar writes a profile update that sets the avatar, and removes
+// the avatar files it replaces, under the account's avatar lock. The files go
+// only when the settings sync commits. A failed sync is returned as syncErr,
+// as it is without the lock; lockErr is a lock failure or a missing profile.
+// The sync's settings events go out after the lock is released: a stalled
+// event bus must not extend the hold.
+func (h *ProfileHandler) syncReplacingAvatar(
+	ctx context.Context,
+	store userstore.UserStore,
+	userID int,
+	profileID string,
+	input userstore.UpdateProfileInput,
+	writes []profileSettingSync,
+	acting *userstore.Profile,
+) (syncErr, lockErr error) {
+	var changedKeys []string
+	lockErr = h.Avatars.WithLock(ctx, userID, store, func(ctx context.Context, held *profileavatar.Held) error {
+		if locked, err := held.Store().GetProfile(ctx, profileID); err != nil || locked == nil {
+			return apiError(http.StatusNotFound, "not_found", "Profile not found")
+		}
+		if err := held.Check(ctx); err != nil {
+			return err
+		}
+		if changedKeys, syncErr = h.applyProfileUpdateSettingsSync(ctx, held.Store(), userID, profileID, input, writes, acting); syncErr != nil {
+			return syncErr
+		}
+		held.Remove(ctx, profileID)
+		return nil
+	})
+	h.publishProfileSettingsEvents(ctx, userID, profileID, changedKeys)
+	return syncErr, lockErr
 }
 
 // codeProfileManagement is the error code of a household-management check
@@ -853,21 +900,54 @@ func (h *ProfileHandler) DeleteProfile(ctx context.Context, cmd ProfileDeleteCom
 	var auditErr error
 	var deleteErr error
 	var deletedCollections []string
-	if deleter, ok := store.(userstore.AuditedProfileDeleter); ok && auditmutation.Recording(ctx) {
-		deletedCollections, deleteErr = deleter.DeleteProfileAudited(ctx, profileID, func(tx pgx.Tx, deleted *userstore.Profile) error {
-			audit, auditErr = recordProfileMutation(ctx, tx, deleted, nil)
+	// followUp is the notification purge a wrapped store defers, so it runs
+	// after the avatar lock is released.
+	var followUp func(context.Context)
+	// The row delete and the removal of the profile's avatar files run under
+	// the account's avatar lock; the files go only when the delete commits. The
+	// delete itself is not cut short by the lock's hold bound.
+	err = h.Avatars.WithDeleteLock(ctx, userID, store, func(ctx context.Context, held *profileavatar.Held) error {
+		if err := held.Check(ctx); err != nil {
+			return err
+		}
+		var auditRow func(pgx.Tx, *userstore.Profile) error
+		if auditmutation.Recording(ctx) {
+			auditRow = func(tx pgx.Tx, deleted *userstore.Profile) error {
+				audit, auditErr = recordProfileMutation(ctx, tx, deleted, nil)
+				return auditErr
+			}
+		}
+		locked := held.Store()
+		if deferred, ok := locked.(userstore.DeferredProfileDeleter); ok {
+			deletedCollections, followUp, deleteErr = deferred.DeleteProfileDeferred(ctx, profileID, auditRow)
+		} else if deleter, ok := locked.(userstore.AuditedProfileDeleter); ok && auditRow != nil {
+			deletedCollections, deleteErr = deleter.DeleteProfileAudited(ctx, profileID, auditRow)
+		} else {
+			deletedCollections, deleteErr = locked.DeleteProfile(ctx, profileID)
+		}
+		// An audit or delete error leaves the files alone and ends the lock.
+		if auditErr != nil {
 			return auditErr
-		})
-	} else {
-		deletedCollections, deleteErr = store.DeleteProfile(ctx, profileID)
-	}
-	if auditErr != nil {
+		}
+		if deleteErr != nil {
+			return deleteErr
+		}
+		held.Remove(ctx, profileID)
+		return nil
+	})
+	switch {
+	case err == nil:
+	case auditErr != nil && errors.Is(err, auditErr):
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to delete profile")
-	}
-	if deleteErr != nil {
+	case deleteErr != nil && errors.Is(err, deleteErr):
 		return apiError(http.StatusNotFound, "not_found", "Profile not found")
+	default:
+		return avatarError(err, apiError(http.StatusInternalServerError, "internal_error", "Failed to delete profile"))
 	}
 	auditmutation.CommitMutation(ctx, audit)
+	if followUp != nil {
+		followUp(ctx)
+	}
 	if h.JellyfinSessionPurger != nil {
 		purgeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
@@ -880,11 +960,6 @@ func (h *ProfileHandler) DeleteProfile(ctx context.Context, cmd ProfileDeleteCom
 		defer cancel()
 		if withdrawErr := h.WatchlistRequestWithdrawer.WithdrawProfileWatchlistRequests(withdrawCtx, userID, profileID); withdrawErr != nil {
 			slog.WarnContext(ctx, "profile watchlist request withdrawal failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", withdrawErr)
-		}
-	}
-	if isUploadedAvatarRef(profile.Avatar) {
-		if cleanupErr := deleteUploadedAvatarObjects(ctx, h.AvatarStore, userID, profileID); cleanupErr != nil {
-			slog.WarnContext(ctx, "profile avatar cleanup failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", cleanupErr)
 		}
 	}
 	removeDeletedCollectionArtwork(ctx, h.ArtworkStore, userCollectionImagePrefix, deletedCollections...)
@@ -1086,10 +1161,17 @@ func (h *ProfileHandler) toProfileResponses(
 	return out
 }
 
+// WithAccountDelete runs an account's delete under its avatar lock and, when
+// the delete succeeds, removes the account's avatar files. It is for an
+// enabled avatar service.
+func (h *ProfileHandler) WithAccountDelete(ctx context.Context, userID int, del func(context.Context, pglock.Session) error) error {
+	return h.Avatars.WithAccountDelete(ctx, userID, del)
+}
+
 // ResolveAvatar is the avatar_source and avatar_url a profile's stored avatar
 // reference renders as, delivered through this handler's avatar store.
 func (h *ProfileHandler) ResolveAvatar(ctx context.Context, ref string) (source, url string) {
-	return resolveProfileAvatar(ctx, h.AvatarStore, h.AvatarTTL, ref, h.AvatarResolver)
+	return h.Avatars.URL(ctx, ref)
 }
 
 // profileResponseWith builds the DTO from a profile row and its already
