@@ -11,6 +11,7 @@ import (
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -379,7 +380,8 @@ func (h *PlaybackHandler) lowerBufferedVersionForIntent(r *http.Request, req pla
 
 // bufferedCandidateTracksV3 moves req's audio and subtitle to candidate, from
 // desired when the replan has it. ok is false when candidate would drop the
-// subtitle being shown, or the selection cannot be moved.
+// subtitle being shown, would change the language the viewer hears, or the
+// selection cannot be moved.
 func (h *PlaybackHandler) bufferedCandidateTracksV3(r *http.Request, req playback.StartRequestV3, base, candidate *models.MediaFile, audio int, desired *playback.DesiredTracksV3) (playback.StartRequestV3, int, bool) {
 	next := req
 	if desired != nil {
@@ -388,7 +390,15 @@ func (h *PlaybackHandler) bufferedCandidateTracksV3(r *http.Request, req playbac
 		if err != nil || (dropped && showsSubtitle) {
 			return next, 0, false
 		}
-		return next, requestAudioIndexV3(candidate, next), true
+		nextAudio := requestAudioIndexV3(candidate, next)
+		var want string
+		if desired.Audio != nil {
+			want = desired.Audio.Track.Language
+		}
+		if !sameAudioLanguageV3(want, audioTrackLanguageV3(candidate, nextAudio)) {
+			return next, 0, false
+		}
+		return next, nextAudio, true
 	}
 	dropped, err := h.remapSubtitleSelectionV3(r.Context(), base, candidate, &next)
 	if err != nil || dropped {
@@ -399,7 +409,30 @@ func (h *PlaybackHandler) bufferedCandidateTracksV3(r *http.Request, req playbac
 	if err := remapAudioSelectionV3(base, candidate, &next); err != nil {
 		return next, 0, false
 	}
-	return next, remapAudioIndexV3(base, candidate, audio), true
+	nextAudio := remapAudioIndexV3(base, candidate, audio)
+	if !sameAudioLanguageV3(audioTrackLanguageV3(base, audio), audioTrackLanguageV3(candidate, nextAudio)) {
+		return next, 0, false
+	}
+	return next, nextAudio, true
+}
+
+// sameAudioLanguageV3 reports whether moving from one audio language to
+// another keeps what the viewer hears. A lower buffered version saves
+// bandwidth; it is never worth a dub the viewer did not pick, when the source
+// can be transcoded down in its own language instead. An unknown language
+// cannot be compared, so it does not refuse the move.
+func sameAudioLanguageV3(current, candidate string) bool {
+	a, b := lang.PrimaryLanguage(current), lang.PrimaryLanguage(candidate)
+	return a == "" || b == "" || a == b
+}
+
+// audioTrackLanguageV3 is the language of file's audio track at index, empty
+// when it has no such track.
+func audioTrackLanguageV3(file *models.MediaFile, index int) string {
+	if file == nil || index < 0 || index >= len(file.AudioTracks) {
+		return ""
+	}
+	return file.AudioTracks[index].Language
 }
 
 func isHDRRangeV3(dynamicRange string) bool {
