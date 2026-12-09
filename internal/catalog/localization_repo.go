@@ -99,9 +99,19 @@ func (r *MediaItemLocalizationRepository) Upsert(ctx context.Context, loc *model
 // rebuilds only the language it fetched. keepTitle and keepText hold the fields
 // an admin locked, and manual translations stay, as Upsert keeps them. Localized
 // artwork is always provider artwork, and a locked slot never serves it, so all
-// of it goes.
+// of it goes. ClearLocalizedMatchTx does the same inside the identity write.
 func (r *MediaItemLocalizationRepository) ClearMatchText(ctx context.Context, contentID string, keepTitle, keepText bool) error {
-	_, err := r.pool.Exec(ctx, `
+	return clearLocalizedMatch(ctx, r.pool, contentID, keepTitle, keepText)
+}
+
+// ClearLocalizedMatchTx is ClearMatchText in tx, so the clear commits or rolls
+// back with the corrected identity.
+func ClearLocalizedMatchTx(ctx context.Context, tx pgx.Tx, contentID string, keepTitle, keepText bool) error {
+	return clearLocalizedMatch(ctx, tx, contentID, keepTitle, keepText)
+}
+
+func clearLocalizedMatch(ctx context.Context, db itemExecer, contentID string, keepTitle, keepText bool) error {
+	_, err := db.Exec(ctx, `
 		UPDATE media_item_localizations SET
 			title = CASE WHEN $2 THEN title ELSE '' END,
 			sort_title = CASE WHEN $2 THEN sort_title ELSE '' END,

@@ -3267,10 +3267,17 @@ func (s *MetadataService) mergeAndPersist(
 	// Identify of a book, the admin naming the book, counts as one too; the
 	// answers it fetches supply the claims again.
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
+	// A correction empties what it keeps outside the item row. The credits go
+	// before the new identity is stored: afterwards a retry is no correction,
+	// and nothing would clear them. Credits the new match does list replace the
+	// stored ones later on. The localized text and artwork go with the
+	// identity write.
+	var clearLocalizations *localizationClear
 	if corrected {
-		if err := s.clearPreviousMatchRows(ctx, contentID, item, locked, mergeLocked); err != nil {
+		if err := s.clearUnlistedCredits(ctx, contentID, item, mergeLocked); err != nil {
 			return nil, err
 		}
+		clearLocalizations = &localizationClear{keepTitle: isFieldLocked(locked, FieldName), keepText: isFieldLocked(locked, FieldOverview)}
 	}
 	persistedContentID, err := s.persistItemAndProviderIDs(
 		ctx,
@@ -3281,12 +3288,13 @@ func (s *MetadataService) mergeAndPersist(
 		len(durableIDs) == 0,
 		contentType,
 		itemWriteSteps{
-			identityChosen:  req.Mode == ModeIdentify,
-			clearChildEdits: replacesShow,
-			resetLocks:      resetsRow,
-			clearCredits:    (resetsRow || rebuildsRow) && creditsUnlisted(item, mergeLocked),
-			clearWorkClaims: clearsWorkClaims,
-			workClaims:      accumulator.WorkClaims,
+			identityChosen:     req.Mode == ModeIdentify,
+			clearLocalizations: clearLocalizations,
+			clearChildEdits:    replacesShow,
+			resetLocks:         resetsRow,
+			clearCredits:       (resetsRow || rebuildsRow) && creditsUnlisted(item, mergeLocked),
+			clearWorkClaims:    clearsWorkClaims,
+			workClaims:         accumulator.WorkClaims,
 		},
 	)
 	if err != nil {
@@ -3467,19 +3475,10 @@ func (s *MetadataService) mergeAndPersist(
 	}, nil
 }
 
-// clearPreviousMatchRows empties what a correction keeps outside the item row:
-// localized text and artwork and, when the new match lists none, credits. It
-// runs before the new identity is stored: afterwards a retry is no correction,
-// and nothing would clear them. Credits the new match does list replace the
-// stored ones later on.
-func (s *MetadataService) clearPreviousMatchRows(ctx context.Context, contentID string, item *models.MediaItem, locked, creditLocks []MetadataField) error {
-	if s.itemLocalizationRepo != nil {
-		if err := s.itemLocalizationRepo.ClearMatchText(ctx, contentID, isFieldLocked(locked, FieldName), isFieldLocked(locked, FieldOverview)); err != nil {
-			return err
-		}
-	}
-	return s.clearUnlistedCredits(ctx, contentID, item, creditLocks)
-}
+// localizationClear is the itemWriteSteps step that empties a corrected
+// item's localized text and artwork; keepTitle and keepText hold the fields an
+// admin locked.
+type localizationClear struct{ keepTitle, keepText bool }
 
 // creditsUnlisted reports whether the merged item lists no credits and a lock
 // holds neither group, so the stored credits have to go.
@@ -3502,23 +3501,30 @@ func (s *MetadataService) clearUnlistedCredits(ctx context.Context, contentID st
 }
 
 // itemWriteSteps are the extra writes that commit with an item's identity
-// write: an Identify's choice, clearing a replaced show's season and episode
+// write: an Identify's choice, a correction clearing its localized text and
+// artwork, clearing a replaced show's season and episode
 // edits, a Reset to Provider dropping the item's locks and the credits its
 // providers no longer list, a reset, an identity correction or a book's
 // Identify dropping its work ids, and the work ids the providers' answers claim.
 type itemWriteSteps struct {
-	identityChosen  bool
-	clearChildEdits bool
-	resetLocks      bool
-	clearCredits    bool
-	clearWorkClaims bool
-	workClaims      []bookid.WorkClaims
+	identityChosen bool
+	// clearLocalizations empties the localized text and artwork a correction
+	// replaces (ClearMatchText); nil leaves them.
+	clearLocalizations *localizationClear
+	clearChildEdits    bool
+	resetLocks         bool
+	clearCredits       bool
+	clearWorkClaims    bool
+	workClaims         []bookid.WorkClaims
 }
 
 // forRetry is the steps for the write retried after conflict recovery. A row
 // recovery merged into holds its own edits and locks; a retry on the same row
 // still owes the clears its first attempt rolled back.
 func (w itemWriteSteps) forRetry(sameRow bool) itemWriteSteps {
+	if !sameRow {
+		w.clearLocalizations = nil
+	}
 	w.clearChildEdits = w.clearChildEdits && sameRow
 	w.resetLocks = w.resetLocks && sameRow
 	w.clearCredits = w.clearCredits && sameRow
@@ -3542,6 +3548,13 @@ func (s *MetadataService) persistItemAndProviderIDs(
 	if itemRepo, ok := s.itemRepo.(*catalog.ItemRepository); ok && s.dbPool != nil {
 		if providerRepo, ok := s.providerIDRepo.(*catalog.ProviderIDRepository); ok && providerRepo != nil {
 			return s.persistItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, providerIDs, isNew, existingItem, missingDurableIDs, contentType, steps)
+		}
+	}
+	// Without a transaction the clear goes first: if it fails, the identity
+	// stays as it was and a retry is still a correction that clears.
+	if lc := steps.clearLocalizations; lc != nil && s.itemLocalizationRepo != nil {
+		if err := s.itemLocalizationRepo.ClearMatchText(ctx, item.ContentID, lc.keepTitle, lc.keepText); err != nil {
+			return "", err
 		}
 	}
 	contentID, err := s.persistItemAndProviderIDsLegacy(ctx, item, providerIDs, isNew, existingItem, missingDurableIDs, contentType)
@@ -3666,6 +3679,11 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 	if steps.clearChildEdits {
 		if err := catalog.ClearSeriesChildEditsTx(ctx, tx, item.ContentID); err != nil {
+			return err
+		}
+	}
+	if lc := steps.clearLocalizations; lc != nil {
+		if err := catalog.ClearLocalizedMatchTx(ctx, tx, item.ContentID, lc.keepTitle, lc.keepText); err != nil {
 			return err
 		}
 	}
