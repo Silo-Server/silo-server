@@ -198,6 +198,26 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  it("stops offering a season whose request the server refused", async () => {
+    // The server answers requestable for a season TMDB does not list, then
+    // refuses the request for it; offering it again would fail again.
+    const server = stubServer({ "season-2": "requestable" });
+    const queryClient = newClient();
+    const { result } = renderHook(() => useSeasonRequest(season(2), undefined, true), {
+      wrapper: wrapperFor(queryClient),
+    });
+    await waitFor(() => expect(result.current.kind).toBe("requestable"));
+    act(() => {
+      if (result.current.kind === "requestable") result.current.request();
+    });
+    await waitFor(() => expect(server.calls.some((c) => c.startsWith("POST"))).toBe(true));
+    act(() => server.settlePost(false));
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(server.calls.filter((c) => c === "GET season-2").length).toBeGreaterThanOrEqual(2);
+    expect(result.current.kind).toBe("none");
+    queryClient.clear();
+  });
+
   it("sends one request for a double click", async () => {
     const server = stubServer({ "season-2": "requestable" });
     const queryClient = newClient();
