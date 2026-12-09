@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
-	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/netguard"
@@ -331,7 +330,7 @@ func (c *Cacher) Cache(ctx context.Context, req CacheRequest) (*CacheResult, err
 		if req.ImageResolver == nil {
 			return nil, fmt.Errorf("imagecache: non-HTTP URL %q requires ImageResolver", url)
 		}
-		url = req.ImageResolver.ResolveImageURL(ctx, url, imagesize.ProviderDownloadVariant(metadata.ImageTypeToString(req.ImageType)))
+		url = req.ImageResolver.ResolveImageURL(ctx, url, "original")
 		if url == "" {
 			return nil, fmt.Errorf("imagecache: resolver returned empty URL for %q", req.SourceURL)
 		}

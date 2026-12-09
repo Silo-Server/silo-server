@@ -22,7 +22,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
-	"github.com/Silo-Server/silo-server/internal/imagesize"
+
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -901,7 +901,7 @@ func (p *ImageCacheProcessor) processOne(ctx context.Context, job *models.Metada
 			p.markFailed(ctx, job, "missing image resolver")
 			return imageCacheProcessResult{outcome: "failed"}
 		}
-		downloadURL = p.resolver.ResolveImageURL(ctx, job.SourcePath, imagesize.ProviderDownloadVariant(ImageTypeToString(imageType)))
+		downloadURL = p.resolver.ResolveImageURL(ctx, job.SourcePath, "original")
 		if downloadURL == "" {
 			p.markFailed(ctx, job, imageCacheEmptyResolvedURLError)
 			return imageCacheProcessResult{outcome: "failed"}

@@ -16,7 +16,6 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -486,7 +485,7 @@ func (s *PersonRefreshService) cachePersonPhoto(
 		if s.imageResolver == nil {
 			return "", "", fmt.Errorf("plugin image resolver is not configured")
 		}
-		downloadURL = s.imageResolver.ResolveImageURL(ctx, detail.PhotoPath, imagesize.ProviderDownloadVariant(ImageCacheImageProfile))
+		downloadURL = s.imageResolver.ResolveImageURL(ctx, detail.PhotoPath, "original")
 		if downloadURL == "" {
 			return "", "", fmt.Errorf("resolved empty URL for %q", detail.PhotoPath)
 		}

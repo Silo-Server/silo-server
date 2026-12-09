@@ -158,28 +158,6 @@ func PluginVariant(size Size) string {
 	}
 }
 
-// ProviderDownloadVariant returns the semantic plugin variant hint to request
-// when downloading provider artwork for local caching. Types whose cached
-// ladder caps well below 4K request a ladder-appropriate band instead of raw
-// studio originals:
-//   - profile (cast/crew headshots, max ladder rung w500): "large" (matches
-//     PhotoPluginVariant; TMDB serves h632 instead of multi-megabyte originals
-//     while keeping higher detail than card/featured's w185).
-//   - still and thumb (16:9 previews, max ladder rung w1280): "full" (largest
-//     sized rendition upstream offers, falling back to original when none is
-//     large enough, so w1280 is never starved).
-//   - poster, backdrop, logo, banner, clearart, disc, and unknown: "original".
-func ProviderDownloadVariant(imageType string) string {
-	switch strings.ToLower(strings.TrimSpace(imageType)) {
-	case artworkkey.ImageProfile:
-		return PluginVariantLarge
-	case artworkkey.ImageStill, artworkkey.ImageThumb:
-		return PluginVariantFull
-	default:
-		return PluginVariantOriginal
-	}
-}
-
 func widthVariant(width int) string {
 	return "w" + strconv.Itoa(width)
 }

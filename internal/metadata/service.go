@@ -23,7 +23,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
 	"github.com/Silo-Server/silo-server/internal/idgen"
-	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/metadata/showstatus"
@@ -11067,7 +11066,7 @@ func (s *MetadataService) ApplyItemImage(ctx context.Context, req ApplyItemImage
 	// Resolve plugin-prefixed URLs to downloadable HTTP URLs.
 	downloadURL := req.OriginalURL
 	if s.imageResolver != nil && !strings.HasPrefix(downloadURL, "http://") && !strings.HasPrefix(downloadURL, "https://") {
-		resolved := s.imageResolver.ResolveImageURL(ctx, downloadURL, imagesize.ProviderDownloadVariant(ImageTypeToString(req.ImageType)))
+		resolved := s.imageResolver.ResolveImageURL(ctx, downloadURL, "original")
 		if resolved == "" {
 			return nil, fmt.Errorf("failed to resolve image URL: %s", downloadURL)
 		}
