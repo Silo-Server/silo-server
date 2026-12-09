@@ -1,0 +1,72 @@
+package apiv2
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+)
+
+// CatalogItemRequestStateInput names the season whose request state is read.
+type CatalogItemRequestStateInput struct {
+	ID        string `path:"id" minLength:"1" doc:"Content id of a season item" example:"season-tvdb-95396-2"`
+	LibraryID ID     `query:"library_id" doc:"The library the season is being viewed in; picks its presentation when the series is in several"`
+}
+
+// CatalogItemRequestState is what a season page offers for requesting that
+// season (getCatalogItemRequestState).
+type CatalogItemRequestState struct {
+	State        string              `json:"state" enum:"requestable,requested,none" doc:"requestable: the season can be requested now, by POSTing request to createRequest. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, missing seasons not requestable, the season complete, another season of the title already requested, or the series has no TMDB ID)." example:"requestable"`
+	SeasonNumber int                 `json:"season_number" doc:"The season's number" example:"2"`
+	Request      *MediaRequestCreate `json:"request,omitempty" doc:"Present only when state is requestable: the createRequest body that requests exactly this season (seasons holds its number)"`
+}
+
+// CatalogItemRequestStateOutput is the getCatalogItemRequestState response.
+type CatalogItemRequestStateOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         CatalogItemRequestState
+}
+
+func registerCatalogItemRequestState(reg *Registry) {
+	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/request-state", "getCatalogItemRequestState", "catalog",
+		"Whether the viewer can request a season item's season, has it requested already, or neither, with the createRequest body that requests it. It gives the answer the series' request detail (getRequestMediaDetail) gives for that season, read from the server's own data only, so a season page can read it on every view. Covered by the unavailable-episodes capability.")), reg.getCatalogItemRequestState)
+}
+
+func (reg *Registry) getCatalogItemRequestState(ctx context.Context, in *CatalogItemRequestStateInput) (*CatalogItemRequestStateOutput, error) {
+	svc, p := reg.catalogItems()
+	if p != nil {
+		return nil, p
+	}
+	viewer, p := reg.itemViewer(ctx, ArtworkQuery{}.Artwork(), in.LibraryID, "")
+	if p != nil {
+		return nil, p
+	}
+	title, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) (handlers.SeasonRequestTitle, error) {
+		return svc.SeasonRequestTitle(ctx, v, in.ID)
+	})
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	out := &CatalogItemRequestStateOutput{CacheControl: cacheControlPrivateNoCache,
+		Body: CatalogItemRequestState{State: string(mediarequests.SeasonRequestNone), SeasonNumber: title.SeasonNumber}}
+	if reg.deps.Requests == nil {
+		return out, nil
+	}
+	requests, requestViewer, p := reg.requestViewer(ctx)
+	if p != nil {
+		return nil, p
+	}
+	state, err := requests.SeasonRequestState(ctx, requestViewer, mediarequests.SeasonRequestTitle{
+		TMDBID: title.TMDBID, TVDBID: title.TVDBID, IMDbID: title.IMDbID, Title: title.Title, Year: title.Year, Season: title.SeasonNumber,
+	})
+	if err != nil {
+		return nil, requestProblem(err)
+	}
+	out.Body.State = string(state.State)
+	if req := state.Request; req != nil {
+		out.Body.Request = &MediaRequestCreate{MediaType: string(req.MediaType), TMDBID: req.TMDBID, TVDBID: req.TVDBID, IMDbID: req.IMDbID,
+			Title: req.Title, Year: req.Year, Seasons: req.Seasons}
+	}
+	return out, nil
+}
