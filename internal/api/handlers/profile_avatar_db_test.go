@@ -664,29 +664,39 @@ func TestAvatarWritersSerializeDB(t *testing.T) {
 // no lock: the web editor sends avatar with every save, and an upload on
 // another profile of the account must not make that save answer 503.
 func TestUnchangedAvatarSaveTakesNoLockDB(t *testing.T) {
-	w := newAvdbEnv(t).world("postgres", 4, 300*time.Millisecond)
-	uid := w.account("serial-same", "main", "kid")
-	ctx := avdbCtx(t, 30*time.Second)
-	if err := w.setPreset(ctx, "seed", uid, "kid"); err != nil {
-		t.Fatal(err)
-	}
+	// The stored avatar in its canonical form, and as the bare preset an older
+	// build stored, which the editor sends back as its preset: reference.
+	for _, stored := range []string{"preset:avatar-1", "avatar-1"} {
+		t.Run(stored, func(t *testing.T) {
+			w := newAvdbEnv(t).world("postgres", 4, 300*time.Millisecond)
+			uid := w.account("serial-same", "main", "kid")
+			ctx := avdbCtx(t, 30*time.Second)
+			store, err := w.inner.ForUser(ctx, uid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.UpdateProfile(ctx, "kid", userstore.UpdateProfileInput{Avatar: &stored}); err != nil {
+				t.Fatal(err)
+			}
 
-	gate := w.store.gate(t, "U1", "put-done", 2)
-	holder := avdbGo(func() (ProfileView, error) { return w.upload(ctx, "U1", uid, "main", 1) })
-	gate.waitReached(t)
-	renamed := "Kid renamed"
-	if _, err := w.h.UpdateProfile(w.adminCtx(ctx, "P1", false), ProfileUpdateCommand{
-		UserID: uid, ProfileID: "kid", AccountAdmin: true,
-		Request: ProfileUpdateRequest{Name: &renamed, Avatar: new("preset:avatar-1")},
-	}); err != nil {
-		t.Fatalf("a save with the avatar unchanged, while an upload held the lock: %v", err)
-	}
-	if profile := w.profile(uid, "kid"); profile == nil || profile.Name != renamed || profile.Avatar != "preset:avatar-1" {
-		t.Errorf("profile after the save = %+v, want the new name and the same preset", profile)
-	}
-	gate.open()
-	if r := avdbWait(t, "the holder", holder); r.err != nil {
-		t.Fatalf("holder: %v", r.err)
+			gate := w.store.gate(t, "U1", "put-done", 2)
+			holder := avdbGo(func() (ProfileView, error) { return w.upload(ctx, "U1", uid, "main", 1) })
+			gate.waitReached(t)
+			renamed := "Kid renamed"
+			if _, err := w.h.UpdateProfile(w.adminCtx(ctx, "P1", false), ProfileUpdateCommand{
+				UserID: uid, ProfileID: "kid", AccountAdmin: true,
+				Request: ProfileUpdateRequest{Name: &renamed, Avatar: new("preset:avatar-1")},
+			}); err != nil {
+				t.Fatalf("a save with the avatar unchanged, while an upload held the lock: %v", err)
+			}
+			if profile := w.profile(uid, "kid"); profile == nil || profile.Name != renamed || profile.Avatar != stored {
+				t.Errorf("profile after the save = %+v, want the new name and the stored avatar %q", profile, stored)
+			}
+			gate.open()
+			if r := avdbWait(t, "the holder", holder); r.err != nil {
+				t.Fatalf("holder: %v", r.err)
+			}
+		})
 	}
 }
 

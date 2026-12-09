@@ -198,3 +198,29 @@ func TestJellyfinUserAvatarCacheHeaders(t *testing.T) {
 		}
 	})
 }
+
+// TestJellyfinUserAvatarOtherPreconditions pins what the early 304 leaves
+// alone: it answers only a plain revalidation. If-Match, which RFC 9110
+// evaluates first, and If-None-Match: *, which asks whether the object exists,
+// go through the standard path after the read.
+func TestJellyfinUserAvatarOtherPreconditions(t *testing.T) {
+	f := newAvatarRouteFixture(t)
+	f.setAvatar(t, "upload:"+versionedOriginal)
+	etag := f.fetch(t, "", "").Header().Get("ETag")
+	query := url.Values{"userId": {compatUserID(f.pseudoID)}}
+	req := httptest.NewRequest(http.MethodGet, "/UserImage?"+query.Encode(), nil)
+	req.Header.Set("If-None-Match", etag)
+	req.Header.Set("If-Match", `"another"`)
+	rec := httptest.NewRecorder()
+	f.handler.HandleUserImage(rec, req)
+	if rec.Code != http.StatusPreconditionFailed {
+		t.Errorf("a failing If-Match with a matching If-None-Match answered %d, want 412", rec.Code)
+	}
+
+	if _, err := f.blobs.Delete(t.Context(), []string{versionedAvatar}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := f.fetch(t, "", "*"); rec.Code != http.StatusNotFound {
+		t.Errorf("If-None-Match: * for an avatar whose object is gone answered %d, want 404", rec.Code)
+	}
+}

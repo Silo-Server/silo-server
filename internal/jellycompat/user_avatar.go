@@ -170,12 +170,12 @@ func (a *compatUserAvatars) read(ctx context.Context, key string) (userAvatarIma
 	return userAvatarImage{data: data, contentType: contentType, modTime: info.ModTime}, nil
 }
 
-// ifNoneMatch reports whether an If-None-Match header is "*" or names etag,
-// compared weakly as RFC 9110 has it for this header.
-func ifNoneMatch(header, etag string) bool {
+// ifNoneMatchLists reports whether an If-None-Match header lists etag,
+// compared weakly as RFC 9110 has it for this header. "*" is not a match
+// here: it asks whether the object exists, which only a read answers.
+func ifNoneMatchLists(header, etag string) bool {
 	for candidate := range strings.SplitSeq(header, ",") {
-		candidate = strings.TrimSpace(candidate)
-		if candidate == "*" || strings.TrimPrefix(candidate, "W/") == etag {
+		if strings.TrimPrefix(strings.TrimSpace(candidate), "W/") == etag {
 			return true
 		}
 	}
@@ -235,11 +235,14 @@ func (h *ImagesHandler) serveUserAvatar(w http.ResponseWriter, r *http.Request, 
 		cacheControl = artworkkey.ResponseCacheControl(ref.key, time.Time{}, h.clock())
 	}
 	// A versioned key never changes its bytes, so its revision is a strong
-	// ETag and a matching revalidation needs no storage read.
+	// ETag and a revalidation that lists it needs no storage read. A request
+	// with another precondition, which RFC 9110 evaluates first, goes through
+	// http.ServeContent after the read like any other.
 	var etag string
 	if parts, ok := artworkkey.ParseAvatarKey(ref.key); ok && parts.Revision != "" {
 		etag = `"` + parts.Revision + `"`
-		if ifNoneMatch(r.Header.Get("If-None-Match"), etag) {
+		if r.Header.Get("If-Match") == "" && r.Header.Get("If-Unmodified-Since") == "" &&
+			ifNoneMatchLists(r.Header.Get("If-None-Match"), etag) {
 			w.Header().Set("ETag", etag)
 			w.Header().Set("Cache-Control", cacheControl)
 			w.WriteHeader(http.StatusNotModified)

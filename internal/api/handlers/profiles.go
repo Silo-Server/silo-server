@@ -734,10 +734,13 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 	// failure cannot leave a 500 response whose legacy values look saved while
 	// canonical readers continue serving the previous preference.
 	var syncErr error
-	if avatarRef != nil && *avatarRef == strings.TrimSpace(currentProfile.Avatar) {
-		// The web editor sends avatar with every save. An unchanged avatar
-		// writes nothing, so the update takes no avatar lock.
-		input.Avatar, avatarRef = nil, nil
+	// The web editor sends avatar with every save. An avatar equal to the
+	// stored one, compared in normalized form so a bare legacy preset matches
+	// its preset: reference, writes nothing, so the update takes no avatar lock.
+	if avatarRef != nil {
+		if current, err := normalizePresetAvatarReference(currentProfile.Avatar); err == nil && current == *avatarRef {
+			input.Avatar, avatarRef = nil, nil
+		}
 	}
 	if avatarRef != nil {
 		var lockErr error
