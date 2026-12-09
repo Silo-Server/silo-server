@@ -38,8 +38,13 @@ type QueryExecutor struct {
 	// executor rebinds them.
 	SourceCTE  string
 	SourceJoin string
-	Pool       *pgxpool.Pool
-	Scope      string
+	// SourceOrderOnly marks a source that orders the scope without limiting
+	// it: its SourceWhere is TRUE or only binds the SourceArgs its SourceOrder
+	// reads, as in a section's See All order. limitsCandidates ignores such a
+	// source.
+	SourceOrderOnly bool
+	Pool            *pgxpool.Pool
+	Scope           string
 	// BaseRelationSQL, when set, replaces the default "media_items mi" source.
 	// The relation must already be aliased as "mi".
 	BaseRelationSQL string
