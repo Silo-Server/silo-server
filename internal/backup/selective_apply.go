@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/plugins"
@@ -557,27 +558,69 @@ func (a *applier) writeBlob(ctx context.Context, from, to string) error {
 
 // writeBlobTo is writeBlob into the named store.
 func (a *applier) writeBlobTo(ctx context.Context, storeName, from, to string) error {
+	_, err := a.writeBlobNamed(ctx, storeName, from, to, nil)
+	return err
+}
+
+// writeBlobNamed is writeBlobTo for a destination that depends on the bytes.
+// to names the destination in messages until the bytes are read; when name is
+// not nil, the object is written under name(data) instead, computed from the
+// bytes the checks below cover and the write stores. It returns the key
+// written.
+func (a *applier) writeBlobNamed(ctx context.Context, storeName, from, to string, name func(data []byte) string) (string, error) {
+	store, err := a.blobStore(storeName)
+	if err != nil {
+		return "", err
+	}
+	data, err := a.readBlob(from, to)
+	if err != nil {
+		return "", err
+	}
+	if name != nil {
+		to = name(data)
+	}
+	if err := checkRestoredBlob(to, data); err != nil {
+		return "", err
+	}
+	if err := createBlob(ctx, store, to, data); err != nil {
+		return "", err
+	}
+	return to, nil
+}
+
+// blobStore is the named store, or an error when this server has none.
+func (a *applier) blobStore(storeName string) (blobstore.Store, error) {
 	store := a.s.stores[storeName]
 	if store == nil {
-		return fmt.Errorf("this server has no %s storage", storeName)
+		return nil, fmt.Errorf("this server has no %s storage", storeName)
 	}
+	return store, nil
+}
+
+// readBlob reads an archive member into memory within the bound a restored
+// file may have (a restored file meets the checks an upload of it would). to
+// names the destination in messages.
+func (a *applier) readBlob(from, to string) ([]byte, error) {
 	f, size, err := a.rs.openBlob(from)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	// A restored file meets the checks an upload of it would.
 	if size > maxRestoredFile {
-		return fmt.Errorf("%w: %s is %s, over the %s any upload may be", ErrRestoredFileRefused, to, formatBytes(uint64(size)), formatBytes(maxRestoredFile))
+		return nil, fmt.Errorf("%w: %s is %s, over the %s any upload may be", ErrRestoredFileRefused, to, formatBytes(uint64(size)), formatBytes(maxRestoredFile))
 	}
 	data, err := io.ReadAll(f)
 	if err != nil {
-		return fmt.Errorf("reading %s: %w", from, err)
+		return nil, fmt.Errorf("reading %s: %w", from, err)
 	}
-	if err := checkRestoredBlob(to, data); err != nil {
-		return err
-	}
-	err = blobstore.CreateExclusive(ctx, store, to, bytes.NewReader(data), blobstore.MediaType(to))
+	return data, nil
+}
+
+// createBlob writes data under to exclusively (see writeBlob): an object with
+// the same bytes is left as it is, one with other bytes is ErrBlobConflict,
+// and a store that cannot create exclusively is ErrBlobNotExclusive.
+func createBlob(ctx context.Context, store blobstore.Store, to string, data []byte) error {
+	err := blobstore.CreateExclusive(ctx, store, to, bytes.NewReader(data), blobstore.MediaType(to))
 	switch {
 	case err == nil:
 		return nil
@@ -586,7 +629,7 @@ func (a *applier) writeBlobTo(ctx context.Context, storeName, from, to string) e
 	case !errors.Is(err, blobstore.ErrExists):
 		return fmt.Errorf("writing %s: %w", to, err)
 	}
-	same, err := sameObject(ctx, store, to, f, size)
+	same, err := sameObject(ctx, store, to, data)
 	if err != nil {
 		return err
 	}
@@ -596,28 +639,23 @@ func (a *applier) writeBlobTo(ctx context.Context, storeName, from, to string) e
 	return nil
 }
 
-// sameObject compares a stored object with an extracted file by size and
+// sameObject compares a stored object with the bytes in hand by size and
 // SHA-256.
-func sameObject(ctx context.Context, store blobstore.Store, key string, f *os.File, size int64) (bool, error) {
+func sameObject(ctx context.Context, store blobstore.Store, key string, data []byte) (bool, error) {
 	body, info, err := store.Get(ctx, key)
 	if err != nil {
 		return false, fmt.Errorf("reading %s: %w", key, err)
 	}
 	defer func() { _ = body.Close() }()
-	if info.Size != size {
+	if info.Size != int64(len(data)) {
 		return false, nil
 	}
-	stored, local := sha256.New(), sha256.New()
+	stored := sha256.New()
 	if _, err := io.Copy(stored, body); err != nil {
 		return false, fmt.Errorf("reading %s: %w", key, err)
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return false, err
-	}
-	if _, err := io.Copy(local, f); err != nil {
-		return false, err
-	}
-	return bytes.Equal(stored.Sum(nil), local.Sum(nil)), nil
+	local := sha256.Sum256(data)
+	return bytes.Equal(stored.Sum(nil), local[:]), nil
 }
 
 // ---- Libraries ----
@@ -698,8 +736,17 @@ func libraryInput(e LibraryEntry) catalog.CreateFolderInput {
 }
 
 // restoreLibraryPoster writes the poster under the new library's key before
-// the row that references it; a rollback leaves an orphan for the orphan
-// sweeps. It returns the key to store, or "" when there is none.
+// the row that references it. A failure between the write and the row leaves
+// the object with no row and no collector reservation, and nothing deletes it:
+// the storage sweep skips library-posters/. A restore attempt takes a new key,
+// so each failed attempt leaves one object of at most the poster size limit. It
+// returns the key to store, or "" when there is none.
+//
+// A versioned poster (artworkkey.IsLibraryPosterKey) keeps its versioned shape
+// under the new library's directory. Its name carries the SHA-256 of its bytes,
+// and any cache may keep that name for a month, so the sum comes from the bytes
+// the restore checks and writes, never from the archive's file name: an archive
+// whose name and bytes disagree cannot put other bytes under a cached name.
 func (a *applier) restoreLibraryPoster(ctx context.Context, key string, libraryID int, item *ReportItem) (string, error) {
 	if key == "" {
 		return "", nil
@@ -709,8 +756,16 @@ func (a *applier) restoreLibraryPoster(ctx context.Context, key string, libraryI
 		item.Notes = append(item.Notes, "Its poster was missing from the backup.")
 		return "", nil
 	}
-	poster := fmt.Sprintf("library-posters/%d%s", libraryID, path.Ext(key))
-	if err := a.writeBlob(ctx, key, poster); err != nil {
+	ext := path.Ext(key)
+	legacy := artworkkey.LegacyLibraryPosterKey(libraryID, ext)
+	var name func(data []byte) string
+	if artworkkey.IsLibraryPosterKey(key) {
+		name = func(data []byte) string {
+			return artworkkey.LibraryPosterKeyFor(libraryID, data, ext)
+		}
+	}
+	poster, err := a.writeBlobNamed(ctx, storeAssets, key, legacy, name)
+	if err != nil {
 		return "", err
 	}
 	return poster, nil

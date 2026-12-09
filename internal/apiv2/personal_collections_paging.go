@@ -3,7 +3,6 @@ package apiv2
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
@@ -37,6 +36,11 @@ type collectionContinuation struct {
 	Query    *catalogsvc.QueryCursor          `json:"q,omitempty"`
 	Revision int64                            `json:"r"`
 	Position userstore.CollectionItemPosition `json:"p"`
+	// Member is Position's member id, sealed, when the page ends on a member
+	// the viewer can't open: the cursor must not tell the viewer which title
+	// that is. A page ending on a title it showed keeps the id in Position,
+	// which every server version reads.
+	Member string `json:"m,omitempty"`
 }
 
 func registerCollectionPaging(reg *Registry) {
@@ -49,7 +53,12 @@ func registerCollectionPaging(reg *Registry) {
 	})
 }
 func collectionPageScope(ctx context.Context, operation, filter string) CursorScope {
-	return CursorScope{OperationID: operation, Security: strconv.Itoa(claimsFrom(ctx).UserID) + ":" + profileFrom(ctx) + ":" + viewerScopeDigest(ctx), Filter: filter, Sort: "position", Tiebreaker: collectionItemTiebreaker}
+	return collectionPageScopeFor(requestCollectionBinding(ctx), operation, filter)
+}
+
+// collectionPageScopeFor is collectionPageScope bound to binding.
+func collectionPageScopeFor(binding, operation, filter string) CursorScope {
+	return CursorScope{OperationID: operation, Security: binding, Filter: filter, Sort: "position", Tiebreaker: collectionItemTiebreaker}
 }
 func collectionPageOptions(c *Cursors, s CursorScope, cursor string, limit int) (userstore.CollectionItemsPageOptions, *Problem) {
 	o := userstore.CollectionItemsPageOptions{Limit: limit}
@@ -57,6 +66,13 @@ func collectionPageOptions(c *Cursors, s CursorScope, cursor string, limit int) 
 		var pos collectionContinuation
 		if p := c.Decode(s, cursor, &pos); p != nil {
 			return o, p
+		}
+		if pos.Member != "" {
+			id, ok := c.open(pos.Member)
+			if !ok {
+				return o, NewProblem(TypeInvalidCursor, "The cursor is malformed, tampered with, or belongs to a different query.")
+			}
+			pos.Position.MediaItemID = id
 		}
 		if pos.Revision <= 0 || (pos.Position.MediaItemID == "" && pos.Query == nil) {
 			return o, NewProblem(TypeInvalidCursor, "The continuation has no collection witness.")
@@ -68,7 +84,11 @@ func collectionPageOptions(c *Cursors, s CursorScope, cursor string, limit int) 
 	}
 	return o, nil
 }
-func collectionPageNext(c *Cursors, s CursorScope, more bool, revision int64, last *userstore.CollectionItemPosition, query *catalogsvc.QueryCursor) (string, error) {
+
+// collectionPageNext mints the cursor of a page that has more. shown is the
+// member id of the last item the page answers, or empty when it answers none;
+// a continuation after any other member seals that member's id.
+func collectionPageNext(c *Cursors, s CursorScope, more bool, revision int64, last *userstore.CollectionItemPosition, query *catalogsvc.QueryCursor, shown string) (string, error) {
 	if !more {
 		return "", nil
 	}
@@ -78,25 +98,42 @@ func collectionPageNext(c *Cursors, s CursorScope, more bool, revision int64, la
 	if last == nil {
 		return "", NewProblem(TypeInternalError, "The page has no continuation witness.")
 	}
-	return c.Encode(s, collectionContinuation{Revision: revision, Position: *last})
+	if last.MediaItemID == shown {
+		return c.Encode(s, collectionContinuation{Revision: revision, Position: *last})
+	}
+	member, err := c.seal(last.MediaItemID)
+	if err != nil {
+		return "", err
+	}
+	return c.Encode(s, collectionContinuation{Revision: revision, Position: userstore.CollectionItemPosition{Position: last.Position}, Member: member})
 }
+
+// personalCollectionPager pages a personal collection's items under an
+// explicit access filter.
+type personalCollectionPager interface {
+	PersonalCollectionItemsPage(context.Context, int, string, string, catalogsvc.AccessFilter, userstore.CollectionItemsPageOptions, *catalogsvc.QueryCursor) (handlers.PersonalCollectionPageView, error)
+}
+
 func (reg *Registry) personalCollectionPage(ctx context.Context, c *Cursors, in *PersonalCollectionItemsInput) (*PersonalCollectionItemsOutput, error) {
-	s, ok := reg.deps.PersonalCollections.(interface {
-		PersonalCollectionItemsPage(context.Context, int, string, string, catalogsvc.AccessFilter, userstore.CollectionItemsPageOptions, *catalogsvc.QueryCursor) (handlers.PersonalCollectionPageView, error)
-	})
+	s, ok := reg.deps.PersonalCollections.(personalCollectionPager)
 	if !ok {
 		return nil, unavailable("collection paging")
 	}
-	u, p := actingUserID(ctx)
-	if p != nil {
+	if _, p := actingUserID(ctx); p != nil {
 		return nil, p
 	}
-	scope := collectionPageScope(ctx, "getCollectionItems", string(in.ID))
+	return pagePersonalCollection(ctx, s, c, requestCollectionOwner(ctx), handlers.AccessFilterFromContext(ctx, ""), "getCollectionItems", in)
+}
+
+// pagePersonalCollection pages owner's collection in.ID under access, with
+// cursors bound to owner and operationID.
+func pagePersonalCollection(ctx context.Context, s personalCollectionPager, c *Cursors, o collectionOwner, access catalogsvc.AccessFilter, operationID string, in *PersonalCollectionItemsInput) (*PersonalCollectionItemsOutput, error) {
+	scope := collectionPageScopeFor(o.binding, operationID, string(in.ID))
 	opts, p := collectionPageOptions(c, scope, in.Cursor, in.Limit)
 	if p != nil {
 		return nil, p
 	}
-	v, e := s.PersonalCollectionItemsPage(ctx, u, profileFrom(ctx), string(in.ID), handlers.AccessFilterFromContext(ctx, ""), opts, collectionQueryPosition(c, scope, in.Cursor))
+	v, e := s.PersonalCollectionItemsPage(ctx, o.userID, o.profileID, string(in.ID), access, opts, collectionQueryPosition(c, scope, in.Cursor))
 	if e != nil {
 		return nil, collectionProblem(e)
 	}
@@ -108,7 +145,11 @@ func (reg *Registry) personalCollectionPage(ctx context.Context, c *Cursors, in 
 		}
 		items = append(items, PersonalCollectionItem{CollectionID: ID(i.CollectionID), MediaItemID: ID(i.MediaItemID), Title: i.Title, Position: i.Position, AddedAt: *stamp})
 	}
-	next, e := collectionPageNext(c, scope, v.HasMore, v.Revision, v.Last, v.Query)
+	shown := ""
+	if len(v.Items) > 0 {
+		shown = v.Items[len(v.Items)-1].MediaItemID
+	}
+	next, e := collectionPageNext(c, scope, v.HasMore, v.Revision, v.Last, v.Query, shown)
 	if e != nil {
 		return nil, e
 	}
@@ -139,7 +180,11 @@ func (reg *Registry) libraryCollectionPage(ctx context.Context, c *Cursors, in *
 	for _, i := range v.Items {
 		items = append(items, catalogItemOfListing(i, sel))
 	}
-	next, e := collectionPageNext(c, scope, v.HasMore, v.Revision, v.Last, v.Query)
+	shown := ""
+	if len(v.Items) > 0 {
+		shown = v.Items[len(v.Items)-1].ContentID
+	}
+	next, e := collectionPageNext(c, scope, v.HasMore, v.Revision, v.Last, v.Query, shown)
 	if e != nil {
 		return nil, e
 	}

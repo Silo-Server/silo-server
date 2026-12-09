@@ -129,41 +129,6 @@ func webhookTestRow() DeliveryRow {
 	}
 }
 
-// fakePresigner fakes the catalog image resolver: every path presigns to a
-// recognizable server-storage URL.
-type fakePresigner struct{}
-
-func (fakePresigner) PresignImageURL(_ context.Context, path, _, _ string) string {
-	return "https://s3.example.com/" + path + "?sig=abc"
-}
-
-// relativePresigner fakes local artwork delivery: signed root-relative URLs.
-type relativePresigner struct{}
-
-func (relativePresigner) PresignImageURL(_ context.Context, path, _, _ string) string {
-	return "/api/v2/artwork/" + path + "?exp=1&sig=abc"
-}
-
-var (
-	digestOverview = strings.Repeat("A long synopsis sentence that keeps going. ", 12)
-	digestGenres   = []string{"Science Fiction & Fantasy", "Action & Adventure", "Documentary"}
-)
-
-type discordDigestCase struct {
-	name  string
-	items int
-	// wantEmbeds, when set, is the exact embed count expected.
-	wantEmbeds int
-	// links is the provider links each embed's description must keep.
-	links int
-	// fullTeasers requires every teaser to be sent unshortened.
-	fullTeasers bool
-	// fullTitles and fullFields require over-long titles and field values to
-	// be clipped exactly to Discord's character limits, no shorter.
-	fullTitles, fullFields bool
-	build                  func() ([]byte, error)
-}
-
 func TestGenericWebhookPayloadAndSignature(t *testing.T) {
 	row := webhookTestRow()
 	payload, err := BuildGenericWebhookPayload(row, "01HOOK", false)

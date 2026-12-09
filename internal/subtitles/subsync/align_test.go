@@ -270,14 +270,3 @@ func assertTiming(t *testing.T, got, want subtitles.Timing, runtime float64) {
 		}
 	}
 }
-
-func BenchmarkAlign(b *testing.B) {
-	const runtime = 7200.0
-	cues := dialogCues(1, runtime)
-	windows := speechFor(cues, subtitles.Timing{Scale: 25 / 23.976, OffsetMS: 2000}, spread(runtime, 120, 12), 120, 7)
-	for b.Loop() {
-		if _, err := Align(windows, cues); err != nil {
-			b.Fatal(err)
-		}
-	}
-}

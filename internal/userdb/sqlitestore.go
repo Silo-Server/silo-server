@@ -374,6 +374,18 @@ func (s *SQLiteUserStore) AddCollectionItem(_ context.Context, collectionID, med
 	return AddCollectionItem(s.db, collectionID, mediaItemID, position)
 }
 
+var _ userstore.CollectionItemsAppender = (*SQLiteUserStore)(nil)
+
+func (s *SQLiteUserStore) AppendCollectionItems(ctx context.Context, collectionID string, mediaItemIDs []string) ([]string, error) {
+	var added []string
+	err := s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
+		var err error
+		added, err = AppendCollectionItems(ctx, exec, collectionID, mediaItemIDs)
+		return err
+	})
+	return added, err
+}
+
 func (s *SQLiteUserStore) RemoveCollectionItem(_ context.Context, collectionID, mediaItemID string) error {
 	return RemoveCollectionItem(s.db, collectionID, mediaItemID)
 }
@@ -556,6 +568,12 @@ func (s *SQLiteUserStore) SetCollectionSortPreference(_ context.Context, pref us
 
 func (s *SQLiteUserStore) GetCollectionSortPreference(_ context.Context, profileID, collectionKind, collectionID string) (*userstore.CollectionSortPreference, error) {
 	return GetCollectionSortPreference(s.db, profileID, collectionKind, collectionID)
+}
+
+var _ userstore.CollectionSortPreferenceLister = (*SQLiteUserStore)(nil)
+
+func (s *SQLiteUserStore) ListCollectionSortPreferences(ctx context.Context, profileID string) ([]userstore.CollectionSortPreference, error) {
+	return ListCollectionSortPreferences(ctx, s.db, profileID)
 }
 
 func (s *SQLiteUserStore) ClearCollectionSortPreference(_ context.Context, profileID, collectionKind, collectionID string) error {

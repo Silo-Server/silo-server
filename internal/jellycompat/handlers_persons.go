@@ -25,18 +25,16 @@ type PersonsHandler struct {
 	personRepo personSearchSource
 	content    ContentService
 	codec      *ResourceIDCodec
-	images     *ImageCache
 	serverID   string
 	imageTags  *imageTagSigner
 }
 
 // NewPersonsHandler creates a new persons handler.
-func NewPersonsHandler(personRepo *catalog.PersonRepository, content ContentService, codec *ResourceIDCodec, images *ImageCache, serverID, imageTagSecret string) *PersonsHandler {
+func NewPersonsHandler(personRepo *catalog.PersonRepository, content ContentService, codec *ResourceIDCodec, serverID, imageTagSecret string) *PersonsHandler {
 	return &PersonsHandler{
 		personRepo: personRepo,
 		content:    content,
 		codec:      codec,
-		images:     images,
 		serverID:   serverID,
 		imageTags:  newImageTagSigner(imageTagSecret),
 	}

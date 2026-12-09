@@ -54,6 +54,8 @@ export interface SyncedDraft {
   /** The MDBList and TMDB list links, as typed. */
   mdblistLink: string;
   tmdbListLink: string;
+  /** An MDBList list's order. */
+  mdblistOrder: MDBListFeedOrder;
   /** Blank takes the whole list. */
   limit?: number;
   /** Server: a cron expression. Personal: a schedule name. "" = no scheduled sync. */
@@ -77,6 +79,7 @@ export function emptySyncedDraft(): SyncedDraft {
     list: null,
     mdblistLink: "",
     tmdbListLink: "",
+    mdblistOrder: "rank",
     schedule: "",
     filled: { name: "", description: "", schedule: "" },
     kept: [],
@@ -89,9 +92,91 @@ const MDBLIST_HOSTS = new Set(["mdblist.com", "www.mdblist.com"]);
 /** `URL.port` is "" for the scheme's default port. */
 const MDBLIST_PORTS = new Set(["", "80", "443"]);
 
-/** The link as sent: no `?query`, `#fragment` or trailing slash; a `/json` ending stays. */
+/**
+ * The link without its `?query`, `#fragment` or trailing slash; a `/json`
+ * ending stays. `withMDBListOrder` puts the order back before it is sent.
+ */
 export function cleanMDBListLink(raw: string): string {
   return raw.trim().replace(/#.*$/, "").replace(/\?.*$/, "").replace(/\/+$/, "");
+}
+
+/**
+ * How an MDBList list orders its titles: MDBList's ranking (its feed's
+ * default), or the order the list's owner arranged by hand, which MDBList
+ * calls Custom Order. MDBList doesn't say whether a list has one.
+ */
+export type MDBListFeedOrder = "rank" | "custom";
+
+/**
+ * The feed's `sort` value for Custom Order. The server keeps a link's query for
+ * the public feed; a private list read through the MDBList API stays in rank order.
+ */
+const CUSTOM_ORDER_SORT = "usort";
+
+/**
+ * The link as a URL, or null. Earlier builds stored `/json` after the query
+ * (`?sort=usort/json`); the server drops it on sync, and so does this.
+ */
+function parsedLink(link: string): URL | null {
+  let url: URL;
+  try {
+    url = new URL(link.trim());
+  } catch {
+    return null;
+  }
+  while (url.search.endsWith("/json")) url.search = url.search.slice(0, -"/json".length).trim();
+  return url;
+}
+
+/** The order a stored or pasted MDBList link asks for. */
+function orderOfURL(url: URL | null): MDBListFeedOrder {
+  return url?.searchParams.get("sort") === CUSTOM_ORDER_SORT ? "custom" : "rank";
+}
+
+export function mdblistOrderOf(link: string): MDBListFeedOrder {
+  return orderOfURL(parsedLink(link));
+}
+
+/**
+ * The list a link names, whatever its scheme, `www.`, query, fragment, case or
+ * `/json` ending, including one still being typed ("/j" to "/jso").
+ */
+function listOf(link: string): string {
+  return cleanMDBListLink(link)
+    .replace(/^https?:\/\/(?:www\.)?/i, "")
+    .replace(/\/j(?:s(?:on?)?)?$/i, "")
+    .toLowerCase();
+}
+
+/**
+ * The order once the link changes from `previous` to `next`: Custom order when
+ * `next` newly asks for it, the current `order` while it still names the same
+ * list, the order of a saved list's `stored` link when the edit comes back to
+ * that list, and MDBList ranking for any other list.
+ */
+export function orderAfterLinkChange(
+  previous: string,
+  next: string,
+  order: MDBListFeedOrder,
+  stored = "",
+): MDBListFeedOrder {
+  const sameList = listOf(previous) === listOf(next);
+  const asked = mdblistOrderOf(next);
+  if (asked === "custom" && !(sameList && mdblistOrderOf(previous) === "custom")) return "custom";
+  if (sameList) return order;
+  return stored && listOf(stored) === listOf(next) ? mdblistOrderOf(stored) : "rank";
+}
+
+/** `link` asking for `order`; a link that already does comes back as it is. */
+export function withMDBListOrder(link: string, order: MDBListFeedOrder): string {
+  const parsed = parsedLink(link);
+  if (!parsed || orderOfURL(parsed) === order) return link;
+  if (order === "custom") {
+    parsed.searchParams.set("sort", CUSTOM_ORDER_SORT);
+  } else {
+    parsed.searchParams.delete("sort");
+  }
+  return parsed.toString();
 }
 
 /** A franchise list's TMDB collection ID as typed: a positive whole number, or null. */

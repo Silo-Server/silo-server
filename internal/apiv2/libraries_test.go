@@ -332,15 +332,6 @@ func decodeJSON(t *testing.T, rec interface{ String() string }, into any) {
 	}
 }
 
-type rootPage struct {
-	Items []map[string]json.RawMessage `json:"items"`
-	Page  struct {
-		NextCursor string `json:"next_cursor"`
-		HasMore    bool   `json:"has_more"`
-	} `json:"page"`
-	Total int `json:"total"`
-}
-
 // unmatchedItemIgnoreFixtureCases pin the ignored view of the unmatched
 // list and the mark that puts an item there. The ignore and unignore cases
 // leave the shared fake as they found it.

@@ -410,6 +410,84 @@ func TestCorrectionClearsWhatTheNewMatchLacks(t *testing.T) {
 	}
 }
 
+// A correction drops the previous title's artwork where the new match has
+// none, cached or not, so the item page shows no logo instead of the wrong
+// show's. A locked slot and art from the item's own folder stay, and artwork the
+// new match sends applies.
+func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
+	const (
+		contentID = "146000000000000100"
+		oldLogo   = "tmdb://logo/old.png"
+		sidecar   = "file:///media/Film/poster.jpg"
+	)
+	for _, tc := range []struct {
+		name     string
+		cacheOn  bool
+		logoPath string
+		noSource bool // a row cached before sources were recorded
+		locked   []MetadataField
+		newLogo  string // in the new match's metadata response
+		language string
+		wantLogo string
+	}{
+		{name: "cached logo, caching on", cacheOn: true, logoPath: "tmdb/movie/100/logo/original.webp"},
+		{name: "cached logo, caching off", logoPath: "tmdb/movie/100/logo/original.webp"},
+		{name: "provider logo, caching on", cacheOn: true, logoPath: oldLogo},
+		{name: "provider logo, caching off", logoPath: oldLogo},
+		{name: "cached logo with no recorded source", cacheOn: true, logoPath: "tmdb/movie/100/logo/original.webp", noSource: true},
+		{name: "library logo with no recorded source stays", cacheOn: true, logoPath: "local/movie/146000000000000100/ab12/logo/original.webp", noSource: true, wantLogo: "local/movie/146000000000000100/ab12/logo/original.webp"},
+		{name: "locked logo stays", cacheOn: true, logoPath: oldLogo, locked: []MetadataField{FieldLogo}, wantLogo: oldLogo},
+		{name: "new match's logo applies", cacheOn: true, logoPath: oldLogo, newLogo: "tmdb://logo/new.png", wantLogo: "tmdb://logo/new.png"},
+		// Only a write in the item's own language picks the base row's
+		// artwork, so a correction in another language leaves it as stored,
+		// sources included.
+		{name: "a write in another language leaves the base row's artwork", cacheOn: true, logoPath: oldLogo, language: "fr", wantLogo: oldLogo},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTestHarness()
+			h.service.autoCacheImages.Store(tc.cacheOn)
+			seedWrongMatch(t, h, contentID)
+			item := h.itemRepo.items[contentID]
+			item.LogoPath, item.LogoSourcePath = tc.logoPath, oldLogo
+			if tc.noSource {
+				item.LogoSourcePath = ""
+			}
+			// The folder's own poster, still waiting for its cache job.
+			item.PosterSourcePath = sidecar
+			item.LockedFields = lockFields(tc.locked...)
+			item.DefaultMetadataLanguage = "en"
+			language := tc.language
+			if language == "" {
+				language = "en"
+			}
+			provider := &imageArtProvider{slug: "capture", metadata: &MetadataResult{
+				HasMetadata: true, Title: "A Film", ProviderIDs: map[string]string{"tmdb": "200"}, LogoPath: tc.newLogo,
+			}}
+			if _, err := h.service.ProcessWithProviders(t.Context(), ProcessRequest{
+				ContentID: contentID, ProviderIDs: map[string]string{"tmdb": "200"}, Language: language, Mode: ModeIdentify,
+			}, []Provider{provider}); err != nil {
+				t.Fatalf("ProcessWithProviders: %v", err)
+			}
+			got, err := h.itemRepo.GetByID(t.Context(), contentID)
+			if err != nil {
+				t.Fatalf("load item: %v", err)
+			}
+			if got.LogoPath != tc.wantLogo {
+				t.Errorf("logo_path = %q, want %q", got.LogoPath, tc.wantLogo)
+			}
+			if tc.wantLogo == "" && got.LogoSourcePath != "" {
+				t.Errorf("logo_source_path = %q, want empty", got.LogoSourcePath)
+			}
+			if got.PosterSourcePath != sidecar {
+				t.Errorf("poster_source_path = %q, want the folder's %q", got.PosterSourcePath, sidecar)
+			}
+			if tc.language != "" && got.LogoSourcePath != oldLogo {
+				t.Errorf("logo_source_path = %q, want the stored %q", got.LogoSourcePath, oldLogo)
+			}
+		})
+	}
+}
+
 // A correction to a title with no listed credits drops the wrong title's, except
 // a group a lock holds. A confirmed match leaves them alone.
 func TestCorrectionClearsCreditsTheNewMatchLacks(t *testing.T) {

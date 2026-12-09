@@ -539,6 +539,12 @@
       "value": "Tämä solmu on asetettu palvelimen käyttöönottomäärityksissä. Poista solmu sieltä ja käynnistä API-palvelimet uudelleen, jotta voit hallita sitä täällä."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Tämä laitepariliitos on vanhentunut, peruttu tai jo käytetty. Aloita ”Lisää Mac” uudelleen hallintapaneelissa."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2217,6 +2223,12 @@
       "value": "Pois"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Kirkkaus tallennetaan vain tälle laitteelle. Muut laitteet käyttävät profiilin asetuksia."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2749,18 @@
     {
       "type": 0,
       "value": "Tekstityksen ulkoasu"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Aseta tekstitykselle erillinen kirkkaus SDR-, HDR- ja Dolby Vision -toistoa varten."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Tekstityksen kirkkaus"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36532,6 +36556,12 @@
       "value": "."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Tekstityksen kirkkaus"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -45801,6 +45831,12 @@
       "value": "Jotta nämäkin siirtyvät, kukin henkilö tuo ne omalta Plex-tililtään kohdassa Asetukset → Historian tuonti."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46119,6 +46155,12 @@
     {
       "type": 0,
       "value": "Täsmätty"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -55587,6 +55629,232 @@
       "value": "Tunnistamaton"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Avaa Silo Node -sovellus Macissa ja liitä tämä teksti siihen. Teksti toimii kerran tunnin kuluessa."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node -sovellus"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Lisää Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Peruuta laitepariliitos"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Mukautetut osoitteet"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Kirjoita molemmat osoitteet itse, esimerkiksi käänteisen välityspalvelimen takana."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lähiverkko"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Palvelin ja Mac ovat samassa verkossa."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Molemmat ovat samassa tailnetissä. Tailscalen on oltava käynnissä itse palvelinkoneessa, ei pelkästään Silon Tailscale-laajennuksessa."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Miten palvelin ja Mac tavoittavat toisensa"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Tämän palvelimen osoitteiden lataaminen epäonnistui, joten laitepariliitosta ei voi vielä luoda."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopioitu"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopioi"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Luo laitepariliitos"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Käytä Apple silicon -sirulla varustettua Macia transkoodaussolmuna. Se muuntaa videota omalla laitteistollaan."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac ilmoitti osoitteen, joka ei kuulu verkkoosi tai Tailscaleen. Käytä mukautettuja osoitteita."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Toinen solmu käyttää jo Macin osoitetta."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Palvelin tavoitti Macin, mutta ei voinut lukea sen ominaisuuksia."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Macin FFmpeg ei läpäissyt VideoToolbox-tarkistusta. Katso solmun loki Macissa."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Macin osoitteessa vastaa jokin muu. Tarkista portti tai käytä mukautettuja osoitteita."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Palvelin ei saa yhteyttä Maciin. Jos Macin palomuuri on päällä, salli saapuvat yhteydet Silo-solmulle tai käytä mukautettuja osoitteita."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Osoite, jota palvelin käyttää Macille"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nimi"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Tämä näyttää julkiselta osoitteelta, joten solmun video kulkisi verkkosi ulkopuolelle. Käytä lähiverkon tai Tailscalen osoitetta, jos voit."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac tarvitsee Apple silicon -sirun ja käyttäjän, joka pysyy kirjautuneena. Jos Mac minissä ei ole näyttöä, ota automaattinen kirjautuminen käyttöön ja estä sitä menemästä lepotilaan."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Osoite, jota Mac käyttää tälle palvelimelle"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac asentaa. Palvelin tarkistaa, saako se yhteyden Maciin…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " on valmis ja muuntaa videota VideoToolboxin avulla."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Tämä laitepariliitos on vanhentunut. Aloita alusta."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac yrittää uudelleen, kunnes tämä laitepariliitos vanhenee."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Tämä laitepariliitos peruttiin."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Odotetaan Macia…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Avaa Pääte Macissa, liitä tämä komento ja paina Return. Komento toimii kerran tunnin kuluessa."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Pääte"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Lisää Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Tätä yhteyttä ei ole salattu. Käytä sitä vain luotetussa verkossa."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55961,6 +56229,41 @@
     {
       "type": 0,
       "value": "Poista solmu"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kirjastokansio, jota tämä solmu ei saa lukea:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kirjastokansiota, joita tämä solmu ei saa lukea:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Solmu näkee nämä kansiot, mutta ei saa lukea niitä. Korjaa kansioiden käyttöoikeudet tai salli Macissa solmu kohdassa Järjestelmäasetukset › Tietosuoja ja suojaus › Tiedostot ja kansiot. Siihen asti niissä olevien tiedostojen työt suoritetaan toisessa solmussa tai palvelimella."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56483,6 +56786,64 @@
     {
       "type": 0,
       "value": "Transkoodaussolmu 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Lisää kansio"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Solmu ei saa lukea tätä kansiota. Korjaa sen käyttöoikeudet tai salli Macissa solmu kohdassa Järjestelmäasetukset › Tietosuoja ja suojaus › Tiedostot ja kansiot."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Kirjastokansiot tässä solmussa"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Tarvitaan vain, jos tämä solmu liittää kirjaston eri polkuihin kuin palvelin, kuten Mac, joka liittää SMB-jaon kansioon /Volumes. Luettelemattomat kansiot luetaan palvelimen polusta."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Täytä molemmat kansiot täydellisinä polkuina, jotka alkavat merkillä /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Solmu ei näe tätä kansiota. Tarkista, että jako on liitetty solmuun."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Sama kansio tässä solmussa"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Poista kansio "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Kansio palvelimella"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57425,6 +57786,41 @@
     {
       "type": 0,
       "value": "Verkko"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kirjastokansio puuttuu tästä solmusta:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kirjastokansiota puuttuu tästä solmusta:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Puuttuvassa kansiossa olevien tiedostojen työt suoritetaan toisessa solmussa tai palvelimella, kunnes kansio on taas saatavilla tässä solmussa."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -70736,6 +71132,90 @@
       "value": "Synkronoi verkkomerkinnät"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", merkintä "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Poista"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Jokainen osoite näkyy sen lähteen alla, joka löysi sen ensimmäisenä, joten jokin omista merkinnöistäsi voi näkyä toisessa ryhmässä ja muuttunut osoite voi näkyä kahdesti noin viiden minuutin ajan."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Ilmoittamasi päätepisteet"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Johdettu UDP-portista "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Havaittu tällä palvelimella"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Oma merkintä"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Isäntäkoneen osoite"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Reitittimen porttiohjaus"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Julkinen osoite STUN-palvelimelta"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Arvattu STUN-osoitteesta ja portista"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Osoitteet, joita tämä palvelin tarjoaa laitteille"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70774,10 +71254,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Lisää osoite"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Lisäosoitteet, joiden kautta laitteet voivat yrittää muodostaa suoran yhteyden tähän palvelimeen: enintään kahdeksan merkintää muodossa host:port pilkuilla erotettuina, IP-osoitteina tai DNS-niminä. Käytä ulkoista porttia, jonka reititin tai palomuuri välittää eteenpäin; se voi poiketa palvelimen omasta UDP-portista."
+      "value": "Enintään 8 lisäosoitetta, joita laitteet voivat kokeilla. Kukin on IP-osoite tai DNS-nimi ja ulkoinen portti, jonka reititin tai palomuuri välittää eteenpäin; se voi poiketa palvelimen UDP-portista."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -70820,10 +71306,88 @@
       "value": "Tähän palvelimeen ei ole yhdistetty suoraan yhtään laitetta."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Mikään laite ei vastaa hakua ”"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Etäosoite"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Hae laitteen tai tilin mukaan"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " laitteesta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " laitteesta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -70922,10 +71486,28 @@
       "value": "Soketin lähetyspuskuri"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Verkko"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Tämä palvelin"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Isäntäkoneen viritys"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Isäntäkoneen säädöt ja kuuntelijat"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -71030,6 +71612,16 @@
       "value": "Porttikartoitus"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Julkinen IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -71051,7 +71643,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Tämän ottaminen käyttöön avaa UDP-portin suoria yhteyksiä varten ja pyytää reititintä ohjaamaan sen, kun Porttiohjaus on päällä. Suorita tarkistus tutkii vain nykyisen tilan."
+      "value": "Suorita tarkistus -toiminto kysyy STUN-palvelimilta tämän palvelimen julkista osoitetta ja etsii Porttiohjauksen ollessa päällä reititintä, joka voi ohjata portteja, muuttamatta mitään."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71374,16 +71966,56 @@
       "value": "Tuntematon"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Lisää palvelin"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Enintään 8 pilkulla erotettua host:port-merkintää. Jätä tyhjäksi, niin käytetään oletuksia."
+      "value": "Enintään 8 palvelinta, jotka kertovat Silolle sen julkisen osoitteen; jos niitä ei ole, Silo käyttää oletuksiaan."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-palvelimet"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " laite yhdistetty suoraan"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " laitetta yhdistetty suoraan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -74608,6 +75240,36 @@
     {
       "type": 0,
       "value": "Transkoodaa 1080p-versiosta 4K-tiedoston sijaan, kun molemmat ovat olemassa."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Transkoodauksen esiasetus"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Tasapainoinen"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Säätää transkoodatun toiston koodausnopeuden ja suoratoistokapasiteetin suhdetta kuvanlaatuun."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Laatu"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Nopeus"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -111595,6 +112257,30 @@
       "value": "Seuraa"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-järjestys"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Mukautettu järjestys"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Mukautettu järjestys noudattaa järjestystä, joka on asetettu käsin Custom Order -toiminnolla listan MDBList-sivulla. Valitse MDBList-sijoitus listoille, joita kukaan ei ole järjestänyt uudelleen. Yksityiset listat tulevat aina MDBList-sijoituksen mukaisessa järjestyksessä. Jos haluat näyttää kohteet tässä järjestyksessä, pidä kentän Järjestys arvona Listan järjestys."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-sijoitus"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -116775,6 +117461,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "K"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "J"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–J"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -116799,6 +117511,20 @@
       "value": "Avoinna"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -116807,6 +117533,92 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Jaksot "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "J"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Sisältyy videoon "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "Tässä videossa"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " jakso"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " jaksoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -116835,6 +117647,66 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "Kausi "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", jaksot "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "Kausi "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", jaksot "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -137319,6 +138191,12 @@
       "value": "Muilla profiileilla ei ole ikäraja- tai ikäsuositusrajoitusta."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Valitut profiilit voivat katsoa kaikkia tämän kokoelman nimikkeitä, vaikka ne ylittäisivät profiilin rajan. Myös kokoelman päivittyessä lisätyt nimikkeet sallitaan."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137509,6 +138387,90 @@
     {
       "type": 0,
       "value": "Haetaan…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimike"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimikettä"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimike · Keskeytetty: tämä palvelimen kokoelma on piilotettu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimikettä · Keskeytetty: tämä palvelimen kokoelma on piilotettu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -144039,6 +145001,12 @@
       "value": "Asetusten yhteensopivuuden tarkistus epäonnistui"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Muuta kirkkautta"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -145305,6 +146273,12 @@
     {
       "type": 0,
       "value": "Edistyminen"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -146750,7 +147724,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopioi katseluhistoria, katselulista ja suosikit kerran Embystä, Plexistä tai Jellyfinistä."
+      "value": "Kopioi katseluhistoria kerran Embystä, Plexistä tai Jellyfinistä sekä lähteen tallentamat katselulista, suosikit ja arviot."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -151463,6 +152437,60 @@
       "value": "Tausta ja sijainti"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Aseta tekstitykselle erillinen kirkkaus SDR-, HDR- ja Dolby Vision -toistoa varten. Himmentää teksti-, ASS- ja PGS-tekstityksiä ilman läpinäkyvyyttä."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Kirkkaus Dolby Vision -toistossa."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision -kirkkaus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Kirkkaus HDR10-, HDR10+- ja HLG-toistossa."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR-kirkkaus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Esikatselun dynamiikka-alue"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Kirkkaus tavallisen dynamiikka-alueen toistossa."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR-kirkkaus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Kirkkaus"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -151943,6 +152971,46 @@
     {
       "type": 0,
       "value": "Taustan peittävyys"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Kirkkaus"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Toistetaan muodossa "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Himmentää teksti-, ASS- ja PGS-tekstityksiä tekemättä niistä läpinäkyviä."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

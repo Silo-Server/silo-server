@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 
 import type { PolicyVendorModule } from "@/api/adminPolicy";
-import { RegoEditor } from "@/components/policy/RegoEditor";
 import {
   Accordion,
   AccordionContent,
@@ -14,12 +14,23 @@ import { useT } from "@/i18n";
 import { policyDomainMeta } from "./policyPresentation";
 import { groupVendorModules, parseRankLadder, type LadderTier } from "./vendorBaseline";
 
+// Loads CodeMirror only when an admin expands a baseline module's Rego source.
+const RegoEditor = lazy(() =>
+  import("@/components/policy/RegoEditor").then((module) => ({ default: module.RegoEditor })),
+);
+
 const DOMAIN_ORDER = ["scope", "permission", "action"] as const;
 
 function ModuleSourceAccordion({ module }: { module: PolicyVendorModule }) {
   const t = useT();
+  const [open, setOpen] = useState(false);
   return (
-    <Accordion type="single" collapsible>
+    <Accordion
+      type="single"
+      collapsible
+      value={open ? "source" : ""}
+      onValueChange={(value) => setOpen(value === "source")}
+    >
       <AccordionItem value="source" className="border-0">
         <AccordionTrigger className="text-muted-foreground py-2 text-xs font-medium hover:no-underline [&>svg]:hidden">
           <span className="inline-flex items-center gap-1">
@@ -31,7 +42,17 @@ function ModuleSourceAccordion({ module }: { module: PolicyVendorModule }) {
           </span>
         </AccordionTrigger>
         <AccordionContent>
-          <RegoEditor value={module.source} readOnly height="320px" />
+          {open && (
+            <Suspense
+              fallback={
+                <p className="text-muted-foreground text-sm">
+                  {t("web.admin.access.policy.editor.loading")}
+                </p>
+              }
+            >
+              <RegoEditor value={module.source} readOnly height="320px" />
+            </Suspense>
+          )}
         </AccordionContent>
       </AccordionItem>
     </Accordion>
@@ -180,7 +201,15 @@ export function PolicyVendorViewer() {
         <section key={module.path} className="surface-panel-subtle rounded-2xl p-5">
           <h3 className="font-mono text-sm font-semibold">{module.path}</h3>
           <div className="mt-3">
-            <RegoEditor value={module.source} readOnly height="320px" />
+            <Suspense
+              fallback={
+                <p className="text-muted-foreground text-sm">
+                  {t("web.admin.access.policy.editor.loading")}
+                </p>
+              }
+            >
+              <RegoEditor value={module.source} readOnly height="320px" />
+            </Suspense>
           </div>
         </section>
       ))}

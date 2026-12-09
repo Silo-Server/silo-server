@@ -3,17 +3,36 @@ package database
 import (
 	"context"
 	"fmt"
+	"math"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/database/queryattr"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // jitOff is the jit setting Silo runs with, on its own connections and in the
 // tuner's server recommendations.
 const jitOff = "off"
+
+const (
+	// defaultPoolMaxConnIdleTime closes burst connections promptly once load
+	// subsides. pgxpool's default is 30 minutes, which leaves every backend
+	// opened during startup or a scan holding private memory while idle.
+	defaultPoolMaxConnIdleTime = 2 * time.Minute
+	// defaultPoolHealthCheckPeriod checks idle connections often enough that
+	// defaultPoolMaxConnIdleTime takes effect promptly.
+	defaultPoolHealthCheckPeriod = 30 * time.Second
+	// defaultPoolStatementCacheCapacity bounds per-connection server-side
+	// prepared statements. pgx's default is 512 per connection, which accumulates
+	// 15-35 MiB of cached plans per PostgreSQL backend across Silo's schema.
+	// Capping at 64 keeps hot queries planned in PostgreSQL without re-parsing
+	// on every execution while pgx DEALLOCATEs colder statements.
+	defaultPoolStatementCacheCapacity = 64
+)
 
 // NewPool creates a new PostgreSQL connection pool using the provided
 // DatabaseConfig. It configures the pool with the specified maximum number of
@@ -25,13 +44,9 @@ func NewPool(ctx context.Context, cfg config.DatabaseConfig) (*pgxpool.Pool, err
 // NewPoolForRole labels a pool with a bounded operational purpose.
 func NewPoolForRole(ctx context.Context, cfg config.DatabaseConfig, role string) (*pgxpool.Pool, error) {
 	role = telemetry.Role(role)
-	poolCfg, err := pgxpool.ParseConfig(cfg.URL)
+	poolCfg, err := parsePoolConfig(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("parsing database URL: %w", err)
-	}
-
-	if cfg.MaxConnections > 0 {
-		poolCfg.MaxConns = int32(cfg.MaxConnections)
 	}
 	poolCfg.AfterConnect = prepareConnection
 
@@ -48,6 +63,35 @@ func NewPoolForRole(ctx context.Context, cfg config.DatabaseConfig, role string)
 
 	postgresPools.add(pool, role)
 	return pool, nil
+}
+
+// parsePoolConfig parses cfg.URL and applies Silo's low-footprint pool defaults
+// for settings the connection string (or pg_service.conf) did not explicitly
+// choose. pgconn.ParseConfig runs the exact libpq/URL parser pgxpool uses and
+// leaves pool and cache parameters intact in RuntimeParams before pgx/pgxpool
+// consume them.
+func parsePoolConfig(cfg config.DatabaseConfig) (*pgxpool.Config, error) {
+	rawCfg, err := pgconn.ParseConfig(cfg.URL)
+	if err != nil {
+		return nil, err
+	}
+	poolCfg, err := pgxpool.ParseConfig(cfg.URL)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.MaxConnections > 0 {
+		poolCfg.MaxConns = int32(min(cfg.MaxConnections, math.MaxInt32))
+	}
+	if _, ok := rawCfg.RuntimeParams["pool_max_conn_idle_time"]; !ok {
+		poolCfg.MaxConnIdleTime = defaultPoolMaxConnIdleTime
+	}
+	if _, ok := rawCfg.RuntimeParams["pool_health_check_period"]; !ok {
+		poolCfg.HealthCheckPeriod = defaultPoolHealthCheckPeriod
+	}
+	if _, ok := rawCfg.RuntimeParams["statement_cache_capacity"]; !ok {
+		poolCfg.ConnConfig.StatementCacheCapacity = defaultPoolStatementCacheCapacity
+	}
+	return poolCfg, nil
 }
 
 // prepareConnection sets up each new pool connection.

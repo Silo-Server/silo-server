@@ -165,9 +165,18 @@ func (reg *Registry) adminProfileCapabilities(out *AdminAccountCapabilitiesOutpu
 	_, settingsFilter := d.AdminAccountSettings.(adminAccountSettingsFilterer)
 	_, plugins := d.PluginSettings.(adminPluginSettings)
 	cursors := len(d.CursorSecret) > 0
+	_, collections := d.PersonalCollections.(AdminPersonalCollectionService)
+	_, lifecycle := d.PersonalCollections.(personalCollectionLifecycle)
+	_, imports := d.CollectionImports.(personalCollectionImportLifecycle)
+	_, serverCollections := d.LibraryCollections.(interface {
+		ListServerCollections(context.Context, catalogsvc.AccessFilter) (handlers.ServerCollectionsView, error)
+	})
+	_, libraryCollections := d.LibraryCollections.(AdminLibraryCollectionPager)
 	_, dismissals := d.HomeDismissals.(AdminHomeDismissalLister)
 	avatars, _ := d.Profiles.(interface{ AvatarUploadEnabled() bool })
+	sections := target && d.AdminProfileSections != nil
 
+	out.ProfileCollections = target && cursors && collections && lifecycle && imports && serverCollections && libraryCollections
 	out.ProfileCatalog = target && cursors && d.CatalogBrowse != nil && d.CatalogItems != nil && d.CatalogAccess != nil
 	out.ProfileLibraries = target && libraries
 	out.SettingsEffective = target && settingsMore
@@ -175,7 +184,13 @@ func (reg *Registry) adminProfileCapabilities(out *AdminAccountCapabilitiesOutpu
 	out.SettingsFilters = account && settingsFilter
 	out.NavigationShortcuts = target && d.SettingValues != nil
 	out.PluginSettings = account && plugins
+	out.ProfileSectionPreview = sections
+	out.ProfileSectionBaseline = sections && cursors
+	out.ProfileSectionVisibility = sections
+	out.ProfileSectionValidation = sections
 	out.ProfileAvatarWrites = account && avatars != nil && avatars.AvatarUploadEnabled()
 	out.TitleAllowances = target && d.TitleAllowances != nil
+	// ServerCollectionsSupported depends only on handler wiring, not the user ID.
+	out.ServerCollectionAllowances = out.TitleAllowances && d.TitleAllowances.ServerCollectionsSupported(context.Background(), 0)
 	out.HomeDismissals = target && dismissals
 }

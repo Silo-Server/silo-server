@@ -9,17 +9,17 @@ export async function copyTextToClipboard(text: string): Promise<void> {
     return;
   }
 
-  // A modal dialog traps focus: a textarea outside it loses focus as soon as
-  // it gets it, and execCommand("copy") then copies nothing while still
-  // returning true. Mount the textarea inside the dialog that holds focus, or
-  // the topmost open one when focus has fallen back to the body.
+  // A modal dialog or menu traps focus: a textarea outside it loses focus as
+  // soon as it gets it, and execCommand("copy") then copies nothing while still
+  // returning true. Mount the textarea inside the focus-trapping layer that
+  // holds focus, or the topmost open one when focus has fallen back to body.
   const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const openDialogs = document.querySelectorAll(
-    '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+  const openLayers = document.querySelectorAll(
+    '[role="menu"][data-state="open"], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
   );
   const host =
-    previous?.closest('[role="dialog"], [role="alertdialog"]') ??
-    openDialogs[openDialogs.length - 1] ??
+    previous?.closest('[role="menu"], [role="dialog"], [role="alertdialog"]') ??
+    openLayers[openLayers.length - 1] ??
     document.body;
   const textarea = document.createElement("textarea");
   textarea.value = text;

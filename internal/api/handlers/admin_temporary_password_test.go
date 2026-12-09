@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -35,6 +36,10 @@ func (r *mutatingUserRepo) GetByID(_ context.Context, id int) (*models.User, err
 
 func (r *mutatingUserRepo) GetAdminSnapshot(context.Context, int) (auth.AdminUserSnapshot, error) {
 	return auth.AdminUserSnapshot{User: &r.current}, nil
+}
+
+func (r *mutatingUserRepo) MutateAdminAccountIn(ctx context.Context, _ pglock.Session, id int, revision int64, input *models.UpdateUserInput, validate func(*models.User, pgx.Tx) (bool, error)) (auth.AdminUserSnapshot, error) {
+	return r.MutateAdminAccount(ctx, id, revision, input, validate)
 }
 
 func (r *mutatingUserRepo) MutateAdminAccount(_ context.Context, _ int, _ int64, input *models.UpdateUserInput, validate func(*models.User, pgx.Tx) (bool, error)) (auth.AdminUserSnapshot, error) {
