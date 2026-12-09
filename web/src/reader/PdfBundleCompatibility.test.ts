@@ -16,7 +16,9 @@ describe("vendored PDF.js bundle compatibility", () => {
     });
 
     try {
-      const bundleURL = pathToFileURL(resolve(process.cwd(), "public/vendor/pdfjs/pdf.min.mjs"));
+      const bundleURL = pathToFileURL(
+        resolve(process.cwd(), "node_modules/pdfjs-dist/legacy/build/pdf.min.mjs"),
+      );
       bundleURL.searchParams.set("iterator-compat", String(Date.now()));
 
       const pdfjs = await import(bundleURL.href);
@@ -33,14 +35,16 @@ describe("vendored PDF.js bundle compatibility", () => {
   });
 
   it("matches the pdfjs-dist version the app depends on, worker included", () => {
-    // The bundle and worker are copied in by hand. A dependency bump that skips
-    // the copy leaves the reader on the old release, and a worker from another
-    // release refuses to start.
+    // The worker is copied into public/vendor/pdfjs/ by hand because it loads
+    // by URL at runtime, while pdf.min.mjs is bundled directly from
+    // node_modules/pdfjs-dist/legacy/build via the @pdfjs Vite alias. A
+    // dependency bump that skips copying the worker leaves a version mismatch
+    // that refuses to start.
     const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
     const { version } = JSON.parse(read("node_modules/pdfjs-dist/package.json")) as {
       version: string;
     };
-    expect(read("public/vendor/pdfjs/pdf.min.mjs")).toContain(`"${version}"`);
+    expect(read("node_modules/pdfjs-dist/legacy/build/pdf.min.mjs")).toContain(`"${version}"`);
     expect(read("public/vendor/pdfjs/pdf.worker.min.mjs")).toContain(`"${version}"`);
   });
 });

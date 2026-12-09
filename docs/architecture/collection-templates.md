@@ -136,24 +136,25 @@ The web has no template gallery. Templates are suggestions inside the editor's S
 
 ## Poster artwork
 
-Every built-in template ships two files named after its ID:
+Every built-in template ships three files named after its ID:
 
 | File | Size | Existence checked by |
 | --- | --- | --- |
 | `web/assets-source/collection-templates/raw/{id}.png` | 1024×1536, generated plate without text | `TestBuiltinTemplateSourcePlatesStayOutOfPublicAssets` |
-| `web/public/images/collection-templates/{id}.jpg` | 1000×1500, final poster with text | `TestBuiltinTemplatePosterAssetsExist` |
+| `web/public/images/collection-templates/{id}.jpg` | 500×750, final progressive JPEG poster with text | `TestBuiltinTemplatePosterAssetsExist` |
+| `web/public/images/collection-templates/thumbs/{id}.webp` | 120×180, WebP thumbnail for the template picker rows | `TestBuiltinTemplatePosterAssetsExist` |
 
 The raw plate keeps typography reproducible without generating the image again. Raw plates must
 stay out of `web/public/`: the same test fails if
 `web/public/images/collection-templates/raw` exists. `TestBuiltinCatalog` checks that every
 poster path sits under `/images/collection-templates/`.
-`TestBuiltinTemplateAssetsHaveTemplates` fails on any file in either directory without a
+`TestBuiltinTemplateAssetsHaveTemplates` fails on any file in any of those directories without a
 registered template. No test checks image dimensions, so size files by hand.
 
-When you remove a template, delete its raw plate. Its final JPG may still be in use: a collection
-created from the template keeps the template's poster path unless the poster was copied into
-artwork storage. Keep the JPG and add the ID to `retiredTemplatePosterIDs` in `templates_test.go`
-until no stored poster path can point at it.
+When you remove a template, delete its raw plate and gallery thumbnail. Its final JPG may still be
+in use: a collection created from the template keeps the template's poster path unless the poster
+was copied into artwork storage. Keep the JPG and add the ID to `retiredTemplatePosterIDs` in
+`templates_test.go` until no stored poster path can point at it.
 
 Art rules:
 
@@ -170,10 +171,11 @@ Workflow:
    logos, watermarks, real posters, recognizable actors, franchise characters, or provider
    branding.
 2. Resize and center-crop it to 1024×1536 and save it as the raw PNG.
-3. Resize and center-crop to 1000×1500 for the final JPG, and add typography locally, not in the
-   generator: the media type in gold at top left, the collection title at bottom left, and
-   optionally a short label under the title. Use a subtle dark vignette and a text shadow or
-   stroke for contrast, not a solid black box.
+3. Resize and center-crop to 500×750 for the final progressive JPEG (Q78), and add typography
+   locally, not in the generator: the media type in gold at top left, the collection title at
+   bottom left, and optionally a short label under the title. Use a subtle dark vignette and a text
+   shadow or stroke for contrast, not a solid black box.
+4. Generate the 120×180 WebP gallery thumbnail (`thumbs/{id}.webp`, Q75) from the titled poster.
 
 ## Tests
 

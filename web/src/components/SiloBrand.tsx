@@ -3,7 +3,7 @@ import { useBranding } from "@/hooks/useBranding";
 
 /** White-text wordmark; Silo only paints dark surfaces. */
 const SILO_WORDMARK_SRC = "/silo-wordmark-sidebar.png";
-const SILO_MARK_SRC = "/silo-icon-1024.png";
+const SILO_MARK_SRC = "/silo-icon-128.webp";
 
 export type SiloBrandVariant = "wordmark" | "mark";
 
