@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
 import { defineConfig, loadEnv, transformWithEsbuild, type Plugin } from "vite";
@@ -67,40 +67,60 @@ function vendorChunk(id: string): string | undefined {
 const brotliCompressAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 
+// Formats that are not compressed already. WASM compresses well (the JASSUB
+// subtitle renderer shrinks from 2.1 MB to 0.7 MB with brotli), and so do the
+// PDF.js worker, its TrueType standard fonts and favicon.ico. WOFF/WOFF2
+// fonts and images are compressed already, and brotli shrinks PDF.js's binary
+// CMaps (.bcmap) by 28% and its Type 1 fonts (.pfb) by 15%, so their sidecars
+// would mostly add weight to the binary.
+const PRECOMPRESSIBLE = /\.(?:css|ico|js|json|mjs|otf|svg|ttf|txt|wasm|webmanifest|xml)$/;
+
+/**
+ * Writes .br and .gz sidecars next to every compressible file in the build
+ * output, including the files Vite copies from public/, so the Go frontend
+ * handler (internal/server/frontend.go) can serve them without compressing
+ * at request time. A sidecar no smaller than its file is not written.
+ */
 // Exported for vite.config.test.ts.
 export function precompressStaticAssets(): Plugin {
+  let outDir = "";
   return {
     name: "precompress-static-assets",
     apply: "build",
-    async writeBundle(options, bundle) {
-      const dir = options.dir;
-      if (!dir) return;
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    // closeBundle runs after every plugin's writeBundle, so the walk sees the
+    // finished output: Rollup's chunks, the copied public/ files, and no Vite
+    // manifest (moveManifestOutOfDist has moved it out by then).
+    async closeBundle(error) {
+      if (error) return;
+      const entries = await readdir(outDir, { recursive: true, withFileTypes: true });
 
       // The async zlib calls run on the libuv thread pool, so files compress
       // in parallel. Brotli-11 on the two 2 MB JASSUB WASM files alone takes
       // longer than every JS and CSS file together, so compressing one file
       // at a time would roughly double this step.
       await Promise.all(
-        Object.values(bundle).map(async (output) => {
-          // WASM compresses well (the JASSUB subtitle renderer shrinks from
-          // 2.1 MB to 0.7 MB with brotli). WOFF/WOFF2 fonts are already
-          // compressed, so sidecars would only add weight to the binary.
-          if (!/\.(?:css|js|wasm)$/.test(output.fileName)) return;
+        entries.map(async (entry) => {
+          if (!entry.isFile() || !PRECOMPRESSIBLE.test(entry.name)) return;
 
-          // Read the written file rather than the generateBundle value: later
-          // Rollup hooks can still finalize chunk bytes before they reach disk.
-          const filePath = path.resolve(dir, output.fileName);
+          const filePath = path.join(entry.parentPath, entry.name);
           const bytes = await readFile(filePath);
           if (bytes.byteLength < PRECOMPRESS_MIN_BYTES) return;
 
-          const quality = brotliQualityForAsset(output.fileName, bytes.byteLength);
+          const quality = brotliQualityForAsset(entry.name, bytes.byteLength);
           const [br, gz] = await Promise.all([
             brotliCompressAsync(bytes, {
               params: { [constants.BROTLI_PARAM_QUALITY]: quality },
             }),
             gzipAsync(bytes, { level: 9 }),
           ]);
-          await Promise.all([writeFile(`${filePath}.br`, br), writeFile(`${filePath}.gz`, gz)]);
+          const writeIfSmaller = (suffix: string, encoded: Buffer) =>
+            encoded.byteLength < bytes.byteLength
+              ? writeFile(filePath + suffix, encoded)
+              : undefined;
+          await Promise.all([writeIfSmaller(".br", br), writeIfSmaller(".gz", gz)]);
         }),
       );
     },
