@@ -55,7 +55,8 @@ var stallRatio = promauto.NewHistogramVec(prometheus.HistogramOpts{
 var bufferingActions = promauto.NewCounterVec(prometheus.CounterOpts{Name: "silo_playback_buffering_actions_total", Help: "Last buffering action reported for a completed plan."}, []string{"mode", "action"})
 
 // The closed label values a plan summary can produce. observePlanSummary
-// drops or maps anything else, and init creates every series from them.
+// drops or maps anything else, and InitRouteEventMetrics creates every series
+// from them.
 var (
 	bufferingModeLabels   = []string{"never", "ask", "always"}
 	bufferingActionLabels = []string{bufferingActionNone, "ignored", "lowered", "restored", "accepted", "kept", "timed_out", "cant_lower"}
