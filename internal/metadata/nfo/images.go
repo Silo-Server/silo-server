@@ -93,24 +93,39 @@ func (p *Provider) GetImages(ctx context.Context, req metadata.ImageRequest) ([]
 // ItemArtworkView implements metadata.LocalSidecarProvider: the walk GetImages
 // runs, reported per slot with each candidate's name tier and origin and
 // whether the slot was read cleanly. A request with no folder or media file to
-// search reports no slot, which reads as unknown.
+// search reports no slot, which reads as unknown. So does one whose media is
+// not there to vouch for its folders (an unmounted share): the folders' missing
+// sidecars say nothing about the item, as for its NFO (findItemNFO) and its
+// seasons' and episodes' views.
 func (p *Provider) ItemArtworkView(ctx context.Context, req metadata.ImageRequest) metadata.LocalArtworkView {
+	searchDirs, groupFiles, _ := itemArtPaths(req)
+	if err := p.newLookup(ctx).itemMediaMissing(req.ContentType, groupFiles, searchDirs); err != nil {
+		slog.DebugContext(ctx, "nfo: item media is not there; its artwork view is unknown", "component", "metadata",
+			"error", err)
+		return nil
+	}
 	_, view := p.discoverItemArt(ctx, req)
 	return view
+}
+
+// itemArtPaths returns the folders an item's art walk searches, every file of
+// its content group, and the media files basename art attaches to. A series
+// has no media file of its own: its request lists every episode file, so
+// basename art such as "S01E01-poster.jpg" belongs to an episode and never
+// becomes series art.
+func itemArtPaths(req metadata.ImageRequest) (searchDirs, groupFiles, mediaFiles []string) {
+	searchDirs = compactNFOPaths(req.PrimarySidecarSearchPaths)
+	groupFiles = compactNFOPaths(append([]string{req.RepresentativeFilePath}, req.AllGroupFilePaths...))
+	if req.ContentType != typeSeries {
+		mediaFiles = groupFiles
+	}
+	return searchDirs, groupFiles, mediaFiles
 }
 
 // discoverItemArt is the one walk behind GetImages and ItemArtworkView, so the
 // first candidate of each slot in the view is the image GetImages returns.
 func (p *Provider) discoverItemArt(ctx context.Context, req metadata.ImageRequest) ([]metadata.RemoteImage, metadata.LocalArtworkView) {
-	searchDirs := compactNFOPaths(req.PrimarySidecarSearchPaths)
-	// A series has no media file of its own: its request lists every episode
-	// file, so basename art such as "S01E01-poster.jpg" belongs to an episode
-	// and never becomes series art.
-	groupFiles := compactNFOPaths(append([]string{req.RepresentativeFilePath}, req.AllGroupFilePaths...))
-	var mediaFiles []string
-	if req.ContentType != typeSeries {
-		mediaFiles = groupFiles
-	}
+	searchDirs, groupFiles, mediaFiles := itemArtPaths(req)
 	if len(searchDirs) == 0 && len(mediaFiles) == 0 {
 		return nil, nil
 	}

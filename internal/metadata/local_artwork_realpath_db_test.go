@@ -254,6 +254,8 @@ func TestLocalArtworkRealPathDB(t *testing.T) {
 		}
 	})
 
+	t.Run("refresh with one root unmounted", realPathRefreshWithOneRootUnmounted)
+
 	t.Run("busy title advances nothing", func(t *testing.T) {
 		f := newRealPathFixture(t)
 		f.baseline()
@@ -296,4 +298,68 @@ func TestLocalArtworkRealPathDB(t *testing.T) {
 			t.Errorf("A's observation lists %q after the retry, want its edited %q (not %q)", got, f.a.poster, observed)
 		}
 	})
+}
+
+// A refresh in A while one of the two roots that hold the title's files in
+// A is unmounted (its mountpoint is there, empty) reads the title's NFO from
+// the other root, but cannot tell that the banner beside the unmounted
+// root's file is gone, so the banner stays, and so does A's observation of
+// it. (With every root unmounted the NFO read fails and nothing is written.)
+func realPathRefreshWithOneRootUnmounted(t *testing.T) {
+	f := newRealPathFixture(t)
+	ctx := context.Background()
+	second := f.a.root + "-second"
+	dir := filepath.Join(second, "Film (2020)")
+	version := filepath.Join(dir, "Film (2020) - 4K.mkv")
+	banner := filepath.Join(dir, "Film (2020) - 4K-banner.jpg")
+	writeFixtureFile(t, version, "video")
+	writeFixtureFile(t, banner, "banner-a")
+	if _, err := catalog.NewFolderRepository(f.pool).Update(ctx, f.a.id, catalog.UpdateFolderInput{Paths: &[]string{f.a.root, second}}); err != nil {
+		t.Fatalf("add a second root to library A: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO media_files (content_id, media_folder_id, file_path, observed_root_path, file_size)
+		VALUES ($1, $2, $3, '', 1)`, f.contentID, f.a.id, version); err != nil {
+		t.Fatalf("seed the second version: %v", err)
+	}
+	f.baseline()
+	if err := f.refresh(f.a); err != nil {
+		t.Fatalf("refresh in library A: %v", err)
+	}
+	bannerSource := func() string {
+		t.Helper()
+		item, err := f.items.GetByID(ctx, f.contentID)
+		if err != nil {
+			t.Fatalf("load the title: %v", err)
+		}
+		return fileOf(item.BannerSourcePath)
+	}
+	if got := bannerSource(); got != banner {
+		t.Fatalf("banner source = %q, want A's %q", got, banner)
+	}
+
+	if err := os.Rename(second, second+"-unmounted"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(second, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.refresh(f.a); err != nil {
+		t.Fatalf("refresh in library A with one root unmounted: %v", err)
+	}
+	if got := bannerSource(); got != banner {
+		t.Errorf("banner source = %q after a refresh with one of A's roots unmounted, want A's %q kept", got, banner)
+	}
+	rows, err := f.repo.ArtworkObservations(ctx, metadata.RefreshTargetItem, f.contentID)
+	if err != nil {
+		t.Fatalf("read the observations: %v", err)
+	}
+	for _, row := range rows {
+		if row.FolderID != f.a.id {
+			continue
+		}
+		if candidates := row.Slots[metadata.ArtworkSlotBanner].Candidates; len(candidates) == 0 || fileOf(candidates[0].Source) != banner {
+			t.Errorf("A's observation of the banner = %+v, want A's banner still listed", row.Slots[metadata.ArtworkSlotBanner])
+		}
+	}
 }

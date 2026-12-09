@@ -420,6 +420,30 @@ func artworkViewUnsearchableNFOImageFolder(t *testing.T, provider *Provider, roo
 	}
 }
 
+// An unmounted share leaves the item's folder missing under the mountpoint, or
+// the mountpoint empty when the item sits in it. Neither says the item lost
+// its art, so no slot is known, for a movie or a series.
+func artworkViewUnmountedShare(t *testing.T, provider *Provider, root string) {
+	mountpoint := filepath.Join(root, "l", "mnt")
+	if err := os.MkdirAll(mountpoint, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	series := metadata.ImageRequest{
+		ContentType:               typeSeries,
+		RepresentativeFilePath:    filepath.Join(mountpoint, "Show", "Season 1", "Show S01E01.mkv"),
+		PrimarySidecarSearchPaths: []string{filepath.Join(mountpoint, "Show")},
+	}
+	for name, req := range map[string]metadata.ImageRequest{
+		"movie folder missing":  artworkImageRequest(filepath.Join(mountpoint, "Film"), []string{"Film.mkv"}),
+		"mountpoint empty":      artworkImageRequest(mountpoint, []string{"Film.mkv"}),
+		"series folder missing": series,
+	} {
+		if view := provider.ItemArtworkView(context.Background(), req); len(view) != 0 {
+			t.Errorf("%s: view = %+v, want no slot", name, view)
+		}
+	}
+}
+
 func artworkViewEmptyFolder(t *testing.T, provider *Provider, root string) {
 	dir := filepath.Join(root, "g", "Film")
 	writeFile(t, filepath.Join(dir, "Film.mkv"), "video")
@@ -452,6 +476,7 @@ func TestArtworkViewTierAndAuthority(t *testing.T) {
 		{"an NFO image that cannot be examined leaves its slot unknown", artworkViewUnexaminableNFOImage},
 		{"an NFO image folder that cannot be searched leaves its slot unknown", artworkViewUnsearchableNFOImageFolder},
 		{"an NFO image behind a dangling link leaves its slot unknown", artworkViewDanglingNFOImageLink},
+		{"an unmounted share leaves every slot unknown", artworkViewUnmountedShare},
 		{"an empty folder is known to hold nothing", artworkViewEmptyFolder},
 	} {
 		t.Run(tc.name, func(t *testing.T) { tc.run(t, provider, root) })
