@@ -47,6 +47,7 @@
 ./internal/sections TestNextUpDismissalKeepsTheRowFullPostgres
 ./internal/sections TestNextUpOutOfScopeSeriesKeepTheRowFullPostgres
 ./internal/sections TestContinueReadingFillsTheRowAfterCollapsingMangaChaptersPostgres
+./internal/sections TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres
 ./internal/sections TestEpisodeCardsCarryParentArtworkPostgres
 ./internal/catalog TestCatalogQueryWithoutLibraryLeavesOutItemsInNoLibraryDB
 ./internal/catalog TestCountsAndListingsLeaveOutItemsHeldByRemovalGraceDB
@@ -125,6 +126,9 @@
 ./internal/metadata TestResetToProvider_SeasonAndEpisodeRows
 ./internal/metadata TestResetToProvider_ItemRowClearsStoredLocks
 ./internal/metadata TestResetToProvider_DoesNotFollowARebind
+# A failed Identify still reports the id it moved the series to, whether an
+# earlier language pass or the failing pass moved it.
+./internal/metadata TestIdentifyFailureReportsTheMovedIDDB
 
 # Movie box sets: grouping by viewer access and the minimum, grouped browse
 # and letters, search, sync bookkeeping, and collection artwork.
@@ -153,6 +157,8 @@
 
 # A corrected match empties an item's localized text, keeping locks and manual translations.
 ./internal/catalog TestClearMatchTextDB
+# A refresh fetched under an identity a correction replaced writes no localization.
+./internal/catalog TestUpsertForIdentitySkipsAReplacedIdentityDB
 
 # Sidecar artwork saved on an unmatched item does not overwrite a match or an
 # artwork change that committed after the read.
@@ -208,6 +214,13 @@
 ./internal/catalog TestSearchRelevancePostgres
 ./internal/catalog TestSearchTextFoldMatchesGoPostgres
 ./internal/catalog TestFoldSearchDiacriticsMigrationPostgres
+
+# Narrowed reads match the full reads they replace: the id-only ranking window
+# matches PreviewCursorPage, and the media_files columns behind batched item
+# details build the same details as the full row and keep unprobed files
+# flagged for probe repair.
+./internal/catalog TestRankingWindowIDsMatchCursorPagesDB
+./internal/scanner TestDetailFilesMatchFullReadDB
 
 # The Meilisearch event sync sends a title once per run however many of its
 # events are pending, and reconciles each title against PostgreSQL. It marks
@@ -1775,6 +1788,9 @@
 # Two transcode nodes cannot share a canonical URL.
 ./internal/nodepool TestIssueNodeKeyDB
 ./internal/nodepool TestTranscodeNodeURLsAreUniqueDB
+./internal/nodepool TestPairingRedeemAndConfirmDB
+./internal/nodepool TestCommitAddressFencedDB
+./internal/nodepairing TestMoveToProvesTheKeyItCommitsDB
 
 # Transcode node source access: local or core is stored configuration that
 # moves the admin revision and pool generation; a proxy can only hold local,

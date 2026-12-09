@@ -116,6 +116,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderecipe"
+	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -4367,6 +4368,10 @@ func main() {
 	if directConn != nil {
 		directConn.HandlerReady()
 	}
+	// This process observes the playback metrics below; export their series at
+	// 0 so the first observation after a start counts in rate() and increase().
+	playback.InitRouteEventMetrics()
+	noderouting.InitDecisionMetrics()
 	stopMetricsListener, err := startMetricsListener(true)
 	if err != nil {
 		log.Fatalf("metrics listener: %v", err)

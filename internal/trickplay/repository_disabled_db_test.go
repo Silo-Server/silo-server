@@ -35,9 +35,9 @@ func TestDisabledLibraryStopsServingAndRemovesPublishedWorkDB(t *testing.T) {
 			if _, ok, err := reader.SignedManifest(t.Context(), file); err != nil || ok {
 				t.Fatalf("disabled signed manifest: %v %v", ok, err)
 			}
-			if body, _, ok, err := reader.OpenSheet(t.Context(), file, testRecipe.Width, 0); err != nil || ok {
-				if body != nil {
-					_ = body.Close()
+			if sheet, ok, err := reader.OpenSheet(t.Context(), file, testRecipe.Width, 0, SheetOpenOptions{}); err != nil || ok {
+				if sheet.Body != nil {
+					_ = sheet.Body.Close()
 				}
 				t.Fatalf("disabled sheet: %v %v", ok, err)
 			}

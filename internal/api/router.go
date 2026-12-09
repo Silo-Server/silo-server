@@ -68,6 +68,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
+	"github.com/Silo-Server/silo-server/internal/nodepairing"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderecipe"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
@@ -3299,6 +3300,25 @@ func newChiRouter(deps Dependencies) chi.Router {
 			v2deps.AdminNodeKeys = nodeHandler
 		}
 	}
+	// Pairing a Mac issues node keys (the data cipher), checks the address the
+	// Mac reports with its key (the key registry), and reads its capabilities
+	// through the health checker's refresh.
+	var nodePairings *nodepairing.Service
+	if nodeHandler != nil && deps.DB != nil && deps.SecretCipher != nil && deps.NodeKeyRegistry != nil && deps.NodeHealthChecker != nil {
+		nodePairings = nodepairing.New(nodepairing.Options{
+			Store:        nodepool.NewPairingStore(deps.DB, deps.SecretCipher),
+			Checker:      nodepool.NewAddressChecker(),
+			Keys:         deps.NodeKeyRegistry,
+			Capabilities: deps.NodeHealthChecker,
+			Nodes:        deps.NodeRepo,
+			Changed:      nodeHandler.NodePaired,
+			AppContext:   deps.AppContext,
+		})
+		v2deps.NodePairings = nodePairings
+		if deps.AppContext != nil {
+			nodePairings.StartSweep(deps.AppContext)
+		}
+	}
 	var rateLimitHandler *handlers.RateLimitHandler
 	if settingsRepo != nil {
 		rateLimitHandler = handlers.NewRateLimitHandler(settingsRepo, deps.RateLimitMW, deps.EventBus, restartStatus, deps.RedisBootstrapAvailable)
@@ -3655,6 +3675,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nodeControlOptions.Transcodes = deps.SessionMgr
 		}
 		deps.wireNodeSources(&nodeControlOptions)
+		if nodePairings != nil {
+			nodeControlOptions.Pairing = nodePairings
+		}
 		if nodeHandler != nil {
 			// A node's declaration goes through the admin node service, so
 			// every API server and proxy follows it as it follows an
@@ -3677,9 +3700,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 			// A changed registration makes every API server reload its node
 			// pools, so it has a much smaller budget of its own.
 			r.With(nodeControl.LimitNodeRegistration).Put("/registration", nodeControl.HandleRegistration)
+			// An address report can start a check that dials the node and
+			// probes its capabilities, so it shares the small registration
+			// budget rather than the background one.
+			r.With(nodeControl.LimitNodeRegistration).Post("/address", nodeControl.HandleAddress)
 			r.Group(func(r chi.Router) {
 				r.Use(nodeControl.LimitNode)
 				r.Get("/config", nodeControl.HandleConfig)
+				r.Get("/pairing", nodeControl.HandlePairing)
 				r.Post("/report", nodeControl.HandleReport)
 				r.Post("/logs", nodeControl.HandleLogs)
 				r.Post("/health-changed", nodeControl.HandleHealthChanged)
@@ -3865,6 +3893,8 @@ func skipNativeMediaCompression(r *http.Request) bool {
 	case len(p) == 5 && p[2] == "downloads" && p[3] != "" && (p[4] == "file" || p[4] == "file-proxy"):
 		return true
 	case len(p) == 3 && (p[2] == "direct-download" || p[2] == "direct-download-proxy"):
+		return true
+	case len(p) == 5 && p[2] == "node-pairings" && p[3] != "" && p[4] == "binary":
 		return true
 	case len(p) == 7 && p[2] == "ebooks" && p[3] != "" && p[4] == "files" && p[5] != "" && p[6] == "read":
 		return true

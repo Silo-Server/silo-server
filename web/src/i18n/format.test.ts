@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageFormatElement } from "react-intl";
 
 import { ENGLISH_APP_LOCALE, setAppLocale } from "@/lib/appLocale";
@@ -262,5 +262,95 @@ describe("Arabic digits follow the format locale", () => {
     setAppIntl(intl);
     expect(formatEpisodeCode(1, 5)).toBe("م01ح05");
     expect(formatWith(intl, "web.item.dialog.yearInParens", { year: 1999 })).toBe("(١٩٩٩)");
+  });
+});
+
+describe("ensureExtraMessages", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.resetModules();
+  });
+
+  // Fresh catalog and formatter modules, in German, with a LocaleProvider
+  // stand-in that answers each extra request with `answer`.
+  async function germanWithProvider(answer: (version: number) => "load" | "fail" | "own-fails") {
+    vi.resetModules();
+    const appLocale = await import("@/lib/appLocale");
+    const catalog = await import("./catalog");
+    const format = await import("./format");
+    appLocale.setAppLocale({
+      ...appLocale.ENGLISH_APP_LOCALE,
+      language: "de",
+      catalog: "de",
+      formatLocale: "de-DE",
+    });
+    format.setAppIntl(format.createAppIntl("de", {}));
+    const versions: number[] = [];
+    const unregister = catalog.registerLocaleProvider();
+    const unsubscribe = catalog.subscribeExtraRequest(() => {
+      const version = catalog.extraMessagesRequestVersion();
+      if (versions.includes(version)) return;
+      versions.push(version);
+      const outcome = answer(version);
+      void catalog.loadExtraTranslations("de").then(({ messages }) => {
+        format.setAppIntl(format.createAppIntl("de", messages), { extra: outcome !== "fail" });
+        catalog.settleExtraLoad(outcome === "load" ? undefined : new Error("chunk 503"));
+      });
+    });
+    return { catalog, format, versions, cleanup: () => (unsubscribe(), unregister()) };
+  }
+
+  it("asks for the part only after the synchronous call, as React.lazy needs", async () => {
+    vi.resetModules();
+    const catalog = await import("./catalog");
+    const format = await import("./format");
+    const pending = format.ensureExtraMessages();
+    expect(catalog.extraMessagesRequestVersion()).toBe(0);
+    await pending;
+    expect(catalog.extraMessagesRequestVersion()).toBe(1);
+    expect(format.extraMessagesReady()).toBe(true);
+  });
+
+  it("rejects when the load fails, and a later open retries it", async () => {
+    const { format, versions, cleanup } = await germanWithProvider((version) =>
+      version === 1 ? "fail" : "load",
+    );
+    try {
+      await expect(format.ensureExtraMessages()).rejects.toThrow("chunk 503");
+      await format.ensureExtraMessages();
+      expect(versions).toEqual([1, 2]);
+      expect(format.extraMessagesReady()).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("shows English when the language's own part fails, and retries it on the next open", async () => {
+    const { format, versions, cleanup } = await germanWithProvider((version) =>
+      version === 1 ? "own-fails" : "load",
+    );
+    try {
+      await format.ensureExtraMessages();
+      expect(format.extraMessagesReady()).toBe(true);
+      await format.ensureExtraMessages();
+      await vi.waitFor(() => expect(versions).toEqual([1, 2]));
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("backs off before text rendering empty asks again after a failure", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { catalog, format, versions, cleanup } = await germanWithProvider(() => "fail");
+    try {
+      await expect(format.ensureExtraMessages()).rejects.toThrow("chunk 503");
+      catalog.requestExtraMessages();
+      expect(versions).toEqual([1]);
+      vi.advanceTimersByTime(1_000);
+      catalog.requestExtraMessages();
+      expect(versions).toEqual([1, 2]);
+    } finally {
+      cleanup();
+    }
   });
 });

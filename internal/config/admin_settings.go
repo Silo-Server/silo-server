@@ -154,8 +154,17 @@ const (
 	Allow4KTranscodeSettingKey                    = "allow_4k_transcode"
 	PlaybackAllowHEVCEncodingSettingKey           = "playback.allow_hevc_encoding"
 	PlaybackPreferLowerVersionTranscodeSettingKey = "playback.prefer_lower_version_transcode"
+	PlaybackTranscodePresetSettingKey             = "playback.transcode_preset"
+	DefaultPlaybackTranscodePreset                = playback.TranscodePresetBalanced
 	DownloadLocalTranscodeFallbackSettingKey      = "download.local_transcode_fallback"
 )
+
+// PlaybackTranscodePreset returns the normalized playback.transcode_preset
+// value, defaulting empty or unrecognized stored strings to
+// DefaultPlaybackTranscodePreset.
+func PlaybackTranscodePreset(raw string) string {
+	return playback.NormalizeTranscodePreset(raw)
+}
 
 // JellyfinCompatAddressStreamGrantSettingKey turns on the Jellyfin API's
 // address-only stream grant: a static video stream that carries no credential
@@ -509,6 +518,7 @@ var adminSettingDefaults = map[string]string{
 	playbackSegmentRetentionSettingKey:               "600",
 	"playback.hw_accel":                              "auto",
 	"playback.transcode_enabled":                     "true",
+	PlaybackTranscodePresetSettingKey:                DefaultPlaybackTranscodePreset,
 	PlaybackAllowHEVCEncodingSettingKey:              "false",
 	PlaybackPreferLowerVersionTranscodeSettingKey:    "true",
 	PlaybackRoutingDirectPlayEgressSettingKey:        string(PlaybackEgressPreferProxy),
@@ -725,6 +735,9 @@ func EffectiveAdminSettings(stored map[string]string) map[string]string {
 			if _, hasDefault := adminSettingDefaults[key]; hasDefault {
 				continue
 			}
+		}
+		if key == PlaybackTranscodePresetSettingKey {
+			value = PlaybackTranscodePreset(value)
 		}
 		effective[key] = value
 	}
@@ -1014,6 +1027,8 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return normalizeAdminEnum(key, value, "postgres", "sqlite")
 	case "playback.hw_accel":
 		return normalizeAdminEnum(key, value, "auto", "qsv", "vaapi", "nvenc", "videotoolbox", "none")
+	case PlaybackTranscodePresetSettingKey:
+		return normalizeAdminEnum(key, value, playback.TranscodePresetSpeed, playback.TranscodePresetBalanced, playback.TranscodePresetQuality)
 	case PlaybackRoutingRemuxExecutionSettingKey, PlaybackRoutingVideoTranscodeExecutionSettingKey:
 		return normalizeAdminEnum(key, value,
 			string(PlaybackExecutionPreferWorker), string(PlaybackExecutionPreferTranscode),

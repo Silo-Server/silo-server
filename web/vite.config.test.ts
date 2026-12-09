@@ -11,7 +11,12 @@ import path from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import type { Rollup } from "vite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { brotliQualityForAsset, catalogParts, precompressStaticAssets } from "./vite.config";
+import {
+  brotliQualityForAsset,
+  catalogParts,
+  extraMessageIdsIn,
+  precompressStaticAssets,
+} from "./vite.config";
 
 /**
  * The Go frontend handler (internal/server/frontend.go) serves an /assets/
@@ -73,14 +78,14 @@ describe("precompressStaticAssets", () => {
     }
   });
 
-  it("uses quality 11 for eager chunks, css, wasm, and small js, and quality 6 for large lazy js", () => {
+  it("uses quality 11 for eager chunks, css, wasm, and small js, and quality 10 for large lazy js", () => {
     const large = 1024 * 1024;
     expect(brotliQualityForAsset("assets/index-Abc123.js", large)).toBe(11);
     expect(brotliQualityForAsset("assets/vendor-react-Abc123.js", large)).toBe(11);
     expect(brotliQualityForAsset("assets/jassub-worker-modern.wasm", large * 2)).toBe(11);
     expect(brotliQualityForAsset("assets/index-Abc123.css", large)).toBe(11);
     expect(brotliQualityForAsset("assets/small-Abc123.js", 64 * 1024)).toBe(11);
-    expect(brotliQualityForAsset("assets/ar-CqUlOaGF.js", large)).toBe(6);
+    expect(brotliQualityForAsset("assets/ar-CqUlOaGF.js", large)).toBe(10);
   });
 });
 
@@ -105,14 +110,81 @@ describe("catalogParts", () => {
     return typeof code === "string" ? JSON.parse(code) : code;
   }
 
-  it("splits web.admin.* messages from the rest", async () => {
+  it("splits web.admin.* and lazy extra namespaces cleanly from the core app part", async () => {
     const file = path.join(dir, "src", "locales", "en.json");
     writeFileSync(
       file,
-      JSON.stringify({ "common.save": [1], "web.admin.users.title": [2], "web.administer": [3] }),
+      JSON.stringify({
+        "common.save": [1],
+        "web.admin.users.title": [2],
+        "web.administer": [3],
+        "web.settings.playback.title": [4],
+        "web.settings.overlays.position.topLeft": [5],
+        "web.watchTogether.lobby.title": [6],
+        "web.player.bar.play": [7],
+        "web.player.audioMenu.heading": [8],
+      }),
     );
-    expect(await load(`${file}?part=app`)).toEqual({ "common.save": [1], "web.administer": [3] });
+    expect(await load(`${file}?part=app`)).toEqual({
+      "common.save": [1],
+      "web.administer": [3],
+      "web.settings.overlays.position.topLeft": [5],
+      "web.player.bar.play": [7],
+    });
+    expect(await load(`${file}?part=extra`)).toEqual({
+      "web.settings.playback.title": [4],
+      "web.watchTogether.lobby.title": [6],
+      "web.player.audioMenu.heading": [8],
+    });
     expect(await load(`${file}?part=admin`)).toEqual({ "web.admin.users.title": [2] });
     expect(await load(file)).toBeNull();
+  });
+});
+
+describe("extraMessageIdsIn", () => {
+  const keys = [
+    "common.save",
+    "error.field.required",
+    "web.settings.playback.title",
+    "web.settings.overlays.position.topLeft",
+    "web.watchTogether.lobby.title",
+  ];
+
+  it("finds quoted ?part=extra ids and template prefixes that build them", () => {
+    const code = [
+      't("common.save")',
+      "t('web.settings.playback.title')",
+      't("web.settings.overlays.position.topLeft")',
+      "t(`web.watchTogether.${area}.title`)",
+      "t(`web.settings.overlays.${corner}`)",
+    ].join(";");
+    expect(extraMessageIdsIn(code, keys)).toEqual([
+      "web.settings.playback.title",
+      "web.watchTogether.${…}",
+    ]);
+  });
+
+  it("fails a computed id that could resolve to the extra part unless it is allowed", () => {
+    const code = [
+      // scope = "settings" makes this web.settings.playback.title.
+      "t(`web.${scope}.playback.title`)",
+      't("web.settings." + field)',
+      // suffix = ".settings.playback.title" or ".title" builds the same id.
+      "t(`web${suffix}`)",
+      't("web.settings.playback" + suffix)',
+      // Every id these can build is in the app part.
+      "t(`error.field.${code}`)",
+      "t(`web.settings.overlays.${corner}`)",
+      't("error" + suffix)',
+    ].join(";");
+    expect(extraMessageIdsIn(code, keys)).toEqual([
+      "web${…}",
+      "web.${…}",
+      "web.settings.${…}",
+      "web.settings.playback${…}",
+    ]);
+    expect(
+      extraMessageIdsIn(code, keys, ["web", "web.", "web.settings.", "web.settings.playback"]),
+    ).toEqual([]);
   });
 });

@@ -38,7 +38,7 @@
       "id": "api",
       "entrypoint": "internal/api.NewRouter",
       "description": "Main Silo API listener: the /api/v2 handler, the retained /api/v1 probes and tombstone, and the routes mounted beside them.",
-      "route_count": 92
+      "route_count": 94
     },
     {
       "id": "api_v2",
@@ -56,12 +56,12 @@
       "id": "transcode_node",
       "entrypoint": "internal/transcodenode.(*Server).Handler",
       "description": "Transcode node listener: transcode/remux session control, artifacts, and probes.",
-      "route_count": 24
+      "route_count": 25
     }
   ],
   "totals": {
-    "routes": 278,
-    "conditional_routes": 10,
+    "routes": 281,
+    "conditional_routes": 12,
     "streaming_routes": 27,
     "websocket_routes": 0
   },
@@ -3474,6 +3474,36 @@
     {
       "listener": "api",
       "namespace": "legacy_unversioned",
+      "method": "POST",
+      "path": "/api/internal/nodes/self/address",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandleAddress",
+      "handler_expr": "nodeControl.HandleAddress",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 8,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "rate_limited"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
       "method": "GET",
       "path": "/api/internal/nodes/self/config",
       "route_group": "/api/internal/nodes/self",
@@ -3542,6 +3572,36 @@
       "handler_kind": "method",
       "handler_resolved": true,
       "middleware_chain": 8,
+      "auth_class": "node_signed",
+      "auth_traits": [
+        "node_signed",
+        "rate_limited"
+      ],
+      "conditions": [
+        "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
+      ],
+      "conditional": true,
+      "request_kind": "unknown",
+      "response_media_kind": "unknown",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/api/router.go"
+    },
+    {
+      "listener": "api",
+      "namespace": "legacy_unversioned",
+      "method": "GET",
+      "path": "/api/internal/nodes/self/pairing",
+      "route_group": "/api/internal/nodes/self",
+      "handler": "(*internal/nodecontrol.Server).HandlePairing",
+      "handler_expr": "nodeControl.HandlePairing",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 6,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
@@ -7039,6 +7099,33 @@
       "handler_kind": "method",
       "handler_resolved": true,
       "middleware_chain": 5,
+      "auth_class": "node_bearer",
+      "auth_traits": [
+        "node_bearer"
+      ],
+      "conditions": [],
+      "conditional": false,
+      "request_kind": "none",
+      "response_media_kind": "json",
+      "delegates_to": "",
+      "streams": false,
+      "upgrades_websocket": false,
+      "method_origin": "explicit",
+      "success_statuses": null,
+      "error_codes": null,
+      "source_file": "internal/transcodenode/server.go"
+    },
+    {
+      "listener": "transcode_node",
+      "namespace": "legacy_unversioned",
+      "method": "GET",
+      "path": "/identify",
+      "route_group": "/",
+      "handler": "(*internal/transcodenode.Server).handleIdentify",
+      "handler_expr": "s.handleIdentify",
+      "handler_kind": "method",
+      "handler_resolved": true,
+      "middleware_chain": 9,
       "auth_class": "node_bearer",
       "auth_traits": [
         "node_bearer"

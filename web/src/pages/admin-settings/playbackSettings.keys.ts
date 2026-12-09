@@ -6,6 +6,7 @@ import type { Translate } from "@/i18n";
 export const TRANSCODING_ESSENTIAL_KEYS = [
   "playback.transcode_enabled",
   "playback.hw_accel",
+  "playback.transcode_preset",
   "allow_4k_transcode",
   "playback.prefer_lower_version_transcode",
   "playback.allow_hevc_encoding",

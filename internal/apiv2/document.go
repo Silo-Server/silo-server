@@ -279,8 +279,12 @@ func documentConcurrencyResponses(oapi *huma.OpenAPI, op Operation) {
 		return
 	}
 	etag := func() *huma.Header {
+		desc := "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read."
+		if op.WeakValidator {
+			desc = "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes."
+		}
 		return &huma.Header{
-			Description: "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+			Description: desc,
 			Schema:      &huma.Schema{Type: "string"},
 		}
 	}
@@ -669,6 +673,7 @@ func registerAll(reg *Registry) {
 	registerAdminNodeDrain(reg)
 	registerAdminNodeReload(reg)
 	registerAdminNodeKey(reg)
+	registerNodePairings(reg)
 	registerAdminNodeConfiguration(reg)
 	registerAdminServerStatus(reg)
 	registerAdminBrandingAssets(reg)

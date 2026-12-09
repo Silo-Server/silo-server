@@ -1,6 +1,5 @@
 import {
   type Dispatch,
-  lazy,
   type ReactNode,
   type RefObject,
   type SetStateAction,
@@ -40,7 +39,7 @@ import { useToggleFavorite } from "@/hooks/queries/favorites";
 import { useToggleWatchlist } from "@/hooks/queries/watchlist";
 import { canMarkNotInterested, useToggleNotInterested } from "@/hooks/queries/notInterested";
 import { getWatchedActionLabel } from "@/pages/ItemDetail/watchedState";
-import { useT, type MessageKey, type Translate } from "@/i18n";
+import { lazyWithExtraMessages, useT, type MessageKey, type Translate } from "@/i18n";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import MangaFilesDialog from "@/components/MangaFilesDialog";
 import RefreshMetadataDialog from "@/components/RefreshMetadataDialog";
@@ -89,8 +88,8 @@ import {
 // Opening a menu that offers them starts the download.
 const importEditMetadataDialog = () => import("@/components/EditMetadataDialog");
 const importMatchItemDialog = () => import("@/components/MatchItemDialog");
-const EditMetadataDialog = lazy(importEditMetadataDialog);
-const MatchItemDialog = lazy(importMatchItemDialog);
+const EditMetadataDialog = lazyWithExtraMessages(importEditMetadataDialog);
+const MatchItemDialog = lazyWithExtraMessages(importMatchItemDialog);
 
 function prefetchMetadataDialogs() {
   // Nothing to report here: the dialog host imports them again when it
