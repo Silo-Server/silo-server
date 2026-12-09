@@ -9,6 +9,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 )
 
 // fakeCatalog backs the catalog-items operations: it records the request
@@ -202,16 +203,16 @@ func (f *fakeCatalog) ItemUnavailableEpisodes(_ context.Context, _ handlers.Item
 	return []handlers.EpisodeView{missing, upcoming}, nil
 }
 
-func (f *fakeCatalog) SeasonRequestTitle(_ context.Context, _ handlers.ItemViewer, id string) (handlers.SeasonRequestTitle, error) {
+func (f *fakeCatalog) SeasonRequestTitle(_ context.Context, _ handlers.ItemViewer, id string) (mediarequests.SeasonRequestTitle, error) {
 	if f.err != nil {
-		return handlers.SeasonRequestTitle{}, f.err
+		return mediarequests.SeasonRequestTitle{}, f.err
 	}
 	number := map[string]int{"series:severance-S01": 1, "series:severance-S02": 2}[id]
 	if number == 0 {
-		return handlers.SeasonRequestTitle{}, notFoundItem()
+		return mediarequests.SeasonRequestTitle{}, notFoundItem()
 	}
 	year, tvdb := 2022, 371980
-	return handlers.SeasonRequestTitle{SeriesID: "series:severance", SeasonNumber: number, TMDBID: 95396, TVDBID: &tvdb, IMDbID: "tt11280740", Title: "Severance", Year: &year}, nil
+	return mediarequests.SeasonRequestTitle{SeriesContentID: "series:severance", Season: number, TMDBID: 95396, TVDBID: &tvdb, IMDbID: "tt11280740", Title: "Severance", Year: &year}, nil
 }
 
 func (f *fakeCatalog) ItemEpisodes(_ context.Context, _ handlers.ItemViewer, id string) ([]handlers.EpisodeView, error) {
