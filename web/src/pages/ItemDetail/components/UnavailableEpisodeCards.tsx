@@ -324,10 +324,24 @@ export function MissingStackCard({
 }
 
 /** Sits at each end of an unfolded run of missing episodes and folds it back into a stack. */
-export function MissingFoldCard({ count, onFold }: { count: number; onFold: () => void }) {
+export function MissingFoldCard({
+  count,
+  focusOnMount = false,
+  onFold,
+}: {
+  count: number;
+  /** Take focus when shown: the stack that had it just unfolded into this run. */
+  focusOnMount?: boolean;
+  onFold: () => void;
+}) {
   const t = useT();
+  const foldRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusOnMount) foldRef.current?.focus();
+  }, [focusOnMount]);
   return (
     <button
+      ref={foldRef}
       type="button"
       onClick={onFold}
       className={`flex aspect-video w-full flex-col items-center justify-center gap-2 border-2 border-dashed border-amber-500/50 px-3 text-center text-sm font-semibold text-amber-500 transition-colors hover:border-amber-500 hover:bg-amber-500/10 ${CARD_FRAME}`}

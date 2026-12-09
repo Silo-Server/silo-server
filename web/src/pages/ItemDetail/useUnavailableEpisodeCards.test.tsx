@@ -82,6 +82,19 @@ describe("useUnavailableEpisodeCards", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /4 missing episodes/ }));
   });
 
+  it.each([/4 missing episodes/, /Show all/])(
+    "moves focus to the leading Fold card when %s unfolds the stack",
+    (name) => {
+      render(<Grid />);
+      const opener = screen.getByRole("button", { name });
+      opener.focus();
+      fireEvent.click(opener);
+      expect(document.activeElement).toBe(
+        screen.getAllByRole("button", { name: /^Fold 4 missing/ })[0],
+      );
+    },
+  );
+
   it("folds stacks back when the page moves to another season", () => {
     const { rerender } = render(<Grid />);
     fireEvent.click(screen.getByRole("button", { name: /4 missing episodes/ }));
