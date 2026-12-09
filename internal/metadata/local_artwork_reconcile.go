@@ -5,7 +5,6 @@ import (
 	"crypto/md5" //nolint:gosec // orders targets by a hash; no security use
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -149,7 +148,7 @@ func (s *MetadataService) logReconcile(ctx context.Context, folderID int, target
 	case err == nil:
 		slog.DebugContext(ctx, "metadata: reconciled local artwork", "component", "metadata",
 			"folder_id", folderID, "target_type", target.targetType, "content_id", target.ContentID)
-	case errors.Is(err, errLocalSidecarBusy):
+	case localSidecarOnlyBusy(err):
 		slog.DebugContext(ctx, "metadata: local artwork reconcile skipped a title another check is applying", "component", "metadata",
 			"folder_id", folderID, "target_type", target.targetType, "content_id", target.ContentID)
 	default:

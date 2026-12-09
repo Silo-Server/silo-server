@@ -190,7 +190,7 @@ func (s *MetadataService) beginChildArtwork(ctx context.Context, seriesID string
 	}
 	state, err := s.localSidecars.ChildArtworkState(ctx, seriesID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: reading the children's libraries: %w", errLocalSidecarBusy, err)
+		return nil, localSidecarFaultOf("reading the children's libraries", err)
 	}
 	if len(state) == 0 {
 		return nil, nil
@@ -204,7 +204,7 @@ func (s *MetadataService) beginChildArtwork(ctx context.Context, seriesID string
 	} else {
 		unlock, locked, err := s.localSidecars.LockItem(ctx, seriesID)
 		if err != nil {
-			return nil, fmt.Errorf("%w: taking the series' lock: %w", errLocalSidecarBusy, err)
+			return nil, localSidecarFaultOf("taking the series' lock", err)
 		}
 		if !locked {
 			return nil, errLocalSidecarBusy
@@ -214,7 +214,7 @@ func (s *MetadataService) beginChildArtwork(ctx context.Context, seriesID string
 	}
 	if err := plan.load(ctx); err != nil {
 		plan.close()
-		return nil, fmt.Errorf("%w: %w", errLocalSidecarBusy, err)
+		return nil, localSidecarFaultOf("reading the children's artwork state", err)
 	}
 	if len(plan.state) == 0 {
 		plan.close()
@@ -291,7 +291,7 @@ func (p *childArtworkPlan) dropViewsOfExplicitOrder(ctx context.Context) error {
 	}
 	explicit, err := p.s.seriesShowsOtherNumbering(ctx, p.seriesID, p.scope)
 	if err != nil {
-		return fmt.Errorf("%w: reading the series' episode order: %w", errLocalSidecarBusy, err)
+		return localSidecarFaultOf("reading the series' episode order", err)
 	}
 	if explicit {
 		p.fresh = childArtworkFresh{}
@@ -505,7 +505,7 @@ func (s *MetadataService) withUnansweredChildren(
 	}
 	state, err := s.localSidecars.ChildArtworkState(ctx, seriesID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: reading the children's libraries: %w", errLocalSidecarBusy, err)
+		return nil, nil, localSidecarFaultOf("reading the children's libraries", err)
 	}
 	if len(state) == 0 {
 		return seasons, episodes, nil

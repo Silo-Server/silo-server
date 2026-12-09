@@ -123,6 +123,34 @@ var emptySidecarFingerprint = hashSidecarEntries(nil)
 // the item; the next check looks again.
 var errLocalSidecarBusy = errors.New("another check is applying this item's local metadata")
 
+// localSidecarFaultError is a busy result whose cause is a failure, not another
+// holder of the lock: the state a fenced write needs could not be read, or the
+// lock could not be asked for. It retries like busy, but its cause is logged
+// at warn level, since a fault that persists retries on every check.
+type localSidecarFaultError struct {
+	doing string
+	err   error
+}
+
+func (e *localSidecarFaultError) Error() string {
+	return errLocalSidecarBusy.Error() + ": " + e.doing + ": " + e.err.Error()
+}
+
+func (e *localSidecarFaultError) Unwrap() []error { return []error{errLocalSidecarBusy, e.err} }
+
+// localSidecarFaultOf wraps a failure met while doing something a fenced write
+// needs.
+func localSidecarFaultOf(doing string, err error) error {
+	return &localSidecarFaultError{doing: doing, err: err}
+}
+
+// localSidecarOnlyBusy reports a busy result that another check's lock caused,
+// with no failure behind it.
+func localSidecarOnlyBusy(err error) bool {
+	var fault *localSidecarFaultError
+	return errors.Is(err, errLocalSidecarBusy) && !errors.As(err, &fault)
+}
+
 // SetLocalSidecarStore enables local sidecar change detection.
 func (s *MetadataService) SetLocalSidecarStore(store *LocalSidecarRepository) {
 	if s == nil || store == nil {
@@ -189,7 +217,7 @@ func (s *MetadataService) CheckLocalSidecars(ctx context.Context, folderID int, 
 			digest = check.diskFolderDigest(content.Dirs)
 		}
 		lookedUp++
-		if err := check.content(ctx, content, digest, previous, inScope); errors.Is(err, errLocalSidecarBusy) {
+		if err := check.content(ctx, content, digest, previous, inScope); localSidecarOnlyBusy(err) {
 			slog.DebugContext(ctx, "metadata: local sidecar check skipped an item another check is applying", "component", "metadata",
 				"folder_id", folderID, "content_id", content.ContentID)
 		} else if err != nil {
@@ -268,6 +296,10 @@ func (s *MetadataService) CheckLocalSidecarTarget(ctx context.Context, targetTyp
 			// The refresh kept the content ID; the other libraries' files
 			// are checked as usual.
 		case errors.Is(err, errLocalSidecarBusy):
+			if !localSidecarOnlyBusy(err) {
+				slog.WarnContext(ctx, "metadata: local sidecar check failed; the next check retries", "component", "metadata",
+					"folder_id", content.FolderID, "content_id", contentID, "error", err)
+			}
 			exists, err := s.itemExists(ctx, contentID)
 			if err != nil {
 				return currentID, err

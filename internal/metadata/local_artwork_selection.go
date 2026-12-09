@@ -358,7 +358,7 @@ func (f *artworkFence) enter(ctx context.Context, contentID string) error {
 	f.evaluated = contentID
 	members, hasObservations, err := f.s.localSidecars.ItemArtworkState(ctx, contentID)
 	if err != nil {
-		return fmt.Errorf("%w: reading the title's libraries: %w", errLocalSidecarBusy, err)
+		return localSidecarFaultOf("reading the title's libraries", err)
 	}
 	previousCallers, previousID := f.callerHeld, f.id
 	f.close()
@@ -381,7 +381,7 @@ func (f *artworkFence) enter(ctx context.Context, contentID string) error {
 	}
 	unlock, locked, err := lock(ctx, contentID)
 	if err != nil {
-		return fmt.Errorf("%w: taking the title's lock: %w", errLocalSidecarBusy, err)
+		return localSidecarFaultOf("taking the title's lock", err)
 	}
 	if !locked {
 		return errLocalSidecarBusy
