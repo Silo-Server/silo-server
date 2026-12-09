@@ -78,6 +78,9 @@ const maxPairingRecords = 8
 // that one fails, a rerun of an earlier pairing still finds its ID.
 type pairingFile struct {
 	Pairings []pairingRecord `json:"pairings"`
+	// Installed is the pairing whose node this Mac runs, set once that
+	// install finished. A rerun of another pairing is not that node's.
+	Installed string `json:"installed,omitempty"`
 }
 
 // installID is the install ID pairing pairingID was redeemed with, or "".
@@ -195,7 +198,10 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	pf := n.readPairingFile()
 	installID := pf.installID(pairing.ID)
 	retry := installID != ""
-	if retry && stored.server != "" {
+	// The installed node is this pairing's only when its install finished;
+	// otherwise it belongs to another pairing or was set up by hand.
+	ownInstall := stored.server != "" && pf.Installed == pairing.ID
+	if retry && ownInstall {
 		// A rerun after the server confirmed the node (it can, after the
 		// installer stopped waiting) has nothing left to do.
 		if state, err := installedPairingState(ctx, stored); err == nil && state.State == nodepool.PairingConfirmed {
@@ -204,7 +210,7 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 			return nil
 		}
 	}
-	if stored.server != "" && !retry {
+	if stored.server != "" && !ownInstall {
 		if reason := replaceableInstall(ctx, stored); reason != "" {
 			return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run \"%s node uninstall\" and paste the command again", stored.server, reason, os.Args[0])
 		}
@@ -241,6 +247,10 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	if err := n.installLocked(ctx, settings, pairing.Core); err != nil {
 		return err
 	}
+	pf.Installed = pairing.ID
+	if err := n.writePairingFile(pf); err != nil {
+		return err
+	}
 	progress.step("confirm", "Waiting for the server to reach this Mac…")
 	state, err := waitPairingConfirmed(ctx, settings)
 	if err != nil {
@@ -253,7 +263,7 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 			reason = "the server has not reached this Mac yet"
 		}
 		return fmt.Errorf("the node is installed, but the server has not enabled it yet: %s\n"+
-			"It keeps trying for the next hour; Admin > Nodes shows when it is ready. Running this command again continues where it stopped", reason)
+			"It keeps trying until the pairing expires; Admin > Nodes shows when it is ready. Running this command again continues where it stopped", reason)
 	}
 	_ = os.Remove(n.paths.pairing())
 	progress.step("done", "This Mac is now a Silo transcode node. Admin > Nodes shows it with VideoToolbox.")
