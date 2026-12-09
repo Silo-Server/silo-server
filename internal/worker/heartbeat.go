@@ -20,6 +20,7 @@ type HeartbeatWriter struct {
 	nodeURL  string
 	interval time.Duration
 	stop     chan struct{}
+	stopOnce sync.Once
 	loop     sync.WaitGroup
 }
 
@@ -81,7 +82,9 @@ func (hw *HeartbeatWriter) Start() {
 
 // Stop waits for the heartbeat loop and any in-flight heartbeat to finish.
 func (hw *HeartbeatWriter) Stop() {
-	close(hw.stop)
+	hw.stopOnce.Do(func() {
+		close(hw.stop)
+	})
 	hw.loop.Wait()
 }
 
