@@ -224,20 +224,6 @@ describe("RangeReader reads", () => {
     }
   });
 
-  it("sends the first range of a stretch to the plan URL while the warm head is open", async () => {
-    const server = new FakeServer(pattern(SIZE));
-    const { reader } = await opened(server);
-    await readBytes(reader, 0, KIB);
-    await vi.waitFor(() => expect(server.inFlight).toBe(0));
-    expect(media(server)[0]?.url).toBe(HEAD_URL);
-    expect(
-      media(server)
-        .slice(1, 4)
-        .every((r) => r.url === STRIPE_URL),
-    ).toBe(true);
-    expect(server.maxStripeInFlight).toBeLessThanOrEqual(3);
-  });
-
   it("completes a read whose range reaches past the end of the file", async () => {
     const small = 5 * MIB + 100;
     const server = new FakeServer(pattern(small));

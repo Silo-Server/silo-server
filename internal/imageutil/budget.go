@@ -171,11 +171,13 @@ func checkFormat(data []byte) error {
 }
 
 // reserveSource reads data's header and reserves its pixels in the process's
-// decode budget. Every function that hands source bytes to libvips for
-// processing calls it first and releases when its last Process call returns.
-// None of them calls another while holding a reservation. Bytes libvips
-// cannot read, a format checkFormat refuses, and a size the node does not
-// accept all wrap ErrInvalidImage.
+// decode budget, for a caller that processes data as stored; the others
+// call openSource or prepareSource, which can hand bimg an upright copy.
+// Every function that hands source bytes to libvips for processing calls one
+// of them first and releases when its last Process call returns. None of
+// them calls another while holding a reservation. Bytes libvips cannot read,
+// a format checkFormat refuses, and a size the node does not accept all wrap
+// ErrInvalidImage.
 func reserveSource(data []byte) (size bimg.ImageSize, release func(), err error) {
 	if err := checkFormat(data); err != nil {
 		return size, nil, err

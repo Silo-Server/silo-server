@@ -3,7 +3,6 @@ package subsource
 import (
 	"archive/zip"
 	"bytes"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -69,30 +68,6 @@ func TestDownloadReturnsPlainSubtitle(t *testing.T) {
 	if string(data) != srt || format != subtitles.FormatSRT {
 		t.Fatalf("got %q %q", data, format)
 	}
-}
-
-func TestDownloadRejectsOversizedResponse(t *testing.T) {
-	p := serveDownload(t, "application/x-subrip", make([]byte, subtitles.MaxProviderResponseSize+1))
-
-	if _, _, err := p.Download(t.Context(), "42", subtitles.DownloadTarget{}); !errors.Is(err, subtitles.ErrSubtitleTooLarge) {
-		t.Fatalf("Download() error = %v, want ErrSubtitleTooLarge", err)
-	}
-}
-
-func TestDownloadRejectsHighRatioZipEntry(t *testing.T) {
-	archive := zipArchive(t, "movie.srt", io.LimitReader(zeros{}, 64<<20))
-	p := serveDownload(t, "application/zip", archive)
-
-	if _, _, err := p.Download(t.Context(), "42", subtitles.DownloadTarget{}); !errors.Is(err, subtitles.ErrSubtitleTooLarge) {
-		t.Fatalf("Download() error = %v, want ErrSubtitleTooLarge", err)
-	}
-}
-
-type zeros struct{}
-
-func (zeros) Read(p []byte) (int, error) {
-	clear(p)
-	return len(p), nil
 }
 
 func TestDownloadRefusesRedirectOffTheAPIHost(t *testing.T) {

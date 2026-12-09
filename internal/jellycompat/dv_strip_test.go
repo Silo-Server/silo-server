@@ -12,8 +12,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // dvStripProfile8Track is a Dolby Vision profile 8.1 video: HEVC Main 10
@@ -65,11 +63,6 @@ func rangeProfileJSON(extraHEVC []map[string]any, unsupportedHEVC ...string) str
 
 var (
 	androidTVDVProfile8Disabled = []string{"DOVIInvalid", "DOVIWithEL", "DOVIWithELHDR10Plus", "DOVI", "DOVIWithHDR10", "DOVIWithHDR10Plus"}
-	androidTVSDRDisplay         = append(append([]string(nil), androidTVDVProfile8Disabled...), "HDR10Plus", "HDR10")
-	androidTVDolbyVisionDisplay = []string{"DOVIInvalid", "DOVIWithEL", "DOVIWithELHDR10Plus"}
-	// androidTVHDR10Display is what Jellyfin Android TV rejects on a display
-	// with HDR10 but neither Dolby Vision nor HDR10+.
-	androidTVHDR10Display = append(append([]string(nil), androidTVDVProfile8Disabled...), "HDR10Plus")
 )
 
 // newDVStripHandler serves one profile 8.1 version with tone mapping off,
@@ -125,22 +118,6 @@ func TestPlaybackInfoStripsDolbyVisionForClientThatRejectsIt(t *testing.T) {
 	if got := compatPrimaryVideoTrack(source.Version).VideoRangeType; got != "DOVIWithHDR10" {
 		t.Fatalf("stored video range type = %q, want the original file described", got)
 	}
-}
-
-// dvStripNodePlanner lists and resolves pooled transcode nodes by URL, as
-// *nodepool.Planner does.
-type dvStripNodePlanner struct {
-	compatToneMapInventoryPlanner
-	nodes map[string]*nodepool.Node
-}
-
-func (p dvStripNodePlanner) TranscodeNodeByURL(nodeURL string) (*nodepool.Node, bool) {
-	node, ok := p.nodes[nodeURL]
-	return node, ok
-}
-
-var dvStripTransformation = playback.TransformationV3{
-	Name: playback.TransformationServerDV7HDR10V3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationServerDV7HDR10RecipeVersionV3,
 }
 
 // Under a server cap too low for any encode, the capped pass never loads the

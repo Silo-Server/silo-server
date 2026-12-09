@@ -30,6 +30,9 @@ const (
 	// whose item this profile had removed from its history. The store keeps them
 	// hidden, so every later run drops them the same way.
 	warnHiddenHistorySuppressed = "skipped hidden history items (%d)"
+	// warnEpisodeRatingsSkipped counts the episode ratings a run left out,
+	// because Silo rates only movies and series.
+	warnEpisodeRatingsSkipped = "skipped episode ratings (%d)"
 
 	warnEmbyFavoritesUnavailable  = "fetching Emby favorites failed"
 	warnEmbySeriesUnavailable     = "fetching Emby series metadata failed"
@@ -44,6 +47,8 @@ const (
 	warnJellyfinResumeUnavailable         = "fetching Jellyfin resume positions failed"
 	warnJellyfinFavoritesUnavailable      = "fetching Jellyfin favorites failed"
 	warnJellyfinFavoriteSeriesUnavailable = "fetching Jellyfin series metadata for favorites failed"
+	warnJellyfinRatingsUnavailable        = "fetching Jellyfin ratings failed"
+	warnJellyfinRatingSeriesUnavailable   = "fetching Jellyfin series metadata for rated episodes failed"
 	// warnJellyfinLookbackUnsorted reports a lookback run that read the full
 	// played history because the server did not return plays newest first, or
 	// the list kept moving while the run read it.
@@ -56,7 +61,7 @@ const (
 
 	// Plex warnings keep the upstream error after their fixed text, so the
 	// summaries below parse only the leading part.
-	warnPlexSectionUnavailable         = "failed to fetch %s %s from section %q: %v" // watched|in-progress, noun, title, error
+	warnPlexSectionUnavailable         = "failed to fetch %s %s from section %q: %v" // watched|in-progress|rated, noun, title, error
 	warnPlexWatchlistUnavailablePrefix = "watchlist fetch failed: "
 	warnPlexUnresolvedIDsMarker        = ": could not resolve external ids for "
 	plexWatchlistIDScope               = "watchlist"
@@ -66,6 +71,8 @@ const (
 	jellyfinResumeUnavailableSummary         = "Jellyfin in-progress items couldn't be read, so partly watched titles may be missing."
 	jellyfinFavoritesUnavailableSummary      = "Jellyfin favorites couldn't be read, so some favorites may be missing."
 	jellyfinFavoriteSeriesUnavailableSummary = "Jellyfin show details couldn't be read, so some favorite episodes may be unmatched."
+	jellyfinRatingsUnavailableSummary        = "Jellyfin ratings couldn't be read, so some ratings may be missing."
+	jellyfinRatingSeriesUnavailableSummary   = "Jellyfin show details couldn't be read, so some rated episodes may be unmatched."
 	jellyfinLookbackUnsortedSummary          = "Jellyfin didn't list plays newest first, or its list kept changing during the read, so this run read the full played history instead of only the lookback window."
 )
 
@@ -93,6 +100,22 @@ func upsertHiddenHistoryWarning(warnings []string, index, count int) ([]string, 
 	return warnings, index
 }
 
+// upsertCountWarning sets the run's warning made from format to count,
+// replacing the one an earlier record wrote or adding it while the run has
+// room for warnings. It is kept current as the run goes, so a run that fails
+// partway still explains what it left out.
+func upsertCountWarning(summary *ExecutionSummary, format string, count int) {
+	warning := fmt.Sprintf(format, count)
+	for i, existing := range summary.Warnings {
+		var previous int
+		if n, _ := fmt.Sscanf(existing, format, &previous); n == 1 {
+			summary.Warnings[i] = warning
+			return
+		}
+	}
+	addRunWarning(summary, warning)
+}
+
 // PublicWarning returns the monitor text for a stored run warning.
 func PublicWarning(diagnostic string) string {
 	var count int
@@ -103,6 +126,9 @@ func PublicWarning(diagnostic string) string {
 	}
 	if n, _ := fmt.Sscanf(diagnostic, warnEmbySeasonFavorites, &count); n == 1 {
 		return fmt.Sprintf("Season favorites skipped (%d): Silo can't favorite a season.", count)
+	}
+	if n, _ := fmt.Sscanf(diagnostic, warnEpisodeRatingsSkipped, &count); n == 1 {
+		return fmt.Sprintf("Episode ratings skipped (%d): Silo rates only movies and shows.", count)
 	}
 	if n, _ := fmt.Sscanf(diagnostic, warnHiddenHistorySuppressed, &count); n == 1 {
 		return fmt.Sprintf(
@@ -127,6 +153,10 @@ func PublicWarning(diagnostic string) string {
 		return jellyfinFavoritesUnavailableSummary
 	case diagnostic == warnJellyfinFavoriteSeriesUnavailable:
 		return jellyfinFavoriteSeriesUnavailableSummary
+	case diagnostic == warnJellyfinRatingsUnavailable:
+		return jellyfinRatingsUnavailableSummary
+	case diagnostic == warnJellyfinRatingSeriesUnavailable:
+		return jellyfinRatingSeriesUnavailableSummary
 	case diagnostic == warnJellyfinLookbackUnsorted:
 		return jellyfinLookbackUnsortedSummary
 	}
@@ -138,12 +168,14 @@ func PublicWarning(diagnostic string) string {
 func publicPlexWarning(diagnostic string) (string, bool) {
 	var state, noun, section string
 	if n, _ := fmt.Sscanf(diagnostic, strings.TrimSuffix(warnPlexSectionUnavailable, ": %v"), &state, &noun, &section); n == 3 &&
-		(noun == "movies" || noun == "episodes") {
+		(noun == plexNounMovies || noun == plexNounEpisodes || noun == plexNounShows) {
 		switch state {
 		case "watched":
 			return fmt.Sprintf("Plex section %q couldn't be read, so its watched %s weren't imported.", section, noun), true
 		case "in-progress":
 			return fmt.Sprintf("Plex section %q couldn't be read, so its partly watched %s weren't imported.", section, noun), true
+		case "rated":
+			return fmt.Sprintf("Plex section %q couldn't be read, so its ratings weren't imported.", section), true
 		}
 	}
 	if strings.HasPrefix(diagnostic, warnPlexWatchlistUnavailablePrefix) {

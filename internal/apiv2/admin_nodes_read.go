@@ -12,45 +12,47 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 )
 
 type AdminNodesReadService interface {
 	ReadAdminNodes(context.Context) ([]*nodepool.Node, error)
 }
 type AdminNode struct {
-	ConfigETag                       string          `json:"config_etag,omitempty" doc:"Original stored configuration validator for guarded edit/delete; excludes live health samples."`
-	ID                               ID              `json:"id"`
-	Name                             string          `json:"name"`
-	Type                             string          `json:"type" enum:"proxy,transcode"`
-	URL                              string          `json:"url" doc:"Node address as configured; not validated as a URI"`
-	Enabled                          bool            `json:"enabled"`
-	PublicURL                        *string         `json:"public_url,omitempty" doc:"Client-facing node address as configured; not validated as a URI"`
-	Healthy                          bool            `json:"healthy"`
-	ActiveJobs                       int             `json:"active_jobs"`
-	Group                            *string         `json:"group"`
-	MaxJobs                          *int            `json:"max_jobs"`
-	MaxBandwidthKbps                 *int            `json:"max_bandwidth_kbps"`
-	EgressKbps                       int             `json:"egress_kbps"`
-	LastHealthCheck                  NullableInstant `json:"last_health_check"`
-	CreatedAt                        Instant         `json:"created_at"`
-	Capabilities                     json.RawMessage `json:"capabilities,omitempty" doc:"Last stored worker capability document, preserving its owning protocol schema."`
-	CapabilitiesHash                 *string         `json:"capabilities_hash,omitempty"`
-	CapabilitiesRefreshedAt          *Instant        `json:"capabilities_refreshed_at,omitempty"`
-	LastStats                        json.RawMessage `json:"last_stats,omitempty" doc:"Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, and artifacts members. Read GET /api/v2/admin/nodes/summary resources for the typed, path-free form."`
-	HWAccelOverride                  *string         `json:"hw_accel_override,omitempty"`
-	HWDeviceOverride                 *string         `json:"hw_device_override,omitempty"`
-	DownloadArtifactDirOverride      *string         `json:"download_artifact_dir_override,omitempty" doc:"This node's own prepared-download directory; absent when inherited."`
-	SourceAccess                     string          `json:"source_access,omitempty" enum:"local,core" doc:"How this transcode node reads source media: local through its own library mount, core over HTTP from the API servers. Absent on proxies."`
-	DownloadArtifactMaxBytesOverride *int64          `json:"download_artifact_max_bytes_override,omitempty" doc:"This node's own prepared-download budget in bytes (0 for none); absent when inherited."`
-	CapabilityDrift                  *string         `json:"capability_drift,omitempty"`
-	CapabilityDriftBaseline          json.RawMessage `json:"capability_drift_baseline,omitempty"`
-	AdvertisedCapabilitiesHash       *string         `json:"advertised_capabilities_hash,omitempty" doc:"Absent when not checked in this process; empty when checked but no hash was advertised."`
-	PhysicalGPUKeys                  []string        `json:"physical_gpu_keys,omitempty"`
-	DrainRequested                   bool            `json:"drain_requested" doc:"An administrator asked this transcode node to drain: new work is not placed on it while its sessions finish."`
-	DrainState                       string          `json:"drain_state" enum:"none,draining,drained" doc:"What the node reported on its last health check: draining while it refuses new work (after a drain request or SIGTERM), drained once it has none left and can be stopped without cutting a stream."`
-	KeyIssued                        bool            `json:"key_issued" doc:"A key has been issued to this transcode node. The key itself is shown only when it is issued. Always false for a proxy."`
-	DeploymentManaged                bool            `json:"deployment_managed" doc:"The API servers' deployment configuration (SILO_TRANSCODE_NODES or SILO_TRANSCODE_NODES_FILE) lists this transcode node and supplies its key. issueAdminNodeKey and deleteAdminNode refuse it with node_deployment_managed until an API server starts with a document that no longer lists it (nodes: {} releases every node). An API server started with neither variable set leaves it managed. Requires the deployment_nodes node capability."`
-	EnvManaged                       []string        `json:"env_managed" doc:"Configuration fields the node declared from its own environment at its last start, named as in the update body. updateAdminNode refuses a change to any of them; restating the current value is accepted. Empty when the node declares nothing. Requires the env_declarations node capability."`
+	ConfigETag                       string                   `json:"config_etag,omitempty" doc:"Original stored configuration validator for guarded edit/delete; excludes live health samples."`
+	ID                               ID                       `json:"id"`
+	Name                             string                   `json:"name"`
+	Type                             string                   `json:"type" enum:"proxy,transcode"`
+	URL                              string                   `json:"url" doc:"Node address as configured; not validated as a URI"`
+	Enabled                          bool                     `json:"enabled"`
+	PublicURL                        *string                  `json:"public_url,omitempty" doc:"Client-facing node address as configured; not validated as a URI"`
+	Healthy                          bool                     `json:"healthy"`
+	ActiveJobs                       int                      `json:"active_jobs"`
+	Group                            *string                  `json:"group"`
+	MaxJobs                          *int                     `json:"max_jobs"`
+	MaxBandwidthKbps                 *int                     `json:"max_bandwidth_kbps"`
+	EgressKbps                       int                      `json:"egress_kbps"`
+	LastHealthCheck                  NullableInstant          `json:"last_health_check"`
+	CreatedAt                        Instant                  `json:"created_at"`
+	Capabilities                     json.RawMessage          `json:"capabilities,omitempty" doc:"Last stored worker capability document, preserving its owning protocol schema."`
+	CapabilitiesHash                 *string                  `json:"capabilities_hash,omitempty"`
+	CapabilitiesRefreshedAt          *Instant                 `json:"capabilities_refreshed_at,omitempty"`
+	LastStats                        json.RawMessage          `json:"last_stats,omitempty" doc:"Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, artifacts, and path_mappings members; path_mappings is {count, missing, denied, fingerprint}, where missing lists the positions in path_mappings of the folders that were absent or did not answer at the node's last look, denied those it sees but may not read, and fingerprint names the list the node checked; it is stored only while it describes the node's current path_mappings. GET /api/v2/admin/nodes/summary resources gives system, gpu, attribution and sampled_at in a typed, path-free form; the other members, path_mappings among them, appear only here."`
+	HWAccelOverride                  *string                  `json:"hw_accel_override,omitempty"`
+	HWDeviceOverride                 *string                  `json:"hw_device_override,omitempty"`
+	DownloadArtifactDirOverride      *string                  `json:"download_artifact_dir_override,omitempty" doc:"This node's own prepared-download directory; absent when inherited."`
+	SourceAccess                     string                   `json:"source_access,omitempty" enum:"local,core" doc:"How this transcode node reads source media: local through its own library mount, core over HTTP from the API servers. Absent on proxies."`
+	PathMappings                     []nodesource.PathMapping `json:"path_mappings,omitempty" doc:"Where this transcode node reads folders of the API servers' library paths with local source access (see createAdminNode). Absent when it has none, and on proxies."`
+	DownloadArtifactMaxBytesOverride *int64                   `json:"download_artifact_max_bytes_override,omitempty" doc:"This node's own prepared-download budget in bytes (0 for none); absent when inherited."`
+	CapabilityDrift                  *string                  `json:"capability_drift,omitempty"`
+	CapabilityDriftBaseline          json.RawMessage          `json:"capability_drift_baseline,omitempty"`
+	AdvertisedCapabilitiesHash       *string                  `json:"advertised_capabilities_hash,omitempty" doc:"Absent when not checked in this process; empty when checked but no hash was advertised."`
+	PhysicalGPUKeys                  []string                 `json:"physical_gpu_keys,omitempty"`
+	DrainRequested                   bool                     `json:"drain_requested" doc:"An administrator asked this transcode node to drain: new work is not placed on it while its sessions finish."`
+	DrainState                       string                   `json:"drain_state" enum:"none,draining,drained" doc:"What the node reported on its last health check: draining while it refuses new work (after a drain request or SIGTERM), drained once it has none left and can be stopped without cutting a stream."`
+	KeyIssued                        bool                     `json:"key_issued" doc:"A key has been issued to this transcode node. The key itself is shown only when it is issued. Always false for a proxy."`
+	DeploymentManaged                bool                     `json:"deployment_managed" doc:"The API servers' deployment configuration (SILO_TRANSCODE_NODES or SILO_TRANSCODE_NODES_FILE) lists this transcode node and supplies its key. issueAdminNodeKey and deleteAdminNode refuse it with node_deployment_managed until an API server starts with a document that no longer lists it (nodes: {} releases every node). An API server started with neither variable set leaves it managed. Requires the deployment_nodes node capability."`
+	EnvManaged                       []string                 `json:"env_managed" doc:"Configuration fields the node declared from its own environment at its last start, named as in the update body. updateAdminNode refuses a change to any of them; restating the current value is accepted. Empty when the node declares nothing. Requires the env_declarations node capability."`
 	// NetworkAccess is keyed by provider slug ("tailscale"). Only proxy nodes
 	// report it; a transcode node never does because clients never reach one.
 	NetworkAccess map[string]AdminNodeNetworkAccess `json:"network_access,omitempty" doc:"Last network access provider status the node reported on its health check, keyed by provider slug. Omitted when the node reports no providers."`
@@ -89,6 +91,7 @@ func adminNodeOf(n *nodepool.Node) AdminNode {
 	}
 	if n.Type == nodepool.NodeTypeTranscode {
 		out.SourceAccess = n.SourceAccess
+		out.PathMappings = n.PathMappings
 	}
 	if n.LastHealthCheck != nil {
 		out.LastHealthCheck = NullableInstant{Valid: true, Time: NewInstant(*n.LastHealthCheck)}

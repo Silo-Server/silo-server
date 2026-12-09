@@ -57,7 +57,7 @@ func (s *PostgresUserStore) WithPreferenceSettingsTransaction(
 	ctx context.Context,
 	fn func(userstore.PreferenceSettingsWriter) error,
 ) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("beginning preference settings transaction: %w", err)
 	}

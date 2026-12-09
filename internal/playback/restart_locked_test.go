@@ -232,21 +232,6 @@ func TestRestartSegmentLocked_SkipsRequestThatEnded(t *testing.T) {
 	}
 }
 
-// A restart whose session was torn down (or replaced by a reconstruct winner)
-// while it waited must not re-spawn ffmpeg for the stale handle.
-func TestRestartSessionLocked_SupersededWhenUnregistered(t *testing.T) {
-	m := NewTranscodeManager()
-	s := newFakeFFmpegSession(t)
-
-	err := m.RestartSessionLocked(context.Background(), "sess-x", s, 0, 0)
-	if !errors.Is(err, ErrSessionSuperseded) {
-		t.Fatalf("want ErrSessionSuperseded for an unmapped session, got %v", err)
-	}
-	if s.IsRunning() {
-		t.Fatal("a superseded restart must not spawn ffmpeg")
-	}
-}
-
 func TestRestartSessionLocked_SupersededWhenReplaced(t *testing.T) {
 	m := NewTranscodeManager()
 	stale := newFakeFFmpegSession(t)

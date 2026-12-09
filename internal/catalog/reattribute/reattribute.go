@@ -22,6 +22,8 @@ package reattribute
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -184,6 +186,37 @@ var intentTables = []struct {
 	{"user_subtitle_preferences", colSeriesID, []string{colUserID, colProfileID}},
 	{"user_series_playback_preferences", colSeriesID, []string{colUserID, colProfileID}},
 	{"profile_series_notification_mutes", colSeriesID, []string{colUserID, colProfileID}},
+}
+
+// itemStateColumns are the columns outside intentTables through which
+// movePairs moves a title's user state.
+var itemStateColumns = [][2]string{
+	{"admin_playback_history", colMediaItemID},
+	{"user_downloads", colMediaItemID},
+	{"downloads", "content_id"},
+	{"downloads", "episode_id"},
+	{"user_watch_history", colMediaItemID},
+	{"user_watch_progress", colMediaItemID},
+	{"watch_provider_rating_items", colMediaItemID},
+}
+
+// HasUserStateSQL is an SQL condition that holds when user state MovePairs
+// would move references the content id idExpr gives (a column or parameter of
+// the caller's query). A caller deleting a title row checks it first: none of
+// those references is a foreign key, so the state would be left pointing at
+// nothing.
+func HasUserStateSQL(idExpr string) string {
+	refs := slices.Clone(itemStateColumns)
+	for _, intent := range intentTables {
+		if intent.idColumn != colSeriesID {
+			refs = append(refs, [2]string{intent.table, intent.idColumn})
+		}
+	}
+	conditions := make([]string, len(refs))
+	for i, ref := range refs {
+		conditions[i] = fmt.Sprintf("EXISTS (SELECT 1 FROM %s WHERE %s = %s)", ref[0], ref[1], idExpr)
+	}
+	return "(" + strings.Join(conditions, " OR ") + ")"
 }
 
 // MovePairs moves all episode-level user state for each pair on the caller's

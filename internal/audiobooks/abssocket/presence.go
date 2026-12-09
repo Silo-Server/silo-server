@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/zishang520/socket.io/v2/socket"
+	"github.com/zishang520/socket.io/servers/socket/v3"
 
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
 	"github.com/Silo-Server/silo-server/internal/events"
@@ -182,15 +182,24 @@ func (s *Server) recheckAuthority() {
 	}
 }
 
-// claimDisconnectLocked claims the disconnect for sid when its active principal
-// is still expected. Setting c.closing under s.mu closes the race window where
-// a concurrent authenticate could install a valid principal before Disconnect
-// or Close runs.
+// claimDisconnect claims the disconnect for sid when its active principal is
+// still expected. Setting c.closing under s.mu closes the race window where a
+// concurrent authenticate could install a valid principal before Disconnect or
+// Close runs. It sets closing while holding the client's sendMu, so a send
+// that passed its check has been emitted by then and every later send sees
+// closing.
 func (s *Server) claimDisconnect(sid socket.SocketId, expected *abs.SocketPrincipal) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	c := s.clients[sid]
-	if c == nil || c.closing || c.principal != expected {
+	s.mu.Unlock()
+	if c == nil {
+		return false
+	}
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.clients[sid] != c || c.closing || c.principal != expected {
 		return false
 	}
 	c.closing = true
@@ -198,9 +207,9 @@ func (s *Server) claimDisconnect(sid socket.SocketId, expected *abs.SocketPrinci
 }
 
 // recheckSockets refreshes each signed-in socket's principal. A refused
-// credential answers auth_failed and drops the socket; a check that could
-// not run drops the transport, as a failed sign-in check does, so the client
-// reconnects and signs in again.
+// credential answers auth_failed and ends the socket's namespace; a check
+// that could not run drops the transport, as a failed sign-in check does, so
+// the client reconnects and signs in again.
 func (s *Server) recheckSockets() {
 	type signedIn struct {
 		sock      *socket.Socket
@@ -234,7 +243,16 @@ func (s *Server) recheckSockets() {
 			}
 			slog.Debug("abs socket: sign-in no longer valid", "component", "audiobooks", "sid", si.sock.Id(), "reason", refused.Message)
 			_ = si.sock.Emit("auth_failed", map[string]any{"message": refused.Message})
-			si.sock.Disconnect(true)
+			// Disconnect(true) closes the transport at once and can lose the
+			// queued DISCONNECT, which the client then reports as "transport
+			// close" and reconnects on. Disconnect(false) delivers it and leaves
+			// the connection for the client to close; the socket is out of
+			// s.clients and its sends are refused by emitSignedIn. Disconnect
+			// removes the namespace socket at once, so a client event that
+			// arrives after that, before the client has read the DISCONNECT,
+			// still makes the library close the transport (servers/socket
+			// client.go ondecoded, "invalid state"); that is upstream behavior.
+			si.sock.Disconnect(false)
 		case err != nil:
 			if !s.claimDisconnect(si.sock.Id(), si.principal) {
 				continue

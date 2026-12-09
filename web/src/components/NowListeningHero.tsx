@@ -60,6 +60,7 @@ function AlsoListeningRow({ item, libraryId }: { item: SectionItem; libraryId?: 
     >
       <ViewTransitionLink
         to={buildItemHref({ contentId: item.content_id, libraryId })}
+        itemType={item.type}
         className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-3 rounded-lg"
       >
         <span className="block overflow-hidden rounded-md">
@@ -236,6 +237,7 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
         <div className="grid max-w-[1380px] grid-cols-[minmax(0,1fr)] items-center gap-6 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-8 xl:grid-cols-[14rem_minmax(0,1fr)_19rem] xl:gap-10">
           <ViewTransitionLink
             to={itemHref}
+            itemType={deck.type}
             className="block w-36 overflow-hidden rounded-2xl shadow-[0_26px_50px_-20px_rgb(0_0_0/0.85)] sm:w-48 xl:w-56"
           >
             <MediaCardArtwork
@@ -318,6 +320,7 @@ export default function NowListeningHero({ section, libraryId }: NowListeningHer
               </Link>
               <ViewTransitionLink
                 to={itemHref}
+                itemType={deck.type}
                 className="pill pill-glass transition-colors duration-(--duration-fast)"
               >
                 <Info className="h-4 w-4" />

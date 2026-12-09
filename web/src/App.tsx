@@ -30,7 +30,7 @@ import { useScrollRestoration } from "@/hooks/useScrollRestoration";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { DateTimeFormatProvider, useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { LocaleProvider } from "@/hooks/useAppLocale";
-import { requestAdminMessages, useT } from "@/i18n";
+import { ensureExtraMessages, lazyWithExtraMessages, useT } from "@/i18n";
 import { BrandingProvider } from "@/contexts/BrandingProvider";
 import { UICustomizationProvider } from "@/contexts/UICustomizationProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -75,131 +75,159 @@ import {
   scheduleWhenIdle,
   type RouteChunkImport,
 } from "@/lib/routeChunkPrefetch";
+import { speculationAllowed } from "@/lib/intentPrefetch";
 import { loadImageCapabilities } from "@/lib/artworkWidths";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
 import { importCatalog } from "@/pages/catalogRoute";
+import { ITEM_CONTENT_IMPORTS, importItemDetail } from "@/pages/itemDetailRoute";
 
 // Hot routes keep their import factory in a named binding so the idle warm-up
-// below can pull the chunk before the user navigates. See HOT_ROUTE_CHUNKS.
+// below can pull the chunks before the user navigates. See HOT_ROUTE_CHUNKS.
 const importLibraryPage = () => import("@/pages/LibraryPage");
-const importItemDetail = () => import("@/pages/ItemDetail/index");
 const importPersonDetail = () => import("@/pages/PersonDetail");
 const importCollections = () => import("@/pages/Collections");
 const importRecommendations = () => import("@/pages/Recommendations");
 const importWatchRoute = () => import("@/pages/WatchRoute");
-const importWatchPage = () => import("@/player/components/WatchPage");
 
-const AdminLayout = lazy(() => import("@/components/AdminLayout"));
+const AdminLayout = lazyWithExtraMessages(() => import("@/components/AdminLayout"));
 const AdminDownloadPreparationsRefresh = lazy(
   () => import("@/components/AdminDownloadPreparationsRefresh"),
 );
-const SettingsLayout = lazy(() => import("@/pages/SettingsLayout"));
-const SignedInSessions = lazy(() => import("@/pages/settings/SignedInSessions"));
+const SettingsLayout = lazyWithExtraMessages(() => import("@/pages/SettingsLayout"));
+const SignedInSessions = lazyWithExtraMessages(() => import("@/pages/settings/SignedInSessions"));
 const Login = lazy(() => import("@/pages/Login"));
 const OAuthComplete = lazy(() => import("@/pages/OAuthComplete"));
 const ActivateDevice = lazy(() => import("@/pages/ActivateDevice"));
-const SetupWizard = lazy(() => import("@/pages/SetupWizard"));
-const Profiles = lazy(() => import("@/pages/Profiles"));
-const Catalog = lazy(importCatalog);
-const LibraryPage = lazy(importLibraryPage);
-const ItemDetail = lazy(importItemDetail);
-const EbookReader = lazy(() => import("@/pages/EbookReader"));
-const PersonDetail = lazy(importPersonDetail);
-const BoxSetPage = lazy(() => import("@/pages/BoxSetPage"));
-const Collections = lazy(importCollections);
-const CollectionEditorPage = lazy(() => import("@/pages/CollectionEditorPage"));
-const Notifications = lazy(() => import("@/pages/Notifications"));
-const DeviceSettings = lazy(() => import("@/pages/settings/DeviceSettings"));
-const PlaybackSettings = lazy(() => import("@/pages/settings/PlaybackSettings"));
-const NotificationsSettings = lazy(() => import("@/pages/settings/NotificationsSettings"));
-const YourDataSettings = lazy(() => import("@/pages/settings/YourDataSettings"));
-const Requests = lazy(() => import("@/pages/Requests"));
-const RequestBrowse = lazy(() => import("@/pages/RequestBrowse"));
-const RequestDiscoverSection = lazy(() => import("@/pages/RequestDiscoverSection"));
-const TitleDetail = lazy(() => import("@/pages/TitleDetail"));
-const AdminDashboard = lazy(() => import("@/pages/AdminDashboard"));
-const AdminLogs = lazy(() => import("@/pages/AdminLogs"));
-const AdminDiagnostics = lazy(() => import("@/pages/AdminDiagnostics"));
-const AdminAccessGroups = lazy(() => import("@/pages/AdminAccessGroups"));
-const AdminUsers = lazy(() => import("@/pages/AdminUsers"));
-const AdminRequests = lazy(() => import("@/pages/AdminRequests"));
-const AdminIssues = lazy(() => import("@/pages/AdminIssues"));
-const Issues = lazy(() => import("@/pages/Issues"));
-const IssueDetail = lazy(() => import("@/pages/IssueDetail"));
-const AdminDevices = lazy(() => import("@/pages/AdminDevices"));
-const AdminLibraries = lazy(() => import("@/pages/AdminLibraries"));
-const AdminAutoscan = lazy(() => import("@/pages/AdminAutoscan"));
-const AdminAutoscanActivity = lazy(() => import("@/pages/AdminAutoscanActivity"));
-const AdminSettingsLayout = lazy(() => import("@/pages/admin-settings/AdminSettingsLayout"));
-const AdminNodes = lazy(() => import("@/pages/AdminNodes"));
-const AdminDownloads = lazy(() => import("@/pages/AdminDownloads"));
-const AdminHomeRows = lazy(() => import("@/pages/AdminHomeRows"));
-const AdminRequestDiscover = lazy(() => import("@/pages/AdminRequestDiscover"));
-const AdminCollections = lazy(() => import("@/pages/AdminCollections"));
-const AdminPlaybackHistory = lazy(() => import("@/pages/AdminPlaybackHistory"));
-const AdminInsights = lazy(() => import("@/pages/admin-insights/AdminInsights"));
-const AdminMarkerHistory = lazy(() => import("@/pages/AdminMarkerHistory"));
-const AdminMaintenance = lazy(() => import("@/pages/AdminMaintenance"));
-const AdminBackups = lazy(() => import("@/pages/AdminBackups"));
-const AdminBackupRestore = lazy(() => import("@/pages/AdminBackupRestore"));
-const AdminApiKeys = lazy(() => import("@/pages/AdminApiKeys"));
-const AdminSubtitles = lazy(() => import("@/pages/AdminSubtitles"));
-const AdminUserDetail = lazy(() => import("@/pages/AdminUserDetail"));
-const AdminTasks = lazy(() => import("@/pages/AdminTasks"));
-const AdminTaskDetail = lazy(() => import("@/pages/AdminTaskDetail"));
-const AdminPlugins = lazy(() => import("@/pages/AdminPlugins"));
-const AdminPluginDetail = lazy(() => import("@/pages/AdminPluginDetail"));
-const AdminHistoryImport = lazy(() => import("@/pages/AdminHistoryImport"));
-const AdminRecommendations = lazy(() => import("@/pages/AdminRecommendations"));
-const AdminPolicyLayout = lazy(() => import("@/pages/admin-policy/AdminPolicyLayout"));
-const Recommendations = lazy(importRecommendations);
-const RecommendationsSection = lazy(() => import("@/pages/RecommendationsSection"));
-const Calendar = lazy(() => import("@/pages/Calendar"));
+const SetupWizard = lazyWithExtraMessages(() => import("@/pages/SetupWizard"));
+const Profiles = lazyWithExtraMessages(() => import("@/pages/Profiles"));
+const Catalog = lazyWithExtraMessages(importCatalog);
+const LibraryPage = lazyWithExtraMessages(importLibraryPage);
+const ItemDetail = lazyWithExtraMessages(importItemDetail);
+const EbookReader = lazyWithExtraMessages(() => import("@/pages/EbookReader"));
+const PersonDetail = lazyWithExtraMessages(importPersonDetail);
+const BoxSetPage = lazyWithExtraMessages(() => import("@/pages/BoxSetPage"));
+const Collections = lazyWithExtraMessages(importCollections);
+const CollectionEditorPage = lazyWithExtraMessages(() => import("@/pages/CollectionEditorPage"));
+const Notifications = lazyWithExtraMessages(() => import("@/pages/Notifications"));
+const DeviceSettings = lazyWithExtraMessages(() => import("@/pages/settings/DeviceSettings"));
+const PlaybackSettings = lazyWithExtraMessages(() => import("@/pages/settings/PlaybackSettings"));
+const NotificationsSettings = lazyWithExtraMessages(
+  () => import("@/pages/settings/NotificationsSettings"),
+);
+const YourDataSettings = lazyWithExtraMessages(() => import("@/pages/settings/YourDataSettings"));
+const Requests = lazyWithExtraMessages(() => import("@/pages/Requests"));
+const RequestBrowse = lazyWithExtraMessages(() => import("@/pages/RequestBrowse"));
+const RequestDiscoverSection = lazyWithExtraMessages(
+  () => import("@/pages/RequestDiscoverSection"),
+);
+const TitleDetail = lazyWithExtraMessages(() => import("@/pages/TitleDetail"));
+const AdminDashboard = lazyWithExtraMessages(() => import("@/pages/AdminDashboard"));
+const AdminLogs = lazyWithExtraMessages(() => import("@/pages/AdminLogs"));
+const AdminDiagnostics = lazyWithExtraMessages(() => import("@/pages/AdminDiagnostics"));
+const AdminAccessGroups = lazyWithExtraMessages(() => import("@/pages/AdminAccessGroups"));
+const AdminUsers = lazyWithExtraMessages(() => import("@/pages/AdminUsers"));
+const AdminRequests = lazyWithExtraMessages(() => import("@/pages/AdminRequests"));
+const AdminIssues = lazyWithExtraMessages(() => import("@/pages/AdminIssues"));
+const Issues = lazyWithExtraMessages(() => import("@/pages/Issues"));
+const IssueDetail = lazyWithExtraMessages(() => import("@/pages/IssueDetail"));
+const AdminDevices = lazyWithExtraMessages(() => import("@/pages/AdminDevices"));
+const AdminLibraries = lazyWithExtraMessages(() => import("@/pages/AdminLibraries"));
+const AdminAutoscan = lazyWithExtraMessages(() => import("@/pages/AdminAutoscan"));
+const AdminAutoscanActivity = lazyWithExtraMessages(() => import("@/pages/AdminAutoscanActivity"));
+const AdminSettingsLayout = lazyWithExtraMessages(
+  () => import("@/pages/admin-settings/AdminSettingsLayout"),
+);
+const AdminNodes = lazyWithExtraMessages(() => import("@/pages/AdminNodes"));
+const AdminDownloads = lazyWithExtraMessages(() => import("@/pages/AdminDownloads"));
+const AdminHomeRows = lazyWithExtraMessages(() => import("@/pages/AdminHomeRows"));
+const AdminRequestDiscover = lazyWithExtraMessages(() => import("@/pages/AdminRequestDiscover"));
+const AdminCollections = lazyWithExtraMessages(() => import("@/pages/AdminCollections"));
+const AdminPlaybackHistory = lazyWithExtraMessages(() => import("@/pages/AdminPlaybackHistory"));
+const AdminInsights = lazyWithExtraMessages(() => import("@/pages/admin-insights/AdminInsights"));
+const AdminMarkerHistory = lazyWithExtraMessages(() => import("@/pages/AdminMarkerHistory"));
+const AdminMaintenance = lazyWithExtraMessages(() => import("@/pages/AdminMaintenance"));
+const AdminBackups = lazyWithExtraMessages(() => import("@/pages/AdminBackups"));
+const AdminBackupRestore = lazyWithExtraMessages(() => import("@/pages/AdminBackupRestore"));
+const AdminApiKeys = lazyWithExtraMessages(() => import("@/pages/AdminApiKeys"));
+const AdminSubtitles = lazyWithExtraMessages(() => import("@/pages/AdminSubtitles"));
+const AdminUserDetail = lazyWithExtraMessages(() => import("@/pages/AdminUserDetail"));
+const AdminTasks = lazyWithExtraMessages(() => import("@/pages/AdminTasks"));
+const AdminTaskDetail = lazyWithExtraMessages(() => import("@/pages/AdminTaskDetail"));
+const AdminPlugins = lazyWithExtraMessages(() => import("@/pages/AdminPlugins"));
+const AdminPluginDetail = lazyWithExtraMessages(() => import("@/pages/AdminPluginDetail"));
+const AdminHistoryImport = lazyWithExtraMessages(() => import("@/pages/AdminHistoryImport"));
+const AdminRecommendations = lazyWithExtraMessages(() => import("@/pages/AdminRecommendations"));
+const AdminPolicyLayout = lazyWithExtraMessages(
+  () => import("@/pages/admin-policy/AdminPolicyLayout"),
+);
+const Recommendations = lazyWithExtraMessages(importRecommendations);
+const RecommendationsSection = lazyWithExtraMessages(
+  () => import("@/pages/RecommendationsSection"),
+);
+const Calendar = lazyWithExtraMessages(() => import("@/pages/Calendar"));
 const Signup = lazy(() => import("@/pages/Signup"));
 const InviteClaim = lazy(() => import("@/pages/InviteClaim"));
 const PasswordReset = lazy(() => import("@/pages/PasswordReset"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ChoosePassword = lazy(() => import("@/pages/ChoosePassword"));
-const HouseholdSetup = lazy(() => import("@/pages/HouseholdSetup"));
-const TasteSeed = lazy(() => import("@/pages/TasteSeed"));
-const AccessibilitySettings = lazy(() => import("@/pages/settings/AccessibilitySettings"));
-const ProfilesSettings = lazy(() => import("@/pages/settings/ProfilesSettings"));
-const LibrarySettings = lazy(() => import("@/pages/settings/LibrarySettings"));
-const RequestsSettings = lazy(() => import("@/pages/settings/RequestsSettings"));
-const HistoryImportSettings = lazy(() => import("@/pages/settings/HistoryImportSettings"));
-const WebhookSyncSettings = lazy(() => import("@/pages/settings/WebhookSyncSettings"));
-const WatchProvidersSettings = lazy(() => import("@/pages/settings/WatchProvidersSettings"));
-const SubtitleAppearanceSettings = lazy(
+const HouseholdSetup = lazyWithExtraMessages(() => import("@/pages/HouseholdSetup"));
+const TasteSeed = lazyWithExtraMessages(() => import("@/pages/TasteSeed"));
+const AccessibilitySettings = lazyWithExtraMessages(
+  () => import("@/pages/settings/AccessibilitySettings"),
+);
+const ProfilesSettings = lazyWithExtraMessages(() => import("@/pages/settings/ProfilesSettings"));
+const LibrarySettings = lazyWithExtraMessages(() => import("@/pages/settings/LibrarySettings"));
+const RequestsSettings = lazyWithExtraMessages(() => import("@/pages/settings/RequestsSettings"));
+const HistoryImportSettings = lazyWithExtraMessages(
+  () => import("@/pages/settings/HistoryImportSettings"),
+);
+const WebhookSyncSettings = lazyWithExtraMessages(
+  () => import("@/pages/settings/WebhookSyncSettings"),
+);
+const WatchProvidersSettings = lazyWithExtraMessages(
+  () => import("@/pages/settings/WatchProvidersSettings"),
+);
+const SubtitleAppearanceSettings = lazyWithExtraMessages(
   () => import("@/pages/settings/SubtitleAppearanceSettings"),
 );
-const HomeScreenSettings = lazy(() => import("@/pages/settings/HomeScreenSettings"));
-const TitlePagesSettings = lazy(() => import("@/pages/settings/TitlePagesSettings"));
-const PersonalizeSettings = lazy(() => import("@/pages/settings/PersonalizeSettings"));
-const ConnectAppsSettings = lazy(() => import("@/pages/settings/ConnectAppsSettings"));
-const ApiKeysSettings = lazy(() => import("@/pages/settings/ApiKeysSettings"));
-const InterfaceSettings = lazy(() => import("@/pages/settings/InterfaceSettings"));
-const AccountSettings = lazy(() => import("@/pages/settings/AccountSettings"));
-const WatchPartyHub = lazy(() => import("@/pages/watchtogether/WatchPartyHub"));
-const WatchPartyInvite = lazy(() => import("@/pages/watchtogether/WatchPartyInvite"));
-const WatchTogetherRoomPage = lazy(() => import("@/pages/watchtogether/WatchTogetherRoomPage"));
-const WatchRoute = lazy(importWatchRoute);
+const HomeScreenSettings = lazyWithExtraMessages(
+  () => import("@/pages/settings/HomeScreenSettings"),
+);
+const TitlePagesSettings = lazyWithExtraMessages(
+  () => import("@/pages/settings/TitlePagesSettings"),
+);
+const PersonalizeSettings = lazyWithExtraMessages(
+  () => import("@/pages/settings/PersonalizeSettings"),
+);
+const ConnectAppsSettings = lazyWithExtraMessages(
+  () => import("@/pages/settings/ConnectAppsSettings"),
+);
+const ApiKeysSettings = lazyWithExtraMessages(() => import("@/pages/settings/ApiKeysSettings"));
+const InterfaceSettings = lazyWithExtraMessages(() => import("@/pages/settings/InterfaceSettings"));
+const AccountSettings = lazyWithExtraMessages(() => import("@/pages/settings/AccountSettings"));
+const WatchPartyHub = lazyWithExtraMessages(() => import("@/pages/watchtogether/WatchPartyHub"));
+const WatchPartyInvite = lazyWithExtraMessages(
+  () => import("@/pages/watchtogether/WatchPartyInvite"),
+);
+const WatchTogetherRoomPage = lazyWithExtraMessages(
+  () => import("@/pages/watchtogether/WatchTogetherRoomPage"),
+);
+const WatchRoute = lazyWithExtraMessages(importWatchRoute);
 
 /**
- * Routes a browsing session reaches within the first few interactions. Home
- * links straight into item details and, through search and "see all", the
- * catalog; the sidebar leads into libraries, and item pages into people and
- * recommendations. Paying their chunk cost while the app is idle is cheaper
- * than paying it inside a navigation.
+ * Chunks warmed once the first screen is idle, except under Save-Data or on 2G
+ * (`speculationAllowed()`). Home links straight into item details, mostly
+ * movies and series, which also need the lazy-route text; item pages lead into
+ * people and recommendations. Other routes warm on hover, focus, or search
+ * intent instead.
  */
 const HOT_ROUTE_CHUNKS: readonly RouteChunkImport[] = [
   importItemDetail,
-  importCatalog,
-  importLibraryPage,
-  importPersonDetail,
+  ITEM_CONTENT_IMPORTS.movie,
+  ITEM_CONTENT_IMPORTS.series,
+  ensureExtraMessages,
   importRecommendations,
-  importCollections,
-  importWatchRoute,
-  importWatchPage,
+  importPersonDetail,
 ];
 
 /** Announces route changes to screen readers via an aria-live region. */
@@ -881,13 +909,6 @@ function AppRoutes() {
 
 function RealtimeEventChannels() {
   const actingAdmin = useIsActingAdmin();
-  const { user } = useAuth();
-  // An account with a delegated permission (metadata curation, marker editing)
-  // uses item tools that show admin text, so it needs that catalog chunk too.
-  const delegated = (user?.permissions?.length ?? 0) > 0;
-  useEffect(() => {
-    if (delegated) requestAdminMessages();
-  }, [delegated]);
 
   useEventChannel("catalog");
   useEventChannel("user_state");
@@ -902,9 +923,6 @@ function RealtimeEventChannels() {
 }
 
 function AdminRealtimeEventChannels() {
-  // Admins see admin text outside the admin area too (server activity, item
-  // tools), so fetch its catalog chunk now rather than on first use.
-  useEffect(requestAdminMessages, []);
   useEventChannel("jobs");
   useEventChannel("sessions");
   useEventChannel("tasks");
@@ -1009,9 +1027,9 @@ function RouteChunkPrewarmer() {
   const { user } = useAuth();
   const isAuthenticated = Boolean(user);
   useEffect(() => {
-    // Nothing behind these routes is reachable while signed out, and the login
-    // screen is exactly where bandwidth should stay free for the first paint.
-    if (!isAuthenticated) return;
+    // Nothing behind these routes is reachable while signed out, and Save-Data
+    // or 2G connections skip speculative prewarming altogether.
+    if (!isAuthenticated || !speculationAllowed()) return;
     return prefetchRouteChunks(HOT_ROUTE_CHUNKS);
   }, [isAuthenticated]);
   return null;
