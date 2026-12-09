@@ -888,7 +888,10 @@ their own playback grants until they start or expire.
 Subtitle inventory preserves text and bitmap tracks. Selected embedded text or
 bitmap subtitles can burn through the existing local or remote full-encode
 path when that output is supported. Unsupported output combinations are not
-advertised as playable.
+advertised as playable. A selected subtitle that a remux or HLS copy cannot
+carry, such as a bitmap track, rules out those routes, but a source that still
+direct plays keeps any `SupportsDirectStream` it was offered, with its static
+`DirectStreamUrl`, because the original file carries the track.
 
 Playback negotiation reads `DeviceProfile.SubtitleProfiles`. For a text track
 delivered separately from the video, it prefers a matching external format and
