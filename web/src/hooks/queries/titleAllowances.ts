@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import type { Profile } from "@/api/types";
 import { catalogItemFromV2 } from "@/api/v2/catalog";
 import { v2, type V2Result } from "@/api/v2/request";
+import { artworkQuery, type ArtworkWidthQuery } from "@/lib/artworkWidths";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { t } from "@/i18n";
@@ -159,6 +160,11 @@ export function useTitleAllowanceProfiles(itemId: string, enabled: boolean) {
 /** Allowed titles read per page; the server's default page size. */
 const ALLOWED_TITLES_PAGE_SIZE = 50;
 
+interface AllowedTitlesPageParam {
+  cursor: string;
+  artwork?: ArtworkWidthQuery;
+}
+
 /**
  * A profile's own allowed titles as cards, newest first, a page at a time.
  * `data.pages` holds each page's cards; `fetchNextPage` reads the next one.
@@ -166,19 +172,32 @@ const ALLOWED_TITLES_PAGE_SIZE = 50;
 export function useAllowedTitles(profileId: string, enabled: boolean) {
   return useInfiniteQuery({
     queryKey: titleAllowanceKeys.titles(profileId),
-    queryFn: async ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) => {
+    queryFn: async ({
+      pageParam,
+      signal,
+    }: {
+      pageParam: AllowedTitlesPageParam;
+      signal: AbortSignal;
+    }) => {
+      const artwork = pageParam.artwork ?? artworkQuery("grid");
       const result = await v2("GET /api/v2/profiles/{id}/allowed-titles", {
         path: { id: profileId },
-        query: { limit: ALLOWED_TITLES_PAGE_SIZE, cursor: pageParam || undefined },
+        query: {
+          limit: ALLOWED_TITLES_PAGE_SIZE,
+          cursor: pageParam.cursor || undefined,
+          ...artwork,
+        },
         signal,
       });
       return {
         items: result.items.map(catalogItemFromV2),
         next: result.page?.has_more ? result.page.next_cursor : undefined,
+        artwork,
       };
     },
-    initialPageParam: "",
-    getNextPageParam: (lastPage) => lastPage.next || undefined,
+    initialPageParam: { cursor: "" } as AllowedTitlesPageParam,
+    getNextPageParam: (lastPage): AllowedTitlesPageParam | undefined =>
+      lastPage.next ? { cursor: lastPage.next, artwork: lastPage.artwork } : undefined,
     enabled: enabled && profileId !== "",
   });
 }

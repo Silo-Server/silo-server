@@ -1050,10 +1050,12 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         .cancelQueries(homeQueries)
         .then(() => {
           if (isEventsAuthorityActive(homeAuthority)) {
-            // The focus catch-up already refetches the active layout query.
+            // Invalidate and refetch active Home layout here even when its
+            // staleTime has not expired; the broad focus catch-up below skips
+            // Home queries while this path owns them so layout is read once.
             return queryClient.invalidateQueries({
               ...homeQueries,
-              refetchType: catchUpOnFocus ? "none" : "active",
+              refetchType: "active",
             });
           }
         })
@@ -1066,9 +1068,13 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     }
     shouldCatchUpOnFocusRef.current = false;
     droppedSinceCatchUpRef.current = false;
+    const refreshingHome = Boolean(homeAuthority?.profileId);
     void queryClient.refetchQueries({
       type: "active",
-      predicate: (query) => !isDashboardQueryKey(query.queryKey),
+      stale: true,
+      predicate: (query) =>
+        !isDashboardQueryKey(query.queryKey) &&
+        !(refreshingHome && isHomeSectionQueryKey(query.queryKey)),
     });
     // The account record is not a query. An access change made while the
     // socket was down never sends access_changed: the reconnect's ticket
@@ -1486,6 +1492,10 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
 }
 
 export { buildEventsUrl };
+
+function isHomeSectionQueryKey(queryKey: unknown) {
+  return Array.isArray(queryKey) && queryKey[0] === "sections" && queryKey[1] === "home";
+}
 
 function isDashboardQueryKey(queryKey: unknown) {
   return (

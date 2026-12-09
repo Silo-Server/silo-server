@@ -79,6 +79,7 @@ function SuggestionRow({
             src={suggestion.poster_url}
             alt=""
             loading="lazy"
+            decoding="async"
             onLoad={() => setLoaded(true)}
             className={`h-full w-full object-cover transition-opacity ${loaded ? "opacity-100" : "opacity-0"}`}
           />

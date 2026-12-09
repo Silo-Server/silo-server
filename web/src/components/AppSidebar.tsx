@@ -228,10 +228,9 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   const params = useParams<{ libraryId: string }>();
   const { user, logout, clearProfile } = useAuth();
   const { profile } = useCurrentProfile();
-  // The sidebar stays mounted, so it refetches a stale household on focus:
-  // otherwise a limit raised elsewhere would keep Switch Profile hidden
-  // until a reload.
-  const household = useProfiles({ enabled: profile != null, refetchOnWindowFocus: true });
+  // RealtimeEventsProvider catches up stale active queries after a long tab
+  // absence (>60s), so short focus switches stay quiet.
+  const household = useProfiles({ enabled: profile != null });
   // Switch Profile leads to the picker, which is pointless with one profile
   // and no room for another. A PIN-protected profile keeps it: going back to
   // the picker locks the profile without signing out. Until the household

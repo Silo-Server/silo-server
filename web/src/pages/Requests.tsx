@@ -477,7 +477,13 @@ function RequestRow({
   const updated = lastChange(request);
   const posterClass = "bg-muted relative h-[72px] w-12 shrink-0 overflow-hidden rounded-md";
   const posterContent = poster ? (
-    <img src={poster} alt="" loading="lazy" className="h-full w-full object-cover" />
+    <img
+      src={poster}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className="h-full w-full object-cover"
+    />
   ) : (
     <span className="text-muted-foreground flex h-full items-center justify-center">
       <MediaIcon className="h-4 w-4" />

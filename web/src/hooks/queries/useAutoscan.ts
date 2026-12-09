@@ -40,6 +40,7 @@ import type {
   AutoscanSourceCreateInput,
   AutoscanSourceInput,
 } from "@/api/types";
+import { usePageActivity } from "@/hooks/usePageActivity";
 import { adminKeys } from "./keys";
 
 const AUTOSCAN_STALE_TIME = 30_000;
@@ -898,6 +899,7 @@ export function useAutoscanRewriteSuggestions() {
 
 export function useAutoscanStatus() {
   const profileContext = captureProfileRequestContext();
+  const pageActivity = usePageActivity();
   return useQuery({
     queryKey: [
       ...adminKeys.autoscanStatus(),
@@ -911,7 +913,8 @@ export function useAutoscanStatus() {
       return readAdminAutoscanStatus(profileContext);
     },
     staleTime: AUTOSCAN_STALE_TIME,
-    refetchInterval: AUTOSCAN_ACTIVITY_REFRESH_MS,
+    refetchInterval: pageActivity.canApplyRealtimeUpdates ? AUTOSCAN_ACTIVITY_REFRESH_MS : false,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -923,6 +926,7 @@ export interface AutoscanPage<T> {
 
 export function useAutoscanEvents(params: AutoscanEventQuery = {}) {
   const profileContext = captureProfileRequestContext();
+  const pageActivity = usePageActivity();
   return useQuery({
     queryKey: [
       ...adminKeys.autoscanEvents(params),
@@ -936,13 +940,15 @@ export function useAutoscanEvents(params: AutoscanEventQuery = {}) {
       return readAdminAutoscanEvents(profileContext, params);
     },
     staleTime: AUTOSCAN_ACTIVITY_REFRESH_MS,
-    refetchInterval: AUTOSCAN_ACTIVITY_REFRESH_MS,
+    refetchInterval: pageActivity.canApplyRealtimeUpdates ? AUTOSCAN_ACTIVITY_REFRESH_MS : false,
+    refetchIntervalInBackground: false,
     enabled: profileContext !== null && (params.enabled ?? true),
   });
 }
 
 export function useAutoscanScans(params: AutoscanScanQuery = {}) {
   const profileContext = captureProfileRequestContext();
+  const pageActivity = usePageActivity();
   return useQuery({
     queryKey: [
       ...adminKeys.autoscanScans(params),
@@ -956,7 +962,8 @@ export function useAutoscanScans(params: AutoscanScanQuery = {}) {
       return readAdminAutoscanScans(profileContext, params);
     },
     staleTime: AUTOSCAN_ACTIVITY_REFRESH_MS,
-    refetchInterval: AUTOSCAN_ACTIVITY_REFRESH_MS,
+    refetchInterval: pageActivity.canApplyRealtimeUpdates ? AUTOSCAN_ACTIVITY_REFRESH_MS : false,
+    refetchIntervalInBackground: false,
     enabled: profileContext !== null && (params.enabled ?? true),
   });
 }

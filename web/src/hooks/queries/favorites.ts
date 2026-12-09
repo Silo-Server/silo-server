@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { BrowseItem } from "@/api/types";
 import { catalogItemFromV2 } from "@/api/v2/catalog";
 import { v2 } from "@/api/v2/request";
+import { artworkQuery } from "@/lib/artworkWidths";
 import { favoriteKeys } from "./keys";
 import { toast } from "sonner";
 import { t } from "@/i18n";
@@ -19,7 +20,9 @@ export function useFavorites() {
   return useQuery({
     queryKey: favoriteKeys.list(),
     queryFn: ({ signal }): Promise<BrowseItem[]> =>
-      v2("GET /api/v2/favorites", { signal }).then((data) => data.items.map(catalogItemFromV2)),
+      v2("GET /api/v2/favorites", { query: artworkQuery("grid"), signal }).then((data) =>
+        data.items.map(catalogItemFromV2),
+      ),
   });
 }
 
@@ -34,9 +37,10 @@ export function useHasFavorites() {
   return useQuery({
     queryKey: favoriteKeys.exists(),
     queryFn: ({ signal }): Promise<boolean> =>
-      v2("GET /api/v2/favorites", { query: { limit: 1 }, signal }).then(
-        (data) => data.items.length > 0 || data.page?.has_more === true,
-      ),
+      v2("GET /api/v2/favorites", {
+        query: { limit: 1, ...artworkQuery("searchThumb") },
+        signal,
+      }).then((data) => data.items.length > 0 || data.page?.has_more === true),
   });
 }
 

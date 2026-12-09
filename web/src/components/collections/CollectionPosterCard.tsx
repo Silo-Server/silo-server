@@ -85,6 +85,7 @@ export function CollectionPosterCard({
                 loaded ? "opacity-100" : "opacity-0"
               }`}
               loading="lazy"
+              decoding="async"
               onLoad={onLoad}
               onError={onError}
             />

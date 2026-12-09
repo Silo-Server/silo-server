@@ -26,17 +26,27 @@ export function useDetailWatchTogether({
   target,
   seriesId,
   initialSeasonNumber,
+  onOpenChange,
 }: {
   item: ItemDetail;
   /** The playable item this page would start: the movie, the episode, or a series' next-up episode. */
   target: StartPartyTarget | null;
   seriesId?: string;
   initialSeasonNumber?: number;
+  /** Notifies the caller when the Start Party sheet opens or closes. */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const t = useT();
   const navigate = useViewTransitionNavigate();
   const live = useLiveRoomPresence();
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setOpenState(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
 
   const suggestToLive = useCallback(async () => {
     if (!live || !target) return;
@@ -105,7 +115,7 @@ export function useDetailWatchTogether({
             }
           : undefined,
     };
-  }, [live, playInLive, seriesId, suggestToLive, target]);
+  }, [live, playInLive, seriesId, setOpen, suggestToLive, target]);
 
   const sheet = (
     <StartPartySheet

@@ -27,6 +27,7 @@ import {
   type RequestMediaResult,
 } from "@/api/types";
 import { createCatalogSearchState, fetchCatalogPage } from "@/hooks/queries/catalog";
+import { artworkQuery } from "@/lib/artworkWidths";
 import { usePersonSearch } from "@/hooks/queries/personSearch";
 import { useBoxSetSearch } from "@/hooks/queries/boxSets";
 import { buildBoxSetHref } from "@/lib/mediaNavigation";
@@ -159,6 +160,7 @@ function GlobalSearchResultRow({
               alt=""
               className={`h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"}`}
               loading="lazy"
+              decoding="async"
               onLoad={onLoad}
               onError={onError}
             />
@@ -268,6 +270,7 @@ function GlobalSearchPersonRow({
               alt=""
               className={`absolute inset-0 h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"}`}
               loading="lazy"
+              decoding="async"
               onLoad={onLoad}
               onError={onError}
             />
@@ -358,7 +361,14 @@ export function GlobalSearch({
       limit: PREVIEW_LIMIT,
       offset: 0,
     }),
-    queryFn: ({ signal }) => fetchCatalogPage(searchState, PREVIEW_LIMIT, 0, { signal }, false),
+    queryFn: ({ signal }) =>
+      fetchCatalogPage(
+        searchState,
+        PREVIEW_LIMIT,
+        0,
+        { signal, artwork: artworkQuery("searchThumb") },
+        false,
+      ),
     enabled: open && debouncedQuery.length > 0,
     staleTime: 60 * 1000,
     gcTime: INTERACTIVE_SEARCH_GC_TIME_MS,

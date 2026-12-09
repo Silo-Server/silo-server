@@ -1,11 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Profile, User } from "@/api/types";
 import type { useAuth } from "@/hooks/useAuth";
 import { profilePeekKey } from "@/lib/homeRows/peek";
 import type { HomeRow } from "@/lib/homeRows/types";
+import {
+  markCriticalContentLoaded,
+  resetCriticalContentLoadedForTests,
+} from "@/lib/startupPriority";
 
 type AuthState = ReturnType<typeof useAuth>;
 
@@ -24,7 +29,25 @@ vi.mock("@/player/bandwidth-probe", () => ({
   },
 }));
 
-import { QueryCacheManager } from "@/App";
+const artworkCaps = vi.hoisted(() => ({
+  stored: false,
+  signals: [] as Array<AbortSignal | undefined>,
+  load: vi.fn((signal?: AbortSignal) => {
+    artworkCaps.signals.push(signal);
+    artworkCaps.stored = true;
+    return Promise.resolve();
+  }),
+}));
+vi.mock("@/lib/artworkWidths", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/artworkWidths")>("@/lib/artworkWidths");
+  return {
+    ...actual,
+    hasStoredImageCapabilities: () => artworkCaps.stored,
+    loadImageCapabilities: (signal?: AbortSignal) => artworkCaps.load(signal),
+  };
+});
+
+import { ArtworkCapabilityReader, BandwidthProbePrewarmer, QueryCacheManager } from "@/App";
 
 function makeUser(id: number): User {
   return {
@@ -84,5 +107,77 @@ describe("QueryCacheManager", () => {
     signIn({ user: makeUser(1), profile: makeProfile("p-2") });
 
     expect(queryClient.getQueryData(key)).toBeUndefined();
+  });
+});
+
+describe("BandwidthProbePrewarmer", () => {
+  beforeEach(() => {
+    auth = { user: makeUser(1), profile: makeProfile("p-1") };
+    probe.schedule.mockClear();
+    probe.stop.mockClear();
+  });
+
+  it("defers bandwidth probing on non-playback routes until entering /watch", async () => {
+    const view = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <BandwidthProbePrewarmer />
+      </MemoryRouter>,
+    );
+    await Promise.resolve();
+    expect(probe.schedule).not.toHaveBeenCalled();
+
+    view.unmount();
+    const watchView = render(
+      <MemoryRouter initialEntries={["/watch/movie-1"]}>
+        <BandwidthProbePrewarmer />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(probe.schedule).toHaveBeenCalledTimes(1));
+    watchView.unmount();
+    expect(probe.stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ArtworkCapabilityReader", () => {
+  beforeEach(() => {
+    resetCriticalContentLoadedForTests();
+    artworkCaps.stored = false;
+    artworkCaps.signals.length = 0;
+    artworkCaps.load.mockClear();
+    auth = { user: makeUser(1), profile: makeProfile("p-1") };
+  });
+
+  afterEach(() => {
+    resetCriticalContentLoadedForTests();
+  });
+
+  it("reads capabilities once on cold boot and does not re-fetch or abort when contentLoaded flips", async () => {
+    const view = render(<ArtworkCapabilityReader />);
+    await waitFor(() => expect(artworkCaps.load).toHaveBeenCalledTimes(1));
+    expect(artworkCaps.stored).toBe(true);
+
+    // Re-render while contentLoaded is still false (e.g. an auth state update)
+    // and then mark critical content loaded.
+    auth = { user: makeUser(1), profile: makeProfile("p-1") };
+    view.rerender(<ArtworkCapabilityReader />);
+    act(() => {
+      markCriticalContentLoaded();
+    });
+    await Promise.resolve();
+
+    expect(artworkCaps.load).toHaveBeenCalledTimes(1);
+    expect(artworkCaps.signals[0]?.aborted).toBe(false);
+  });
+
+  it("defers capability refresh until contentLoaded when capabilities are already stored", async () => {
+    artworkCaps.stored = true;
+    render(<ArtworkCapabilityReader />);
+    await Promise.resolve();
+    expect(artworkCaps.load).not.toHaveBeenCalled();
+
+    act(() => {
+      markCriticalContentLoaded();
+    });
+    await waitFor(() => expect(artworkCaps.load).toHaveBeenCalledTimes(1));
   });
 });

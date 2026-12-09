@@ -60,6 +60,7 @@ export default function CalendarEventCard({ event }: { event: CalendarEvent }) {
                 alt={event.title}
                 className={`h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"}`}
                 loading="lazy"
+                decoding="async"
                 onLoad={() => setLoaded(true)}
                 onError={() => setFailedUrl(event.poster_url ?? null)}
               />

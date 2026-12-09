@@ -16,7 +16,13 @@ function NotInterestedRow({ item }: { item: BrowseItem }) {
         className="bg-muted row-span-2 h-16 w-11 overflow-hidden rounded sm:row-span-1"
       >
         {item.poster_url && (
-          <img src={item.poster_url} alt="" className="h-full w-full object-cover" loading="lazy" />
+          <img
+            src={item.poster_url}
+            alt=""
+            className="h-full w-full object-cover"
+            loading="lazy"
+            decoding="async"
+          />
         )}
       </Link>
       <div className="min-w-0">

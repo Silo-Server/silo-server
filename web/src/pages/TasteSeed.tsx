@@ -284,6 +284,7 @@ function TasteSeedCard({
             alt=""
             className={`h-full w-full object-cover transition-opacity duration-300 ${loaded ? "opacity-100" : "opacity-0"}`}
             loading="lazy"
+            decoding="async"
             onLoad={() => setLoaded(true)}
             onError={() => setFailedUrl(item.poster_url ?? null)}
           />

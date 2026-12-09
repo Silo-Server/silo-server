@@ -13,7 +13,12 @@ import {
 import { detectFormFactor } from "./form-factor";
 import { networkInformation, type NetworkInformationLike } from "./network-information";
 import type { ProbeMode, ProbeResult } from "./probe-meter";
-import { seedPlaybackCapabilitiesV2 } from "./start-v2";
+import {
+  cachedPlaybackCapabilitiesV2,
+  resetPlaybackCapabilitiesV2,
+  seedPlaybackCapabilitiesV2,
+  type PlaybackCapabilitiesV2,
+} from "./start-v2";
 import { preconnectToStreamOrigin } from "./stream-url";
 
 /**
@@ -73,9 +78,25 @@ interface ProbeSchedule {
   reporting: boolean;
 }
 
-async function probeSchedule(): Promise<ProbeSchedule> {
-  const cap = await v2("GET /api/v2/playback/capabilities");
-  seedPlaybackCapabilitiesV2({ apiBaseUrl: "/api/v2" }, cap);
+/** How long playback capabilities stay cached across >60s tab returns. */
+const PROBE_CAPABILITIES_TTL_MS = 10 * 60_000;
+let cachedProbeCapabilities: { at: number; cap: PlaybackCapabilitiesV2 } | undefined;
+
+async function probeSchedule(forceRefresh = false): Promise<ProbeSchedule> {
+  const now = Date.now();
+  let cap =
+    !forceRefresh &&
+    cachedProbeCapabilities &&
+    now - cachedProbeCapabilities.at < PROBE_CAPABILITIES_TTL_MS
+      ? cachedProbeCapabilities.cap
+      : !forceRefresh
+        ? cachedPlaybackCapabilitiesV2({ apiBaseUrl: "/api/v2" })
+        : undefined;
+  if (!cap) {
+    cap = await v2("GET /api/v2/playback/capabilities");
+    seedPlaybackCapabilitiesV2({ apiBaseUrl: "/api/v2" }, cap);
+  }
+  cachedProbeCapabilities = { at: now, cap };
   if (cap.bandwidth_probe_url) {
     preconnectToStreamOrigin(cap.bandwidth_probe_url);
   }
@@ -264,7 +285,7 @@ async function runSpeedTest(): Promise<ProbeResult | SpeedTestSkipped> {
     if (locks && (await mediaActiveInAnyTab(locks))) return "playing";
     let result: ProbeResult | undefined;
     try {
-      result = await collectProbe(signal, "accurate", await probeSchedule());
+      result = await collectProbe(signal, "accurate", await probeSchedule(true));
     } catch (error) {
       // Playback that starts mid-test cancels it; that is not a failed measurement.
       if (signal.aborted) return speedTestStopped(signal);
@@ -746,6 +767,8 @@ export function sourceLoadStarted(): () => void {
 export function stopBandwidthProbes(): void {
   scheduleCleanup?.();
   scheduleCleanup = undefined;
+  cachedProbeCapabilities = undefined;
+  resetPlaybackCapabilitiesV2();
   readingEpoch++;
   lastPlaybackStartAt = undefined;
   otherTabPlaybackStartAt = undefined;

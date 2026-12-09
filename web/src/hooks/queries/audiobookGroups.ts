@@ -2,6 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 
 import type { AudiobookGroup } from "@/api/types";
 import { v2 } from "@/api/v2/request";
+import { artworkQuery, type ArtworkWidthQuery } from "@/lib/artworkWidths";
 import { catalogKeys } from "./keys";
 
 export type AudiobookGroupBy = "author" | "narrator" | "series";
@@ -16,6 +17,12 @@ export interface AudiobookGroupsPage {
   has_more: boolean;
   next_cursor?: string;
   groups: AudiobookGroup[];
+  artwork?: ArtworkWidthQuery;
+}
+
+interface AudiobookGroupsPageParam {
+  cursor: string;
+  artwork?: ArtworkWidthQuery;
 }
 
 export async function fetchAudiobookGroupsPage(
@@ -25,9 +32,10 @@ export async function fetchAudiobookGroupsPage(
   cursor: string,
   includeTotal: boolean,
   searchPrefix: string,
-  options?: Pick<RequestInit, "signal">,
+  options?: Pick<RequestInit, "signal"> & { artwork?: ArtworkWidthQuery },
 ): Promise<AudiobookGroupsPage> {
   const trimmedSearch = searchPrefix.trim();
+  const artwork = options?.artwork ?? artworkQuery("grid");
   const page = await v2("GET /api/v2/catalog/audiobook-groups", {
     query: {
       library_id: String(libraryId),
@@ -37,6 +45,7 @@ export async function fetchAudiobookGroupsPage(
       cursor: cursor || undefined,
       skip_total: includeTotal ? undefined : true,
       q: trimmedSearch || undefined,
+      ...artwork,
     },
     signal: options?.signal ?? undefined,
   });
@@ -46,6 +55,7 @@ export async function fetchAudiobookGroupsPage(
     has_more: page.page?.has_more ?? false,
     next_cursor: page.page?.next_cursor,
     groups: page.items,
+    artwork,
   };
 }
 
@@ -58,13 +68,30 @@ export function useAudiobookGroups(
   const search = searchPrefix.trim();
   return useInfiniteQuery({
     queryKey: catalogKeys.audiobookGroups(libraryId, groupBy, sort, search),
-    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
-      fetchAudiobookGroupsPage(libraryId, groupBy, sort, pageParam, pageParam === "", search, {
-        signal,
-      }),
-    initialPageParam: "",
-    getNextPageParam: (lastPage) =>
-      lastPage.has_more && lastPage.next_cursor ? lastPage.next_cursor : undefined,
+    queryFn: ({
+      pageParam,
+      signal,
+    }: {
+      pageParam: AudiobookGroupsPageParam;
+      signal: AbortSignal;
+    }) =>
+      fetchAudiobookGroupsPage(
+        libraryId,
+        groupBy,
+        sort,
+        pageParam.cursor,
+        pageParam.cursor === "",
+        search,
+        {
+          signal,
+          artwork: pageParam.artwork,
+        },
+      ),
+    initialPageParam: { cursor: "" } as AudiobookGroupsPageParam,
+    getNextPageParam: (lastPage): AudiobookGroupsPageParam | undefined =>
+      lastPage.has_more && lastPage.next_cursor
+        ? { cursor: lastPage.next_cursor, artwork: lastPage.artwork }
+        : undefined,
     enabled: libraryId > 0,
     staleTime: 60_000,
   });

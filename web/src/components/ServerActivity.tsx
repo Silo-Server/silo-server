@@ -67,12 +67,11 @@ interface ServerActivityProps {
 // ── Data hook ────────────────────────────────────────────────
 // Channel subscriptions are owned by the parent layout
 // (AdminLayoutEventChannels / AdminEventChannels), not here.
-function useServerActivityData() {
+function useServerActivityData(popoverOpen: boolean) {
   const t = useT();
   const { data: sessions = [] } = useAdminSessions();
   const { data: tasks = [] } = useTasksIncludingHidden();
   const { data: scans } = useActiveScans();
-  const { data: libraries = [] } = useAdminLibraries();
   // Undefined when the server has no preparation queue (the read answers 503);
   // the section is hidden rather than showing an error.
   const { data: preparations } = useAdminDownloadPreparations();
@@ -82,6 +81,11 @@ function useServerActivityData() {
     () => (scans ?? []).filter((s) => s.status === "accepted" || s.status === "running"),
     [scans],
   );
+  // Library names are only rendered inside active scan rows in the popover;
+  // avoid firing an extra GET /api/v2/libraries on every admin boot while idle.
+  const { data: libraries = [] } = useAdminLibraries({
+    enabled: popoverOpen && activeScans.length > 0,
+  });
 
   const runningTasks = useMemo(() => tasks.filter((t) => t.state === "running"), [tasks]);
 
@@ -176,7 +180,7 @@ function ServerActivityContent({ hideWhenEmpty = false, className }: ServerActiv
     preparationCounts,
     runningPreparations,
     activePreparations,
-  } = useServerActivityData();
+  } = useServerActivityData(open);
   const showConnectionProblem = useDelayedConnectionProblem(connectionState);
   const visibleActiveScans = activeScans.slice(0, MAX_ACTIVITY_SCAN_ROWS);
   const hiddenActiveScanCount = activeScans.length - visibleActiveScans.length;

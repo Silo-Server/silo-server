@@ -67,7 +67,13 @@ export function RequestPoster({
       )}
     >
       {src ? (
-        <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-cover"
+        />
       ) : (
         <Film className="h-4 w-4" aria-hidden="true" />
       )}

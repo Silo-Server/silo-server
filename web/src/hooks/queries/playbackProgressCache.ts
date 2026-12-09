@@ -5,7 +5,7 @@ import {
   type LeafItemUserData,
   type WatchDetail,
 } from "@/api/types";
-import type { ProgressList } from "./progress";
+import type { ContinueWatchingItem, ProgressList, ProgressListEntry } from "./progress";
 import { progressKeys } from "./keys";
 
 export interface PlaybackProgressSnapshot {
@@ -73,6 +73,25 @@ function applySnapshotToWatchDetail(
   };
 }
 
+function updateProgressEntry(
+  entry: ProgressListEntry,
+  snapshot: PlaybackProgressSnapshot,
+  updatedAt: string,
+): ProgressListEntry {
+  if (entry.media_item_id !== snapshot.contentId) return entry;
+  const rawPosition = Math.max(0, snapshot.positionSeconds);
+  const duration = snapshot.durationSeconds ?? entry.duration_seconds;
+  // Mirror the server model: completion latches and clears the resume point.
+  const completedNow = duration > 0 && rawPosition >= duration;
+  return {
+    ...entry,
+    position_seconds: completedNow ? 0 : rawPosition,
+    duration_seconds: duration,
+    completed: entry.completed || completedNow,
+    updated_at: updatedAt,
+  };
+}
+
 export function applyPlaybackProgressToCache(
   queryClient: QueryClient,
   snapshot: PlaybackProgressSnapshot,
@@ -95,28 +114,27 @@ export function applyPlaybackProgressToCache(
 
   const updatedAt = snapshot.updatedAt ?? new Date().toISOString();
   for (const [queryKey, existing] of queryClient.getQueriesData<ProgressList>({
-    queryKey: progressKeys.all,
+    queryKey: progressKeys.lists(),
   })) {
-    if (!existing) continue;
-
-    const nextItems = existing.items.map((entry) => {
-      if (entry.media_item_id !== snapshot.contentId) return entry;
-      const rawPosition = Math.max(0, snapshot.positionSeconds);
-      const duration = snapshot.durationSeconds ?? entry.duration_seconds;
-      // Mirror the server model: completion latches and clears the resume point.
-      const completedNow = duration > 0 && rawPosition >= duration;
-      return {
-        ...entry,
-        position_seconds: completedNow ? 0 : rawPosition,
-        duration_seconds: duration,
-        completed: entry.completed || completedNow,
-        updated_at: updatedAt,
-      };
-    });
+    if (!existing || !Array.isArray(existing.items)) continue;
 
     queryClient.setQueryData<ProgressList>(queryKey, {
       ...existing,
-      items: nextItems,
+      items: existing.items.map((entry) => updateProgressEntry(entry, snapshot, updatedAt)),
     });
+  }
+
+  for (const [queryKey, existing] of queryClient.getQueriesData<ContinueWatchingItem[]>({
+    queryKey: progressKeys.onDecks(),
+  })) {
+    if (!Array.isArray(existing)) continue;
+
+    queryClient.setQueryData<ContinueWatchingItem[]>(
+      queryKey,
+      existing.map((item) => ({
+        ...item,
+        progress: updateProgressEntry(item.progress, snapshot, updatedAt),
+      })),
+    );
   }
 }

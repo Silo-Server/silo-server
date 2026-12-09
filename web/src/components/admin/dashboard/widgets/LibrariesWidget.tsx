@@ -89,6 +89,8 @@ export function LibrariesWidget() {
                   <img
                     src={lib.poster_url}
                     alt={lib.name}
+                    loading="lazy"
+                    decoding="async"
                     className="border-border h-8 w-14 flex-shrink-0 rounded border object-cover"
                   />
                 ) : (

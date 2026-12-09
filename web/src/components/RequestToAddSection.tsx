@@ -271,7 +271,13 @@ function DialogRow({
         )}
       >
         {poster ? (
-          <img src={poster} alt="" className="h-full w-full object-cover" loading="lazy" />
+          <img
+            src={poster}
+            alt=""
+            className="h-full w-full object-cover"
+            loading="lazy"
+            decoding="async"
+          />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center">
             <Icon className="h-4 w-4" />

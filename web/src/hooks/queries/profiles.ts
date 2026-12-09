@@ -3,6 +3,7 @@ import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { AdminSession, Profile } from "@/api/types";
 import type { components } from "@/api/v2/schema";
 import { v2, v2ErrorText, type V2Body, type V2Result } from "@/api/v2/request";
+import { usePageActivity } from "@/hooks/usePageActivity";
 import { profileKeys } from "./keys";
 import { toast } from "sonner";
 import { t } from "@/i18n";
@@ -172,12 +173,14 @@ export async function listHouseholdSessions(): Promise<AdminSession[]> {
 const HOUSEHOLD_SESSIONS_POLL_MS = 10_000;
 
 export function useHouseholdSessions(enabled = true) {
+  const pageActivity = usePageActivity();
   return useQuery({
     queryKey: profileKeys.householdSessions(),
     queryFn: listHouseholdSessions,
     enabled,
     staleTime: HOUSEHOLD_SESSIONS_POLL_MS,
-    refetchInterval: HOUSEHOLD_SESSIONS_POLL_MS,
+    refetchInterval: pageActivity.canApplyRealtimeUpdates ? HOUSEHOLD_SESSIONS_POLL_MS : false,
+    refetchIntervalInBackground: false,
   });
 }
 

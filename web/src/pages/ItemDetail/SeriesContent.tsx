@@ -26,6 +26,7 @@ import ItemCollectionsRow from "@/components/collections/ItemCollectionsRow";
 import DetailHero from "./DetailHero";
 import DetailLayout, { DetailSection } from "./DetailLayout";
 import { useDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
+import { useLiveRoomPresence } from "@/pages/watchtogether/hooks/useLiveRoomPresence";
 import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import SeasonCarousel from "./SeasonCarousel";
 import SeasonEpisodeGrid from "./components/SeasonEpisodeGrid";
@@ -145,13 +146,19 @@ export default function SeriesContent({
 
   // The party's default episode is the one the play button starts. The server
   // resolves each season's target with the same rule as the series target, so
-  // the season holding it is the one whose own target matches. Its episode
-  // list (shared with the grid on single-season shows) names the episode, or
-  // the multi-episode row that plays it when the list folds it into one.
+  // the season holding it is the one whose own target matches. Single-season
+  // shows already fetch that season's episodes for the grid; multi-season
+  // shows defer the fetch until Watch Together opens or a live room is active.
+  const [watchPartyOpen, setWatchPartyOpen] = useState(false);
+  const liveRoom = useLiveRoomPresence();
   const nextUpSeason = item.play_content_id
     ? seasons.find((season) => season.play_content_id === item.play_content_id)
     : undefined;
-  const nextUpEpisode = useItemEpisodes(nextUpSeason?.content_id, libraryId).data?.episodes.find(
+  const needNextUpEpisodes = Boolean(singleSeason) || watchPartyOpen || liveRoom !== null;
+  const nextUpEpisode = useItemEpisodes(
+    needNextUpEpisodes ? nextUpSeason?.content_id : undefined,
+    libraryId,
+  ).data?.episodes.find(
     (episode) =>
       episode.content_id === item.play_content_id ||
       episode.spanned_episodes?.some((part) => part.content_id === item.play_content_id),
@@ -175,6 +182,7 @@ export default function SeriesContent({
       : null,
     seriesId: item.content_id,
     initialSeasonNumber: nextUpSeason?.season_number,
+    onOpenChange: setWatchPartyOpen,
   });
 
   return (

@@ -2,6 +2,7 @@ import { fetchWithSession } from "@/api/client";
 import { V2_CLIENT_HEADERS } from "@/api/v2/request";
 import {
   PROBE_FIRST_BYTE_DEADLINE_MS,
+  PROBE_MODES,
   ProbeMeter,
   type ProbeMode,
   type ProbeResult,
@@ -17,6 +18,25 @@ import { t } from "@/i18n";
 export const DEFAULT_PROBE_URL = "/api/v2/playback/bandwidth-probe";
 /** How long a 429 without a usable Retry-After holds automatic tests. */
 const DEFAULT_RETRY_AFTER_SECONDS = 30;
+/** Floor for a target-bounded quick probe so TCP ramp-up and settle still complete. */
+const MIN_QUICK_PROBE_BYTES = 8_000_000;
+/** Seconds of transfer at `targetKbps` a quick probe requests (0.5s ramp + settle + margin). */
+const QUICK_PROBE_TARGET_SECONDS = 2.5;
+
+/**
+ * Bounds a quick probe's requested `size` from the library's `targetKbps`,
+ * preventing fast links from transferring up to 100 MB just to prove a lower
+ * library bitrate ceiling. Returns the full mode default when `targetKbps` is
+ * absent or invalid.
+ */
+export function quickProbeRequestBytes(targetKbps?: number): number {
+  const maxBytes = PROBE_MODES.quick.bytes;
+  if (!targetKbps || !Number.isFinite(targetKbps) || targetKbps <= 0) return maxBytes;
+  return Math.min(
+    maxBytes,
+    Math.max(MIN_QUICK_PROBE_BYTES, Math.ceil(targetKbps * 125 * QUICK_PROBE_TARGET_SECONDS)),
+  );
+}
 
 export class ProbeRateLimited extends Error {
   constructor(readonly retryAfter: number) {
@@ -51,7 +71,8 @@ export async function measureBandwidth(
   url = DEFAULT_PROBE_URL,
   clock: () => number = () => performance.now(),
 ): Promise<ProbeResult | undefined> {
-  const meter = new ProbeMeter(mode, targetKbps);
+  const requestBytes = mode === "quick" ? quickProbeRequestBytes(targetKbps) : undefined;
+  const meter = new ProbeMeter(mode, targetKbps, requestBytes);
   // The caller's signal cancels the probe; the first-byte deadline abandons a
   // request or body that never starts flowing.
   const controller = new AbortController();

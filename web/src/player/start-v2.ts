@@ -41,6 +41,19 @@ export function resetPlaybackCapabilitiesV2() {
 }
 
 /**
+ * Returns the memoized capabilities for `config`'s origin when still within
+ * the TTL, so callers like the bandwidth probe scheduler can reuse them across
+ * tab returns without issuing a redundant capabilities fetch.
+ */
+export function cachedPlaybackCapabilitiesV2(
+  config: Pick<PlayerConfig, "apiBaseUrl">,
+): PlaybackCapabilitiesV2 | undefined {
+  const cached = capabilitiesCache.get(playerV2Origin(config));
+  if (cached && Date.now() - cached.at < CAPABILITIES_TTL_MS) return cached.cap;
+  return undefined;
+}
+
+/**
  * Seeds the capabilities cache from another caller (such as the post-boot
  * bandwidth probe scheduler) so the first playback start skips a redundant
  * `GET /api/v2/playback/capabilities` round-trip. The entry is keyed the way

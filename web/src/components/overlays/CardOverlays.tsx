@@ -224,6 +224,7 @@ function UploadedImage({
       src={overlayImageUrl(imageRef)}
       alt={alt}
       draggable={false}
+      loading="lazy"
       decoding="async"
       onError={onError}
       className="block max-w-full shrink-0 object-contain"

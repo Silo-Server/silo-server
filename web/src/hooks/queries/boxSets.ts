@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { BoxSetSummary } from "@/api/types";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
 import { v2 } from "@/api/v2/request";
+import { artworkQuery } from "@/lib/artworkWidths";
 import { catalogKeys } from "@/hooks/queries/keys";
 import { useAvailableUserLibraries } from "@/hooks/queries/libraries";
 
@@ -69,7 +70,7 @@ export async function fetchBoxSet(
 ): Promise<BoxSetDetail> {
   const result = await v2("GET /api/v2/catalog/box-sets/{id}", {
     path: { id },
-    query: { library_id: libraryId },
+    query: { library_id: libraryId, ...artworkQuery("detail"), ...artworkQuery("grid") },
     signal: options?.signal ?? undefined,
   });
   const { items, ...boxSet } = result;
@@ -92,7 +93,10 @@ export async function fetchItemBoxSet(
 ): Promise<BoxSetDetail | null> {
   const result = await v2("GET /api/v2/catalog/items/{id}/box-set", {
     path: { id: contentId },
-    query: { library_id: libraryId !== undefined ? String(libraryId) : undefined },
+    query: {
+      library_id: libraryId !== undefined ? String(libraryId) : undefined,
+      ...artworkQuery("row"),
+    },
     signal: options?.signal ?? undefined,
   });
   if (!result.box_set) return null;

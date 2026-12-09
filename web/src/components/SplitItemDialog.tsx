@@ -391,6 +391,8 @@ export default function SplitItemDialog({ item, open, onOpenChange }: SplitItemD
                         <img
                           src={candidate.image_url}
                           alt=""
+                          loading="lazy"
+                          decoding="async"
                           className="h-14 w-10 shrink-0 rounded object-cover"
                         />
                       ) : (

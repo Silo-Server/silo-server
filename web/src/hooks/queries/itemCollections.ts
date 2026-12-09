@@ -7,6 +7,7 @@ import {
   sectionCollectionCardFromV2,
 } from "@/api/v2/catalog";
 import { v2 } from "@/api/v2/request";
+import { artworkQuery } from "@/lib/artworkWidths";
 import { collectionKeys } from "@/hooks/queries/keys";
 
 /**
@@ -26,7 +27,10 @@ export async function fetchItemCollections(
 ): Promise<ItemCollections> {
   const result = await v2("GET /api/v2/catalog/items/{id}/collections", {
     path: { id: contentId },
-    query: { library_id: libraryId !== undefined ? String(libraryId) : undefined },
+    query: {
+      library_id: libraryId !== undefined ? String(libraryId) : undefined,
+      ...artworkQuery("row"),
+    },
     signal: options?.signal ?? undefined,
   });
   return {

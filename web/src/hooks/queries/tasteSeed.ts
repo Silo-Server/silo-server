@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
 import { captureProfileRequestContext } from "@/api/client";
 import { v2 } from "@/api/v2/request";
+import { artworkQuery, type ArtworkWidthQuery } from "@/lib/artworkWidths";
 import { recKeys, favoriteKeys } from "./keys";
 import { invalidateMediaSurfaceQueries } from "./mediaSurfaceRefresh";
 import {
@@ -15,6 +16,12 @@ import { storage } from "@/utils/storage";
 export interface TasteSeedItemsPage {
   items: CatalogCardItem[];
   next_cursor?: string;
+  artwork?: ArtworkWidthQuery;
+}
+
+interface TasteSeedPageParam {
+  cursor: string;
+  artwork?: ArtworkWidthQuery;
 }
 
 const TASTE_SEED_PAGE_SIZE = 30;
@@ -28,16 +35,22 @@ const TASTE_SEED_PAGE_SIZE = 30;
 export function useTasteSeedItems(enabled = true) {
   return useInfiniteQuery({
     queryKey: recKeys.tasteSeedItems(),
-    queryFn: ({ pageParam, signal }): Promise<TasteSeedItemsPage> =>
-      v2("GET /api/v2/recommendations/taste-seed/items", {
-        query: { limit: TASTE_SEED_PAGE_SIZE, cursor: pageParam || undefined },
+    queryFn: ({ pageParam, signal }): Promise<TasteSeedItemsPage> => {
+      const artwork = pageParam.artwork ?? artworkQuery("grid");
+      return v2("GET /api/v2/recommendations/taste-seed/items", {
+        query: { limit: TASTE_SEED_PAGE_SIZE, cursor: pageParam.cursor || undefined, ...artwork },
         signal,
       }).then((page) => ({
         items: page.items.map(catalogItemFromV2),
         next_cursor: page.page?.next_cursor,
-      })),
-    initialPageParam: "",
-    getNextPageParam: (lastPage) => lastPage.next_cursor || undefined,
+        artwork,
+      }));
+    },
+    initialPageParam: { cursor: "" } as TasteSeedPageParam,
+    getNextPageParam: (lastPage): TasteSeedPageParam | undefined =>
+      lastPage.next_cursor
+        ? { cursor: lastPage.next_cursor, artwork: lastPage.artwork }
+        : undefined,
     staleTime: 600_000,
     enabled,
   });

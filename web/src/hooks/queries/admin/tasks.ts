@@ -35,13 +35,14 @@ export function useTasks() {
   });
 }
 // Hidden tasks are internal workers the Scheduled Tasks page omits. Activity
-// views still need them to show what is running right now.
+// views still need them to show what is running right now; the `tasks` WS
+// channel keeps them live and a >60s tab return refetches once stale.
 export function useTasksIncludingHidden() {
   return useQuery({
     queryKey: adminKeys.tasksIncludingHidden(),
     queryFn: async () =>
       (await v2("GET /api/v2/admin/tasks", { query: { include_hidden: true } })).items,
-    staleTime: 0,
+    staleTime: 30_000,
   });
 }
 export function useTask(key: string) {
@@ -78,6 +79,7 @@ export function useTaskMetrics(key: string) {
     enabled: key === "refresh_metadata",
     staleTime: 0,
     refetchInterval: activity.canApplyRealtimeUpdates ? 30_000 : false,
+    refetchIntervalInBackground: false,
   });
 }
 export function useRunTask() {
