@@ -1929,7 +1929,8 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	scope := personCreditScope{LibraryID: opts.LibraryID, ContentID: opts.ContentID, Listed: true}
 	// A search inside one item stays on the EXISTS form, name order and exact
 	// count below: the item's few credits are the cheap place to start, and
-	// the walk would check the credits of every name match instead.
+	// the walk would check the credits of every name match instead. A library
+	// can hold most of the catalog, so a search inside one stays on the walk.
 	searchPage := opts.Term != "" && !opts.Exact && opts.ContentID == ""
 	from := "people p"
 	personConditions := []string{}
@@ -1970,9 +1971,17 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	}
 	where := strings.Join(personConditions, " AND ")
 	limit, offset := max(opts.Limit, 0), max(opts.Offset, 0)
+	// A term can match a handful of names or most of the table, so each
+	// search is planned for its own term (searchPlanArgs).
+	plan := func(args []any) []any {
+		if opts.Term == "" {
+			return args
+		}
+		return searchPlanArgs(args)
+	}
 	var total int
 	if opts.IncludeTotal && !searchPage {
-		if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM "+from+" WHERE "+where, args...).Scan(&total); err != nil {
+		if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM "+from+" WHERE "+where, plan(args)...).Scan(&total); err != nil {
 			return nil, 0, err
 		}
 	}
@@ -1986,12 +1995,7 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 		// like every other page.
 		query = `SELECT ` + columns + ` FROM (SELECT ` + columns + ` FROM ` + from + ` WHERE ` + where + page + `) p ORDER BY p.name, p.id`
 	}
-	if opts.Term != "" {
-		// A term can match a handful of names or most of the table, so each
-		// search is planned for its own term (searchPlanArgs).
-		args = searchPlanArgs(args)
-	}
-	rows, err := r.pool.Query(ctx, query, args...)
+	rows, err := r.pool.Query(ctx, query, plan(args)...)
 	if err != nil {
 		return nil, 0, err
 	}
