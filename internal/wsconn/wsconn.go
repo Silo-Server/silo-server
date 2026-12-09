@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -27,6 +28,12 @@ const closeWriteWait = time.Second
 // compressionMinBytes is the smallest message worth compressing. Below it
 // (heartbeats, acks, keepalives) the DEFLATE framing costs more than it saves.
 const compressionMinBytes = 256
+
+// maxPooledJSONBuffer caps the encode buffers WriteJSON returns to its pool, so
+// one large snapshot doesn't pin a large buffer for the life of the process.
+const maxPooledJSONBuffer = 64 << 10
+
+var jsonBuffers sync.Pool
 
 // MessageReader, JSONReader, and MessageWriter are the narrow socket interfaces
 // handlers hold so tests can fake a connection. Only a real *websocket.Conn
@@ -42,20 +49,47 @@ type (
 // shorter than compressionMinBytes. Compression applies only when the
 // connection negotiated it. Callers serialize writes, as gorilla requires.
 func WriteMessage(conn MessageWriter, messageType int, data []byte) error {
-	if ws, ok := conn.(*websocket.Conn); ok {
-		ws.EnableWriteCompression(len(data) >= compressionMinBytes)
+	ws, ok := conn.(*websocket.Conn)
+	if !ok {
+		return conn.WriteMessage(messageType, data)
 	}
-	return conn.WriteMessage(messageType, data)
-}
-
-// WriteJSON sends v through WriteMessage as compact JSON, without the trailing
-// newline (*websocket.Conn).WriteJSON adds.
-func WriteJSON(conn MessageWriter, v any) error {
-	data, err := json.Marshal(v)
+	if len(data) < compressionMinBytes {
+		ws.EnableWriteCompression(false)
+		return ws.WriteMessage(messageType, data)
+	}
+	ws.EnableWriteCompression(true)
+	// gorilla's WriteMessage returns on a failed write without closing the
+	// message writer, so its pooled compressor is never released. Close it on
+	// every path and report the first error.
+	w, err := ws.NextWriter(messageType)
 	if err != nil {
 		return err
 	}
-	return WriteMessage(conn, websocket.TextMessage, data)
+	_, err = w.Write(data)
+	if closeErr := w.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
+
+// WriteJSON sends v through WriteMessage as compact JSON, without the trailing
+// newline (*websocket.Conn).WriteJSON adds. It encodes into a pooled buffer
+// because the compression decision needs the encoded length up front.
+func WriteJSON(conn MessageWriter, v any) error {
+	buf, ok := jsonBuffers.Get().(*bytes.Buffer)
+	if !ok {
+		buf = new(bytes.Buffer)
+	}
+	buf.Reset()
+	defer func() {
+		if buf.Cap() <= maxPooledJSONBuffer {
+			jsonBuffers.Put(buf)
+		}
+	}()
+	if err := json.NewEncoder(buf).Encode(v); err != nil {
+		return err
+	}
+	return WriteMessage(conn, websocket.TextMessage, bytes.TrimSuffix(buf.Bytes(), []byte{'\n'}))
 }
 
 // ReadMessage is (*websocket.Conn).ReadMessage with the message bounded to

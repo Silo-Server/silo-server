@@ -97,11 +97,13 @@ func (c *countingConn) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// TestWriteJSONCompressesOnlyLargeMessages counts the bytes each message takes
-// on a connection that negotiated permessage-deflate.
-func TestWriteJSONCompressesOnlyLargeMessages(t *testing.T) {
-	large := map[string]string{"type": "snapshot", "body": strings.Repeat("playing ", 200)}
-	small := map[string]any{"type": "sync_tick", "seq": 1, "position_ms": 1845000}
+// TestWriteJSONCompressesFromThreshold counts the bytes each message takes on
+// a connection that negotiated permessage-deflate, either side of the 256-byte
+// threshold, and checks the payload is compact JSON without a newline.
+func TestWriteJSONCompressesFromThreshold(t *testing.T) {
+	// A JSON string is its contents plus two quotes.
+	atThreshold := strings.Repeat("a", compressionMinBytes-2)
+	belowThreshold := strings.Repeat("a", compressionMinBytes-3)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := (&websocket.Upgrader{EnableCompression: true}).Upgrade(w, r, nil)
@@ -111,7 +113,7 @@ func TestWriteJSONCompressesOnlyLargeMessages(t *testing.T) {
 		defer func() { _ = conn.Close() }()
 		// Wait for a client request before each message so the client reads
 		// one message's bytes at a time.
-		for _, msg := range []any{large, small, large} {
+		for _, msg := range []string{atThreshold, belowThreshold, atThreshold} {
 			if _, _, err := conn.ReadMessage(); err != nil {
 				return
 			}
@@ -141,7 +143,7 @@ func TestWriteJSONCompressesOnlyLargeMessages(t *testing.T) {
 	_ = resp.Body.Close()
 	_ = client.SetReadDeadline(time.Now().Add(5 * time.Second))
 
-	next := func() (payload []byte, wire int64) {
+	next := func(want string) (wire int64) {
 		t.Helper()
 		before := rx.Load()
 		if err := client.WriteMessage(websocket.TextMessage, []byte("next")); err != nil {
@@ -151,22 +153,25 @@ func TestWriteJSONCompressesOnlyLargeMessages(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read message: %v", err)
 		}
-		return payload, rx.Load() - before
+		if got := string(payload); got != `"`+want+`"` {
+			t.Fatalf("payload = %q, want compact JSON %q", got, `"`+want+`"`)
+		}
+		return rx.Load() - before
 	}
 
-	largePayload, largeWire := next()
-	smallPayload, smallWire := next()
-	_, largeWireAgain := next()
+	compressed := next(atThreshold)
+	plain := next(belowThreshold)
+	compressedAgain := next(atThreshold)
 
-	if largeWire >= int64(len(largePayload)) {
-		t.Fatalf("large message took %d wire bytes for a %d-byte payload, want compressed", largeWire, len(largePayload))
+	if compressed >= compressionMinBytes {
+		t.Fatalf("%d-byte message took %d wire bytes, want compressed", compressionMinBytes, compressed)
 	}
-	// An uncompressed server frame under 126 bytes is the payload plus a
-	// 2-byte header.
-	if want := int64(len(smallPayload) + 2); smallWire != want {
-		t.Fatalf("small message took %d wire bytes, want uncompressed %d", smallWire, want)
+	// An uncompressed server frame of 126 to 65535 bytes is the payload plus a
+	// 4-byte header.
+	if want := int64(compressionMinBytes - 1 + 4); plain != want {
+		t.Fatalf("%d-byte message took %d wire bytes, want uncompressed %d", compressionMinBytes-1, plain, want)
 	}
-	if largeWireAgain != largeWire {
-		t.Fatalf("large message after a small one took %d wire bytes, want %d (compressed again)", largeWireAgain, largeWire)
+	if compressedAgain != compressed {
+		t.Fatalf("message after an uncompressed one took %d wire bytes, want %d (compressed again)", compressedAgain, compressed)
 	}
 }
