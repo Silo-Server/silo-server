@@ -46,6 +46,77 @@ func (l SidecarListing) merge(other SidecarListing) {
 	}
 }
 
+// TrickplaySidecarListing maps each directory a video scan read to the names
+// of the seek-preview sidecars in it: Jellyfin .trickplay folders and
+// Emby/Roku .bif files, which internal/trickplay matches to their videos. A
+// directory without any maps to an empty slice. Like SidecarListing it comes
+// from listings the walk already reads.
+type TrickplaySidecarListing map[string][]string
+
+// record adds the seek-preview sidecars among a directory's entries.
+func (l TrickplaySidecarListing) record(dir string, entries []os.DirEntry) {
+	names := make([]string, 0)
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasSuffix(name, ".trickplay") || strings.HasSuffix(name, ".bif") {
+			names = append(names, name)
+		}
+	}
+	l[dir] = names
+}
+
+// IsTrickplaySidecarFile reports whether path names an Emby/Roku BIF
+// seek-preview file or its journal.
+func IsTrickplaySidecarFile(path string) bool {
+	return strings.HasSuffix(path, ".bif") || strings.HasSuffix(path, ".bif.meta")
+}
+
+// TrickplaySidecarOwner returns the directory of the videos a seek-preview
+// sidecar sits beside, for a path that is a Jellyfin .trickplay folder or
+// lies inside one (a resolution folder, a sheet, a journal), or a BIF file or
+// its journal. A change there is a change beside those videos, so a scan of
+// that directory is the one that sees it.
+func TrickplaySidecarOwner(path string) (string, bool) {
+	p := filepath.Clean(path)
+	for range 3 {
+		parent := filepath.Dir(p)
+		if strings.HasSuffix(filepath.Base(p), ".trickplay") {
+			return parent, true
+		}
+		if parent == p {
+			break
+		}
+		p = parent
+	}
+	if IsTrickplaySidecarFile(path) {
+		return filepath.Dir(filepath.Clean(path)), true
+	}
+	return "", false
+}
+
+// walkListings collects what a video walk records of each directory it
+// reads; nil records nothing.
+type walkListings struct {
+	metadata  SidecarListing
+	trickplay TrickplaySidecarListing
+}
+
+func (l *walkListings) record(dir string, entries []os.DirEntry) {
+	if l == nil {
+		return
+	}
+	l.metadata.record(dir, entries)
+	l.trickplay.record(dir, entries)
+}
+
+// into stores the listings on a scan result.
+func (l *walkListings) into(result *ScanResult) {
+	if l == nil {
+		return
+	}
+	result.Sidecars, result.TrickplaySidecars = l.metadata, l.trickplay
+}
+
 // ReadSidecarListing lists the local metadata sidecars in each of dirs the way
 // a scan does. A directory that cannot be read is left out.
 func ReadSidecarListing(dirs []string) SidecarListing {

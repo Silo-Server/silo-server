@@ -1,0 +1,155 @@
+package trickplay
+
+import (
+	"slices"
+	"testing"
+	"time"
+)
+
+// TestSidecarQueueLifecycleDB walks a library through sidecar import: a scan
+// seeing a sidecar requeues FFmpeg sheets, an import publishes and stays put,
+// a library that only imports keeps FFmpeg sheets but retires those of a
+// removed sidecar and parks the file, and generating again wakes it.
+func TestSidecarQueueLifecycleDB(t *testing.T) {
+	f := newFixture(t)
+	library := f.library(t, "movies", true)
+	imported, kept := f.file(t, library, "imported"), f.file(t, library, "kept")
+	f.reconcile(t)
+	f.generate(t, imported, "worker")
+	keptRevision := f.generate(t, kept, "worker")
+
+	// A scan sees a sidecar beside the file: its FFmpeg sheets are requeued.
+	f.observe(t, imported, "fp-1")
+	if !f.due(t, imported) || f.due(t, kept) {
+		t.Fatal("a sidecar change did not requeue only its file")
+	}
+	job := f.claimFile(t, imported)
+	if job.ObservedSidecarFP == nil || *job.ObservedSidecarFP != "fp-1" || job.ImportOnly {
+		t.Fatalf("job %+v", job)
+	}
+	revision, ok, err := f.repo.BeginUpload(t.Context(), imported, job.LeaseToken)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if ok, err := f.repo.Publish(t.Context(), imported, job.LeaseToken, revision, Published{
+		Recipe: testRecipe, StoreIdentity: testStore, Height: 180, Count: 360, SheetBytes: []int{1000, 1000, 1000, 1000},
+		Sidecar: &ImportedSidecar{Source: SourceBIF, Width: 320, Columns: 10, Rows: 10, IntervalMS: 10000, Fingerprint: "fp-1",
+			Observed: job.ObservedSidecarFP},
+	}); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	f.reconcile(t)
+	if row, _ := f.row(t, imported); row.state != stateReady {
+		t.Fatalf("imported sheets requeued: %+v", row)
+	}
+
+	// The library stops generating, then a setting changes: imported sheets
+	// are read again, since the width picks among a sidecar's resolutions,
+	// and FFmpeg sheets the library keeps are left alone.
+	f.exec(t, `UPDATE public.media_folders SET trickplay_generate = false WHERE id = $1`, library)
+	if _, err := f.repo.Reconcile(t.Context(), Recipe{Width: 320, IntervalMS: 10000}, testStore, 100_000); err != nil {
+		t.Fatal(err)
+	}
+	if !f.due(t, imported) || f.due(t, kept) {
+		t.Fatal("a settings change did not requeue only the imported sheets")
+	}
+
+	// The sidecar is gone when the file is claimed: parking retires its
+	// sheets, and keeps servable FFmpeg sheets.
+	job = f.claimFile(t, imported)
+	if !job.ImportOnly {
+		t.Fatal("job is not import-only")
+	}
+	f.park(t, imported, job)
+	row, _ := f.row(t, imported)
+	if row.state != statePending || row.due || row.revision != nil {
+		t.Fatalf("parked row %+v", row)
+	}
+	if !slices.Contains(f.queued(t, imported), revisionPrefix(imported, revision)) {
+		t.Fatal("the removed sidecar's sheets were not queued for deletion")
+	}
+	if _, err := f.repo.Regenerate(t.Context(), []int{kept}); err != nil {
+		t.Fatal(err)
+	}
+	job = f.claimFile(t, kept)
+	// A scan sees a sidecar appear while the attempt runs.
+	if err := f.repo.RecordObservedSidecars(t.Context(), []SidecarObservation{{FileID: kept, Fingerprint: "fp-2"}}); err != nil {
+		t.Fatal(err)
+	}
+	f.park(t, kept, job)
+	if row, _ := f.row(t, kept); row.state != stateReady || row.revision == nil || *row.revision != keptRevision {
+		t.Fatalf("FFmpeg sheets not kept: %+v", row)
+	}
+	f.reconcile(t)
+	if f.due(t, imported) {
+		t.Fatal("a parked row was requeued though its attempt saw the sidecar gone after the scan")
+	}
+	if !f.due(t, kept) {
+		t.Fatal("a sidecar a scan saw during the attempt did not requeue the file")
+	}
+
+	// Generating again wakes the parked file.
+	f.exec(t, `UPDATE public.media_folders SET trickplay_generate = true WHERE id = $1`, library)
+	f.reconcile(t)
+	if !f.due(t, imported) {
+		t.Fatal("a parked row did not wake when its library generates again")
+	}
+}
+
+// observe records the sidecar fingerprint a scan saw beside file and runs a
+// reconcile pass.
+func (f *fixture) observe(t *testing.T, file int, fingerprint string) {
+	t.Helper()
+	if err := f.repo.RecordObservedSidecars(t.Context(), []SidecarObservation{{FileID: file, Fingerprint: fingerprint}}); err != nil {
+		t.Fatal(err)
+	}
+	f.reconcile(t)
+}
+
+func (f *fixture) claimFile(t *testing.T, file int) *Job {
+	t.Helper()
+	job, err := f.repo.ClaimFile(t.Context(), file, "worker", time.Minute)
+	if err != nil || job == nil {
+		t.Fatalf("claim %d: %v %v", file, job, err)
+	}
+	return job
+}
+
+// due reports whether file's row is pending and due for a claim.
+func (f *fixture) due(t *testing.T, file int) bool {
+	t.Helper()
+	row, ok := f.row(t, file)
+	return ok && row.state == statePending && row.due
+}
+
+// park parks file, claimed as job, as finding no sidecar beside it.
+func (f *fixture) park(t *testing.T, file int, job *Job) {
+	t.Helper()
+	ok, err := f.repo.Park(t.Context(), file, job.LeaseToken, testStore, SidecarCheck{Status: SidecarAwaiting, Observed: job.ObservedSidecarFP})
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+}
+
+// TestSidecarChangeWakesBackoffDB checks that a sidecar a scan sees wakes a
+// file backing off after a failure, while a plain backoff stays put.
+func TestSidecarChangeWakesBackoffDB(t *testing.T) {
+	f := newFixture(t)
+	library := f.library(t, "movies", true)
+	waiting, untouched := f.file(t, library, "waiting"), f.file(t, library, "untouched")
+	f.reconcile(t)
+	for _, file := range []int{waiting, untouched} {
+		job := f.claimFile(t, file)
+		if ok, err := f.repo.Finish(t.Context(), file, job.LeaseToken, Failed, "boom", 0); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	f.reconcile(t)
+	if f.due(t, waiting) || f.due(t, untouched) {
+		t.Fatal("a reconcile pass cut a backoff short without a change")
+	}
+	f.observe(t, waiting, "fp-new")
+	if !f.due(t, waiting) || f.due(t, untouched) {
+		t.Fatal("a sidecar change did not wake only its backed-off file")
+	}
+}

@@ -677,7 +677,8 @@ These operations require acting-administrator authorization: an administrator
 account and, when `X-Profile-Id` is present, its primary household profile.
 Discover the feature through `GET /api/v2/libraries/capabilities`
 (`getLibraryCapabilities`), whose `trickplay: true` covers the library setting
-and these administration operations. Library `trickplay_supported` separately
+and these administration operations, and whose `trickplay_sidecars: true` covers
+the sidecar members below. Library `trickplay_supported` separately
 reports whether public asset storage is configured.
 
 | Endpoint | Result |
@@ -693,7 +694,12 @@ The arrays are complete lists, never null, without pagination.
 
 Each file reports `state`, `servable`, and `failures`, with optional
 `last_error`, `generated_at`, `thumbnail_count`, `thumbnail_width`, `interval_ms`,
-and `sheet_bytes`. `state` is `off` for a disabled library, a library with an
+`sheet_bytes`, `source`, and `sidecar_status`. `source` says where the published
+sheets came from: `generated` (FFmpeg), `sidecar_trickplay`, or `sidecar_bif`.
+`sidecar_status` says why the file has no sidecar previews: `awaiting_sidecar`
+(its library only imports sidecars and none is there yet; the file stays
+`pending`), `sidecar_stale` (the sidecar's journal names another version of the
+video), or `sidecar_invalid` (the sidecar cannot be used). `state` is `off` for a disabled library, a library with an
 unsupported type, or one with previews turned off; `unusable` for an ineligible
 file or one whose sampling failed on the file's data several times in a
 row; otherwise it reflects `pending`,
@@ -706,7 +712,8 @@ timestamps are canonical UTC instants; widths are pixels, intervals are
 milliseconds, and storage sizes are bytes.
 
 Regeneration queues eligible video files in enabled, opted-in libraries and
-clears their failure backoff. Missing, unprobed, zero-duration, and audio-only
+clears their failure backoff and sidecar verdict, so a refused sidecar is read
+again. Missing, unprobed, zero-duration, and audio-only
 files are skipped. Running files finish their current attempt. A successful
 response may report `requeued: 0` when no eligible file needs queuing; `202`
 acknowledges persisted queue changes rather than completed extraction. Previous
@@ -717,7 +724,8 @@ automatic mutation retries and authentication replay.
 
 The library listing includes enabled video libraries with previews turned on.
 Each entry contains `library_id`, `name`, `pending`, `running`, `ready`, `unusable`,
-and `sheet_bytes`. Pending counts include failure backoff and eligible files
+`sheet_bytes`, `trickplay_generate`, and `awaiting_sidecar`, the pending files
+of a library that only imports sidecars that wait for a usable one to appear. Pending counts include failure backoff and eligible files
 not yet reconciled into the queue. A tracked file that becomes missing,
 unprobed, zero-duration, or audio-only counts as `unusable` regardless of its
 persisted queue state. Ineligible files that have never entered the queue do

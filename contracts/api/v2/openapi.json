@@ -30599,6 +30599,27 @@
             "format": "int64",
             "type": "integer"
           },
+          "sidecar_status": {
+            "description": "Why the file has no sidecar previews: its library only imports sidecars and none is there yet, the sidecar's journal names another version of the video, or the sidecar cannot be used; omitted otherwise",
+            "enum": [
+              "awaiting_sidecar",
+              "sidecar_stale",
+              "sidecar_invalid"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "description": "Where the published previews came from: made with FFmpeg, or imported from a Jellyfin .trickplay folder or a .bif file beside the video; omitted when none are published",
+            "enum": [
+              "generated",
+              "sidecar_trickplay",
+              "sidecar_bif"
+            ],
+            "examples": [
+              "generated"
+            ],
+            "type": "string"
+          },
           "state": {
             "description": "off when the file's library does not generate previews; unusable when the file cannot yield them until it changes",
             "enum": [
@@ -30653,6 +30674,14 @@
       "AdminTrickplayLibrary": {
         "additionalProperties": false,
         "properties": {
+          "awaiting_sidecar": {
+            "description": "Pending files of a library that only imports sidecars, waiting for a usable one to appear",
+            "examples": [
+              0
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
           "library_id": {
             "description": "Opaque identifier",
             "examples": [
@@ -30697,6 +30726,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "trickplay_generate": {
+            "description": "The library makes previews with FFmpeg for files without a usable sidecar; false imports sidecars only",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "unusable": {
             "examples": [
               2
@@ -30712,7 +30748,9 @@
           "running",
           "ready",
           "unusable",
-          "sheet_bytes"
+          "sheet_bytes",
+          "trickplay_generate",
+          "awaiting_sidecar"
         ],
         "type": "object"
       },
@@ -46804,9 +46842,16 @@
             "type": "array"
           },
           "trickplay_enabled": {
-            "description": "Generate seek-bar preview images for the library's video files",
+            "description": "Seek-bar preview images for the library's video files",
             "examples": [
               false
+            ],
+            "type": "boolean"
+          },
+          "trickplay_generate": {
+            "description": "Make seek-bar previews with FFmpeg for files without a usable sidecar (a Jellyfin .trickplay folder or an Emby/Roku .bif file beside the video); false imports sidecars only",
+            "examples": [
+              true
             ],
             "type": "boolean"
           },
@@ -46837,6 +46882,7 @@
           "chapter_thumbnails_supported",
           "intro_detection_enabled",
           "trickplay_enabled",
+          "trickplay_generate",
           "trickplay_supported",
           "box_sets_enabled",
           "box_set_min_movies",
@@ -46904,6 +46950,13 @@
             ],
             "type": "boolean"
           },
+          "trickplay_sidecars": {
+            "description": "This build imports seek-bar previews from Jellyfin .trickplay folders and Emby/Roku .bif files beside videos, and supports the per-library trickplay_generate setting",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "trickplay_supported": {
             "description": "Whether public asset storage is configured so seek previews can be enabled, including before the first library is created",
             "examples": [
@@ -46915,6 +46968,7 @@
         "required": [
           "realtime_monitoring",
           "trickplay",
+          "trickplay_sidecars",
           "trickplay_supported",
           "ignore_unmatched",
           "box_sets",
@@ -47199,9 +47253,16 @@
             "type": "array"
           },
           "trickplay_enabled": {
-            "description": "Generate seek-bar preview images; requires public asset storage",
+            "description": "Seek-bar preview images; requires public asset storage",
             "examples": [
               false
+            ],
+            "type": "boolean"
+          },
+          "trickplay_generate": {
+            "description": "Make seek-bar previews with FFmpeg for files without a usable sidecar; omitted means true, false imports sidecars only",
+            "examples": [
+              true
             ],
             "type": "boolean"
           },
@@ -48029,9 +48090,16 @@
             "type": "array"
           },
           "trickplay_enabled": {
-            "description": "Generate seek-bar preview images; turning it off deletes the library's previews",
+            "description": "Seek-bar preview images; turning it off deletes the library's previews",
             "examples": [
               false
+            ],
+            "type": "boolean"
+          },
+          "trickplay_generate": {
+            "description": "Make seek-bar previews with FFmpeg for files without a usable sidecar; false imports sidecars only and keeps previews FFmpeg already made",
+            "examples": [
+              true
             ],
             "type": "boolean"
           },

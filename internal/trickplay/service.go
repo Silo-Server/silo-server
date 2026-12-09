@@ -109,12 +109,16 @@ type queue interface {
 	Publish(ctx context.Context, fileID int, owner string, revision int64, p Published) (bool, error)
 	Finish(ctx context.Context, fileID int, owner string, outcome Outcome, cause string, delay time.Duration) (bool, error)
 	Reconcile(ctx context.Context, recipe Recipe, storeIdentity string, batch int) (ReconcileStats, error)
+	RecordSidecarCheck(ctx context.Context, fileID int, owner string, check SidecarCheck) (bool, error)
+	AbandonUpload(ctx context.Context, fileID int, owner string) (bool, error)
+	Park(ctx context.Context, fileID int, owner, storeIdentity string, check SidecarCheck) (bool, error)
 }
 
 // Service generates the sheets of queued files. Every server runs one; the
 // number of files a server works on at once follows WorkersSetting.
 type Service struct {
 	pool      *pgxpool.Pool
+	repo      *Repository
 	queue     queue
 	store     Store
 	settings  SettingsReader
@@ -145,8 +149,9 @@ func NewService(pool *pgxpool.Pool, store Store, settings SettingsReader, extrac
 	if pool == nil || store == nil || extractor == nil {
 		return nil
 	}
-	s := newService(NewRepository(pool), store, settings, extractor, nodeID)
-	s.pool = pool
+	repo := NewRepository(pool)
+	s := newService(repo, store, settings, extractor, nodeID)
+	s.pool, s.repo = pool, repo
 	return s
 }
 
@@ -310,13 +315,21 @@ func (s *Service) process(ctx context.Context, job *Job) {
 	published, err := s.generate(workCtx, job)
 	cancel(nil)
 	<-heartbeatDone
+	if errors.Is(err, errParked) {
+		s.logger.InfoContext(ctx, "trickplay file parked: its library only imports sidecars and none is usable", "file_id", job.FileID)
+		return
+	}
 
 	// The outcome is recorded even when the service is stopping.
 	recordCtx, recordCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer recordCancel()
 	log := s.logger.With("file_id", job.FileID, "duration", s.now().Sub(started).Round(time.Millisecond))
 	if err == nil {
-		log.InfoContext(ctx, "trickplay sheets published", "thumbnails", published.Count, "sheets", len(published.SheetBytes),
+		source := SourceGenerated
+		if published.Sidecar != nil {
+			source = published.Sidecar.Source
+		}
+		log.InfoContext(ctx, "trickplay sheets published", "source", source, "thumbnails", published.Count, "sheets", len(published.SheetBytes),
 			"decoder", published.Decoder, "filled", published.Filled, "refined", published.Refined)
 		// A reconcile run while this job held its lease skipped the row, so
 		// sheets made to settings that changed meanwhile are requeued now
@@ -353,7 +366,7 @@ func (s *Service) classify(ctx context.Context, err error) (Outcome, time.Durati
 		return Released, 0
 	case unreadable:
 		return Released, releaseDelay
-	case errors.Is(err, errNoNode), errors.Is(err, errSettingsUnreadable):
+	case errors.Is(err, errNoNode), errors.Is(err, errSettingsUnreadable), errors.Is(err, errSidecarChanged):
 		return Released, time.Minute
 	case errors.Is(err, syscall.ENOSPC):
 		// The artwork store is full (blobstore.ErrStorageFull). Counting it
@@ -411,11 +424,15 @@ func (s *Service) heartbeat(ctx context.Context, job *Job, cancel context.Cancel
 	}
 }
 
-// generate makes, uploads, and publishes job's sheets.
+// generate makes, uploads, and publishes job's sheets: from a sidecar beside
+// the file when one is usable (importSidecar), else with FFmpeg.
 func (s *Service) generate(ctx context.Context, job *Job) (Published, error) {
 	recipe, err := s.Recipe(ctx)
 	if err != nil {
 		return Published{}, err
+	}
+	if published, done, err := s.importSidecar(ctx, job, recipe); done {
+		return published, err
 	}
 	track := primaryVideoTrack(job.VideoTracks)
 	height := recipe.TileHeight(displayAspect(track))
@@ -476,6 +493,13 @@ func (s *Service) generate(ctx context.Context, job *Job) (Published, error) {
 		published.Decoder = result.Decoder
 		start += len(chunk)
 	}
+	err = s.publish(ctx, job, revision, &published)
+	return published, err
+}
+
+// publish makes revision the file's served sheets, after checking whether
+// the external delivery endpoint serves them yet.
+func (s *Service) publish(ctx context.Context, job *Job, revision int64, published *Published) error {
 	if s.delivery != nil {
 		// A revision the endpoint does not serve yet still publishes; readers
 		// sign the server route for it until a later check confirms it.
@@ -487,14 +511,14 @@ func (s *Service) generate(ctx context.Context, job *Job) (Published, error) {
 			published.DeliveryScope = s.delivery.scope
 		}
 	}
-	ok, err := s.queue.Publish(ctx, job.FileID, job.LeaseToken, revision, published)
+	ok, err := s.queue.Publish(ctx, job.FileID, job.LeaseToken, revision, *published)
 	if err != nil {
-		return Published{}, leaseAware(ctx, err)
+		return leaseAware(ctx, err)
 	}
 	if !ok {
-		return Published{}, errLeaseLost
+		return errLeaseLost
 	}
-	return published, nil
+	return nil
 }
 
 // sheetsToneMap is how a file's sheets convert HDR: nil for SDR, else

@@ -83,6 +83,16 @@ type Job struct {
 	VideoTracks     []models.VideoTrack
 	// Failures counts the file's consecutive failures before this claim.
 	Failures int
+	// ImportOnly reports a library that only imports sidecars
+	// (trickplay_generate off): with no usable sidecar the file is parked
+	// rather than generated.
+	ImportOnly bool
+	// ObservedSidecarFP is the sidecar fingerprint the last scan saw beside
+	// the file, nil before any scan looked, and EvaluatedSidecarFP and
+	// SidecarStatus what the last attempt found (see sidecarFingerprint).
+	ObservedSidecarFP  *string
+	EvaluatedSidecarFP string
+	SidecarStatus      string
 }
 
 // Claim leases the next due file for owner, for a server at recipe version
@@ -138,9 +148,12 @@ func (r *Repository) claim(ctx context.Context, db reconcileConn, owner string, 
 		  AND mf.missing_since IS NULL AND mf.probe_updated_at IS NOT NULL AND mf.duration > 0
 		  AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0
 		RETURNING t.media_file_id, mf.file_path, mf.container, mf.codec_video, mf.duration, mf.hdr,
-		          COALESCE(mf.video_tracks, '[]'::jsonb), t.failure_count, t.lease_owner`,
+		          COALESCE(mf.video_tracks, '[]'::jsonb), t.failure_count, t.lease_owner,
+		          NOT f.trickplay_generate, t.observed_sidecar_fp, t.evaluated_sidecar_fp,
+		          COALESCE(t.sidecar_status, '')`,
 		leaseToken, lease.Seconds(), AlgorithmVersion, among, videoLibraryTypes,
-	).Scan(&job.FileID, &job.FilePath, &container, &codec, &duration, &hdr, &videoTracks, &job.Failures, &job.LeaseToken)
+	).Scan(&job.FileID, &job.FilePath, &container, &codec, &duration, &hdr, &videoTracks, &job.Failures, &job.LeaseToken,
+		&job.ImportOnly, &job.ObservedSidecarFP, &job.EvaluatedSidecarFP, &job.SidecarStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -233,6 +246,21 @@ type Published struct {
 	// through before publishing, or empty when none was (see
 	// Service.SetExternalDelivery).
 	DeliveryScope string
+	// Sidecar describes sheets imported from a sidecar; nil for sheets FFmpeg
+	// made to Recipe.
+	Sidecar *ImportedSidecar
+}
+
+// ImportedSidecar is how sheets imported from a sidecar differ from the
+// recipe's: their source, grid, thumbnail width and interval, and the
+// sidecar fingerprint the attempt read, with the scan's as the claim read it
+// (see SidecarCheck).
+type ImportedSidecar struct {
+	Source               string
+	Width, Columns, Rows int
+	IntervalMS           int
+	Fingerprint          string
+	Observed             *string
 }
 
 // Publish makes the claim's uploaded revision of fileID the one served, and
@@ -248,7 +276,15 @@ func (r *Repository) Publish(ctx context.Context, fileID int, leaseToken string,
 				return false, err
 			}
 		}
+		recipe, width, intervalMS := p.Recipe.String(), p.Recipe.Width, p.Recipe.IntervalMS
 		columns, rows := p.Recipe.Grid()
+		// An import records the sidecar it read and clears why there was none;
+		// FFmpeg sheets keep what RecordSidecarCheck recorded.
+		var fingerprint, observed *string
+		if sc := p.Sidecar; sc != nil {
+			recipe, width, intervalMS = publishedRecipe(sc.Source, p.Recipe), sc.Width, sc.IntervalMS
+			columns, rows, fingerprint, observed = sc.Columns, sc.Rows, &sc.Fingerprint, sc.Observed
+		}
 		var total int64
 		for _, n := range p.SheetBytes {
 			total += int64(n)
@@ -263,11 +299,15 @@ func (r *Repository) Publish(ctx context.Context, fileID int, leaseToken string,
 			    width = $4, height = $5, tile_columns = $6, tile_rows = $7, interval_ms = $8,
 			    thumbnail_count = $9, sheet_count = $10, bandwidth = $11, sheet_bytes = $12,
 			    decoder = $13, filled = $14, delivery_scope = NULLIF($15, ''), delivery_checked_at = now(),
-			    tone_map_source = NULLIF($16, ''), generated_at = now(), updated_at = now()
+			    tone_map_source = NULLIF($16, ''), generated_at = now(), updated_at = now(),
+			    evaluated_sidecar_fp = COALESCE($17, evaluated_sidecar_fp),
+			    sidecar_status = CASE WHEN $17::text IS NULL THEN sidecar_status END,
+			    observed_sidecar_fp = CASE WHEN $17::text IS NOT NULL AND observed_sidecar_fp IS NOT DISTINCT FROM $18::text
+			        THEN $17 ELSE observed_sidecar_fp END
 			WHERE media_file_id = $1`,
-			fileID, p.Recipe.String(), p.StoreIdentity, p.Recipe.Width, p.Height, columns, rows, p.Recipe.IntervalMS,
-			p.Count, len(p.SheetBytes), p.Recipe.Bandwidth(p.SheetBytes), total, p.Decoder, p.Filled, p.DeliveryScope,
-			p.ToneMapSource)
+			fileID, recipe, p.StoreIdentity, width, p.Height, columns, rows, intervalMS,
+			p.Count, len(p.SheetBytes), bandwidth(p.SheetBytes, columns, rows, intervalMS), total, p.Decoder, p.Filled, p.DeliveryScope,
+			p.ToneMapSource, fingerprint, observed)
 		if err != nil {
 			return false, fmt.Errorf("publish trickplay: %w", err)
 		}
@@ -340,6 +380,11 @@ type fencedRow struct {
 	// failure_count without it.
 	damaged  int
 	eligible bool
+	// keepable reports published FFmpeg sheets made from the file as it is
+	// now, which a library that stopped generating keeps serving if they are
+	// in the current store (storeIdentity).
+	keepable      bool
+	storeIdentity string
 }
 
 // fenced runs apply in a transaction holding fileID's row, if leaseToken
@@ -356,12 +401,17 @@ func (r *Repository) fenced(ctx context.Context, fileID int, leaseToken string, 
 		       LEAST(t.damaged_failures, t.failure_count),
 		       COALESCE(f.trickplay_enabled AND f.enabled IS NOT FALSE AND lower(btrim(f.type)) = ANY($3::text[])
 		       AND mf.missing_since IS NULL AND mf.probe_updated_at IS NOT NULL AND mf.duration > 0
-		       AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0, false)
+		       AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0, false),
+		       COALESCE(t.revision IS NOT NULL AND t.published_recipe NOT LIKE 'sidecar%'
+		       AND t.published_size IS NOT DISTINCT FROM mf.file_size
+		       AND (t.published_hash IS NULL OR mf.file_hash IS NULL OR t.published_hash = mf.file_hash)
+		       AND abs(COALESCE(t.published_duration, 0) - COALESCE(mf.duration, 0)) <= 2, false),
+		       COALESCE(t.store_identity, '')
 		FROM public.media_file_trickplay t
 		JOIN public.media_files mf ON mf.id = t.media_file_id
 		JOIN public.media_folders f ON f.id = mf.media_folder_id
 		WHERE t.media_file_id = $1 AND t.lease_owner = $2 AND t.state = 'running' AND t.lease_expires_at > now()
-		FOR UPDATE OF t`, fileID, leaseToken, videoLibraryTypes).Scan(&row.revision, &row.workRevision, &row.urlExpiresAt, &row.failures, &row.damaged, &row.eligible)
+		FOR UPDATE OF t`, fileID, leaseToken, videoLibraryTypes).Scan(&row.revision, &row.workRevision, &row.urlExpiresAt, &row.failures, &row.damaged, &row.eligible, &row.keepable, &row.storeIdentity)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -489,7 +539,7 @@ func (r *Repository) reconcile(ctx context.Context, conn reconcileConn, recipe R
 		{&stats.Reclaimed, reclaimSQL, []any{backoffSeconds(), abandonedGrace.Seconds(), batch}},
 		{&stats.Added, addSQL, []any{AlgorithmVersion, videoLibraryTypes, batch}},
 		{&stats.Removed, removeSQL, []any{batch, videoLibraryTypes}},
-		{&stats.Stale, staleSQL, []any{AlgorithmVersion, recipe.String(), storeIdentity, batch, videoLibraryTypes}},
+		{&stats.Stale, staleSQL, []any{AlgorithmVersion, recipe.String(), storeIdentity, batch, videoLibraryTypes, sheetsVersion}},
 	}
 	for _, step := range steps {
 		tag, err := conn.Exec(ctx, step.sql, step.args...)
@@ -615,7 +665,7 @@ const toneMapCandidatesSQL = `
 	)
 	SELECT s.media_file_id, COALESCE(s.revision, 0), s.tone_map_source,
 	       COALESCE(s.state = 'ready' AND s.revision IS NOT NULL AND s.recipe_version <= $2
-	       AND f.trickplay_enabled AND f.enabled IS NOT FALSE AND lower(btrim(f.type)) = ANY($4::text[])
+	       AND f.trickplay_enabled AND f.trickplay_generate AND f.enabled IS NOT FALSE AND lower(btrim(f.type)) = ANY($4::text[])
 	       AND mf.missing_since IS NULL AND mf.probe_updated_at IS NOT NULL AND mf.duration > 0
 	       AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0, false),
 	       COALESCE(mf.hdr, false), COALESCE(mf.video_tracks, '[]'::jsonb)
@@ -710,37 +760,51 @@ const removeSQL = `
 		LIMIT $1
 	)`
 
-// staleSQL requeues finished rows whose sheets no longer fit: made by an
-// older algorithm, with other settings, for a file that has changed, or in
-// another store. A row a newer algorithm touched is left to newer servers.
-// A file's identity is its size, its hash when both sides have one, and its
-// duration to within two seconds, which probes may round differently.
+// staleSQL requeues finished and parked rows whose sheets or sidecar check
+// no longer fit: made by an older algorithm, with other settings (FFmpeg
+// sheets a library that stopped generating keeps excepted), for a file that
+// has changed, or in another store; a scan saw the sidecars beside the file
+// change (observed_sidecar_fp); or a parked row's library generates again.
+// A row backing off after failures is woken by a sidecar or file change too,
+// so a sidecar that appears does not wait out a long backoff. A row a newer
+// algorithm touched is left to newer servers. A file's identity is its size,
+// its hash when both sides have one, and its duration to within two seconds,
+// which probes may round differently. The requeue forgets why the last
+// attempt found no usable sidecar, so the next one reads it again.
 const staleSQL = `
 	UPDATE public.media_file_trickplay t
 	SET state = 'pending', available_at = now(), failure_count = 0, damaged_failures = 0, last_error = '',
-	    recipe_version = $1, tone_map_source = NULL, updated_at = now()
+	    recipe_version = $1, tone_map_source = NULL, sidecar_status = NULL, updated_at = now()
 	FROM public.media_files mf JOIN public.media_folders f ON f.id = mf.media_folder_id
 	WHERE mf.id = t.media_file_id
 	  AND f.trickplay_enabled AND f.enabled IS NOT FALSE AND lower(btrim(f.type)) = ANY($5::text[])
 	  AND mf.missing_since IS NULL AND mf.probe_updated_at IS NOT NULL AND mf.duration > 0
 	  AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0
-	  AND t.state IN ('ready', 'unusable') AND t.recipe_version <= $1
+	  AND (t.state IN ('ready', 'unusable') OR (t.state = 'pending'
+	       AND (t.available_at = 'infinity' OR (t.available_at > now() AND t.failure_count > 0))))
+	  AND t.recipe_version <= $1
 	  AND t.media_file_id IN (
 		SELECT t2.media_file_id
 		FROM public.media_file_trickplay t2
 		JOIN public.media_files mf2 ON mf2.id = t2.media_file_id
 		JOIN public.media_folders f2 ON f2.id = mf2.media_folder_id
-		WHERE t2.state IN ('ready', 'unusable') AND t2.recipe_version <= $1
+		WHERE (t2.state IN ('ready', 'unusable') OR (t2.state = 'pending'
+		       AND (t2.available_at = 'infinity' OR (t2.available_at > now() AND t2.failure_count > 0))))
+		  AND t2.recipe_version <= $1
 		  AND f2.trickplay_enabled AND f2.enabled IS NOT FALSE AND lower(btrim(f2.type)) = ANY($5::text[])
 		  AND mf2.missing_since IS NULL AND mf2.probe_updated_at IS NOT NULL AND mf2.duration > 0
 		  AND jsonb_typeof(mf2.video_tracks) = 'array' AND jsonb_array_length(mf2.video_tracks) > 0
 		  AND (
-			t2.recipe_version < $1
-			OR (t2.state = 'ready' AND (t2.published_recipe IS DISTINCT FROM $2 OR t2.store_identity IS DISTINCT FROM $3
+			t2.recipe_version < $6
+			OR (t2.observed_sidecar_fp IS NOT NULL AND t2.observed_sidecar_fp <> t2.evaluated_sidecar_fp)
+			OR (t2.state = 'ready' AND (t2.store_identity IS DISTINCT FROM $3
+				OR (COALESCE(t2.published_recipe, '') NOT IN ($2, 'sidecar_trickplay:' || $2, 'sidecar_bif:' || $2)
+					AND (f2.trickplay_generate OR t2.published_recipe LIKE 'sidecar%'))
 				OR t2.published_size IS DISTINCT FROM mf2.file_size
 				OR (t2.published_hash IS NOT NULL AND mf2.file_hash IS NOT NULL AND t2.published_hash <> mf2.file_hash)
 				OR abs(COALESCE(t2.published_duration, 0) - COALESCE(mf2.duration, 0)) > 2))
-			OR (t2.state = 'unusable' AND (t2.source_size IS DISTINCT FROM mf2.file_size
+			OR (t2.state = 'pending' AND t2.available_at = 'infinity' AND f2.trickplay_generate)
+			OR (t2.state <> 'ready' AND (t2.source_size IS DISTINCT FROM mf2.file_size
 				OR (t2.source_hash IS NOT NULL AND mf2.file_hash IS NOT NULL AND t2.source_hash <> mf2.file_hash)
 				OR abs(COALESCE(t2.source_duration, 0) - COALESCE(mf2.duration, 0)) > 2))
 		  )
@@ -861,7 +925,7 @@ func (r *Repository) Regenerate(ctx context.Context, fileIDs []int) (int, error)
 		  AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0
 		ON CONFLICT (media_file_id) DO UPDATE
 		SET state = 'pending', available_at = '-infinity', failure_count = 0, damaged_failures = 0, last_error = '',
-		    recipe_version = EXCLUDED.recipe_version, updated_at = now()
+		    recipe_version = EXCLUDED.recipe_version, sidecar_status = NULL, updated_at = now()
 		WHERE t.state <> 'running' AND t.recipe_version <= $2`,
 		fileIDs, AlgorithmVersion, videoLibraryTypes)
 	if err != nil {

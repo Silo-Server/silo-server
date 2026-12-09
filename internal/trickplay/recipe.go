@@ -12,10 +12,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 )
 
-// AlgorithmVersion names how sheets are made. Bump it when a change must
-// regenerate every file's sheets; servers only claim and invalidate rows at
-// or below their own version, so a rolling upgrade does not flap.
-const AlgorithmVersion = 1
+// AlgorithmVersion is the queue version a server claims rows at
+// (media_file_trickplay.recipe_version). Servers only claim and invalidate
+// rows at or below their own version, so a rolling upgrade does not flap:
+// version 2 servers import sidecars, which version 1 servers would replace
+// with FFmpeg sheets.
+const AlgorithmVersion = 2
+
+// sheetsVersion names how sheets are made, in every recipe string. Bump it
+// when a change must regenerate every file's sheets.
+const sheetsVersion = 1
 
 // Settings bounds and defaults. Width is shared with chapter thumbnails.
 const (
@@ -55,7 +61,7 @@ func NewRecipe(width, intervalSeconds int) Recipe {
 // String identifies the recipe; a published row whose recipe differs from
 // the current one is regenerated.
 func (r Recipe) String() string {
-	return fmt.Sprintf("v%d/w%d/i%d/q%d", AlgorithmVersion, r.Width, r.IntervalMS, Quality)
+	return fmt.Sprintf("v%d/w%d/i%d/q%d", sheetsVersion, r.Width, r.IntervalMS, Quality)
 }
 
 // Grid is the sheet's columns and rows for the recipe's width: at most ten
@@ -101,7 +107,12 @@ func (r Recipe) SampleTimes(durationSeconds float64) []float64 {
 // bits spread over the thumbnails a full sheet holds.
 func (r Recipe) Bandwidth(sheetBytes []int) int {
 	columns, rows := r.Grid()
-	perSheetSeconds := float64(columns*rows) * float64(r.IntervalMS) / 1000
+	return bandwidth(sheetBytes, columns, rows, r.IntervalMS)
+}
+
+// bandwidth is Recipe.Bandwidth for any grid and interval.
+func bandwidth(sheetBytes []int, columns, rows, intervalMS int) int {
+	perSheetSeconds := float64(columns*rows) * float64(intervalMS) / 1000
 	peak := 0
 	for _, n := range sheetBytes {
 		peak = max(peak, int(math.Ceil(float64(n)*8/perSheetSeconds)))

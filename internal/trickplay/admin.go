@@ -53,6 +53,12 @@ type FileStatus struct {
 	Width          int
 	IntervalMS     int
 	SheetBytes     int64
+	// Source is where the published sheets came from (SourceGenerated,
+	// SourceTrickplay, SourceBIF), or empty when none are published.
+	Source string
+	// SidecarStatus is why the file has no sidecar previews (SidecarAwaiting,
+	// SidecarStale, SidecarInvalid), or empty.
+	SidecarStatus string
 }
 
 // itemFilesSQL names an item's media files: a movie's or an episode's own
@@ -106,8 +112,13 @@ func (a *Admin) ItemStatus(ctx context.Context, itemID string) ([]FileStatus, er
 		         AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0
 		       THEN COALESCE(t.state, 'pending') ELSE 'unusable' END,
 		       COALESCE(t.failure_count, 0), COALESCE(t.last_error, ''),
-		       t.generated_at, COALESCE(t.thumbnail_count, 0), COALESCE(t.width, 0), COALESCE(t.interval_ms, 0),
-		       COALESCE(t.sheet_bytes, 0)
+		       CASE WHEN t.revision IS NOT NULL THEN t.generated_at END,
+		       COALESCE(CASE WHEN t.revision IS NOT NULL THEN t.thumbnail_count END, 0),
+		       COALESCE(CASE WHEN t.revision IS NOT NULL THEN t.width END, 0),
+		       COALESCE(CASE WHEN t.revision IS NOT NULL THEN t.interval_ms END, 0),
+		       COALESCE(CASE WHEN t.revision IS NOT NULL THEN t.sheet_bytes END, 0),
+		       CASE WHEN t.revision IS NOT NULL THEN COALESCE(t.published_recipe, '') END,
+		       COALESCE(t.sidecar_status, '')
 		FROM public.media_files mf
 		JOIN public.media_folders f ON f.id = mf.media_folder_id
 		LEFT JOIN public.media_file_trickplay t ON t.media_file_id = mf.id
@@ -120,9 +131,13 @@ func (a *Admin) ItemStatus(ctx context.Context, itemID string) ([]FileStatus, er
 	var out []FileStatus
 	for rows.Next() {
 		var s FileStatus
+		var recipe *string
 		if err := rows.Scan(&s.FileID, &s.State, &s.Failures, &s.LastError, &s.GeneratedAt, &s.ThumbnailCount,
-			&s.Width, &s.IntervalMS, &s.SheetBytes); err != nil {
+			&s.Width, &s.IntervalMS, &s.SheetBytes, &recipe, &s.SidecarStatus); err != nil {
 			return nil, err
+		}
+		if recipe != nil {
+			s.Source = SourceOf(*recipe)
 		}
 		_, s.Servable = servable[s.FileID]
 		out = append(out, s)
@@ -165,6 +180,10 @@ type LibraryStatus struct {
 	Ready      int
 	Unusable   int
 	SheetBytes int64
+	// Generate is the library's trickplay_generate; AwaitingSidecar counts
+	// its pending files parked until a usable sidecar arrives.
+	Generate        bool
+	AwaitingSidecar int
 }
 
 // LibraryStatuses reports every library that generates previews, with its
@@ -172,7 +191,9 @@ type LibraryStatus struct {
 func (a *Admin) LibraryStatuses(ctx context.Context) ([]LibraryStatus, error) {
 	rows, err := a.pool.Query(ctx, `
 		WITH files AS (
-			SELECT f.id AS library_id, f.name, t.sheet_bytes,
+			SELECT f.id AS library_id, f.name, f.trickplay_generate,
+			       CASE WHEN t.revision IS NOT NULL THEN t.sheet_bytes END AS sheet_bytes,
+			       t.available_at = 'infinity'::timestamptz AS parked,
 			       CASE WHEN mf.missing_since IS NULL AND mf.probe_updated_at IS NOT NULL AND mf.duration > 0
 			              AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0
 			            THEN COALESCE(t.state, 'pending')
@@ -183,12 +204,13 @@ func (a *Admin) LibraryStatuses(ctx context.Context) ([]LibraryStatus, error) {
 			WHERE f.trickplay_enabled AND f.enabled IS NOT FALSE
 			  AND lower(btrim(f.type)) = ANY($1::text[])
 		)
-		SELECT library_id, name,
+		SELECT library_id, name, bool_and(trickplay_generate),
 		       count(*) FILTER (WHERE state = 'pending'),
 		       count(*) FILTER (WHERE state = 'running'),
 		       count(*) FILTER (WHERE state = 'ready'),
 		       count(*) FILTER (WHERE state = 'unusable'),
-		       COALESCE(sum(sheet_bytes), 0)::bigint
+		       COALESCE(sum(sheet_bytes), 0)::bigint,
+		       count(*) FILTER (WHERE state = 'pending' AND parked)
 		FROM files
 		GROUP BY library_id, name
 		ORDER BY library_id`, videoLibraryTypes)
@@ -199,7 +221,8 @@ func (a *Admin) LibraryStatuses(ctx context.Context) ([]LibraryStatus, error) {
 	var out []LibraryStatus
 	for rows.Next() {
 		var s LibraryStatus
-		if err := rows.Scan(&s.LibraryID, &s.Name, &s.Pending, &s.Running, &s.Ready, &s.Unusable, &s.SheetBytes); err != nil {
+		if err := rows.Scan(&s.LibraryID, &s.Name, &s.Generate, &s.Pending, &s.Running, &s.Ready, &s.Unusable, &s.SheetBytes,
+			&s.AwaitingSidecar); err != nil {
 			return nil, err
 		}
 		out = append(out, s)

@@ -2,10 +2,13 @@ import type { AdminTrickplayFile, AdminTrickplayLibrary } from "@/hooks/queries/
 import { t, type MessageKey } from "@/i18n";
 import { formatFileSize } from "@/lib/mediaFormat";
 
-/** Files a library has, and how many of them have seek previews. */
+/** Files a library has, and how many of them have seek previews. Files a
+ * library that only imports sidecars is waiting on a sidecar for are not
+ * work the server has left, so they count toward neither. */
 export function libraryTrickplayProgress(library: AdminTrickplayLibrary) {
-  const total = library.pending + library.running + library.ready + library.unusable;
-  return { total, ready: library.ready, done: library.pending === 0 && library.running === 0 };
+  const waiting = library.pending - (library.awaiting_sidecar ?? 0);
+  const total = waiting + library.running + library.ready + library.unusable;
+  return { total, ready: library.ready, done: waiting === 0 && library.running === 0 };
 }
 
 /** The badge's short text: "Previews 84%" while working, "Previews ready" once done. */
@@ -24,13 +27,20 @@ function countValues(count: number) {
 
 /** The badge's tooltip: every count, then the storage the sheets take. */
 export function libraryTrickplayDetail(library: AdminTrickplayLibrary): string {
+  const awaiting = library.awaiting_sidecar ?? 0;
   const parts = [t("web.admin.common.trickplay.badge.readyCount", countValues(library.ready))];
-  if (library.pending > 0)
-    parts.push(t("web.admin.common.trickplay.badge.waitingCount", countValues(library.pending)));
+  if (library.pending > awaiting)
+    parts.push(
+      t("web.admin.common.trickplay.badge.waitingCount", countValues(library.pending - awaiting)),
+    );
+  if (awaiting > 0)
+    parts.push(t("web.admin.common.trickplay.badge.awaitingSidecarCount", countValues(awaiting)));
   if (library.running > 0)
     parts.push(t("web.admin.common.trickplay.badge.runningCount", countValues(library.running)));
   if (library.unusable > 0)
     parts.push(t("web.admin.common.trickplay.badge.failedCount", countValues(library.unusable)));
+  if (library.trickplay_generate === false)
+    parts.push(t("web.admin.common.trickplay.badge.sidecarsOnly"));
   parts.push(
     formatFileSize(library.sheet_bytes, {
       fallback: t("web.common.format.size.bytes", { size: 0 }),
@@ -47,7 +57,26 @@ const STATE_LABELS: Record<AdminTrickplayFile["state"], MessageKey> = {
   unusable: "web.admin.common.trickplay.state.unusable",
 };
 
+const SIDECAR_STATUS_LABELS: Record<
+  NonNullable<AdminTrickplayFile["sidecar_status"]>,
+  MessageKey
+> = {
+  awaiting_sidecar: "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar",
+  sidecar_stale: "web.admin.common.trickplay.sidecarStatus.sidecar_stale",
+  sidecar_invalid: "web.admin.common.trickplay.sidecarStatus.sidecar_invalid",
+};
+
+const SOURCE_LABELS: Record<NonNullable<AdminTrickplayFile["source"]>, MessageKey> = {
+  generated: "web.admin.common.trickplay.source.generated",
+  sidecar_trickplay: "web.admin.common.trickplay.source.sidecar_trickplay",
+  sidecar_bif: "web.admin.common.trickplay.source.sidecar_bif",
+};
+
 export function trickplayStateLabel(file: AdminTrickplayFile): string {
+  // A file parked in a library that only imports sidecars says why.
+  if (file.state === "pending" && file.sidecar_status) {
+    return t(SIDECAR_STATUS_LABELS[file.sidecar_status]);
+  }
   // A file waiting after a failure is retried later; say so rather than "Waiting".
   if (file.state === "pending" && file.failures > 0) {
     return t("web.admin.common.trickplay.state.retrying", countValues(file.failures));
@@ -55,7 +84,9 @@ export function trickplayStateLabel(file: AdminTrickplayFile): string {
   return t(STATE_LABELS[file.state]);
 }
 
-/** "720 previews · 300 px every 10 s · 2.1 MB", or "" before any are published. */
+/** "720 previews · 300 px every 10 s · 2.1 MB · Generated", or "" before any
+ * are published. Sheets made with FFmpeg because the sidecar beside the file
+ * could not be used also say why. */
 export function trickplayFileSummary(file: AdminTrickplayFile): string {
   if (!file.thumbnail_count) return "";
   const parts = [t("web.admin.common.trickplay.file.previews", countValues(file.thumbnail_count))];
@@ -68,5 +99,8 @@ export function trickplayFileSummary(file: AdminTrickplayFile): string {
     );
   }
   if (file.sheet_bytes) parts.push(formatFileSize(file.sheet_bytes));
+  if (file.source) parts.push(t(SOURCE_LABELS[file.source]));
+  if (file.state !== "pending" && file.sidecar_status)
+    parts.push(t(SIDECAR_STATUS_LABELS[file.sidecar_status]));
   return parts.join(" · ");
 }
