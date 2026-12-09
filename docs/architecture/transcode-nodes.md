@@ -461,16 +461,7 @@ their records. `HandleReport`:
 3. **Telemetry** replaces the snapshot of publisher `node:<node id>`
    (`nodecontrol.PublisherID`). The core's clock sets the capture time, and any
    reported time more than 30 seconds past the core's clock is moved back to
-   that bound. Each API replica remembers a digest of every field it last wrote
-   for the node, and the sequence of that report. When the next report it takes
-   is the one right after, one script sets only the changed fields and deletes
-   the removed ones, provided Redis still holds that write (the same metadata
-   value and field count). Otherwise it deletes and rewrites the whole hash: on
-   a sequence gap, which means another replica took the reports in between,
-   when the script refuses, when every field changed or the change exceeds 512
-   fields, and on every 60th report (`SILO_STREAM_TELEMETRY_FULL_RESYNC_EVERY`).
-   A write from another replica or an evicted key therefore costs one full
-   write, never a mixed snapshot.
+   that bound.
 
 Bounds: 2,000 sessions and 2,000 transfers per report (`413` beyond), inside the
 1 MiB body. A node with more sends the newest sessions and the most recently
@@ -497,10 +488,13 @@ log batch that gets `400` or `415` without the header is sent again plain at
 once, and the node then sends plain for five minutes whatever configuration
 reads say, since during a rolling upgrade its calls reach upgraded and older
 replicas alike. An older core charges the refused gzip batch to the node's log
-byte budget, so the plain resend can get `429`; the node then resends it,
-waiting one second and doubling, within the call's ten-second bound, so the
-batch survives the log shipper's single attempt at shutdown. A core that
-predates gzip bodies therefore loses nothing during a rolling upgrade.
+byte budget, so the plain resend can get `429`. The node then resends it after
+each answer's `Retry-After` (one second) until the call's deadline, and a
+quarter second before that deadline when the next wait would pass it. While
+the node runs, that deadline is the call's ten-second bound, and a batch that
+still meets `429` goes back to the shipper's retries (see [Logs](#logs)). At
+shutdown the deadline is the shipper's own, five seconds after it starts to
+stop, so the batch arrives only if the budget refills before then.
 
 ## Logs
 
@@ -510,6 +504,9 @@ it in batches of up to 100 entries, at least every two seconds, through
 (`nodecontrol.LogBatch`). A body over 1 MiB is split in half, and a single
 oversized entry is dropped. No answer, `429` and `5xx` are retried by the
 shipper (`logstream.Drain`), which drops what it cannot deliver within minutes.
+At shutdown the shipper flushes what is buffered with one attempt per batch,
+all within five seconds (`logDrainStopTimeout`), so delivery then is best
+effort.
 FFmpeg output goes through the same handler, and stderr logging continues. `HandleLogs` files every entry under `<name>#<id>`
 (`nodecontrol.LogNodeID`) whatever node the entries name, clamps timestamps to
 the last 24 hours and the next 30 seconds (`opslog.Consumer.InsertNodeBatch`),
