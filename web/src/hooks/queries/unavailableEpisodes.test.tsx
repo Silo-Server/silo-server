@@ -22,7 +22,7 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function stubServer({ capability, list }: { capability: string; list: "ok" | "fail" }) {
+function stubServer({ capability, list }: { capability: string | "fail"; list: "ok" | "fail" }) {
   const urls: string[] = [];
   vi.stubGlobal(
     "fetch",
@@ -30,6 +30,9 @@ function stubServer({ capability, list }: { capability: string; list: "ok" | "fa
       const url = String(input instanceof Request ? input.url : input);
       urls.push(url);
       if (url.includes("/capabilities/unavailable-episodes")) {
+        if (capability === "fail") {
+          return json({ type: "about:blank", title: "boom", status: 500 }, 500);
+        }
         return json({ state: capability, allowed: true, revision: "1" });
       }
       if (url.includes("/unavailable-episodes")) {
@@ -72,6 +75,24 @@ describe("useCatalogItemUnavailableEpisodes", () => {
     await waitFor(() => expect(urls.some((u) => u.includes("/capabilities/"))).toBe(true));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(urls.filter((u) => u.includes("/catalog/items/"))).toEqual([]);
+    expect(result.current).toEqual([]);
+    queryClient.clear();
+  });
+
+  it("shows nothing once a capability refresh fails, even with a cached yes", async () => {
+    stubServer({ capability: "fail", list: "ok" });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(catalogKeys.unavailableEpisodesCapability(), true);
+    queryClient.setQueryData(catalogKeys.itemUnavailableEpisodes("season-1"), {
+      episodes: [listed],
+    });
+    await queryClient.invalidateQueries({ queryKey: catalogKeys.unavailableEpisodesCapability() });
+    const { result } = setup(queryClient);
+    await waitFor(() =>
+      expect(queryClient.getQueryState(catalogKeys.unavailableEpisodesCapability())?.status).toBe(
+        "error",
+      ),
+    );
     expect(result.current).toEqual([]);
     queryClient.clear();
   });
