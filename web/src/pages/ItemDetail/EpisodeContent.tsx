@@ -40,7 +40,7 @@ import QualityBadges from "./components/QualityBadges";
 import ScoreRow from "./components/ScoreRow";
 import HeroCrewLine from "./components/HeroCrewLine";
 import WatchedActionBar from "./components/WatchedActionBar";
-import DetailBreadcrumb from "./components/DetailBreadcrumb";
+import DetailBreadcrumb, { type BreadcrumbSegment } from "./components/DetailBreadcrumb";
 import {
   selectDefaultPlaybackVariantVersion,
   selectedDownloadVersions,
@@ -327,10 +327,11 @@ export default function EpisodeContent({
     {
       label: seriesTitle,
       href: seriesId ? buildItemHref({ contentId: seriesId, libraryId }) : "/",
+      itemType: "series",
     },
-  ] as Array<{ label: string; href?: string }>;
+  ] as BreadcrumbSegment[];
   if (seasonNum != null) {
-    breadcrumbSegments.push({ label: seasonLabel, href: seasonHref });
+    breadcrumbSegments.push({ label: seasonLabel, href: seasonHref, itemType: "season" });
   }
   if (episodeNum != null) {
     const rangeEnd = rangeRow && episodeRangeEnd(rangeRow);
@@ -354,6 +355,7 @@ export default function EpisodeContent({
               <ViewTransitionLink
                 to={buildItemHref({ contentId: containingRow.content_id, libraryId })}
                 state={episodeLinkState}
+                itemType="episode"
                 className="hover:text-foreground inline-flex items-center gap-2 underline-offset-4 hover:underline"
               >
                 <EpisodeRangeBadge episode={containingRow} />

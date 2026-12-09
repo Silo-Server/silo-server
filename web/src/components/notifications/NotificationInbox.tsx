@@ -186,6 +186,12 @@ function notificationHref(notification: AppNotification): string | null {
   return null;
 }
 
+/** The type of the item `notificationHref` opens; a link to anything else ignores it. */
+function notificationItemType(notification: AppNotification) {
+  if (notification.episode_id) return "episode";
+  return notification.series_id ? "series" : undefined;
+}
+
 function unreadIds(entry: InboxEntry) {
   return entry.notifications.filter((n) => !n.read_at).map((n) => n.id);
 }
@@ -369,6 +375,7 @@ function InboxEntryRow({
     row = (
       <ViewTransitionLink
         to={href}
+        itemType={notificationItemType(newest)}
         onClick={() => unread.length > 0 && onMarkRead(unread)}
         className={rowClass}
       >
@@ -421,6 +428,7 @@ function InboxEntryRow({
                 {lineHref ? (
                   <ViewTransitionLink
                     to={lineHref}
+                    itemType={notificationItemType(notification)}
                     onClick={() => lineUnread && onMarkRead([notification.id])}
                     className={lineClass}
                   >

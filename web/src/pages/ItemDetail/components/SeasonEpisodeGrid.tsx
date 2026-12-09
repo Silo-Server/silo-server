@@ -209,7 +209,12 @@ function SeasonEpisodeCard({
           itemTitle={episodeTitle}
         />
       </div>
-      <ViewTransitionLink to={episodeHref} state={episodeLinkState} className="block">
+      <ViewTransitionLink
+        to={episodeHref}
+        state={episodeLinkState}
+        itemType="episode"
+        className="block"
+      >
         <EpisodeCardCaption
           episode={episode}
           episodeLabels={episodeLabels}

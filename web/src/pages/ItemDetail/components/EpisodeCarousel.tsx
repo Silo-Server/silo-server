@@ -221,6 +221,7 @@ function EpisodeCarouselCard({
         <ViewTransitionLink
           to={episodeHref}
           state={episodeLinkState}
+          itemType="episode"
           aria-current={isCurrent ? "page" : undefined}
           className="block"
         >
