@@ -708,7 +708,9 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   rotated meanwhile, or a URL an administrator or the node set during the check, refuses the
   commit; the node's next report checks again. Another automatic node holding the URL that fails
   its own check there is parked on a `.invalid` URL in the same transaction. Then the key registry reloads, `RefreshNodeCapabilities` reads the node,
-  and, when they resolve to VideoToolbox, one transaction sets `confirmed_at` only while the
+  and, when they resolve to VideoToolbox and its probe passed (`detected_backends` has
+  `videotoolbox` with `verified`; `resolved` alone names the configured backend even when its
+  probe fails), one transaction sets `confirmed_at` only while the
   pairing is still open and enables the node. Otherwise the pairing records a `failure` the
   dialog and the installer show. The sweep deletes pairings that expire unconfirmed, with their
   disabled nodes. Revoking an unconfirmed pairing deletes its disabled node at once and keeps the

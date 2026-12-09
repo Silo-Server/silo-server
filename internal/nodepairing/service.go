@@ -174,7 +174,7 @@ func (s *Service) startCheck(nodeID int, check func(ctx context.Context)) {
 }
 
 // confirm checks a paired node's address, gives it the address, probes its
-// capabilities, and enables it once they show VideoToolbox.
+// capabilities, and enables it once they show VideoToolbox working.
 func (s *Service) confirm(ctx context.Context, nodeID int, pairing *nodepool.Pairing, target string, ranged bool, seen nodepool.NodeAddress) {
 	log := slog.With("component", "nodepairing", "node_id", nodeID, "pairing", pairing.ID)
 	if err := s.moveTo(ctx, nodeID, target, ranged, seen); err != nil {
@@ -198,8 +198,8 @@ func (s *Service) confirm(ctx context.Context, nodeID int, pairing *nodepool.Pai
 		_ = s.store.MarkFailed(ctx, pairing.ID, FailureCapabilitiesUnreadable)
 		return
 	}
-	if resolved := resolvedBackend(node.StoredCapabilities()); resolved != "videotoolbox" {
-		log.InfoContext(ctx, "paired Mac's capabilities resolved to another backend", "resolved", resolved)
+	if !videoToolboxVerified(node.StoredCapabilities()) {
+		log.InfoContext(ctx, "paired Mac's capabilities show no VideoToolbox probe that passed")
 		_ = s.store.MarkFailed(ctx, pairing.ID, FailureNoVideoToolbox)
 		return
 	}
@@ -319,14 +319,28 @@ func FailureMessage(code string) string {
 	}
 }
 
-// resolvedBackend reads the acceleration backend a capability report
-// resolved to.
-func resolvedBackend(capabilities json.RawMessage) string {
+// videoToolboxVerified reports whether a capability report resolved to
+// VideoToolbox and its VideoToolbox probe passed. resolved alone does not
+// say so: redeeming sets the node's acceleration to videotoolbox, and
+// detection reports a configured backend as resolved even when its probe
+// fails.
+func videoToolboxVerified(capabilities json.RawMessage) bool {
 	var view struct {
-		Resolved string `json:"resolved"`
+		Resolved         string `json:"resolved"`
+		DetectedBackends []struct {
+			Backend  string `json:"backend"`
+			Verified bool   `json:"verified"`
+		} `json:"detected_backends"`
 	}
-	_ = json.Unmarshal(capabilities, &view)
-	return view.Resolved
+	if json.Unmarshal(capabilities, &view) != nil || view.Resolved != "videotoolbox" {
+		return false
+	}
+	for _, b := range view.DetectedBackends {
+		if b.Backend == "videotoolbox" && b.Verified {
+			return true
+		}
+	}
+	return false
 }
 
 var _ nodecontrol.Pairing = (*Service)(nil)
