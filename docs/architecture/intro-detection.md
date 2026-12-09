@@ -44,9 +44,10 @@ for a single item does not take the lock.
    the result (`episode-version-copy:v1`).
 
    A title is intro-like when it holds the word `Intro` or `Introduction`,
-   starts with `OP` after any chapter number (`OP`, `3. OP`), or names the
-   opening, with typographic dashes read as hyphens: `Opening` followed by
-   what plays (`Opening Credits`,
+   is `OP` in upper case after any chapter number, alone or followed by a
+   number or by a space, colon or hyphen and more text (`OP`, `OP2`,
+   `OP: <song>`, `3. OP`), or names the opening, with typographic dashes read
+   as hyphens: `Opening` followed by what plays (`Opening Credits`,
    `Opening & Credits`, `Opening Titles`, `Opening Theme`, `Opening Sequence`,
    `Opening Song`, `Opening Video`) anywhere in the title except right after a
    letter, digit or dash; after any chapter number, `Opening` alone or followed
