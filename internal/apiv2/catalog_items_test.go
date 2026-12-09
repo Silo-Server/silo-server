@@ -190,6 +190,10 @@ func fakeEpisode(n int) handlers.EpisodeView {
 	return ep
 }
 
+func (f *fakeCatalog) ItemUnavailableEpisodes(_ context.Context, _ handlers.ItemViewer, _ string) ([]handlers.EpisodeView, error) {
+	return nil, f.err
+}
+
 func (f *fakeCatalog) ItemEpisodes(_ context.Context, _ handlers.ItemViewer, id string) ([]handlers.EpisodeView, error) {
 	if f.err != nil {
 		return nil, f.err

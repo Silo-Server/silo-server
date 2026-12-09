@@ -676,6 +676,8 @@ func registerCatalogItems(reg *Registry) {
 		"The detail page of one item, with the viewer's state.")), reg.getCatalogItem)
 	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/episodes", "listCatalogItemEpisodes", "catalog",
 		"The episodes of a season item.")), reg.listCatalogItemEpisodes)
+	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/unavailable-episodes", "listCatalogItemUnavailableEpisodes", "catalog",
+		"The episodes of a season item that no library has a file for, aired or not, in episode order: episodes still to air and aired ones still missing. Only episodes with an air_date are listed; a client compares it with its own local date to tell the two apart. still_is_episode_still tells an episode's own still from series artwork.")), reg.listCatalogItemUnavailableEpisodes)
 	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/manga-files", "listCatalogItemMangaFiles", "catalog",
 		"The chapter files of a manga series, as file descriptors.")), reg.listCatalogItemMangaFiles)
 	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/versions", "listCatalogItemVersions", "catalog",
@@ -688,6 +690,7 @@ func registerCatalogItems(reg *Registry) {
 		"The episodes of one season of a series by number.")), reg.listSeasonEpisodes)
 	registerCatalogActions(reg)
 	registerRatingsCapability(reg)
+	registerUnavailableEpisodesCapability(reg)
 }
 
 // --- helpers ---
@@ -1382,6 +1385,24 @@ func (reg *Registry) listCatalogItemEpisodes(ctx context.Context, in *CatalogIte
 	}
 	episodes, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) ([]handlers.EpisodeView, error) {
 		return svc.ItemEpisodes(ctx, v, in.ID)
+	})
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	return &EpisodeCollectionOutput{Body: EpisodeCollection{Collection: NewCollection(episodesOf(episodes))}}, nil
+}
+
+func (reg *Registry) listCatalogItemUnavailableEpisodes(ctx context.Context, in *CatalogItemInput) (*EpisodeCollectionOutput, error) {
+	svc, p := reg.catalogItems()
+	if p != nil {
+		return nil, p
+	}
+	viewer, p := reg.itemViewer(ctx, in.Artwork(), in.LibraryID, in.FileID)
+	if p != nil {
+		return nil, p
+	}
+	episodes, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) ([]handlers.EpisodeView, error) {
+		return svc.ItemUnavailableEpisodes(ctx, v, in.ID)
 	})
 	if err != nil {
 		return nil, serviceProblem(err)

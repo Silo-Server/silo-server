@@ -68,6 +68,18 @@ export async function fetchCatalogItemEpisodes(
   return { episodes: episodes.items.map(episodeFromV2) };
 }
 
+export async function fetchCatalogItemUnavailableEpisodes(
+  id: string,
+  options?: ReadOptions,
+): Promise<EpisodesResponse> {
+  const episodes = await v2("GET /api/v2/catalog/items/{id}/unavailable-episodes", {
+    path: { id },
+    query: artworkQuery("episodes"),
+    signal: signalOf(options),
+  });
+  return { episodes: episodes.items.map(episodeFromV2) };
+}
+
 export async function fetchCatalogSeriesSeasons(
   seriesId: string,
   libraryId?: number,
@@ -197,6 +209,15 @@ export function useMangaSeriesFiles(id: string | undefined, enabled: boolean) {
     queryKey: [...catalogKeys.itemDetail(id!), "manga-files"],
     queryFn: ({ signal }) => fetchMangaSeriesFiles(id!, { signal }),
     enabled: !!id && enabled,
+  });
+}
+
+/** A season's dated episodes with no file: those still to air and the aired ones missing. */
+export function useCatalogItemUnavailableEpisodes(id: string | undefined) {
+  return useQuery({
+    queryKey: catalogKeys.itemUnavailableEpisodes(id!),
+    queryFn: ({ signal }) => fetchCatalogItemUnavailableEpisodes(id!, { signal }),
+    enabled: !!id,
   });
 }
 

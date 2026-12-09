@@ -748,6 +748,28 @@ an episode date a provider has since corrected takes "Replace all metadata".
 
 `/api/v1` and the Jellyfin-compatible API are unchanged.
 
+## Upcoming and missing episodes
+
+`GET /api/v2/catalog/items/{id}/unavailable-episodes` (`listCatalogItemUnavailableEpisodes`)
+lists the episodes of a season item that no library has a file for, in episode order. It answers
+with the same episode list items as `listCatalogItemEpisodes` and takes the same artwork and
+library query parameters. Only listed episodes with an `air_date` appear; unlisted and undated
+episodes do not. The list holds both episodes still to air and aired ones still missing: a client
+compares `air_date` (a calendar date, no time zone) with its own local date, treating today and
+later as upcoming. An episode whose `still_is_episode_still` is `false` carries series artwork in
+`still_url`, not a still of its own. A season the catalog only knows from its episodes (no season
+row) answers an empty list.
+
+Season pages show these episodes as cards among the ones the library has: upcoming ones faded with
+their air date, missing ones marked missing, with more than three missing episodes in a row folded
+into one card. A missing card's request asks for the episode's season, since requests name
+seasons; it is offered under the same conditions as requesting a missing season on the series
+page.
+
+`GET /api/v2/capabilities/unavailable-episodes` (`getUnavailableEpisodesCapability`) reports
+`state: available` on servers that offer the list. A client checks it before calling the list and
+shows no such cards on servers without it.
+
 ## External IDs on cards
 
 Movie and series cards carry `imdb_id`, `tmdb_id`, and `tvdb_id`, the same IDs

@@ -1,0 +1,157 @@
+import { useRef, useState } from "react";
+import type { EpisodeListItem, ItemDetail } from "@/api/types";
+import {
+  useCatalogItemDetail,
+  useCatalogItemUnavailableEpisodes,
+} from "@/hooks/queries/catalogRead";
+import { useCreateMediaRequest, useRequestMediaDetail } from "@/hooks/queries/useRequests";
+import { useMissingSeasonsRequestable } from "@/hooks/useCanRequest";
+import { useCurrentProfile } from "@/hooks/useCurrentProfile";
+import { useT } from "@/i18n";
+import { requestInputFromMediaResult, seasonRequestable } from "@/lib/mediaRequests";
+import { ghostArtwork, groupMissingRuns, splitUnavailableEpisodes } from "@/lib/upcomingEpisodes";
+import {
+  MissingEpisodeCard,
+  MissingFoldCard,
+  type MissingRequestState,
+  MissingStackCard,
+  UpcomingEpisodeCard,
+} from "./components/UnavailableEpisodeCards";
+import type { EpisodeGridExtra } from "./components/SeasonEpisodeGrid";
+
+/**
+ * The cards a season's episode grid shows for episodes the library has no file
+ * for: upcoming episodes, missing ones (runs of more than three folded into a
+ * stack), and the season request a missing card offers. Requests name seasons,
+ * so the request asks for this season, and it is offered exactly when the
+ * series page would offer the season.
+ */
+export function useUnavailableEpisodeCards(
+  item: ItemDetail & { type: "season" },
+  episodes: EpisodeListItem[],
+  episodesLoading: boolean,
+  libraryId?: number,
+): EpisodeGridExtra[] {
+  const t = useT();
+  const { profile } = useCurrentProfile();
+  const { data: unavailableData } = useCatalogItemUnavailableEpisodes(item.content_id);
+  const { data: seriesDetail } = useCatalogItemDetail(item.series_id ?? undefined, libraryId);
+  // Unfolded stacks, keyed by their first episode.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  // The stack a Fold card just folded: it takes focus back, as the Fold card
+  // that had it is gone.
+  const [refocus, setRefocus] = useState<string | null>(null);
+
+  const split = episodesLoading
+    ? { upcoming: [], missing: [] }
+    : splitUnavailableEpisodes(unavailableData?.episodes ?? [], episodes);
+  const artFor = (episode: EpisodeListItem) =>
+    ghostArtwork(
+      episode,
+      { url: item.poster_url, thumbhash: item.poster_thumbhash },
+      { url: seriesDetail?.poster_url, thumbhash: seriesDetail?.poster_thumbhash },
+    );
+
+  const seriesTmdbID = Number(seriesDetail?.tmdb_id) || 0;
+  const requestable = useMissingSeasonsRequestable(
+    Boolean(profile?.id) && seriesTmdbID > 0 && split.missing.length > 0,
+  );
+  const { data: requestDetail } = useRequestMediaDetail("series", seriesTmdbID, {
+    enabled: requestable,
+  });
+  const createRequest = useCreateMediaRequest();
+  // isPending only turns true on the next render, so a double click would
+  // otherwise send the request twice.
+  const sending = useRef(false);
+  const requestSeason = requestDetail?.seasons?.find(
+    (season) => season.season_number === item.season_number,
+  );
+  const request: MissingRequestState =
+    !requestable || !requestDetail
+      ? { kind: "none" }
+      : requestSeason?.requested
+        ? { kind: "requested" }
+        : requestDetail.request.requestable && requestSeason && seasonRequestable(requestSeason)
+          ? {
+              kind: "requestable",
+              seasonLabel: t("web.detail.seasons.numbered", {
+                season: requestSeason.season_number,
+              }),
+              pending: createRequest.isPending,
+              onRequest: () => {
+                if (sending.current) return;
+                sending.current = true;
+                createRequest.mutate(
+                  {
+                    ...requestInputFromMediaResult(requestDetail),
+                    seasons: [requestSeason.season_number],
+                  },
+                  { onSettled: () => (sending.current = false) },
+                );
+              },
+            }
+          : { kind: "none" };
+
+  const setFolded = (key: string, open: boolean) => {
+    setRefocus(open ? null : key);
+    setUnfolded((prev) => {
+      const next = new Set(prev);
+      if (open) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  };
+  const missingCard = (episode: EpisodeListItem): EpisodeGridExtra => ({
+    key: episode.content_id,
+    episodeNumber: episode.episode_number,
+    node: <MissingEpisodeCard episode={episode} art={artFor(episode)} request={request} />,
+  });
+
+  const groups = groupMissingRuns(
+    split.missing,
+    [...episodes, ...split.upcoming].map((episode) => episode.episode_number),
+  );
+  const missingCards = groups.flatMap((group): EpisodeGridExtra[] => {
+    if (group.kind === "single") return [missingCard(group.episode)];
+    const [first] = group.episodes;
+    const last = group.episodes[group.episodes.length - 1] ?? first;
+    const key = `stack:${first.content_id}`;
+    if (!unfolded.has(key)) {
+      return [
+        {
+          key,
+          episodeNumber: first.episode_number,
+          node: (
+            <MissingStackCard
+              episodes={group.episodes}
+              art={artFor(first)}
+              request={request}
+              focusOnMount={refocus === key}
+              onExpand={() => setFolded(key, true)}
+            />
+          ),
+        },
+      ];
+    }
+    // A Fold card at each end, so a long unfolded run folds back from either side.
+    const fold = (end: string, episodeNumber: number): EpisodeGridExtra => ({
+      key: `${key}:${end}`,
+      episodeNumber,
+      node: <MissingFoldCard count={group.episodes.length} onFold={() => setFolded(key, false)} />,
+    });
+    return [
+      fold("start", first.episode_number),
+      ...group.episodes.map(missingCard),
+      fold("end", last.episode_number),
+    ];
+  });
+
+  return [
+    ...missingCards,
+    ...split.upcoming.map((episode) => ({
+      key: episode.content_id,
+      episodeNumber: episode.episode_number,
+      node: <UpcomingEpisodeCard episode={episode} art={artFor(episode)} />,
+    })),
+  ];
+}

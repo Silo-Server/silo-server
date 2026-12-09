@@ -26,6 +26,7 @@ import { buildItemHref } from "@/lib/mediaNavigation";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useEpisodePlaybackList } from "./useEpisodePlaybackList";
+import { useUnavailableEpisodeCards } from "./useUnavailableEpisodeCards";
 import { useT } from "@/i18n";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
@@ -57,6 +58,7 @@ export default function SeasonContent({
   } = useItemEpisodes(item.content_id, libraryId);
 
   const episodes = episodesData?.episodes ?? [];
+  const unavailableCards = useUnavailableEpisodeCards(item, episodes, episodesLoading, libraryId);
   // The season's pending language also covers its episodes. While an episode
   // is the thing missing, or the season has no overview of its own, the
   // translation status and action sit with the episode list; otherwise the
@@ -239,6 +241,7 @@ export default function SeasonContent({
               episodeLinkState={episodeLinkState}
               libraryId={libraryId}
               episodeLabels={item.episode_labels}
+              extras={unavailableCards}
             />
           </section>
         </div>
