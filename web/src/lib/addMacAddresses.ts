@@ -20,7 +20,9 @@ export function isPrivateHost(host: string): boolean {
       (a === 100 && b >= 64 && b <= 127)
     );
   }
-  return h.startsWith("fc") || h.startsWith("fd");
+  // An IPv6 literal (URL keeps its brackets, stripped above) in fc00::/7;
+  // a name such as fdroid.example.com is not one.
+  return h.includes(":") && (h.startsWith("fc") || h.startsWith("fd"));
 }
 
 function isTailnetHost(host: string): boolean {

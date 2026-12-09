@@ -60,10 +60,17 @@ describe("Add a Mac addresses", () => {
       "100.101.102.103",
       "mac.local",
       "silo.tail1.ts.net",
+      "[fd00::1]",
     ]) {
       expect(isPrivateHost(host)).toBe(true);
     }
-    for (const host of ["8.8.8.8", "172.32.0.1", "100.128.0.1", "silo.example.com"]) {
+    for (const host of [
+      "8.8.8.8",
+      "172.32.0.1",
+      "100.128.0.1",
+      "silo.example.com",
+      "fdroid.example.com",
+    ]) {
       expect(isPrivateHost(host)).toBe(false);
     }
   });

@@ -133,9 +133,12 @@ function PairingStatus({ pairing, name }: { pairing: NodePairing | undefined; na
 export function AddMacDialog({
   open,
   onOpenChange,
+  defaultGroup,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The group the node list shows, which the new node joins. */
+  defaultGroup: string;
 }) {
   const t = useT();
   const connections = useServerConnectionsDocument();
@@ -175,6 +178,7 @@ export function AddMacDialog({
       setAddress(null);
       setMacAddress("");
       create.reset();
+      revoke.reset();
     }
     onOpenChange(next);
   };
@@ -186,6 +190,7 @@ export function AddMacDialog({
     create.create(
       {
         name: name.trim(),
+        group: defaultGroup || undefined,
         core_url: parsed.toString().replace(/\/$/, ""),
         spki_sha256: pin,
         pinned_url:
@@ -362,6 +367,11 @@ export function AddMacDialog({
               </TabsContent>
             </Tabs>
             <PairingStatus pairing={pairing.data} name={created.name} />
+            {revoke.error && open_ ? (
+              <p className="text-destructive text-sm" role="alert">
+                {revoke.error.message}
+              </p>
+            ) : null}
             <DialogFooter>
               {open_ ? (
                 <Button

@@ -1833,7 +1833,13 @@ export default function AdminNodes() {
       </Dialog>
 
       {keyTarget && <NodeKeyDialog target={keyTarget} onClose={() => setKeyTarget(null)} />}
-      {canPairMac && <AddMacDialog open={addMacOpen} onOpenChange={setAddMacOpen} />}
+      {canPairMac && (
+        <AddMacDialog
+          open={addMacOpen}
+          onOpenChange={setAddMacOpen}
+          defaultGroup={activeGroup ?? ""}
+        />
+      )}
     </div>
   );
 }

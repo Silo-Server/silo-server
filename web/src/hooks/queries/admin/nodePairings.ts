@@ -17,6 +17,7 @@ export type CreateNodePairingInput = {
   spki_sha256?: string;
   pinned_url?: string;
   name: string;
+  group?: string;
 };
 
 /** States in which the Mac is still being set up, so the dialog keeps polling. */
