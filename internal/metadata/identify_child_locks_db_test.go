@@ -397,7 +397,9 @@ func TestIdentify_DifferentShowDropsThePreviousShowsChildren(t *testing.T) {
 		sql string
 		id  string
 	}{
-		{`UPDATE seasons SET poster_path = 'artwork/season01.jpg', poster_source_path = 'file:///tv/show/season01-poster.jpg'
+		// The sidecar poster isn't cached yet, so the previous show's poster
+		// stands in for it.
+		{`UPDATE seasons SET poster_path = 'tmdb://poster/old.jpg', poster_thumbhash = 'h', poster_source_path = 'file:///tv/show/season01-poster.jpg'
 			WHERE content_id = $1`, season1},
 		{`UPDATE episodes SET still_path = 'artwork/old-still.jpg', still_source_path = 'tmdb://still/old.jpg', still_thumbhash = 'h',
 			tmdb_id = '999', rating_tmdb = 8.5, provider_numbering = 'tvdb', provider_season_number = 3, provider_episode_number = 4
@@ -426,8 +428,8 @@ func TestIdentify_DifferentShowDropsThePreviousShowsChildren(t *testing.T) {
 		t.Error("season 2, which only the previous show's episode was in, is still on the series")
 	}
 	season, episode := f.read(t, to)
-	if season.PosterSourcePath != "file:///tv/show/season01-poster.jpg" {
-		t.Errorf("season 1 poster source = %q, want the sidecar kept", season.PosterSourcePath)
+	if season.PosterSourcePath != "file:///tv/show/season01-poster.jpg" || season.PosterPath != "" {
+		t.Errorf("season 1 poster = %q from %q, want the stand-in cleared and the sidecar kept", season.PosterPath, season.PosterSourcePath)
 	}
 	if episode.StillPath != "" || episode.StillSourcePath != "" || episode.TmdbID != "" || episode.ProviderSeasonNumber != nil {
 		t.Errorf("episode 1 still = %q (%q), tmdb id %q, provider season %v, want the previous show's cleared",

@@ -179,17 +179,18 @@ func ClearSeriesChildEditsTx(ctx context.Context, tx pgx.Tx, seriesID string) er
 	return nil
 }
 
-// clearProviderArt is the assignments that empty an image slot whose source is
-// a provider's: a URL whose scheme is none of the ones local artwork uses (see
-// metadata's isNonProviderImageScheme).
+// clearProviderArt is the assignments that empty a provider's image from a
+// slot: a URL whose scheme is none of the ones local artwork uses (see
+// metadata's isNonProviderImageScheme). The source and the served path are
+// judged apart: a local sidecar not yet cached serves a provider's image in
+// its place (localArtworkFallbackPath), which goes while the sidecar stays.
 func clearProviderArt(path, source, thumbhash string) string {
-	origin := fmt.Sprintf("lower(COALESCE(NULLIF(%s, ''), %s, ''))", source, path)
-	isProvider := fmt.Sprintf(`(%[1]s LIKE '%%://%%' AND %[1]s !~ '^(s3|file|local|upload|generated)://' AND %[1]s NOT LIKE 'nfo+%%')`, origin)
-	assignments := make([]string, 0, 3)
-	for _, column := range []string{path, source, thumbhash} {
-		assignments = append(assignments, fmt.Sprintf("%[1]s = CASE WHEN %[2]s THEN '' ELSE %[1]s END", column, isProvider))
+	isProvider := func(column string) string {
+		return fmt.Sprintf(`(lower(COALESCE(%[1]s, '')) LIKE '%%://%%' AND lower(COALESCE(%[1]s, '')) !~ '^((s3|file|local|upload|generated)://|nfo\+)')`, column)
 	}
-	return strings.Join(assignments, ", ")
+	served := isProvider(source) + " OR " + isProvider(path)
+	return fmt.Sprintf("%[1]s = CASE WHEN %[4]s THEN '' ELSE %[1]s END, %[3]s = CASE WHEN %[4]s THEN '' ELSE %[3]s END, %[2]s = CASE WHEN %[5]s THEN '' ELSE %[2]s END",
+		path, source, thumbhash, served, isProvider(source))
 }
 
 // clearChildEditsSQL is the UPDATE, without its WHERE clause, that removes a
