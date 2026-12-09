@@ -8,6 +8,8 @@ import (
 	"mime"
 	"net/http"
 	pathpkg "path"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -109,8 +111,8 @@ type frontendHandler struct {
 
 	// shell and manifest cache the branded index.html and site.webmanifest
 	// for the last-seen branding snapshot.
-	shell    atomic.Pointer[renderedDoc]
-	manifest atomic.Pointer[renderedDoc]
+	shell    renderCache
+	manifest renderCache
 }
 
 // renderedDoc is a document rendered from one branding snapshot, with its
@@ -123,11 +125,25 @@ type renderedDoc struct {
 	etag        string
 }
 
-// renderCached returns the document cached in slot when it was rendered for
-// brandingKey, and otherwise renders, caches and returns a new one.
-func renderCached(slot *atomic.Pointer[renderedDoc], brandingKey string, render func() []byte) *renderedDoc {
-	if cached := slot.Load(); cached != nil && cached.brandingKey == brandingKey {
-		return cached
+// renderCache holds the document rendered for the last-seen branding key.
+type renderCache struct {
+	// mu serializes misses, so requests that miss together share one
+	// rendering and therefore one compression per coding.
+	mu  sync.Mutex
+	doc atomic.Pointer[renderedDoc]
+}
+
+// get returns the cached document when it was rendered for brandingKey, and
+// otherwise renders, caches and returns a new one.
+func (c *renderCache) get(brandingKey string, render func() []byte) *renderedDoc {
+	if doc := c.cached(brandingKey); doc != nil {
+		return doc
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// Another request may have rendered it while this one waited.
+	if doc := c.cached(brandingKey); doc != nil {
+		return doc
 	}
 	body := render()
 	doc := &renderedDoc{
@@ -136,8 +152,16 @@ func renderCached(slot *atomic.Pointer[renderedDoc], brandingKey string, render 
 		// Weak: the same tag names every content coding of the document.
 		etag: httpetag.WeakContentTag(body).String(),
 	}
-	slot.Store(doc)
+	c.doc.Store(doc)
 	return doc
+}
+
+// cached returns the cached document when it was rendered for brandingKey.
+func (c *renderCache) cached(brandingKey string) *renderedDoc {
+	if doc := c.doc.Load(); doc != nil && doc.brandingKey == brandingKey {
+		return doc
+	}
+	return nil
 }
 
 // staticFile is what serving one bundled file needs.
@@ -145,8 +169,10 @@ type staticFile struct {
 	// contentType is set on every negotiated response, so an encoded body
 	// carries the file's type rather than one sniffed from compressed bytes.
 	contentType string
-	// codings lists the content codings that have a sidecar, in offer order.
+	// codings lists the content codings that have a sidecar, in offer order,
+	// and sizes the byte length of each one's sidecar.
 	codings []string
+	sizes   []int64
 	// etag is the validator of a file that keeps its URL across builds, and
 	// "" for an /assets/ file, which is immutable. It is weak when the file
 	// has sidecars, because it then names every content coding of the file.
@@ -174,6 +200,12 @@ func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Content-Encoding and creates a second public URL for the same file.
 		http.NotFound(w, r)
 		return
+	}
+	if r.Method == http.MethodHead && r.Header.Get("Range") != "" {
+		// RFC 9110 14.2 defines Range for GET only, so a HEAD describes the
+		// whole response a GET would get.
+		r = r.Clone(r.Context())
+		r.Header.Del("Range")
 	}
 
 	// Dynamic branding endpoints must be handled before the static file
@@ -272,7 +304,22 @@ func (h *frontendHandler) serveStaticFile(w http.ResponseWriter, r *http.Request
 	sidecar.URL.Path = path + sidecarSuffix(coding)
 	// A range selects bytes of the file, not of an encoding of it.
 	sidecar.Header.Del("Range")
-	h.fileServer.ServeHTTP(w, sidecar)
+	h.fileServer.ServeHTTP(encodedLengthWriter{w, file.sizes[slices.Index(file.codings, coding)]}, sidecar)
+}
+
+// encodedLengthWriter sets Content-Length on a 200 response, which
+// http.ServeContent leaves out once Content-Encoding is set. Without it a GET
+// gets a length only when net/http buffers the whole body, and a HEAD never.
+type encodedLengthWriter struct {
+	http.ResponseWriter
+	length int64
+}
+
+func (w encodedLengthWriter) WriteHeader(code int) {
+	if code == http.StatusOK {
+		w.Header().Set("Content-Length", strconv.FormatInt(w.length, 10))
+	}
+	w.ResponseWriter.WriteHeader(code)
 }
 
 // staticFile returns what serving the bundled file at path needs, building it
@@ -296,6 +343,7 @@ func (h *frontendHandler) staticFile(path string) *staticFile {
 	for _, c := range precompressedCodings {
 		if info, err := fs.Stat(WebDistFS, name+c.suffix); err == nil && info.Mode().IsRegular() {
 			file.codings = append(file.codings, c.name)
+			file.sizes = append(file.sizes, info.Size())
 		}
 	}
 	switch {
@@ -318,6 +366,7 @@ func serveRendered(w http.ResponseWriter, r *http.Request, doc *renderedDoc) {
 	if coding := negotiateCoding(r, renderedCodings); coding != "" {
 		if encoded, err := doc.body.Encoded(coding); err == nil && len(encoded) < len(body) {
 			w.Header().Set("Content-Encoding", coding)
+			w = encodedLengthWriter{w, int64(len(encoded))}
 			body = encoded
 			if r.Header.Get("Range") != "" {
 				// A range selects bytes of the document, not of an encoding of it.
@@ -370,10 +419,10 @@ func (h *frontendHandler) brandedShell(r *http.Request) (*renderedDoc, bool) {
 		return nil, false
 	}
 	if Branding == nil {
-		return renderCached(&h.shell, "", func() []byte { return h.rawIndex }), true
+		return h.shell.get("", func() []byte { return h.rawIndex }), true
 	}
 	snap := Branding.Load(r.Context())
-	return renderCached(&h.shell, snap.RenderKey(), func() []byte {
+	return h.shell.get(snap.RenderKey(), func() []byte {
 		return branding.RenderIndexHTML(h.rawIndex, snap)
 	}), true
 }
@@ -390,7 +439,7 @@ func contentETag(b []byte) string {
 // serveDynamicManifest writes the branding-aware web app manifest.
 func (h *frontendHandler) serveDynamicManifest(w http.ResponseWriter, r *http.Request) {
 	snap := Branding.Load(r.Context())
-	manifest := renderCached(&h.manifest, snap.RenderKey(), func() []byte {
+	manifest := h.manifest.get(snap.RenderKey(), func() []byte {
 		return branding.RenderManifest(snap)
 	})
 	w.Header().Set("Content-Type", "application/manifest+json")

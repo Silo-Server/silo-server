@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
-import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
 import { defineConfig, loadEnv, transformWithEsbuild, type Plugin } from "vite";
@@ -80,6 +80,10 @@ const PRECOMPRESSIBLE = /\.(?:css|ico|js|json|mjs|otf|svg|ttf|txt|wasm|webmanife
  * output, including the files Vite copies from public/, so the Go frontend
  * handler (internal/server/frontend.go) can serve them without compressing
  * at request time. A sidecar no smaller than its file is not written.
+ *
+ * An output directory reused from an earlier build may still hold that
+ * build's sidecars, which the server would serve for the new file, so every
+ * sidecar of a compressible file is rewritten or removed.
  */
 // Exported for vite.config.test.ts.
 export function precompressStaticAssets(): Plugin {
@@ -107,7 +111,25 @@ export function precompressStaticAssets(): Plugin {
 
           const filePath = path.join(entry.parentPath, entry.name);
           const bytes = await readFile(filePath);
-          if (bytes.byteLength < PRECOMPRESS_MIN_BYTES) return;
+          // Writes the sidecar when encoded is smaller than the file, and
+          // otherwise removes any sidecar an earlier build left.
+          const replaceSidecar = async (suffix: string, encoded?: Buffer) => {
+            const sidecarPath = filePath + suffix;
+            if (encoded === undefined || encoded.byteLength >= bytes.byteLength) {
+              await rm(sidecarPath, { force: true });
+              return;
+            }
+            // Renamed into place, so an interrupted build cannot leave a
+            // truncated sidecar. The temporary name ends in the suffix too,
+            // and the server answers 404 for every such path.
+            const tempPath = `${filePath}.tmp${suffix}`;
+            await writeFile(tempPath, encoded);
+            await rename(tempPath, sidecarPath);
+          };
+          if (bytes.byteLength < PRECOMPRESS_MIN_BYTES) {
+            await Promise.all([replaceSidecar(".br"), replaceSidecar(".gz")]);
+            return;
+          }
 
           const quality = brotliQualityForAsset(entry.name, bytes.byteLength);
           const [br, gz] = await Promise.all([
@@ -116,11 +138,7 @@ export function precompressStaticAssets(): Plugin {
             }),
             gzipAsync(bytes, { level: 9 }),
           ]);
-          const writeIfSmaller = (suffix: string, encoded: Buffer) =>
-            encoded.byteLength < bytes.byteLength
-              ? writeFile(filePath + suffix, encoded)
-              : undefined;
-          await Promise.all([writeIfSmaller(".br", br), writeIfSmaller(".gz", gz)]);
+          await Promise.all([replaceSidecar(".br", br), replaceSidecar(".gz", gz)]);
         }),
       );
     },

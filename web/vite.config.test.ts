@@ -6,7 +6,15 @@
 // Make it VM-safe and drop it from that list.
 
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
@@ -90,6 +98,38 @@ describe("precompressStaticAssets", () => {
       expect(existsSync(path.join(dir, `${name}.br`)), `${name}.br`).toBe(false);
       expect(existsSync(path.join(dir, `${name}.gz`)), `${name}.gz`).toBe(false);
     }
+  });
+
+  it("replaces or removes the sidecars an earlier build left in the output", async () => {
+    const stale = Buffer.from("an earlier build's sidecar");
+    await build({
+      // Now under the 1 KiB floor.
+      "sw.js": compressible.subarray(0, 512),
+      "sw.js.br": stale,
+      "sw.js.gz": stale,
+      // Its sidecars would now be no smaller.
+      "vendor/random.mjs": randomBytes(4096),
+      "vendor/random.mjs.br": stale,
+      "vendor/random.mjs.gz": stale,
+      "assets/app.js": compressible,
+      "assets/app.js.br": stale,
+      "assets/app.js.gz": stale,
+    });
+
+    expect(brotliDecompressSync(readFileSync(path.join(dir, "assets/app.js.br")))).toEqual(
+      compressible,
+    );
+    expect(gunzipSync(readFileSync(path.join(dir, "assets/app.js.gz")))).toEqual(compressible);
+    // No other sidecar, and no temporary file, is left.
+    expect(readdirSync(dir, { recursive: true }).sort()).toEqual([
+      "assets",
+      "assets/app.js",
+      "assets/app.js.br",
+      "assets/app.js.gz",
+      "sw.js",
+      "vendor",
+      "vendor/random.mjs",
+    ]);
   });
 
   it("uses quality 11 for eager chunks, css, wasm, and small js, and quality 10 for large lazy js", () => {

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -263,6 +264,10 @@ func checkNegotiated(t *testing.T, serve serveFunc, tc negotiationCase, accept s
 	if got, want := get.Header().Get("Content-Type"), identity.Header().Get("Content-Type"); got != want {
 		t.Fatalf("%q: Content-Type %q, identity has %q", accept, got, want)
 	}
+	// HEAD writes no body, so the size a GET sends must be set explicitly.
+	if got, want := get.Header().Get("Content-Length"), strconv.Itoa(get.Body.Len()); got != want {
+		t.Fatalf("%q: Content-Length %q, body has %s bytes", accept, got, want)
+	}
 	if n := varyAcceptEncodingCount(get.Header()); n != 1 {
 		t.Fatalf("%q: Vary names Accept-Encoding %d times: %q", accept, n, get.Header().Values("Vary"))
 	}
@@ -274,13 +279,20 @@ func checkNegotiated(t *testing.T, serve serveFunc, tc negotiationCase, accept s
 		t.Fatalf("%q: ETag %q differs from identity's %q", accept, etag, identity.Header().Get("ETag"))
 	}
 
-	head := serve(http.MethodHead, tc.path, header)
-	for _, field := range []string{"Content-Encoding", "Content-Length", "Content-Type", "ETag", "Vary"} {
-		if got, want := head.Header().Get(field), get.Header().Get(field); got != want {
-			t.Fatalf("%q: HEAD %s %q, GET has %q", accept, field, got, want)
+	for _, ranged := range []bool{false, true} {
+		headHeader := map[string]string{"Accept-Encoding": accept}
+		if ranged {
+			// RFC 9110 14.2 defines Range for GET only, so HEAD ignores it.
+			headHeader["Range"] = "bytes=0-3"
 		}
-	}
-	if head.Code != http.StatusOK || head.Body.Len() != 0 {
-		t.Fatalf("%q: HEAD status %d with %d body bytes", accept, head.Code, head.Body.Len())
+		head := serve(http.MethodHead, tc.path, headHeader)
+		for _, field := range []string{"Content-Encoding", "Content-Length", "Content-Range", "Content-Type", "ETag", "Vary"} {
+			if got, want := head.Header().Get(field), get.Header().Get(field); got != want {
+				t.Fatalf("%q, Range %t: HEAD %s %q, GET has %q", accept, ranged, field, got, want)
+			}
+		}
+		if head.Code != http.StatusOK || head.Body.Len() != 0 {
+			t.Fatalf("%q, Range %t: HEAD status %d with %d body bytes", accept, ranged, head.Code, head.Body.Len())
+		}
 	}
 }
