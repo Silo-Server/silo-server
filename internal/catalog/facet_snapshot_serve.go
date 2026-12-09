@@ -134,13 +134,16 @@ func (s *FacetSnapshots) columnValues(column string, filters BrowseFilters, base
 	if !ok {
 		return nil, false
 	}
-	if lists != nil {
+	switch {
+	case lists != nil:
 		values = mergeFirstFacetKeys(lists)
-	} else {
+	case total > catalogFacetMaxValues:
+		// A byte order: the first values are the lowest bytes.
 		values = order.first(values)
 	}
+	// A union within the cap keeps every value, so it needs no collation.
 	slices.Sort(values)
-	return values, true
+	return slices.Compact(values), true
 }
 
 // years answers ListYears; ok is false when the live query must.
