@@ -23,6 +23,7 @@ func TestMovedRefreshFailureKeepsAnotherWorkersClaim(t *testing.T) {
 		wantClaim bool
 		noDebt    bool // no debt reason survives the failure
 		wantGone  bool
+		trailers  bool // the row holds a viewer's trailer request
 	}{
 		{name: "live claim stays", status: "matched", lease: time.Hour, wantClaim: true},
 		{name: "expired claim is settled", status: "matched", lease: -time.Hour},
@@ -30,6 +31,8 @@ func TestMovedRefreshFailureKeepsAnotherWorkersClaim(t *testing.T) {
 		// it no debt reason; the claimed row still isn't deleted.
 		{name: "live claim on a row with no reason left stays", status: "unmatched", lease: time.Hour, wantClaim: true, noDebt: true},
 		{name: "unclaimed row with no reason left goes", status: "unmatched", lease: -time.Hour, noDebt: true, wantGone: true},
+		// A viewer's trailer request on the row waits for that row's own refresh.
+		{name: "pending trailer request stays", status: "unmatched", lease: -time.Hour, noDebt: true, trailers: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newTestHarness()
@@ -38,7 +41,7 @@ func TestMovedRefreshFailureKeepsAnotherWorkersClaim(t *testing.T) {
 			h.itemRepo.items[to] = &models.MediaItem{ContentID: to, Type: "movie", Title: "Film", Status: tc.status, TmdbID: "200", ImdbID: "tt0000200", TvdbID: "300"}
 			claimed, lease := time.Now().Add(-time.Minute), time.Now().Add(tc.lease)
 			debts.debts[fakeRefreshDebtKey(RefreshTargetItem, to)] = &models.MetadataRefreshDebt{
-				TargetType: RefreshTargetItem, ContentID: to, ReasonMask: RefreshDebtReasonRefreshFailure,
+				TargetType: RefreshTargetItem, ContentID: to, ReasonMask: RefreshDebtReasonRefreshFailure | trailerBit(tc.trailers),
 				ClaimedAt: &claimed, LeaseExpiresAt: &lease,
 			}
 			failed := errors.New("provider unavailable")
@@ -52,6 +55,9 @@ func TestMovedRefreshFailureKeepsAnotherWorkersClaim(t *testing.T) {
 				t.Errorf("refresh failures on %s = %d, want 1", to, got)
 			}
 			debt := debts.debts[fakeRefreshDebtKey(RefreshTargetItem, to)]
+			if tc.trailers && (debt == nil || debt.ReasonMask&RefreshDebtReasonTrailersRequested == 0) {
+				t.Errorf("debt on %s = %+v, want the trailer request kept", to, debt)
+			}
 			if tc.wantGone {
 				if debt != nil {
 					t.Errorf("debt on %s = %+v, want the row with no reason and no live claim deleted", to, debt)
@@ -144,4 +150,11 @@ func TestMarkFailureKeepingLiveClaimDB(t *testing.T) {
 	if exists() {
 		t.Error("DeleteDebtUnlessClaimed kept a row whose claim expired")
 	}
+}
+
+func trailerBit(on bool) int64 {
+	if on {
+		return RefreshDebtReasonTrailersRequested
+	}
+	return 0
 }

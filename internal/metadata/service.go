@@ -4805,6 +4805,11 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 	if itemHasEpisodeMetadataDebt(item) && hasRefreshDebtReason(existingReasonMask, RefreshDebtReasonEpisodeIncomplete) {
 		reasonMask |= RefreshDebtReasonEpisodeIncomplete
 	}
+	// A moved failure is another item's refresh failing on this row: a
+	// viewer's pending trailer request here still waits for its own refresh.
+	if keepLiveClaim && hasRefreshDebtReason(existingReasonMask, RefreshDebtReasonTrailersRequested) {
+		reasonMask |= RefreshDebtReasonTrailersRequested
+	}
 	staleReason, missingTMDBRejected, err := s.currentStaleRefreshDebtState(ctx, contentID, item)
 	if err != nil {
 		return err
