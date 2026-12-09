@@ -228,33 +228,7 @@ func (r *observedSubtitleInventoryResolver) MediaFile(ctx context.Context, fileI
 	return r.stubSubtitleInventoryResolver.MediaFile(ctx, fileID)
 }
 
-// deadlineInventoryResolver spends the caller's deadline while it resolves a
-// session's track, as a slow database does under many watching sessions.
-type deadlineInventoryResolver struct {
-	stubSubtitleInventoryResolver
-	spend func()
-}
-
-func (r *deadlineInventoryResolver) MediaFile(ctx context.Context, fileID int) (*models.MediaFile, error) {
-	r.spend()
-	return r.stubSubtitleInventoryResolver.MediaFile(ctx, fileID)
-}
-
 // newWatchedConn returns a connection waitForMessages can wait on.
 func newWatchedConn() *dispatchTestConn {
 	return &dispatchTestConn{written: make(chan struct{}, 16)}
-}
-
-// blockingInventoryResolver holds a track lookup until its context ends, as a
-// stalled database does, and reports whether that context had a deadline.
-type blockingInventoryResolver struct {
-	stubSubtitleInventoryResolver
-	hadDeadline chan bool
-}
-
-func (r *blockingInventoryResolver) MediaFile(ctx context.Context, _ int) (*models.MediaFile, error) {
-	_, ok := ctx.Deadline()
-	r.hadDeadline <- ok
-	<-ctx.Done()
-	return nil, ctx.Err()
 }

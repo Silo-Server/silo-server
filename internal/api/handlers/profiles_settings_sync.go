@@ -285,6 +285,16 @@ func (h *ProfileHandler) createProfileWithSettingsSync(
 	return nil
 }
 
+// profileSettingIdentity is the identity the canonical settings of a profile
+// update are written under.
+func profileSettingIdentity(profileID string) userstore.SettingIdentity {
+	return userstore.SettingIdentity{Scope: settingscontract.ScopeProfile, ProfileID: profileID}
+}
+
+// applyProfileUpdateSettingsSync commits a profile update and its canonical
+// settings in one transaction and returns the keys that changed. It publishes
+// nothing: the caller publishes them with publishProfileSettingsEvents once it
+// holds no lock that a stalled publish would extend.
 func (h *ProfileHandler) applyProfileUpdateSettingsSync(
 	ctx context.Context,
 	store userstore.UserStore,
@@ -293,11 +303,9 @@ func (h *ProfileHandler) applyProfileUpdateSettingsSync(
 	input userstore.UpdateProfileInput,
 	writes []profileSettingSync,
 	acting *userstore.Profile,
-) error {
+) ([]string, error) {
 	var audit *auditmutation.Entry
-	err := applyLegacyPreferenceSettingsSync(ctx, store, h.EventsHub, userID, userstore.SettingIdentity{
-		Scope: settingscontract.ScopeProfile, ProfileID: profileID,
-	}, writes, func(tx userstore.PreferenceSettingsWriter) error {
+	mutate := func(tx userstore.PreferenceSettingsWriter) error {
 		audited, recording := profileAuditWriter(ctx, tx)
 		if recording {
 			// The account and the audit row's accounts, in one id order, come
@@ -332,12 +340,25 @@ func (h *ProfileHandler) applyProfileUpdateSettingsSync(
 		}
 		audit, err = recordProfileMutation(ctx, audited.AuditTx(), before, after)
 		return err
-	})
+	}
+	changedKeys, err := commitPlannedLegacyPreferenceSettingsSync(ctx, store, profileSettingIdentity(profileID),
+		func(tx userstore.PreferenceSettingsWriter) ([]profileSettingSync, error) {
+			if err := mutate(tx); err != nil {
+				return nil, err
+			}
+			return writes, nil
+		})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	auditmutation.CommitMutation(ctx, audit)
-	return nil
+	return changedKeys, nil
+}
+
+// publishProfileSettingsEvents publishes the settings events of a committed
+// profile update, in the order the keys were written.
+func (h *ProfileHandler) publishProfileSettingsEvents(ctx context.Context, userID int, profileID string, changedKeys []string) {
+	publishSettingsChangedKeys(ctx, h.EventsHub, userID, profileSettingIdentity(profileID), changedKeys)
 }
 
 // applyLegacyPreferenceSettingsSync is the live-write counterpart of the
@@ -377,10 +398,27 @@ func applyPlannedLegacyPreferenceSettingsSync(
 	base userstore.SettingIdentity,
 	plan func(userstore.PreferenceSettingsWriter) ([]profileSettingSync, error),
 ) error {
+	changedKeys, err := commitPlannedLegacyPreferenceSettingsSync(ctx, store, base, plan)
+	if err != nil {
+		return err
+	}
+	publishSettingsChangedKeys(ctx, events, userID, base, changedKeys)
+	return nil
+}
+
+// commitPlannedLegacyPreferenceSettingsSync is applyPlannedLegacyPreferenceSettingsSync
+// without the events: it commits the transaction and returns the keys that
+// changed, for a caller that publishes them later.
+func commitPlannedLegacyPreferenceSettingsSync(
+	ctx context.Context,
+	store userstore.UserStore,
+	base userstore.SettingIdentity,
+	plan func(userstore.PreferenceSettingsWriter) ([]profileSettingSync, error),
+) ([]string, error) {
 	var changedKeys []string
 	transactioner, ok := store.(userstore.PreferenceSettingsTransactioner)
 	if !ok {
-		return fmt.Errorf("user store does not support atomic preference settings synchronization")
+		return nil, errors.New("user store does not support atomic preference settings synchronization")
 	}
 	err := transactioner.WithPreferenceSettingsTransaction(ctx, func(tx userstore.PreferenceSettingsWriter) error {
 		writes, err := plan(tx)
@@ -391,12 +429,16 @@ func applyPlannedLegacyPreferenceSettingsSync(
 		return err
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return changedKeys, nil
+}
+
+// publishSettingsChangedKeys publishes one settings event per changed key.
+func publishSettingsChangedKeys(ctx context.Context, events *evt.Hub, userID int, base userstore.SettingIdentity, changedKeys []string) {
 	for _, key := range changedKeys {
 		publishUserSettingsEvent(ctx, events, userID, base.ProfileID, key, string(base.Scope))
 	}
-	return nil
 }
 
 func writeCanonicalSettingsSync(

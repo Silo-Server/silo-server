@@ -490,21 +490,6 @@ func waitForCondition(t *testing.T, cond func() bool, then func()) {
 	then()
 }
 
-// slowEmbeddedSource holds WholeTrack until release closes.
-type slowEmbeddedSource struct {
-	*fakeEmbeddedSource
-	release chan struct{}
-}
-
-func (s *slowEmbeddedSource) WholeTrack(ctx context.Context, path string, ref EmbeddedSubtitleRef) (*SubtitlePacketInput, error) {
-	select {
-	case <-s.release:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	return s.fakeEmbeddedSource.WholeTrack(ctx, path, ref)
-}
-
 // A conversion of a track with packets that yields no cue, as FFmpeg does
 // when it can't read its input yet exits cleanly, isn't served or cached.
 func TestServeExtractRejectsAnEmptyConversionOfATrackWithPackets(t *testing.T) {
@@ -538,38 +523,4 @@ func (s *cuesExpectedSource) WholeTrack(ctx context.Context, path string, ref Em
 		in.ExpectCues = true
 	}
 	return in, err
-}
-
-// slowWindowSource reads a window in delay, as storage with slow random
-// reads does: the reporter's took 88 seconds.
-type slowWindowSource struct {
-	*fakeEmbeddedSource
-	delay time.Duration
-}
-
-func (s *slowWindowSource) Window(ctx context.Context, path string, ref EmbeddedSubtitleRef, from, to time.Duration) (*SubtitlePacketInput, error) {
-	select {
-	case <-time.After(s.delay):
-		return s.fakeEmbeddedSource.Window(ctx, path, ref, from, to)
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-}
-
-type timedFallbackSource struct{ *fakeEmbeddedSource }
-
-func (s *timedFallbackSource) WholeTrack(context.Context, string, EmbeddedSubtitleRef) (*SubtitlePacketInput, error) {
-	time.Sleep(90 * time.Second) //nolint:forbidigo // synctest advances virtual time through the foreground wait
-	return nil, errors.New("whole track still being read")
-}
-
-type progressWriter struct {
-	last       time.Time
-	longestGap time.Duration
-}
-
-func (w *progressWriter) Write(p []byte) (int, error) {
-	w.longestGap = max(w.longestGap, time.Since(w.last))
-	w.last = time.Now()
-	return len(p), nil
 }

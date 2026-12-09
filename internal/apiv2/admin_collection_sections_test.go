@@ -26,11 +26,6 @@ func (f *fakeAdminCollections) AdminCollectionRowCounts(_ context.Context, ids [
 	return f.rowCounts, nil
 }
 
-const (
-	adminCollectionsPath        = "/api/v2/admin/collections"
-	adminCollectionSectionsPath = "/api/v2/admin/collections/c1/sections"
-)
-
 func fakeRowReferences() *fakeAdminCollections {
 	f := newFakeAdminCollections()
 	stamp := fixedTime().Format("2006-01-02T15:04:05Z07:00")

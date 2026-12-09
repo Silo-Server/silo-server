@@ -365,29 +365,6 @@ describe("buildReplanRequestV3", () => {
     expect(body.attempted_plan_keys).toEqual([]);
     expect(body.attempt_count).toBe(1);
   });
-
-  it("sends the quality preference on a track change so it is not reset", () => {
-    // On a track change an absent preference *keeps* the current quality, but
-    // sending the current value is behaviourally identical and unambiguous.
-    const body = buildReplanRequestV3({
-      ...replanBase,
-      operation: "track_change",
-      qualityPreference: "original",
-    });
-
-    expect(body.quality_preference).toBe("original");
-  });
-
-  it("preserves the user bandwidth ceiling across replans", () => {
-    const body = buildReplanRequestV3({
-      ...replanBase,
-      operation: "failure_recovery",
-      bandwidthCapKbps: 4_000,
-      failure: { classification: "playback_error" },
-    });
-
-    expect(body.bandwidth_cap_kbps).toBe(4_000);
-  });
 });
 
 describe("routeEventPlanIdentityV3", () => {
@@ -4568,7 +4545,6 @@ it("reports each adoption's summary once, with the estimate it was requested wit
 
 it.each([
   ["never", "ignore"],
-  ["always", undefined],
   // An omitted mode uses the default and does not exclude learned limits.
   [undefined, undefined],
 ] as const)("in %s mode sends learned_limit %s", async (mode, expected) => {

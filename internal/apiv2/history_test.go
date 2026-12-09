@@ -99,21 +99,3 @@ func newFakeHistory() *fakeHistory {
 		},
 	}
 }
-
-type historyPage struct {
-	Items []struct {
-		ContentID string `json:"content_id"`
-		Type      string `json:"type"`
-		Watch     struct {
-			MediaItemID string  `json:"media_item_id"`
-			WatchedAt   string  `json:"watched_at"`
-			Duration    float64 `json:"duration_seconds"`
-			Completed   bool    `json:"completed"`
-			Source      string  `json:"source"`
-		} `json:"watch"`
-	} `json:"items"`
-	Page struct {
-		NextCursor string `json:"next_cursor"`
-		HasMore    bool   `json:"has_more"`
-	} `json:"page"`
-}

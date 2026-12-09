@@ -99,22 +99,3 @@ func (f *fakeNetworkAccess) DisconnectNetworkAccess(_ context.Context, provider 
 	f.disconnects = append(f.disconnects, provider)
 	return f.report(provider, netaccess.StateDisconnected)
 }
-
-type networkAccessStatusDoc struct {
-	Provider string `json:"provider"`
-	Hosts    []struct {
-		Host struct {
-			ID   string `json:"id"`
-			Role string `json:"role"`
-			Name string `json:"name"`
-		} `json:"host"`
-		State           string   `json:"state"`
-		Hostname        string   `json:"hostname"`
-		Origin          string   `json:"origin"`
-		Addresses       []string `json:"addresses"`
-		AuthURL         string   `json:"auth_url"`
-		Error           string   `json:"error"`
-		ProviderVersion string   `json:"provider_version"`
-		UpdatedAt       string   `json:"updated_at"`
-	} `json:"hosts"`
-}

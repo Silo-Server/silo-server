@@ -45,8 +45,6 @@ func TestChatRetriesOn429HonoringRetryAfter(t *testing.T) {
 	})
 }
 
-const verboseJSON = `{"language":"english","text":"hi there","segments":[{"start":0.0,"end":1.5,"text":" hi"},{"start":1.5,"end":3.0,"text":" there"}]}`
-
 type recordedUsage struct {
 	mu   sync.Mutex
 	rows []usage.Usage

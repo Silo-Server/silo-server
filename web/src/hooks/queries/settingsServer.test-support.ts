@@ -43,6 +43,7 @@ export function fakeSettingsServer(
           api_version: SETTINGS_API_VERSION,
           manifest_revision: manifestRevision,
           contract_etag: "etag",
+          supports_batched_effective: true,
         });
       }
       if (operation === "GET /api/v2/settings/values/effective") {
@@ -55,8 +56,15 @@ export function fakeSettingsServer(
           items: [{ key, value: resolved.value, source: resolved.source, definition_revision: 1 }],
         });
       }
-      const rowKey = options?.path?.key;
       const scope = options?.query?.scope;
+      if (operation === "GET /api/v2/settings/values") {
+        return Promise.resolve({
+          items: rows
+            .filter((row) => row.scope === scope)
+            .map((row) => ({ key: row.key, value: row.value, is_set: true })),
+        });
+      }
+      const rowKey = options?.path?.key;
       if (!rowKey || !scope) return Promise.resolve(undefined);
       const index = rows.findIndex((row) => row.key === rowKey && row.scope === scope);
       if (operation.startsWith("DELETE ")) {

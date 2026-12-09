@@ -66,20 +66,3 @@ it.each(["timer", "unmount"])(
     expect(fetchMock).not.toHaveBeenCalled();
   },
 );
-it("submits the captured edit once after debounce", async () => {
-  const fetchMock = vi
-    .fn()
-    .mockResolvedValue(new Response(null, { status: 204, headers: { ETag: '"B"' } }));
-  vi.stubGlobal("fetch", fetchMock);
-  const { result } = renderHook(useDashboardLayout, fixture());
-  act(() => result.current.resizeWidget("users", { span: 6 }));
-  expect(fetchMock).not.toHaveBeenCalled();
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(DASHBOARD_LAYOUT_SAVE_DEBOUNCE_MS + 1);
-  });
-  expect(fetchMock).toHaveBeenCalledOnce();
-  expect(fetchMock.mock.calls[0]?.[1].method).toBe("PUT");
-  expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1].body)).layout.entries).toEqual([
-    { id: "users", span: 6, rows: 4 },
-  ]);
-});

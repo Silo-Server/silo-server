@@ -211,52 +211,6 @@ func TestConfigurationFailureAndForeignProfile(t *testing.T) {
 	}
 }
 
-// Expose only the existing atomic batch capability; a dated series mark must
-// not require a second pass through the individual progress-edit capability.
-type batchOnlyViewerStore struct {
-	userstore.UserStore
-	userstore.WatchedBatchWriter
-}
-
-var errIndividualViewerWrite = errors.New("individual viewer-state write forbidden")
-
-func (batchOnlyViewerStore) MarkWatched(context.Context, string, string, float64) error {
-	return errIndividualViewerWrite
-}
-func (batchOnlyViewerStore) MarkProgressBatch(context.Context, string, []string, time.Time) error {
-	return errIndividualViewerWrite
-}
-func (batchOnlyViewerStore) SetProgress(context.Context, string, string, float64, float64, userstore.ProgressThresholds) error {
-	return errIndividualViewerWrite
-}
-func (batchOnlyViewerStore) SetProgressAt(context.Context, string, string, float64, float64, bool, time.Time) error {
-	return errIndividualViewerWrite
-}
-func (batchOnlyViewerStore) UpdateProgress(context.Context, string, string, float64, float64, userstore.ProgressThresholds) error {
-	return errIndividualViewerWrite
-}
-func (batchOnlyViewerStore) ApplyJellycompatProgress(context.Context, string, userstore.JellycompatProgressEdit) error {
-	return errIndividualViewerWrite
-}
-func (batchOnlyViewerStore) AddHistory(context.Context, userstore.WatchHistoryEntry) error {
-	return errIndividualViewerWrite
-}
-
-func (batchOnlyViewerStore) SetProgressIfNewer(context.Context, string, string, float64, float64, bool, time.Time) (bool, error) {
-	return false, errIndividualViewerWrite
-}
-func (batchOnlyViewerStore) ClearProgress(context.Context, string, string) error {
-	return errIndividualViewerWrite
-}
-func (batchOnlyViewerStore) ClearProgressBatch(context.Context, string, []string, time.Time) error {
-	return errIndividualViewerWrite
-}
-func (batchOnlyViewerStore) UpdateProgressHints(context.Context, string, string, userstore.VersionHints) error {
-	return errIndividualViewerWrite
-}
-func (batchOnlyViewerStore) AddHistoryIfMissing(context.Context, userstore.WatchHistoryEntry) (bool, error) {
-	return false, errIndividualViewerWrite
-}
 func TestUserDataDateBounds(t *testing.T) {
 	for _, tc := range []struct {
 		name, supplied string
