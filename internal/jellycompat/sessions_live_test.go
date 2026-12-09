@@ -173,7 +173,7 @@ func TestSessionsNowPlayingItemMatchesJellyfin(t *testing.T) {
 			t.Errorf("NowPlayingItem missing %s", key)
 		}
 	}
-	for _, key := range []string{"People", "MediaSources", "SortName"} {
+	for _, key := range []string{"People", "MediaSources", "SortName", "CanDownload", "MediaSourceCount"} {
 		if _, ok := item[key]; ok {
 			t.Errorf("NowPlayingItem has %s", key)
 		}

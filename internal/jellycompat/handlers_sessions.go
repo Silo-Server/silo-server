@@ -149,6 +149,7 @@ func (h *PlaybackHandler) HandleSessions(w http.ResponseWriter, r *http.Request)
 				m.ratings = h.ratings
 				item := m.itemFromDetailWithFields(*detail, false, nil, nowPlayingFields)
 				item.MediaStreams = h.playingSourceStreams(detail, playingFileID)
+				item.CanDownload, item.MediaSourceCount = false, 0
 				dto.NowPlayingItem = &item
 			}
 		}
@@ -159,8 +160,9 @@ func (h *PlaybackHandler) HandleSessions(w http.ResponseWriter, r *http.Request)
 
 // nowPlayingFields are the Fields Jellyfin's SessionManager.GetItemInfo keeps
 // on a session's NowPlayingItem: it leaves out People, media sources and
-// streams, SortName, and the per-library counts and settings, then fills
-// MediaStreams from the playing source alone (playingSourceStreams).
+// streams, SortName, CanDownload, MediaSourceCount, and the per-library
+// counts and settings, then fills MediaStreams from the playing source alone
+// (playingSourceStreams).
 var nowPlayingFields = parseRequestedFields("Chapters,DateCreated,ExternalUrls,Genres,OriginalTitle,Overview,Path,ProviderIds,Studios,Taglines,Trickplay")
 
 // playingSourceStreams are the media streams of the version a session plays,

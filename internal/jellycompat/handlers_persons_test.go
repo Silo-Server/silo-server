@@ -27,7 +27,8 @@ func (s *testPersonSearchSource) SearchVisibleWithOptions(_ context.Context, opt
 
 // TestPersonsHonorFieldsAndImageOptions: /Persons sends a biography only for
 // Fields=Overview and a Primary image tag only when the image options allow
-// it, as Jellyfin does. /Persons/{name} still sends the biography.
+// it, as Jellyfin does. /Persons/{name} still sends the biography and the
+// Primary tag, whatever the image options.
 func TestPersonsHonorFieldsAndImageOptions(t *testing.T) {
 	h := &PersonsHandler{
 		personRepo: &testPersonSearchSource{people: []models.Person{{ID: 10, Name: "Jane Doe", Bio: "A biography.", PhotoPath: "people/10.jpg"}}},
@@ -60,14 +61,14 @@ func TestPersonsHonorFieldsAndImageOptions(t *testing.T) {
 		}
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/Persons/Jane%20Doe", nil)
+	req := httptest.NewRequest(http.MethodGet, "/Persons/Jane%20Doe?EnableImages=false", nil)
 	routeCtx := chi.NewRouteContext()
 	routeCtx.URLParams.Add("name", "Jane Doe")
 	req = req.WithContext(context.WithValue(context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx), compatSessionKey, session))
 	rec := httptest.NewRecorder()
 	h.HandleGetPerson(rec, req)
 	var person baseItemDTO
-	if err := json.Unmarshal(rec.Body.Bytes(), &person); err != nil || person.Overview != "A biography." {
+	if err := json.Unmarshal(rec.Body.Bytes(), &person); err != nil || person.Overview != "A biography." || person.ImageTags[compatImagePrimary] == "" {
 		t.Fatalf("person detail: status=%d err=%v body=%s", rec.Code, err, rec.Body.String())
 	}
 }

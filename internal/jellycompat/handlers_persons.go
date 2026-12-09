@@ -149,9 +149,9 @@ func (h *PersonsHandler) HandleGetPerson(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusNotFound, "NotFound", "Person not found")
 		return
 	}
-	person := &people[0]
-	q := newCaseInsensitiveQuery(r.URL.Query())
-	writeJSONWithETag(w, r, h.personToDTO(*person, true, personQueryAllowsPrimaryImage(q)))
+	// Person detail sends every field and its photo, whatever the image
+	// options, as Jellyfin does; they apply to the /Persons list.
+	writeJSONWithETag(w, r, h.personToDTO(people[0], true, true))
 }
 
 func personQueryAllowsPrimaryImage(q caseInsensitiveQuery) bool {

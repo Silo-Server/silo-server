@@ -359,14 +359,17 @@ As in Jellyfin, a list sends an optional field only when `Fields` names it,
 including a list that maps item details, such as `/Items?Ids=` or a library
 list with `Fields=MediaSources`: `Overview`, `Genres`, `Studios`, `Taglines`,
 `ProductionLocations`, `ProviderIds`, `RemoteTrailers`, `OriginalTitle`,
-`SortName`, `Path`, `DateCreated`, `People`, `MediaSources`, `MediaStreams`
-and `Chapters`. An `/Items?Ids=` request without `Fields` gets none of them.
+`SortName`, `Path`, `DateCreated`, `People`, `MediaSources`, `MediaStreams`,
+`Chapters` and `EnableMediaSourceDisplay`. An `/Items?Ids=` request without
+`Fields` gets none of them, on its BoxSet and Collections rows too.
 `SortBy=SortName` still orders by each item's sort title when the response
-leaves `SortName` out. Episodes on `/Shows/{id}/Episodes` and `/Shows/Upcoming`
-carry `Overview` and `ProviderIds` only on request. `/Persons` sends a person's
-biography as `Overview` only for `Fields=Overview`, and a `Primary` image tag
-only when `EnableImages`, `ImageTypeLimit` and `EnableImageTypes` allow one.
-Item detail and `/Persons/{name}` send every field.
+leaves `SortName` out. `HasSubtitles` counts downloaded and uploaded subtitles
+whatever `Fields` asks for. Episodes on `/Shows/{id}/Episodes` and
+`/Shows/Upcoming` carry `Overview` and `ProviderIds` only on request.
+`/Persons` sends a person's biography as `Overview` only for `Fields=Overview`,
+and a `Primary` image tag only when `EnableImages`, `ImageTypeLimit` and
+`EnableImageTypes` allow one. Item detail and `/Persons/{name}` send every
+field, and `/Persons/{name}` ignores the image options.
 
 Item list fields such as `Genres`, `GenreItems`, `Studios`, `Tags`,
 `Taglines`, `People`, `MediaSources` and `MediaStreams` follow Jellyfin, which
@@ -382,9 +385,10 @@ no-cache`. A `GET` or `HEAD` whose `If-None-Match` names that tag gets `304`
 with `Vary: Accept-Encoding`, after authentication and access checks. A longer
 reply, such as a large `Limit` page with `MediaSources`, has no `ETag` and is
 not hashed. The compatibility router compresses the media types on the shared
-compressor's default list, such as JSON, HTML, CSS, JavaScript, SVG and
-WebVTT. It leaves media, raster images, ASS and SRT subtitles and font
-attachments uncompressed.
+compressor's default list except WebVTT, such as JSON, HTML, CSS, JavaScript
+and SVG. It leaves media, raster images, WebVTT, ASS and SRT subtitles and
+font attachments uncompressed, so every subtitle track states its
+`Content-Length`.
 
 The Resume lists honor `ParentId`: a library limits them to that library, and
 a series or season to its episodes. A series or season is answered from the
@@ -1056,8 +1060,8 @@ that stay the same for the life of the play; it is derived from the
 available and its account/profile ownership matches; unavailable remote state
 is omitted. `NowPlayingItem` carries the fields Jellyfin's session list keeps,
 such as `Overview`, `Genres`, `Studios`, `ProviderIds`, `Path` and `Chapters`,
-without `People`, `MediaSources` or `SortName`; its `MediaStreams` are the
-playing version's.
+without `People`, `MediaSources`, `SortName`, `CanDownload` or
+`MediaSourceCount`; its `MediaStreams` are the playing version's.
 
 Direct players such as webOS may send an empty `PlaySessionId` on
 `/Sessions/Playing`, `/Sessions/Playing/Progress`, and `/Sessions/Playing/Stopped`.

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -63,7 +64,7 @@ func NewRouter(deps Dependencies) chi.Router {
 		MaxAge:           86400,
 	}))
 	r.Use(normalizeCompatPathMiddleware)
-	r.Use(httpstream.CompressExcept(skipCompatMediaCompression))
+	r.Use(compatCompressor())
 	if debugPath := os.Getenv("JELLYCOMPAT_DEBUG_LOG"); debugPath != "" {
 		rotator := &lumberjack.Logger{
 			Filename:   debugPath,
@@ -491,6 +492,14 @@ func skipCompatActivityLog(pattern string) bool {
 	// as the path the client sent, which carries the play session ID. Matching
 	// the path shape skips it along with the HLS route patterns.
 	return redactHLSPlaySessionID(pattern) != pattern
+}
+
+// compatCompressor encodes the shared compressor's default media types except
+// WebVTT. Infuse drops a subtitle sent without Content-Length (#4486), and the
+// compressor sends an encoded body over 8 MiB without one.
+func compatCompressor() func(http.Handler) http.Handler {
+	types := slices.DeleteFunc(httpstream.DefaultCompressibleTypes(), func(t string) bool { return t == "text/vtt" })
+	return httpstream.CompressExcept(skipCompatMediaCompression, types...)
 }
 
 func skipCompatMediaCompression(r *http.Request) bool {

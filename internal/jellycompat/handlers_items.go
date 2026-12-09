@@ -431,7 +431,7 @@ func (h *ItemsHandler) HandleItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dto := h.mapper.itemFromDetail(*detail, favorites[detail.ContentID], progress[detail.ContentID])
-	h.populateDetailSubtitles(r.Context(), detail, &dto, savedCompatSubtitleMode(r.Context(), h.storeProvider, session))
+	h.populateDetailSubtitles(r.Context(), detail, &dto, savedCompatSubtitleMode(r.Context(), h.storeProvider, session), true)
 	if strings.EqualFold(detail.Type, "series") {
 		if seasons, seasonErr := h.content.ListSeasons(r.Context(), session, detail.ContentID, nil); seasonErr == nil {
 			browsableSeasons := filterBrowsableSeasons(seasons)
@@ -460,16 +460,21 @@ func (h *ItemsHandler) HandleItem(w http.ResponseWriter, r *http.Request) {
 	writeJSONWithETag(w, r, dto)
 }
 
-func (h *ItemsHandler) populateDetailSubtitles(ctx context.Context, detail *upstreamItemDetail, dto *baseItemDTO, savedMode string) {
-	if h == nil || dto == nil || len(dto.MediaSources) == 0 || len(detail.Versions) == 0 {
+// populateDetailSubtitles adds an item's stored subtitles to its media
+// sources, and to its top-level MediaStreams when wantMediaStreams. It sets
+// HasSubtitles for them whatever Fields asked for, as Jellyfin does.
+func (h *ItemsHandler) populateDetailSubtitles(ctx context.Context, detail *upstreamItemDetail, dto *baseItemDTO, savedMode string, wantMediaStreams bool) {
+	if h == nil || dto == nil || (h.subtitleRepo == nil && len(dto.MediaSources) == 0) {
 		return
 	}
 
 	routeItemID := h.codec.EncodeStringID(EncodedIDItem, detail.ContentID)
-	appendedAny := false
 
 	for i, version := range detail.Versions {
-		if i >= len(dto.MediaSources) {
+		// A version without a media source to fill is read only to learn
+		// HasSubtitles.
+		hasSource := i < len(dto.MediaSources)
+		if !hasSource && dto.HasSubtitles {
 			break
 		}
 		var downloaded []subtitles.DownloadedSubtitle
@@ -479,6 +484,12 @@ func (h *ItemsHandler) populateDetailSubtitles(ctx context.Context, detail *upst
 			if err != nil {
 				downloaded = nil
 			}
+		}
+		if len(downloaded) > 0 {
+			dto.HasSubtitles = true
+		}
+		if !hasSource {
+			continue
 		}
 		dto.MediaSources[i].DefaultSubtitleStreamIndex = compatDetailSubtitleStreamIndex(detail, version, downloaded, savedMode, dto.MediaSources[i].DefaultAudioStreamIndex)
 
@@ -508,13 +519,10 @@ func (h *ItemsHandler) populateDetailSubtitles(ctx context.Context, detail *upst
 				IsExternalURL:          boolPtr(false),
 			}
 			dto.MediaSources[i].MediaStreams = append(dto.MediaSources[i].MediaStreams, stream)
-			dto.MediaStreams = append(dto.MediaStreams, stream)
-			appendedAny = true
+			if wantMediaStreams {
+				dto.MediaStreams = append(dto.MediaStreams, stream)
+			}
 		}
-	}
-
-	if appendedAny {
-		dto.HasSubtitles = true
 	}
 }
 
@@ -3510,7 +3518,7 @@ func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Reques
 		if query.mediaTypesExplicit && !query.mediaTypesSet[strings.ToLower(dto.MediaType)] {
 			continue
 		}
-		h.populateDetailSubtitles(r.Context(), detail, &dto, savedMode)
+		h.populateDetailSubtitles(r.Context(), detail, &dto, savedMode, fields["mediastreams"])
 		if sortByName {
 			sortNames[dto.ID] = detailSortName(detail)
 		}
@@ -3568,6 +3576,16 @@ func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Reques
 		items = items[:0]
 	}
 	items = slicePage(items, query.startIndex, query.limit)
+	// The BoxSet and Collections rows carry SortName and Overview for the
+	// sort above; like the items, they send them only when Fields asks.
+	for i := range items {
+		if !fields["sortname"] {
+			items[i].SortName = ""
+		}
+		if !fields["overview"] {
+			items[i].Overview = ""
+		}
+	}
 	h.applyListFileFields(r.Context(), session, items, query)
 	applyItemsResponseOptions(items, query)
 	writeJSONWithETag(w, r, queryResultDTO{Items: items, TotalRecordCount: total, StartIndex: query.startIndex})

@@ -72,7 +72,7 @@ func TestDetailListFieldsHonorFields(t *testing.T) {
 	m := newMapper(NewResourceIDCodec(), &config.Config{})
 	detail := richTestDetail("movie-1", "movie", "Sample Film")
 	optional := []string{"Overview", "Genres", "Studios", "Taglines", "ProductionLocations", "ProviderIds", "RemoteTrailers",
-		"OriginalTitle", "SortName", "Path", "DateCreated", "People", "Chapters", "MediaStreams"}
+		"OriginalTitle", "SortName", "Path", "DateCreated", "People", "Chapters", "MediaStreams", "EnableMediaSourceDisplay"}
 
 	sourcesOnly := decodeItemMap(t, m.itemFromDetailWithFields(detail, false, nil, map[string]bool{"mediasources": true}))
 	if _, ok := sourcesOnly["MediaSources"]; !ok {

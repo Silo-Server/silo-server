@@ -1,7 +1,6 @@
 package jellycompat
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -24,20 +23,18 @@ const (
 	maxETagBody = 256 << 10
 )
 
-var etagBodies = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+var etagBodies = sync.Pool{New: func() any { return new([]byte) }}
 
 // writeJSONWithETag writes v as a 200 with a weak ETag of its bytes, or a 304
 // when If-None-Match names that tag. Callers on authenticated routes must
 // complete auth and access checks first.
 func writeJSONWithETag(w http.ResponseWriter, r *http.Request, v any) {
-	buf, _ := etagBodies.Get().(*bytes.Buffer)
+	held, _ := etagBodies.Get().(*[]byte)
+	body := &etagBody{w: w, buf: (*held)[:0]}
 	defer func() {
-		if buf.Cap() <= maxETagBody {
-			buf.Reset()
-			etagBodies.Put(buf)
-		}
+		*held = body.buf[:0]
+		etagBodies.Put(held)
 	}()
-	body := &etagBody{w: w, buf: buf}
 	err := json.NewEncoder(body).Encode(v)
 	switch {
 	case body.streaming:
@@ -45,31 +42,41 @@ func writeJSONWithETag(w http.ResponseWriter, r *http.Request, v any) {
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "InternalError", "Failed to encode response")
 	default:
-		writeBytesWithETag(w, r, compatJSONContentType, compatJSONCacheControl, buf.Bytes())
+		writeBytesWithETag(w, r, compatJSONContentType, compatJSONCacheControl, body.buf)
 	}
 }
 
 // etagBody holds a JSON reply until it outgrows maxETagBody, then sends the
-// status, what it held, and the rest without a validator.
+// status, what it held, and the rest without a validator. Its buffer never
+// grows past maxETagBody, so the pool keeps no larger one.
 type etagBody struct {
 	w         http.ResponseWriter
-	buf       *bytes.Buffer
+	buf       []byte
 	streaming bool
 }
 
 func (b *etagBody) Write(p []byte) (int, error) {
-	if !b.streaming {
-		if b.buf.Len()+len(p) <= maxETagBody {
-			return b.buf.Write(p)
-		}
+	if b.streaming {
+		return b.w.Write(p)
+	}
+	n := len(b.buf) + len(p)
+	if n > maxETagBody {
 		b.streaming = true
 		b.w.Header().Set("Content-Type", compatJSONContentType)
 		b.w.WriteHeader(http.StatusOK)
-		if _, err := b.w.Write(b.buf.Bytes()); err != nil {
+		if _, err := b.w.Write(b.buf); err != nil {
 			return 0, err
 		}
+		return b.w.Write(p)
 	}
-	return b.w.Write(p)
+	if n > cap(b.buf) {
+		// Grow as append would, but no further than maxETagBody.
+		grown := make([]byte, len(b.buf), min(max(2*cap(b.buf), n), maxETagBody))
+		copy(grown, b.buf)
+		b.buf = grown
+	}
+	b.buf = append(b.buf, p...)
+	return len(p), nil
 }
 
 // writeBytesWithETag sends data with a weak ETag of its bytes and the given

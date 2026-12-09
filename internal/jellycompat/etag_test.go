@@ -42,4 +42,10 @@ func TestWriteJSONWithETag(t *testing.T) {
 	if got.Code != http.StatusOK || got.Header().Get("ETag") != "" || !bytes.Equal(bytes.TrimSpace(got.Body.Bytes()), want) {
 		t.Errorf("large reply: status=%d ETag=%q body length %d, want 200 without ETag and %d bytes", got.Code, got.Header().Get("ETag"), got.Body.Len(), len(want))
 	}
+
+	// A reused buffer that a reply outgrows grows no further than maxETagBody.
+	body := &etagBody{w: httptest.NewRecorder(), buf: make([]byte, 0, maxETagBody*3/4)}
+	if _, err := body.Write(make([]byte, maxETagBody*7/8)); err != nil || body.streaming || cap(body.buf) > maxETagBody {
+		t.Errorf("held %d bytes in a buffer of %d (streaming=%v, err=%v), want at most %d", len(body.buf), cap(body.buf), body.streaming, err, maxETagBody)
+	}
 }
