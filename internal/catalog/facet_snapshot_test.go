@@ -1,7 +1,9 @@
 package catalog
 
 import (
+	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -322,5 +324,60 @@ func TestFacetSnapshotsReloadKeepsLocalState(t *testing.T) {
 	}
 	if got := genres(BrowseFilters{}); !reflect.DeepEqual(got, []string{"Drama", "Western"}) {
 		t.Fatalf("after Redis lost the shared build: %q", got)
+	}
+}
+
+// TestFacetOrderKeepsCollationPlace pins that a capped list keeps the values
+// the database's collation puts first, as the live query does: an accented
+// or lowercase name keeps its alphabetical place, within one library and
+// across a merge of several.
+func TestFacetOrderKeepsCollationPlace(t *testing.T) {
+	order := newFacetOrder("c", "en_US.UTF-8")
+	var filler []string
+	for i := range catalogFacetMaxValues {
+		filler = append(filler, fmt.Sprintf("Studio %04d", i))
+	}
+	early := []string{"aardvark films", "Ábaco Films", "Éclair Films"}
+	late := []string{"Zenith Pictures", "zebra works"}
+
+	kept := order.first(slices.Concat(filler, early, late))
+	for _, name := range early {
+		if !slices.Contains(kept, name) {
+			t.Errorf("%q dropped from the first %d", name, catalogFacetMaxValues)
+		}
+	}
+	for _, name := range late {
+		if slices.Contains(kept, name) {
+			t.Errorf("%q kept in the first %d", name, catalogFacetMaxValues)
+		}
+	}
+	// glibc's locales skip spaces and punctuation until values tie.
+	if got := order.first([]string{"Lions Gate", "1st", "Lionsgate", "#1 Films", "10 Films"}); !slices.Equal(got, []string{"10 Films", "#1 Films", "1st", "Lionsgate", "Lions Gate"}) {
+		t.Errorf("punctuation order %q", got)
+	}
+	if got := newFacetOrder("c", "C.UTF-8").first([]string{"b", "Á", "a", "B"}); !slices.Equal(got, []string{"B", "a", "b", "Á"}) {
+		t.Errorf("C collation order %q", got)
+	}
+
+	// Two libraries, each holding half the filler and one early name.
+	s := NewFacetSnapshots(nil, nil)
+	s.complete = true
+	s.order.Store(order)
+	for id, names := range map[int][]string{
+		1: slices.Concat(filler[:600], early[:1], late[:1]),
+		2: slices.Concat(filler[400:], early[1:], late[1:]),
+	} {
+		s.libraries[id] = &facetSnapshotLibrary{LibraryID: id, Types: map[string]*facetSnapshotType{
+			"movie": {Columns: map[string][]string{columnStudios: order.first(names)}},
+		}}
+	}
+	got, ok := s.columnValues(columnStudios, BrowseFilters{}, mediaItemsBaseRelation, "")
+	if !ok {
+		t.Fatal("not served")
+	}
+	want := slices.Clone(kept)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("merged list differs from the list over every value: %d values, want %d", len(got), len(want))
 	}
 }

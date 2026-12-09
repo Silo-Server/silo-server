@@ -228,8 +228,13 @@ languages) come from the scope's files, and building them reads every present
 file in the scope. Resolutions are listed highest first (4320p, 2160p, 1080p,
 720p, 480p). Labels that share a rank, such as 2160p and 4k, are in byte
 order, and labels with no rank come last. The genre, studio, network, country,
-original language and content rating lists hold trimmed values in byte order,
-at most the first 1,000.
+original language and content rating lists hold trimmed values in byte order.
+A list longer than 1,000 values keeps the first 1,000 in the database's
+collation; with the usual `en_US.UTF-8`, accented and
+lowercase names keep their alphabetical place. A snapshot (below) keeps the same
+1,000 by ordering values in Go the way that collation does
+(`internal/catalog/facet_order.go`), which can differ by a value or two at the
+cutoff for unusual names.
 
 A scope of whole libraries and item types, for a viewer without maturity limits
 or disabled libraries, is answered from a snapshot of each library's values

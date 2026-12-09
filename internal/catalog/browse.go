@@ -869,11 +869,11 @@ func listDistinctArrayColumnWithSource(
 		return []string{}, nil
 	}
 
-	// Values are trimmed and ordered byte-wise (COLLATE "C") so the first
-	// catalogFacetMaxValues are the same ones a facet snapshot keeps; see
-	// FacetSnapshots.columnValues.
+	// Values are trimmed, and the first catalogFacetMaxValues in the
+	// database's collation are kept; a facet snapshot keeps the same ones
+	// (facetOrder).
 	query := fmt.Sprintf(`
-		SELECT DISTINCT BTRIM(val, %s) COLLATE "C" AS value
+		SELECT DISTINCT BTRIM(val, %s) AS value
 		FROM (
 			SELECT UNNEST(mi.%s) AS val
 			FROM %s
@@ -929,9 +929,9 @@ func listDistinctScalarColumnWithSource(
 		return []string{}, nil
 	}
 
-	// Trimmed and byte-ordered like listDistinctArrayColumnWithSource.
+	// Trimmed and capped like listDistinctArrayColumnWithSource.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT BTRIM(mi.%s, %s) COLLATE "C" AS value
+		SELECT DISTINCT BTRIM(mi.%s, %s) AS value
 		FROM %s
 		%s
 		  AND mi.%s <> ''
@@ -1105,7 +1105,7 @@ func listSubtitleLanguagesWithSource(
 	// UNION here forces one deduplication pass across every unnested track
 	// row — millions of rows on a large catalog.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT languages.value COLLATE "C" AS value
+		SELECT DISTINCT value
 		FROM (
 			SELECT DISTINCT lang AS value
 			FROM %s
@@ -1347,7 +1347,7 @@ func listDistinctJSONBLanguageWithSource(
 	arrayColumn := generatedLanguageColumnFor(column)
 	if arrayColumn != "" {
 		query := fmt.Sprintf(`
-			SELECT DISTINCT lang COLLATE "C" AS value
+			SELECT DISTINCT lang AS value
 			FROM %s
 			JOIN media_files mf ON %s
 			CROSS JOIN LATERAL UNNEST(mf.%s) AS lang
@@ -1364,7 +1364,7 @@ func listDistinctJSONBLanguageWithSource(
 	}
 
 	query := fmt.Sprintf(`
-		SELECT DISTINCT LOWER(COALESCE(track->>'language', '')) COLLATE "C" AS value
+		SELECT DISTINCT LOWER(COALESCE(track->>'language', '')) AS value
 		FROM %s
 		JOIN media_files mf ON %s
 		CROSS JOIN LATERAL jsonb_array_elements(COALESCE(mf.%s, '[]'::jsonb)) AS track

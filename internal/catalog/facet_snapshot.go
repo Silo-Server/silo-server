@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -38,9 +39,9 @@ import (
 // A library's snapshot holds, per item type, every file facet value tagged
 // with the library its file is stored in and its playback-quality rank, so a
 // viewer's file access and quality ceiling still apply, and the first
-// catalogFacetMaxValues values of each column facet in byte order, whose union
-// over several libraries holds the first catalogFacetMaxValues of their
-// combined list. The live queries order byte-wise too, so both answers match.
+// catalogFacetMaxValues values of each column facet in the database's
+// collation (facetOrder), whose union over several libraries holds the first
+// catalogFacetMaxValues of their combined list, as the live queries keep.
 //
 // A snapshot is as old as its last build: a scan that changes a library
 // rebuilds it, and every library sharing a title with it, after
@@ -104,10 +105,32 @@ type facetSnapshotLibrary struct {
 type facetSnapshotType struct {
 	Files []facetSnapshotFileValue `json:"files,omitempty"`
 	// Columns holds each column's first catalogFacetMaxValues trimmed
-	// values in byte order.
+	// values in facetOrder.
 	Columns map[string][]string `json:"columns,omitempty"`
 	// Years holds the first catalogFacetMaxValues years, latest first.
 	Years []int `json:"years,omitempty"`
+
+	// sortKeys holds the Columns' sort keys in sortKeysOrder, sorted, made
+	// once, so a list over several libraries merges them without a collator.
+	sortKeysOnce  sync.Once
+	sortKeysOrder *facetOrder
+	sortKeys      map[string][]facetSortKey
+}
+
+// columnKeys returns column's sort keys in order, sorted. Columns must not change
+// once it is first called.
+func (t *facetSnapshotType) columnKeys(order *facetOrder, column string) []facetSortKey {
+	t.sortKeysOnce.Do(func() {
+		t.sortKeysOrder = order
+		t.sortKeys = make(map[string][]facetSortKey, len(t.Columns))
+		for name, values := range t.Columns {
+			t.sortKeys[name] = slices.SortedFunc(slices.Values(order.keys(values)), compareFacetKeys)
+		}
+	})
+	if t.sortKeysOrder != order {
+		return slices.SortedFunc(slices.Values(order.keys(t.Columns[column])), compareFacetKeys)
+	}
+	return t.sortKeys[column]
 }
 
 // facetSnapshotFileValue is a value some present file of the library's titles
@@ -143,6 +166,9 @@ type FacetSnapshots struct {
 	// can use the held snapshots.
 	complete    bool
 	fullBuiltAt time.Time
+
+	// order is the database's collation, once a build or Run has read it.
+	order atomic.Pointer[facetOrder]
 
 	pendingMu sync.Mutex
 	pending   map[int]struct{}
@@ -207,6 +233,9 @@ func (s *FacetSnapshots) Run(ctx context.Context) {
 	if s == nil || s.pool == nil {
 		return
 	}
+	// A server that only loads shared snapshots still merges them in the
+	// database's order.
+	s.detectOrder(ctx, s.pool)
 	announce := func() {
 		if s.redis == nil {
 			return
@@ -445,12 +474,22 @@ func (s *FacetSnapshots) build(ctx context.Context, q rowQuerier, libraryID int)
 	buildCtx, cancel := context.WithTimeout(ctx, facetSnapshotBuildTimeout)
 	defer cancel()
 	startedAt := s.now(ctx)
-	library, err := buildFacetSnapshotLibrary(buildCtx, q, libraryID)
+	s.detectOrder(ctx, q)
+	library, err := buildFacetSnapshotLibrary(buildCtx, q, s.facetOrder(), libraryID)
 	if err != nil {
 		return nil, fmt.Errorf("library %d: %w", libraryID, err)
 	}
 	library.BuiltAt = startedAt
+	library.sortKeys(s.facetOrder())
 	return library, nil
+}
+
+// sortKeys makes the sort keys of library's column values now rather than
+// on the first list that needs them.
+func (l *facetSnapshotLibrary) sortKeys(order *facetOrder) {
+	for _, t := range l.Types {
+		t.columnKeys(order, "")
+	}
 }
 
 // load brings the shared snapshots that changed since the last load into
@@ -498,6 +537,7 @@ func (s *FacetSnapshots) load(ctx context.Context) {
 			failed = true
 			continue
 		}
+		library.sortKeys(s.facetOrder())
 		loaded[id] = library
 	}
 	s.mu.Lock()
@@ -626,6 +666,28 @@ func decodeFacetSnapshot(encoded []byte) (*facetSnapshotLibrary, error) {
 	return &library, nil
 }
 
+// facetOrder is the database's collation, or defaultFacetOrder before a
+// build or Run has read it.
+func (s *FacetSnapshots) facetOrder() *facetOrder {
+	if order := s.order.Load(); order != nil {
+		return order
+	}
+	return defaultFacetOrder
+}
+
+// detectOrder reads the database's collation once.
+func (s *FacetSnapshots) detectOrder(ctx context.Context, q rowQuerier) {
+	if s.order.Load() != nil {
+		return
+	}
+	order, err := detectFacetOrder(ctx, q)
+	if err != nil {
+		slog.WarnContext(ctx, "facet snapshots: reading the database collation failed", "component", "catalog", "err", err)
+		return
+	}
+	s.order.Store(order)
+}
+
 // holdingFilesOf lists the held libraries outside libraryIDs whose snapshots
 // hold a file stored in one of them. It finds a library whose only title
 // shared with them lost its last file there, which the scan already removed
@@ -737,7 +799,7 @@ var facetSnapshotColumnsSQL = `
 	GROUP BY 1, 2, 3`
 
 // buildFacetSnapshotLibrary reads one library's facet values.
-func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, libraryID int) (*facetSnapshotLibrary, error) {
+func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, order *facetOrder, libraryID int) (*facetSnapshotLibrary, error) {
 	library := &facetSnapshotLibrary{LibraryID: libraryID, BuiltAt: time.Now(), Types: map[string]*facetSnapshotType{}}
 	typeOf := func(itemType string) *facetSnapshotType {
 		t := library.Types[itemType]
@@ -794,19 +856,11 @@ func buildFacetSnapshotLibrary(ctx context.Context, q rowQuerier, libraryID int)
 
 	for _, t := range library.Types {
 		for column, values := range t.Columns {
-			t.Columns[column] = firstFacetValues(values)
+			t.Columns[column] = order.first(values)
 		}
 		t.Years = latestFacetYears(t.Years)
 	}
 	return library, nil
-}
-
-// firstFacetValues sorts values byte-wise, drops repeats and keeps the first
-// catalogFacetMaxValues.
-func firstFacetValues(values []string) []string {
-	slices.Sort(values)
-	values = slices.Compact(values)
-	return values[:min(len(values), catalogFacetMaxValues):min(len(values), catalogFacetMaxValues)]
 }
 
 // latestFacetYears sorts years latest first, drops repeats and keeps the first

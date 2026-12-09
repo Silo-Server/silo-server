@@ -111,17 +111,36 @@ func (s *FacetSnapshots) columnValues(column string, filters BrowseFilters, base
 	if s == nil || !slices.Contains(facetSnapshotColumns, column) || !facetSnapshotServe(filters, baseRelation, mediaScope) {
 		return nil, false
 	}
+	// The live query keeps the first values in the database's collation
+	// and lists them in byte order. Only a union longer than that needs the
+	// collation.
+	order := s.facetOrder()
 	s.mu.RLock()
 	types, ok := s.scope(filters)
-	values := []string{}
+	total := 0
 	for _, t := range types {
-		values = append(values, t.Columns[column]...)
+		total += len(t.Columns[column])
+	}
+	values := []string{}
+	var lists [][]facetSortKey
+	for _, t := range types {
+		if total <= catalogFacetMaxValues || order.bytes {
+			values = append(values, t.Columns[column]...)
+		} else {
+			lists = append(lists, t.columnKeys(order, column))
+		}
 	}
 	s.mu.RUnlock()
 	if !ok {
 		return nil, false
 	}
-	return firstFacetValues(values), true
+	if lists != nil {
+		values = mergeFirstFacetKeys(lists)
+	} else {
+		values = order.first(values)
+	}
+	slices.Sort(values)
+	return values, true
 }
 
 // years answers ListYears; ok is false when the live query must.
@@ -183,8 +202,11 @@ func (s *FacetSnapshots) fileValues(facet string, filters BrowseFilters, baseRel
 		slices.SortFunc(values, func(a, b string) int {
 			return cmp.Or(cmp.Compare(order[b], order[a]), strings.Compare(a, b))
 		})
-	} else {
-		values = firstFacetValues(values)
+	} else if facet != facetSnapshotSubtitle || len(values) > catalogFacetMaxValues {
+		// The first values in the database's collation, in that order, as
+		// the live language queries list them. canonicalSubtitleFacetValues
+		// sorts the subtitle list by byte again.
+		values = s.facetOrder().first(values)
 	}
 	// queryDistinctStrings drops blank values after the query's limit.
 	values = slices.DeleteFunc(values, func(value string) bool { return strings.TrimSpace(value) == "" })
