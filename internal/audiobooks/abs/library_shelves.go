@@ -130,7 +130,7 @@ func (h *Handler) handleLibraryFilterData(w http.ResponseWriter, r *http.Request
 		absError(w, r, http.StatusInternalServerError, "filter data", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, fd)
+	writeJSONCached(w, r, fd)
 }
 
 // libraryFilterData loads the filter menu and sorts its lists the way ABS
@@ -188,7 +188,7 @@ func (h *Handler) handleLibraryNarrators(w http.ResponseWriter, r *http.Request)
 	for _, n := range rows {
 		out = append(out, narrator{ID: url.QueryEscape(base64.StdEncoding.EncodeToString([]byte(n.Name))), Name: n.Name, NumBooks: n.NumBooks})
 	}
-	writeJSON(w, http.StatusOK, struct {
+	writeJSONCached(w, r, struct {
 		Narrators []narrator `json:"narrators"`
 	}{out})
 }
@@ -204,7 +204,7 @@ func (h *Handler) handleLibraryStats(w http.ResponseWriter, r *http.Request) {
 		absError(w, r, http.StatusInternalServerError, "library stats", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, stats)
+	writeJSONCached(w, r, stats)
 }
 
 // handleEpisodeDownloads — GET /libraries/{libraryId}/episode-downloads.
@@ -273,7 +273,7 @@ func (h *Handler) handlePersonalized(w http.ResponseWriter, r *http.Request) {
 	authors, total, err := store.ListNewestAuthorsShelf(ctx, lib.ID, limit, access)
 	b.addNewestAuthors(authors, total, err)
 
-	writeJSON(w, http.StatusOK, b.shelves)
+	writeJSONCached(w, r, b.shelves)
 }
 
 // homeShelf is one shelf of the personalized response.

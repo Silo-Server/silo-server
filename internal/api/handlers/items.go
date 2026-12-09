@@ -681,6 +681,9 @@ func seasonPlayableTargetInput(seriesID string, season *seasonResponse) catalog.
 	}
 }
 
+// itemListResponseShell maps a catalog item onto a browse/list card. TMDB
+// keywords are omitted on the wire (search and ranking use stored keywords
+// server-side) while keeping [] to satisfy the non-null array shape.
 func itemListResponseShell(item *models.MediaItem, overlaySummary *models.OverlaySummary, userState *itemUserStateResponse) itemListResponse {
 	resp := itemListResponse{
 		posterPath:        item.PosterPath,
@@ -692,7 +695,7 @@ func itemListResponseShell(item *models.MediaItem, overlaySummary *models.Overla
 		Year:              item.Year,
 		Runtime:           item.Runtime,
 		Genres:            item.Genres,
-		Keywords:          item.Keywords,
+		Keywords:          []string{},
 		Studios:           item.Studios,
 		Networks:          item.Networks,
 		ContentRating:     item.ContentRating,
@@ -723,9 +726,6 @@ func itemListResponseShell(item *models.MediaItem, overlaySummary *models.Overla
 	resp.EpisodeLabels = item.EpisodeLabels
 	if resp.Genres == nil {
 		resp.Genres = []string{}
-	}
-	if resp.Keywords == nil {
-		resp.Keywords = []string{}
 	}
 
 	return resp

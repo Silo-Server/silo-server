@@ -64,7 +64,7 @@ func (h *Handler) handleLibraries(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, m)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"libraries": out})
+	writeJSONCached(w, r, map[string]any{"libraries": out})
 }
 
 // handleLibraryDetail — GET /abs/api/libraries/{libraryId}
@@ -80,7 +80,7 @@ func (h *Handler) handleLibraryDetail(w http.ResponseWriter, r *http.Request) {
 	// wrapped shape unconditionally breaks clients that read library fields
 	// off the top level.
 	if !includeHas(r.URL.Query().Get("include"), "filterdata") {
-		writeJSON(w, http.StatusOK, library)
+		writeJSONCached(w, r, library)
 		return
 	}
 	fd, err := h.libraryFilterData(r, lib, access)
@@ -90,7 +90,7 @@ func (h *Handler) handleLibraryDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	// numUserPlaylists drives the bottom-nav "Playlists" tab visibility on the
 	// ABS mobile client (BookshelfNavBar.vue gates the tab on it being truthy).
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSONCached(w, r, map[string]any{
 		"filterdata":       fd,
 		"issues":           fd.NumIssues,
 		"numUserPlaylists": h.countUserPlaylists(r),
@@ -175,7 +175,7 @@ func (h *Handler) handleLibraryItems(w http.ResponseWriter, r *http.Request) {
 	}
 	h.annotateListedItems(r.Context(), a, q.Get("include"), results)
 	envelope.Results, envelope.Total = results, total
-	writeJSON(w, http.StatusOK, envelope)
+	writeJSONCached(w, r, envelope)
 }
 
 func (h *Handler) fetchLibraryItemsPage(ctx context.Context, lib AudiobookLibrary, limit, page int, collapse, inSeries bool, access catalog.AccessFilter, query ItemsQuery, baseURL string) ([]MinifiedLibraryItem, int, error) {
@@ -1009,7 +1009,7 @@ func includeHas(raw, want string) bool {
 // response is cut short, which the client sees as a broken body.
 func (h *Handler) streamLibraryItems(w http.ResponseWriter, r *http.Request, lib AudiobookLibrary, access catalog.AccessFilter, query ItemsQuery, inSeries bool, envelope *libraryItemsPage) {
 	baseURL := h.absBaseURL(r)
-	enc := json.NewEncoder(w)
+	var buf bytes.Buffer
 	started, first := false, true
 	onTotal := func(total int) error {
 		envelope.Total = total
@@ -1027,18 +1027,23 @@ func (h *Handler) streamLibraryItems(w http.ResponseWriter, r *http.Request, lib
 			batch[i] = listedItem(item, lib, baseURL, inSeries)
 		}
 		h.annotateListedItems(r.Context(), a, include, batch)
+		buf.Reset()
 		for _, it := range batch {
 			if !first {
-				if _, err := io.WriteString(w, ","); err != nil {
-					return err
-				}
+				buf.WriteByte(',')
 			}
 			first = false
-			if err := enc.Encode(it); err != nil {
+			raw, err := json.Marshal(it)
+			if err != nil {
 				return err
 			}
+			buf.Write(raw)
 		}
-		return nil
+		if buf.Len() == 0 {
+			return nil
+		}
+		_, err := w.Write(buf.Bytes())
+		return err
 	}
 	err := h.deps.MediaStore.StreamAudiobooks(r.Context(), lib.ID, access, query, onTotal, emit)
 	if err != nil && !started {
@@ -1051,7 +1056,7 @@ func (h *Handler) streamLibraryItems(w http.ResponseWriter, r *http.Request, lib
 	}
 	if !started {
 		// Nothing matched: the store reports no total and emits nothing.
-		writeJSON(w, http.StatusOK, envelope)
+		writeJSONCached(w, r, envelope)
 		return
 	}
 	envelope.Results = nil
@@ -1061,5 +1066,4 @@ func (h *Handler) streamLibraryItems(w http.ResponseWriter, r *http.Request, lib
 	}
 	_, _ = io.WriteString(w, "],")
 	_, _ = w.Write(tail[1:])
-	_, _ = io.WriteString(w, "\n")
 }

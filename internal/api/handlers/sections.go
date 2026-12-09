@@ -1671,7 +1671,9 @@ func resolveFeaturedArtwork[K comparable](ctx context.Context, svc catalog.Artwo
 // the item as given: only Home and library rows localize their items first.
 // Callers add the per-request parts: artwork URLs, overlay summary, user state
 // and row metadata. The frozen v1 recommendation and Watch Tonight routes drop
-// the badge fields again (v1RecommendationCard).
+// the badge fields again (v1RecommendationCard). TMDB keywords are omitted on
+// the wire (search and ranking read stored keywords server-side) while keeping
+// [] to satisfy the non-null array shape.
 func sectionItemFromMediaItem(item *models.MediaItem) sectionItemResponse {
 	resp := sectionItemResponse{
 		ContentID:              item.ContentID,
@@ -1680,7 +1682,7 @@ func sectionItemFromMediaItem(item *models.MediaItem) sectionItemResponse {
 		Year:                   item.Year,
 		Runtime:                item.Runtime,
 		Genres:                 item.Genres,
-		Keywords:               item.Keywords,
+		Keywords:               []string{},
 		Studios:                item.Studios,
 		Networks:               item.Networks,
 		ContentRating:          item.ContentRating,
@@ -1706,9 +1708,6 @@ func sectionItemFromMediaItem(item *models.MediaItem) sectionItemResponse {
 	}
 	if resp.Genres == nil {
 		resp.Genres = []string{}
-	}
-	if resp.Keywords == nil {
-		resp.Keywords = []string{}
 	}
 	if item.Type == itemTypeEpisode && item.EpisodeLabels != "" && item.ReleaseDate != nil {
 		// An episode catalog row's release date is its air date. Rows from

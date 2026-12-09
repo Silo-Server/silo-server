@@ -177,3 +177,21 @@ func TestListOverlaySummariesUsesOverlayFileProjection(t *testing.T) {
 		t.Fatalf("episode overlay video codec = %q, want H.264", got)
 	}
 }
+
+func TestCardShellsOmitWireKeywords(t *testing.T) {
+	item := &models.MediaItem{
+		ContentID: "movie:heat-1995",
+		Type:      "movie",
+		Title:     "Heat",
+		Status:    "matched",
+		Keywords:  []string{"heist", "los angeles", "bank robbery"},
+	}
+	listResp := itemListResponseShell(item, nil, nil)
+	if listResp.Keywords == nil || len(listResp.Keywords) != 0 {
+		t.Fatalf("itemListResponseShell Keywords = %#v, want non-nil empty slice", listResp.Keywords)
+	}
+	sectionResp := sectionItemFromMediaItem(item)
+	if sectionResp.Keywords == nil || len(sectionResp.Keywords) != 0 {
+		t.Fatalf("sectionItemFromMediaItem Keywords = %#v, want non-nil empty slice", sectionResp.Keywords)
+	}
+}

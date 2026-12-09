@@ -218,7 +218,9 @@ func catalogItemOfSection(v handlers.SectionItemView, sel ratingsources.Selectio
 	item := CatalogItem{
 		ContentID: v.ContentID, PlayContentID: v.PlayContentID, Type: v.Type, Title: v.Title,
 		SeriesID: v.SeriesID, SeriesTitle: v.SeriesTitle, SeasonNumber: v.SeasonNumber, EpisodeNumber: v.EpisodeNumber,
-		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Keywords: NonNil(v.Keywords), Studios: v.Studios, Networks: v.Networks,
+		// Card listings omit TMDB keywords on the wire; search and ranking use
+		// stored keywords server-side, while keeping [] satisfies required:["keywords"].
+		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Keywords: []string{}, Studios: v.Studios, Networks: v.Networks,
 		ContentRating: v.ContentRating, AdvisoryAge: v.AdvisoryAge, AdvisorySource: v.AdvisorySource,
 		Status: v.Status, ShowStatus: v.ShowStatus, EpisodeLabels: v.EpisodeLabels, AirDate: datePtr(calendarDate(v.AirDate)),
 		RatingIMDB: v.RatingIMDB, RatingTMDB: v.RatingTMDB, RatingRTCritic: v.RatingRTCritic, RatingRTAudience: v.RatingRTAudience,
@@ -267,7 +269,9 @@ func catalogItemOfListing(v handlers.CollectionItemView, sel ratingsources.Selec
 	item := CatalogItem{
 		ContentID: v.ContentID, PlayContentID: v.PlayContentID, Type: v.Type, Title: v.Title,
 		SeriesID: v.SeriesID, SeriesTitle: v.SeriesTitle, SeasonNumber: v.SeasonNumber, EpisodeNumber: v.EpisodeNumber,
-		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Keywords: NonNil(v.Keywords), Studios: v.Studios, Networks: v.Networks,
+		// Card listings omit TMDB keywords on the wire; search and ranking use
+		// stored keywords server-side, while keeping [] satisfies required:["keywords"].
+		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Keywords: []string{}, Studios: v.Studios, Networks: v.Networks,
 		ContentRating: v.ContentRating, AdvisoryAge: v.AdvisoryAge, AdvisorySource: v.AdvisorySource,
 		Status: v.Status, ShowStatus: v.ShowStatus, EpisodeLabels: v.EpisodeLabels, AirDate: datePtr(calendarDate(v.AirDate)),
 		RatingIMDB: v.RatingIMDB, RatingTMDB: v.RatingTMDB, RatingRTCritic: v.RatingRTCritic, RatingRTAudience: v.RatingRTAudience,
