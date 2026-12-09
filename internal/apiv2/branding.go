@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
@@ -211,7 +212,9 @@ func evalBrandingVersionAndPreconditions(w http.ResponseWriter, r *http.Request,
 		return true
 	}
 	tag := EntityTag{Opaque: ref}
-	if matched, p := EvaluateReadPreconditions(r.Header.Get("If-Match"), r.Header.Get("If-None-Match"), tag); p != nil {
+	ifMatch := joinHeaderValues(r.Header, "If-Match")
+	ifNoneMatch := joinHeaderValues(r.Header, "If-None-Match")
+	if matched, p := EvaluateReadPreconditions(ifMatch, ifNoneMatch, tag); p != nil {
 		setBrandingAssetHeaders(w, version, tag)
 		w.Header().Set("Cache-Control", "no-store")
 		writeProblem(w, r, p)
@@ -222,6 +225,16 @@ func evalBrandingVersionAndPreconditions(w http.ResponseWriter, r *http.Request,
 		return true
 	}
 	return false
+}
+
+func joinHeaderValues(h http.Header, name string) string {
+	var parts []string
+	for _, v := range h.Values(name) {
+		if trimmed := strings.TrimSpace(v); trimmed != "" {
+			parts = append(parts, trimmed)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 func (c BrandingCapabilitiesOutputBody) capabilityState() string {

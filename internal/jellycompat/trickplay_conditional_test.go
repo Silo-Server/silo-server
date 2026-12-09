@@ -89,6 +89,17 @@ func TestHandleTrickplaySheetPreS3ETagContentLengthAndCachePolicy(t *testing.T) 
 		t.Fatalf("304 should skip storage body read: bodyOpens=%d notModCalls=%d", sheets.bodyOpens, sheets.notModCalls)
 	}
 
+	// 2b. Multi-header If-None-Match (RFC 9110 §5.3) matches across header lines with 0 storage body reads.
+	multiReq := httptest.NewRequest(http.MethodGet, pinnedPath, nil)
+	multiReq.Header.Set("X-Emby-Token", "token")
+	multiReq.Header.Add("If-None-Match", `"899-0"`)
+	multiReq.Header.Add("If-None-Match", `"900-0"`)
+	multiRec := httptest.NewRecorder()
+	router.ServeHTTP(multiRec, multiReq)
+	if multiRec.Code != http.StatusNotModified || multiRec.Body.Len() != 0 || sheets.bodyOpens != 1 || sheets.notModCalls != 2 {
+		t.Fatalf("multi-header 304: status=%d len=%d bodyOpens=%d notModCalls=%d", multiRec.Code, multiRec.Body.Len(), sheets.bodyOpens, sheets.notModCalls)
+	}
+
 	// 3. HEAD uses MetadataOnly (0 body opens) and emits exact Content-Length.
 	headReq := httptest.NewRequest(http.MethodHead, pinnedPath, nil)
 	headReq.Header.Set("X-Emby-Token", "token")

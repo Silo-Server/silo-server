@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -102,10 +103,18 @@ func TestBrandingAssetAvoidsStorageReadsOn304HeadStaleAndRepeatHits(t *testing.T
 	h := NewHandler(Dependencies{Branding: branding.NewService(settings, store)})
 	path := Prefix + "/branding/assets/favicon?v=abc.svg"
 
-	// 1. Cold 304: 0 S3 Get and 0 S3 Stat calls.
+	// 1. Cold 304 (single and multi-header If-None-Match): 0 S3 Get and 0 S3 Stat calls.
 	notMod := do(t, h, http.MethodGet, path, "", map[string]string{"If-None-Match": `"abc.svg"`})
 	if notMod.Code != http.StatusNotModified || notMod.Header().Get("ETag") != `"abc.svg"` || notMod.Header().Get("Cache-Control") != "public, max-age=2592000, immutable" {
 		t.Fatalf("cold 304: status=%d headers=%v", notMod.Code, notMod.Header())
+	}
+	multiReq := httptest.NewRequest(http.MethodGet, path, nil)
+	multiReq.Header.Add("If-None-Match", `"stale.svg"`)
+	multiReq.Header.Add("If-None-Match", `"abc.svg"`)
+	multiRec := httptest.NewRecorder()
+	h.ServeHTTP(multiRec, multiReq)
+	if multiRec.Code != http.StatusNotModified || multiRec.Header().Get("ETag") != `"abc.svg"` {
+		t.Fatalf("multi-header cold 304: status=%d headers=%v", multiRec.Code, multiRec.Header())
 	}
 	// 2. Stale ?v= and 412 If-Match mismatch: 0 S3 Get and 0 S3 Stat calls.
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/branding/assets/favicon?v=stale.svg", "", nil), TypeNotFound)

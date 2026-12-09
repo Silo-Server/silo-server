@@ -141,3 +141,50 @@ func TestGetObjectStreamWithRanges(t *testing.T) {
 		t.Fatalf("416 transferred %d body bytes, want 0", f.bodyBytes.Load())
 	}
 }
+
+func TestGetObjectStreamWithChunkedPartialDerivesRangeLength(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, _ := w.(http.Flusher)
+		switch r.Header.Get("Range") {
+		case "bytes=4-7":
+			w.Header().Set("Content-Range", "bytes 4-7/16")
+			w.WriteHeader(http.StatusPartialContent)
+			if flusher != nil {
+				flusher.Flush()
+			}
+			_, _ = io.WriteString(w, "4567")
+		default:
+			w.Header().Set("Content-Range", "bytes unknown")
+			w.WriteHeader(http.StatusPartialContent)
+			if flusher != nil {
+				flusher.Flush()
+			}
+			_, _ = io.WriteString(w, "4567")
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	client := NewClient(BucketConfig{
+		Endpoint: srv.URL, Bucket: "artwork", AccessKey: "test", SecretKey: "test", PathStyle: true,
+	})
+
+	body, res, err := client.GetObjectStreamWith(t.Context(), client.Bucket(), "poster.webp", GetOptions{Range: "bytes=4-7"})
+	if err != nil {
+		t.Fatalf("chunked 206 err = %v", err)
+	}
+	got, _ := io.ReadAll(body)
+	_ = body.Close()
+	if string(got) != "4567" || !res.Partial || res.RangeLength != 4 || res.Info.SizeBytes != 16 {
+		t.Fatalf("chunked 206 = %q %+v, want RangeLength=4 SizeBytes=16", got, res)
+	}
+
+	body2, res2, err := client.GetObjectStreamWith(t.Context(), client.Bucket(), "poster.webp", GetOptions{Range: "bytes=0-3"})
+	if err != nil {
+		t.Fatalf("unparseable chunked 206 err = %v", err)
+	}
+	_, _ = io.Copy(io.Discard, body2)
+	_ = body2.Close()
+	if !res2.Partial || res2.RangeLength != -1 {
+		t.Fatalf("unparseable chunked 206 = %+v, want RangeLength=-1", res2)
+	}
+}

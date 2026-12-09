@@ -94,9 +94,9 @@ func Serve(w http.ResponseWriter, r *http.Request, store blobstore.Store, repair
 		return
 	}
 
-	hasOtherPrecond := strings.TrimSpace(r.Header.Get(ifMatchHeader)) != "" ||
-		strings.TrimSpace(r.Header.Get(ifUnmodifiedHeader)) != ""
-	ifNoneMatch := strings.TrimSpace(r.Header.Get(ifNoneMatchHeader))
+	hasOtherPrecond := joinHeaderValues(r.Header, ifMatchHeader) != "" ||
+		joinHeaderValues(r.Header, ifUnmodifiedHeader) != ""
+	ifNoneMatch := joinHeaderValues(r.Header, ifNoneMatchHeader)
 
 	opts, handled := prepareConditionalGet(w, r, store, key, ifNoneMatch, hasOtherPrecond, cacheControl, handleErr)
 	if handled {
@@ -206,10 +206,10 @@ func populateByteRange(
 	opts *blobstore.GetOptions,
 	handleErr func(error),
 ) bool {
-	if strings.TrimSpace(r.Header.Get(ifRangeHeader)) != "" {
+	if joinHeaderValues(r.Header, ifRangeHeader) != "" {
 		return false
 	}
-	rawRange := strings.TrimSpace(r.Header.Get(rangeHeader))
+	rawRange := joinHeaderValues(r.Header, rangeHeader)
 	if rawRange == "" {
 		return false
 	}
@@ -276,9 +276,22 @@ func writePartialResponse(w http.ResponseWriter, key string, res blobstore.GetRe
 	}
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Range", res.ContentRange)
-	w.Header().Set("Content-Length", strconv.FormatInt(res.RangeLength, 10))
+	if res.RangeLength >= 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(res.RangeLength, 10))
+	}
 	w.WriteHeader(http.StatusPartialContent)
 	_, _ = io.Copy(w, reader)
+}
+
+func joinHeaderValues(h http.Header, name string) string {
+	vals := h.Values(name)
+	var parts []string
+	for _, v := range vals {
+		if trimmed := strings.TrimSpace(v); trimmed != "" {
+			parts = append(parts, trimmed)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 func setArtworkHeaders(w http.ResponseWriter, key, etag, cacheControl string) {

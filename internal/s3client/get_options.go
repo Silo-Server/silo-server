@@ -93,8 +93,16 @@ func (c *Client) GetObjectStreamWith(ctx context.Context, bucket, key string, op
 	if cr := strings.TrimSpace(aws.ToString(out.ContentRange)); cr != "" {
 		res.Partial = true
 		res.ContentRange = cr
-		res.RangeLength = aws.ToInt64(out.ContentLength)
-		if total, ok := parseContentRangeTotal(cr); ok {
+		rangeLen, hasRangeLen, total, hasTotal := parseContentRange(cr)
+		switch {
+		case out.ContentLength != nil && *out.ContentLength >= 0:
+			res.RangeLength = *out.ContentLength
+		case hasRangeLen:
+			res.RangeLength = rangeLen
+		default:
+			res.RangeLength = -1
+		}
+		if hasTotal {
 			res.Info.SizeBytes = total
 		}
 	}
@@ -137,20 +145,37 @@ func responseErrorRangeInfo(key string, err error) (ObjectInfo, string) {
 	return info, cr
 }
 
+// parseContentRange extracts the byte-range length (end-start+1) and total
+// object size from a Content-Range header such as "bytes 0-9/100",
+// "bytes 0-9/*", or "bytes */100".
+func parseContentRange(header string) (rangeLen int64, hasRangeLen bool, total int64, hasTotal bool) {
+	spec, totalStr, ok := strings.Cut(header, "/")
+	if !ok {
+		return 0, false, 0, false
+	}
+	totalStr = strings.TrimSpace(totalStr)
+	if totalStr != "" && totalStr != "*" {
+		if n, err := strconv.ParseInt(totalStr, 10, 64); err == nil && n >= 0 {
+			total, hasTotal = n, true
+		}
+	}
+	spec = strings.TrimSpace(spec)
+	if bytesSpec, hasBytes := strings.CutPrefix(spec, "bytes "); hasBytes {
+		startStr, endStr, hasDash := strings.Cut(strings.TrimSpace(bytesSpec), "-")
+		if hasDash {
+			start, errStart := strconv.ParseInt(strings.TrimSpace(startStr), 10, 64)
+			end, errEnd := strconv.ParseInt(strings.TrimSpace(endStr), 10, 64)
+			if errStart == nil && errEnd == nil && start >= 0 && end >= start {
+				rangeLen, hasRangeLen = end-start+1, true
+			}
+		}
+	}
+	return rangeLen, hasRangeLen, total, hasTotal
+}
+
 // parseContentRangeTotal extracts the total size from a Content-Range header
 // such as "bytes 0-9/100" or "bytes */100".
 func parseContentRangeTotal(header string) (int64, bool) {
-	_, totalStr, ok := strings.Cut(header, "/")
-	if !ok {
-		return 0, false
-	}
-	totalStr = strings.TrimSpace(totalStr)
-	if totalStr == "" || totalStr == "*" {
-		return 0, false
-	}
-	total, err := strconv.ParseInt(totalStr, 10, 64)
-	if err != nil || total < 0 {
-		return 0, false
-	}
-	return total, true
+	_, _, total, hasTotal := parseContentRange(header)
+	return total, hasTotal
 }

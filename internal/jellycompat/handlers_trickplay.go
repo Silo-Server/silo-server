@@ -72,11 +72,12 @@ func (h *PlaybackHandler) HandleTrickplaySheet(w http.ResponseWriter, r *http.Re
 		cacheControl = "private, max-age=86400"
 	}
 
+	ifNoneMatch := joinHeaderValues(r.Header, "If-None-Match")
 	var sheet trickplay.OpenedSheet
 	var err error
 	if cond, hasCond := h.Trickplay.(conditionalTrickplaySheets); hasCond {
 		sheet, ok, err = cond.OpenSheetConditional(r.Context(), version.FileID, width, index, trickplay.SheetOpenOptions{
-			IfNoneMatch:  r.Header.Get("If-None-Match"),
+			IfNoneMatch:  ifNoneMatch,
 			MetadataOnly: r.Method == http.MethodHead,
 		})
 	} else {
@@ -97,7 +98,7 @@ func (h *PlaybackHandler) HandleTrickplaySheet(w http.ResponseWriter, r *http.Re
 	header := w.Header()
 	header.Set("ETag", sheet.ETag)
 	header.Set("Cache-Control", cacheControl)
-	if sheet.NotModified || trickplay.ETagMatches(r.Header.Get("If-None-Match"), sheet.ETag) {
+	if sheet.NotModified || trickplay.ETagMatches(ifNoneMatch, sheet.ETag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -110,6 +111,16 @@ func (h *PlaybackHandler) HandleTrickplaySheet(w http.ResponseWriter, r *http.Re
 	if r.Method != http.MethodHead && sheet.Body != nil {
 		_, _ = io.Copy(w, sheet.Body)
 	}
+}
+
+func joinHeaderValues(h http.Header, name string) string {
+	var parts []string
+	for _, v := range h.Values(name) {
+		if trimmed := strings.TrimSpace(v); trimmed != "" {
+			parts = append(parts, trimmed)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // HandleTrickplayPlaylist serves an HLS image playlist of an item's sheets,

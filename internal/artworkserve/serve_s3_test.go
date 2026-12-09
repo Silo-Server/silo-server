@@ -2,6 +2,8 @@ package artworkserve
 
 import (
 	"bytes"
+	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 	"github.com/Silo-Server/silo-server/internal/s3client/s3test"
 )
@@ -110,6 +113,55 @@ func TestServeS3HeadAndConditional304AvoidBodyEgress(t *testing.T) {
 		t.Fatalf("If-Modified-Since 304: status=%d len=%d", ims.Code, ims.Body.Len())
 	}
 	requireS3Counts(t, f.srv, "If-Modified-Since 304", 0, 1, 0)
+
+	// Multi-header If-None-Match (RFC 9110 §5.3): must inspect every header line,
+	// not forward only the first line to S3.
+	f.srv.ResetCounters()
+	multiRec := httptest.NewRecorder()
+	multiReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	multiReq.Header.Add("If-None-Match", `"stale-first-line"`)
+	multiReq.Header.Add("If-None-Match", etag)
+	Serve(multiRec, multiReq, f.store, nil, f.key, func() string { return "public, max-age=2592000, immutable" }, Errors{
+		NotFound: func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "not found", http.StatusNotFound) },
+		Unavailable: func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		},
+	})
+	if multiRec.Code != http.StatusNotModified || multiRec.Body.Len() != 0 || multiRec.Header().Get("ETag") != etag {
+		t.Fatalf("multi-header If-None-Match 304: status=%d len=%d headers=%v", multiRec.Code, multiRec.Body.Len(), multiRec.Header())
+	}
+	requireS3Counts(t, f.srv, "multi-header 304", 0, 0, 1)
+}
+
+type unknownLengthPartialStore struct {
+	*blobstoretest.Memory
+	body         []byte
+	contentRange string
+}
+
+func (s *unknownLengthPartialStore) GetWith(_ context.Context, key string, _ blobstore.GetOptions) (io.ReadCloser, blobstore.GetResult, error) {
+	return io.NopCloser(bytes.NewReader(s.body)), blobstore.GetResult{
+		Info:         blobstore.ObjectInfo{Key: key, Size: 100, ETag: `"u1"`},
+		Partial:      true,
+		ContentRange: s.contentRange,
+		RangeLength:  -1,
+	}, nil
+}
+
+func TestServePartialResponseOmitsUnknownContentLength(t *testing.T) {
+	store := &unknownLengthPartialStore{
+		Memory:       blobstoretest.New(),
+		body:         []byte("partial-slice"),
+		contentRange: "bytes 0-12/100",
+	}
+	key := "tmdb/movies/550/poster/w500." + hex64 + ".webp"
+	rec := serveReq(store, nil, key, http.MethodGet, map[string]string{"Range": "bytes=0-12"})
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != "partial-slice" {
+		t.Fatalf("partial unknown-length: status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if cl := rec.Header().Get("Content-Length"); cl != "" {
+		t.Fatalf("expected omitted Content-Length for unknown range length, got %q", cl)
+	}
 }
 
 func TestServeS3RangesForwardToS3WithoutDiscardingPrefix(t *testing.T) {
