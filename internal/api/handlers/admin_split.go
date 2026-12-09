@@ -336,6 +336,8 @@ func (h *AdminSplitHandler) MergeAdminItem(ctx context.Context, sourceID, into s
 		if err := h.refresher.RefreshItem(context.WithoutCancel(ctx), into); err != nil {
 			slog.WarnContext(ctx, "admin merge: target refresh failed", "component", "api", "content_id", into, "error", err)
 		}
+		// A row rebuilt during the refresh holds the target's old values.
+		publishCatalogItemChanged(ctx, h.eventBus, into)
 	}
 	return into, nil
 }
@@ -686,6 +688,9 @@ func (h *AdminSplitHandler) runPostSplitFollowUps(origin context.Context, source
 				}
 			}
 		}
+		// A row rebuilt while these ran holds the items' values from before
+		// the identify and refresh.
+		publishCatalogItemChanged(ctx, h.eventBus, sourceID, target.contentID)
 	}()
 }
 
