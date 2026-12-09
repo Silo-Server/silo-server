@@ -361,15 +361,18 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   SHA-256 binding over a length-prefixed encoding, since ids may be client-selected, and the
   version source must be monotonic across delete and recreate at the same id, so a
   validator minted for one resource or its deleted predecessor never matches another),
-  `ParseEntityTag` / `ParseETagList` (8.8.3 grammar and the 5.6.1 `#`-list rule),
-  `StrongMatch` / `WeakMatch`, `EvaluateIfMatch` (nil, `428`, `412` with the current `ETag`, or
-  `400 malformed_request` without echoing the value), `EvaluateGuardedPreconditions` (the RFC
+  and the evaluators that map outcomes onto problems: `EvaluateIfMatch` (nil, `428`, `412`
+  with the current `ETag`, or `400 malformed_request` without echoing the value),
+  `EvaluateGuardedPreconditions` (the RFC
   9110 13.2.2 order for a mutation that binds both fields: `If-Match` first, then an
   `If-None-Match` whose match or `*` is `412`), `EvaluateReadPreconditions` and
   `EvaluateCreateOnlyPreconditions` (the same order for a read and a create-only write, with
   an optional `If-Match`), `EvaluateIfNoneMatch` and `NotModified`
   for `304`, `EvaluateCreateOnly` for `If-None-Match: *`, and the `ErrStaleVersion` sentinel a
-  storage compare-and-update returns, mapped by `StaleVersionProblem`. The handler loads
+  storage compare-and-update returns, mapped by `StaleVersionProblem`. The entity-tag grammar
+  (8.8.3 and the 5.6.1 `#`-list rule) and strong and weak comparison live in
+  `internal/httpetag` (`Parse`, `ParseList`, `StrongMatch`, `WeakMatch`, `IfNoneMatch`), which
+  other HTTP surfaces share; `apiv2.EntityTag` is an alias of its type. The handler loads
   first (`404` before any precondition), evaluates, then writes. The registration is the
   record of which operations are guarded; the document's `x-silo-guarded` extension lists them.
   Production guarded operations include watch-provider connection updates.
