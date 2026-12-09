@@ -479,6 +479,9 @@ export function useSeasonRequest(
         signal,
       }),
     enabled: available && !!seriesId,
+    // A failed or held state reads again when the window regains focus, so a
+    // title held by a failed re-read is released without a reload.
+    refetchOnWindowFocus: (query) => query.state.status === "error" || query.state.isInvalidated,
   });
   // The season a request from here succeeded for, until its re-read settles.
   const [sentFor, setSentFor] = useState<string | null>(null);
