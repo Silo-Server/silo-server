@@ -4,9 +4,11 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setProfileId } from "@/api/client";
 import { installPolicyStorageMocks } from "@/pages/admin-policy/policyTestUtils";
-import { useSeasonRequest } from "./useRequests";
+import { catalogKeys, requestKeys } from "./keys";
+import { useSeasonRequest, type SeasonRequest } from "./useRequests";
 
 type StateAnswer = "requestable" | "requested" | "none" | "fail";
+type PostOutcome = "ok" | 409 | 422 | 500 | "network";
 
 const body = (season: number) => ({
   media_type: "series",
@@ -22,13 +24,16 @@ function json(payload: unknown, status = 200): Response {
   });
 }
 
+const problem = (status: number) =>
+  json({ type: "about:blank", title: "refused", status, detail: "refused" }, status);
+
 /**
  * A server whose season request states the test sets per season id, with a
  * POST it settles by hand.
  */
 function stubServer(states: Record<string, StateAnswer>, capability = "available") {
   const calls: string[] = [];
-  let settlePost: (ok: boolean) => void = () => {};
+  let settlePost: (outcome: PostOutcome) => void = () => {};
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input, init) => {
@@ -43,9 +48,7 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
         const id = decodeURIComponent(match[1]!);
         calls.push(`GET ${id}`);
         const answer = states[id] ?? "none";
-        if (answer === "fail") {
-          return json({ type: "about:blank", title: "boom", status: 500 }, 500);
-        }
+        if (answer === "fail") return problem(500);
         const season = Number(id.split("-").pop());
         return json({
           state: answer,
@@ -56,19 +59,23 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
       if (method === "POST" && url.endsWith("/api/v2/requests")) {
         const sent = request ? await request.text() : String(init?.body ?? "");
         calls.push(`POST ${sent}`);
-        return new Promise<Response>((resolve) => {
-          settlePost = (ok) =>
-            resolve(
-              ok
-                ? json({ id: "r1", media_type: "series", tmdb_id: 1416, status: "pending" }, 201)
-                : json({ type: "about:blank", title: "boom", status: 500 }, 500),
-            );
+        return new Promise<Response>((resolve, reject) => {
+          settlePost = (outcome) => {
+            if (outcome === "network") reject(new TypeError("Failed to fetch"));
+            else if (outcome === "ok")
+              resolve(
+                json({ id: "r1", media_type: "series", tmdb_id: 1416, status: "pending" }, 201),
+              );
+            else resolve(problem(outcome));
+          };
         });
       }
       return json({}, 404);
     }),
   );
-  return { calls, settlePost: (ok: boolean) => settlePost(ok) };
+  const count = (prefix: string) =>
+    calls.filter((c) => c === prefix || c.startsWith(`${prefix} `)).length;
+  return { calls, count, settlePost: (outcome: PostOutcome) => settlePost(outcome) };
 }
 
 function wrapperFor(queryClient: QueryClient) {
@@ -80,7 +87,37 @@ function wrapperFor(queryClient: QueryClient) {
 const newClient = () =>
   new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 
-const season = (n: number) => ({ content_id: `season-${n}`, series_id: "series-1" });
+const season = (n: number, series = "series-1") => ({
+  content_id: `season-${n}`,
+  series_id: series,
+});
+
+/** Renders the hook and records every state it renders, as a chip label. */
+function renderSeason(queryClient: QueryClient, n: number, series = "series-1") {
+  const rendered: string[] = [];
+  const hook = renderHook(
+    (props: { n: number; series: string }) => {
+      const state = useSeasonRequest(season(props.n, props.series), undefined, true);
+      rendered.push(label(state));
+      return state;
+    },
+    { wrapper: wrapperFor(queryClient), initialProps: { n, series } },
+  );
+  return { ...hook, rendered };
+}
+
+function label(state: SeasonRequest): string {
+  return state.kind === "requestable" ? `request:${state.pending}` : state.kind;
+}
+
+function click(state: SeasonRequest) {
+  act(() => {
+    if (state.kind === "requestable") state.request();
+  });
+}
+
+const mutationsSettled = (queryClient: QueryClient) =>
+  waitFor(() => expect(queryClient.isMutating()).toBe(0));
 
 describe("useSeasonRequest", () => {
   beforeEach(() => {
@@ -92,14 +129,10 @@ describe("useSeasonRequest", () => {
   it("offers the request the server answers and posts its body unchanged", async () => {
     const server = stubServer({ "season-2": "requestable" });
     const queryClient = newClient();
-    const { result } = renderHook(() => useSeasonRequest(season(2), undefined, true), {
-      wrapper: wrapperFor(queryClient),
-    });
+    const { result } = renderSeason(queryClient, 2);
     await waitFor(() => expect(result.current.kind).toBe("requestable"));
-    act(() => {
-      if (result.current.kind === "requestable") result.current.request();
-    });
-    await waitFor(() => expect(server.calls.some((c) => c.startsWith("POST"))).toBe(true));
+    click(result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
     expect(JSON.parse(server.calls.find((c) => c.startsWith("POST"))!.slice(5))).toEqual(body(2));
     queryClient.clear();
   });
@@ -107,123 +140,206 @@ describe("useSeasonRequest", () => {
   it("does not read the request state when the server lacks the capability or the hook is off", async () => {
     const server = stubServer({ "season-2": "requestable" }, "unsupported");
     const queryClient = newClient();
-    const { result } = renderHook(() => useSeasonRequest(season(2), undefined, true), {
-      wrapper: wrapperFor(queryClient),
-    });
+    const { result } = renderSeason(queryClient, 2);
+    const offClient = newClient();
     const off = renderHook(() => useSeasonRequest(season(3), undefined, false), {
-      wrapper: wrapperFor(newClient()),
+      wrapper: wrapperFor(offClient),
     });
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(catalogKeys.unavailableEpisodesCapability())?.status).toBe(
+        "success",
+      ),
+    );
     expect(server.calls).toEqual([]);
     expect(result.current.kind).toBe("none");
     expect(off.result.current.kind).toBe("none");
+    expect(
+      offClient.getQueryState(catalogKeys.unavailableEpisodesCapability())?.dataUpdatedAt ?? 0,
+    ).toBe(0);
     queryClient.clear();
   });
 
   it("offers nothing when the request state read fails", async () => {
-    const server = stubServer({ "season-2": "fail" });
+    stubServer({ "season-2": "fail" });
     const queryClient = newClient();
-    const { result } = renderHook(() => useSeasonRequest(season(2), undefined, true), {
-      wrapper: wrapperFor(queryClient),
-    });
-    await waitFor(() => expect(server.calls).toContain("GET season-2"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"))?.status,
+      ).toBe("error"),
+    );
     expect(result.current.kind).toBe("none");
     queryClient.clear();
   });
 
-  it("holds every Request chip of the title until the re-read after a request settles", async () => {
+  it("reads Requesting… only on the season in flight; the title's other seasons hold", async () => {
     const states: Record<string, StateAnswer> = {
       "season-2": "requestable",
       "season-3": "requestable",
     };
     const server = stubServer(states);
     const queryClient = newClient();
-    const wrapper = wrapperFor(queryClient);
-    const sent = renderHook(() => useSeasonRequest(season(2), undefined, true), { wrapper });
-    const other = renderHook(() => useSeasonRequest(season(3), undefined, true), { wrapper });
+    const sent = renderSeason(queryClient, 2);
+    const other = renderSeason(queryClient, 3);
     await waitFor(() => expect(other.result.current.kind).toBe("requestable"));
     await waitFor(() => expect(sent.result.current.kind).toBe("requestable"));
 
-    act(() => {
-      if (sent.result.current.kind === "requestable") sent.result.current.request();
-    });
-    // In flight: the clicked chip reads Requesting…, the title's other chips hold.
+    click(sent.result.current);
     await waitFor(() => expect(other.result.current.kind).toBe("none"));
-    expect(sent.result.current).toMatchObject({ kind: "requestable", pending: true });
+    expect(label(sent.result.current)).toBe("request:true");
+    expect(other.rendered.slice(-3)).not.toContain("request:true");
 
     // The server now has the request; the post settles and both seasons re-read.
     states["season-2"] = "requested";
     states["season-3"] = "none";
-    const readsBefore = server.calls.filter((c) => c.startsWith("GET")).length;
-    act(() => server.settlePost(true));
-    await waitFor(() => expect(sent.result.current.kind).toBe("requested"));
-    await waitFor(() =>
-      expect(server.calls.filter((c) => c.startsWith("GET")).length).toBeGreaterThanOrEqual(
-        readsBefore + 2,
-      ),
-    );
-    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    const reads = server.count("GET season-3");
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
+    expect(sent.result.current.kind).toBe("requested");
     expect(other.result.current.kind).toBe("none");
-    expect(server.calls.filter((c) => c.startsWith("POST"))).toHaveLength(1);
+    expect(server.count("GET season-3")).toBe(reads + 1);
+    expect(server.count("POST")).toBe(1);
     queryClient.clear();
   });
 
-  it("offers no Request after a failed request until the re-read answers", async () => {
+  it("offers no Request after a request until the re-read answers, and then follows it", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "requestable" };
     const server = stubServer(states);
     const queryClient = newClient();
-    // Every state the chip renders, so a brief clickable window cannot slip by.
-    const rendered: string[] = [];
-    const { result } = renderHook(
-      () => {
-        const state = useSeasonRequest(season(2), undefined, true);
-        rendered.push(state.kind === "requestable" ? `request:${state.pending}` : state.kind);
-        return state;
-      },
-      { wrapper: wrapperFor(queryClient) },
-    );
+    const { result, rendered } = renderSeason(queryClient, 2);
     await waitFor(() => expect(result.current.kind).toBe("requestable"));
-    act(() => {
-      if (result.current.kind === "requestable") result.current.request();
-    });
-    await waitFor(() => expect(server.calls.some((c) => c.startsWith("POST"))).toBe(true));
+    click(result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
     const clicked = rendered.length;
 
     // The server took the request although the response failed.
     states["season-2"] = "requested";
-    act(() => server.settlePost(false));
-    await waitFor(() => expect(result.current.kind).toBe("requested"));
+    act(() => server.settlePost(500));
+    await mutationsSettled(queryClient);
+    expect(result.current.kind).toBe("requested");
     expect(rendered.slice(clicked)).not.toContain("request:false");
     queryClient.clear();
   });
+
+  it.each([500, 409, "network"] as const)(
+    "offers the season again when the post fails (%s) and the re-read says requestable",
+    async (outcome) => {
+      const server = stubServer({ "season-2": "requestable" });
+      const queryClient = newClient();
+      const { result } = renderSeason(queryClient, 2);
+      await waitFor(() => expect(result.current.kind).toBe("requestable"));
+      click(result.current);
+      await waitFor(() => expect(server.count("POST")).toBe(1));
+      act(() => server.settlePost(outcome));
+      await mutationsSettled(queryClient);
+      await waitFor(() => expect(label(result.current)).toBe("request:false"));
+      expect(server.count("GET season-2")).toBe(2);
+      queryClient.clear();
+    },
+  );
 
   it("stops offering a season whose request the server refused", async () => {
     // The server answers requestable for a season TMDB does not list, then
     // refuses the request for it; offering it again would fail again.
     const server = stubServer({ "season-2": "requestable" });
     const queryClient = newClient();
-    const { result } = renderHook(() => useSeasonRequest(season(2), undefined, true), {
-      wrapper: wrapperFor(queryClient),
-    });
+    const { result } = renderSeason(queryClient, 2);
     await waitFor(() => expect(result.current.kind).toBe("requestable"));
-    act(() => {
-      if (result.current.kind === "requestable") result.current.request();
-    });
-    await waitFor(() => expect(server.calls.some((c) => c.startsWith("POST"))).toBe(true));
-    act(() => server.settlePost(false));
-    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-    expect(server.calls.filter((c) => c === "GET season-2").length).toBeGreaterThanOrEqual(2);
+    click(result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    act(() => server.settlePost(422));
+    await mutationsSettled(queryClient);
+    expect(server.count("GET season-2")).toBe(2);
     expect(result.current.kind).toBe("none");
+    queryClient.clear();
+  });
+
+  it("lets a later read win over a request that succeeded", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "requestable" };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(result.current.kind).toBe("requestable"));
+    click(result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    states["season-2"] = "requested";
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
+    expect(result.current.kind).toBe("requested");
+
+    // An admin declines the request; the next read offers the season again.
+    states["season-2"] = "requestable";
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: requestKeys.seasonStateTitle("series-1") }),
+    );
+    await waitFor(() => expect(label(result.current)).toBe("request:false"));
+    queryClient.clear();
+  });
+
+  it("keeps the title held while its re-read fails, and the next read releases it", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "requestable" };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(result.current.kind).toBe("requestable"));
+    click(result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    states["season-2"] = "fail";
+    act(() => server.settlePost("network"));
+    await mutationsSettled(queryClient);
+    expect(result.current.kind).toBe("none");
+
+    states["season-2"] = "requestable";
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: requestKeys.seasonStateTitle("series-1") }),
+    );
+    await waitFor(() => expect(label(result.current)).toBe("request:false"));
+    expect(server.count("POST")).toBe(1);
+    queryClient.clear();
+  });
+
+  it("re-reads the title the request was for, and only its active seasons", async () => {
+    const states: Record<string, StateAnswer> = {
+      "season-1": "requestable",
+      "season-2": "requestable",
+      "season-9": "requestable",
+    };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    // A season of the title visited earlier: cached, no longer on screen.
+    const visited = renderSeason(queryClient, 1);
+    await waitFor(() => expect(visited.result.current.kind).toBe("requestable"));
+    visited.unmount();
+
+    const page = renderSeason(queryClient, 2);
+    await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
+    click(page.result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    // The page moves on to another title before the request settles.
+    page.rerender({ n: 9, series: "series-9" });
+    await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
+    const before = { s1: server.count("GET season-1"), s9: server.count("GET season-9") };
+
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
+    // The inactive season of the requested title is marked stale, not read now.
+    expect(server.count("GET season-1")).toBe(before.s1);
+    expect(
+      queryClient.getQueryState(requestKeys.seasonState("series-1", "season-1"))?.isInvalidated,
+    ).toBe(true);
+    expect(
+      queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"))?.isInvalidated,
+    ).toBe(true);
+    // The other title the page now shows is not held and not re-read for it.
+    expect(server.count("GET season-9")).toBe(before.s9);
+    expect(label(page.result.current)).toBe("request:false");
     queryClient.clear();
   });
 
   it("sends one request for a double click", async () => {
     const server = stubServer({ "season-2": "requestable" });
     const queryClient = newClient();
-    const { result } = renderHook(() => useSeasonRequest(season(2), undefined, true), {
-      wrapper: wrapperFor(queryClient),
-    });
+    const { result } = renderSeason(queryClient, 2);
     await waitFor(() => expect(result.current.kind).toBe("requestable"));
     const current = result.current;
     act(() => {
@@ -232,8 +348,10 @@ describe("useSeasonRequest", () => {
         current.request();
       }
     });
-    await waitFor(() => expect(server.calls.some((c) => c.startsWith("POST"))).toBe(true));
-    expect(server.calls.filter((c) => c.startsWith("POST"))).toHaveLength(1);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
+    expect(server.count("POST")).toBe(1);
     queryClient.clear();
   });
 });
