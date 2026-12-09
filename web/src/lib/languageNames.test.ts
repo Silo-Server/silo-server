@@ -61,6 +61,7 @@ describe("languageNames", () => {
     expect(pick("sr")).toBe("sr");
     expect(pick("pt-BR")).toBe("pt-BR");
     expect(pick("sr-Latn")).toBe("sr");
+    expect(pick("nb")).toBe("no");
     expect(pick("is")).toBe("en");
     expect(pick(null)).toBe("en");
   });

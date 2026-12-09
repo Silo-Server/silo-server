@@ -88,15 +88,17 @@ export const languageOptions = namedOptions(COMMON_LANGUAGE_CODES);
 /** Languages a subtitle can be searched for, uploaded in or labelled with. */
 export const subtitleLanguageOptions = namedOptions(SUBTITLE_LANGUAGE_CODES);
 
+const SUBTITLE_LANGUAGE_SET: ReadonlySet<string> = new Set(SUBTITLE_LANGUAGE_CODES);
+
 /**
  * The subtitle language a search starts on for a preference such as the
  * profile's subtitle language: the exact tag, else its base language, else
- * English.
+ * English. Bokmål and Nynorsk open on the listed Norwegian.
  */
 export function preferredSubtitleSearchLanguage(preferred: string | null | undefined): string {
-  const codes = new Set(subtitleLanguageOptions().map((option) => option.code));
   const exact = canonicalLanguageTag(preferred ?? "");
-  if (exact && codes.has(exact)) return exact;
-  const base = normalizeLanguageCode(preferred);
-  return codes.has(base) ? base : "en";
+  if (exact && SUBTITLE_LANGUAGE_SET.has(exact)) return exact;
+  let base = normalizeLanguageCode(preferred);
+  if (base === "nb" || base === "nn") base = "no";
+  return SUBTITLE_LANGUAGE_SET.has(base) ? base : "en";
 }
