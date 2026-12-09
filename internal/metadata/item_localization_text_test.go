@@ -47,6 +47,9 @@ func (r *fakeItemLocalizationRepo) ClearMatchText(_ context.Context, contentID s
 		if !keepText {
 			row.Overview, row.Tagline = "", ""
 		}
+		row.PosterPath, row.PosterSourcePath, row.PosterThumbhash = "", "", ""
+		row.BackdropPath, row.BackdropSourcePath, row.BackdropThumbhash = "", "", ""
+		row.LogoPath, row.LogoSourcePath = "", ""
 	}
 	return nil
 }
