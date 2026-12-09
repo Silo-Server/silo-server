@@ -155,7 +155,7 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 			HWAccel: transcodeHWQSV, TargetResolution: "720p",
 		},
 		hwFilter: vaapiDeinterlaceFilter,
-		want:     []string{"-vf vpp_qsv=w=-2:h=720:format=nv12:scale_mode=ve:async_depth=2"},
+		want:     []string{"-vf vpp_qsv=w=trunc(oh*a/2+0.5)*2:h=720:format=nv12:scale_mode=ve:async_depth=2"},
 		forbid:   []string{"deinterlace_vaapi", "bwdif", "hwdownload"},
 	},
 	{

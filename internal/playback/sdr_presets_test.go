@@ -209,7 +209,7 @@ func TestSDRPresetsIntelQSVArcDGPU(t *testing.T) {
 			want: []string{
 				"-init_hw_device qsv=qs:hw_any,child_device=/dev/dri/renderD130 -filter_hw_device qs -c:v:0 h264_qsv -threads:v:0 1 -async_depth 2 -hwaccel qsv -hwaccel_output_format qsv -noautorotate -extra_hw_frames 24",
 				"-c:v h264_qsv -profile:v high -preset veryfast -async_depth 2 -bf 3 -mbbrc 1 -b:v 4000k -maxrate 4000001 -bufsize 8000k",
-				"-vf vpp_qsv=w=-2:h=720:scale_mode=ve:async_depth=2",
+				"-vf vpp_qsv=w=trunc(oh*a/2+0.5)*2:h=720:scale_mode=ve:async_depth=2",
 				"-g 120 -keyint_min 120 -forced_idr 1",
 			},
 		},
@@ -268,7 +268,7 @@ func TestSDRPresetsIntelQSVVMEAndVAAPI(t *testing.T) {
 			[]string{
 				"-c:v:0 hevc_qsv -threads:v:0 1 -hwaccel qsv -hwaccel_output_format qsv -noautorotate -extra_hw_frames 24",
 				"-c:v h264_qsv -profile:v high -low_power 1 -preset medium -mbbrc 1 -b:v 4000k -maxrate 4000001 -bufsize 8000k",
-				"-vf vpp_qsv=w=-2:h=720:format=nv12:scale_mode=ve",
+				"-vf vpp_qsv=w=trunc(oh*a/2+0.5)*2:h=720:format=nv12:scale_mode=ve",
 			},
 			[]string{"-async_depth 2", "async_depth=2"},
 		)
@@ -620,6 +620,65 @@ func TestSDRCapabilityProbesCachingAndInvalidation(t *testing.T) {
 	InvalidateHWProbeCache()
 	if !probeQSVSupportsVME(context.Background(), bin, "/dev/dri/renderD128") {
 		t.Fatal("VME iGPU VDENC: OFF must report qsvSupportsVME=true")
+	}
+}
+
+func TestNVENCProbeRejectsSilo5SoftDowngrade(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script fake ffmpeg")
+	}
+	smoke := strings.Join(nvencFeatureSmokeArgs("", "hevc_nvenc", "-tune", "uhq"), " ")
+	if !strings.Contains(smoke, "-loglevel warning") {
+		t.Fatalf("nvencFeatureSmokeArgs must use -loglevel warning to observe silo5 soft downgrades: %s", smoke)
+	}
+
+	dir := t.TempDir()
+	modeFile := filepath.Join(dir, "mode")
+	bin := filepath.Join(dir, "fake-nvenc-ffmpeg.sh")
+	script := `#!/bin/sh
+mode="$(cat ` + modeFile + `)"
+if [ "$mode" = "downgrade" ]; then
+  case " $* " in
+    *" -tune uhq "*)
+      echo "[hevc_nvenc @ 0x1] Ultra High Quality tuning (-tune uhq) not supported by the device; falling back to High Quality (-tune hq)" >&2
+      ;;
+    *" -tf_level 4 "*)
+      echo "[h264_nvenc @ 0x1] Temporal filtering (tf_level=4) not supported by the device; disabling temporal filtering" >&2
+      ;;
+    *" -split_encode_mode 2 "*)
+      echo "[hevc_nvenc @ 0x1] Split frame encoding (split_encode_mode=2) requires >1 NVENC engine (device reports 1); falling back to auto" >&2
+      ;;
+  esac
+fi
+exit 0
+`
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	InvalidateHWProbeCache()
+	t.Cleanup(InvalidateHWProbeCache)
+
+	if err := os.WriteFile(modeFile, []byte("downgrade"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if probeNVENCHEVCUHQ(ctx, bin, "") {
+		t.Fatal("soft-downgraded -tune uhq must probe false so -force_key_frames stays enabled")
+	}
+	if probeNVENCH264TF(ctx, bin, "") {
+		t.Fatal("soft-downgraded -tf_level must probe false")
+	}
+	if probeNVENCHEVCSplitEncode(ctx, bin, "") {
+		t.Fatal("soft-downgraded -split_encode_mode must probe false")
+	}
+
+	if err := os.WriteFile(modeFile, []byte("native"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	InvalidateHWProbeCache()
+	if !probeNVENCHEVCUHQ(ctx, bin, "") || !probeNVENCH264TF(ctx, bin, "") || !probeNVENCHEVCSplitEncode(ctx, bin, "") {
+		t.Fatal("native Blackwell NVENC probes should return true when no downgrade warning is emitted")
 	}
 }
 

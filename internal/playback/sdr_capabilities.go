@@ -468,6 +468,15 @@ func probeNVENCFeature(ctx context.Context, cacheBackend, bin, hwDevice, encoder
 			if err != nil {
 				return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
 			}
+			// silo-ffmpeg v8.1.3-silo5 softly downgrades unsupported Blackwell/Ada
+			// options with a warning instead of failing init; treat a soft
+			// downgrade as unsupported so higher-level choices (such as omitting
+			// -force_key_frames for true HEVC UHQ) only activate when hardware
+			// genuinely supports the feature.
+			outStr := string(output)
+			if nvencOutputWasSoftDowngraded(outStr) {
+				return hwProbeResult{reason: strings.TrimSpace(outStr)}
+			}
 			return hwProbeResult{available: true}
 		},
 	}
@@ -475,11 +484,20 @@ func probeNVENCFeature(ctx context.Context, cacheBackend, bin, hwDevice, encoder
 	return available
 }
 
+func nvencOutputWasSoftDowngraded(output string) bool {
+	return strings.Contains(output, "not supported by the device") ||
+		strings.Contains(output, "requires >1 NVENC engine") ||
+		strings.Contains(output, "exceeds available NVENC engines")
+}
+
 func nvencFeatureSmokeArgs(device, encoder string, extraArgs ...string) []string {
 	base := hardwareSmokeEncodeArgs(transcodeHWNVENC, device)
 	sink := base[len(base)-3:] // -f null -
 	args := append([]string{}, base[:len(base)-3]...)
 	for i := range args {
+		if i+1 < len(args) && args[i] == ffmpegLogLevelArg {
+			args[i+1] = "warning"
+		}
 		if args[i] == "h264_nvenc" {
 			args[i] = encoder
 		}

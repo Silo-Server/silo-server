@@ -2484,7 +2484,10 @@ func qsvNativeSDRFilter(opts TranscodeOpts) string {
 	parts := make([]string, 0, 4)
 	if needsScale {
 		if height, ok := scaleTargetHeight(opts.TargetResolution); ok {
-			parts = append(parts, fmt.Sprintf("w=-2:h=%d", height))
+			// vpp_qsv rejects negative dimensions below -1 ("Size values less than -1
+			// are not acceptable"), so compute the nearest even aspect-preserving width
+			// using vpp_qsv's built-in eval_expr variables (oh, a=iw/ih) with no commas.
+			parts = append(parts, fmt.Sprintf("w=trunc(oh*a/2+0.5)*2:h=%d", height))
 		}
 	}
 	if !known8Bit {
