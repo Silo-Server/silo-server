@@ -46,11 +46,13 @@ function stubServer({ capability, list }: { capability: string | "fail"; list: "
   return urls;
 }
 
-function setup(queryClient: QueryClient, id = "season-1") {
+function setup(queryClient: QueryClient, id = "season-1", libraryId?: number) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useCatalogItemUnavailableEpisodes(id), { wrapper });
+  return renderHook(() => useCatalogItemUnavailableEpisodes(id, libraryId), {
+    wrapper,
+  });
 }
 
 describe("useCatalogItemUnavailableEpisodes", () => {
@@ -94,6 +96,18 @@ describe("useCatalogItemUnavailableEpisodes", () => {
       ),
     );
     expect(result.current).toEqual([]);
+    queryClient.clear();
+  });
+
+  it("lists the season as the library it is viewed in presents it", async () => {
+    const urls = stubServer({ capability: "available", list: "ok" });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = setup(queryClient, "season-1", 7);
+    await waitFor(() => expect(result.current).toHaveLength(1));
+    expect(urls.find((u) => u.includes("/unavailable-episodes?"))).toContain("library_id=7");
+    expect(
+      queryClient.getQueryData(catalogKeys.itemUnavailableEpisodes("season-1", 7)),
+    ).toBeTruthy();
     queryClient.clear();
   });
 

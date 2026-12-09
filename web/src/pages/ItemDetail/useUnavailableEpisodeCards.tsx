@@ -45,7 +45,7 @@ export function useUnavailableEpisodeCards(
 ): EpisodeGridExtra[] {
   const t = useT();
   const { profile } = useCurrentProfile();
-  const unavailable = useCatalogItemUnavailableEpisodes(item.content_id);
+  const unavailable = useCatalogItemUnavailableEpisodes(item.content_id, libraryId);
   const { data: seriesDetail } = useCatalogItemDetail(item.series_id ?? undefined, libraryId);
   const spoilerPrefs = useEpisodeSpoilerPrefs();
   // Unfolded stacks, keyed by their first episode.

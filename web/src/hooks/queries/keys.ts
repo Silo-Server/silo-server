@@ -77,8 +77,8 @@ export const catalogKeys = {
   itemVersions: (id: string) => ["catalog", "items", id, "versions"] as const,
   audiobookGroups: (libraryId: number, groupBy: string, sort: string, search: string) =>
     ["catalog", "audiobookGroups", libraryId, groupBy, sort, search] as const,
-  itemUnavailableEpisodes: (id: string) =>
-    ["catalog", "items", id, "unavailable-episodes"] as const,
+  itemUnavailableEpisodes: (id: string, libraryId?: number) =>
+    ["catalog", "items", id, "unavailable-episodes", libraryId ?? "default"] as const,
   unavailableEpisodesCapability: () => ["catalog", "unavailable-episodes", "capability"] as const,
   itemEpisodes: (id: string, libraryId?: number) =>
     ["catalog", "items", id, "episodes", libraryId ?? "default"] as const,
