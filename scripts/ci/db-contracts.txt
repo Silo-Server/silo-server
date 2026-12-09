@@ -153,6 +153,8 @@
 
 # A corrected match empties an item's localized text, keeping locks and manual translations.
 ./internal/catalog TestClearMatchTextDB
+# A refresh fetched under an identity a correction replaced writes no localization.
+./internal/catalog TestUpsertForIdentitySkipsAReplacedIdentityDB
 
 # Sidecar artwork saved on an unmatched item does not overwrite a match or an
 # artwork change that committed after the read.

@@ -222,7 +222,7 @@ type metadataSeasonRepo interface {
 
 type metadataItemLocalizationRepo interface {
 	Get(ctx context.Context, contentID, language string) (*models.MediaItemLocalization, error)
-	Upsert(ctx context.Context, loc *models.MediaItemLocalization) error
+	UpsertForIdentity(ctx context.Context, loc *models.MediaItemLocalization, identity catalog.ItemIdentity) (bool, error)
 	ClearMatchText(ctx context.Context, contentID string, keepTitle, keepText bool) error
 }
 
@@ -3347,10 +3347,18 @@ func (s *MetadataService) mergeAndPersist(
 			isFieldLocked(locked, FieldName),
 			keepStored, req.Mode == ModeIdentify,
 		)
-		if err := s.itemLocalizationRepo.Upsert(ctx, loc); err != nil {
+		// The row describes the identity this write stored. A correction
+		// that committed since has cleared the rows, and this one stays out.
+		written, err := s.itemLocalizationRepo.UpsertForIdentity(ctx, loc, catalog.ItemIdentity{Tmdb: item.TmdbID, Tvdb: item.TvdbID, Imdb: item.ImdbID})
+		if err != nil {
 			return nil, fmt.Errorf("upserting item localization: %w", err)
 		}
-		s.enqueueItemLocalizationImages(ctx, item, loc, accumulator.ProviderIDs, images)
+		if written {
+			s.enqueueItemLocalizationImages(ctx, item, loc, accumulator.ProviderIDs, images)
+		} else {
+			slog.InfoContext(ctx, "metadata: skipped a localization fetched under provider IDs the item no longer holds", "component", "metadata",
+				"content_id", contentID, "language", req.Language)
+		}
 	}
 
 	// Persist people to the unified people table. The set is replaced
@@ -3605,14 +3613,10 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	// The rolled-back write took a correction's localization clear with it.
 	// Recovery may merge this row into the one holding the new identity, which
 	// copies its localization rows, the previous title's, into languages that
-	// row lacks. Clear them first, as the retry onto another row doesn't.
-	if lc := steps.clearLocalizations; lc != nil && s.itemLocalizationRepo != nil {
-		if err := s.itemLocalizationRepo.ClearMatchText(ctx, contentID, lc.keepTitle, lc.keepText); err != nil {
-			return "", err
-		}
-	}
-
-	reboundTo, dropped, recoverErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true, steps.identityChosen)
+	// row lacks, so that merge clears them first in its own transaction. A
+	// retry on this row clears them with the identity write.
+	reboundTo, dropped, recoverErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true,
+		conflictMerge{markIdentity: steps.identityChosen, clearSourceLocalizations: steps.clearLocalizations})
 	if recoverErr != nil {
 		return "", fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, recoverErr)
 	}
@@ -3738,7 +3742,7 @@ func (s *MetadataService) persistItemAndProviderIDsLegacy(
 	}
 	if err := s.providerIDRepo.ReplaceByContentID(ctx, contentID, providerIDs); err != nil {
 		if isProviderIDUniqueConflict(err) {
-			reboundTo, dropped, reboundErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true, false)
+			reboundTo, dropped, reboundErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true, conflictMerge{})
 			if reboundErr != nil {
 				return "", fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, reboundErr)
 			}
@@ -9276,7 +9280,7 @@ func (s *MetadataService) recoverProviderIDConflict(
 	providerIDs map[string]string,
 	itemType string,
 	allowMatchedSource bool,
-	markIdentity bool,
+	merge conflictMerge,
 ) (string, map[string]string, error) {
 	existing, contested, err := s.findProviderIDOwner(ctx, providerIDs, itemType, sourceContentID)
 	if err != nil {
@@ -9300,7 +9304,7 @@ func (s *MetadataService) recoverProviderIDConflict(
 			existing = owner
 		}
 	}
-	reboundTo, err := s.recoverProviderIDConflictWith(ctx, existing, sourceContentID, providerIDs, itemType, allowMatchedSource, markIdentity)
+	reboundTo, err := s.recoverProviderIDConflictWith(ctx, existing, sourceContentID, providerIDs, itemType, allowMatchedSource, merge)
 	if reboundTo == "" && err == nil && len(dropped) > 0 {
 		reboundTo = sourceContentID
 	}
@@ -9314,7 +9318,7 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 	providerIDs map[string]string,
 	itemType string,
 	allowMatchedSource bool,
-	markIdentity bool,
+	merge conflictMerge,
 ) (string, error) {
 	if existing == nil || existing.ContentID == "" || existing.ContentID == sourceContentID {
 		return "", nil
@@ -9338,13 +9342,13 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 			return "", fmt.Errorf("loading source status for provider conflict recovery: %w", statusErr)
 		}
 		if isProvisionalOwnershipStatus(sourceStatus) && isConfirmedOwnershipStatus(existing.Status) {
-			canonicalID, err := canonicalizeProviderIDDuplicateInto(ctx, s.dbPool, s.recsStaler, sourceContentID, existing.ContentID, false, markIdentity)
+			canonicalID, err := canonicalizeProviderIDDuplicateInto(ctx, s.dbPool, s.recsStaler, sourceContentID, existing.ContentID, false, merge)
 			if err != nil {
 				return "", err
 			}
 			return canonicalID, nil
 		}
-		canonicalID, err := s.canonicalizeProviderIDDuplicate(ctx, sourceContentID, existing.ContentID, allowMatchedSource, markIdentity)
+		canonicalID, err := s.canonicalizeProviderIDDuplicate(ctx, sourceContentID, existing.ContentID, allowMatchedSource, merge)
 		if err != nil {
 			return "", err
 		}
@@ -9352,7 +9356,7 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 			return canonicalID, nil
 		}
 	}
-	return s.rebindItemByProviderIDsLocked(ctx, sourceContentID, providerIDs, itemType, allowMatchedSource, markIdentity)
+	return s.rebindItemByProviderIDsLocked(ctx, sourceContentID, providerIDs, itemType, allowMatchedSource, merge.markIdentity)
 }
 
 func (s *MetadataService) rebindSkeletonToExistingItem(ctx context.Context, fromContentID, toContentID string) error {
