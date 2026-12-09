@@ -84,9 +84,9 @@ describe("useCatalogItemUnavailableEpisodes", () => {
     });
     const { result } = setup(queryClient);
     await waitFor(() =>
-      expect(queryClient.getQueryState(catalogKeys.itemUnavailableEpisodes("season-1"))?.status).toBe(
-        "error",
-      ),
+      expect(
+        queryClient.getQueryState(catalogKeys.itemUnavailableEpisodes("season-1"))?.status,
+      ).toBe("error"),
     );
     expect(result.current).toEqual([]);
     queryClient.clear();

@@ -7,7 +7,7 @@ import {
   Loader2,
   Plus,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import { useT } from "@/i18n";
 import { formatDate, parseCalendarDate } from "@/lib/datetime";
@@ -340,6 +340,8 @@ export function MissingFoldCard({
 }) {
   const t = useT();
   const foldRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const countId = useId();
   useEffect(() => {
     if (focusOnMount) foldRef.current?.focus();
   }, [focusOnMount]);
@@ -347,12 +349,13 @@ export function MissingFoldCard({
     <button
       ref={foldRef}
       type="button"
+      aria-labelledby={`${titleId} ${countId}`}
       onClick={onFold}
       className={`flex aspect-video w-full flex-col items-center justify-center gap-2 border-2 border-dashed border-amber-500/50 px-3 text-center text-sm font-semibold text-amber-500 transition-colors hover:border-amber-500 hover:bg-amber-500/10 ${CARD_FRAME}`}
     >
       <ChevronsRightLeft className="h-6 w-6" aria-hidden />
-      <span>{t("web.detail.missing.fold")}</span>{" "}
-      <span className="text-xs font-medium text-amber-500/80">
+      <span id={titleId}>{t("web.detail.missing.fold")}</span>
+      <span id={countId} className="text-xs font-medium text-amber-500/80">
         {t("web.detail.missing.stackCount", { count })}
       </span>
     </button>
