@@ -485,19 +485,6 @@ func TestProbeInputReadableReadsBothEnds(t *testing.T) {
 	}
 }
 
-// rejectingProbeFunc runs a fake ffprobe that exits 1, so the error is the
-// real *exec.ExitError IsProbeRejection classifies, after calling before.
-func rejectingProbeFunc(t *testing.T, before func()) func(context.Context, string, string) (*ProbeData, error) {
-	t.Helper()
-	ffprobe := writeRejectingFFprobe(t)
-	return func(ctx context.Context, _ string, path string) (*ProbeData, error) {
-		if before != nil {
-			before()
-		}
-		return ProbeFile(ctx, ffprobe, path)
-	}
-}
-
 // stubProbeReadable replaces the storage check and its bounds for one test.
 func stubProbeReadable(t *testing.T, check func(string) error, timeout time.Duration, slots int) {
 	t.Helper()

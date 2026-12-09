@@ -61,26 +61,24 @@ func defaultHardwareDeinterlaceFilterForTest(_ context.Context, _, hwAccel, _ st
 
 // needsHardwareDeinterlaceProbe reports whether opts will run a GPU-side
 // deinterlace filter on hardware-decoded frames.
-//   - Copy video, tone-mapped graphs, CPU-decoded graphs, and SDR VideoToolbox
-//     (which lands decoded frames in system memory) never use one.
+//   - Copy video, tone-mapped graphs, CPU-decoded graphs, progressive sources,
+//     and SDR VideoToolbox never use one.
 //   - NVENC subtitle burn-in that downloads frames to CPU for libass or the
 //     CPU overlay deinterlaces with CPU bwdif after hwdownload rather than
 //     before it (see appendSDRDeinterlaceFilter). Bitmap burn-in composited
 //     on CUDA with overlay_cuda keeps frames on the GPU and uses the CUDA
 //     deinterlacer like any other GPU-only graph.
-//   - VAAPI and QSV skip a source marked SourceVideoProgressive, because
-//     deinterlace_vaapi is not free on progressive frames. The CUDA filters
-//     are, so NVENC keeps them for sources whose field order the probe could
-//     not read.
+//   - Progressive sources skip hardware deinterlacing on all backends; interlaced
+//     and unprobed sources (SourceVideoProgressive == false) keep it.
 func needsHardwareDeinterlaceProbe(opts TranscodeOpts) bool {
-	if strings.EqualFold(opts.TargetCodecVideo, "copy") || opts.ToneMapMode != "" || opts.SoftwareVideoDecode {
+	if strings.EqualFold(opts.TargetCodecVideo, "copy") || opts.ToneMapMode != "" || opts.SoftwareVideoDecode || opts.SourceVideoProgressive {
 		return false
 	}
 	switch opts.HWAccel {
 	case transcodeHWNVENC:
-		return !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0 || nvencGPUOverlayActive(opts)
+		return !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0 || nvencGPUOverlayActive(opts) || nvencGPUTextSubtitleActive(opts)
 	case transcodeHWVAAPI, transcodeHWQSV:
-		return !opts.SourceVideoProgressive
+		return true
 	default:
 		return false
 	}
@@ -107,15 +105,19 @@ func resolveHardwareDeinterlace(ctx context.Context, opts TranscodeOpts) (Transc
 	return keepNVENCOverlayDeinterlaced(opts), nil
 }
 
-// keepNVENCOverlayDeinterlaced turns overlay_cuda off for an SDR source that
-// may be interlaced when no CUDA deinterlacer passed its probe. The
-// overlay_cuda graph never downloads, so CPU bwdif has nowhere to run in it;
-// the CPU composite deinterlaces right after its download, as before
-// overlay_cuda. Tone-mapped graphs never deinterlace and are left alone.
+// keepNVENCOverlayDeinterlaced turns GPU subtitle compositing (overlay_cuda
+// and silo_subtitles_cuda) off for an SDR source that may be interlaced when no
+// CUDA deinterlacer passed its probe. Those GPU graphs never download, so CPU
+// bwdif has nowhere to run in them; the CPU composite deinterlaces right after
+// its download. Tone-mapped graphs never deinterlace and are left alone.
 func keepNVENCOverlayDeinterlaced(opts TranscodeOpts) TranscodeOpts {
-	if opts.nvencOverlayCUDAState == nvencOverlayCUDAEnabled && !opts.SourceVideoProgressive &&
-		needsHardwareDeinterlaceProbe(opts) && effectiveHardwareDeinterlaceFilter(opts) == "" {
-		opts.nvencOverlayCUDAState = nvencOverlayCUDADisabled
+	if !opts.SourceVideoProgressive && needsHardwareDeinterlaceProbe(opts) && effectiveHardwareDeinterlaceFilter(opts) == "" {
+		if opts.nvencOverlayCUDAState == nvencOverlayCUDAEnabled {
+			opts.nvencOverlayCUDAState = nvencOverlayCUDADisabled
+		}
+		if opts.HWAccel == transcodeHWNVENC && opts.gpuTextSubtitleState == gpuTextSubtitleEnabled {
+			opts.gpuTextSubtitleState = gpuTextSubtitleDisabled
+		}
 	}
 	return opts
 }
@@ -266,8 +268,19 @@ func vaapiDeinterlaceSmokeArgs(device, pixFmt string) []string {
 }
 
 // appendSDRDeinterlaceFilter inserts the appropriate deinterlace filter into
-// the SDR graph appended at args[start:].
+// the SDR graph appended at args[start:]. Progressive sources bypass
+// deinterlacing across all backends; interlaced and unknown sources keep it.
 func appendSDRDeinterlaceFilter(args []string, start int, opts TranscodeOpts) []string {
+	if opts.SourceVideoProgressive {
+		return args
+	}
+
+	// Hardware-surface VideoToolbox graphs keep frames as IOSurfaces, so CPU
+	// bwdif must never be prepended onto them.
+	if opts.HWAccel == transcodeHWVideoToolbox && videoToolboxUsesHardwareSurface(opts) {
+		return args
+	}
+
 	// CPU-decoded frames — and SDR VideoToolbox, which lands decoded frames in
 	// system memory without -hwaccel_output_format — deinterlace directly on
 	// CPU before any scaling, subtitle rendering, or upload.
@@ -275,16 +288,17 @@ func appendSDRDeinterlaceFilter(args []string, start int, opts TranscodeOpts) []
 		return prependDeinterlaceFilter(args, start, cpuDeinterlaceFilter)
 	}
 
-	// NVENC subtitle burn-in that composites on CPU (text, and bitmap without
-	// overlay_cuda) already downloads every decoded frame via
-	// hwSurfaceToCPUFilter. Deinterlacing right after that download avoids
-	// FFmpeg's bwdif_cuda/yadif_cuda -> hwdownload frames context mismatch on
-	// progressive frames (under deint=interlaced, CUDA deinterlacers pass
-	// progressive frames through in the decoder's hw_frames_ctx, which
-	// hwdownload rejects with EINVAL) without adding any CPU roundtrip. The
-	// overlay_cuda graph never downloads: its scale_cuda format conversion
-	// follows the CUDA deinterlacer, as on the GPU-only scale graphs.
-	if opts.HWAccel == transcodeHWNVENC && opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0 && !nvencGPUOverlayActive(opts) {
+	// NVENC subtitle burn-in that composites on CPU (text without
+	// silo_subtitles_cuda, and bitmap without overlay_cuda) already downloads
+	// every decoded frame via hwSurfaceToCPUFilter. Deinterlacing right after
+	// that download avoids FFmpeg's bwdif_cuda/yadif_cuda -> hwdownload frames
+	// context mismatch on progressive frames (under deint=interlaced, CUDA
+	// deinterlacers pass progressive frames through in the decoder's
+	// hw_frames_ctx, which hwdownload rejects with EINVAL) without adding any
+	// CPU roundtrip. The GPU-composited graphs never download: their scale_cuda
+	// format conversion follows the CUDA deinterlacer, as on the GPU-only scale
+	// graphs.
+	if opts.HWAccel == transcodeHWNVENC && opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0 && !nvencGPUOverlayActive(opts) && !nvencGPUTextSubtitleActive(opts) {
 		return insertDeinterlaceAfterHWDownload(args, start, opts, cpuDeinterlaceFilter)
 	}
 

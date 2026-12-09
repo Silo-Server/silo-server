@@ -58,7 +58,8 @@ var sharedRuntimeSchemas = sync.OnceValue(func() *baseSchemaSnapshot {
 // baseSchemaSnapshot. Production and standard test routers (deps.testRegister
 // == nil) use it to resolve base struct types to $ref without re-running Huma
 // reflection or message precomputation; callers that mutate or extend schemas
-// (GenerateOpenAPI, testRegister) use humaConfig() instead.
+// (GenerateOpenAPI, testRegister) use humaConfig() instead, unless a test only
+// adds probe types and opts into probeSchemaRegistry.
 type runtimeSchemaRegistry struct {
 	base      *baseSchemaSnapshot
 	seenForms map[string]bool
@@ -174,4 +175,66 @@ func (r *runtimeSchemaRegistry) MarshalJSON() ([]byte, error) {
 
 func (r *runtimeSchemaRegistry) MarshalYAML() (any, error) {
 	return nil, errReadOnlySchemaRegistry
+}
+
+// probeSchemaRegistry resolves base types read-only from the shared snapshot,
+// as runtimeSchemaRegistry does, and builds any other type, such as a test
+// probe's, in a registry of its own.
+type probeSchemaRegistry struct {
+	*runtimeSchemaRegistry
+	probes huma.Registry
+}
+
+func probeHumaConfig() huma.Config {
+	cfg := humaConfig()
+	cfg.Components.Schemas = &probeSchemaRegistry{
+		runtimeSchemaRegistry: newRuntimeSchemaRegistry(),
+		probes:                huma.NewMapRegistry(schemaRefPrefix, nativeSchemaName),
+	}
+	return cfg
+}
+
+func (r *probeSchemaRegistry) Schema(t reflect.Type, allowRef bool, hint string) *huma.Schema {
+	origType := t
+	t = derefType(t)
+	if t.Kind() == reflect.Array || t.Kind() == reflect.Slice {
+		origType = t
+	}
+	if alias, ok := r.aliases[t]; ok {
+		return r.Schema(alias, allowRef, hint)
+	}
+	if !schemaGetsRef(t) {
+		// Recurse through this registry, so a probe type inside a slice or
+		// map is built here rather than refused by the snapshot.
+		return huma.SchemaFromType(r, origType)
+	}
+	if _, ok := r.base.schemas[nativeSchemaName(origType, hint)]; ok {
+		return r.runtimeSchemaRegistry.Schema(origType, allowRef, hint)
+	}
+	return r.probes.Schema(origType, allowRef, hint)
+}
+
+func (r *probeSchemaRegistry) SchemaFromRef(ref string) *huma.Schema {
+	if s := r.runtimeSchemaRegistry.SchemaFromRef(ref); s != nil {
+		return s
+	}
+	return r.probes.SchemaFromRef(ref)
+}
+
+func (r *probeSchemaRegistry) TypeFromRef(ref string) reflect.Type {
+	if t := r.runtimeSchemaRegistry.TypeFromRef(ref); t != nil {
+		return t
+	}
+	return r.probes.TypeFromRef(ref)
+}
+
+// Map holds only the schemas built for probes; the base schemas stay
+// read-only.
+func (r *probeSchemaRegistry) Map() map[string]*huma.Schema {
+	return r.probes.Map()
+}
+
+func (r *probeSchemaRegistry) RegisterTypeAlias(t reflect.Type, alias reflect.Type) {
+	r.runtimeSchemaRegistry.RegisterTypeAlias(t, alias)
+	r.probes.RegisterTypeAlias(t, alias)
 }

@@ -46,21 +46,6 @@ func TestPolicyHostAuthorityAndCompetingWinner(t *testing.T) {
 	}
 }
 
-type savedGuestControl struct {
-	policy  GuestControlPolicy
-	readErr error
-	saved   []GuestControlPolicy
-}
-
-func (p *savedGuestControl) GuestControlPolicy(context.Context, int, string) (GuestControlPolicy, error) {
-	return p.policy, p.readErr
-}
-
-func (p *savedGuestControl) SaveGuestControlPolicy(_ context.Context, _ int, _ string, policy GuestControlPolicy) error {
-	p.saved = append(p.saved, policy)
-	return nil
-}
-
 type blockingGuestControl struct {
 	entered chan struct{}
 	release chan struct{}

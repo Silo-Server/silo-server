@@ -163,38 +163,9 @@ func (t stubTask) DefaultTriggers() []taskmanager.TriggerConfig {
 	return append([]taskmanager.TriggerConfig(nil), t.triggers...)
 }
 
-type conditionalStubTask struct {
-	stubTask
-	shouldRunCalled chan struct{}
-	shouldRunErr    error
-	mu              sync.Mutex
-	executeCalls    int
-}
-
 type manualOnlyStubTask struct{ stubTask }
 
 func (manualOnlyStubTask) ManualOnly() bool { return true }
-
-func (t *conditionalStubTask) ShouldRun(context.Context) (bool, error) {
-	select {
-	case t.shouldRunCalled <- struct{}{}:
-	default:
-	}
-	return false, t.shouldRunErr
-}
-
-func (t *conditionalStubTask) Execute(context.Context, taskmanager.ProgressReporter) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.executeCalls++
-	return nil
-}
-
-func (t *conditionalStubTask) executeCount() int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.executeCalls
-}
 
 func newFakeTrigger(cfg taskmanager.TriggerConfig) taskmanager.Trigger {
 	return &fakeTrigger{
@@ -289,15 +260,6 @@ func TestTaskManagerStartIgnoresSavedTriggersForManualOnlyTask(t *testing.T) {
 	if len(info.Triggers) != 0 || info.NextRunAt != nil {
 		t.Fatalf("manual-only task loaded triggers %#v (next run %v), want none", info.Triggers, info.NextRunAt)
 	}
-}
-
-// cleanStopTask stops when its context ends and reports success, as tasks that
-// keep partial work do.
-type cleanStopTask struct{ stubTask }
-
-func (cleanStopTask) Execute(ctx context.Context, _ taskmanager.ProgressReporter) error {
-	<-ctx.Done()
-	return nil
 }
 
 type reservedTask struct {

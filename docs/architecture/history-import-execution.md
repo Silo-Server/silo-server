@@ -26,7 +26,16 @@ establish media identity. Watch provider sync and webhook sync use the same matc
   and no longer serves the `/emby` route prefix, so Jellyfin sign-in is attempted once at
   the entered address. Jellyfin stores a whole-show or whole-season "mark played" on each
   episode, so those markers arrive as episode records. Season favorites are skipped because
-  Silo has no season favorite.
+  Silo has no season favorite. Every record carries the user's own Jellyfin rating as stored
+  (a thumbs up is 10, a thumbs down 1). Rated items that no other listing delivered arrive as
+  rating-only records: movies, shows, and episodes rated 6.5 or more from `Filters=Likes`, and
+  movies and shows rated lower from a read of every movie and show on a full import. No filter
+  lists those lower ratings on every supported version (`Dislikes` also lists every unrated
+  item on 10.9, 10.10, and 12, and lists liked items on 10.11). A lookback skips that read,
+  and the read leaves out episodes, whose ratings Silo does not keep. A rated favorite keeps
+  its rating on its favorite record; if the favorites listing fails, the rating listings
+  deliver rated favorites themselves, favorite included. If the resume list fails, a rated
+  item in progress came as no watch record, so its rating record counts on its own.
 - Emby: played and resumable movies and episodes, plus favorite movies, shows, and episodes.
   Hiding an item from Emby's Continue Watching leaves its user data unchanged; only
   `GET /Users/{id}/Items/Resume` leaves it out. That list shows at most one episode per show,

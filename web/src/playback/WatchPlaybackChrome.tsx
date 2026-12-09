@@ -9,7 +9,6 @@ import {
 } from "@/player/stillWatching";
 import { useSeekPreferences } from "@/hooks/queries/seekPreferences";
 import {
-  lazy,
   Suspense,
   useCallback,
   useContext,
@@ -38,7 +37,7 @@ import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import { codeNumber, numberText, useT, type Translate } from "@/i18n";
+import { codeNumber, lazyWithExtraMessages, numberText, useT, type Translate } from "@/i18n";
 import { fetchCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { useContinueWatching } from "@/hooks/queries/progress";
 import {
@@ -98,19 +97,21 @@ import { isInNextUpPromptWindow } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
 
 const importWatchPage = () => import("@/player/components/WatchPage");
-const WatchPage = lazy(() => importWatchPage().then((module) => ({ default: module.WatchPage })));
+const WatchPage = lazyWithExtraMessages(() =>
+  importWatchPage().then((module) => ({ default: module.WatchPage })),
+);
 
-// The post-roll screen animates with framer-motion, which is too large to load
-// on every launch for a screen that only appears at the end of an episode. The
-// host fetches it once an episode is playing, well before post-roll can begin.
+// The post-roll screen only appears at the end of an episode, so keep it out of
+// the launch bundle. The host fetches it once an episode is playing, well before
+// post-roll can begin.
 const importPlayingNextScreen = () => import("@/player/components/PlayingNextScreen");
-const PlayingNextScreen = lazy(() =>
+const PlayingNextScreen = lazyWithExtraMessages(() =>
   importPlayingNextScreen().then((module) => ({ default: module.PlayingNextScreen })),
 );
 
 // A shuffle's post-roll wraps the same screen; it loads only during shuffles.
 const importShufflePlayingNext = () => import("./ShufflePlayingNext");
-const ShufflePlayingNext = lazy(importShufflePlayingNext);
+const ShufflePlayingNext = lazyWithExtraMessages(importShufflePlayingNext);
 
 let playingNextScreenPrefetched = false;
 let shufflePlayingNextPrefetched = false;

@@ -283,11 +283,6 @@ func TestReadPacketsRefusals(t *testing.T) {
 	}
 }
 
-func text(idx *Index) *Track {
-	t, _ := idx.Track(textTrack)
-	return t
-}
-
 func TestReadIndexRejectsOtherFiles(t *testing.T) {
 	header := el(matroska.IDEBML, strEl(matroska.IDDocType, "matroska"))
 	for name, tt := range map[string]struct {
@@ -458,34 +453,6 @@ func TestCacheBoundsAbandonedIndexReads(t *testing.T) {
 					t.Fatalf("read after stalled workers finish: %v", err)
 				}
 			})
-		})
-	}
-}
-
-func BenchmarkReadPackets(b *testing.B) {
-	data := libraryFixture(b).build()
-	path := writeFixture(b, data)
-	ctx := context.Background()
-	idx, err := ReadIndex(ctx, path)
-	if err != nil {
-		b.Fatal(err)
-	}
-	for _, bench := range []struct {
-		name     string
-		from, to time.Duration
-	}{{"whole", WholeFrom, WholeTo}, {"window", ms(4000), ms(10_000)}} {
-		b.Run(bench.name, func(b *testing.B) {
-			var stats ReadStats
-			for b.Loop() {
-				res, err := ReadPackets(ctx, path, idx, textTrack, bench.from, bench.to, ReadOptions{})
-				if err != nil {
-					b.Fatal(err)
-				}
-				stats = res.Stats
-			}
-			b.ReportMetric(float64(stats.Reads), "reads/op")
-			b.ReportMetric(float64(stats.Bytes), "bytes-read/op")
-			b.ReportMetric(float64(len(data)), "file-bytes")
 		})
 	}
 }

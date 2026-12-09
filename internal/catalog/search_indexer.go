@@ -1376,6 +1376,8 @@ func (i *CatalogSearchIndexer) countIndexedVectors(ctx context.Context, itemType
 	return countCatalogSearchVectorDocuments(ctx, i.pool, itemTypes, model)
 }
 
+const loadCatalogSearchVectorsSQL = `SELECT media_item_id, embedding::halfvec FROM media_item_embeddings WHERE media_item_id = ANY($1) AND ($2 = '' OR model = $2)`
+
 // loadCatalogSearchVectors returns the stored vectors of contentIDs made by
 // model ("" => any model). An item whose vector came from another model is
 // absent, so its document opts out of semantic search until it is re-embedded.
@@ -1384,12 +1386,7 @@ func loadCatalogSearchVectors(ctx context.Context, pool *pgxpool.Pool, contentID
 	if pool == nil || len(contentIDs) == 0 {
 		return nil, nil
 	}
-	rows, err := pool.Query(ctx, `
-		SELECT media_item_id, embedding
-		FROM media_item_embeddings
-		WHERE media_item_id = ANY($1)
-		  AND ($2 = '' OR model = $2)
-	`, contentIDs, model)
+	rows, err := pool.Query(ctx, loadCatalogSearchVectorsSQL, contentIDs, model)
 	if err != nil {
 		return nil, fmt.Errorf("load catalog search vectors: %w", err)
 	}
@@ -1398,7 +1395,7 @@ func loadCatalogSearchVectors(ctx context.Context, pool *pgxpool.Pool, contentID
 	vectors := make(map[string][]float32, len(contentIDs))
 	for rows.Next() {
 		var contentID string
-		var vector pgvector.Vector
+		var vector pgvector.HalfVector
 		if err := rows.Scan(&contentID, &vector); err != nil {
 			return nil, fmt.Errorf("scan catalog search vector: %w", err)
 		}

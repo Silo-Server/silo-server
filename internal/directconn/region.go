@@ -14,6 +14,7 @@ import (
 
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
+	"github.com/darthShadow/shunpike/coordination/signaling"
 )
 
 // The region's envelope numbers for each device and API-host pair, and for each
@@ -55,7 +56,7 @@ const (
 // keys of the device streams it serves.
 type regionSlot struct {
 	mu     sync.Mutex
-	region *server.Region
+	region *signaling.Region
 	closed bool
 	// streams counts each device's open streams; a replaced stream briefly
 	// overlaps its successor. The engine's own local stream is not counted.
@@ -90,7 +91,7 @@ func (s *regionSlot) streamKeys() []protocol.NodeKey {
 
 // get returns the region, building it on the first call. It returns net.ErrClosed
 // after close.
-func (s *regionSlot) get(build func() (*server.Region, error)) (*server.Region, error) {
+func (s *regionSlot) get(build func() (*signaling.Region, error)) (*signaling.Region, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -107,7 +108,7 @@ func (s *regionSlot) get(build func() (*server.Region, error)) (*server.Region, 
 }
 
 // peek returns the region if it exists, and builds none.
-func (s *regionSlot) peek() *server.Region {
+func (s *regionSlot) peek() *signaling.Region {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.region
@@ -127,9 +128,9 @@ func (s *regionSlot) close() error {
 // getRegion builds the signaling region of the replica that runs the engine. It
 // shares the coordination server and the peer cache, so a revoked entry stops
 // admitting at once.
-func (c *Coordination) getRegion() (*server.Region, error) {
-	return c.region.get(func() (*server.Region, error) {
-		region, err := server.NewRegion(server.RegionOptions{
+func (c *Coordination) getRegion() (*signaling.Region, error) {
+	return c.region.get(func() (*signaling.Region, error) {
+		region, err := signaling.NewRegion(signaling.RegionOptions{
 			Server: c.srv, Directory: c.directory, Clock: c.cfg.Clock,
 			Logger: c.log.With(slog.String("component", "directconn")),
 			Budget: protocol.Budget{Limits: protocol.BudgetLimits{
@@ -176,11 +177,11 @@ func (c *Coordination) DialLocal(ctx context.Context) (net.Conn, error) {
 
 // RegionStats returns the region's counters: admitted streams, dropped frames and
 // closes by reason, and replaced streams.
-func (c *Coordination) RegionStats() server.RegionStats {
+func (c *Coordination) RegionStats() signaling.RegionStats {
 	if r := c.region.peek(); r != nil {
 		return r.Stats()
 	}
-	return server.RegionStats{}
+	return signaling.RegionStats{}
 }
 
 // logRegionCounters logs the region's drops and closes until ctx ends; see
@@ -194,7 +195,7 @@ func (c *Coordination) logRegionCounters(ctx context.Context) {
 // rise: Debug for dropped frames, Info for closed streams. The region only
 // counts, so a flood costs at most one line per reason per interval. It returns
 // when ctx ends.
-func logRegionStats(ctx context.Context, log *slog.Logger, stats func() server.RegionStats) {
+func logRegionStats(ctx context.Context, log *slog.Logger, stats func() signaling.RegionStats) {
 	ticker := time.NewTicker(regionLogInterval)
 	defer ticker.Stop()
 	droppedLogged, closedLogged := map[string]uint64{}, map[string]uint64{}

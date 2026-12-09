@@ -49,9 +49,11 @@ const (
 	reasonHWKilled             = "hw_killed"
 	reasonHWTimeout            = "hw_timeout"
 	reasonCPUTimeout           = "cpu_timeout"
-	// extractThreads caps decoder and filter threads per single-frame ffmpeg
-	// run so background frame extraction does not spawn a decoder thread per
-	// host core (matching trickplay's runThreads).
+	// extractThreads caps filter and encoder threads per single-frame ffmpeg
+	// run so background frame extraction does not spawn a filter thread per
+	// host core (matching trickplay's runThreads). mediasample leaves the
+	// decoder at ffmpeg's default for images, so the seek still finishes
+	// within the extraction budgets.
 	extractThreads = 2
 	// softwareToneMapProbeTimeout budgets the ffmpeg capability listings
 	// that HDR tone mapping needs before its first extraction; see

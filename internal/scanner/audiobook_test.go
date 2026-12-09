@@ -15,8 +15,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -40,86 +38,6 @@ func (f *fakeFilesystemItemWriter) Upsert(_ context.Context, item *models.MediaI
 	cp := *item
 	f.upserts = append(f.upserts, &cp)
 	return nil
-}
-
-type fakeAudiobookPosterExec struct {
-	calls int
-	query string
-	args  []any
-}
-
-func (f *fakeAudiobookPosterExec) Exec(_ context.Context, query string, args ...any) (pgconn.CommandTag, error) {
-	f.calls++
-	f.query = query
-	f.args = append([]any(nil), args...)
-	return pgconn.CommandTag{}, nil
-}
-
-type fakeAudiobookPosterReader struct {
-	posterPath string
-	err        error
-	calls      int
-}
-
-func (f *fakeAudiobookPosterReader) GetPosterPath(context.Context, string) (string, error) {
-	f.calls++
-	return f.posterPath, f.err
-}
-
-type fakeScannerCoverCacher struct {
-	calls     int
-	data      []byte
-	contentID string
-}
-
-func (f *fakeScannerCoverCacher) CacheAudiobookCover(_ context.Context, data []byte, contentID string) (string, string, error) {
-	f.calls++
-	f.data = append([]byte(nil), data...)
-	f.contentID = contentID
-	return "local/audiobooks/" + contentID + "/poster/original.test-revision.webp", "thumbhash", nil
-}
-
-func TestApplyAudiobookEmbeddedCoverStoresPosterDuringScan(t *testing.T) {
-	dir := t.TempDir()
-	ffmpegPath := filepath.Join(dir, "ffmpeg")
-	writeFakeTool(t, ffmpegPath, "#!/bin/sh\nprintf cover-bytes\n")
-
-	exec := &fakeAudiobookPosterExec{}
-	cacher := &fakeScannerCoverCacher{}
-
-	applied, err := applyAudiobookEmbeddedCover(
-		context.Background(),
-		&fakeAudiobookPosterReader{},
-		exec,
-		ffmpegPath,
-		cacher,
-		"/library/Author/Book/book.m4b",
-		"content-1",
-	)
-	if err != nil {
-		t.Fatalf("applyAudiobookEmbeddedCover: %v", err)
-	}
-	if !applied {
-		t.Fatal("applied = false, want true")
-	}
-	if string(cacher.data) != "cover-bytes" || cacher.contentID != "content-1" {
-		t.Fatalf("cacher got data=%q contentID=%q", string(cacher.data), cacher.contentID)
-	}
-	if exec.calls != 1 {
-		t.Fatalf("Exec calls = %d, want 1", exec.calls)
-	}
-	if len(exec.args) != 3 {
-		t.Fatalf("Exec args = %#v, want 3 args", exec.args)
-	}
-	if exec.args[0] != "local/audiobooks/content-1/poster/original.test-revision.webp" {
-		t.Fatalf("poster arg = %#v", exec.args[0])
-	}
-	if exec.args[1] != "thumbhash" || exec.args[2] != "content-1" {
-		t.Fatalf("thumb/content args = %#v", exec.args)
-	}
-	if !strings.Contains(exec.query, "poster_path = $1") {
-		t.Fatalf("query did not update poster_path: %s", exec.query)
-	}
 }
 
 // A missing or misconfigured ffprobe binary must not look like an empty

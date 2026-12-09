@@ -12,12 +12,15 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/trickplay"
 )
 
 // TrickplaySheets opens published seek-bar preview sheets
-// (*trickplay.Reader).
+// (*trickplay.Reader). OpenSheet reports NotModified, with no body, when
+// opts.IfNoneMatch matches the sheet's ETag.
 type TrickplaySheets interface {
-	OpenSheet(ctx context.Context, fileID, width, index int) (io.ReadCloser, string, bool, error)
+	OpenSheet(ctx context.Context, fileID, width, index int, opts trickplay.SheetOpenOptions) (trickplay.OpenedSheet, bool, error)
 }
 
 // The Jellyfin trickplay routes. Clients read the Trickplay member of an item
@@ -51,7 +54,10 @@ func (h *PlaybackHandler) HandleTrickplaySheet(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	body, etag, ok, err := h.Trickplay.OpenSheet(r.Context(), version.FileID, width, index)
+	sheet, ok, err := h.Trickplay.OpenSheet(r.Context(), version.FileID, width, index, trickplay.SheetOpenOptions{
+		IfNoneMatch:  strings.Join(r.Header.Values("If-None-Match"), ","),
+		MetadataOnly: r.Method == http.MethodHead,
+	})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "jellycompat: reading trickplay sheet failed", "component", "jellycompat", "file_id", version.FileID, "error", err)
 		writeError(w, http.StatusInternalServerError, "ServerError", "Failed to read trickplay sheet")
@@ -61,21 +67,26 @@ func (h *PlaybackHandler) HandleTrickplaySheet(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusNotFound, "NotFound", "Trickplay sheet not found")
 		return
 	}
-	defer func() { _ = body.Close() }()
+	if sheet.Body != nil {
+		defer func() { _ = sheet.Body.Close() }()
+	}
 	header := w.Header()
-	header.Set("ETag", etag)
+	header.Set("ETag", sheet.ETag)
 	// A sheet URL can resolve to another file after a version switch, or to
 	// another revision after regeneration. Revalidate before reusing it.
 	header.Set("Cache-Control", "private, no-cache")
-	if r.Header.Get("If-None-Match") == etag {
+	if sheet.NotModified {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 	header.Set("Content-Type", "image/jpeg")
 	header.Set("X-Content-Type-Options", "nosniff")
+	if sheet.HasSize {
+		header.Set("Content-Length", strconv.FormatInt(sheet.Size, 10))
+	}
 	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = io.Copy(w, body)
+	if r.Method != http.MethodHead && sheet.Body != nil {
+		_, _ = io.Copy(w, sheet.Body)
 	}
 }
 
@@ -111,8 +122,8 @@ func (h *PlaybackHandler) HandleTrickplayPlaylist(w http.ResponseWriter, r *http
 		query.Set("PlaySessionId", grant)
 	}
 	w.Header().Set("Content-Type", "application/x-mpegURL")
-	w.Header().Set("Cache-Control", "private, no-cache")
-	_, _ = io.WriteString(w, trickplayPlaylist(*grid, query.Encode()))
+	w.Header().Set("Cache-Control", "private, no-cache, no-transform")
+	playback.WriteHLSManifest(w, r, []byte(trickplayPlaylist(*grid, query.Encode())))
 }
 
 // trickplayPlaylist writes the image playlist of grid's sheets.

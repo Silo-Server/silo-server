@@ -413,23 +413,6 @@ func countNotifierKind(events []notifierEvent, kind string) int {
 	return count
 }
 
-type timedSourceStore struct {
-	recordingSubtitleStore
-	sub  subtitles.DownloadedSubtitle
-	data []byte
-}
-
-func (s *timedSourceStore) GetSubtitleContent(context.Context, int) (*subtitles.DownloadedSubtitle, []byte, error) {
-	sub := s.sub
-	return &sub, append([]byte(nil), s.data...), nil
-}
-
-type timedSourceLister []subtitles.DownloadedSubtitle
-
-func (l timedSourceLister) ListDownloadedSubtitles(context.Context, int) ([]subtitles.DownloadedSubtitle, error) {
-	return l, nil
-}
-
 type singleFileResolver struct{ file *models.MediaFile }
 
 func (r singleFileResolver) GetByID(context.Context, int) (*models.MediaFile, error) {

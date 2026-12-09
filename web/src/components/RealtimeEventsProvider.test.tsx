@@ -9,8 +9,6 @@ import {
 } from "@/api/client";
 import type { ReactNode } from "react";
 import {
-  useEventChannel,
-  useRealtimeConnectionState,
   useRealtimeEvents,
   useRealtimeEventsActions,
   type RealtimeEventsActionsContextValue,
@@ -1720,93 +1718,6 @@ describe("RealtimeEventsProvider", () => {
   });
 
   describe("context split", () => {
-    it("does not re-render channel or action consumers when connectionState transitions", async () => {
-      const queryClient = new QueryClient();
-      const onChannelRender = vi.fn();
-      const onActionsRender = vi.fn<(actions: RealtimeEventsActionsContextValue) => void>();
-      const onStateRender = vi.fn();
-      const onCombinedRender = vi.fn();
-
-      function ChannelConsumer({ onRender }: { onRender: () => void }) {
-        useEventChannel("catalog");
-        onRender();
-        return null;
-      }
-
-      function ActionsConsumer({
-        onRender,
-      }: {
-        onRender: (actions: RealtimeEventsActionsContextValue) => void;
-      }) {
-        onRender(useRealtimeEventsActions());
-        return null;
-      }
-
-      function StateConsumer({ onRender }: { onRender: () => void }) {
-        const connectionState = useRealtimeConnectionState();
-        onRender();
-        return <span data-testid="connection-state">{connectionState}</span>;
-      }
-
-      function CombinedConsumer({ onRender }: { onRender: () => void }) {
-        const { connectionState } = useRealtimeEvents();
-        onRender();
-        return <span data-testid="combined-state">{connectionState}</span>;
-      }
-
-      const { view } = await renderProvider(
-        queryClient,
-        <>
-          <ChannelConsumer onRender={onChannelRender} />
-          <ActionsConsumer onRender={onActionsRender} />
-          <StateConsumer onRender={onStateRender} />
-          <CombinedConsumer onRender={onCombinedRender} />
-        </>,
-      );
-
-      expect(view.getByTestId("connection-state").textContent).toBe("connecting");
-      expect(view.getByTestId("combined-state").textContent).toBe("connecting");
-      expect(onChannelRender).toHaveBeenCalledTimes(1);
-      expect(onActionsRender).toHaveBeenCalledTimes(1);
-      expect(onStateRender).toHaveBeenCalledTimes(1);
-      expect(onCombinedRender).toHaveBeenCalledTimes(1);
-
-      const socket = FakeWebSocket.instances[0]!;
-      await act(async () => {
-        socket.readyState = FakeWebSocket.OPEN;
-        socket.onopen?.();
-      });
-
-      expect(view.getByTestId("connection-state").textContent).toBe("live");
-      expect(view.getByTestId("combined-state").textContent).toBe("live");
-      expect(onChannelRender).toHaveBeenCalledTimes(1);
-      expect(onActionsRender).toHaveBeenCalledTimes(1);
-      expect(onStateRender).toHaveBeenCalledTimes(2);
-      expect(onCombinedRender).toHaveBeenCalledTimes(2);
-
-      await act(async () => {
-        socket.emitClose();
-      });
-
-      expect(view.getByTestId("connection-state").textContent).toBe("disconnected");
-      expect(view.getByTestId("combined-state").textContent).toBe("disconnected");
-      expect(onChannelRender).toHaveBeenCalledTimes(1);
-      expect(onActionsRender).toHaveBeenCalledTimes(1);
-      expect(onStateRender).toHaveBeenCalledTimes(3);
-      expect(onCombinedRender).toHaveBeenCalledTimes(3);
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000);
-      });
-
-      expect(view.getByTestId("connection-state").textContent).toBe("connecting");
-      expect(view.getByTestId("combined-state").textContent).toBe("connecting");
-      expect(onChannelRender).toHaveBeenCalledTimes(1);
-      expect(onActionsRender).toHaveBeenCalledTimes(1);
-      expect(onStateRender).toHaveBeenCalledTimes(4);
-      expect(onCombinedRender).toHaveBeenCalledTimes(4);
-    });
-
     it("observes current connectionState in awaitAdminJob without changing its identity", async () => {
       setProfileId("profile-1");
       mockState.profile = { id: "profile-1", has_pin: false, is_primary: true } as never;
