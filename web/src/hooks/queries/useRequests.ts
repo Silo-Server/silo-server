@@ -1,17 +1,16 @@
 import {
   useInfiniteQuery,
-  useIsMutating,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
-  type MutationKey,
   type Query,
 } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
-import { v2 } from "@/api/v2/request";
+import { v2, type V2Body } from "@/api/v2/request";
 import {
   browseDiscoverV2,
   cancelMediaRequestV2,
@@ -284,28 +283,25 @@ function sameSearchOtherPage(previous: readonly unknown[], next: readonly unknow
   return previous.slice(0, 5).every((part, index) => part === next[index]);
 }
 
-/**
- * Sends a media request. mutationKey lets other components see it in flight;
- * onSettled runs once the request settles, and the mutation
- * stays pending until the promise it returns settles.
- */
-export function useCreateMediaRequest(options?: {
-  mutationKey?: MutationKey;
-  onSettled?: () => Promise<unknown>;
-}) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    retry: false,
-    mutationKey: options?.mutationKey,
-    mutationFn: (body: CreateMediaRequestInput) => createMediaRequestV2(body),
-    onSettled: options?.onSettled,
+/** The toasts and cache refresh every media request submission shares. */
+function mediaRequestCreateCallbacks(queryClient: ReturnType<typeof useQueryClient>) {
+  return {
     onSuccess: () => {
       toast.success(t("web.common.requests.toast.submitted"));
       invalidateRequestSurfaces(queryClient);
     },
-    onError: (err) => {
+    onError: (err: Error) => {
       toast.error(err instanceof Error ? err.message : t("requests.error.create"));
     },
+  };
+}
+
+export function useCreateMediaRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: (body: CreateMediaRequestInput) => createMediaRequestV2(body),
+    ...mediaRequestCreateCallbacks(queryClient),
   });
 }
 
@@ -412,15 +408,45 @@ export type SeasonRequest =
 
 const NO_SEASON_REQUEST: SeasonRequest = { kind: "none" };
 const SEASON_REQUESTED: SeasonRequest = { kind: "requested" };
+const SEASON_REQUEST_MUTATION = ["requests", "season-request"] as const;
+
+interface SeasonRequestVariables {
+  seriesId: string;
+  seasonId: string;
+  body: V2Body<"POST /api/v2/requests">;
+}
+
+/** A refusal that will not change on retry: a 4xx other than a 409 conflict. */
+function isRequestRefusal(err: unknown): boolean {
+  return (
+    err instanceof V2ProblemError && err.status >= 400 && err.status < 500 && err.status !== 409
+  );
+}
+
+/**
+ * Marks every request state of the title stale and reads the ones on screen
+ * again, joining a read already under way. A stale state is held (offers
+ * nothing) until a read answers, so an inactive season reads again when it
+ * is next shown and offers nothing before that.
+ */
+function rereadTitle(queryClient: ReturnType<typeof useQueryClient>, seriesId: string) {
+  const queryKey = requestKeys.seasonStateTitle(seriesId);
+  void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+  return queryClient.refetchQueries({ queryKey, type: "active" }, { cancelRefetch: false });
+}
 
 /**
  * A season's request state (getCatalogItemRequestState) and the request it
  * offers. The read is cheap and runs only while enabled, on servers with the
  * unavailable-episodes capability; a failed read offers nothing. Requesting
- * posts the server's body unchanged, then re-reads every season of the title.
- * Until that re-read answers, the requesting chip reads Requesting… and every
- * other Request chip of the title holds, so no chip offers a request the
- * server may already have.
+ * posts the server's body unchanged. Whatever the post's outcome, every
+ * season of the title is then read again, and until a read answers the
+ * season in flight reads Requesting… (Requested once the post succeeded)
+ * and the title's other seasons offer nothing. A failed read keeps holding
+ * until a later read answers; the request is never posted again on its own.
+ * Only a refusal (a 4xx other than 409) keeps the season from being offered
+ * again on this page: the server can answer requestable for a season TMDB
+ * does not list, then refuse it.
  */
 export function useSeasonRequest(
   season: { content_id: string; series_id?: string | null },
@@ -429,56 +455,69 @@ export function useSeasonRequest(
 ): SeasonRequest {
   const queryClient = useQueryClient();
   const seriesId = season.series_id ?? "";
-  const titleKey = requestKeys.seasonStateTitle(seriesId);
-  const available = useUnavailableEpisodesAvailable(enabled && !!season.content_id);
+  const seasonId = season.content_id;
+  const available = useUnavailableEpisodesAvailable(enabled && !!seasonId);
+  const stateKey = requestKeys.seasonState(seriesId, seasonId, libraryId);
   const state = useQuery({
-    queryKey: requestKeys.seasonState(seriesId, season.content_id, libraryId),
+    queryKey: stateKey,
     queryFn: ({ signal }) =>
       v2("GET /api/v2/catalog/items/{id}/request-state", {
-        path: { id: season.content_id },
+        path: { id: seasonId },
         query: libraryId ? { library_id: String(libraryId) } : {},
         signal,
       }),
     enabled: available && !!seriesId,
   });
-  const createKey = [...titleKey, "create"] as const;
-  const create = useCreateMediaRequest({
-    mutationKey: createKey,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: titleKey, refetchType: "all" }),
-  });
-  const titleHeld = useIsMutating({ mutationKey: createKey }) > 0;
+  // The season a request from here succeeded for, until its re-read settles.
+  const [sentFor, setSentFor] = useState<string | null>(null);
+  // The season the server refused a request from here for.
+  const [refusedFor, setRefusedFor] = useState<string | null>(null);
   // isPending only turns true on the next render, so a double click would
   // otherwise send the request twice.
   const sending = useRef(false);
-  // The season a request from here succeeded for: it reads Requested from then on.
-  const [sentFor, setSentFor] = useState<string | null>(null);
-  // The season a request from here failed for. The server can answer
-  // requestable for a season TMDB does not list and then refuse it, so the
-  // season is not offered again on this page.
-  const [failedFor, setFailedFor] = useState<string | null>(null);
+  const { onSuccess, onError } = mediaRequestCreateCallbacks(queryClient);
+  const create = useMutation({
+    mutationKey: SEASON_REQUEST_MUTATION,
+    retry: false,
+    mutationFn: ({ body }: SeasonRequestVariables) => createMediaRequestV2(body),
+    onSuccess: (_data, variables) => {
+      setSentFor(variables.seasonId);
+      onSuccess();
+    },
+    onError: (err, variables) => {
+      if (isRequestRefusal(err)) setRefusedFor(variables.seasonId);
+      onError(err);
+    },
+    // Awaited: the post stays in flight, and the title held, until the re-read settles.
+    onSettled: (_data, _err, variables) => rereadTitle(queryClient, variables.seriesId),
+  });
+  const inFlight = useMutationState({
+    filters: { mutationKey: SEASON_REQUEST_MUTATION, status: "pending" },
+    select: (mutation) => mutation.state.variables as SeasonRequestVariables | undefined,
+  }).filter((variables) => variables?.seriesId === seriesId);
 
   if (!available) return NO_SEASON_REQUEST;
-  if (sentFor === season.content_id) return SEASON_REQUESTED;
-  if (create.isPending) return { kind: "requestable", pending: true, request: () => {} };
-  if (titleHeld || state.isError || !state.data) return NO_SEASON_REQUEST;
+  if (inFlight.some((variables) => variables?.seasonId === seasonId)) {
+    return sentFor === seasonId
+      ? SEASON_REQUESTED
+      : { kind: "requestable", pending: true, request: () => {} };
+  }
+  const held = inFlight.length > 0 || queryClient.getQueryState(stateKey)?.isInvalidated === true;
+  if (held || state.isError || !state.data) return NO_SEASON_REQUEST;
   const answer = state.data;
   if (answer.state === "requested") return SEASON_REQUESTED;
-  if (answer.state !== "requestable" || !answer.request || failedFor === season.content_id) {
+  if (answer.state !== "requestable" || !answer.request || refusedFor === seasonId) {
     return NO_SEASON_REQUEST;
   }
   const body = answer.request;
-  const seasonId = season.content_id;
   return {
     kind: "requestable",
     pending: false,
     request: () => {
       if (sending.current) return;
       sending.current = true;
-      create.mutate(body as CreateMediaRequestInput, {
-        onSuccess: () => setSentFor(seasonId),
-        onError: () => setFailedFor(seasonId),
-        onSettled: () => (sending.current = false),
-      });
+      setSentFor(null);
+      create.mutate({ seriesId, seasonId, body }, { onSettled: () => (sending.current = false) });
     },
   };
 }
