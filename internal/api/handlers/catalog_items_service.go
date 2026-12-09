@@ -379,6 +379,39 @@ func (h *CatalogResourceHandler) ItemEpisodes(ctx context.Context, v ItemViewer,
 	return h.items.buildEpisodeResponses(ctx, v, episodes), nil
 }
 
+// ItemUnavailableEpisodes answers the listed, dated episodes of a stored
+// season item that no library has a file for: the ones still to air and the
+// aired ones still missing. The client tells them apart by its own date. A
+// synthetic season has no provider listing, so it has none.
+func (h *CatalogResourceHandler) ItemUnavailableEpisodes(ctx context.Context, v ItemViewer, id string) ([]EpisodeView, error) {
+	const failed = "Failed to list unavailable episodes"
+	if h.items.seasonRepo == nil {
+		return nil, apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
+	season, err := h.items.seasonRepo.GetByID(ctx, id)
+	if err != nil {
+		if !errors.Is(err, catalog.ErrSeasonNotFound) {
+			return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
+		}
+		seriesID, _, ok := parseSyntheticSeasonID(id)
+		if !ok {
+			return nil, apiError(http.StatusNotFound, "not_found", "Item not found")
+		}
+		if err := h.ensureSeriesVisible(ctx, v, seriesID, failed); err != nil {
+			return nil, err
+		}
+		return []EpisodeView{}, nil
+	}
+	if err := h.ensureSeriesVisible(ctx, v, season.SeriesID, failed); err != nil {
+		return nil, err
+	}
+	episodes, err := h.items.episodeRepo.ListFilelessBySeasonID(ctx, season.ContentID)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
+	}
+	return h.items.buildEpisodeResponses(ctx, v, episodes), nil
+}
+
 // ensureSeriesVisible is the access and presentation-library check every
 // series-scoped read runs first; failed names the 500 message of the caller.
 func (h *CatalogResourceHandler) ensureSeriesVisible(ctx context.Context, v ItemViewer, seriesID, failed string) error {

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { Fragment, useMemo, useRef, type ReactNode } from "react";
 import { Play } from "lucide-react";
 import type { EpisodeListItem } from "@/api/types";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
@@ -34,6 +34,13 @@ import WatchProgressBar from "@/components/WatchProgressBar";
  */
 const VISIBLE_EPISODE_ROWS = 4;
 
+/** A card for an episode the season has no file for, placed by episode number. */
+export interface EpisodeGridExtra {
+  key: string;
+  episodeNumber: number;
+  node: ReactNode;
+}
+
 interface SeasonEpisodeGridProps {
   episodes: EpisodeListItem[];
   /**
@@ -48,6 +55,11 @@ interface SeasonEpisodeGridProps {
   libraryId?: number;
   /** The series' episode labels; "air_date" leads each caption with its title, not its code. */
   episodeLabels?: string;
+  /**
+   * Cards for episodes the season has no file for (missing or not aired yet),
+   * placed among the episodes by episode number.
+   */
+  extras?: EpisodeGridExtra[];
 }
 
 export default function SeasonEpisodeGrid({
@@ -57,11 +69,15 @@ export default function SeasonEpisodeGrid({
   episodeLinkState,
   libraryId,
   episodeLabels,
+  extras = [],
 }: SeasonEpisodeGridProps) {
   const t = useT();
   const { prefs: overlayPrefs, quickActionMode } = useOverlayPrefs();
   const spoilerPrefs = useEpisodeSpoilerPrefs();
-  const setGridRef = useGridRowCap<HTMLDivElement>(VISIBLE_EPISODE_ROWS, episodes.length);
+  const setGridRef = useGridRowCap<HTMLDivElement>(
+    VISIBLE_EPISODE_ROWS,
+    episodes.length + extras.length,
+  );
   const playbackById = useMemo(
     () => new Map((playbackEpisodes ?? []).map((episode) => [episode.content_id, episode])),
     [playbackEpisodes],
@@ -71,7 +87,7 @@ export default function SeasonEpisodeGrid({
     return <EpisodeGridSkeleton />;
   }
 
-  if (episodes.length === 0) {
+  if (episodes.length === 0 && extras.length === 0) {
     return (
       <div className="border-border text-muted-foreground bg-surface rounded-lg border p-5 text-sm">
         {t("web.detail.seasons.noEpisodes")}
@@ -86,19 +102,31 @@ export default function SeasonEpisodeGrid({
       // scrollport clips both axes, and the cap adds this padding back.
       className="overlay-scroll -mt-1 grid grid-cols-2 gap-4 overflow-y-auto pt-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
     >
-      {episodes.map((episode) => (
-        <SeasonEpisodeCard
-          key={episode.content_id}
-          episode={episode}
-          playbackEpisode={playbackById.get(episode.content_id) ?? episode}
-          episodeLinkState={episodeLinkState}
-          libraryId={libraryId}
-          episodeLabels={episodeLabels}
-          overlayPrefs={overlayPrefs}
-          quickActionMode={quickActionMode}
-          spoilerPrefs={spoilerPrefs}
-        />
-      ))}
+      {[
+        ...episodes.map((episode) => ({
+          key: episode.content_id,
+          episodeNumber: episode.episode_number,
+          node: (
+            <SeasonEpisodeCard
+              key={episode.content_id}
+              episode={episode}
+              playbackEpisode={playbackById.get(episode.content_id) ?? episode}
+              episodeLinkState={episodeLinkState}
+              libraryId={libraryId}
+              episodeLabels={episodeLabels}
+              overlayPrefs={overlayPrefs}
+              quickActionMode={quickActionMode}
+              spoilerPrefs={spoilerPrefs}
+            />
+          ),
+        })),
+        ...extras,
+      ]
+        // Stable sort: equal numbers keep the episodes first.
+        .sort((a, b) => a.episodeNumber - b.episodeNumber)
+        .map((entry) => (
+          <Fragment key={entry.key}>{entry.node}</Fragment>
+        ))}
     </div>
   );
 }
