@@ -462,12 +462,15 @@ their records. `HandleReport`:
    (`nodecontrol.PublisherID`). The core's clock sets the capture time, and any
    reported time more than 30 seconds past the core's clock is moved back to
    that bound. Each API replica remembers a digest of every field it last wrote
-   for the node. While Redis still holds that write (the same metadata value
-   and field count), one script sets only the changed fields and deletes the
-   removed ones. Otherwise, when every field changed or the change exceeds 512
-   fields, and on every 60th report (`SILO_STREAM_TELEMETRY_FULL_RESYNC_EVERY`),
-   it deletes and rewrites the whole hash. A write from another replica or an
-   evicted key therefore costs one full write, never a mixed snapshot.
+   for the node, and the sequence of that report. When the next report it takes
+   is the one right after, one script sets only the changed fields and deletes
+   the removed ones, provided Redis still holds that write (the same metadata
+   value and field count). Otherwise it deletes and rewrites the whole hash: on
+   a sequence gap, which means another replica took the reports in between,
+   when the script refuses, when every field changed or the change exceeds 512
+   fields, and on every 60th report (`SILO_STREAM_TELEMETRY_FULL_RESYNC_EVERY`).
+   A write from another replica or an evicted key therefore costs one full
+   write, never a mixed snapshot.
 
 Bounds: 2,000 sessions and 2,000 transfers per report (`413` beyond), inside the
 1 MiB body. A node with more sends the newest sessions and the most recently
@@ -481,15 +484,23 @@ next one.
 
 Report and log bodies of 256 bytes or more go gzipped (`Content-Encoding:
 gzip`, `httpstream.GzipRequestBody` at `gzip.BestSpeed`) when that makes them
-smaller. The signature's `b` covers the body as sent. `HandleReport` and
-`HandleLogs` bound both the compressed body and its decompressed form at 1 MiB
-(`413` when the decompressed form is larger), answer `415` to any other content
-coding, and answer with `Accept-Encoding: gzip` (RFC 7694), as `HandleConfig`
-does. The node starts with gzip on and follows each
-configuration read: an answer without that header turns gzip off, one with it
-turns it back on. A report or log batch that gets `400` or `415` without the
-header is sent again plain at once and turns gzip off, so a core that predates
-gzip bodies loses nothing during a rolling upgrade.
+smaller. The signature's `b` covers the body as sent, so the signature check
+refuses a body over 1 MiB as sent with its `401` before any handler runs.
+`HandleReport` and `HandleLogs` answer `413` when the decompressed body is over
+1 MiB, answer `415` to any other content coding, and answer with
+`Accept-Encoding: gzip` (RFC 7694), as `HandleConfig` does. A node never sends
+either: it bounds the plain body at 1 MiB, and gzip only shrinks it.
+
+The node starts with gzip on and follows each configuration read: an answer
+without that header turns gzip off, one with it turns it back on. A report or
+log batch that gets `400` or `415` without the header is sent again plain at
+once, and the node then sends plain for five minutes whatever configuration
+reads say, since during a rolling upgrade its calls reach upgraded and older
+replicas alike. An older core charges the refused gzip batch to the node's log
+byte budget, so the plain resend can get `429`; the node then resends it,
+waiting one second and doubling, within the call's ten-second bound, so the
+batch survives the log shipper's single attempt at shutdown. A core that
+predates gzip bodies therefore loses nothing during a rolling upgrade.
 
 ## Logs
 
