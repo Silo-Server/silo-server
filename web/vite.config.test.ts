@@ -169,11 +169,22 @@ describe("extraMessageIdsIn", () => {
       // scope = "settings" makes this web.settings.playback.title.
       "t(`web.${scope}.playback.title`)",
       't("web.settings." + field)',
+      // suffix = ".settings.playback.title" or ".title" builds the same id.
+      "t(`web${suffix}`)",
+      't("web.settings.playback" + suffix)',
       // Every id these can build is in the app part.
       "t(`error.field.${code}`)",
       "t(`web.settings.overlays.${corner}`)",
+      't("error" + suffix)',
     ].join(";");
-    expect(extraMessageIdsIn(code, keys)).toEqual(["web.${…}", "web.settings.${…}"]);
-    expect(extraMessageIdsIn(code, keys, ["web.", "web.settings."])).toEqual([]);
+    expect(extraMessageIdsIn(code, keys)).toEqual([
+      "web${…}",
+      "web.${…}",
+      "web.settings.${…}",
+      "web.settings.playback${…}",
+    ]);
+    expect(
+      extraMessageIdsIn(code, keys, ["web", "web.", "web.settings.", "web.settings.playback"]),
+    ).toEqual([]);
   });
 });

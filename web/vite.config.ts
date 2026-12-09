@@ -310,8 +310,9 @@ export function catalogParts(): Plugin {
 
 const EN_CATALOG = path.resolve(__dirname, "src/locales/en.json");
 // A quoted message id, or the static start of a computed one: a template
-// literal's head (`web.x.${…}`) or a quoted prefix ending in "." ("web.x." + …).
-const MESSAGE_ID_IN_CODE = /["'`]([A-Za-z][\w-]*(?:\.[\w-]*)+)(\$\{|["'`])/g;
+// literal's head (`web.x.${…}`, `web${…}`), a quoted prefix ending in "."
+// ("web.x." + …), or any quoted operand of a following `+` ("web.x" + …).
+const MESSAGE_ID_IN_CODE = /["'`]([A-Za-z][\w-]*(?:\.[\w-]*)*)(\$\{|["'`](\s*\+)?)/g;
 
 /**
  * Static starts of computed ids that launch code may build although some
@@ -328,8 +329,10 @@ const LAUNCH_COMPUTED_ID_ALLOWLIST: readonly string[] = [];
  * computed ids whose static start also begins one of them, shown as
  * `<start>${…}`. A computed id resolves only when every id it can produce is
  * outside that part; `allowed` lists starts to accept anyway. `keys` is every
- * id in the catalog. An id built with no literal start (`${ns}.title`) is not
- * seen, so launch code names its ids literally.
+ * id in the catalog. A start with no "." counts when it is a whole first
+ * segment of such an id (`web${…}`). An id built with no literal start
+ * (`${ns}.title`), or from part of a first segment (`we${…}`), is not seen, so
+ * launch code names its ids literally.
  */
 // Exported for vite.config.test.ts.
 export function extraMessageIdsIn(
@@ -339,13 +342,18 @@ export function extraMessageIdsIn(
 ): string[] {
   const extra = [...keys].filter((key) => catalogPartForKey(key) === "extra");
   const extraIds = new Set(extra);
+  const extraFirstSegments = new Set(extra.map((key) => key.split(".", 1)[0]));
   const found = new Set<string>();
-  for (const [, id = "", end] of code.matchAll(MESSAGE_ID_IN_CODE)) {
-    if (end !== "${" && !id.endsWith(".")) {
+  for (const [, id = "", end, plus] of code.matchAll(MESSAGE_ID_IN_CODE)) {
+    if (end !== "${" && plus === undefined && !id.endsWith(".")) {
       if (extraIds.has(id)) found.add(id);
-    } else if (!allowed.includes(id) && extra.some((key) => key.startsWith(id))) {
-      found.add(`${id}\${…}`);
+      continue;
     }
+    if (allowed.includes(id)) continue;
+    const reachesExtra = id.includes(".")
+      ? extra.some((key) => key.startsWith(id))
+      : extraFirstSegments.has(id);
+    if (reachesExtra) found.add(`${id}\${…}`);
   }
   return [...found].sort();
 }
