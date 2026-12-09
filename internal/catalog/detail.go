@@ -2255,14 +2255,14 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 	}
 
 	// Media files (playable versions) for non-series items in one query, when the
-	// fetcher supports batching and the caller did not skip file loading.
+	// fetcher supports batching.
 	filesByID, haveFileBatch, err := s.loadBatchDetailFiles(ctx, nonSeriesIDs, opts)
 	if err != nil {
 		return nil, err
 	}
 
 	trickplay := s.trickplay
-	if opts.SkipFiles || opts.SkipPlaybackPreviews {
+	if opts.SkipPlaybackPreviews {
 		trickplay = nil
 	} else if haveFileBatch {
 		trickplay = s.prefetchTrickplay(ctx, filesByID)
@@ -2273,7 +2273,7 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 		return nil, err
 	}
 	var audioResolvers map[string]*audioPrefResolver
-	if !opts.SkipFiles && !opts.SkipAudioPreferences && haveFileBatch {
+	if !opts.SkipAudioPreferences && haveFileBatch {
 		audioResolvers = s.prefetchAudioResolvers(ctx, visible, filesByID, filter)
 	}
 
@@ -2306,7 +2306,6 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 			haveCredits:          s.personRepo != nil || opts.SkipCredits,
 			skipFolderPaths:      opts.SkipFolderPaths,
 			skipSubtitleDefaults: opts.SkipSubtitleDefaults,
-			skipFiles:            opts.SkipFiles,
 			skipMarkerPreviews:   opts.SkipPlaybackPreviews || opts.SkipMarkers,
 			skipChapters:         opts.SkipChapters,
 			skipMarkers:          opts.SkipMarkers,
@@ -2518,7 +2517,6 @@ type itemDetailPrefetch struct {
 	// ItemDetailBatchOptions and ItemDetailOptions).
 	skipFolderPaths      bool
 	skipSubtitleDefaults bool
-	skipFiles            bool
 	skipMarkerPreviews   bool
 	skipChapters         bool
 	skipMarkers          bool
@@ -2622,7 +2620,7 @@ func (s *DetailService) buildMediaItemDetail(ctx context.Context, item *models.M
 	// File versions and subtitle aggregation only apply to movies.
 	// For series, each episode file shares the series content_id, so
 	// GetByContentID would return every episode — not alternate encodings.
-	if item.Type != "series" && (pf == nil || !pf.skipFiles) {
+	if item.Type != "series" {
 		if err := s.populateMediaItemPlayback(ctx, item, contentID, filter, pf, detail); err != nil {
 			return nil, err
 		}

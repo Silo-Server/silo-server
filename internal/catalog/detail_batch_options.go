@@ -42,10 +42,6 @@ type ItemDetailBatchOptions struct {
 	// SkipSubtitleDefaults leaves a movie's effective subtitle defaults
 	// (EffectiveSubtitle*) unset. Resolving them costs two queries per movie.
 	SkipSubtitleDefaults bool
-	// SkipFiles omits media_files, trickplay, and audio preference lookups
-	// entirely for callers that never inspect Versions, PlaybackVariants,
-	// Subtitles, OverlaySummary, or playback markers.
-	SkipFiles bool
 	// SkipPlaybackPreviews leaves each version's Trickplay and MarkerPreviews
 	// unset, skipping the trickplay_sheets query and marker_thumbnails JSONB.
 	SkipPlaybackPreviews bool
@@ -58,14 +54,13 @@ type ItemDetailBatchOptions struct {
 	SkipMarkers bool
 	// SkipAudioPreferences leaves EffectiveAudioTrackIndex and
 	// EffectiveAudioLanguage unset, skipping batched user audio preference and
-	// settings lookups.
+	// settings lookups. It does not apply to a movie whose subtitle defaults
+	// are resolved (SkipSubtitleDefaults unset): those defaults are read
+	// together with the audio preference, and clients pick the default
+	// subtitle against the effective audio track, so that movie keeps both.
 	SkipAudioPreferences bool
-	// SkipVideos leaves Videos (remote trailers) unset, skipping item_videos.
-	SkipVideos bool
 	// SkipRatingSources leaves RatingSources unset, skipping item_rating_sources.
 	SkipRatingSources bool
-	// SkipExtras leaves Extras unset, skipping media_extras JOIN media_files.
-	SkipExtras bool
 }
 
 func (o ItemDetailBatchOptions) fileProjection() DetailFileProjection {
@@ -81,9 +76,6 @@ func (s *DetailService) loadBatchDetailFiles(
 	nonSeriesIDs []string,
 	opts ItemDetailBatchOptions,
 ) (map[string][]*models.MediaFile, bool, error) {
-	if opts.SkipFiles {
-		return nil, true, nil
-	}
 	if detailFetcher, ok := s.fileFetcher.(fileVersionDetailBatchFetcher); ok {
 		if len(nonSeriesIDs) == 0 {
 			return nil, true, nil
@@ -111,15 +103,14 @@ type itemSideTables struct {
 	extras        map[string][]ExtraWithFile
 }
 
-// prefetchItemSideTables loads the requested side tables for every movie and
-// series on the page, one query per table. Skipped tables are marked as
-// prefetched with empty data so buildMediaItemDetail does not fall back to
-// per-item lookups.
+// prefetchItemSideTables loads the side tables for every movie and series on
+// the page, one query per table. A skipped table is marked as prefetched with
+// no data so buildMediaItemDetail does not fall back to per-item lookups.
 func (s *DetailService) prefetchItemSideTables(ctx context.Context, items []*models.MediaItem, opts ItemDetailBatchOptions) (itemSideTables, error) {
 	tables := itemSideTables{
-		haveVideos:        s.videoRepo != nil || opts.SkipVideos,
+		haveVideos:        s.videoRepo != nil,
 		haveRatingSources: s.ratingSourceRepo != nil || opts.SkipRatingSources,
-		haveExtras:        s.extraRepo != nil || opts.SkipExtras,
+		haveExtras:        s.extraRepo != nil,
 	}
 	ids := make([]string, 0, len(items))
 	for _, item := range items {
@@ -131,7 +122,7 @@ func (s *DetailService) prefetchItemSideTables(ctx context.Context, items []*mod
 		return tables, nil
 	}
 	var err error
-	if s.videoRepo != nil && !opts.SkipVideos {
+	if s.videoRepo != nil {
 		if tables.videos, err = s.videoRepo.ListByContentIDs(ctx, ids); err != nil {
 			return tables, err
 		}
@@ -141,7 +132,7 @@ func (s *DetailService) prefetchItemSideTables(ctx context.Context, items []*mod
 			return tables, err
 		}
 	}
-	if s.extraRepo != nil && !opts.SkipExtras {
+	if s.extraRepo != nil {
 		if tables.extras, err = s.extraRepo.ListWithFilesByParentIDs(ctx, ids); err != nil {
 			return tables, err
 		}
