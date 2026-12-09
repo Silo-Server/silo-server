@@ -189,7 +189,13 @@ function notificationHref(notification: AppNotification): string | null {
 /** The type of the item `notificationHref` opens; a link to anything else ignores it. */
 function notificationItemType(notification: AppNotification) {
   if (notification.episode_id) return "episode";
-  return notification.series_id ? "series" : undefined;
+  if (!notification.series_id) return undefined;
+  // These carry a movie's id in series_id too; media_type says which it is.
+  if (notification.type === "request.fulfilled" || notification.type === "watchlist.available") {
+    const mediaType = notification.reason_flags?.media_type;
+    return mediaType === "movie" || mediaType === "series" ? mediaType : undefined;
+  }
+  return "series";
 }
 
 function unreadIds(entry: InboxEntry) {
