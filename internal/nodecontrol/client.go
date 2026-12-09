@@ -11,8 +11,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/httpstream"
+	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
@@ -25,6 +28,40 @@ const requestTimeout = 10 * time.Second
 
 // maxConfigBytes bounds the configuration document a node reads.
 const maxConfigBytes = 1 << 20
+
+// gzipRefusedCooldown is how long a node sends plain report and log bodies
+// after a core refused a gzip one. During a rolling upgrade one node's calls
+// reach both upgraded and older core replicas, so a configuration answer from
+// an upgraded replica does not end it early: every refusal costs a resend,
+// and an older replica charges the refused bytes to the node's log byte
+// budget.
+const gzipRefusedCooldown = 5 * time.Minute
+
+// Timing of resendLogsPlain. Variables so tests can shorten them.
+var (
+	// retryAfterUnit is the unit of a Retry-After header, which counts
+	// seconds.
+	retryAfterUnit = time.Second
+	// lastLogResendLead is how long before the call's deadline the last plain
+	// resend of a log batch goes, which leaves it time to finish.
+	lastLogResendLead = 250 * time.Millisecond
+)
+
+// retryAfter is the wait an answer's Retry-After header names, or zero when
+// it names none.
+func retryAfter(h http.Header) time.Duration {
+	if secs, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After"))); err == nil && secs > 0 {
+		return time.Duration(secs) * retryAfterUnit
+	}
+	return 0
+}
+
+// acceptsGzip reports whether a core's answer advertises gzip request bodies
+// in its Accept-Encoding header (RFC 7694). A core that predates them sends
+// none.
+func acceptsGzip(h http.Header) bool {
+	return httpstream.AcceptsGzip(h.Values(headerAcceptEncoding))
+}
 
 // Client is a transcode node's side of the control plane: every call it makes
 // to the core, signed with the node's own key.
@@ -39,6 +76,13 @@ type Client struct {
 	// onUnauthorized runs when the core answers a call other than the
 	// configuration read with 401. See SetOnUnauthorized.
 	onUnauthorized func()
+	// disableRequestGzip makes reports and log batches go plain, to a core
+	// whose last configuration answer did not advertise gzip request bodies.
+	// See postCompressed.
+	disableRequestGzip atomic.Bool
+	// plainUntil (Unix nanoseconds) keeps them plain after a core refused a
+	// gzip body, whatever configuration answers say until then.
+	plainUntil atomic.Int64
 }
 
 // NewClient returns the client of the node that holds nodeKey, calling the
@@ -95,6 +139,34 @@ func sourceTransport() http.RoundTripper {
 	t.MaxIdleConnsPerHost = 64
 	return t
 }
+
+// PinCoreKey makes the client reach the core over TLS that must present the
+// key whose lantls.Pin is pin, on the core URL's host and port whatever its
+// scheme says (lantls.PinnedURL): the API listener answers TLS and plain HTTP
+// on one port. A node paired over a direct address gets the pin with its
+// pairing (SILO_CORE_SPKI_SHA256). Call it during construction.
+func (c *Client) PinCoreKey(pin string) error {
+	pin = strings.TrimSpace(pin)
+	if pin == "" {
+		return nil
+	}
+	coreURL, err := lantls.PinnedURL(c.coreURL)
+	if err != nil {
+		return err
+	}
+	c.coreURL = coreURL
+	for _, client := range []*http.Client{c.http, c.sources} {
+		transport, ok := client.Transport.(*http.Transport)
+		if !ok {
+			return errors.New("core TLS pin: unexpected transport")
+		}
+		transport.TLSClientConfig = lantls.PinnedClientConfig(pin)
+	}
+	return nil
+}
+
+// CoreURL is the URL the client reaches the core at, after any pin.
+func (c *Client) CoreURL() string { return c.coreURL }
 
 // NodeID is the node's id, as its key names it.
 func (c *Client) NodeID() int { return c.nodeID }
@@ -167,16 +239,43 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, heade
 
 // post sends body to path and requires a 2xx answer.
 func (c *Client) post(ctx context.Context, path string, body []byte) error {
-	resp, err := c.do(ctx, http.MethodPost, path, body, nil)
+	_, err := c.postWithHeader(ctx, path, body, nil)
+	return err
+}
+
+// postWithHeader is post with extra request headers. It returns the answer's
+// headers, also when the error is a StatusError.
+func (c *Client) postWithHeader(ctx context.Context, path string, body []byte, header http.Header) (http.Header, error) {
+	resp, err := c.do(ctx, http.MethodPost, path, body, header)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return &StatusError{Path: path, Status: resp.StatusCode}
+		return resp.Header, &StatusError{Path: path, Status: resp.StatusCode}
 	}
-	return nil
+	return resp.Header, nil
+}
+
+// postCompressed is postWithHeader with body gzipped when that makes it
+// smaller. A core that predates gzip request bodies answers 400 and
+// advertises no gzip; the node then sends this body plain at once, reported
+// as resent, and sends plain for gzipRefusedCooldown, so a rolling upgrade
+// loses no report.
+func (c *Client) postCompressed(ctx context.Context, path string, body []byte) (header http.Header, resent bool, err error) {
+	if !c.disableRequestGzip.Load() && time.Now().UnixNano() >= c.plainUntil.Load() {
+		if compressed, ok := httpstream.GzipRequestBody(body); ok {
+			header, err = c.postWithHeader(ctx, path, compressed, http.Header{"Content-Encoding": {"gzip"}})
+			if status := Status(err); (status != http.StatusBadRequest && status != http.StatusUnsupportedMediaType) || acceptsGzip(header) {
+				return header, false, err
+			}
+			c.plainUntil.Store(time.Now().Add(gzipRefusedCooldown).UnixNano())
+			resent = true
+		}
+	}
+	header, err = c.postWithHeader(ctx, path, body, nil)
+	return header, resent, err
 }
 
 // FetchConfig reads the node's configuration. When etag names the current
@@ -193,8 +292,10 @@ func (c *Client) FetchConfig(ctx context.Context, etag string) (doc *NodeConfig,
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
 	case http.StatusNotModified:
+		c.disableRequestGzip.Store(!acceptsGzip(resp.Header))
 		return nil, true, nil
 	case http.StatusOK:
+		c.disableRequestGzip.Store(!acceptsGzip(resp.Header))
 	default:
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return nil, false, &StatusError{Path: PathConfig, Status: resp.StatusCode}
@@ -216,7 +317,8 @@ func (c *Client) FetchConfig(ctx context.Context, etag string) (doc *NodeConfig,
 // a report whose encoding exceeds MaxBodyBytes before sending. A report the
 // core already has a newer one for is a StatusError with status 409.
 func (c *Client) PostReport(ctx context.Context, report []byte) error {
-	return c.post(ctx, PathReport, report)
+	_, _, err := c.postCompressed(ctx, PathReport, report)
+	return err
 }
 
 // maxResolutionBytes bounds the resolve answer a node reads.
@@ -263,13 +365,7 @@ func (c *Client) OpenSource(ctx context.Context, grant string) (*nodesource.Open
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		var retryAfter time.Duration
-		if raw := strings.TrimSpace(resp.Header.Get("Retry-After")); raw != "" {
-			if secs, err := strconv.Atoi(raw); err == nil && secs > 0 {
-				retryAfter = time.Duration(secs) * time.Second
-			}
-		}
-		return nil, &nodesource.StatusError{Op: "open", Status: resp.StatusCode, RetryAfter: retryAfter}
+		return nil, &nodesource.StatusError{Op: "open", Status: resp.StatusCode, RetryAfter: retryAfter(resp.Header)}
 	}
 	var opened nodesource.OpenResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxOpenResponseBytes)).Decode(&opened); err != nil {
@@ -339,13 +435,77 @@ func (c *Client) ShipLogs(ctx context.Context, entries []opslog.Entry) error {
 		half := len(entries) / 2
 		return errors.Join(c.ShipLogs(ctx, entries[:half]), c.ShipLogs(ctx, entries[half:]))
 	}
-	err = c.post(ctx, PathLogs, body)
+	header, resent, err := c.postCompressed(ctx, PathLogs, body)
+	if resent && Status(err) == http.StatusTooManyRequests {
+		err = c.resendLogsPlain(ctx, body, header, err)
+	}
 	if err == nil {
 		return nil
 	}
 	// Status 0 is no answer: the network or the core is down, which passes.
 	if status := Status(err); status == 0 || status == http.StatusTooManyRequests || status >= 500 {
 		return fmt.Errorf("%w: %w", logstream.ErrRetryable, err)
+	}
+	return err
+}
+
+// ReportAddress sends the node's own address (PathAddress) and returns the
+// core's answer: the pairing or address state before any check it started.
+func (c *Client) ReportAddress(ctx context.Context, nodeURL string) (AddressState, error) {
+	body, _ := json.Marshal(AddressReport{URL: nodeURL})
+	return c.addressState(ctx, http.MethodPost, PathAddress, body)
+}
+
+// PairingState reads the state of the pairing that created this node
+// (PathPairing).
+func (c *Client) PairingState(ctx context.Context) (AddressState, error) {
+	return c.addressState(ctx, http.MethodGet, PathPairing, nil)
+}
+
+func (c *Client) addressState(ctx context.Context, method, path string, body []byte) (AddressState, error) {
+	resp, err := c.do(ctx, method, path, body, nil)
+	if err != nil {
+		return AddressState{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusAccepted {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return AddressState{}, &StatusError{Path: path, Status: resp.StatusCode}
+	}
+	var state AddressState
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&state); err != nil {
+		return AddressState{}, err
+	}
+	return state, nil
+}
+
+// resendLogsPlain sends a log batch again, plain, while the core answers 429
+// and the call's deadline leaves time. Each resend waits the last answer's
+// Retry-After (one second, also when it names none); a resend that wait would
+// put within lastLogResendLead of the deadline goes lastLogResendLead before
+// it instead, as the last. ShipLogs calls it when the plain resend after a
+// refused gzip body met 429: a core that predates gzip bodies charges the
+// refused bytes to the node's log byte budget before refusing them, so the
+// resend can meet 429 where the batch alone would fit. At shutdown the
+// deadline is the log drain's, so the batch is kept when the budget refills
+// before the drain stops waiting.
+func (c *Client) resendLogsPlain(ctx context.Context, body []byte, header http.Header, err error) error {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	for Status(err) == http.StatusTooManyRequests {
+		wait := min(max(retryAfter(header), retryAfterUnit), time.Until(deadline)-lastLogResendLead)
+		if wait <= 0 {
+			return err
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return err
+		case <-timer.C:
+		}
+		header, err = c.postWithHeader(ctx, PathLogs, body, nil)
 	}
 	return err
 }

@@ -38,17 +38,60 @@ func (r *MediaItemLocalizationRepository) Upsert(ctx context.Context, loc *model
 	if loc == nil || loc.ContentID == "" || loc.Language == "" {
 		return fmt.Errorf("invalid media item localization")
 	}
+	_, err := r.pool.Exec(ctx, fmt.Sprintf(itemLocalizationUpsertSQL, `VALUES (
+			$1, $2, $3, $4, $5, $6,
+			$7, $8, $9, $10, $11, $12, $13, $14
+		)`), itemLocalizationUpsertArgs(loc)...)
+	if err != nil {
+		return fmt.Errorf("upserting media item localization: %w", err)
+	}
+	return nil
+}
 
-	_, err := r.pool.Exec(ctx, `
+// ItemIdentity is the TMDB, TVDB and IMDb IDs a metadata write stored on an
+// item, as its columns hold them.
+type ItemIdentity struct{ Tmdb, Tvdb, Imdb string }
+
+// UpsertForIdentity is Upsert for a write that fetched the localization under
+// identity. It lands only while the item still holds that identity, and
+// reports whether it did. A correction that committed in between replaced the
+// identity and cleared the rows; the old title's text and artwork stay out.
+// The item row is share-locked first, as the correction's transaction locks
+// it before its localization rows, so the check and the write see one
+// identity: a correction still in flight is waited for and then re-checked.
+func (r *MediaItemLocalizationRepository) UpsertForIdentity(ctx context.Context, loc *models.MediaItemLocalization, identity ItemIdentity) (bool, error) {
+	if loc == nil || loc.ContentID == "" || loc.Language == "" {
+		return false, errors.New("invalid media item localization")
+	}
+	args := append(itemLocalizationUpsertArgs(loc), identity.Tmdb, identity.Tvdb, identity.Imdb)
+	tag, err := r.pool.Exec(ctx, fmt.Sprintf(itemLocalizationUpsertSQL, `SELECT
+			$1, $2, $3, $4, $5, $6,
+			$7, $8, $9, $10, $11, $12, $13, $14
+		FROM media_items
+		WHERE content_id = $1 AND tmdb_id = $15 AND tvdb_id = $16 AND imdb_id = $17
+		FOR SHARE`), args...)
+	if err != nil {
+		return false, fmt.Errorf("upserting media item localization: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func itemLocalizationUpsertArgs(loc *models.MediaItemLocalization) []any {
+	return []any{loc.ContentID, loc.Language, loc.Title, loc.SortTitle, loc.Overview, loc.Tagline,
+		loc.PosterPath, loc.PosterSourcePath, loc.PosterThumbhash,
+		loc.BackdropPath, loc.BackdropSourcePath, loc.BackdropThumbhash,
+		loc.LogoPath, loc.LogoSourcePath}
+}
+
+// itemLocalizationUpsertSQL takes the row source: a VALUES list, or a SELECT
+// that yields the row only under a condition.
+const itemLocalizationUpsertSQL = `
 		INSERT INTO media_item_localizations (
 			content_id, language, title, sort_title, overview, tagline,
 			poster_path, poster_source_path, poster_thumbhash,
 			backdrop_path, backdrop_source_path, backdrop_thumbhash,
 			logo_path, logo_source_path
-		) VALUES (
-			$1, $2, $3, $4, $5, $6,
-			$7, $8, $9, $10, $11, $12, $13, $14
-		)
+		) %s
 		ON CONFLICT (content_id, language) DO UPDATE SET
 			title = EXCLUDED.title,
 			sort_title = EXCLUDED.sort_title,
@@ -82,16 +125,7 @@ func (r *MediaItemLocalizationRepository) Upsert(ctx context.Context, loc *model
 			backdrop_thumbhash = EXCLUDED.backdrop_thumbhash,
 			logo_path = EXCLUDED.logo_path,
 			logo_source_path = EXCLUDED.logo_source_path,
-			updated_at = NOW()
-	`, loc.ContentID, loc.Language, loc.Title, loc.SortTitle, loc.Overview, loc.Tagline,
-		loc.PosterPath, loc.PosterSourcePath, loc.PosterThumbhash,
-		loc.BackdropPath, loc.BackdropSourcePath, loc.BackdropThumbhash,
-		loc.LogoPath, loc.LogoSourcePath)
-	if err != nil {
-		return fmt.Errorf("upserting media item localization: %w", err)
-	}
-	return nil
-}
+			updated_at = NOW()`
 
 // ClearMatchText empties an item's localized text and artwork in every
 // language, after a correction of its match: both describe the previous title.

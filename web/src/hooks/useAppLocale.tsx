@@ -13,12 +13,17 @@ import {
   AppIntlProvider,
   appIntl,
   createAppIntl,
+  extraMessagesRequestVersion,
   loadAdminTranslations,
+  loadExtraTranslations,
   loadTranslations,
   PSEUDO_LOCALES_ENABLED,
+  registerLocaleProvider,
   setAdminLoadError,
   setAppIntl,
+  settleExtraLoad,
   subscribeAdminRequest,
+  subscribeExtraRequest,
   type Messages,
 } from "@/i18n";
 import {
@@ -135,6 +140,15 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, [apiLoaded, apiLanguage, cacheOwner]);
 
   const [intl, setIntl] = useState(appIntl);
+  useEffect(registerLocaleProvider, []);
+  // Lazy-route extra text loads once a lazy route or dialog asks for it, and
+  // then with every later language.
+  const extraVersion = useSyncExternalStore(
+    subscribeExtraRequest,
+    extraMessagesRequestVersion,
+    extraMessagesRequestVersion,
+  );
+  const withExtra = extraVersion > 0;
   // Admin text loads once something asks for it (useAdminMessages), and then
   // with every later language.
   const withAdmin = useSyncExternalStore(
@@ -149,6 +163,14 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       language === "en"
         ? undefined
         : import("@/lib/languageNames").then((module) => module.loadLanguageNames(language));
+    // Rejects only when the English extra part failed: lazy-route text then
+    // has nothing to render.
+    const extra = withExtra
+      ? loadExtraTranslations(catalog).catch((failure: unknown) => ({
+          messages: undefined,
+          failure,
+        }))
+      : undefined;
     const admin = withAdmin
       ? loadAdminTranslations(catalog).catch((error: unknown) => {
           if (!cancelled) setAdminLoadError(error);
@@ -157,28 +179,38 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       : undefined;
     void Promise.all([
       loadTranslations(catalog).catch(() => undefined),
+      extra,
       admin,
       // Without name data, language names stay English.
       names?.catch(() => undefined),
-    ]).then(([messages, adminMessages]) => {
+    ]).then(([messages, extraLoad, adminMessages]) => {
       if (cancelled) return;
+      const extraMessages = extraLoad?.messages;
       // Without its catalog (a chunk a newer release replaced) the language
       // renders as English: English text, plural rules, `lang` and `dir`, and
-      // none of its admin part.
+      // none of its extra/admin parts.
       const locale: AppLocale = messages
         ? { language, catalog, formatLocale, localizedFormats, dir }
         : ENGLISH_APP_LOCALE;
-      const translated: Messages = messages ? { ...messages, ...adminMessages } : {};
+      const translated: Messages = messages
+        ? { ...messages, ...extraMessages, ...adminMessages }
+        : {};
       // The formatter first: helpers that subscribe to the app locale read it.
       const next = createAppIntl(locale.catalog, translated, locale.formatLocale);
-      setAppIntl(next, { admin: adminMessages !== undefined });
+      setAppIntl(next, {
+        extra: extraMessages !== undefined,
+        admin: adminMessages !== undefined,
+      });
       setAppLocale(locale);
       setIntl(next);
+      // After the formatter, so a route waiting on the extra part renders with
+      // whatever loaded; a failed part is retried by a later request.
+      if (extraLoad) settleExtraLoad(extraLoad.failure);
     });
     return () => {
       cancelled = true;
     };
-  }, [language, catalog, formatLocale, localizedFormats, dir, withAdmin]);
+  }, [language, catalog, formatLocale, localizedFormats, dir, extraVersion, withExtra, withAdmin]);
 
   // Radix menus, selects, sliders and tabs, and useDirection() everywhere,
   // follow the direction the document has.

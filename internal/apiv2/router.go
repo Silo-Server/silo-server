@@ -224,12 +224,15 @@ type Dependencies struct {
 	// cannot presign.
 	AdminBackupSigner *artworkurl.Signer
 	// ProfileTransfer exports and imports the acting profile's own data.
-	ProfileTransfer               ProfileTransferService
-	AdminDiagnosticReads          AdminDiagnosticReadsService
-	AdminDashboardInsights        AdminDashboardInsightsService
-	AdminInsights                 AdminInsightsService
-	AdminAPIClients               AdminAPIClientsService
-	AdminNodesRead                AdminNodesReadService
+	ProfileTransfer        ProfileTransferService
+	AdminDiagnosticReads   AdminDiagnosticReadsService
+	AdminDashboardInsights AdminDashboardInsightsService
+	AdminInsights          AdminInsightsService
+	AdminAPIClients        AdminAPIClientsService
+	AdminNodesRead         AdminNodesReadService
+	// NodePairings adds Macs as transcode nodes; nil answers 503 and the
+	// node capabilities report mac_pairing false.
+	NodePairings                  NodePairingService
 	AdminNodeCommands             AdminNodeCommandsService
 	AdminNodeDrain                AdminNodeDrainService
 	AdminNodeReload               AdminNodeReloadService
