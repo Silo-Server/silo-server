@@ -4,8 +4,7 @@
  * The server picks every image's size when it builds a response: v2 reads that
  * return artwork take `poster_width`, `backdrop_width`, `logo_width`,
  * `still_width` and `photo_width`, the width in device pixels the client draws
- * that field at, and answer the narrowest cached rung at least that wide; when
- * every rung is narrower, the widest if it is at least 85% of that width, else
+ * that field at, and answer the narrowest cached rung at least that wide, else
  * the original (docs/images-api.md, "Per-slot widths"). Each rung's URL carries
  * its own content revision and signature, so the page cannot choose between
  * rungs with `srcset`; it chooses by asking for the width.

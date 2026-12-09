@@ -13,7 +13,7 @@ import (
 // an operation's input to accept both; see docs/images-api.md.
 type ArtworkQuery struct {
 	ImageSize     string `query:"image_size" enum:"small,medium,large,original" doc:"Artwork size for every image in the response; absent picks each surface's default" example:"medium"`
-	PosterWidth   int    `query:"poster_width" minimum:"1" maximum:"7680" doc:"Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original" example:"352"`
+	PosterWidth   int    `query:"poster_width" minimum:"1" maximum:"7680" doc:"Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original" example:"352"`
 	BackdropWidth int    `query:"backdrop_width" minimum:"1" maximum:"7680" doc:"Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops" example:"2688"`
 	LogoWidth     int    `query:"logo_width" minimum:"1" maximum:"7680" doc:"Width in device pixels the client draws logo_url at. Overrides image_size for logos" example:"1760"`
 	StillWidth    int    `query:"still_width" minimum:"1" maximum:"7680" doc:"Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills" example:"720"`

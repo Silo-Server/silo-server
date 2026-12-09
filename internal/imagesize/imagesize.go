@@ -72,8 +72,7 @@ func Parse(raw string) (Size, error) {
 // absent parameter and an explicit medium agree.
 //
 // A Width size resolves to the narrowest rung at least that wide on the
-// image's own ladder; past the widest rung, to that rung while it covers
-// TopRungTolerancePercent of the width, else the original.
+// image's own ladder, or the original.
 //
 // size must not be Unset — the caller decides what "no preference" means. Unset
 // is treated as Medium here so a missed check degrades to today's behavior

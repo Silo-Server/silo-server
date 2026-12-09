@@ -119,10 +119,9 @@ const widthPrefix = "width:"
 
 // Width is a size that names a target width in device pixels instead of a
 // ladder position. It resolves to the narrowest rung of the image's own
-// ladder at least that wide. When every rung is narrower it resolves to the
-// widest rung if that covers TopRungTolerancePercent of the width, else the
-// original. It is server-internal: Parse never produces one, because clients
-// send widths through the per-slot width parameters, not image_size.
+// ladder at least that wide, or the original when every rung is narrower. It
+// is server-internal: Parse never produces one, because clients send widths
+// through the per-slot width parameters, not image_size.
 func Width(px int) Size {
 	return Size(widthPrefix + strconv.Itoa(px))
 }
@@ -140,28 +139,14 @@ func (s Size) TargetWidth() (int, bool) {
 	return px, true
 }
 
-// TopRungTolerancePercent is the share of a target width, in percent, that the
-// widest rung of an image's ladder must cover to be served when every rung is
-// narrower. The step past that rung is the original, up to
-// imageutil.MaxCachedOriginalDimension wide and several times the bytes, so a
-// hero slightly wider than the rung (w2560 for 2688px) gets the rung. Below
-// the top no rung is drawn larger than it is: the next rung up costs far less
-// than the original, and a small rung drawn larger looks soft. The slot width
-// parameters' API descriptions and docs/images-api.md state this value.
-const TopRungTolerancePercent = 85
-
 // variantForWidth is the narrowest rung of imageType's ladder at least px
-// wide. When every rung is narrower, it is the widest rung if that covers
-// TopRungTolerancePercent of px, else the original.
+// wide, or the original when every rung is narrower.
 func variantForWidth(imageType string, px int) string {
 	widths := artworkkey.VariantWidths(imageType)
 	for i := len(widths) - 1; i >= 0; i-- {
 		if widths[i] >= px {
 			return widthVariant(widths[i])
 		}
-	}
-	if len(widths) > 0 && widths[0]*100 >= px*TopRungTolerancePercent {
-		return widthVariant(widths[0])
 	}
 	return artworkkey.OriginalVariant
 }

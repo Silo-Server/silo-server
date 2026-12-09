@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	webpQuality              = 82
+	webpQuality              = 90
 	posterCropQuality        = 95
 	thumbhashSourceDimension = 100
 )
