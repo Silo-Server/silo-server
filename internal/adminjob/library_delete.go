@@ -163,7 +163,9 @@ func (e *LibraryDeleteExecutor) publishLibraryRemoved(ctx context.Context, libra
 		return
 	}
 	// The deletion has already run, so the publish doesn't follow the job's
-	// cancellation, but it must not hold the job open on a stalled bus.
+	// cancellation. The event bus's sockets don't honor this deadline; the
+	// Redis URL's read and write timeouts bound a stalled bus instead, as for
+	// every other publish on it.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryRemovedPublishTimeout)
 	defer cancel()
 	if err := e.eventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{

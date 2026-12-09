@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -60,6 +61,37 @@ func TestCurationScopeRefusalUsesForbidden(t *testing.T) {
 		api, ok := errors.AsType[*APIError](err)
 		if !ok || api.Status != http.StatusForbidden || api.Code != "forbidden" {
 			t.Fatalf("policy refusal = %v", err)
+		}
+	}
+}
+
+type itemChangedRecorder struct{ ids chan string }
+
+func (r *itemChangedRecorder) Publish(_ context.Context, _ string, event cache.Event) error {
+	if event.Type == cache.EventCatalogItemChanged {
+		r.ids <- event.Payload
+	}
+	return nil
+}
+func (*itemChangedRecorder) Subscribe(context.Context, string, cache.EventHandler) error { return nil }
+func (*itemChangedRecorder) Close() error                                                { return nil }
+
+// An identify that rebinds the split target onto an existing item writes the
+// metadata there, so home rows that list that item must be told too.
+func TestSplitFollowUpPublishesIdentifiedItem(t *testing.T) {
+	bus := &itemChangedRecorder{ids: make(chan string, 8)}
+	h := &AdminSplitHandler{
+		metadata: &fakeMatchMetadataService{processResult: &metadata.ProcessResult{ContentID: "synthetic-existing"}},
+		eventBus: bus,
+	}
+	h.runPostSplitFollowUps(t.Context(), "synthetic-source", splitTarget{contentID: "synthetic-target", providerIDs: map[string]string{"tmdb": "4242"}}, nil)
+	want := map[string]bool{"synthetic-source": true, "synthetic-target": true, "synthetic-existing": true}
+	for len(want) > 0 {
+		select {
+		case id := <-bus.ids:
+			delete(want, id)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("follow-up never published %v", want)
 		}
 	}
 }

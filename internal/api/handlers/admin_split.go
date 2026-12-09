@@ -653,19 +653,25 @@ func (h *AdminSplitHandler) runPostSplitFollowUps(origin context.Context, source
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(origin), 10*time.Minute)
 		defer cancel()
 
+		// Identify can rebind the target onto an existing item and write the
+		// metadata there.
+		identifiedID := ""
 		if h.metadata != nil && len(target.providerIDs) > 0 {
 			folderIDStr := ""
 			if len(folderIDs) == 1 {
 				folderIDStr = fmt.Sprintf("%d", folderIDs[0])
 			}
-			if _, err := h.metadata.Process(ctx, metadata.ProcessRequest{
+			result, err := h.metadata.Process(ctx, metadata.ProcessRequest{
 				ContentID:   target.contentID,
 				ProviderIDs: target.providerIDs,
 				FolderID:    folderIDStr,
 				Mode:        metadata.ModeIdentify,
-			}); err != nil {
+			})
+			if err != nil {
 				slog.Warn("admin split: target identify failed (will retry via refresh debt)",
 					"content_id", target.contentID, "error", err)
+			} else if result != nil {
+				identifiedID = result.ContentID
 			}
 		}
 		if h.refresher != nil {
@@ -690,7 +696,7 @@ func (h *AdminSplitHandler) runPostSplitFollowUps(origin context.Context, source
 		}
 		// A row rebuilt while these ran holds the items' values from before
 		// the identify and refresh.
-		publishCatalogItemChanged(ctx, h.eventBus, sourceID, target.contentID)
+		publishCatalogItemChanged(ctx, h.eventBus, sourceID, target.contentID, identifiedID)
 	}()
 }
 
