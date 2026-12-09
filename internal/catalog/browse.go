@@ -871,18 +871,25 @@ func listDistinctArrayColumnWithSource(
 
 	// Values are trimmed, and the first catalogFacetMaxValues in the
 	// database's collation are kept; a facet snapshot keeps the same ones
-	// (facetOrder).
+	// (facetOrder). The raw values are made distinct first so BTRIM runs once
+	// per distinct value instead of once per row; MATERIALIZED stops the
+	// planner from pushing the trim filter back below that step.
 	query := fmt.Sprintf(`
+		WITH raw AS MATERIALIZED (
+			SELECT DISTINCT val
+			FROM (
+				SELECT UNNEST(mi.%s) AS val
+				FROM %s
+				%s
+			) vals
+			WHERE val <> ''
+		)
 		SELECT DISTINCT BTRIM(val, %s) AS value
-		FROM (
-			SELECT UNNEST(mi.%s) AS val
-			FROM %s
-			%s
-		) vals
-		WHERE val <> '' AND BTRIM(val, %s) <> ''
+		FROM raw
+		WHERE BTRIM(val, %s) <> ''
 		ORDER BY value
 		LIMIT %d
-	`, SQLTrimSpaceChars, column, fromClause, whereClause, SQLTrimSpaceChars, catalogFacetMaxValues)
+	`, column, fromClause, whereClause, SQLTrimSpaceChars, SQLTrimSpaceChars, catalogFacetMaxValues)
 
 	rows, err := pool.Query(ctx, query, database.PlanPerRunArgs(pool, args)...)
 	if err != nil {
@@ -931,14 +938,18 @@ func listDistinctScalarColumnWithSource(
 
 	// Trimmed and capped like listDistinctArrayColumnWithSource.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT BTRIM(mi.%s, %s) AS value
-		FROM %s
-		%s
-		  AND mi.%s <> ''
-		  AND BTRIM(mi.%s, %s) <> ''
+		WITH raw AS MATERIALIZED (
+			SELECT DISTINCT mi.%s AS val
+			FROM %s
+			%s
+			  AND mi.%s <> ''
+		)
+		SELECT DISTINCT BTRIM(val, %s) AS value
+		FROM raw
+		WHERE BTRIM(val, %s) <> ''
 		ORDER BY value
 		LIMIT %d
-	`, column, SQLTrimSpaceChars, fromClause, browseFilterPrefix(whereClause), column, column, SQLTrimSpaceChars, catalogFacetMaxValues)
+	`, column, fromClause, browseFilterPrefix(whereClause), column, SQLTrimSpaceChars, SQLTrimSpaceChars, catalogFacetMaxValues)
 
 	rows, err := pool.Query(ctx, query, database.PlanPerRunArgs(pool, args)...)
 	if err != nil {
