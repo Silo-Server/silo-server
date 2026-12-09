@@ -4004,6 +4004,28 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     unmount();
   });
 
+  // A progress report about a session the player already replaced can answer
+  // 404 after the hook adopted the new one; it must not reconnect that one.
+  it("ignores a lost connection reported for a session it already replaced", async () => {
+    const harness = reconnectHarness({
+      replan: () =>
+        jsonResponse(
+          { error: "not_found", message: "Playback session not found" },
+          { status: 404 },
+        ),
+    });
+    const { result, unmount } = await startPlaying();
+
+    act(() => result.current.recoverConnection(240, false, "replaced-session"));
+    await advance(RECONNECT_BASE_DELAY_MS);
+
+    expect(harness.replanBodies).toHaveLength(0);
+    expect(harness.startBodies).toHaveLength(1);
+    expect(result.current.connectionStatus).toBe("connected");
+
+    unmount();
+  });
+
   it("ends instead of starting a new session when an administrator ended the session", async () => {
     const harness = reconnectHarness({
       replan: () =>

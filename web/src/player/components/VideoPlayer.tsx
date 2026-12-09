@@ -298,9 +298,10 @@ interface VideoPlayerProps {
   /**
    * The stream already played and then lost its connection to the server. The
    * session reconnects and resumes at `positionSeconds`, playing again only
-   * when `resume` is set.
+   * when `resume` is set. `lostSessionId` names the session a request found
+   * gone, so a late answer about a session already replaced is ignored.
    */
-  onConnectionLost?: (positionSeconds: number, resume: boolean) => void;
+  onConnectionLost?: (positionSeconds: number, resume: boolean, lostSessionId?: string) => void;
   /** Starts another reconnect after the session gave up. */
   onRetryConnection?: () => void;
   /** The session's mid-stream connection state. */
@@ -1081,21 +1082,26 @@ export function VideoPlayer({
    * keeps going through route recovery: a stream that never started may be
    * one this route cannot deliver.
    */
-  const reportConnectionLost = useCallback((): boolean => {
-    const video = videoRef.current;
-    if (!onConnectionLost || !video || !streamFramedRef.current) return false;
-    if (connectionStatusRef.current === "connected") {
-      // The transport is gone. When the session recovers the route instead of
-      // reconnecting (a progressive remux that drops again at the same point),
-      // a refusal of that recovery is this revision's to show.
-      transportFailedForPlanRevisionRef.current = planRevisionRef.current;
-      // A seek still in flight is where the viewer wants to be.
-      const positionSeconds =
-        pendingSeekTimeRef.current ?? toMediaTime(video.currentTime, timelineOffsetRef.current);
-      onConnectionLost(positionSeconds, viewerPlayingRef.current);
-    }
-    return true;
-  }, [onConnectionLost]);
+  const reportConnectionLost = useCallback(
+    (lostSessionId?: string): boolean => {
+      const video = videoRef.current;
+      if (!onConnectionLost || !video || !streamFramedRef.current) return false;
+      if (connectionStatusRef.current === "connected") {
+        // The transport is gone. When the session recovers the route instead of
+        // reconnecting (a progressive remux that drops again at the same point),
+        // a refusal of that recovery is this revision's to show.
+        transportFailedForPlanRevisionRef.current = planRevisionRef.current;
+        // A seek still in flight is where the viewer wants to be.
+        const positionSeconds =
+          pendingSeekTimeRef.current ?? toMediaTime(video.currentTime, timelineOffsetRef.current);
+        if (lostSessionId === undefined)
+          onConnectionLost(positionSeconds, viewerPlayingRef.current);
+        else onConnectionLost(positionSeconds, viewerPlayingRef.current, lostSessionId);
+      }
+      return true;
+    },
+    [onConnectionLost],
+  );
   // The transport effect reads it through a ref so a new callback identity
   // never tears the transport down.
   const reportConnectionLostRef = useRef(reportConnectionLost);
@@ -2090,8 +2096,8 @@ export function VideoPlayer({
   // A report the server answered 404: it no longer has the session, as after
   // it expired while this player could not reach it. The session's reconnect
   // starts a new one at the same position, playing only if the viewer was.
-  const restartLostSession = useCallback(() => {
-    reportConnectionLostRef.current();
+  const restartLostSession = useCallback((lostSessionId: string) => {
+    reportConnectionLostRef.current(lostSessionId);
   }, []);
   const flushWatchProgress = useWatchProgress(
     sessionId,

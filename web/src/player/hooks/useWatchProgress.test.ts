@@ -105,7 +105,7 @@ it("asks for a new session when a report learns the server no longer has it", as
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10_000);
   });
-  expect(onSessionLost).toHaveBeenCalledOnce();
+  expect(onSessionLost).toHaveBeenCalledExactlyOnceWith("session");
   expect(onSessionEnded).not.toHaveBeenCalled();
 });
 

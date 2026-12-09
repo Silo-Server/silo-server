@@ -28,17 +28,18 @@ import { toMediaTime } from "../utils/mediaTimeline";
  * ended the session for good: an administrator stopped it while the player
  * was unreachable, or it stayed paused too long.
  *
- * `onSessionLost` runs when a periodic or pause report learns the server no
- * longer has the session (404 `not_found`, for example after it expired while
- * the player could not reach the server). The player starts a new session at
- * the same position instead of reporting into one that is gone.
+ * `onSessionLost` runs, with the session's id, when a periodic or pause report
+ * learns the server no longer has the session (404 `not_found`, for example
+ * after it expired while the player could not reach the server). The player
+ * starts a new session at the same position instead of reporting into one
+ * that is gone.
  */
 export function useWatchProgress(
   sessionId: string | null,
   videoRef: React.RefObject<HTMLVideoElement | null>,
   streamOriginRef?: React.RefObject<number>,
   onSessionEnded?: (reason: PlaybackSessionEndReason) => void,
-  onSessionLost?: () => void,
+  onSessionLost?: (sessionId: string) => void,
 ) {
   const onSessionEndedRef = useRef(onSessionEnded);
   useEffect(() => {
@@ -140,7 +141,7 @@ export function useWatchProgress(
         // Best effort — don't disrupt playback on progress report failure,
         // unless the server says the session is over or no longer has it.
         if (!active) return;
-        if (isPlaybackSessionNotFound(error)) onSessionLostRef.current?.();
+        if (isPlaybackSessionNotFound(error)) onSessionLostRef.current?.(sessionId);
         else reportSessionEnd(error);
       });
     };

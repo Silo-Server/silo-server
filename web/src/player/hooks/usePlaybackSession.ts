@@ -272,9 +272,11 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
   /**
    * A stream that already played lost its connection to the server. Retries
    * with backoff until the server answers, then resumes at `positionSeconds`,
-   * playing again only when `resume` is set.
+   * playing again only when `resume` is set. With `lostSessionId`, only while
+   * that is still the current session: a late answer about a session already
+   * replaced changes nothing.
    */
-  recoverConnection: (positionSeconds: number, resume: boolean) => void;
+  recoverConnection: (positionSeconds: number, resume: boolean, lostSessionId?: string) => void;
   /** Starts a fresh reconnect cycle after the previous one gave up. */
   retryConnection: () => void;
   /**
@@ -2501,10 +2503,11 @@ export function usePlaybackSession(
   };
 
   const recoverConnection = useCallback(
-    (positionSeconds: number, resume: boolean) => {
+    (positionSeconds: number, resume: boolean, lostSessionId?: string) => {
       // Only a stream that exists can lose its connection, and a session an
       // administrator ended stays ended.
       if (!planRef.current || !sessionIdRef.current || sessionEndedRef.current) return;
+      if (lostSessionId !== undefined && lostSessionId !== sessionIdRef.current) return;
       const reconnect = reconnectRef.current;
       const reopened = reconnect.reopened;
       if (
