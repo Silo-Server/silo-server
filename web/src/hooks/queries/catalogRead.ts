@@ -2,6 +2,7 @@ import { hashKey, useQuery, useQueryClient, type QueryClient } from "@tanstack/r
 import { useCallback, useEffect, useState } from "react";
 
 import type {
+  EpisodeListItem,
   EpisodesResponse,
   FileVersion,
   ItemDetail,
@@ -212,13 +213,35 @@ export function useMangaSeriesFiles(id: string | undefined, enabled: boolean) {
   });
 }
 
-/** A season's dated episodes with no file: those still to air and the aired ones missing. */
-export function useCatalogItemUnavailableEpisodes(id: string | undefined) {
-  return useQuery({
+/** Whether the server lists a season's episodes that have no file (getUnavailableEpisodesCapability). */
+export async function fetchUnavailableEpisodesAvailable(options?: ReadOptions): Promise<boolean> {
+  const capability = await v2("GET /api/v2/capabilities/unavailable-episodes", {
+    signal: signalOf(options),
+  });
+  return capability.state === "available";
+}
+
+const NO_UNAVAILABLE_EPISODES: EpisodeListItem[] = [];
+
+/**
+ * A season's dated episodes with no file: those still to air and the aired
+ * ones missing. Empty when the server does not offer the list, and when the
+ * list fails, even if an earlier answer is cached: the cards are extra, and a
+ * stale one would offer a request the season may no longer need.
+ */
+export function useCatalogItemUnavailableEpisodes(id: string | undefined): EpisodeListItem[] {
+  const capability = useQuery({
+    queryKey: catalogKeys.unavailableEpisodesCapability(),
+    queryFn: ({ signal }) => fetchUnavailableEpisodesAvailable({ signal }),
+    staleTime: 60 * 1000,
+  });
+  const list = useQuery({
     queryKey: catalogKeys.itemUnavailableEpisodes(id!),
     queryFn: ({ signal }) => fetchCatalogItemUnavailableEpisodes(id!, { signal }),
-    enabled: !!id,
+    enabled: !!id && capability.data === true,
   });
+  if (capability.data !== true || list.isError) return NO_UNAVAILABLE_EPISODES;
+  return list.data?.episodes ?? NO_UNAVAILABLE_EPISODES;
 }
 
 export function useCatalogItemEpisodes(id: string | undefined, libraryId?: number) {
