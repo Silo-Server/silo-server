@@ -10,7 +10,6 @@ package abs
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -949,50 +948,4 @@ func (h *Handler) absBaseURL(r *http.Request) string {
 		return scheme + "://" + host + "/api/v2/plugin-content/plugins/" + h.deps.InstallID()
 	}
 	return scheme + "://" + host
-}
-
-// ---------------------------------------------------------------------------
-// Shared response helpers (used by handlers across multiple stages)
-// ---------------------------------------------------------------------------
-
-// writeJSON serialises v as JSON and writes it with the given HTTP status.
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-// readPagedQuery extracts `limit` and `page` from query params. Real ABS
-// treats limit=0 as "return all" (not "return zero rows") — we surface that
-// intent and let callers short-circuit pagination.
-func readPagedQuery(r *http.Request, defaultLimit int) (limit, page int) {
-	limit = defaultLimit
-	if v := r.URL.Query().Get("limit"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			limit = n
-		}
-	}
-	if v := r.URL.Query().Get("page"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			page = n
-		}
-	}
-	return limit, page
-}
-
-// pagedEnvelope builds the standard ABS pagination response shape. All eight
-// fields are always emitted (no omitempty) because ABS clients branch on
-// their presence (sortBy, filterBy, minified).
-func pagedEnvelope(results any, total, limit, page int, sortBy string, sortDesc bool, filterBy string, minified bool, include string) map[string]any {
-	return map[string]any{
-		"results":  results,
-		"total":    total,
-		"limit":    limit,
-		"page":     page,
-		"sortBy":   sortBy,
-		"sortDesc": sortDesc,
-		"filterBy": filterBy,
-		"minified": minified,
-		"include":  include,
-	}
 }

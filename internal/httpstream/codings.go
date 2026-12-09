@@ -10,30 +10,40 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
-// Levels were chosen by encoding shape-faithful v2 JSON bodies of 1.3 MB,
-// 130 kB, 36 kB and 1.5 kB. Against the earlier standard-library gzip at
-// level 5, on bodies over 30 kB: zstd's default level is 1-25% smaller and
-// 2.5-3x faster; brotli level 3 on the block encoder is 3-27% smaller and
-// 2-2.7x faster; klauspost gzip at level 6 is within 1.4% of the size at
-// 30-65% less CPU. Every encoder below keeps at most a few MB of state
-// whatever the body size, which bounds memory to that per response being
-// encoded at once.
+// Levels were chosen by encoding compacted v2 JSON fixtures and catalog bodies
+// from 280 B to 1.5 MB. For non-flushed bodies up to brotliBlock (64 KiB),
+// brotli quality 5 (LGWin 18, RFC 7932 static dictionary) is 8-21% smaller
+// than brotli V2(3) and zstd in 13-250 µs with ~1.1 MiB state per encoder.
+// Above 64 KiB (and for streaming responses), zstd SpeedBetterCompression
+// (bounded to a 512 KiB window) beats zstd SpeedDefault by ~10-13% and beats
+// brotli V2(3) on repetitive Jellyfin/subtitle payloads at lower CPU, while
+// brotli V2(3) keeps large brotli-only responses fast and bounded in memory.
+// Klauspost gzip at level 6 stays within 1.4% of stdlib level 5 at 30-65% less
+// CPU. Every encoder below keeps at most ~5 MiB of state whatever the body
+// size, bounding memory per response being encoded at once.
 const (
 	gzipLevel = 6
 	// brotliLevel selects NewWriterV2's block encoder (ZM matchfinder, 1 MiB
-	// window); levels 4 and 5 cost 1.3-3x the CPU for under 4% smaller output.
+	// window) for bodies exceeding brotliBlock; levels 4 and 5 cost 1.3-3x the
+	// CPU for under 4% smaller output.
 	brotliLevel = 3
-	// brotliBlock is the input the block encoder takes at a time, and how
-	// much brotliWriter holds back before it commits to that encoder.
+	// brotliBlock is the input the block encoder takes at a time, and the
+	// threshold up to which brotliWriter holds input before choosing between
+	// the small-body dictionary encoder and the block encoder.
 	brotliBlock = 1 << 16
+	// brotliSmallQuality and brotliSmallLGWin configure the pooled encoder used
+	// for non-flushed bodies at or below brotliBlock (<=64 KiB). Quality 5 uses
+	// RFC 7932's static dictionary for substantially smaller JSON/HTML replies.
+	brotliSmallQuality = 5
+	brotliSmallLGWin   = 18
 	// The streaming encoder serves only responses that flush, which are
 	// progressive subtitle extracts flushed every 32 KiB.
 	brotliStreamQuality = 4
 	brotliStreamLGWin   = 18
 	// zstdWindow bounds the encoder's history. RFC 9659 caps a zstd content
 	// coding's window at 8 MiB; the encoder's 8 MiB default holds about
-	// 19 MB per encoder, and 512 KiB holds about 3 MB with the same output on
-	// these bodies.
+	// 19 MB per encoder, and 512 KiB holds about 5 MB at SpeedBetterCompression
+	// with the same output on these bodies.
 	zstdWindow = 1 << 19
 )
 
@@ -44,8 +54,11 @@ const (
 )
 
 // codings lists the content codings the compressor offers, in the order it
-// prefers them when a client weights several equally: zstd has the best ratio
-// per CPU, brotli the smallest output, and gzip is what every client decodes.
+// prefers them for large (>64 KiB) and streaming responses when a client
+// weights several equally: zstd has the best ratio per CPU and streams without
+// flushing penalties, brotli is preferred on ties for small/held bodies
+// (<=64 KiB, where RFC 7932's static dictionary wins), and gzip is what every
+// client decodes.
 var codings = [...]*coding{
 	{name: codingZstd, newEncoder: func() encoder { return newZstdEncoder() }},
 	{name: codingBrotli, newEncoder: func() encoder { return newBrotliEncoder() }},
@@ -88,7 +101,7 @@ func newGzipEncoder() *gzip.Writer {
 
 func newZstdEncoder() *zstd.Encoder {
 	e, err := zstd.NewWriter(nil,
-		zstd.WithEncoderLevel(zstd.SpeedDefault),
+		zstd.WithEncoderLevel(zstd.SpeedBetterCompression),
 		// One synchronous encoder per response: no goroutines per stream.
 		zstd.WithEncoderConcurrency(1),
 		zstd.WithWindowSize(zstdWindow),
@@ -102,19 +115,25 @@ func newZstdEncoder() *zstd.Encoder {
 }
 
 func newBrotliEncoder() *brotliWriter {
-	return &brotliWriter{block: brotli.NewWriterV2(nil, brotliLevel)}
+	return &brotliWriter{}
 }
 
-var brotliStreams sync.Pool
+var (
+	brotliSmall   sync.Pool
+	brotliStreams sync.Pool
+)
 
-// brotliWriter encodes with brotli's block encoder, which is fast and keeps
-// its memory bounded whatever the body size, but cannot end a block early to
-// flush. It therefore holds back the first block of input: a body that ends
-// without a flush, which is every buffered API response, goes through the
-// block encoder; a response that flushes first, such as a progressive
-// subtitle extract, switches to the streaming encoder, which can. A flush
-// after the first block has gone to the block encoder sends nothing early;
-// the rest follows block by block and at Close.
+// brotliWriter holds back the first brotliBlock (64 KiB) of input before
+// picking an encoder:
+//   - A response that ends without flushing and stays at or below 64 KiB uses
+//     the pooled static-dictionary encoder (Quality 5, LGWin 18) for smaller
+//     JSON/HTML replies.
+//   - A response that outgrows 64 KiB switches to brotli's V2(3) block encoder
+//     (lazily allocated) for fast, bounded-memory throughput on large bodies.
+//   - A response that flushes before 64 KiB, such as a progressive subtitle
+//     extract, switches to the pooled streaming encoder, which can end a block
+//     early. A flush after the block encoder starts sends nothing early; the
+//     rest follows block by block and at Close.
 type brotliWriter struct {
 	dst       io.Writer
 	held      []byte
@@ -144,6 +163,9 @@ func (b *brotliWriter) Write(p []byte) (int, error) {
 }
 
 func (b *brotliWriter) startBlocks() error {
+	if b.block == nil {
+		b.block = brotli.NewWriterV2(nil, brotliLevel)
+	}
 	b.block.Reset(b.dst)
 	b.blockMode = true
 	held := b.held
@@ -184,10 +206,28 @@ func (b *brotliWriter) Close() error {
 		return err
 	}
 	if !b.blockMode {
-		if err := b.startBlocks(); err != nil {
-			return err
-		}
+		return b.closeSmall()
 	}
 	b.dst = nil
 	return b.block.Close()
+}
+
+func (b *brotliWriter) closeSmall() error {
+	small, ok := brotliSmall.Get().(*brotli.Writer)
+	if !ok {
+		small = brotli.NewWriterOptions(nil, brotli.WriterOptions{Quality: brotliSmallQuality, LGWin: brotliSmallLGWin})
+	}
+	small.Reset(b.dst)
+	var writeErr error
+	if len(b.held) > 0 {
+		_, writeErr = small.Write(b.held)
+	}
+	closeErr := small.Close()
+	brotliSmall.Put(small)
+	b.held = b.held[:0]
+	b.dst = nil
+	if writeErr != nil {
+		return writeErr
+	}
+	return closeErr
 }
