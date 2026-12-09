@@ -425,7 +425,7 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		dto.OriginalTitle = firstNonEmpty(item.OriginalTitle, item.Title)
 	}
 	if wantField("sortname") {
-		dto.SortName = firstNonEmpty(item.SortTitle, item.OriginalTitle, item.Title)
+		dto.SortName = detailSortName(&item)
 		dto.ForcedSortName = dto.SortName
 	}
 	if item.AirDate != nil {
@@ -505,6 +505,11 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		dropUnrequestedEmptyLists(&dto, wantField)
 	}
 	return dto
+}
+
+// detailSortName is an item's Jellyfin SortName.
+func detailSortName(item *upstreamItemDetail) string {
+	return firstNonEmpty(item.SortTitle, item.OriginalTitle, item.Title)
 }
 
 // dropUnrequestedEmptyLists leaves an empty list field out of a list

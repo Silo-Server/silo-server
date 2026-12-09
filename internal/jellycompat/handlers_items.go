@@ -3498,12 +3498,22 @@ func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Reques
 		writeCompatUpstreamError(w, err)
 		return
 	}
+	sortByName := query.sortExplicit && query.sort == catalog.BrowseSortTitle
+	// SortBy=SortName orders by each item's sort title, which the response
+	// leaves out unless Fields asks for SortName.
+	var sortNames map[string]string
+	if sortByName {
+		sortNames = make(map[string]string, len(details))
+	}
 	for _, detail := range details {
 		dto := h.mapper.itemFromDetailWithFields(*detail, favorites[detail.ContentID], progress[detail.ContentID], fields)
 		if query.mediaTypesExplicit && !query.mediaTypesSet[strings.ToLower(dto.MediaType)] {
 			continue
 		}
 		h.populateDetailSubtitles(r.Context(), detail, &dto, savedMode)
+		if sortByName {
+			sortNames[dto.ID] = detailSortName(detail)
+		}
 		items = append(items, dto)
 	}
 
@@ -3533,10 +3543,12 @@ func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	if query.sortExplicit && query.sort == catalog.BrowseSortTitle {
+	if sortByName {
+		sortKey := func(i int) string {
+			return strings.ToLower(cmp.Or(items[i].SortName, sortNames[items[i].ID], items[i].Name))
+		}
 		sort.SliceStable(items, func(i, j int) bool {
-			left := strings.ToLower(cmp.Or(items[i].SortName, items[i].Name))
-			right := strings.ToLower(cmp.Or(items[j].SortName, items[j].Name))
+			left, right := sortKey(i), sortKey(j)
 			if query.order == catalog.BrowseOrderDescending {
 				return left > right
 			}

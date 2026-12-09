@@ -77,8 +77,14 @@ func TestMountedCompatRouterPreservesMediaHTTPAndCompression(t *testing.T) {
 		"If-None-Match":   itemETag,
 	})
 	_ = item304.Body.Close()
-	if item304.StatusCode != http.StatusNotModified {
-		t.Fatalf("item revalidation status = %d, want 304", item304.StatusCode)
+	if vary := strings.Join(item304.Header.Values("Vary"), ","); item304.StatusCode != http.StatusNotModified || strings.Count(vary, "Accept-Encoding") != 1 {
+		t.Fatalf("item revalidation status = %d Vary = %q, want 304 varying on Accept-Encoding once", item304.StatusCode, vary)
+	}
+	// Authentication runs before revalidation.
+	anonymous304 := compatSocketRequest(t, client, http.MethodGet, itemURL, map[string]string{"If-None-Match": itemETag})
+	_ = anonymous304.Body.Close()
+	if anonymous304.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated revalidation status = %d, want 401", anonymous304.StatusCode)
 	}
 }
 
