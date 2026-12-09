@@ -197,10 +197,7 @@ export default function AdminSidebar({
   // once the pointer settles on the link, so the click lands on a filled page.
   function intentFor(item: AdminNavItem) {
     if (!item.href.startsWith(SETTINGS_PREFIX)) return undefined;
-    return () => {
-      prefetchSettings();
-      return preloadSettingsPage(item.href);
-    };
+    return () => Promise.all([prefetchSettings(), preloadSettingsPage(item.href)]);
   }
 
   return (

@@ -93,7 +93,7 @@ const ViewTransitionLink = forwardRef<HTMLAnchorElement, ViewTransitionLinkProps
       const data = onPrefetch
         ? onPrefetch()
         : queryClient && prefetchCatalogItemDetail(queryClient, contentId, libraryId);
-      return Promise.all([prefetchItemDetail(itemType), data]);
+      return Promise.allSettled([prefetchItemDetail(itemType), data]);
     }, [onPrefetch, queryClient, contentId, libraryId, itemType]);
     const intent = useIntentPrefetch(
       queryClient || onPrefetch ? contentId : null,

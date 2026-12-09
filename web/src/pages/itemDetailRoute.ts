@@ -34,11 +34,10 @@ function importItemContent(type: ItemType | undefined): Promise<unknown> {
 
 /**
  * Starts everything an item page needs besides its data: the route chunk, the
- * view for `type` when the link knows it, and the lazy-route text. Nothing to
- * report on failure: the page imports them again and reports there.
+ * view for `type` when the link knows it, and the lazy-route text. Settles once
+ * all three have, so a caller holding a slot until then never overlaps them.
+ * Nothing to report on failure: the page imports them again and reports there.
  */
 export function prefetchItemDetail(type?: ItemType): Promise<unknown> {
-  return Promise.all([importItemDetail(), importItemContent(type), ensureExtraMessages()]).catch(
-    () => undefined,
-  );
+  return Promise.allSettled([importItemDetail(), importItemContent(type), ensureExtraMessages()]);
 }
