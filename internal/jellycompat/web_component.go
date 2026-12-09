@@ -294,9 +294,9 @@ func ResolveCompatibleWebVersion(ctx context.Context, sourceURL, apiVersion stri
 }
 
 // selectPinnedCompatibleWebVersion restricts automatic release selection to
-// versions whose commit SHA is in pinnedWebCommits, so default installs fail
-// closed instead of silently picking an unverified upstream tag. Admins can
-// still enter an unlisted version explicitly.
+// versions whose commit SHA is in pinnedWebCommits, so default installs never
+// pick an unverified upstream tag (returning an error if none are pinned).
+// Admins can still enter an unlisted version explicitly.
 func selectPinnedCompatibleWebVersion(apiVersion string, available []string) (string, error) {
 	pinned := make([]string, 0, len(available))
 	for _, raw := range available {
