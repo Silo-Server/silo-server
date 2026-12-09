@@ -481,7 +481,7 @@ func (r *LibraryCollectionRepository) ListAll(ctx context.Context, libraryID *in
 		FROM library_collections lc
 		%s
 		WHERE %s
-		ORDER BY lc.featured DESC, COALESCE(scope_lcl.sort_order, lc.sort_order) ASC, lc.title ASC
+		ORDER BY lc.featured DESC, COALESCE(scope_lcl.sort_order, lc.sort_order) ASC, lc.title ASC, lc.id ASC
 	`, libraryCollectionColumns, scopeJoin, strings.Join(conditions, " AND "))
 
 	rows, err := r.pool.Query(ctx, query, args...)
@@ -1276,7 +1276,7 @@ func (r *LibraryCollectionRepository) ListByGroup(ctx context.Context, libraryID
 		  ON scope_lcl.collection_id = lc.id AND scope_lcl.library_id = $1
 		WHERE lc.visibility = 'visible'
 		  AND scope_lcl.group_id IS NOT DISTINCT FROM $2
-		ORDER BY scope_lcl.sort_order ASC, lc.title ASC
+		ORDER BY scope_lcl.sort_order ASC, lc.title ASC, lc.id ASC
 	`, libraryCollectionColumns), libraryID, groupID)
 	if err != nil {
 		return nil, fmt.Errorf("listing collections by group: %w", err)
