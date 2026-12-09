@@ -1482,9 +1482,10 @@ operation (form part `avatar`, JPEG/PNG/WebP): a JSON body is `415`, a part outs
 types or an undecodable image is `422` at `body.avatar`, an oversized avatar is `413`, and a
 server without an upload store answers `503`. `uploadProfileAvatar` and `deleteProfileAvatar`
 follow `updateProfile`'s household rule: the verified primary profile may change any profile's
-avatar, and any other profile only its own (`403 permission_denied` otherwise); a request acting
-as no profile may change the avatar of an account's only profile. Every avatar write (`uploadProfileAvatar`,
-`deleteProfileAvatar`, an `updateProfile` that changes `avatar`, `deleteProfile`, their admin
+avatar, and any other profile only its own; a request acting as no profile may change the avatar
+of an account's only profile. Any other caller gets `403 permission_denied`, or
+`403 profile_verification_required` when the acting primary profile's PIN is not verified. Every
+avatar write (`uploadProfileAvatar`, `deleteProfileAvatar`, an `updateProfile` that changes `avatar`, `deleteProfile`, their admin
 counterparts, and `deleteAdminUser`) also answers `503 dependency_unavailable` with
 `Retry-After: 30` and changes nothing when another write on the account's avatars holds the
 account's avatar lock for 30 seconds ([blob storage](blob-storage.md#delivery)). Section

@@ -303,7 +303,7 @@ func registerProfiles(reg *Registry) {
 
 	upload := humaOp(http.MethodPut, Prefix+"/profiles/{id}/avatar", "uploadProfileAvatar", "profiles",
 		"Replace a profile's avatar with an uploaded image (multipart form, part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB).")
-	upload.Description = "The household's verified primary profile may replace any profile's avatar; any other profile may replace only its own (403 permission_denied otherwise). A server with no avatar store answers 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. An upload that waited behind the deletion of its account is 404 not_found."
+	upload.Description = "The household's verified primary profile may replace any profile's avatar, and any other profile only its own; a request acting as no profile may replace the avatar of an account's only profile. Any other caller gets 403 permission_denied, or 403 profile_verification_required when the acting primary profile has a PIN that this request has not verified. A server with no avatar store answers 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. An upload that waited behind the deletion of its account is 404 not_found."
 	Register(reg, Operation{
 		Operation: upload,
 		// As updateProfile: the verified primary profile changes any
@@ -322,7 +322,7 @@ func registerProfiles(reg *Registry) {
 
 	clearAvatar := humaOp(http.MethodDelete, Prefix+"/profiles/{id}/avatar", "deleteProfileAvatar", "profiles",
 		"Remove a profile's uploaded avatar; a preset avatar is left as is.")
-	clearAvatar.Description = "The household's verified primary profile may remove any profile's avatar; any other profile may remove only its own (403 permission_denied otherwise). Takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503."
+	clearAvatar.Description = "The household's verified primary profile may remove any profile's avatar, and any other profile only its own; a request acting as no profile may remove the avatar of an account's only profile. Any other caller gets 403 permission_denied, or 403 profile_verification_required when the acting primary profile has a PIN that this request has not verified. Takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503."
 	Register(reg, Operation{
 		Operation: clearAvatar,
 		// As uploadProfileAvatar: the verified primary profile clears any
