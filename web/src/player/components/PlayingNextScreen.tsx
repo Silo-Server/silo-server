@@ -310,13 +310,18 @@ export function PlayingNextScreen({
                   )}
                 </div>
                 {nextEpisode.overview && !hideOverview && (
-                  // Centered like the lines above it on a phone while it fits. Chrome
-                  // clips the "…" of a centered cut line that nearly fills the box, so
-                  // cut text that runs the other way aligns to its own start (app.css).
+                  // Centered like the lines above it on a phone. Chrome centers a cut
+                  // line without its "…" and then draws the "…" after it, up to half
+                  // its width past the edge, where the clamp would hide it. While the
+                  // text is centered, the padding gives the "…" that room, and the
+                  // negative margin and wider cap keep the lines as wide as before. A
+                  // long unbroken word, such as a link, wraps rather than widening the
+                  // box past the screen. Cut text that runs the other way aligns to its
+                  // own start (app.css).
                   <ClampedText
                     text={nextEpisode.overview}
                     title={nextEpisode.overview}
-                    className="mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed text-[var(--hud-ash)]"
+                    className="mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed wrap-anywhere text-[var(--hud-ash)] max-lg:-mx-[0.5em] max-lg:max-w-[calc(var(--container-xl)+1em)] max-lg:px-[0.5em]"
                   />
                 )}
                 {nextEpisode.overview &&

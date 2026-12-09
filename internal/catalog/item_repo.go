@@ -223,6 +223,10 @@ const (
 // and browse select lists.
 const episodeLabelsColumn = "episode_labels"
 
+// releaseDateTextColumn selects the release date as text, the form
+// models.MediaItem.ReleaseDate scans from.
+const releaseDateTextColumn = columnReleaseDate + "::text"
+
 // Served-path columns of the banner, thumb, clear art and disc slots, shared
 // by the item select lists in this package.
 const (

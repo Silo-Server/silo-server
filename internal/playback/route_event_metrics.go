@@ -2,6 +2,7 @@ package playback
 
 import (
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -53,16 +54,39 @@ var stallRatio = promauto.NewHistogramVec(prometheus.HistogramOpts{
 }, []string{telemetry.ClientLabelName, "delivery"})
 var bufferingActions = promauto.NewCounterVec(prometheus.CounterOpts{Name: "silo_playback_buffering_actions_total", Help: "Last buffering action reported for a completed plan."}, []string{"mode", "action"})
 
+// The closed label values a plan summary can produce. observePlanSummary
+// drops or maps anything else, and InitRouteEventMetrics creates every series
+// from them.
+var (
+	bufferingModeLabels   = []string{"never", "ask", "always"}
+	bufferingActionLabels = []string{bufferingActionNone, "ignored", "lowered", "restored", "accepted", "kept", "timed_out", "cant_lower"}
+	summaryDeliveryLabels = []string{
+		string(DeliveryOriginalHTTPV3), string(DeliveryRemuxProgressiveV3), string(DeliveryRemuxHLSV3),
+		string(DeliveryTranscodeHLSV3), summaryDeliveryUnknown,
+	}
+)
+
+// InitRouteEventMetrics exports every route-event series at 0. A series
+// created by its first observation starts at 1, so rate() and increase()
+// would miss that observation after every restart. Only the API process
+// stores route events, so only it calls this; nodes never export the zeros.
+func InitRouteEventMetrics() {
+	for _, client := range telemetry.ClientLabels() {
+		firstFrameSeconds.WithLabelValues(client)
+		for _, delivery := range summaryDeliveryLabels {
+			stallRatio.WithLabelValues(client, delivery)
+		}
+	}
+	for _, mode := range bufferingModeLabels {
+		for _, action := range bufferingActionLabels {
+			bufferingActions.WithLabelValues(mode, action)
+		}
+	}
+}
+
 func observePlanSummary(record RouteEventRecordV3) {
 	mode, action := record.Diagnostics["buffering_mode"], record.Diagnostics["buffering_action"]
-	switch mode {
-	case "never", "ask", "always":
-	default:
-		return
-	}
-	switch action {
-	case bufferingActionNone, "ignored", "lowered", "restored", "accepted", "kept", "timed_out", "cant_lower":
-	default:
+	if !slices.Contains(bufferingModeLabels, mode) || !slices.Contains(bufferingActionLabels, action) {
 		return
 	}
 	bufferingActions.WithLabelValues(mode, action).Inc()
@@ -72,9 +96,7 @@ func observePlanSummary(record RouteEventRecordV3) {
 		return
 	}
 	delivery := record.Delivery
-	switch DeliveryV3(delivery) {
-	case DeliveryOriginalHTTPV3, DeliveryRemuxProgressiveV3, DeliveryRemuxHLSV3, DeliveryTranscodeHLSV3:
-	default:
+	if !slices.Contains(summaryDeliveryLabels, delivery) {
 		delivery = summaryDeliveryUnknown
 	}
 	stallRatio.WithLabelValues(telemetry.ClientLabel(record.ClientName), delivery).Observe(stalled / played)

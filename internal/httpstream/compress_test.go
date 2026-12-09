@@ -526,8 +526,8 @@ func TestRelayAcceptEncodingKeepsTheClientsWeights(t *testing.T) {
 	}
 }
 
-// ImmutableBody encodes through the pooled encoders once per coding, and
-// each result decodes to the original.
+// ImmutableBody encodes once per coding, and each result decodes to the
+// original.
 func TestImmutableBodyEncodesOncePerCoding(t *testing.T) {
 	raw := []byte(strings.Repeat(`{"title":"Title"},`, 500))
 	b := NewImmutableBody(raw)
@@ -575,6 +575,48 @@ func decodeBody(coding string, b []byte) (string, error) {
 	}
 	out, err := io.ReadAll(r)
 	return string(out), err
+}
+
+// DecodeBody reverses EncodeBody in every coding and refuses others.
+func TestDecodeBodyReversesEncodeBody(t *testing.T) {
+	raw := []byte(strings.Repeat("#EXTINF:2.002000,\nsegment/seg_00001.m4s\n", 200))
+	for _, name := range append(Codings(), "", "identity") {
+		encoded, err := EncodeBody(name, raw)
+		if err != nil {
+			t.Fatalf("EncodeBody(%q): %v", name, err)
+		}
+		if decoded, err := DecodeBody(name, encoded); err != nil || !bytes.Equal(decoded, raw) {
+			t.Errorf("DecodeBody(%q) = %d bytes, %v; want the original %d", name, len(decoded), err, len(raw))
+		}
+	}
+	if _, err := DecodeBody("deflate", raw); err == nil {
+		t.Error("DecodeBody(deflate) did not fail")
+	}
+}
+
+func TestCodingAcceptable(t *testing.T) {
+	cases := []struct {
+		values []string
+		coding string
+		want   bool
+	}{
+		{nil, "", true},
+		{nil, "gzip", false},
+		{[]string{"br, identity;q=0"}, "identity", false},
+		{[]string{"br, identity;q=0"}, "br", true},
+		{[]string{"gzip;q=0.5, identity"}, "gzip", true},
+		{[]string{"x-gzip"}, "gzip", true},
+		{[]string{"*"}, "zstd", true},
+		{[]string{"*;q=0"}, "", false},
+		{[]string{"*;q=0, identity"}, "", true},
+		{[]string{"gzip;q=0, *"}, "gzip", false},
+		{[]string{"*"}, "deflate", false},
+	}
+	for _, tc := range cases {
+		if got := CodingAcceptable(tc.values, tc.coding); got != tc.want {
+			t.Errorf("CodingAcceptable(%q, %q) = %v, want %v", tc.values, tc.coding, got, tc.want)
+		}
+	}
 }
 
 func TestAcceptsGzipNegotiatesLikeTheCompressor(t *testing.T) {
