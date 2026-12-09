@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
@@ -78,6 +79,9 @@ func (e *LibraryDeleteExecutor) Execute(
 	if progress != nil {
 		progress(0, 5, "Counting library contents")
 	}
+	// Deletion commits in batches, so titles can be gone even when a later
+	// step fails, and a retry may find nothing left to delete.
+	defer e.publishLibraryRemoved(ctx, req.LibraryID)
 
 	stats, err := e.folderRepo.DeleteWithStats(ctx, req.LibraryID, func(current, total int, message string) {
 		if progress != nil {
@@ -102,17 +106,6 @@ func (e *LibraryDeleteExecutor) Execute(
 		// orphan. Best-effort inside the cleaner: the library itself is
 		// already deleted at this point.
 		e.settingsCleaner.DeleteForLibrary(ctx, req.LibraryID)
-	}
-	if e.eventBus != nil {
-		// The library's titles are gone from the catalog, as after a scan that
-		// removed them. scan_complete tells every node, so cached home rows
-		// that may still list those titles are rebuilt at their expiry instead
-		// of being served stale. The library is already deleted, so a failed
-		// publish leaves only that bounded staleness.
-		_ = e.eventBus.Publish(context.WithoutCancel(ctx), cache.ChannelCatalog, cache.Event{
-			Type:    cache.EventScanComplete,
-			Payload: strconv.Itoa(req.LibraryID),
-		})
 	}
 	if progress != nil {
 		progress(5, 5, "Library deletion completed")
@@ -144,4 +137,21 @@ func decodeDeleteLibraryRequest(data json.RawMessage) (DeleteLibraryRequest, err
 		return req, fmt.Errorf("invalid delete library request payload: %w", err)
 	}
 	return req, nil
+}
+
+// publishLibraryRemoved tells every node that the library's titles left the
+// catalog, as after a scan that removed them, so cached home rows that may
+// still list those titles are rebuilt at their expiry instead of being served
+// stale. An extra publish after a failure that deleted nothing costs only one
+// Recently Added rebuild.
+func (e *LibraryDeleteExecutor) publishLibraryRemoved(ctx context.Context, libraryID int) {
+	if e.eventBus == nil {
+		return
+	}
+	if err := e.eventBus.Publish(context.WithoutCancel(ctx), cache.ChannelCatalog, cache.Event{
+		Type:    cache.EventScanComplete,
+		Payload: strconv.Itoa(libraryID),
+	}); err != nil {
+		slog.WarnContext(ctx, "library delete: failed to publish scan_complete", "library_id", libraryID, "error", err)
+	}
 }
