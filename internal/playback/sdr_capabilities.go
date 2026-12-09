@@ -22,9 +22,9 @@ const (
 	siloScaleCUDAFilterName = "silo_scale_cuda"
 	siloScaleVTFilterName   = "silo_scale_vt"
 
-	nvencH264TFProbeBackend       = "nvenc:sdr_h264_tf"
-	nvencHEVCUHQProbeBackend      = "nvenc:sdr_hevc_uhq"
-	nvencHEVCSplitEncProbeBackend = "nvenc:sdr_hevc_split_encode"
+	nvencH264TFProbeBackend        = "nvenc:sdr_h264_tf"
+	nvencHEVCQualityTFProbeBackend = "nvenc:sdr_hevc_quality_tf"
+	nvencHEVCSplitEncProbeBackend  = "nvenc:sdr_hevc_split_encode"
 )
 
 // sdrCapabilityState snapshots probed SDR filter and encoder capabilities once
@@ -32,14 +32,14 @@ const (
 // FFmpeg invocation. Derived at runtime, never frozen into recipe cards or
 // stream tokens.
 type sdrCapabilityState struct {
-	siloScale         uint8
-	siloScaleCUDA     uint8
-	siloScaleVT       uint8
-	vtVBR             uint8
-	qsvVME            uint8
-	nvencH264TF       uint8
-	nvencHEVCUHQ      uint8
-	nvencHEVCSplitEnc uint8
+	siloScale          uint8
+	siloScaleCUDA      uint8
+	siloScaleVT        uint8
+	vtVBR              uint8
+	qsvVME             uint8
+	nvencH264TF        uint8
+	nvencHEVCQualityTF uint8
+	nvencHEVCSplitEnc  uint8
 }
 
 type sdrFilterCacheEntry struct {
@@ -69,7 +69,7 @@ var (
 	vtVBRSupported                = supportsVideoToolboxVBR
 	qsvSupportsVME                = probeQSVSupportsVME
 	nvencH264TFSupported          = probeNVENCH264TF
-	nvencHEVCUHQSupported         = probeNVENCHEVCUHQ
+	nvencHEVCQualityTFSupported   = probeNVENCHEVCQualityTF
 	nvencHEVCSplitEncodeSupported = probeNVENCHEVCSplitEncode
 )
 
@@ -119,7 +119,7 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 	if opts.ToneMapMode == "" && opts.sdrCaps.siloScale == sdrCapUnset &&
 		(effHW == transcodeHWNone || opts.SoftwareVideoDecode || opts.HWAccel == transcodeHWVideoToolbox) &&
 		sourceNeedsScale(opts) {
-		opts.sdrCaps.siloScale = sdrCapFlag(siloScaleSupported(bin))
+		opts.sdrCaps.siloScale = sdrCapFlag(siloScaleSupported(ctx, bin))
 		if err := ctx.Err(); err != nil {
 			return opts, err
 		}
@@ -144,7 +144,7 @@ func resolveNVENCSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin, c
 		return opts, nil
 	}
 	if opts.ToneMapMode == "" && opts.sdrCaps.siloScaleCUDA == sdrCapUnset {
-		opts.sdrCaps.siloScaleCUDA = sdrCapFlag(siloScaleCUDASupported(bin))
+		opts.sdrCaps.siloScaleCUDA = sdrCapFlag(siloScaleCUDASupported(ctx, bin))
 		if err := ctx.Err(); err != nil {
 			return opts, err
 		}
@@ -158,21 +158,21 @@ func resolveNVENCSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin, c
 		opts.sdrCaps.nvencH264TF = sdrCapFlag(nvencH264TFSupported(ctx, bin, opts.HWDevice))
 	case codec == transcodeCodecHEVC && preset == TranscodePresetBalanced && opts.sdrCaps.nvencHEVCSplitEnc == sdrCapUnset:
 		opts.sdrCaps.nvencHEVCSplitEnc = sdrCapFlag(nvencHEVCSplitEncodeSupported(ctx, bin, opts.HWDevice))
-	case codec == transcodeCodecHEVC && preset == TranscodePresetQuality && opts.sdrCaps.nvencHEVCUHQ == sdrCapUnset:
-		opts.sdrCaps.nvencHEVCUHQ = sdrCapFlag(nvencHEVCUHQSupported(ctx, bin, opts.HWDevice))
+	case codec == transcodeCodecHEVC && preset == TranscodePresetQuality && opts.sdrCaps.nvencHEVCQualityTF == sdrCapUnset:
+		opts.sdrCaps.nvencHEVCQualityTF = sdrCapFlag(nvencHEVCQualityTFSupported(ctx, bin, opts.HWDevice))
 	}
 	return opts, ctx.Err()
 }
 
 func resolveVideoToolboxSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin string) (TranscodeOpts, error) {
 	if opts.ToneMapMode == "" && opts.sdrCaps.siloScaleVT == sdrCapUnset {
-		opts.sdrCaps.siloScaleVT = sdrCapFlag(siloScaleVTSupported(bin))
+		opts.sdrCaps.siloScaleVT = sdrCapFlag(siloScaleVTSupported(ctx, bin))
 		if err := ctx.Err(); err != nil {
 			return opts, err
 		}
 	}
 	if !opts.preparedFileEncode && !opts.softwareEncode && opts.sdrCaps.vtVBR == sdrCapUnset {
-		opts.sdrCaps.vtVBR = sdrCapFlag(vtVBRSupported(bin))
+		opts.sdrCaps.vtVBR = sdrCapFlag(vtVBRSupported(ctx, bin))
 	}
 	return opts, ctx.Err()
 }
@@ -193,7 +193,7 @@ func siloScaleActive(opts TranscodeOpts) bool {
 	case sdrCapNo:
 		return false
 	default:
-		return siloScaleSupported(ResolveFFmpegPath(opts.FFmpegPath))
+		return siloScaleSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath))
 	}
 }
 
@@ -204,7 +204,7 @@ func siloScaleCUDAActive(opts TranscodeOpts) bool {
 	case sdrCapNo:
 		return false
 	default:
-		return siloScaleCUDASupported(ResolveFFmpegPath(opts.FFmpegPath))
+		return siloScaleCUDASupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath))
 	}
 }
 
@@ -215,7 +215,7 @@ func siloScaleVTActive(opts TranscodeOpts) bool {
 	case sdrCapNo:
 		return false
 	default:
-		return siloScaleVTSupported(ResolveFFmpegPath(opts.FFmpegPath))
+		return siloScaleVTSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath))
 	}
 }
 
@@ -226,7 +226,7 @@ func vtVBRActive(opts TranscodeOpts) bool {
 	case sdrCapNo:
 		return false
 	default:
-		return vtVBRSupported(ResolveFFmpegPath(opts.FFmpegPath))
+		return vtVBRSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath))
 	}
 }
 
@@ -252,14 +252,14 @@ func nvencH264TFActive(opts TranscodeOpts) bool {
 	}
 }
 
-func nvencHEVCUHQActive(opts TranscodeOpts) bool {
-	switch opts.sdrCaps.nvencHEVCUHQ {
+func nvencHEVCQualityTFActive(opts TranscodeOpts) bool {
+	switch opts.sdrCaps.nvencHEVCQualityTF {
 	case sdrCapYes:
 		return true
 	case sdrCapNo:
 		return false
 	default:
-		return nvencHEVCUHQSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice)
+		return nvencHEVCQualityTFSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice)
 	}
 }
 
@@ -274,19 +274,22 @@ func nvencHEVCSplitEncodeActive(opts TranscodeOpts) bool {
 	}
 }
 
-func supportsSiloScale(bin string) bool {
-	return ffmpegHasCachedFilter(bin, siloScaleFilterName)
+func supportsSiloScale(ctx context.Context, bin string) bool {
+	return ffmpegHasCachedFilter(ctx, bin, siloScaleFilterName)
 }
 
-func supportsSiloScaleCUDA(bin string) bool {
-	return ffmpegHasCachedFilter(bin, siloScaleCUDAFilterName)
+func supportsSiloScaleCUDA(ctx context.Context, bin string) bool {
+	return ffmpegHasCachedFilter(ctx, bin, siloScaleCUDAFilterName)
 }
 
-func supportsSiloScaleVT(bin string) bool {
-	return ffmpegHasCachedFilter(bin, siloScaleVTFilterName)
+func supportsSiloScaleVT(ctx context.Context, bin string) bool {
+	return ffmpegHasCachedFilter(ctx, bin, siloScaleVTFilterName)
 }
 
-func ffmpegHasCachedFilter(bin, filterName string) bool {
+func ffmpegHasCachedFilter(ctx context.Context, bin, filterName string) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	gen := hwProbeGeneration()
 	key := hwProbeCacheKey(gen, bin, "sdr_filters", "")
 	now := hwProbeNow()
@@ -298,10 +301,14 @@ func ffmpegHasCachedFilter(bin, filterName string) bool {
 	}
 	sdrCapCacheMu.Unlock()
 
-	val, _, _ := sdrCapProbeFlight.Do("filters\x00"+key, func() (any, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), hwProbeCommandTimeout)
+	if ctx.Err() != nil {
+		return false
+	}
+
+	ch := sdrCapProbeFlight.DoChan("filters\x00"+key, func() (any, error) {
+		probeCtx, cancel := context.WithTimeout(context.Background(), hwProbeCommandTimeout)
 		defer cancel()
-		out, err := runFFmpegProbe(ctx, hwProbeCommandTimeout, bin, ffmpegFlagHideBanner, "-filters")
+		out, err := runFFmpegProbe(probeCtx, hwProbeCommandTimeout, bin, ffmpegFlagHideBanner, "-filters")
 		entry := sdrFilterCacheEntry{
 			output:   out,
 			definite: err == nil,
@@ -317,15 +324,23 @@ func ffmpegHasCachedFilter(bin, filterName string) bool {
 		sdrCapCacheMu.Unlock()
 		return entry.output, nil
 	})
-	output, _ := val.([]byte)
-	return len(output) > 0 && tonemap.FilterListingHas(output, filterName)
+	select {
+	case res := <-ch:
+		output, _ := res.Val.([]byte)
+		return len(output) > 0 && tonemap.FilterListingHas(output, filterName)
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // supportsVideoToolboxVBR reports whether the FFmpeg binary's VideoToolbox
 // encoder exposes Silo FFmpeg's -vbr, -lookahead, and -vbv_buf_dur options
 // (v8.1.3-silo6+). Cached per FFmpeg binary identity until
 // InvalidateHWProbeCache.
-func supportsVideoToolboxVBR(bin string) bool {
+func supportsVideoToolboxVBR(ctx context.Context, bin string) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	gen := hwProbeGeneration()
 	key := hwProbeCacheKey(gen, bin, "sdr_vt_vbr", "")
 	now := hwProbeNow()
@@ -337,10 +352,14 @@ func supportsVideoToolboxVBR(bin string) bool {
 	}
 	sdrCapCacheMu.Unlock()
 
-	val, _, _ := sdrCapProbeFlight.Do("vt_vbr\x00"+key, func() (any, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), hwProbeCommandTimeout)
+	if ctx.Err() != nil {
+		return false
+	}
+
+	ch := sdrCapProbeFlight.DoChan("vt_vbr\x00"+key, func() (any, error) {
+		probeCtx, cancel := context.WithTimeout(context.Background(), hwProbeCommandTimeout)
 		defer cancel()
-		out, err := runFFmpegProbe(ctx, hwProbeCommandTimeout, bin, ffmpegFlagHideBanner, "-h", "encoder=h264_videotoolbox")
+		out, err := runFFmpegProbe(probeCtx, hwProbeCommandTimeout, bin, ffmpegFlagHideBanner, "-h", "encoder=h264_videotoolbox")
 		text := string(out)
 		supported := err == nil &&
 			strings.Contains(text, "-vbr") &&
@@ -360,8 +379,13 @@ func supportsVideoToolboxVBR(bin string) bool {
 		sdrCapCacheMu.Unlock()
 		return supported, nil
 	})
-	supported, _ := val.(bool)
-	return supported
+	select {
+	case res := <-ch:
+		supported, _ := res.Val.(bool)
+		return supported
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // probeQSVSupportsVME runs a 1-frame h264_qsv -low_power 0 smoke encode on the
@@ -441,9 +465,9 @@ func probeNVENCH264TF(ctx context.Context, bin, hwDevice string) bool {
 		"-preset", "p7", "-profile:v", "high", "-bf", "4", "-tf_level", "4")
 }
 
-func probeNVENCHEVCUHQ(ctx context.Context, bin, hwDevice string) bool {
-	return probeNVENCFeature(ctx, nvencHEVCUHQProbeBackend, bin, hwDevice, "hevc_nvenc",
-		"-preset", "p5", "-tune", "uhq", "-profile:v", "main",
+func probeNVENCHEVCQualityTF(ctx context.Context, bin, hwDevice string) bool {
+	return probeNVENCFeature(ctx, nvencHEVCQualityTFProbeBackend, bin, hwDevice, "hevc_nvenc",
+		"-preset", "p7", "-tune", "hq", "-profile:v", "main",
 		"-multipass", "qres", "-rc-lookahead", "20", "-lookahead_level", "3",
 		"-bf", "4", "-tf_level", "4")
 }
@@ -470,9 +494,8 @@ func probeNVENCFeature(ctx context.Context, cacheBackend, bin, hwDevice, encoder
 			}
 			// silo-ffmpeg v8.1.3-silo6 softly downgrades unsupported Blackwell/Ada
 			// options with a warning instead of failing init; treat a soft
-			// downgrade as unsupported so higher-level choices (such as omitting
-			// -force_key_frames for true HEVC UHQ) only activate when hardware
-			// genuinely supports the feature.
+			// downgrade as unsupported so higher-level presets only activate
+			// when hardware genuinely supports the probed features.
 			outStr := string(output)
 			if nvencOutputWasSoftDowngraded(outStr) {
 				return hwProbeResult{reason: strings.TrimSpace(outStr)}

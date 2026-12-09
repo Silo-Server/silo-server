@@ -457,6 +457,11 @@ type PlaybackHandler struct {
 	// ratings decides which external ratings the /Sessions NowPlayingItem
 	// carries; nil shows only IMDb and TMDB.
 	ratings *shownRatings
+	// transcodePresetMu guards lastTranscodePreset so bounded lifecycle lookups
+	// can preserve the prior preset if the settings repository times out.
+	transcodePresetMu      sync.Mutex
+	lastTranscodePreset    string
+	transcodePresetTimeout time.Duration
 }
 
 func (h *PlaybackHandler) serverBitrateCap(ctx context.Context, session *Session) (int, error) {
@@ -1365,12 +1370,14 @@ func NewPlaybackHandler(
 		return deleter
 	}
 	h.tm.Config = func() playback.TranscodeRuntimeConfig {
+		lookupCtx, cancel := context.WithTimeout(context.Background(), h.transcodePresetLookupTimeout())
+		defer cancel()
 		return playback.TranscodeRuntimeConfig{
 			TranscodeDir:            h.TranscodeDir,
 			FFmpegPath:              h.FFmpegPath,
 			HWAccel:                 h.HWAccel,
 			HWDevice:                h.localHWDevice(),
-			TranscodePreset:         h.transcodePreset(context.Background()),
+			TranscodePreset:         h.transcodePreset(lookupCtx),
 			SegmentRetentionSeconds: h.segmentRetentionSeconds(),
 		}
 	}
@@ -1508,11 +1515,39 @@ func (h *PlaybackHandler) localHWDevice() string {
 	return h.cfg.Playback.HWDevice
 }
 
+const compatTranscodePresetLookupTimeout = 2 * time.Second
+
+func (h *PlaybackHandler) transcodePresetLookupTimeout() time.Duration {
+	if h != nil && h.transcodePresetTimeout > 0 {
+		return h.transcodePresetTimeout
+	}
+	return compatTranscodePresetLookupTimeout
+}
+
+func (h *PlaybackHandler) settingsTranscodePreset(ctx context.Context) (string, bool) {
+	if h.SettingsRepo == nil {
+		return "", false
+	}
+	v, err := h.SettingsRepo.Get(ctx, config.PlaybackTranscodePresetSettingKey)
+	if err != nil {
+		h.transcodePresetMu.Lock()
+		prev := h.lastTranscodePreset
+		h.transcodePresetMu.Unlock()
+		return prev, prev != ""
+	}
+	preset := ""
+	if strings.TrimSpace(v) != "" {
+		preset = config.PlaybackTranscodePreset(v)
+	}
+	h.transcodePresetMu.Lock()
+	h.lastTranscodePreset = preset
+	h.transcodePresetMu.Unlock()
+	return preset, preset != ""
+}
+
 func (h *PlaybackHandler) transcodePreset(ctx context.Context) string {
-	if h.SettingsRepo != nil {
-		if v, err := h.SettingsRepo.Get(ctx, config.PlaybackTranscodePresetSettingKey); err == nil && strings.TrimSpace(v) != "" {
-			return config.PlaybackTranscodePreset(v)
-		}
+	if preset, ok := h.settingsTranscodePreset(ctx); ok {
+		return preset
 	}
 	if h.PlaybackConfig != nil {
 		if preset := strings.TrimSpace(h.PlaybackConfig().TranscodePreset); preset != "" {

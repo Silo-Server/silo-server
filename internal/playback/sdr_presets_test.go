@@ -2,11 +2,13 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func withSDRCapabilitySeams(t *testing.T, configure func()) {
@@ -17,7 +19,7 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 	prevVTVBR := vtVBRSupported
 	prevQSVVME := qsvSupportsVME
 	prevH264TF := nvencH264TFSupported
-	prevHEVCUHQ := nvencHEVCUHQSupported
+	prevHEVCQualityTF := nvencHEVCQualityTFSupported
 	prevHEVCSplit := nvencHEVCSplitEncodeSupported
 	configure()
 	t.Cleanup(func() {
@@ -27,7 +29,7 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 		vtVBRSupported = prevVTVBR
 		qsvSupportsVME = prevQSVVME
 		nvencH264TFSupported = prevH264TF
-		nvencHEVCUHQSupported = prevHEVCUHQ
+		nvencHEVCQualityTFSupported = prevHEVCQualityTF
 		nvencHEVCSplitEncodeSupported = prevHEVCSplit
 	})
 }
@@ -71,7 +73,7 @@ func TestSDRPresetsNVENCH264(t *testing.T) {
 
 	t.Run("speed/balanced/quality with silo6 Blackwell capabilities", func(t *testing.T) {
 		withSDRCapabilitySeams(t, func() {
-			siloScaleCUDASupported = func(string) bool { return true }
+			siloScaleCUDASupported = func(context.Context, string) bool { return true }
 			nvencH264TFSupported = func(context.Context, string, string) bool { return true }
 		})
 
@@ -136,7 +138,7 @@ func TestSDRPresetsNVENCHEVC(t *testing.T) {
 
 	withSDRCapabilitySeams(t, func() {
 		nvencHEVCSplitEncodeSupported = func(context.Context, string, string) bool { return true }
-		nvencHEVCUHQSupported = func(context.Context, string, string) bool { return true }
+		nvencHEVCQualityTFSupported = func(context.Context, string, string) bool { return true }
 	})
 
 	med := hevcBase
@@ -149,20 +151,23 @@ func TestSDRPresetsNVENCHEVC(t *testing.T) {
 		nil,
 	)
 
-	hiUHQ := hevcBase
-	hiUHQ.TranscodePreset = TranscodePresetQuality
-	assertTokens(t, strings.Join(buildFFmpegArgs(hiUHQ), " "),
+	// Quality uses -preset p7 -tune hq + lookahead_level 3 + tf_level 4 while
+	// retaining time-based -force_key_frames so HLS cuts stay aligned to the
+	// synthetic timeline across fractional, VFR, and unknown-FPS inputs.
+	hi := hevcBase
+	hi.TranscodePreset = TranscodePresetQuality
+	assertTokens(t, strings.Join(buildFFmpegArgs(hi), " "),
 		[]string{
-			"-c:v hevc_nvenc -rc:v vbr -profile:v main -preset p5 -tune uhq -multipass qres -rc-lookahead 20 -lookahead_level 3 -bf 4 -tf_level 4 -cq:v 24 -b:v 0 -maxrate 2000k -bufsize 4000k",
-			"-g 120 -keyint_min 120 -no-scenecut 1",
+			"-c:v hevc_nvenc -rc:v vbr -profile:v main -preset p7 -tune hq -multipass qres -rc-lookahead 20 -lookahead_level 3 -bf 4 -tf_level 4 -cq:v 24 -b:v 0 -maxrate 2000k -bufsize 4000k",
+			"-force_key_frames expr:gte(t,n_forced*2) -forced-idr 1 -g 132 -keyint_min 120 -no-scenecut 1",
 		},
-		[]string{"-force_key_frames", "-forced-idr"},
+		[]string{"-tune uhq"},
 	)
 
-	// Pre-Blackwell / silo4 fallback omits UHQ/tf_level/lookahead_level and keeps -force_key_frames.
+	// Pre-Blackwell / silo4 fallback omits tf_level/lookahead_level and keeps -force_key_frames.
 	withSDRCapabilitySeams(t, func() {
 		nvencHEVCSplitEncodeSupported = func(context.Context, string, string) bool { return false }
-		nvencHEVCUHQSupported = func(context.Context, string, string) bool { return false }
+		nvencHEVCQualityTFSupported = func(context.Context, string, string) bool { return false }
 	})
 	hiFallback := hevcBase
 	hiFallback.TranscodePreset = TranscodePresetQuality
@@ -353,34 +358,34 @@ func TestSDRPresetsVideoToolbox(t *testing.T) {
 
 	t.Run("silo6 Metal silo_scale_vt and VBR+Lookahead presets", func(t *testing.T) {
 		withSDRCapabilitySeams(t, func() {
-			siloScaleVTSupported = func(string) bool { return true }
-			vtVBRSupported = func(string) bool { return true }
+			siloScaleVTSupported = func(context.Context, string) bool { return true }
+			vtVBRSupported = func(context.Context, string) bool { return true }
 		})
 
 		low := base
 		low.TranscodePreset = TranscodePresetSpeed
 		assertTokens(t, strings.Join(buildFFmpegArgs(low), " "),
 			[]string{
-				"-init_hw_device videotoolbox=vt -hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld -noautorotate",
-				"-c:v h264_videotoolbox -profile:v high -b:v 2000k -prio_speed 1 -bf 2 -spatial_aq 0",
+				"-init_hw_device videotoolbox=vt -hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld",
+				"-c:v h264_videotoolbox -profile:v high -b:v 2000k -vbr 1 -maxrate 2000k -vbv_buf_dur 2.0 -prio_speed 1 -bf 2 -spatial_aq 0",
 				"-vf silo_scale_vt=w=-2:h=720:format=nv12:kernel=lanczos3",
 				"-g 60 -keyint_min 60",
 			},
-			[]string{"-pix_fmt yuv420p", "bwdif", "-vbr", "-maxrate"},
+			[]string{"-pix_fmt yuv420p", "bwdif", "-noautorotate", "-lookahead"},
 		)
 
 		med := base
 		med.TranscodePreset = TranscodePresetBalanced
 		assertTokens(t, strings.Join(buildFFmpegArgs(med), " "),
-			[]string{"-b:v 2000k -vbr 1 -maxrate 3000k -vbv_buf_dur 2.5 -prio_speed 0 -bf 2 -lookahead 4 -spatial_aq 0"},
-			[]string{"-pix_fmt yuv420p"},
+			[]string{"-b:v 2000k -vbr 1 -maxrate 2000k -vbv_buf_dur 2.5 -prio_speed 0 -bf 2 -lookahead 4 -spatial_aq 0"},
+			[]string{"-pix_fmt yuv420p", "-noautorotate"},
 		)
 
 		hi := base
 		hi.TranscodePreset = TranscodePresetQuality
 		assertTokens(t, strings.Join(buildFFmpegArgs(hi), " "),
-			[]string{"-b:v 2000k -vbr 1 -maxrate 3000k -vbv_buf_dur 4.0 -prio_speed 0 -bf 2 -lookahead 16 -spatial_aq 0"},
-			[]string{"-pix_fmt yuv420p"},
+			[]string{"-b:v 2000k -vbr 1 -maxrate 2000k -vbv_buf_dur 4.0 -prio_speed 0 -bf 2 -lookahead 16 -spatial_aq 0"},
+			[]string{"-pix_fmt yuv420p", "-noautorotate"},
 		)
 
 		// 8-bit progressive 1:1 omits -vf completely.
@@ -388,7 +393,7 @@ func TestSDRPresetsVideoToolbox(t *testing.T) {
 		oneToOne.TargetResolution = "1080p"
 		assertTokens(t, strings.Join(buildFFmpegArgs(oneToOne), " "),
 			[]string{"-hwaccel_output_format videotoolbox_vld"},
-			[]string{"-vf ", "silo_scale_vt", "scale_vt", "bwdif"},
+			[]string{"-vf ", "silo_scale_vt", "scale_vt", "bwdif", "-noautorotate"},
 		)
 
 		// 10-bit HEVC progressive 1:1 uses silo_scale_vt=w=iw:h=ih:format=nv12:kernel=lanczos3.
@@ -398,22 +403,65 @@ func TestSDRPresetsVideoToolbox(t *testing.T) {
 		tenBit1to1.TargetResolution = "1080p"
 		assertTokens(t, strings.Join(buildFFmpegArgs(tenBit1to1), " "),
 			[]string{"-vf silo_scale_vt=w=iw:h=ih:format=nv12:kernel=lanczos3"},
-			nil,
+			[]string{"-noautorotate"},
 		)
 	})
 
-	t.Run("silo4 fallback uses stock scale_vt and avoids -maxrate starvation", func(t *testing.T) {
+	t.Run("silo4/stock 8-bit fallback uses stock scale_vt and avoids -maxrate starvation", func(t *testing.T) {
 		low := base
 		low.TranscodePreset = TranscodePresetSpeed
 		assertTokens(t, strings.Join(buildFFmpegArgs(low), " "),
 			[]string{
-				"-init_hw_device videotoolbox=vt -hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld -noautorotate",
+				"-init_hw_device videotoolbox=vt -hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld",
 				"-b:v 2000k -prio_speed 1 -qmin -1 -qmax -1 -bf 2 -spatial_aq 0",
 				"-vf scale_vt=w=-2:h=720",
 			},
-			[]string{"-vbr", "-maxrate", "-lookahead", "silo_scale_vt", "-pix_fmt yuv420p"},
+			[]string{"-vbr", "-maxrate", "-lookahead", "silo_scale_vt", "-pix_fmt yuv420p", "-noautorotate"},
 		)
 	})
+}
+
+func TestSDRPresetsVideoToolbox10BitStockFallback(t *testing.T) {
+	base := TranscodeOpts{
+		FFmpegPath:             videoToolboxTestFFmpeg(t),
+		InputPath:              "/media/movie.mkv",
+		OutputDir:              "/tmp/out",
+		SessionID:              "sdr-vt-10bit",
+		SourceVideoCodec:       "hevc",
+		SourceVideoBitDepth:    10,
+		SourceVideoProgressive: true,
+		SourceVideoWidth:       1920,
+		SourceVideoHeight:      1080,
+		SourceFrameRate:        23.976,
+		TargetResolution:       "720p",
+		TargetCodecVideo:       "h264",
+		TargetCodecAudio:       "aac",
+		TargetBitrateKbps:      2000,
+		SegmentDuration:        2,
+		HWAccel:                transcodeHWVideoToolbox,
+	}
+
+	// 10-bit scaled without silo_scale_vt lands in system memory and converts to 8-bit yuv420p.
+	assertTokens(t, strings.Join(buildFFmpegArgs(base), " "),
+		[]string{
+			"-hwaccel videotoolbox",
+			"-pix_fmt yuv420p",
+			"-vf scale=-2:720:flags=lanczos",
+		},
+		[]string{"videotoolbox_vld", "scale_vt", "silo_scale_vt"},
+	)
+
+	// 10-bit 1:1 without silo_scale_vt lands in system memory with format=yuv420p.
+	tenBit1to1 := base
+	tenBit1to1.TargetResolution = "1080p"
+	assertTokens(t, strings.Join(buildFFmpegArgs(tenBit1to1), " "),
+		[]string{
+			"-hwaccel videotoolbox",
+			"-pix_fmt yuv420p",
+			"-vf format=yuv420p",
+		},
+		[]string{"videotoolbox_vld", "scale_vt", "silo_scale_vt"},
+	)
 }
 
 func TestSDRPresetsCPU(t *testing.T) {
@@ -438,7 +486,7 @@ func TestSDRPresetsCPU(t *testing.T) {
 
 	t.Run("libx264 speed/balanced/quality with silo_scale and fallback", func(t *testing.T) {
 		withSDRCapabilitySeams(t, func() {
-			siloScaleSupported = func(string) bool { return true }
+			siloScaleSupported = func(context.Context, string) bool { return true }
 		})
 
 		low := base
@@ -580,16 +628,17 @@ func TestSDRCapabilityProbesCachingAndInvalidation(t *testing.T) {
 	if err := os.WriteFile(modeFile, []byte("silo4"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if supportsSiloScale(bin) || supportsSiloScaleCUDA(bin) || supportsSiloScaleVT(bin) || supportsVideoToolboxVBR(bin) {
+	bg := context.Background()
+	if supportsSiloScale(bg, bin) || supportsSiloScaleCUDA(bg, bin) || supportsSiloScaleVT(bg, bin) || supportsVideoToolboxVBR(bg, bin) {
 		t.Fatal("silo4/5 fake ffmpeg unexpectedly reported silo6 capabilities")
 	}
 	callsAfterSilo4 := countCalls()
 	if callsAfterSilo4 != 2 {
 		t.Fatalf("silo4 probes ran %d subprocesses, want 2", callsAfterSilo4)
 	}
-	_ = supportsSiloScale(bin)
-	_ = supportsSiloScaleCUDA(bin)
-	_ = supportsVideoToolboxVBR(bin)
+	_ = supportsSiloScale(bg, bin)
+	_ = supportsSiloScaleCUDA(bg, bin)
+	_ = supportsVideoToolboxVBR(bg, bin)
 	if countCalls() != callsAfterSilo4 {
 		t.Fatalf("cached silo4 probes re-ran ffmpeg: got %d, want %d", countCalls(), callsAfterSilo4)
 	}
@@ -599,7 +648,7 @@ func TestSDRCapabilityProbesCachingAndInvalidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	InvalidateHWProbeCache()
-	if !supportsSiloScale(bin) || !supportsSiloScaleCUDA(bin) || !supportsSiloScaleVT(bin) || !supportsVideoToolboxVBR(bin) {
+	if !supportsSiloScale(bg, bin) || !supportsSiloScaleCUDA(bg, bin) || !supportsSiloScaleVT(bg, bin) || !supportsVideoToolboxVBR(bg, bin) {
 		t.Fatal("silo6 fake ffmpeg should report all silo6 capabilities")
 	}
 
@@ -627,7 +676,7 @@ func TestNVENCProbeRejectsSilo5SoftDowngrade(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell script fake ffmpeg")
 	}
-	smoke := strings.Join(nvencFeatureSmokeArgs("", "hevc_nvenc", "-tune", "uhq"), " ")
+	smoke := strings.Join(nvencFeatureSmokeArgs("", "hevc_nvenc", "-tf_level", "4"), " ")
 	if !strings.Contains(smoke, "-loglevel warning") {
 		t.Fatalf("nvencFeatureSmokeArgs must use -loglevel warning to observe silo6 soft downgrades: %s", smoke)
 	}
@@ -639,11 +688,8 @@ func TestNVENCProbeRejectsSilo5SoftDowngrade(t *testing.T) {
 mode="$(cat ` + modeFile + `)"
 if [ "$mode" = "downgrade" ]; then
   case " $* " in
-    *" -tune uhq "*)
-      echo "[hevc_nvenc @ 0x1] Ultra High Quality tuning (-tune uhq) not supported by the device; falling back to High Quality (-tune hq)" >&2
-      ;;
     *" -tf_level 4 "*)
-      echo "[h264_nvenc @ 0x1] Temporal filtering (tf_level=4) not supported by the device; disabling temporal filtering" >&2
+      echo "[nvenc @ 0x1] Temporal filtering (tf_level=4) not supported by the device; disabling temporal filtering" >&2
       ;;
     *" -split_encode_mode 2 "*)
       echo "[hevc_nvenc @ 0x1] Split frame encoding (split_encode_mode=2) requires >1 NVENC engine (device reports 1); falling back to auto" >&2
@@ -663,11 +709,11 @@ exit 0
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if probeNVENCHEVCUHQ(ctx, bin, "") {
-		t.Fatal("soft-downgraded -tune uhq must probe false so -force_key_frames stays enabled")
+	if probeNVENCHEVCQualityTF(ctx, bin, "") {
+		t.Fatal("soft-downgraded HEVC tf_level must probe false")
 	}
 	if probeNVENCH264TF(ctx, bin, "") {
-		t.Fatal("soft-downgraded -tf_level must probe false")
+		t.Fatal("soft-downgraded H.264 tf_level must probe false")
 	}
 	if probeNVENCHEVCSplitEncode(ctx, bin, "") {
 		t.Fatal("soft-downgraded -split_encode_mode must probe false")
@@ -677,8 +723,47 @@ exit 0
 		t.Fatal(err)
 	}
 	InvalidateHWProbeCache()
-	if !probeNVENCHEVCUHQ(ctx, bin, "") || !probeNVENCH264TF(ctx, bin, "") || !probeNVENCHEVCSplitEncode(ctx, bin, "") {
+	if !probeNVENCHEVCQualityTF(ctx, bin, "") || !probeNVENCH264TF(ctx, bin, "") || !probeNVENCHEVCSplitEncode(ctx, bin, "") {
 		t.Fatal("native Blackwell NVENC probes should return true when no downgrade warning is emitted")
+	}
+}
+
+func TestSDRCapabilityProbesRespectContextCancellation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script fake ffmpeg")
+	}
+	dir := t.TempDir()
+	started := filepath.Join(dir, "started")
+	bin := filepath.Join(dir, "slow-ffmpeg.sh")
+	script := "#!/bin/sh\necho 1 > " + started + "\nsleep 10\nexit 0\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	InvalidateHWProbeCache()
+	t.Cleanup(InvalidateHWProbeCache)
+
+	withSDRCapabilitySeams(t, func() {
+		siloScaleVTSupported = supportsSiloScaleVT
+		vtVBRSupported = supportsVideoToolboxVBR
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	opts := TranscodeOpts{
+		FFmpegPath:       bin,
+		HWAccel:          transcodeHWVideoToolbox,
+		TargetCodecVideo: transcodeCodecH264,
+		TargetResolution: "720p",
+	}
+	start := time.Now()
+	_, err := resolveSDRCapabilitiesContext(ctx, opts)
+	elapsed := time.Since(start)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("resolveSDRCapabilitiesContext err = %v, want context.DeadlineExceeded", err)
+	}
+	if elapsed > time.Second {
+		t.Fatalf("canceled probe blocked for %v, expected immediate return on context cancellation", elapsed)
 	}
 }
 

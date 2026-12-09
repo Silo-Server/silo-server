@@ -1613,18 +1613,6 @@ func segmentGOPFrames(opts TranscodeOpts) int {
 	return segDur * 30
 }
 
-// nvencHEVCUHQEnabled reports whether this live NVENC HEVC encode activates
-// Blackwell/Ada -tune uhq, which requires omitting -force_key_frames so UHQ
-// lookahead planning stays intact.
-func nvencHEVCUHQEnabled(opts TranscodeOpts) bool {
-	return !opts.preparedFileEncode &&
-		!opts.softwareEncode &&
-		opts.HWAccel == transcodeHWNVENC &&
-		effectiveTargetVideoCodec(opts) == transcodeCodecHEVC &&
-		NormalizeTranscodePreset(opts.TranscodePreset) == TranscodePresetQuality &&
-		nvencHEVCUHQActive(opts)
-}
-
 // qsvNativeDecodeActive reports whether a QSV transcode should run the native
 // zero-copy QSV decode + vpp_qsv pipeline instead of VAAPI->QSV hwmap.
 // Interlaced/unprobed streams, HDR tone-mapping, subtitle burn-in, software
@@ -1676,13 +1664,11 @@ func appendSegmentBoundaryArgs(args []string, opts TranscodeOpts) []string {
 
 	switch opts.HWAccel {
 	case transcodeHWNVENC:
-		if nvencHEVCUHQEnabled(opts) {
-			// -force_key_frames breaks NVENC -tune uhq lookahead planning.
-			return append(args, "-g", gopStr, "-keyint_min", gopStr, "-no-scenecut", "1")
-		}
 		// Pad -g past the forced-IDR cadence so NVENC never emits a colliding
 		// natural I-frame right before a forced IDR, and promote forced frames
-		// to true IDRs with -forced-idr 1.
+		// to true IDRs with -forced-idr 1. Time-based -force_key_frames keeps
+		// HLS segment cuts aligned to the synthetic timeline across fractional,
+		// variable, and unknown frame rates.
 		return append(args,
 			"-force_key_frames", expr,
 			"-forced-idr", "1",
@@ -1833,7 +1819,6 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 					"-init_hw_device", "videotoolbox=vt",
 					"-hwaccel", "videotoolbox",
 					"-hwaccel_output_format", "videotoolbox_vld",
-					"-noautorotate",
 				)
 			} else {
 				args = append(args, "-hwaccel", "videotoolbox")
@@ -2158,8 +2143,8 @@ func appendNVENCHEVCVideoArgs(args []string, opts TranscodeOpts, preset string, 
 		args = append(args, "-preset", "p1")
 		cq = "25"
 	case TranscodePresetQuality:
-		if nvencHEVCUHQEnabled(opts) {
-			args = append(args, "-preset", "p5", "-tune", "uhq", "-multipass", "qres", "-rc-lookahead", "20", "-lookahead_level", "3", "-bf", "4", "-tf_level", "4")
+		if nvencHEVCQualityTFActive(opts) {
+			args = append(args, "-preset", "p7", "-tune", "hq", "-multipass", "qres", "-rc-lookahead", "20", "-lookahead_level", "3", "-bf", "4", "-tf_level", "4")
 		} else {
 			args = append(args, "-preset", "p5", "-multipass", "qres", "-rc-lookahead", "20", "-bf", "3")
 		}
@@ -2325,16 +2310,18 @@ func appendVideoToolboxRateControl(args []string, opts TranscodeOpts) []string {
 		case TranscodePresetSpeed:
 			return append(args,
 				"-b:v", fmt.Sprintf("%dk", bitrateKbps),
+				"-vbr", "1",
+				"-maxrate", fmt.Sprintf("%dk", bitrateKbps),
+				"-vbv_buf_dur", "2.0",
 				"-prio_speed", "1",
 				"-bf", "2",
 				"-spatial_aq", "0",
 			)
 		case TranscodePresetQuality:
-			maxRateKbps := (bitrateKbps*3 + 1) / 2
 			return append(args,
 				"-b:v", fmt.Sprintf("%dk", bitrateKbps),
 				"-vbr", "1",
-				"-maxrate", fmt.Sprintf("%dk", maxRateKbps),
+				"-maxrate", fmt.Sprintf("%dk", bitrateKbps),
 				"-vbv_buf_dur", "4.0",
 				"-prio_speed", "0",
 				"-bf", "2",
@@ -2342,11 +2329,10 @@ func appendVideoToolboxRateControl(args []string, opts TranscodeOpts) []string {
 				"-spatial_aq", "0",
 			)
 		default:
-			maxRateKbps := (bitrateKbps*3 + 1) / 2
 			return append(args,
 				"-b:v", fmt.Sprintf("%dk", bitrateKbps),
 				"-vbr", "1",
-				"-maxrate", fmt.Sprintf("%dk", maxRateKbps),
+				"-maxrate", fmt.Sprintf("%dk", bitrateKbps),
 				"-vbv_buf_dur", "2.5",
 				"-prio_speed", "0",
 				"-bf", "2",
@@ -2925,6 +2911,13 @@ func videoToolboxUsesHardwareSurface(opts TranscodeOpts) bool {
 	}
 	if opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0 {
 		return vtGPUTextSubtitleActive(opts)
+	}
+	// Without silo_scale_vt (stock FFmpeg / silo4 / silo5), stock scale_vt has
+	// no format=nv12 option and cannot convert 10-bit or unprobed-depth
+	// hardware surfaces to 8-bit NV12. Land frames in system memory so software
+	// scaling and -pix_fmt yuv420p produce valid 8-bit output.
+	if !sourceIsKnown8Bit(opts) && !siloScaleVTActive(opts) {
+		return false
 	}
 	return opts.SourceVideoProgressive
 }

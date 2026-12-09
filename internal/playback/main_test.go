@@ -15,13 +15,13 @@ func TestMain(m *testing.M) {
 	overlayCUDASupported = func(context.Context, string, string) bool { return true }
 	siloSubtitlesCUDASupported = func(context.Context, string, string) bool { return false }
 	siloSubtitlesVTSupported = func(context.Context, string) bool { return false }
-	siloScaleSupported = func(string) bool { return false }
-	siloScaleCUDASupported = func(string) bool { return false }
-	siloScaleVTSupported = func(string) bool { return false }
-	vtVBRSupported = func(string) bool { return false }
+	siloScaleSupported = func(context.Context, string) bool { return false }
+	siloScaleCUDASupported = func(context.Context, string) bool { return false }
+	siloScaleVTSupported = func(context.Context, string) bool { return false }
+	vtVBRSupported = func(context.Context, string) bool { return false }
 	qsvSupportsVME = func(context.Context, string, string) bool { return false }
 	nvencH264TFSupported = func(context.Context, string, string) bool { return false }
-	nvencHEVCUHQSupported = func(context.Context, string, string) bool { return false }
+	nvencHEVCQualityTFSupported = func(context.Context, string, string) bool { return false }
 	nvencHEVCSplitEncodeSupported = func(context.Context, string, string) bool { return false }
 	hardwareDeinterlaceFilter = defaultHardwareDeinterlaceFilterForTest
 	os.Exit(m.Run())
