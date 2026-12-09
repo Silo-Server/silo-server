@@ -197,6 +197,12 @@
       "value": "Torna-ho a provar"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "No s’han pogut carregar els episodis."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

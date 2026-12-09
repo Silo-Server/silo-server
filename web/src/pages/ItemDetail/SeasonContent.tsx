@@ -226,7 +226,7 @@ export default function SeasonContent({
                 className="border-border bg-surface flex flex-wrap items-center justify-between gap-3 rounded-lg border p-5"
               >
                 <p className="text-muted-foreground text-sm">
-                  {loadErrorDescription(episodesError)}
+                  {loadErrorDescription(episodesError, t("detail.error.loadEpisodes"))}
                 </p>
                 <Button
                   type="button"

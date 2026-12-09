@@ -197,6 +197,12 @@
       "value": "Poskusi znova"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Epizod ni bilo mogoče naložiti."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

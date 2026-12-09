@@ -197,6 +197,12 @@
       "value": "再試一次"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "無法載入集數。"
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

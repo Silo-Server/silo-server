@@ -197,6 +197,12 @@
       "value": "Pokušaj ponovno"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati epizode."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

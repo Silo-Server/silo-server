@@ -197,6 +197,12 @@
       "value": "Erneut versuchen"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Folgen konnten nicht geladen werden."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

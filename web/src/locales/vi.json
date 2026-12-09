@@ -197,6 +197,12 @@
       "value": "Thử lại"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Không thể tải các tập."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

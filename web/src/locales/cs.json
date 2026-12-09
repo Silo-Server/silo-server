@@ -197,6 +197,12 @@
       "value": "Zkusit znovu"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se načíst díly."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

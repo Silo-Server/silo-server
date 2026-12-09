@@ -197,6 +197,12 @@
       "value": "Coba lagi"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat episode."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

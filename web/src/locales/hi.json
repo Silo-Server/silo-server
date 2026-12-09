@@ -197,6 +197,12 @@
       "value": "फिर से कोशिश करें"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "एपिसोड लोड नहीं किए जा सके।"
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,

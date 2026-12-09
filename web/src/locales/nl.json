@@ -197,6 +197,12 @@
       "value": "Opnieuw proberen"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Kan afleveringen niet laden."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
