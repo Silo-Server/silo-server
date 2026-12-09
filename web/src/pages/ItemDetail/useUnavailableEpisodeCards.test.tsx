@@ -17,6 +17,7 @@ const missing = [4, 5, 6, 7].map((n) => episode(n));
 
 const mocks = vi.hoisted(() => ({
   requestable: false,
+  seasonNumber: 1,
   mutate: vi.fn(),
 }));
 
@@ -33,7 +34,9 @@ vi.mock("@/hooks/queries/useRequests", () => ({
           tmdb_id: 1416,
           title: "Series",
           request: { requestable: true },
-          seasons: [{ season_number: 1, availability: "partial", requested: false }],
+          seasons: [
+            { season_number: mocks.seasonNumber, availability: "partial", requested: false },
+          ],
         }
       : undefined,
   }),
@@ -69,6 +72,7 @@ function Grid({ item = season }: { item?: ItemDetail & { type: "season" } }) {
 afterEach(() => {
   cleanup();
   mocks.requestable = false;
+  mocks.seasonNumber = 1;
   mocks.mutate.mockReset();
 });
 
@@ -118,6 +122,15 @@ describe("useUnavailableEpisodeCards", () => {
     expect(screen.queryByRole("button", { name: "Request" })).toBeNull();
     expect(screen.getByText("Requested")).toBeTruthy();
     expect(mocks.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the specials season in the request hint", () => {
+    mocks.requestable = true;
+    mocks.seasonNumber = 0;
+    render(<Grid item={{ ...season, season_number: 0 }} />);
+    expect(screen.getByRole("button", { name: "Request" }).getAttribute("title")).toContain(
+      "Specials",
+    );
   });
 
   it("sends one season request for a double click", () => {
