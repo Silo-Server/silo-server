@@ -1,4 +1,4 @@
-import { Component, Suspense, type ReactNode } from "react";
+import { Component, StrictMode, Suspense, type ReactNode } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
@@ -23,7 +23,7 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
-it("loads the text again when a route reopens after its first text load failed", async () => {
+it("loads the text again when a route reopens soon after its first text load failed", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
   setAppLocale({ ...ENGLISH_APP_LOCALE, language: "de", catalog: "de", formatLocale: "de-DE" });
@@ -47,11 +47,13 @@ it("loads the text again when a route reopens after its first text load failed",
     let view: ReturnType<typeof render> | undefined;
     await act(async () => {
       view = render(
-        <Boundary>
-          <Suspense fallback={null}>
-            <Page />
-          </Suspense>
-        </Boundary>,
+        <StrictMode>
+          <Boundary>
+            <Suspense fallback={null}>
+              <Page />
+            </Suspense>
+          </Boundary>
+        </StrictMode>,
       );
     });
     return view!;
@@ -62,7 +64,7 @@ it("loads the text again when a route reopens after its first text load failed",
     await screen.findByText("failed");
     first.unmount();
 
-    vi.advanceTimersByTime(1_000);
+    vi.advanceTimersByTime(500);
     await open();
     await screen.findByText("loaded");
     expect(versions).toHaveLength(2);
