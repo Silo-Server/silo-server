@@ -23546,7 +23546,7 @@ export interface components {
       address_mode: "automatic" | "pinned";
       /** @description SHA-256 of the macOS node binary the pairing installs. */
       binary_sha256: string;
-      /** @description The Terminal command for the Mac: downloads the node binary, checks it against binary_sha256, and runs its installer with pairing_text. Shown only in this response. */
+      /** @description The Terminal command for the Mac: downloads the node binary, checks it against binary_sha256, and runs its installer with pairing_text on standard input, so the secret is in no process's arguments. Shown only in this response. */
       command: string;
       /** Format: date-time */
       confirmed_at?: string;
@@ -23569,7 +23569,7 @@ export interface components {
       name: string;
       /** @description The node the pairing created, once redeemed. */
       node_id?: string;
-      /** @description One line for the Silo Node app or for silo node install --pair. Carries the one-time secret; shown only in this response. */
+      /** @description One line for the Silo Node app, or for silo node install --pair - on standard input. Carries the one-time secret; shown only in this response. */
       pairing_text: string;
       /**
        * @description pending until the Mac redeems it; redeemed while the server checks the Mac's address; confirmed once the node is reachable, shows VideoToolbox and is enabled; failed with a reason while it can still be retried; expired or revoked when it closed unconfirmed.

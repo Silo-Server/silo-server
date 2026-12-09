@@ -662,9 +662,11 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
 - **Command.** In a subshell, it downloads the binary from
   `GET /api/v2/node-pairings/{id}/binary?sha256=` (public, gated by the pairing's ID until it
   expires or is revoked and only for the digest it names, `409` from a replica on another
-  build), checks it against the digest in the command, and runs `silo node install --pair
-  <text>`. No secret is in curl's arguments. For an `https` address with a pin, curl takes the
-  listener's own certificate by that pin (`--insecure --pinnedpubkey`).
+  build), checks it against the digest in the command, and pipes the pairing text into
+  `silo node install --pair -` from `printf`, a shell builtin. No secret is in any process's
+  arguments, where another account on the Mac could read it and redeem the pairing first; the
+  Silo Node app passes the text on standard input the same way. For an `https` address with a
+  pin, curl takes the listener's own certificate by that pin (`--insecure --pinnedpubkey`).
 - **Redeem.** The installer writes `(pairing_id, install_id)` beside the install lock, then
   `POST /api/v2/node-pairings/{id}/redeem` with the secret. One transaction claims the pairing
   for that `install_id`, inserts the node **disabled** on `http://pairing-<id>.invalid:<port>`
@@ -674,9 +676,12 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   installs as `node install` does, with `SILO_CORE_SPKI_SHA256` in `node.env` when the pairing
   carries a pin, and waits up to three minutes on `GET /api/internal/nodes/self/pairing`.
 - **Pinned TLS.** With `SILO_CORE_SPKI_SHA256` the node and the installer reach the core over TLS
-  on the core URL's host and port, whatever its scheme, and accept only that key
-  (`lantls.PinnedClientConfig`, `nodecontrol.Client.PinCoreKey`). The API listener already
-  answers TLS on its port with a key derived from `SECRET_KEY`.
+  on the core URL's host and port, whatever its scheme (port 80 for an `http` URL that names
+  none), and accept only that key (`lantls.PinnedURL`, `lantls.PinnedClientConfig`,
+  `nodecontrol.Client.PinCoreKey`). The API listener already answers TLS on its port with a key
+  derived from `SECRET_KEY`. Admin sends the pin with a plain `http` address under Local network
+  or Tailscale, and with the configured local address in either scheme; a Custom address, meant
+  for a reverse proxy, gets it only when it is the local address.
 - **Address report.** A darwin node reports one address,
   `POST /api/internal/nodes/self/address {url}`: the local address of a `udp4` "connection" to
   the core's host (its LAN address on a LAN, its tailnet address over Tailscale), or

@@ -26,8 +26,9 @@ import (
 )
 
 const nodeCommandUsage = `usage:
-  silo node install --pair TEXT [--port N] [--json]
-      Install this Mac's transcode node from Admin > Nodes > Add a Mac
+  silo node install --pair - [--port N] [--json]
+      Install this Mac's transcode node from Admin > Nodes > Add a Mac,
+      reading the pairing text from standard input
   silo node install [--server URL] [--new-key] [--port N]
       Install this Mac's transcode node as a LaunchAgent, or upgrade it to this binary
   silo node uninstall
@@ -35,7 +36,7 @@ const nodeCommandUsage = `usage:
   silo node version
       Print this build's revision and build number`
 
-const nodeInstallUsage = `usage: silo node install --pair TEXT [--port N] [--json]
+const nodeInstallUsage = `usage: silo node install --pair - [--port N] [--json]
        silo node install [--server URL] [--new-key] [--port N]
 
 Installs this Mac's transcode node as a LaunchAgent for the current user, or
@@ -48,8 +49,10 @@ time and with --new-key. To script an install, pipe the key in on standard
 input instead. It is never taken from the command line, where other users of
 this Mac could read it.
 
-  --pair TEXT    the pairing text from Admin > Nodes > Add a Mac, which
-                 names the server and replaces --server and the key prompt
+  --pair -       read the pairing text from Admin > Nodes > Add a Mac from
+                 standard input; it names the server and replaces --server
+                 and the key prompt. --pair TEXT also works, but puts the
+                 text, which holds a secret, where other users can read it
   --json         print progress as JSON lines (for the Silo Node app)
   --server URL   the Silo server's URL as this Mac reaches it, such as
                  http://localhost:8090 (required the first time)
@@ -65,6 +68,10 @@ const defaultNodeInstallPort = 8100
 
 // nodeKeyPrompt marks a run that asks for a new key (--new-key).
 const nodeKeyPrompt = "-"
+
+// pairFromStdin is the --pair value that reads the pairing text from
+// standard input, so it is in no process's arguments.
+const pairFromStdin = "-"
 
 // nodeExitTimeout is how long launchd should wait after SIGTERM before it kills
 // a node that drains for drain: the drain and a minute to shut down. Current

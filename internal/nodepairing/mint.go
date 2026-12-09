@@ -22,7 +22,8 @@ import (
 const DarwinBinaryPath = "/usr/share/silo/nodes/silo-darwin-arm64"
 
 // PairingTextPrefix starts the one line Admin shows for a pairing, which the
-// installer (`silo node install --pair`) and the Silo Node app both take.
+// installer (`silo node install --pair -`, on standard input) and the Silo
+// Node app both take.
 const PairingTextPrefix = "silo-pair:v1:"
 
 var (
@@ -189,10 +190,13 @@ func BinaryPath(id string) string {
 // InstallCommand renders the Terminal command for a pairing: download the
 // node binary, check it against the digest in the command, and run its
 // installer with the pairing text. It runs in a subshell, so its trap and
-// variables stay out of the user's shell, and no secret is in curl's
-// arguments (the binary download needs only the pairing's public ID). An
-// https address with a pin is this server's own listener, whose certificate
-// no CA signed: curl accepts it by the pinned key instead.
+// variables stay out of the user's shell. No secret is in any process's
+// arguments, where another user of the Mac could read it and redeem the
+// pairing first: the binary download needs only the pairing's public ID, and
+// the pairing text reaches the installer on its standard input from printf,
+// a builtin in zsh, bash and sh that runs no program. An https address with
+// a pin is this server's own listener, whose certificate no CA signed: curl
+// accepts it by the pinned key instead.
 func InstallCommand(core, id, sha256, spki, pairingText string) string {
 	binaryURL := core + BinaryPath(id) + "?sha256=" + sha256
 	curl := "curl -fsS"
@@ -202,7 +206,7 @@ func InstallCommand(core, id, sha256, spki, pairingText string) string {
 	return "( d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && " +
 		curl + " -o \"$d/silo\" " + shellQuote(binaryURL) + " && " +
 		"echo " + shellQuote(sha256+"  ") + "\"$d/silo\" | shasum -a 256 -c - >/dev/null && " +
-		"chmod +x \"$d/silo\" && \"$d/silo\" node install --pair " + shellQuote(pairingText) + " )"
+		"chmod +x \"$d/silo\" && printf %s " + shellQuote(pairingText) + " | \"$d/silo\" node install --pair - )"
 }
 
 // shellQuote quotes s for a POSIX shell.

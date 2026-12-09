@@ -59,8 +59,8 @@ type AdminNodePairingCreateInput struct {
 // AdminNodePairingCreated is a new pairing, with what is shown only once.
 type AdminNodePairingCreated struct {
 	AdminNodePairing
-	PairingText string `json:"pairing_text" doc:"One line for the Silo Node app or for silo node install --pair. Carries the one-time secret; shown only in this response."`
-	Command     string `json:"command" doc:"The Terminal command for the Mac: downloads the node binary, checks it against binary_sha256, and runs its installer with pairing_text. Shown only in this response."`
+	PairingText string `json:"pairing_text" doc:"One line for the Silo Node app, or for silo node install --pair - on standard input. Carries the one-time secret; shown only in this response."`
+	Command     string `json:"command" doc:"The Terminal command for the Mac: downloads the node binary, checks it against binary_sha256, and runs its installer with pairing_text on standard input, so the secret is in no process's arguments. Shown only in this response."`
 }
 
 // AdminNodePairingCreatedOutput is the createAdminNodePairing response.

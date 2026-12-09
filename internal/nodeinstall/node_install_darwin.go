@@ -95,6 +95,11 @@ func installNode(args []string, in io.Reader, out io.Writer) error {
 		_, err := fmt.Fprintln(out, nodeInstallUsage)
 		return err
 	}
+	if given.pair == pairFromStdin {
+		if given.pair, err = readPairingText(in, out, given.json); err != nil {
+			return err
+		}
+	}
 	if given.pair != "" {
 		return installPairedNode(given, out)
 	}
@@ -862,6 +867,24 @@ func readNodeKeyLine(in io.Reader) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(line), nil
+}
+
+// readPairingText reads the pairing text "--pair -" takes: the first line of
+// in, trimmed. A person running it by hand at a terminal is asked for it.
+func readPairingText(in io.Reader, out io.Writer, jsonProgress bool) (string, error) {
+	if file, ok := in.(*os.File); ok && !jsonProgress && term.IsTerminal(int(file.Fd())) {
+		if _, err := fmt.Fprint(out, "Pairing text from Admin > Nodes > Add a Mac: "); err != nil {
+			return "", err
+		}
+	}
+	line, err := bufio.NewReader(io.LimitReader(in, 64<<10)).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	if text := strings.TrimSpace(line); text != "" {
+		return text, nil
+	}
+	return "", errors.New("--pair - reads the pairing text from standard input, which was empty")
 }
 
 // lockNodeInstall holds an exclusive lock on path until the returned func
