@@ -219,6 +219,12 @@ func forwardedOptions(
 			handleErr(err)
 			return opts, true
 		}
+		// If-None-Match outranks Range, and the object may have been
+		// replaced since a weak or listed tag was compared above.
+		if noneMatch(ifNoneMatch, info.ETag) {
+			writeNotModified(w, info.ETag, info.ModTime, cacheControl())
+			return opts, true
+		}
 		writeRangeNotSatisfiable(w, fmt.Sprintf("bytes */%d", info.Size))
 		return opts, true
 	}
@@ -268,14 +274,19 @@ func handleGetWithError(
 	// same read, but a weak or listed one was compared against an earlier
 	// Stat, and the object may since have been replaced by a shorter one
 	// that matches it.
-	if (ifNoneMatch != "" && opts.IfNoneMatch == "") || contentRange == "" {
-		if info, statErr := store.Stat(r.Context(), key); statErr == nil {
-			if noneMatch(ifNoneMatch, info.ETag) {
-				writeNotModified(w, info.ETag, info.ModTime, cacheControl())
-				return
-			}
-			contentRange = fmt.Sprintf("bytes */%d", info.Size)
-		}
+	if (ifNoneMatch == "" || opts.IfNoneMatch != "") && contentRange != "" {
+		writeRangeNotSatisfiable(w, contentRange)
+		return
+	}
+	info, statErr := store.Stat(r.Context(), key)
+	if statErr == nil && noneMatch(ifNoneMatch, info.ETag) {
+		writeNotModified(w, info.ETag, info.ModTime, cacheControl())
+		return
+	}
+	// The store's own Content-Range names the size the range was refused
+	// against; a replacement since may be large enough.
+	if statErr == nil && contentRange == "" {
+		contentRange = fmt.Sprintf("bytes */%d", info.Size)
 	}
 	writeRangeNotSatisfiable(w, contentRange)
 }

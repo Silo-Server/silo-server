@@ -249,6 +249,7 @@ func TestServeS3ListedIfNoneMatchFollowsTheObjectARangedReadReturned(t *testing.
 	}{
 		"same length, ranged read answers 206": {size: 65536, rng: "bytes=0-9"},
 		"shorter, ranged read answers 416":     {size: 100, rng: "bytes=60000-60511"},
+		"shorter, suffix range of zero bytes":  {size: 100, rng: "bytes=-0"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newS3ArtworkFixture(t)

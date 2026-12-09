@@ -156,6 +156,11 @@ func TestGetObjectStreamWithChunkedPartialDerivesRangeLength(t *testing.T) {
 				flusher.Flush()
 			}
 			_, _ = io.WriteString(w, "4567")
+		case "bytes=8-11":
+			w.Header().Set("Content-Range", "bytes 8-11/*")
+			w.Header().Set("Content-Length", "4")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = io.WriteString(w, "89ab")
 		default:
 			w.Header().Set("Content-Range", "bytes unknown")
 			w.WriteHeader(http.StatusPartialContent)
@@ -189,5 +194,16 @@ func TestGetObjectStreamWithChunkedPartialDerivesRangeLength(t *testing.T) {
 	_ = body2.Close()
 	if !res2.Partial || res2.RangeLength != -1 {
 		t.Fatalf("unparseable chunked 206 = %+v, want RangeLength=-1", res2)
+	}
+
+	// Content-Length counts the range; an unknown total stays unknown.
+	body3, res3, err := client.GetObjectStreamWith(t.Context(), client.Bucket(), "poster.webp", GetOptions{Range: "bytes=8-11"})
+	if err != nil {
+		t.Fatalf("206 of unknown total err = %v", err)
+	}
+	_, _ = io.Copy(io.Discard, body3)
+	_ = body3.Close()
+	if !res3.Partial || res3.RangeLength != 4 || res3.Info.SizeBytes != -1 {
+		t.Fatalf("206 of unknown total = %+v, want RangeLength=4 SizeBytes=-1", res3)
 	}
 }

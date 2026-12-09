@@ -110,6 +110,8 @@ func (c *Client) GetObjectStreamWith(ctx context.Context, bucket, key string, op
 		default:
 			res.RangeLength = -1
 		}
+		// Content-Length counts the range, not the object.
+		res.Info.SizeBytes = -1
 		if hasTotal {
 			res.Info.SizeBytes = total
 		}
