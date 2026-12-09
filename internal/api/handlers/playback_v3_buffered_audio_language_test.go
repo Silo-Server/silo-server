@@ -81,3 +81,71 @@ func TestStartPlaybackV2AutoUnderCapTranscodesRatherThanSwitchLanguage(t *testin
 			started.PlaybackPlan.EffectiveMediaFileID, started.PlaybackPlan.Delivery, source.ID, alternate.ID)
 	}
 }
+
+// A lower quality on a 4K file can be served by its 1080p version: always when
+// 4K transcoding is off, and for transcodes when the server prefers the lower
+// version. When that version carries only another language (a dub), a 4K
+// transcode in the viewer's language beats it, and the dub plays only when
+// nothing else can deliver the quality.
+func TestLowerVersionFallbackKeepsAudioLanguage(t *testing.T) {
+	cases := []struct {
+		name           string
+		lowerLanguage  string
+		settings       map[string]string
+		wantLower      bool
+		wantTranscode4 bool
+	}{
+		{
+			name: "preferred 1080p dub is passed over for a 4K transcode", lowerLanguage: "fr",
+			settings:       map[string]string{"allow_4k_transcode": "true", "prefer_lower_version_transcode": "true"},
+			wantTranscode4: true,
+		},
+		{
+			name: "preferred 1080p in the same language is taken", lowerLanguage: "en",
+			settings:  map[string]string{"allow_4k_transcode": "true", "prefer_lower_version_transcode": "true"},
+			wantLower: true,
+		},
+		{
+			name: "1080p dub is the last resort when 4K transcoding is off", lowerLanguage: "fr",
+			settings:  map[string]string{"allow_4k_transcode": "false"},
+			wantLower: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newVersionChangeFixtureV3(t, func(f *versionChangeFixtureV3) {
+				f.source.AudioTracks = []models.AudioTrack{{Language: "en", Codec: "aac", Channels: 6, Layout: "5.1", Default: true}}
+				f.source.ExternalSubtitles = nil
+				f.alternate.AudioTracks = []models.AudioTrack{{Language: tc.lowerLanguage, Codec: "aac", Channels: 2, Layout: "stereo", Default: true}}
+				english := 0
+				f.startRequest.AudioTrackIndex = &english
+				f.startRequest.AudioTrackID = playback.TrackIDV3(f.source.ID, "audio", english)
+				f.startRequest.SubtitleTrackIndex, f.startRequest.SubtitleTrackID = nil, ""
+				f.startRequest.QualityPreference = "1080p"
+				f.handler.SettingsRepo = &mutablePlaybackSettingsV3{values: tc.settings}
+				f.handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
+				presetLocalRegistryV3(f.handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+					{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
+					{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+				}))
+				delivery := f.startRequest.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3]
+				delivery.ValidatedClaims = append(delivery.ValidatedClaims, playback.ClaimClientSelectedAudioTrackV3)
+				f.startRequest.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = delivery
+			})
+			t.Cleanup(func() { f.handler.tm.CloseTranscodeSession(f.started.SessionID, "") })
+
+			plan := f.started.PlaybackPlan
+			want := f.source.ID
+			if tc.wantLower {
+				want = f.alternate.ID
+			}
+			if plan.EffectiveMediaFileID != want {
+				t.Fatalf("played file %d via %s, want %d (4K source %d, 1080p version %d)",
+					plan.EffectiveMediaFileID, plan.Delivery, want, f.source.ID, f.alternate.ID)
+			}
+			if tc.wantTranscode4 && plan.Delivery != playback.DeliveryTranscodeHLSV3 {
+				t.Fatalf("4K source played via %s, want a transcode to the picked quality", plan.Delivery)
+			}
+		})
+	}
+}

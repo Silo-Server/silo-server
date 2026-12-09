@@ -2164,8 +2164,13 @@ func (f alternateFallbackV3) isRequestedEdition(file *models.MediaFile) bool {
 // plans. A version that drops the viewer's subtitle is held back in case none
 // keeps it; when every version that plays drops it, planned's own file without
 // the subtitle comes first, and when none plays, the first refusal stands.
+// A version in another audio language is held back behind all of those and
+// behind planned's own file planned as though the item had no lower version:
+// a 4K movie whose 1080p copy carries only a dub plays the 4K file at its own
+// policy before it plays the dub, and plays the dub only when nothing else can.
 func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternateFallbackV3, planned alternateCandidateV3) (chosen alternateCandidateV3, subtitleDegraded, subtitleNotShown bool) {
-	var firstFailure, droppedSubtitle *alternateCandidateV3
+	var firstFailure, droppedSubtitle, otherLanguage *alternateCandidateV3
+	heard := audioTrackLanguageV3(planned.file, planned.audioIndex)
 	for _, alternate := range f.alternates {
 		candidate, subtitleDropped, ok := h.planAlternateCandidateV3(ctx, f, planned.request, alternate)
 		if !ok {
@@ -2175,6 +2180,10 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 		case candidate.result.Terminal != nil:
 			if firstFailure == nil {
 				firstFailure = &candidate
+			}
+		case !sameAudioLanguageV3(heard, audioTrackLanguageV3(candidate.file, candidate.audioIndex)):
+			if otherLanguage == nil {
+				otherLanguage = &candidate
 			}
 		case subtitleDropped:
 			// Prefer a version that keeps the viewer's subtitle; hold this one
@@ -2197,9 +2206,16 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 			return *candidate, true, true
 		}
 	}
-	switch {
-	case droppedSubtitle != nil:
+	if droppedSubtitle != nil {
 		return *droppedSubtitle, true, false
+	}
+	if otherLanguage != nil {
+		if candidate := h.planWithoutLowerVersionV3(ctx, h.plannerInputV3(ctx, f.planning, planned.request, planned.file, planned.audioIndex)); candidate != nil {
+			return *candidate, false, false
+		}
+		return *otherLanguage, false, false
+	}
+	switch {
 	case firstFailure != nil:
 		return *firstFailure, false, false
 	default:
