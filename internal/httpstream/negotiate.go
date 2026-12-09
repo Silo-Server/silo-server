@@ -89,6 +89,28 @@ func AcceptsGzip(values []string) bool {
 	return c == codingGzip
 }
 
+// CodingAcceptable reports whether Accept-Encoding field lines admit a body
+// in codingName at all, not only as the preferred coding: "" or "identity"
+// unless the field weights it q=0, and zstd, br or gzip only when the field
+// weights it (or `*`) above zero. A coding NegotiateCoding cannot name is not
+// acceptable.
+func CodingAcceptable(acceptEncoding []string, codingName string) bool {
+	if isIdentity(codingName) {
+		_, identityOK := NegotiateCoding(acceptEncoding, nil)
+		return identityOK
+	}
+	i := codingIndex(codingName)
+	if i < 0 {
+		return false
+	}
+	weights, star, _ := acceptWeights(acceptEncoding)
+	q := weights[i]
+	if q < 0 {
+		q = star
+	}
+	return q > 0
+}
+
 // RelayAcceptEncoding returns the Accept-Encoding a relay sends upstream so
 // it can pass the upstream's encoded body to the client unchanged: the
 // client's weights for zstd, br, gzip and identity, dropping codings this

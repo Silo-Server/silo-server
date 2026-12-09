@@ -653,17 +653,40 @@ the node with GET; it rewrites a playlist it re-tokenizes and recomputes its
 `Content-Length`. Segment routes take GET only, and remux HEAD is still
 forwarded as HEAD.
 
-Playlists of 1 KiB or more are gzipped when the request's `Accept-Encoding`
-admits gzip (negotiated as the API's response compressor negotiates), with
-`Content-Encoding: gzip`, `Vary: Accept-Encoding`, and a `Content-Length` that
-counts the encoded bytes; otherwise they go out as identity with their exact
-length. Every writer (the API manifest route, the API relay's rewrite, and the
-node) holds the whole playlist, so a playlist never goes out chunked. Relays
-pass the viewer's preference upstream (`gzip` or `identity`) instead of letting
-Go's transport add its own, because a transport that adds `gzip` itself also
-decodes the answer and drops its length. The rewrite asks the node for
-identity, since it reads the body. A proxy or API relay older than its node
-still lets Go's transport add `gzip`, so upgrade relays before nodes.
+A playlist is encoded in the coding the request's `Accept-Encoding` weights
+highest among zstd, br and gzip, negotiated as the API's response compressor
+negotiates, with `Content-Encoding`, `Vary: Accept-Encoding`, and a
+`Content-Length` that counts the encoded bytes. A playlist under 256 bytes, or
+one the coding does not shrink, goes out as identity with its exact length,
+unless the request refuses identity. A request that refuses identity and
+accepts none of the three also gets identity, which RFC 9110 allows. Every
+writer (the node, the API manifest route, the API relay's rewrite, and the
+Jellyfin-compatible and Audiobookshelf playlist routes) holds the whole
+playlist, so a playlist never goes out chunked.
+
+A relay that passes the playlist through (the proxy, and the API relay when it
+has no stream token to re-inject) sends upstream the viewer's weights for zstd,
+br, gzip and identity, dropping codings the viewer refuses. Setting the field
+also stops Go's transport from adding `gzip` itself, which would decode the
+answer and drop its length. When the node answers in a coding the viewer
+accepts, the relay forwards its body, coding and length unchanged. When it does
+not, the relay decodes the playlist if needed and encodes it in the coding the
+viewer negotiates, with an exact length, or sends identity when the viewer
+accepts none of the three. A current node answers only in a coding from the
+relay's list, so in practice only an older node (below) takes that path. The
+API relay that re-injects the token reads the body, so it leaves the field to
+Go's transport: the node sends gzip, the transport decodes it, and the
+rewritten playlist is encoded again for the viewer.
+
+During a rolling upgrade, a node that predates zstd and br playlists gzips a
+playlist of 1 KiB or more when the relay's list admits gzip, and otherwise
+answers identity. A current relay encodes that identity answer again for a
+viewer that refuses identity, as above. A relay that predates them cannot: it
+asks the node for `gzip` or `identity` and forwards the answer unchanged, so a
+viewer that refuses both identity and gzip (`br, identity;q=0`, say) gets
+identity through it, whichever node answers. A relay old enough to set no
+`Accept-Encoding` lets Go's transport add `gzip` and decode the answer, so its
+viewers get playlists without a length. Upgrade relays before nodes.
 
 The proxy `/stream/v3` family remains a separate header-authenticated protocol.
 Each request requires an access JWT, a live login session and a stored grant owned
