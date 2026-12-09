@@ -22,12 +22,14 @@ func TestMovedRefreshFailureKeepsAnotherWorkersClaim(t *testing.T) {
 		lease     time.Duration
 		wantClaim bool
 		noDebt    bool // no debt reason survives the failure
+		wantGone  bool
 	}{
 		{name: "live claim stays", status: "matched", lease: time.Hour, wantClaim: true},
 		{name: "expired claim is settled", status: "matched", lease: -time.Hour},
 		// A provisional destination isn't matched yet, so the failure leaves
 		// it no debt reason; the claimed row still isn't deleted.
 		{name: "live claim on a row with no reason left stays", status: "unmatched", lease: time.Hour, wantClaim: true, noDebt: true},
+		{name: "unclaimed row with no reason left goes", status: "unmatched", lease: -time.Hour, noDebt: true, wantGone: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newTestHarness()
@@ -50,6 +52,12 @@ func TestMovedRefreshFailureKeepsAnotherWorkersClaim(t *testing.T) {
 				t.Errorf("refresh failures on %s = %d, want 1", to, got)
 			}
 			debt := debts.debts[fakeRefreshDebtKey(RefreshTargetItem, to)]
+			if tc.wantGone {
+				if debt != nil {
+					t.Errorf("debt on %s = %+v, want the row with no reason and no live claim deleted", to, debt)
+				}
+				return
+			}
 			if held := debt != nil && debt.ClaimedAt != nil; held != tc.wantClaim {
 				t.Errorf("claim on %s held = %v, want %v", to, held, tc.wantClaim)
 			}
@@ -112,5 +120,28 @@ func TestMarkFailureKeepingLiveClaimDB(t *testing.T) {
 	}
 	if claimed, _, _ := read(); claimed {
 		t.Error("MarkFailure kept a live claim")
+	}
+
+	exists := func() bool {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM metadata_refresh_debt WHERE target_type = 'item' AND content_id = $1`, contentID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n > 0
+	}
+	claim("1 hour")
+	if err := debts.DeleteDebtUnlessClaimed(ctx, contentID); err != nil {
+		t.Fatal(err)
+	}
+	if !exists() {
+		t.Error("DeleteDebtUnlessClaimed deleted a row with a live claim")
+	}
+	claim("-1 hour")
+	if err := debts.DeleteDebtUnlessClaimed(ctx, contentID); err != nil {
+		t.Fatal(err)
+	}
+	if exists() {
+		t.Error("DeleteDebtUnlessClaimed kept a row whose claim expired")
 	}
 }

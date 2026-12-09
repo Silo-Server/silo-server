@@ -141,6 +141,7 @@ type metadataRefreshDebtRepo interface {
 	MarkSuccess(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error
 	MarkTargetSuccess(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error
 	DeleteDebt(ctx context.Context, contentID string) error
+	DeleteDebtUnlessClaimed(ctx context.Context, contentID string) error
 	DeleteTargetDebt(ctx context.Context, targetType, contentID string) error
 	RestartTerminalEpisodeDebt(ctx context.Context, targetType, contentID string, attemptedBefore, nextRefreshAt time.Time) error
 	SnapshotEpisodeDebts(ctx context.Context, seriesID string) (map[string]string, error)
@@ -4823,7 +4824,7 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 		if keepLiveClaim {
 			// The row may hold another worker's live claim, which deleting
 			// it would end; that worker settles the row.
-			return nil
+			return s.refreshDebtRepo.DeleteDebtUnlessClaimed(ctx, contentID)
 		}
 		return s.refreshDebtRepo.DeleteDebt(ctx, contentID)
 	}

@@ -343,6 +343,26 @@ func (r *RefreshDebtRepository) DeleteDebt(ctx context.Context, contentID string
 	return r.DeleteTargetDebt(ctx, RefreshTargetItem, contentID)
 }
 
+// DeleteDebtUnlessClaimed is DeleteDebt for a row another worker may hold: it
+// leaves a row whose claim lease hasn't expired, in the same statement.
+func (r *RefreshDebtRepository) DeleteDebtUnlessClaimed(ctx context.Context, contentID string) error {
+	if err := r.requireConfigured(); err != nil {
+		return err
+	}
+	contentID = strings.TrimSpace(contentID)
+	if contentID == "" {
+		return nil
+	}
+	if _, err := r.pool.Exec(ctx, `
+		DELETE FROM metadata_refresh_debt
+		WHERE target_type = $1 AND content_id = $2
+		  AND (lease_expires_at IS NULL OR lease_expires_at <= NOW())
+	`, RefreshTargetItem, contentID); err != nil {
+		return fmt.Errorf("deleting metadata refresh debt: %w", err)
+	}
+	return nil
+}
+
 func (r *RefreshDebtRepository) DeleteTargetDebt(ctx context.Context, targetType, contentID string) error {
 	if err := r.requireConfigured(); err != nil {
 		return err

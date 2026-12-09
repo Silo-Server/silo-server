@@ -556,6 +556,17 @@ func (r *fakeRefreshDebtRepo) MarkTargetSuccess(_ context.Context, targetType, c
 	return nil
 }
 
+func (r *fakeRefreshDebtRepo) DeleteDebtUnlessClaimed(ctx context.Context, contentID string) error {
+	r.mu.Lock()
+	debt := r.debts[fakeRefreshDebtKey(RefreshTargetItem, contentID)]
+	claimed := debt != nil && debt.LeaseExpiresAt != nil && debt.LeaseExpiresAt.After(time.Now())
+	r.mu.Unlock()
+	if claimed {
+		return nil
+	}
+	return r.DeleteDebt(ctx, contentID)
+}
+
 func (r *fakeRefreshDebtRepo) DeleteDebt(ctx context.Context, contentID string) error {
 	return r.DeleteTargetDebt(ctx, RefreshTargetItem, contentID)
 }
