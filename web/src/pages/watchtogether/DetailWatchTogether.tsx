@@ -24,6 +24,7 @@ import { StartPartySheet, type StartPartyTarget } from "./StartPartySheet";
 export function useDetailWatchTogether({
   item,
   target,
+  targetLoading,
   seriesId,
   initialSeasonNumber,
   onOpenChange,
@@ -31,6 +32,8 @@ export function useDetailWatchTogether({
   item: ItemDetail;
   /** The playable item this page would start: the movie, the episode, or a series' next-up episode. */
   target: StartPartyTarget | null;
+  /** `target` is still loading, so the sheet holds Create until it arrives. */
+  targetLoading?: boolean;
   seriesId?: string;
   initialSeasonNumber?: number;
   /** Notifies the caller when the Start Party sheet opens or closes. */
@@ -123,6 +126,7 @@ export function useDetailWatchTogether({
       onOpenChange={setOpen}
       item={item}
       initialTarget={target}
+      targetLoading={targetLoading}
       seriesId={seriesId}
       initialSeasonNumber={initialSeasonNumber}
     />

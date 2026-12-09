@@ -45,6 +45,8 @@ export interface StartPartySheetProps {
   item: ItemDetail;
   /** The concrete item to stage; for a series this is the next-up episode when known. */
   initialTarget: StartPartyTarget | null;
+  /** The default target is still loading; Create waits for it unless the host picks one. */
+  targetLoading?: boolean;
   /** The series to drill into when the user wants a different episode. */
   seriesId?: string;
   initialSeasonNumber?: number;
@@ -173,6 +175,7 @@ export function StartPartySheet({
   onOpenChange,
   item,
   initialTarget,
+  targetLoading = false,
   seriesId,
   initialSeasonNumber,
 }: StartPartySheetProps) {
@@ -195,31 +198,22 @@ export function StartPartySheet({
   // open or when the page's item changes, never on identity alone: a page
   // render must not undo the episode or switch choice the host made here.
   const initialTargetRef = useRef(initialTarget);
-  const wasOpenRef = useRef(false);
-  const lastItemIdRef = useRef(item.content_id);
   useEffect(() => {
     initialTargetRef.current = initialTarget;
   });
-  const initialTargetId = initialTarget?.content_id;
   useEffect(() => {
-    if (!open) {
-      wasOpenRef.current = false;
-      return;
-    }
-    if (!wasOpenRef.current || lastItemIdRef.current !== item.content_id) {
-      wasOpenRef.current = true;
-      lastItemIdRef.current = item.content_id;
+    if (open) {
       setTarget(initialTargetRef.current);
       setChoosing(false);
       setBusy(false);
-      return;
     }
-    // Populate a deferred default target (e.g. multi-season series next-up
-    // episode loaded on sheet open) without clobbering a manual episode pick.
-    if (initialTargetId) {
-      setTarget((current) => current ?? initialTargetRef.current);
-    }
-  }, [open, initialTargetId, item.content_id]);
+  }, [open, item.content_id]);
+  // A multi-season series loads its default episode only once the sheet
+  // opens. Fill it in when it arrives unless the host already picked one.
+  const initialTargetId = initialTarget?.content_id;
+  useEffect(() => {
+    if (open && initialTargetId) setTarget((current) => current ?? initialTargetRef.current);
+  }, [open, initialTargetId]);
   useEffect(() => {
     if (open) {
       setGuestsCanPause(null);
@@ -481,7 +475,7 @@ export function StartPartySheet({
         <Button
           type="button"
           onClick={() => void create()}
-          disabled={busy || choosing || savedPolicy.isFetching}
+          disabled={busy || choosing || savedPolicy.isFetching || (targetLoading && !target)}
           className="h-11"
         >
           {busy

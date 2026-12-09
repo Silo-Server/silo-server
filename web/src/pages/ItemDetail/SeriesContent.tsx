@@ -155,10 +155,11 @@ export default function SeriesContent({
     ? seasons.find((season) => season.play_content_id === item.play_content_id)
     : undefined;
   const needNextUpEpisodes = Boolean(singleSeason) || watchPartyOpen || liveRoom !== null;
-  const nextUpEpisode = useItemEpisodes(
+  const nextUpEpisodes = useItemEpisodes(
     needNextUpEpisodes ? nextUpSeason?.content_id : undefined,
     libraryId,
-  ).data?.episodes.find(
+  );
+  const nextUpEpisode = nextUpEpisodes.data?.episodes.find(
     (episode) =>
       episode.content_id === item.play_content_id ||
       episode.spanned_episodes?.some((part) => part.content_id === item.play_content_id),
@@ -180,6 +181,7 @@ export default function SeriesContent({
           poster_thumbhash: item.poster_thumbhash,
         }
       : null,
+    targetLoading: nextUpEpisodes.isLoading,
     seriesId: item.content_id,
     initialSeasonNumber: nextUpSeason?.season_number,
     onOpenChange: setWatchPartyOpen,
