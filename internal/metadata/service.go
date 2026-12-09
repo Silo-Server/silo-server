@@ -3034,12 +3034,16 @@ func (s *MetadataService) mergeAndPersist(
 	canonicalLanguage, isCanonicalWrite := canonicalMetadataLanguage(req, existingItem, locked)
 	// Read once, so artwork and text in this write follow the same setting.
 	fallbackLanguage := s.FallbackLanguage()
+	// An enrichment write carries no artwork, and the image handling below
+	// would read the missing images as "no artwork": it would drop artwork
+	// still waiting to be cached. The item keeps exactly what is stored. Only
+	// a write in the item's own language picks the base row's artwork.
+	handleArtwork := isCanonicalWrite && !req.enrichmentOnly
 	// The stored artwork the merge and the artwork pass start from. A
-	// correction drops the previous match's, so only the new match fills it.
-	// Only a write in the item's own language picks the base row's artwork; a
-	// write in another language leaves it as stored.
+	// correction drops the previous match's, so only the new match fills it;
+	// a write that doesn't handle artwork leaves it as stored.
 	storedArtwork := existingItem
-	if corrected && isCanonicalWrite && !req.enrichmentOnly {
+	if corrected && handleArtwork {
 		storedArtwork = withoutPreviousMatchArtwork(existingItem)
 	}
 
@@ -3193,10 +3197,6 @@ func (s *MetadataService) mergeAndPersist(
 	// unlocked; clients then load provider artwork straight from providers.
 	keepStored := s.autoCacheImages.Load() || artworkLocked(item)
 
-	// An enrichment write carries no artwork, and the image handling below
-	// would read the missing images as "no artwork": it would drop artwork
-	// still waiting to be cached. The item keeps exactly what is stored.
-	handleArtwork := isCanonicalWrite && !req.enrichmentOnly
 	if req.enrichmentOnly {
 		keepStoredArtwork(item, existingItem)
 	}
