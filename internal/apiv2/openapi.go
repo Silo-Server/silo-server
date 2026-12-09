@@ -19,8 +19,10 @@ var openAPIDocument = staticBody{
 	tag:  EntityTag{Opaque: contractDigest, Weak: true},
 }
 
-// OpenAPIDocumentInput is getOpenAPIDocument's revalidation precondition.
+// OpenAPIDocumentInput binds optional RFC 9110 read preconditions for
+// getOpenAPIDocument.
 type OpenAPIDocumentInput struct {
+	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 }
 
@@ -71,7 +73,7 @@ func registerOpenAPIDocument(reg *Registry) {
 }
 
 func getOpenAPIDocument(ctx context.Context, in *OpenAPIDocumentInput) (*OpenAPIDocumentOutput, error) {
-	status, body, err := staticDocument(ctx, in.IfNoneMatch, openAPIDocument)
+	status, body, err := staticDocument(ctx, in.IfMatch, in.IfNoneMatch, openAPIDocument)
 	if err != nil {
 		return nil, err
 	}

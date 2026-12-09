@@ -45551,6 +45551,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
@@ -45566,7 +45568,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -45577,7 +45579,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -45622,6 +45624,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -46352,6 +46365,8 @@ export interface operations {
         model?: string;
       };
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -46367,7 +46382,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -46378,7 +46393,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -46423,6 +46438,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -48600,6 +48626,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -48615,7 +48643,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -48626,7 +48654,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -48671,6 +48699,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -51902,6 +51941,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -51917,7 +51958,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -51928,7 +51969,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -51973,6 +52014,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -53455,6 +53507,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -53470,7 +53524,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -53481,7 +53535,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -53526,6 +53580,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -57501,6 +57566,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -57516,7 +57583,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -57527,7 +57594,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -57572,6 +57639,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -59044,6 +59122,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -59059,7 +59139,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -59070,7 +59150,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -59115,6 +59195,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -59888,6 +59979,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -59903,7 +59996,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -59914,7 +60007,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -59959,6 +60052,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -60448,6 +60552,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -60463,7 +60569,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -60474,7 +60580,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -60519,6 +60625,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -61266,6 +61383,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -61281,7 +61400,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -61292,7 +61411,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -61337,6 +61456,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -61902,6 +62032,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -61917,7 +62049,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -61928,7 +62060,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -61973,6 +62105,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -63783,6 +63926,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -63798,7 +63943,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -63809,7 +63954,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -63854,6 +63999,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -66155,6 +66311,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -66170,7 +66328,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -66181,7 +66339,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -66226,6 +66384,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -67571,6 +67740,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -67586,7 +67757,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -67597,7 +67768,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -67651,6 +67822,17 @@ export interface operations {
       /** @description Conflict */
       409: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -68332,6 +68514,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -68347,7 +68531,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -68358,7 +68542,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -68403,6 +68587,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -74742,6 +74937,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -74757,7 +74954,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -74768,7 +74965,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -74813,6 +75010,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -76835,6 +77043,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -76850,7 +77060,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -76861,7 +77071,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -76906,6 +77116,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -76954,6 +77175,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -76969,7 +77192,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -76980,7 +77203,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -77025,6 +77248,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -79980,6 +80214,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -79995,7 +80231,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -80006,7 +80242,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -80051,6 +80287,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -82405,6 +82652,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -82420,7 +82669,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -82431,7 +82680,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -82476,6 +82725,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -82524,6 +82784,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -82539,7 +82801,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -82550,7 +82812,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -82595,6 +82857,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -82643,6 +82916,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -82658,7 +82933,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -82669,7 +82944,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -82714,6 +82989,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -88908,6 +89194,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -88923,7 +89211,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -88934,7 +89222,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -88979,6 +89267,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -94360,6 +94659,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -94375,7 +94676,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -94386,7 +94687,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -94431,6 +94732,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -95379,6 +95691,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -95394,7 +95708,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -95405,7 +95719,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -95450,6 +95764,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -97221,6 +97546,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -97236,7 +97563,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -97247,7 +97574,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -97292,6 +97619,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -97340,6 +97678,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -97355,7 +97695,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -97366,7 +97706,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -97411,6 +97751,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -99625,6 +99976,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -99640,7 +99993,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -99651,7 +100004,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -99696,6 +100049,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -101475,6 +101839,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -101490,7 +101856,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -101501,7 +101867,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -101546,6 +101912,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -114634,6 +115011,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -114649,7 +115028,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -114660,7 +115039,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -114705,6 +115084,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -115895,6 +116285,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -115906,7 +116298,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -115917,7 +116309,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -115935,6 +116327,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -116490,6 +116893,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -116501,7 +116906,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -116512,7 +116917,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -116530,6 +116935,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -116945,6 +117361,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -116956,7 +117374,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -116967,7 +117385,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -116985,6 +117403,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -117821,6 +118250,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -117832,7 +118263,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -117843,7 +118274,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -117861,6 +118292,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -118630,6 +119072,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -118641,7 +119085,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -118652,7 +119096,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -118679,6 +119123,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -119052,6 +119507,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -119063,7 +119520,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -119074,7 +119531,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -119092,6 +119549,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -119531,6 +119999,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -119546,7 +120016,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -119557,7 +120027,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -119602,6 +120072,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -119650,6 +120131,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -119665,7 +120148,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -119676,7 +120159,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -119721,6 +120204,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -119769,6 +120263,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -119784,7 +120280,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -119795,7 +120291,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -119840,6 +120336,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -119888,6 +120395,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -119903,7 +120412,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -119914,7 +120423,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -119959,6 +120468,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -120007,6 +120527,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -120022,7 +120544,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120033,7 +120555,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120078,6 +120600,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -120126,6 +120659,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -120137,7 +120672,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120148,7 +120683,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120166,6 +120701,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -120205,6 +120751,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -120220,7 +120768,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120231,7 +120779,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120276,6 +120824,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -120324,6 +120883,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -120339,7 +120900,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120350,7 +120911,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120395,6 +120956,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -120443,6 +121015,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -120458,7 +121032,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120469,7 +121043,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120514,6 +121088,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -120562,6 +121147,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -120577,7 +121164,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120588,7 +121175,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120633,6 +121220,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -120681,6 +121279,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -120696,7 +121296,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120707,7 +121307,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -120752,6 +121352,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -123821,6 +124432,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -123836,7 +124449,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -123847,7 +124460,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -123892,6 +124505,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -124327,6 +124951,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -124342,7 +124968,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -124353,7 +124979,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -124398,6 +125024,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -126257,6 +126894,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -126272,7 +126911,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -126283,7 +126922,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -126328,6 +126967,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -129555,6 +130205,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -129570,7 +130222,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -129581,7 +130233,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -129626,6 +130278,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -129941,6 +130604,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -129952,7 +130617,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -129963,7 +130628,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -129999,6 +130664,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -132126,6 +132802,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         /** @description Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified. */
         "If-None-Match"?: string;
       };
@@ -132156,9 +132834,20 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Malformed If-None-Match */
+      /** @description Malformed If-Match or If-None-Match */
       400: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description If-Match named no tag that strongly matches the asset; only * passes a weak tag */
+      412: {
+        headers: {
+          /** @description Weak validator derived from the bundled asset's bytes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -132171,6 +132860,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         /** @description Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified. */
         "If-None-Match"?: string;
       };
@@ -132199,9 +132890,20 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Malformed If-None-Match */
+      /** @description Malformed If-Match or If-None-Match */
       400: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description If-Match named no tag that strongly matches the asset; only * passes a weak tag */
+      412: {
+        headers: {
+          /** @description Weak validator derived from the bundled asset's bytes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -132214,6 +132916,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         /** @description Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified. */
         "If-None-Match"?: string;
       };
@@ -132244,9 +132948,20 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Malformed If-None-Match */
+      /** @description Malformed If-Match or If-None-Match */
       400: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description If-Match named no tag that strongly matches the asset; only * passes a weak tag */
+      412: {
+        headers: {
+          /** @description Weak validator derived from the bundled asset's bytes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -132259,6 +132974,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         /** @description Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified. */
         "If-None-Match"?: string;
       };
@@ -132287,9 +133004,20 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Malformed If-None-Match */
+      /** @description Malformed If-Match or If-None-Match */
       400: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description If-Match named no tag that strongly matches the asset; only * passes a weak tag */
+      412: {
+        headers: {
+          /** @description Weak validator derived from the bundled asset's bytes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -132302,6 +133030,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         /** @description Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified. */
         "If-None-Match"?: string;
       };
@@ -132332,9 +133062,20 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Malformed If-None-Match */
+      /** @description Malformed If-Match or If-None-Match */
       400: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description If-Match named no tag that strongly matches the asset; only * passes a weak tag */
+      412: {
+        headers: {
+          /** @description Weak validator derived from the bundled asset's bytes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -132347,6 +133088,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         /** @description Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified. */
         "If-None-Match"?: string;
       };
@@ -132375,9 +133118,20 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Malformed If-None-Match */
+      /** @description Malformed If-Match or If-None-Match */
       400: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description If-Match named no tag that strongly matches the asset; only * passes a weak tag */
+      412: {
+        headers: {
+          /** @description Weak validator derived from the bundled asset's bytes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -132390,6 +133144,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         /** @description Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified. */
         "If-None-Match"?: string;
       };
@@ -132420,9 +133176,20 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Malformed If-None-Match */
+      /** @description Malformed If-Match or If-None-Match */
       400: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description If-Match named no tag that strongly matches the asset; only * passes a weak tag */
+      412: {
+        headers: {
+          /** @description Weak validator derived from the bundled asset's bytes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -132435,6 +133202,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         /** @description Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified. */
         "If-None-Match"?: string;
       };
@@ -132463,9 +133232,20 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Malformed If-None-Match */
+      /** @description Malformed If-Match or If-None-Match */
       400: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description If-Match named no tag that strongly matches the asset; only * passes a weak tag */
+      412: {
+        headers: {
+          /** @description Weak validator derived from the bundled asset's bytes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -132478,6 +133258,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         /** @description Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified. */
         "If-None-Match"?: string;
       };
@@ -132508,9 +133290,20 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Malformed If-None-Match */
+      /** @description Malformed If-Match or If-None-Match */
       400: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description If-Match named no tag that strongly matches the asset; only * passes a weak tag */
+      412: {
+        headers: {
+          /** @description Weak validator derived from the bundled asset's bytes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -132523,6 +133316,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         /** @description Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified. */
         "If-None-Match"?: string;
       };
@@ -132551,9 +133346,20 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Malformed If-None-Match */
+      /** @description Malformed If-Match or If-None-Match */
       400: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description If-Match named no tag that strongly matches the asset; only * passes a weak tag */
+      412: {
+        headers: {
+          /** @description Weak validator derived from the bundled asset's bytes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -136759,6 +137565,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -136770,7 +137578,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -136781,7 +137589,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -136808,6 +137616,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -137710,6 +138529,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -137721,7 +138542,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -137732,7 +138553,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -137759,6 +138580,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -138823,6 +139655,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -138838,7 +139672,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -138849,7 +139683,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -138894,6 +139728,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -139565,6 +140410,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
@@ -139580,7 +140427,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -139591,7 +140438,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -139636,6 +140483,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -140078,6 +140936,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -140089,7 +140949,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -140100,7 +140960,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -140127,6 +140987,17 @@ export interface operations {
       /** @description Conflict */
       409: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -141180,6 +142051,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -141195,7 +142068,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -141206,7 +142079,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -141260,6 +142133,17 @@ export interface operations {
       /** @description Conflict */
       409: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -143110,6 +143994,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -143125,7 +144011,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -143136,7 +144022,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -143181,6 +144067,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -146659,6 +147556,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -146670,7 +147569,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -146681,7 +147580,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -146708,6 +147607,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -147733,6 +148643,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -147748,7 +148660,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -147759,7 +148671,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -147804,6 +148716,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -148834,6 +149757,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -148849,7 +149774,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -148860,7 +149785,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -148905,6 +149830,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -150628,6 +151564,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -150643,7 +151581,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -150654,7 +151592,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -150699,6 +151637,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -152971,6 +153920,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -152986,7 +153937,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -152997,7 +153948,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -153042,6 +153993,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -153501,6 +154463,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -153513,7 +154477,7 @@ export interface operations {
         headers: {
           "Cache-Control"?: string;
           "Content-Type"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -153526,7 +154490,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -153544,6 +154508,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -155028,6 +156003,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -155043,7 +156020,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -155054,7 +156031,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -155099,6 +156076,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -155763,6 +156751,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -155778,7 +156768,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -155789,7 +156779,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -155834,6 +156824,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -156491,6 +157492,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -156502,7 +157505,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -156513,7 +157516,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -156531,6 +157534,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -156570,6 +157584,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
@@ -156585,7 +157601,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -156596,7 +157612,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -156641,6 +157657,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -160023,6 +161050,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -160038,7 +161067,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -160049,7 +161078,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -160094,6 +161123,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -164524,6 +165564,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -164539,7 +165581,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -164550,7 +165592,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -164604,6 +165646,17 @@ export interface operations {
       /** @description Conflict */
       409: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -164935,6 +165988,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -164950,7 +166005,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -164961,7 +166016,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -165006,6 +166061,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -165375,6 +166441,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
@@ -165391,7 +166459,7 @@ export interface operations {
         headers: {
           "Cache-Control"?: string;
           "Content-Type"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -165404,7 +166472,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -165449,6 +166517,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -165497,6 +166576,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
@@ -165512,7 +166593,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -165523,7 +166604,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -165568,6 +166649,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -168145,6 +169237,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -168160,7 +169254,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -168171,7 +169265,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -168216,6 +169310,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -170461,6 +171566,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
@@ -170476,7 +171583,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -170487,7 +171594,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -170532,6 +171639,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -170991,6 +172109,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
@@ -171006,7 +172126,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -171017,7 +172137,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -171062,6 +172182,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -171897,6 +173028,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
@@ -171912,7 +173045,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -171923,7 +173056,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -171968,6 +173101,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -172291,6 +173435,8 @@ export interface operations {
       query?: never;
       header: {
         Authorization?: string;
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -172306,7 +173452,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -172317,7 +173463,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -172362,6 +173508,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -172681,6 +173838,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -172692,7 +173851,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -172703,7 +173862,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -172730,6 +173889,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -173031,6 +174201,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -173042,7 +174214,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -173053,7 +174225,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -173071,6 +174243,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -173219,6 +174402,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
         /** @description Optional. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
@@ -173234,7 +174419,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -173245,7 +174430,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -173290,6 +174475,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -174636,6 +175832,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -174647,7 +175845,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -174658,7 +175856,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -174685,6 +175883,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -178820,6 +180029,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
         "If-None-Match"?: string;
       };
       path?: never;
@@ -178831,7 +180042,7 @@ export interface operations {
       200: {
         headers: {
           "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -178842,7 +180053,7 @@ export interface operations {
       /** @description The representation named by If-None-Match is current; no body. */
       304: {
         headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. */
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
           [name: string]: unknown;
         };
@@ -178860,6 +180071,17 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {

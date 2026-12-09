@@ -707,9 +707,6 @@ func TestRegisterRefusesBadConcurrencyDeclarations(t *testing.T) {
 		"weak validator on guarded PUT": {func() Operation { op := guarded(http.MethodPut); op.WeakValidator = true; return op }(), func(r *Registry, op Operation) {
 			Register(r, op, func(context.Context, *okIn) (*okOut, error) { return nil, nil })
 		}, "weak validator is for conditional reads"},
-		"weak validator binding If-Match": {func() Operation { op := conditional(http.MethodGet); op.WeakValidator = true; return op }(), func(r *Registry, op Operation) {
-			Register(r, op, func(context.Context, *okIn) (*okOut, error) { return nil, nil })
-		}, "must not declare"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -127,10 +127,7 @@ func TestCapabilityOperationsRuntimeAndRevalidation(t *testing.T) {
 			if vary := cached.Header().Values("Vary"); len(vary) != 1 || vary[0] != "Accept-Encoding" {
 				t.Fatalf("revalidation Vary = %v, want Accept-Encoding", vary)
 			}
-			// The read takes no If-Match, which a weak tag would always fail.
-			if rec := do(t, h, http.MethodGet, path, "", with(headers, "If-Match", `"other"`)); rec.Code != http.StatusOK {
-				t.Fatalf("If-Match on a capability read: %d %s", rec.Code, rec.Body.String())
-			}
+			requireWeakReadIfMatch(t, h, path, headers, tag)
 			if op["x-silo-class"] != string(ClassPublic) {
 				requireProblem(t, do(t, h, http.MethodGet, path, "", map[string]string{"If-None-Match": tag}), TypeAuthenticationRequired)
 			}
@@ -203,6 +200,12 @@ func TestCapabilityStatePermissionAndRevisionAreIndependent(t *testing.T) {
 	}
 	if disabled.Code != 200 || after.State != StateDisabled || after.Allowed == nil || *after.Allowed || !after.DownloadAllowed {
 		t.Fatal(disabled.Code, disabled.Body.String())
+	}
+	// A stale If-Match is evaluated before the current If-None-Match.
+	stale := do(t, h, "GET", path, "", with(with(profileOwner(), "If-Match", first.Header().Get("ETag")), "If-None-Match", disabled.Header().Get("ETag")))
+	requireProblem(t, stale, TypePreconditionFailed)
+	if stale.Header().Get("ETag") != disabled.Header().Get("ETag") {
+		t.Fatalf("412 ETag = %q, want the current %q", stale.Header().Get("ETag"), disabled.Header().Get("ETag"))
 	}
 	requireProblem(t, do(t, h, "GET", path, "", with(profileOwner(), "If-None-Match", "broken")), TypeMalformedRequest)
 }

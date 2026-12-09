@@ -69,12 +69,15 @@ func registerAPIDocs(reg *Registry) {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			verb := strings.ToLower(method)
 			op := Operation{Operation: humaOp(method, Prefix+asset.path, verb+asset.id, "system", "Serve the bundled API documentation viewer asset."), Class: ClassPublic}
-			op.Parameters = []*huma.Param{{
-				Name:        ifNoneMatchField,
-				In:          paramInHeader,
-				Description: "Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified.",
-				Schema:      &huma.Schema{Type: huma.TypeString},
-			}}
+			op.Parameters = []*huma.Param{
+				ifMatchOptionalParam(),
+				{
+					Name:        ifNoneMatchField,
+					In:          paramInHeader,
+					Description: "Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified.",
+					Schema:      &huma.Schema{Type: huma.TypeString},
+				},
+			}
 			headers := map[string]*huma.Header{
 				docsCacheControlHeader: {Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{docsCachePolicy}}},
 				etagField:              {Description: "Weak validator derived from the bundled asset's bytes.", Schema: &huma.Schema{Type: huma.TypeString}},
@@ -86,14 +89,15 @@ func registerAPIDocs(reg *Registry) {
 			op.Responses = map[string]*huma.Response{
 				"200": response,
 				"304": {Description: "Bundled API documentation asset unchanged", Headers: headers},
-				"400": {Description: "Malformed If-None-Match", Content: map[string]*huma.MediaType{problemContentType: {Schema: problemSchema}}},
+				"400": {Description: "Malformed If-Match or If-None-Match", Content: map[string]*huma.MediaType{problemContentType: {Schema: problemSchema}}},
+				"412": {Description: "If-Match named no tag that strongly matches the asset; only * passes a weak tag", Headers: map[string]*huma.Header{etagField: headers[etagField]}, Content: map[string]*huma.MediaType{problemContentType: {Schema: problemSchema}}},
 			}
 			RegisterRaw(reg, RawOperation{Operation: op, Protocol: "api-documentation", Reason: "The viewer serves HTML, JavaScript and CSS bytes without JSON negotiation."}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				h := w.Header()
 				h.Set("Content-Security-Policy", docsContentSecurityPolicy)
 				h.Set("X-Content-Type-Options", "nosniff")
 				h.Set("Referrer-Policy", "no-referrer")
-				notModified, problem := EvaluateIfNoneMatch(r.Header.Get(ifNoneMatchField), asset.static.tag)
+				notModified, problem := EvaluateReadPreconditions(r.Header.Get(ifMatchField), r.Header.Get(ifNoneMatchField), asset.static.tag)
 				if problem != nil {
 					writeProblem(w, r, problem)
 					return

@@ -43,6 +43,7 @@ func nativeChatGPTStatus(status chatgpt.Status) ChatGPTStatus {
 
 type AdminAICapabilitiesInput struct {
 	IfNoneMatch string `header:"If-None-Match"`
+	IfMatch     string `header:"If-Match"`
 	Model       string `query:"model" maxLength:"256"`
 }
 

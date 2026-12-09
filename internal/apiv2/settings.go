@@ -54,8 +54,10 @@ var settingsContract = sync.OnceValues(func() (staticBody, error) {
 	return staticBody{body: httpstream.NewImmutableBody(raw), tag: tag}, nil
 })
 
-// SettingsContractInput is getSettingsContract's revalidation precondition.
+// SettingsContractInput binds optional RFC 9110 read preconditions for
+// getSettingsContract.
 type SettingsContractInput struct {
+	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 }
 
@@ -434,7 +436,7 @@ func getSettingsContract(ctx context.Context, in *SettingsContractInput) (*Setti
 	if err != nil {
 		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
 	}
-	status, body, err := staticDocument(ctx, in.IfNoneMatch, manifest)
+	status, body, err := staticDocument(ctx, in.IfMatch, in.IfNoneMatch, manifest)
 	if err != nil {
 		return nil, err
 	}

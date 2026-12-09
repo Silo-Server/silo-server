@@ -224,8 +224,8 @@ type Operation struct {
 	// WeakValidator marks a Conditional read whose ETag is weak (`W/"..."`).
 	// A weak tag names the representation in every content coding (RFC 9110
 	// 8.8.1), so the response compresses instead of going out
-	// identity-encoded. If-Match never passes a weak tag, so the input binds
-	// only If-None-Match and the document carries no If-Match and no 412.
+	// identity-encoded. If-Match is still evaluated first, and its strong
+	// comparison never passes a weak tag, so only `If-Match: *` gets past it.
 	WeakValidator bool
 	// CreateOnly marks a PUT with a client-selected resource ID that honors
 	// `If-None-Match: *` as a create-only request: the input binds
@@ -638,13 +638,7 @@ func checkConcurrencyShape(op Operation, in, out reflect.Type) error {
 		if !declaresHeaderString(in, ifNoneMatchField) {
 			return fmt.Errorf("conditional: input must declare a string field with `header:\"%s\"`", ifNoneMatchField)
 		}
-		if op.WeakValidator {
-			if declaresHeader(in, ifMatchField) {
-				// If-Match compares strongly, so a weak tag would fail every
-				// request that sent one.
-				return fmt.Errorf("weak validator: input must not declare `header:\"%s\"`; no weak ETag passes it", ifMatchField)
-			}
-		} else if !declaresHeaderString(in, ifMatchField) {
+		if !declaresHeaderString(in, ifMatchField) {
 			// A stale If-Match on a read is 412 before If-None-Match is
 			// looked at; an input that does not bind it would answer 200
 			// or 304 instead.

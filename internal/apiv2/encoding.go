@@ -28,7 +28,7 @@ import (
 // A weak ETag (`W/"..."`) claims only semantic equivalence, which a content
 // coding preserves (RFC 9110 8.8.1), so a response carrying one compresses as
 // usual: capability documents, openapi.json, the settings contract and the
-// docs viewer. Those reads take no If-Match, which a weak tag never passes.
+// docs viewer.
 func IdentityEncoded(r *http.Request, h http.Header) bool {
 	if !strings.HasPrefix(r.URL.Path, Prefix+"/") {
 		return false
@@ -114,11 +114,13 @@ func declareStaticEncoding(h http.Header, coding string) {
 	}
 }
 
-// staticDocument answers a WeakValidator GET that serves doc: 304 when
-// ifNoneMatch matches its tag, otherwise 200 with the body in the coding the
-// request negotiates. It returns the output's Status and Body writer.
-func staticDocument(ctx context.Context, ifNoneMatch string, doc staticBody) (int, func(huma.Context), error) {
-	notModified, problem := EvaluateIfNoneMatch(ifNoneMatch, doc.tag)
+// staticDocument answers a WeakValidator GET that serves doc. It evaluates
+// the preconditions with EvaluateReadPreconditions, so any If-Match but "*"
+// is 412; then 304 when ifNoneMatch matches doc's tag, otherwise 200 with the
+// body in the coding the request negotiates. It returns the output's Status
+// and Body writer.
+func staticDocument(ctx context.Context, ifMatch, ifNoneMatch string, doc staticBody) (int, func(huma.Context), error) {
+	notModified, problem := EvaluateReadPreconditions(ifMatch, ifNoneMatch, doc.tag)
 	if problem != nil {
 		return 0, nil, problem
 	}

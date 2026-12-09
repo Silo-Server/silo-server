@@ -166,11 +166,31 @@ func TestStaticDocumentsCompressAndRevalidate(t *testing.T) {
 		if cached.Code != http.StatusNotModified || cached.Body.Len() != 0 || cached.Header().Get("ETag") != weak || !varies(cached) {
 			t.Fatalf("%s revalidation: %d %v", tc.path, cached.Code, cached.Header())
 		}
+		requireWeakReadIfMatch(t, h, tc.path, tc.auth, weak)
 	}
 }
 
 // gunzipped decodes a response that went out in the gzip coding the request
 // accepted.
+// requireWeakReadIfMatch checks RFC 9110 13.2.2 order on a weak-tag GET:
+// If-Match is evaluated before If-None-Match, and its strong comparison fails
+// every tag, the current one included, so a request whose If-None-Match would
+// answer 304 gets 412 instead; only If-Match: * reaches the 304.
+func requireWeakReadIfMatch(t *testing.T, h http.Handler, path string, headers map[string]string, tag string) {
+	t.Helper()
+	current := with(headers, "If-None-Match", tag)
+	for _, ifMatch := range []string{`"stale"`, tag, strings.TrimPrefix(tag, "W/")} {
+		rec := do(t, h, http.MethodGet, path, "", with(current, "If-Match", ifMatch))
+		requireProblem(t, rec, TypePreconditionFailed)
+		if rec.Header().Get("ETag") != tag {
+			t.Fatalf("If-Match %s: 412 ETag = %q, want %q", ifMatch, rec.Header().Get("ETag"), tag)
+		}
+	}
+	if rec := do(t, h, http.MethodGet, path, "", with(current, "If-Match", "*")); rec.Code != http.StatusNotModified {
+		t.Fatalf("If-Match: * with a current If-None-Match: %d %s, want 304", rec.Code, rec.Body.String())
+	}
+}
+
 func gunzipped(t *testing.T, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 	t.Helper()
 	if enc := rec.Header().Get("Content-Encoding"); enc != "gzip" {

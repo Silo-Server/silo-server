@@ -15,11 +15,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 )
 
-// CapabilityInput binds the revalidation precondition. Authorization and
+// CapabilityInput binds both RFC 9110 read preconditions. Authorization and
 // domain configuration are evaluated before considering the cached document.
-// A capability document's tag is weak, which If-Match never passes, so the
-// read takes none.
 type CapabilityInput struct {
+	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 }
 
@@ -69,6 +68,7 @@ func prepareCapabilityOperation[I, O any](op *Operation, handler func(context.Co
 	}
 	etagField := capabilityHeaderField(output, "ETag", op.OperationID)
 	cacheField := capabilityHeaderField(output, "Cache-Control", op.OperationID)
+	matchField := capabilityHeaderField(reflect.TypeFor[I](), "If-Match", op.OperationID)
 	noneField := capabilityHeaderField(reflect.TypeFor[I](), "If-None-Match", op.OperationID)
 	operationID, scoped := op.OperationID, op.Class != ClassPublic
 	return func(ctx context.Context, in *I) (*O, error) {
@@ -116,8 +116,9 @@ func prepareCapabilityOperation[I, O any](op *Operation, handler func(context.Co
 		tag := EntityTag{Opaque: hex.EncodeToString(digest[:]), Weak: true}
 		v.FieldByIndex(etagField).SetString(tag.String())
 		v.FieldByIndex(cacheField).SetString(cachePrivateNoCache)
-		none := reflect.ValueOf(in).Elem().FieldByIndex(noneField)
-		unchanged, problem := EvaluateIfNoneMatch(none.String(), tag)
+		input := reflect.ValueOf(in).Elem()
+		match, none := input.FieldByIndex(matchField), input.FieldByIndex(noneField)
+		unchanged, problem := EvaluateReadPreconditions(match.String(), none.String(), tag)
 		if problem != nil {
 			return nil, problem
 		}

@@ -347,8 +347,7 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   `If-None-Match` parameter, and the `ETag` header on every `2xx`
   (except a guarded DELETE's `204` or a `GuardedReceipt` success, which carry none)
   and on the `412`; a conditional read
-  documents `304` with `ETag`, `412` with `ETag`, and an optional `If-Match` parameter, except
-  that a weak-validator read (`x-silo-weak-validator`) documents neither `If-Match` nor `412`; a
+  documents `304` with `ETag`, `412` with `ETag`, and an optional `If-Match` parameter; a
   create-only PUT documents `412` with `ETag`, optional `If-Match` and `If-None-Match`
   parameters and `ETag` on every `2xx`; each carries `x-silo-guarded` / `x-silo-conditional` /
   `x-silo-create-only` so a reader can enumerate them. The router joins repeated `If-Match`
@@ -916,7 +915,7 @@ never grants authority: the operation repeats authorization and current-state ch
 
 Account/profile capability documents use `Cache-Control: private, no-cache`, a weak `ETag` (`W/"..."`) derived
 from the exact authorized representation, so responses compress, and conditional `If-None-Match`
-requests; they take no `If-Match`. Revalidation repeats authorization and reads current
+requests. Revalidation repeats authorization and reads current
 configuration before returning 304. Revision and validator identities cover the complete authorized
 representation, so permission and domain-field changes invalidate cached answers. Missing service
 wiring returns a `not_configured` document; a configured service failure remains a dependency
@@ -1034,12 +1033,16 @@ documents that clients revalidate (capability documents, `GET /api/v2/openapi.js
 `GET /api/v2/settings/contract`, and the `/api/v2/docs` viewer assets) send weak tags: Huma
 operations declare `Operation.WeakValidator` and the raw docs routes set the tag themselves. They
 answer `304` to a weakly matching `If-None-Match`, so a tag's strong spelling from an older server
-still revalidates, and the `304` carries the same `Vary` as the `200`. They take no `If-Match`,
-because its strong comparison never passes a weak tag; `Register` refuses a `WeakValidator` input
-that binds it, and refuses `WeakValidator` on anything but a conditional read, so guarded and
+still revalidates, and the `304` carries the same `Vary` as the `200`. They still evaluate an
+`If-Match` before `If-None-Match` (RFC 9110 13.2.2), and `If-Match` compares strongly, which a weak
+tag never passes: only `If-Match: *` gets through, and any listed tag, the current one included, is
+`412`. During a rolling upgrade a replica from before weak tags can accept an `If-Match` that a
+newer replica refuses: it gave capability documents strong tags, which `If-Match` can match, and
+ignored `If-Match` on the other documents. No first-party client sends `If-Match` on these reads. `Register` refuses `WeakValidator` on anything but a conditional read, so guarded and
 create-only writes keep strong, identity-encoded tags. The build-immutable bodies (the OpenAPI
 document, the settings manifest, the docs assets) are encoded once per coding with `br`
-preferred. Their `Accept-Encoding` handling follows `httpstream.NegotiateCoding`: a request that
+preferred, at a higher brotli quality than per-request responses because the cost is paid once
+per process. Their `Accept-Encoding` handling follows `httpstream.NegotiateCoding`: a request that
 accepts none of `br`, `zstd` or `gzip`, even one refusing identity, gets identity rather than
 `406`, which only strong-validator operations answer. V2 does not add a generic response-body revision; a body
 revision exists only for a domain requirement such as capability invalidation or future offline

@@ -65,6 +65,7 @@ func TestAPIDocsAssets(t *testing.T) {
 					t.Fatalf("%d Vary = %v, want Accept-Encoding", rec.Code, vary)
 				}
 			}
+			requireWeakReadIfMatch(t, h, tc.path, nil, etag)
 			requireProblem(t, do(t, h, http.MethodGet, tc.path, "", map[string]string{"If-None-Match": "broken"}), TypeMalformedRequest)
 
 			post := do(t, h, http.MethodPost, tc.path, "", nil)
