@@ -127,7 +127,7 @@ func fakeCard() handlers.SectionItemView {
 	imdb := 8.3
 	stamp := "2026-01-02T03:04:05Z"
 	pos, dur := 1200.5, 10200.0
-	return handlers.SectionItemView{ContentID: "movie:heat-1995", Type: "movie", Title: "Heat", Year: 1995, Runtime: 170, Genres: []string{"Crime"}, Keywords: nil,
+	return handlers.SectionItemView{ContentID: "movie:heat-1995", Type: "movie", Title: "Heat", Year: 1995, Runtime: 170, Genres: []string{"Crime"},
 		ContentRating: "R", Status: "matched", RatingIMDB: &imdb, PosterURL: "https://s3.example.test/poster.jpg", PositionSeconds: &pos, DurationSeconds: &dur, ProgressUpdatedAt: &stamp,
 		OverlaySummary: &models.OverlaySummary{Resolution: "4K", HDR: "Dolby Vision"}, UserState: &handlers.ItemUserStateView{InWatchlist: true}, ItemSource: "in_progress"}
 }
@@ -226,53 +226,6 @@ func TestSectionCardEpisodeLabels(t *testing.T) {
 				if got[key] != want {
 					t.Errorf("%s = %v, want %v", key, got[key], want)
 				}
-			}
-		})
-	}
-}
-
-// Catalog cards emit an empty, non-null keywords array on the wire even when
-// the underlying catalog record carries TMDB keywords, satisfying OpenAPI's
-// required:["keywords"] without sending unused keyword lists per card.
-func TestCatalogCardsOmitWireKeywords(t *testing.T) {
-	kws := []string{"heist", "los angeles", "detective", "neo-noir"}
-	reg := &Registry{}
-	sectionCard := catalogItemOfSection(handlers.SectionItemView{
-		ContentID: "movie:heat-1995", Type: "movie", Title: "Heat", Status: "matched", Keywords: kws,
-	}, ratingsources.Selection{})
-	listingCard := catalogItemOfListing(handlers.CollectionItemView{
-		ContentID: "movie:heat-1995", Type: "movie", Title: "Heat", Status: "matched", Keywords: kws,
-	}, ratingsources.Selection{})
-	preview := reg.adminSectionPreviewResultOf(context.Background(), handlers.AdminSectionPreviewResult{
-		Items: []*models.MediaItem{{
-			ContentID: "movie:heat-1995", Type: "movie", Title: "Heat", Status: "matched", Keywords: kws,
-		}},
-	})
-	if len(preview.Items) != 1 {
-		t.Fatalf("preview items = %d, want 1", len(preview.Items))
-	}
-	for _, tc := range []struct {
-		name string
-		card CatalogItem
-	}{
-		{"section", sectionCard},
-		{"listing", listingCard},
-		{"admin_preview", preview.Items[0]},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if tc.card.Keywords == nil || len(tc.card.Keywords) != 0 {
-				t.Fatalf("Keywords = %#v, want non-nil empty slice", tc.card.Keywords)
-			}
-			raw, err := json.Marshal(tc.card)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got map[string]json.RawMessage
-			if err := json.Unmarshal(raw, &got); err != nil {
-				t.Fatal(err)
-			}
-			if string(got["keywords"]) != "[]" {
-				t.Errorf("wire keywords = %s, want []", got["keywords"])
 			}
 		})
 	}

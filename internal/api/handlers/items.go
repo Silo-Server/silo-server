@@ -318,7 +318,6 @@ type itemListResponse struct {
 	Year          int      `json:"year,omitempty"`
 	Runtime       int      `json:"runtime,omitempty"`
 	Genres        []string `json:"genres"`
-	Keywords      []string `json:"keywords"`
 	Studios       []string `json:"studios,omitempty"`
 	Networks      []string `json:"networks,omitempty"`
 	ContentRating string   `json:"content_rating,omitempty"`
@@ -681,9 +680,6 @@ func seasonPlayableTargetInput(seriesID string, season *seasonResponse) catalog.
 	}
 }
 
-// itemListResponseShell maps a catalog item onto a browse/list card. TMDB
-// keywords are omitted on the wire (search and ranking use stored keywords
-// server-side) while keeping [] to satisfy the non-null array shape.
 func itemListResponseShell(item *models.MediaItem, overlaySummary *models.OverlaySummary, userState *itemUserStateResponse) itemListResponse {
 	resp := itemListResponse{
 		posterPath:        item.PosterPath,
@@ -695,7 +691,6 @@ func itemListResponseShell(item *models.MediaItem, overlaySummary *models.Overla
 		Year:              item.Year,
 		Runtime:           item.Runtime,
 		Genres:            item.Genres,
-		Keywords:          []string{},
 		Studios:           item.Studios,
 		Networks:          item.Networks,
 		ContentRating:     item.ContentRating,

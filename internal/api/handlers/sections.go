@@ -347,7 +347,6 @@ type sectionItemResponse struct {
 	Year          int      `json:"year,omitempty"`
 	Runtime       int      `json:"runtime,omitempty"`
 	Genres        []string `json:"genres"`
-	Keywords      []string `json:"keywords"`
 	Studios       []string `json:"studios,omitempty"`
 	Networks      []string `json:"networks,omitempty"`
 	ContentRating string   `json:"content_rating,omitempty"`
@@ -1671,9 +1670,7 @@ func resolveFeaturedArtwork[K comparable](ctx context.Context, svc catalog.Artwo
 // the item as given: only Home and library rows localize their items first.
 // Callers add the per-request parts: artwork URLs, overlay summary, user state
 // and row metadata. The frozen v1 recommendation and Watch Tonight routes drop
-// the badge fields again (v1RecommendationCard). TMDB keywords are omitted on
-// the wire (search and ranking read stored keywords server-side) while keeping
-// [] to satisfy the non-null array shape.
+// the badge fields again (v1RecommendationCard).
 func sectionItemFromMediaItem(item *models.MediaItem) sectionItemResponse {
 	resp := sectionItemResponse{
 		ContentID:              item.ContentID,
@@ -1682,7 +1679,6 @@ func sectionItemFromMediaItem(item *models.MediaItem) sectionItemResponse {
 		Year:                   item.Year,
 		Runtime:                item.Runtime,
 		Genres:                 item.Genres,
-		Keywords:               []string{},
 		Studios:                item.Studios,
 		Networks:               item.Networks,
 		ContentRating:          item.ContentRating,

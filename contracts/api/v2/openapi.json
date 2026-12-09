@@ -34193,13 +34193,6 @@
             "description": "On a continue-watching card: in_progress or next_up",
             "type": "string"
           },
-          "keywords": {
-            "description": "Empty, never null",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "last_air_date": {
             "description": "Calendar date, YYYY-MM-DD",
             "format": "date",
@@ -34435,7 +34428,6 @@
           "type",
           "title",
           "genres",
-          "keywords",
           "status"
         ],
         "type": "object"
@@ -34735,13 +34727,6 @@
           "item_source": {
             "description": "On a continue-watching card: in_progress or next_up",
             "type": "string"
-          },
-          "keywords": {
-            "description": "Empty, never null",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "last_air_date": {
             "description": "Calendar date, YYYY-MM-DD",
@@ -35081,7 +35066,6 @@
           "type",
           "title",
           "genres",
-          "keywords",
           "status"
         ],
         "type": "object"
@@ -44518,13 +44502,6 @@
             "description": "On a continue-watching card: in_progress or next_up",
             "type": "string"
           },
-          "keywords": {
-            "description": "Empty, never null",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "last_air_date": {
             "description": "Calendar date, YYYY-MM-DD",
             "format": "date",
@@ -44765,7 +44742,6 @@
           "type",
           "title",
           "genres",
-          "keywords",
           "status"
         ],
         "type": "object"
@@ -67974,13 +67950,6 @@
             "description": "On a continue-watching card: in_progress or next_up",
             "type": "string"
           },
-          "keywords": {
-            "description": "Empty, never null",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "last_air_date": {
             "description": "Calendar date, YYYY-MM-DD",
             "format": "date",
@@ -68230,7 +68199,6 @@
           "type",
           "title",
           "genres",
-          "keywords",
           "status"
         ],
         "type": "object"
@@ -68420,13 +68388,6 @@
           "item_source": {
             "description": "On a continue-watching card: in_progress or next_up",
             "type": "string"
-          },
-          "keywords": {
-            "description": "Empty, never null",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "last_air_date": {
             "description": "Calendar date, YYYY-MM-DD",
@@ -68676,7 +68637,6 @@
           "type",
           "title",
           "genres",
-          "keywords",
           "status"
         ],
         "type": "object"
