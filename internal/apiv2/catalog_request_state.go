@@ -17,7 +17,7 @@ type CatalogItemRequestStateInput struct {
 // CatalogItemRequestState is what a season page offers for requesting that
 // season (getCatalogItemRequestState).
 type CatalogItemRequestState struct {
-	State        string              `json:"state" enum:"requestable,requested,none" doc:"requestable: the season can be requested now, by POSTing request to createRequest. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, missing seasons not requestable, the season complete, another season of the title already requested, or the series has no TMDB ID)." example:"requestable"`
+	State        string              `json:"state" enum:"requestable,requested,none" doc:"requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, or the series has no TMDB ID)." example:"requestable"`
 	SeasonNumber int                 `json:"season_number" doc:"The season's number" example:"2"`
 	Request      *MediaRequestCreate `json:"request,omitempty" doc:"Present only when state is requestable: the createRequest body that requests exactly this season (seasons holds its number)"`
 }

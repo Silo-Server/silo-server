@@ -44,10 +44,13 @@ type SeasonRequestState struct {
 // database alone: no TMDB call and no watchlist observation. A season page
 // reads it for every view, so it must stay that cheap.
 //
-// Two inputs of the page are not available here. The page lists TMDB's
-// seasons, so a season TMDB does not list is not offered there; and it hides a
-// title above the profile's US certification ceiling, which this read leaves
-// to the catalog's own visibility rules that let the viewer open the season.
+// requestable promises that the season is in the library series, not
+// complete, not covered by an active request, and that the viewer may request
+// it. One input of the page is not available here: the page lists TMDB's
+// seasons, so a season TMDB does not list (yet, or under another number) is
+// answered requestable and createRequest then refuses it. The page also hides
+// titles above the profile's US certification ceiling, which needs TMDB, so a
+// profile with an age-rating limit gets none here and requests from that page.
 func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title SeasonRequestTitle) (SeasonRequestState, error) {
 	none := SeasonRequestState{State: SeasonRequestNone}
 	if s == nil || s.store == nil || title.TMDBID <= 0 || title.Season <= 0 {
@@ -58,6 +61,10 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 		if errors.Is(err, ErrRequestsDisabled) || errors.Is(err, ErrForbidden) {
 			return none, nil
 		}
+		return none, err
+	}
+	ceiling, err := s.viewerContentCeiling(ctx, viewer)
+	if err != nil || ceiling != "" {
 		return none, err
 	}
 	allowed, err := s.RequestCapabilityAllowed(ctx, viewer)
