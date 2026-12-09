@@ -23,7 +23,14 @@ func TestUpsertForIdentitySkipsAReplacedIdentityDB(t *testing.T) {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The correction, the blocked write and the lock probe each hold a
+	// connection at once.
+	config.MaxConns = 4
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +74,11 @@ func TestUpsertForIdentitySkipsAReplacedIdentityDB(t *testing.T) {
 		done <- result{written, err}
 	}()
 	// Commit only once the refresh's write waits on the correction's lock.
+	deadline := time.Now().Add(10 * time.Second)
 	for waiting := false; !waiting; {
+		if time.Now().After(deadline) {
+			t.Fatal("the write never waited on the correction's lock")
+		}
 		select {
 		case r := <-done:
 			t.Fatalf("the write finished before the correction committed: %+v", r)
