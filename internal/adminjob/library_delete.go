@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
@@ -44,17 +46,20 @@ type LibraryDeleteExecutor struct {
 	folderRepo      *catalog.FolderRepository
 	sectionRepo     *sections.Repository
 	settingsCleaner LibrarySettingsCleaner
+	eventBus        cache.EventBus
 }
 
 func NewLibraryDeleteExecutor(
 	folderRepo *catalog.FolderRepository,
 	sectionRepo *sections.Repository,
 	settingsCleaner LibrarySettingsCleaner,
+	eventBus cache.EventBus,
 ) *LibraryDeleteExecutor {
 	return &LibraryDeleteExecutor{
 		folderRepo:      folderRepo,
 		sectionRepo:     sectionRepo,
 		settingsCleaner: settingsCleaner,
+		eventBus:        eventBus,
 	}
 }
 
@@ -97,6 +102,17 @@ func (e *LibraryDeleteExecutor) Execute(
 		// orphan. Best-effort inside the cleaner: the library itself is
 		// already deleted at this point.
 		e.settingsCleaner.DeleteForLibrary(ctx, req.LibraryID)
+	}
+	if e.eventBus != nil {
+		// The library's titles are gone from the catalog, as after a scan that
+		// removed them. scan_complete tells every node, so cached home rows
+		// that may still list those titles are rebuilt at their expiry instead
+		// of being served stale. The library is already deleted, so a failed
+		// publish leaves only that bounded staleness.
+		_ = e.eventBus.Publish(context.WithoutCancel(ctx), cache.ChannelCatalog, cache.Event{
+			Type:    cache.EventScanComplete,
+			Payload: strconv.Itoa(req.LibraryID),
+		})
 	}
 	if progress != nil {
 		progress(5, 5, "Library deletion completed")
