@@ -34,9 +34,9 @@ func openSource(data []byte) (src []byte, size bimg.ImageSize, release func(), e
 // prepareSource reserves the pixels of data, whose header is meta, in the
 // process's decode budget (see reserveSource) and returns the bytes to hand
 // bimg, with their size as drawn. They are data itself, unless bimg would
-// draw data wrong (drawnWrong). Then they are a lossless copy that libvips
-// has turned upright and converted to sRGB, which bimg cannot get wrong, and
-// release frees it too.
+// draw data wrong (drawnWrong). Then they are an 8-bit copy that libvips has
+// turned upright and converted to sRGB (uprightSRGB), which bimg cannot get
+// wrong, and release frees it too.
 func prepareSource(data []byte, meta bimg.ImageMetadata) (src []byte, size bimg.ImageSize, release func(), err error) {
 	unreserve, err := decodes().reserve(meta.Size)
 	if err != nil {

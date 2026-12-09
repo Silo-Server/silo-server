@@ -78,14 +78,15 @@ import (
 	"github.com/h2non/bimg"
 )
 
-// uprightSRGB returns a lossless copy of data that libvips has turned upright
-// by its EXIF orientation and converted to sRGB, and its size. The copy stays
-// in libvips' memory, outside the Go heap, like the decodes the budget
-// charges for, until free is called.
+// uprightSRGB returns an uncompressed 8-bit PNG copy of data that libvips has
+// turned upright by its EXIF orientation and converted to sRGB, and its size.
+// The copy stays in libvips' memory, outside the Go heap, like the decodes the
+// budget charges for, until free is called. A source whose pixel data libvips
+// cannot decode wraps ErrInvalidImage, as decodeAll does.
 func uprightSRGB(data []byte) (upright []byte, size bimg.ImageSize, free func(), err error) {
 	out := C.silo_vips_upright_srgb(unsafe.Pointer(&data[0]), C.size_t(len(data)))
 	if out.data == nil {
-		return nil, size, nil, fmt.Errorf("imageutil: turn upright: %s", takeVipsError())
+		return nil, size, nil, fmt.Errorf("%w: turning it upright failed: %s", ErrInvalidImage, takeVipsError())
 	}
 	upright = unsafe.Slice((*byte)(out.data), int(out.len))
 	size = bimg.ImageSize{Width: int(out.width), Height: int(out.height)}
