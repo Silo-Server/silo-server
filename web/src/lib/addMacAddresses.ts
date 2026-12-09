@@ -62,20 +62,34 @@ export function defaultServerAddress(
   return page?.origin ?? "";
 }
 
+/** The port a URL reaches, named or implied by its scheme. */
+function effectivePort(url: URL): string {
+  return url.port || (url.protocol === "https:" ? "443" : "80");
+}
+
 /**
  * The LAN TLS pin to send with an address, when the address reaches this
- * server's API port directly: plain http there (the listener answers TLS on
- * the same port), or the configured local address itself. A https address
- * elsewhere is a reverse proxy or the Tailscale plugin, which present their
- * own certificates.
+ * server's API port directly: the configured local address's host and port,
+ * in either scheme (the listener answers TLS on the same port), or, for the
+ * Local network and Tailscale choices, any plain http address. A Custom
+ * address is meant for a reverse proxy, so it gets the pin only when it is
+ * the local address. A https address elsewhere is a reverse proxy or the
+ * Tailscale plugin, which present their own certificates.
  */
 export function pinFor(
   address: URL | null,
+  connection: Connection,
   connections: NodePairingConnections | undefined,
 ): string | undefined {
   const pin = connections?.local_route?.spki_sha256;
   if (!address || !pin) return undefined;
   const local = parseURL(connections?.local_route?.url ?? "");
-  if (address.protocol === "http:") return pin;
-  return local && local.host === address.host ? pin : undefined;
+  if (
+    local &&
+    local.hostname === address.hostname &&
+    effectivePort(local) === effectivePort(address)
+  ) {
+    return pin;
+  }
+  return connection !== "custom" && address.protocol === "http:" ? pin : undefined;
 }

@@ -21,11 +21,22 @@ const connections = {
 // that server's certificate, and the pairing can never finish.
 describe("Add a Mac addresses", () => {
   it("pins direct addresses only", () => {
-    expect(pinFor(new URL("http://192.168.1.20:8090"), connections)).toBe("pin=");
-    expect(pinFor(new URL("http://10.0.0.5:8090"), connections)).toBe("pin=");
-    expect(pinFor(new URL("https://192.168.1.20:8090"), connections)).toBe("pin=");
-    expect(pinFor(new URL("https://silo.example.com"), connections)).toBeUndefined();
-    expect(pinFor(new URL("https://silo.tail1234.ts.net"), connections)).toBeUndefined();
+    expect(pinFor(new URL("http://192.168.1.20:8090"), "local", connections)).toBe("pin=");
+    expect(pinFor(new URL("http://10.0.0.5:8090"), "local", connections)).toBe("pin=");
+    expect(pinFor(new URL("https://192.168.1.20:8090"), "local", connections)).toBe("pin=");
+    expect(pinFor(new URL("https://192.168.1.20"), "local", connections)).toBeUndefined();
+    expect(pinFor(new URL("https://silo.example.com"), "local", connections)).toBeUndefined();
+    expect(
+      pinFor(new URL("https://silo.tail1234.ts.net"), "tailscale", connections),
+    ).toBeUndefined();
+  });
+
+  // A custom address is usually a reverse proxy: pinning a plain http proxy
+  // would make the Mac speak TLS to it.
+  it("pins a custom address only when it is the local address", () => {
+    expect(pinFor(new URL("http://192.168.1.20:8090"), "custom", connections)).toBe("pin=");
+    expect(pinFor(new URL("http://proxy.home.example"), "custom", connections)).toBeUndefined();
+    expect(pinFor(new URL("http://192.168.1.20"), "custom", connections)).toBeUndefined();
   });
 
   it("starts from the address each connection needs", () => {

@@ -151,7 +151,7 @@ export function AddMacDialog({
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const serverAddress = address ?? defaultServerAddress(connection, connections.data, origin);
   const parsed = parseURL(serverAddress);
-  const pin = pinFor(parsed, connections.data);
+  const pin = pinFor(parsed, connection, connections.data);
   const publicAddress = parsed !== null && !isPrivateHost(parsed.hostname);
   const unencrypted = parsed !== null && parsed.protocol === "http:" && !pin;
   const macParsed = parseURL(macAddress);
