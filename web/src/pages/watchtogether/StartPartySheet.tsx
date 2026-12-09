@@ -205,11 +205,14 @@ export function StartPartySheet({
   // or item never renders or satisfies the Create gate.
   const [scope, setScope] = useState({ open, itemId: item.content_id });
   if (scope.open !== open || scope.itemId !== item.content_id) {
+    const opening = open && !scope.open;
     setScope({ open, itemId: item.content_id });
     if (open) {
       setPicked(null);
       setChoosing(false);
-      setBusy(false);
+      // A create still in flight keeps Create locked until it settles; only a
+      // fresh opening starts idle.
+      if (opening) setBusy(false);
     }
   }
   const target = picked ?? defaultTarget;
