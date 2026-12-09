@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
 
@@ -194,15 +195,19 @@ func BinaryPath(id string) string {
 // arguments, where another user of the Mac could read it and redeem the
 // pairing first: the binary download needs only the pairing's public ID, and
 // the pairing text reaches the installer on its standard input from printf,
-// a builtin in zsh, bash and sh that runs no program. An https address with
-// a pin is this server's own listener, whose certificate no CA signed: curl
-// accepts it by the pinned key instead.
+// a builtin in zsh, bash and sh that runs no program. With a pin, curl
+// downloads over the TLS the installer then uses, on core's host and port
+// whatever its scheme (lantls.PinnedURL), from this server's own listener,
+// whose certificate no CA signed: curl accepts it by the pinned key instead.
 func InstallCommand(core, id, sha256, spki, pairingText string) string {
-	binaryURL := core + BinaryPath(id) + "?sha256=" + sha256
-	curl := "curl -fsS"
-	if spki != "" && strings.HasPrefix(core, "https://") {
+	base, curl := core, "curl -fsS"
+	if spki != "" {
+		if pinned, err := lantls.PinnedURL(core); err == nil {
+			base = pinned
+		}
 		curl += " --insecure --pinnedpubkey " + shellQuote("sha256//"+spki)
 	}
+	binaryURL := base + BinaryPath(id) + "?sha256=" + sha256
 	return "( d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && " +
 		curl + " -o \"$d/silo\" " + shellQuote(binaryURL) + " && " +
 		"echo " + shellQuote(sha256+"  ") + "\"$d/silo\" | shasum -a 256 -c - >/dev/null && " +

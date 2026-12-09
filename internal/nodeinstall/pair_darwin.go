@@ -61,12 +61,41 @@ func coreHTTPClient(spki string, timeout time.Duration) *http.Client {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-// pairingFile records the pairing an install is redeeming and the install ID
-// it redeems with, written before the redeem so a rerun after a crash reuses
-// the ID and gets the same node back.
-type pairingFile struct {
+// pairingRecord is a pairing this Mac redeems, or is about to, and the
+// install ID it redeems with.
+type pairingRecord struct {
 	PairingID string `json:"pairing_id"`
 	InstallID string `json:"install_id"`
+}
+
+// maxPairingRecords bounds the records a pairing file keeps: one for each
+// pairing tried since the last one finished, rarely more than two.
+const maxPairingRecords = 8
+
+// pairingFile records the install ID of each pairing this Mac redeems,
+// written before the redeem so a rerun after a crash reuses the ID and gets
+// the same node back. Trying another pairing keeps the earlier records: when
+// that one fails, a rerun of an earlier pairing still finds its ID.
+type pairingFile struct {
+	Pairings []pairingRecord `json:"pairings"`
+}
+
+// installID is the install ID pairing pairingID was redeemed with, or "".
+func (pf *pairingFile) installID(pairingID string) string {
+	for _, r := range pf.Pairings {
+		if r.PairingID == pairingID {
+			return r.InstallID
+		}
+	}
+	return ""
+}
+
+// add records a pairing, dropping the oldest past maxPairingRecords.
+func (pf *pairingFile) add(r pairingRecord) {
+	pf.Pairings = append(pf.Pairings, r)
+	if over := len(pf.Pairings) - maxPairingRecords; over > 0 {
+		pf.Pairings = pf.Pairings[over:]
+	}
 }
 
 func (p nodeInstallPaths) pairing() string {
@@ -147,6 +176,13 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Read the install and its pairing records under the lock, so an install
+	// that finished while this one started is seen, and checked, as installed.
+	unlock, err := lockNodeInstall(n.paths.lock)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	stored, extra, err := n.stored()
 	if err != nil {
 		return err
@@ -157,7 +193,8 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	ctx, stopSignals := nodeSignalContext()
 	defer stopSignals()
 	pf := n.readPairingFile()
-	retry := pf.PairingID == pairing.ID
+	installID := pf.installID(pairing.ID)
+	retry := installID != ""
 	if retry && stored.server != "" {
 		// A rerun after the server confirmed the node (it can, after the
 		// installer stopped waiting) has nothing left to do.
@@ -176,20 +213,16 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	if err := checkServerReady(ctx, pairing.Core, pairing.SPKI); err != nil {
 		return err
 	}
-	unlock, err := lockNodeInstall(n.paths.lock)
-	if err != nil {
-		return err
-	}
-	defer unlock()
 	if err := os.MkdirAll(n.paths.dir, 0o700); err != nil {
 		return err
 	}
 	if !retry {
-		installID := make([]byte, 16)
-		if _, err := rand.Read(installID); err != nil {
+		random := make([]byte, 16)
+		if _, err := rand.Read(random); err != nil {
 			return err
 		}
-		pf = pairingFile{PairingID: pairing.ID, InstallID: hex.EncodeToString(installID)}
+		installID = hex.EncodeToString(random)
+		pf.add(pairingRecord{PairingID: pairing.ID, InstallID: installID})
 		if err := n.writePairingFile(pf); err != nil {
 			return err
 		}
@@ -199,7 +232,7 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 		return err
 	}
 	progress.step("redeem", "Pairing this Mac with the server…")
-	key, err := redeemPairing(ctx, pairing, pf.InstallID, port)
+	key, err := redeemPairing(ctx, pairing, installID, port)
 	if err != nil {
 		return err
 	}
@@ -318,8 +351,16 @@ func redeemPairing(ctx context.Context, pairing nodepairing.ParsedPairing, insta
 	return answer.NodeKey, nil
 }
 
+// errPairingGone stops the wait for a pairing the server no longer has for
+// this node.
+var errPairingGone = errors.New("the server no longer has this pairing; start Add a Mac again in Admin")
+
 // waitPairingConfirmed polls the pairing's state as the new node until the
 // server confirms it, the pairing closes, or pairConfirmTimeout passes.
+// Revoking the pairing deletes the node, which a server then answers with 404
+// until it reloads its keys and with 401 after: either ends the wait. 401 has
+// to repeat, so a server that has not loaded the key the redeem just issued
+// does not end it.
 func waitPairingConfirmed(ctx context.Context, settings nodeInstallSettings) (nodecontrol.AddressState, error) {
 	client, err := nodecontrol.NewClient(settings.server, settings.key)
 	if err == nil {
@@ -333,16 +374,24 @@ func waitPairingConfirmed(ctx context.Context, settings nodeInstallSettings) (no
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
 	var last nodecontrol.AddressState
+	refused := 0
 	for {
 		state, err := client.PairingState(ctx)
-		if err == nil {
+		status := nodecontrol.Status(err)
+		if status == http.StatusUnauthorized {
+			refused++
+		} else {
+			refused = 0
+		}
+		switch {
+		case err == nil:
 			last = state
 			switch state.State {
 			case nodepool.PairingConfirmed, nodepool.PairingExpired, nodepool.PairingRevoked:
 				return state, nil
 			}
-		} else if nodecontrol.Status(err) == http.StatusNotFound {
-			return nodecontrol.AddressState{}, errors.New("the server no longer has this pairing; start Add a Mac again in Admin")
+		case status == http.StatusNotFound, refused >= 2:
+			return nodecontrol.AddressState{}, errPairingGone
 		}
 		select {
 		case <-ctx.Done():

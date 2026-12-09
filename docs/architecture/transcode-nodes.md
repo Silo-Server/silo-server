@@ -665,17 +665,24 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   build), checks it against the digest in the command, and pipes the pairing text into
   `silo node install --pair -` from `printf`, a shell builtin. No secret is in any process's
   arguments, where another account on the Mac could read it and redeem the pairing first; the
-  Silo Node app passes the text on standard input the same way. For an `https` address with a
-  pin, curl takes the listener's own certificate by that pin (`--insecure --pinnedpubkey`).
-- **Redeem.** The installer writes `(pairing_id, install_id)` beside the install lock, then
+  Silo Node app passes the text on standard input the same way. With a pin, curl downloads
+  over the pinned TLS the installer uses (below) and takes the listener's own certificate by
+  that pin (`--insecure --pinnedpubkey`).
+- **Redeem.** Under the install lock, the installer reads the install, records
+  `(pairing_id, install_id)` beside the lock (one record per pairing it tries, so a failed try
+  with another pairing keeps an earlier one's ID), then
   `POST /api/v2/node-pairings/{id}/redeem` with the secret. One transaction claims the pairing
   for that `install_id`, inserts the node **disabled** on `http://pairing-<id>.invalid:<port>`
   with `source_access=core`, `hw_accel_override=videotoolbox` and the pairing's address mode,
   and issues its key. A retry from the same install before confirmation rotates the key of the
-  same node. Ten wrong secrets revoke the pairing and delete its disabled node; a demo server refuses. The installer then
+  same node, which makes the redeem `non_retryable`: only a rerun of the installer repeats it.
+  Ten wrong secrets revoke the pairing and delete its disabled node; a demo server refuses. The installer then
   installs as `node install` does, with `SILO_CORE_SPKI_SHA256` in `node.env` when the pairing
   carries a pin and without it when it carries none, whatever an earlier pairing left there, and
-  waits up to three minutes on `GET /api/internal/nodes/self/pairing`.
+  waits up to three minutes on `GET /api/internal/nodes/self/pairing`. It stops early when the
+  pairing is gone: revoking it deletes the node, which a server answers with `404` until it
+  reloads its keys and with `401` after (twice in a row, so a server that has not loaded a
+  fresh key yet does not stop it).
 - **Pinned TLS.** With `SILO_CORE_SPKI_SHA256` the node and the installer reach the core over TLS
   on the core URL's host and port, whatever its scheme (port 80 for an `http` URL that names
   none), and accept only that key (`lantls.PinnedURL`, `lantls.PinnedClientConfig`,
@@ -688,8 +695,9 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   the core's host (its LAN address on a LAN, its tailnet address over Tailscale), or
   `host.docker.internal` when the core URL is loopback. At startup, on a change (checked every
   minute), every 10 minutes, and every 10 seconds while its pairing is unconfirmed. While an
-  answer says a check of a changed address started (`checked`), the node asks again after 1,
-  2, 4 and 8 minutes, so a check that failed for a moment does not wait 10 minutes. A node that
+  answer says a check of its address is under way (`checked`: the report started one, or one
+  already running held it off), the node asks again after 1, 2, 4 and 8 minutes, so a check
+  that failed for a moment, or never ran, does not wait 10 minutes. A node that
   cannot find a route to the core's host (an HTTP proxy, a name only the proxy resolves) reports
   no `url` while its pairing is unconfirmed: a pinned pairing's check needs nothing from it, and
   an automatic one only answers the state. The route shares the registration budget and answers
@@ -714,7 +722,9 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   and, when they resolve to VideoToolbox and its probe passed (`detected_backends` has
   `videotoolbox` with `verified`; `resolved` alone names the configured backend even when its
   probe fails), one transaction sets `confirmed_at` only while the
-  pairing is still open and enables the node. Otherwise the pairing records a `failure` the
+  pairing is still open and the node still has the URL and key the check proved, and enables
+  the node; a URL an administrator set or a key rotated during the probe refuses it, and the
+  node's next report checks again. Otherwise the pairing records a `failure` the
   dialog and the installer show. The sweep deletes pairings that expire unconfirmed, with their
   disabled nodes. Revoking an unconfirmed pairing deletes its disabled node at once and keeps the
   pairing row, so the dialog can still show it as revoked until the sweep removes it.

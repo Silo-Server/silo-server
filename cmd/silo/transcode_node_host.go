@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,9 +54,11 @@ func adaptNodeConfigToHost(cfg *config.Config) {
 
 const darwinGOOS = "darwin"
 
+// executable reports whether path runs here: an executable file at that
+// path, or a bare command name found on PATH, as starting FFmpeg finds it.
 func executable(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
+	_, err := exec.LookPath(strings.TrimSpace(path))
+	return err == nil
 }
 
 // usableDir reports whether this process can create and write dir.
