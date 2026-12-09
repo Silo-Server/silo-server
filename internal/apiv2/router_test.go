@@ -29,13 +29,14 @@ import (
 func newTestHandler(t *testing.T, deps Dependencies) http.Handler {
 	t.Helper()
 	deps.testRegister = registerProbes
+	deps.probeSchemas = true
 	return NewHandler(deps)
 }
 
 // sharedTransportHandler serves only stateless transport probes and discovery reads.
 // Tests that mutate guarded probes or change dependencies build a fresh handler.
 var sharedTransportHandler = sync.OnceValue(func() http.Handler {
-	return NewHandler(Dependencies{testRegister: registerProbes})
+	return NewHandler(Dependencies{testRegister: registerProbes, probeSchemas: true})
 })
 
 type problemDoc struct {

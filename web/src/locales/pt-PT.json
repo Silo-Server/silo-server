@@ -539,6 +539,12 @@
       "value": "Este nó é definido pela configuração de implementação do servidor. Remova-o aí e reinicie os servidores da API para o gerir aqui."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Este emparelhamento expirou, foi cancelado ou já foi usado. Volte a usar Adicionar um Mac na administração."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2250,6 +2256,12 @@
       "value": "Desativado"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "O brilho é guardado apenas neste dispositivo. Os outros dispositivos usam as definições do perfil."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2770,6 +2782,18 @@
     {
       "type": 0,
       "value": "Aspeto das legendas"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Defina um brilho das legendas diferente para a reprodução em SDR, HDR e Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Brilho das legendas"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -40604,6 +40628,12 @@
       "value": " para ir para outra página de administração."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Brilho das legendas"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -51310,6 +51340,12 @@
       "value": "Para os trazer, cada pessoa importa a partir da sua própria conta Plex em Definições → Importação de histórico."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Avaliações"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -51668,6 +51704,12 @@
     {
       "type": 0,
       "value": "Com correspondência"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Avaliações"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -61998,6 +62040,236 @@
       "value": "Sem correspondência"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Abra a app Silo Node no Mac e cole este texto na app. Funciona uma vez, no prazo de uma hora."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "App Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Adicionar um Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Cancelar emparelhamento"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Endereços personalizados"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Escreva os dois endereços manualmente, por exemplo atrás de um proxy inverso."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Rede local"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "O servidor e o Mac estão na mesma rede."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Ambos estão na mesma tailnet. O Tailscale tem de ser executado na própria máquina do servidor, e não apenas no plugin Tailscale do Silo."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Como o servidor e o Mac comunicam entre si"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar os endereços deste servidor, pelo que ainda não é possível criar um emparelhamento."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Copiado"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Copiar"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Criar emparelhamento"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Use um Mac com Apple silicon como nó de transcodificação. Converte vídeo com o seu próprio hardware."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "O Mac comunicou um endereço fora da sua rede ou do Tailscale. Use endereços personalizados."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Outro nó já usa o endereço do Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "O servidor chegou ao Mac, mas não foi possível ler as capacidades do Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "O FFmpeg do Mac não passou na verificação do VideoToolbox. Consulte o registo do nó no Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Outro serviço responde no endereço do Mac. Verifique a porta ou use endereços personalizados."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "O servidor não consegue chegar ao Mac. Se a firewall do Mac estiver ativada, permita ligações de entrada para o nó do Silo ou use endereços personalizados."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Endereço que o servidor usa para o Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nome"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Parece ser um endereço público, pelo que o vídeo do nó sairia da sua rede. Se possível, use um endereço local ou do Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "O Mac precisa de Apple silicon e de um utilizador que mantenha a sessão iniciada. Num Mac mini sem ecrã, ative o início de sessão automático e impeça que entre em repouso."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Endereço que o Mac usa para este servidor"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "O Mac está a instalar. O servidor está a verificar se consegue chegar ao Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "O Mac "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " está pronto e converte vídeo com o VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Este emparelhamento expirou. Comece novamente."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "O Mac continua a tentar até este emparelhamento expirar."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Este emparelhamento foi cancelado."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "A aguardar pelo Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Abra o Terminal no Mac, cole este comando e prima Return. Funciona uma vez, no prazo de uma hora."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Adicionar um Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Esta ligação não está encriptada. Use-a apenas numa rede em que confie."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -62440,6 +62712,52 @@
     {
       "type": 0,
       "value": "Eliminar nó"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pasta de biblioteca que este nó não pode ler:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de pastas de biblioteca que este nó não pode ler:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pastas de biblioteca que este nó não pode ler:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "O nó vê estas pastas, mas não as pode ler. Corrija as permissões das pastas ou, num Mac, permita o nó em Definições do Sistema › Privacidade e segurança › Ficheiros e pastas. Até lá, os trabalhos para ficheiros nessas pastas são executados noutro nó ou no servidor."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -62978,6 +63296,64 @@
     {
       "type": 0,
       "value": "Nó de transcodificação 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Adicionar pasta"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "O nó não pode ler esta pasta. Corrija as permissões da pasta ou, num Mac, permita o nó em Definições do Sistema › Privacidade e segurança › Ficheiros e pastas."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Pastas de biblioteca neste nó"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Só é necessário quando este nó monta a biblioteca em caminhos diferentes dos do servidor, como um Mac que monta uma partilha SMB em /Volumes. As pastas que não indicar são lidas no caminho do servidor."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Preencha as duas pastas com caminhos completos que comecem por /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "O nó não consegue ver esta pasta. Verifique se a partilha está montada no nó."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Mesma pasta neste nó"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Remover pasta "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Pasta no servidor"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -63990,6 +64366,52 @@
     {
       "type": 0,
       "value": "Rede"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pasta de biblioteca em falta neste nó:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de pastas de biblioteca em falta neste nó:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pastas de biblioteca em falta neste nó:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Os trabalhos para ficheiros numa pasta em falta são executados noutro nó ou no servidor até a pasta voltar a estar disponível neste nó."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -78278,6 +78700,90 @@
       "value": "Sincronizar marcadores online"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", entrada "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Remover"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Cada endereço aparece na origem que o encontrou primeiro, pelo que uma das suas entradas pode aparecer noutro grupo, e um endereço alterado pode aparecer duas vezes durante cerca de cinco minutos."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Os seus endpoints anunciados"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Obtidos a partir da porta UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Detetados neste servidor"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "A sua entrada"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Endereço do host"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Mapeamento de portas do router"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Endereço público por STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Deduzido do STUN e da porta"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Endereços que este servidor oferece aos dispositivos"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -78316,10 +78822,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Adicionar endereço"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Endereços adicionais que os dispositivos podem tentar usar para aceder diretamente a este servidor: até oito entradas host:port, separadas por vírgulas, como endereços IP ou nomes DNS. Use a porta externa que o seu router ou firewall reencaminha; pode ser diferente da porta UDP do próprio servidor."
+      "value": "Até 8 endereços adicionais que os dispositivos podem tentar, cada um com um endereço IP ou nome DNS e a porta externa que o seu router ou firewall reencaminha, que pode ser diferente da porta UDP do servidor."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -78362,10 +78874,112 @@
       "value": "Nenhum dispositivo está ligado diretamente a este servidor."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Nenhum dispositivo corresponde a «"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Endereço remoto"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Pesquisar por dispositivo ou conta"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A mostrar "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " dispositivo"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A mostrar "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de dispositivos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A mostrar "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " de "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " dispositivos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -78464,10 +79078,28 @@
       "value": "Memória intermédia de envio do socket"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Rede"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Este servidor"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Otimização do anfitrião"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Otimização do host e listeners"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -78572,6 +79204,16 @@
       "value": "Mapeamento de portas"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "IP público: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -78593,7 +79235,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Ativar esta opção abre uma porta UDP para ligações diretas e pede ao seu router que a reencaminhe quando Mapeamento de portas está ativado. Executar verificação apenas consulta o estado atual."
+      "value": "Executar verificação pede aos servidores STUN o endereço público deste servidor e, quando Mapeamento de portas está ativado, procura um router que consiga mapear portas, sem alterar nada."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -78916,16 +79558,68 @@
       "value": "Desconhecido"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Adicionar servidor"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Até 8 entradas host:port separadas por vírgulas. Deixe vazio para usar as predefinições."
+      "value": "Até 8 servidores que indicam ao Silo o seu endereço público; sem nenhum, o Silo usa as predefinições."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Servidores STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " dispositivo ligado diretamente"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " de dispositivos ligados diretamente"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " dispositivos ligados diretamente"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -82214,6 +82908,36 @@
     {
       "type": 0,
       "value": "Transcodificar a partir da versão 1080p em vez do ficheiro 4K quando existirem ambos."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Predefinição de transcodificação"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Equilibrada"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Equilibra a velocidade de codificação e a capacidade de transmissões com a qualidade de imagem na reprodução transcodificada."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Qualidade"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Velocidade"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -121692,6 +122416,30 @@
       "value": "Segue"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Ordem do MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Ordem personalizada"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "A opção Ordem personalizada segue a ordem definida à mão com Custom Order na página da lista no MDBList. Mantenha Classificação do MDBList para listas que ninguém reordenou. As listas privadas vêm sempre na classificação do MDBList. Para mostrar os títulos por esta ordem, mantenha o campo Ordem em Ordem da lista."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Classificação do MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -149275,6 +150023,12 @@
       "value": "Nenhum outro perfil tem um limite de classificação etária ou de idade recomendada."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Os perfis assinalados podem ver todos os títulos desta coleção, mesmo que estejam acima do seu limite. Os títulos adicionados quando a coleção é atualizada também são permitidos."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -149465,6 +150219,122 @@
     {
       "type": 0,
       "value": "A pesquisar…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Coleção do servidor · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " título"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Coleção do servidor · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de títulos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Coleção do servidor · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " títulos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Coleção do servidor · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " título · Em pausa: esta coleção do servidor está oculta"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Coleção do servidor · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de títulos · Em pausa: esta coleção do servidor está oculta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Coleção do servidor · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " títulos · Em pausa: esta coleção do servidor está oculta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -156275,6 +157145,12 @@
       "value": "Não foi possível verificar a compatibilidade das definições"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Alterar brilho"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -157759,6 +158635,12 @@
       "value": "Progresso"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Avaliações"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -159220,7 +160102,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Copie uma vez o histórico de visualização, a lista para ver e os favoritos do Emby, do Plex ou do Jellyfin."
+      "value": "Copie uma vez o histórico de visualização do Emby, do Plex ou do Jellyfin, com a lista para ver, os favoritos e as avaliações que a origem guarda."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -164136,6 +165018,60 @@
       "value": "Fundo e posição"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Defina um brilho das legendas diferente para a reprodução em SDR, HDR e Dolby Vision. Escurece legendas de texto, ASS e PGS sem transparência."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Brilho para a reprodução em Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Brilho em Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Brilho para a reprodução em HDR10, HDR10+ e HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Brilho em HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Gama dinâmica da pré-visualização"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Brilho para a reprodução em gama dinâmica padrão."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Brilho em SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Brilho"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -164616,6 +165552,46 @@
     {
       "type": 0,
       "value": "Opacidade do fundo"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Brilho"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "A reproduzir em "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Escurece legendas de texto, ASS e PGS sem as tornar transparentes."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

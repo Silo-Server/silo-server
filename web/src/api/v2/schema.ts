@@ -1772,7 +1772,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the devices that have a direct path to the API host now, with their observed addresses and ports. Needs the acting administrator; no other caller sees an endpoint. */
+    /** List the devices that have a direct path to the API host now, with their observed addresses and ports, as keyset pages ordered by account and device with a separate count. A search reads every account's names and answers 503 when they cannot be read. Needs the acting administrator; no other caller sees an endpoint. */
     get: operations["listAdminDirectConnectionPeers"];
     put?: never;
     post?: never;
@@ -3804,6 +3804,41 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/node-pairings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start adding a Mac as a transcode node. Returns a one-time pairing: a Terminal command and the same pairing as one line for the Silo Node app, both shown only here. The Mac redeems it within an hour for a node, created disabled and reading media through the API servers; the server then checks the Mac's address, reads its capabilities, and enables it once they show VideoToolbox. Watch the result with getAdminNodePairing. */
+    post: operations["createAdminNodePairing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/node-pairings/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a pairing's state, for the Add a Mac dialog: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node. */
+    get: operations["getAdminNodePairing"];
+    put?: never;
+    post?: never;
+    /** Close an unconfirmed pairing so its command and pairing text stop working, and delete the disabled node it already created. A confirmed pairing is left as it is; remove its node in Admin like any node. */
+    delete: operations["revokeAdminNodePairing"];
     options?: never;
     head?: never;
     patch?: never;
@@ -6499,7 +6534,7 @@ export interface paths {
     post?: never;
     /**
      * Manage login accounts and their household configuration.
-     * @description Deleting the last usable break-glass admin while local password sign-in is off (auth.local_password_login) is 409 break_glass_required.
+     * @description Deleting the last usable break-glass admin while local password sign-in is off (auth.local_password_login) is 409 break_glass_required. On a server with an avatar store, the delete first takes the account's avatar lock: while an avatar write on the account holds it for 30 seconds, the account is not deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. Deleting the account also removes its uploaded avatar files, on a best-effort basis.
      */
     delete: operations["deleteAdminUser"];
     options?: never;
@@ -6765,14 +6800,14 @@ export interface paths {
     post?: never;
     /**
      * Delete one profile of an account.
-     * @description Removes the profile and its per-profile data, as deleteProfile does. The primary profile cannot be deleted (409 conflict); delete the account instead. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
+     * @description Removes the profile and its per-profile data, as deleteProfile does. The primary profile cannot be deleted (409 conflict); delete the account instead. The delete takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, nothing is deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
      */
     delete: operations["deleteAdminUserProfile"];
     options?: never;
     head?: never;
     /**
      * Update one profile of an account; omitted members are unchanged.
-     * @description Takes the updateProfile body, every member included. "pin": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
+     * @description Takes the updateProfile body, every member included. "pin": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
      */
     patch: operations["updateAdminUserProfile"];
     trace?: never;
@@ -6816,6 +6851,50 @@ export interface paths {
      * @description As disallowCollection does for the household: an absent allowance succeeds and changes nothing. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
      */
     delete: operations["disallowAdminUserProfileCollection"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the server collections allowed for one profile.
+     * @description Newest first, as listAllowedServerCollections answers them for the household. 404 not_found when the profile does not belong to the account.
+     */
+    get: operations["listAdminUserProfileAllowedServerCollections"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections/{collection_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Allow one profile every movie and series in a visible server collection within its permitted libraries, including later updates.
+     * @description As allowServerCollection does for the household: the collection must be visible and accessible to the account (the administrator's own library access does not count), library restrictions still apply ahead of allowances, and the profile must have a limit (422 no_maturity_limits). Manual, synced, and smart server collections are all allowed live. The same limits on allowed titles apply. 404 not_found when the profile does not belong to the account or the collection is missing, hidden, or outside the account's libraries. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
+     */
+    put: operations["allowAdminUserProfileServerCollection"];
+    post?: never;
+    /**
+     * Stop allowing one profile a server collection.
+     * @description As disallowServerCollection does for the household: an absent allowance succeeds and changes nothing. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
+     */
+    delete: operations["disallowAdminUserProfileServerCollection"];
     options?: never;
     head?: never;
     patch?: never;
@@ -6895,13 +6974,13 @@ export interface paths {
     get?: never;
     /**
      * Replace one profile's avatar with an uploaded image.
-     * @description Takes the uploadProfileAvatar multipart form (part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB) and answers the profile, as uploadProfileAvatar does for the signed-in account. An unsupported or unreadable image is 422 validation_failed at body.avatar, a larger file 413, and a server with no avatar store 503. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
+     * @description Takes the uploadProfileAvatar multipart form (part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB) and answers the profile, as uploadProfileAvatar does for the signed-in account. An unsupported or unreadable image is 422 validation_failed at body.avatar, a larger file 413, and a server with no avatar store 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account, and for an upload that waited behind the deletion of the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
      */
     put: operations["uploadAdminUserProfileAvatar"];
     post?: never;
     /**
      * Remove one profile's uploaded avatar.
-     * @description Removes the profile's uploaded avatar, as deleteProfileAvatar does for the signed-in account; a preset avatar is left as is, and a profile with no upload is unchanged. Not retried automatically: a delayed retry would remove an avatar uploaded after the first success. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
+     * @description Removes the profile's uploaded avatar, as deleteProfileAvatar does for the signed-in account; a preset avatar is left as is, and a profile with no upload is unchanged. Not retried automatically: a delayed retry would remove an avatar uploaded after the first success. It takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).
      */
     delete: operations["deleteAdminUserProfileAvatar"];
     options?: never;
@@ -11626,6 +11705,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/node-pairings/{id}/binary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download the macOS node binary a pairing names, until the pairing expires or is revoked, when this server's binary has that SHA-256 (in either letter case). The pairing's public ID is the only credential: the binary is the same for every server on this build, and the command checks it against the digest Admin showed. Failures are problem documents. 409: an API server on another build answered; get a new command. 404: no such pairing, an expired or revoked one, another digest, or no binary on this build. 429: past the node_pairing budget. */
+    get: operations["downloadNodePairingBinary"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/node-pairings/{id}/redeem": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Trade a pairing's one-time secret for a transcode node and its key. The Mac's installer calls this; it is not for people. The first redeem claims the pairing for its install_id and creates the node, disabled, on a placeholder address. A client never repeats it on its own: a redeem with the same install_id before the node is confirmed returns the same node with a new key, and the key an earlier answer carried stops working. Running the installer again with that install_id is the recovery after a lost answer. Ten wrong secrets revoke the pairing. Refused while the server runs as a public demo. */
+    post: operations["redeemNodePairing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/not-interested": {
     parameters: {
       query?: never;
@@ -12941,11 +13054,17 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Delete a household profile; the primary profile cannot be deleted. */
+    /**
+     * Delete a household profile; the primary profile cannot be deleted.
+     * @description The delete takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing is deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then.
+     */
     delete: operations["deleteProfile"];
     options?: never;
     head?: never;
-    /** Update a household profile; omitted members are unchanged. */
+    /**
+     * Update a household profile; omitted members are unchanged.
+     * @description Only an update that changes avatar takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then.
+     */
     patch: operations["updateProfile"];
     trace?: never;
   };
@@ -12979,6 +13098,41 @@ export interface paths {
     post?: never;
     /** Stop allowing a profile a personal collection. An absent allowance succeeds and changes nothing. Household managers only. */
     delete: operations["disallowCollection"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/profiles/{id}/allowed-server-collections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the server collections allowed for a profile, newest first. Household managers only. */
+    get: operations["listAllowedServerCollections"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/profiles/{id}/allowed-server-collections/{collection_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Allow a profile every movie and series in a visible server collection the account can access, within the profile's permitted libraries, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). Library restrictions still apply ahead of allowances. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only. */
+    put: operations["allowServerCollection"];
+    post?: never;
+    /** Stop allowing a profile a server collection. An absent allowance succeeds and changes nothing. Household managers only. */
+    delete: operations["disallowServerCollection"];
     options?: never;
     head?: never;
     patch?: never;
@@ -13044,10 +13198,16 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Replace a profile's avatar with an uploaded image (multipart form, part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB). */
+    /**
+     * Replace a profile's avatar with an uploaded image (multipart form, part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB).
+     * @description A server with no avatar store answers 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. An upload that waited behind the deletion of its account is 404 not_found.
+     */
     put: operations["uploadProfileAvatar"];
     post?: never;
-    /** Remove a profile's uploaded avatar; a preset avatar is left as is. */
+    /**
+     * Remove a profile's uploaded avatar; a preset avatar is left as is.
+     * @description Takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503.
+     */
     delete: operations["deleteProfileAvatar"];
     options?: never;
     head?: never;
@@ -15914,6 +16074,8 @@ export interface components {
       request_usage: boolean;
       /** @description Opaque revision of this document */
       revision: string;
+      /** @description Whether the /admin/users/{id}/profiles/{profile_id}/allowed-server-collections operations read and change the server collections a profile is allowed live above its limits. False on a server whose user store cannot keep allowances, where those operations answer 503 */
+      server_collection_allowances: boolean;
       /** @description Whether updateAdminUserSettingValues stores and clears up to 200 setting values in one all-or-nothing request */
       settings_batch: boolean;
       /** @description Whether listAdminUserEffectiveSettings and resolveAdminUserEffectiveSettings resolve an account's or profile's effective settings, with server policy constraints */
@@ -15925,7 +16087,7 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
-      /** @description Whether the /admin/users/{id}/profiles/{profile_id}/allowed-titles and allowed-collections operations and listAdminUserTitleAllowanceProfiles read and change the titles and collections a profile is allowed above its limits. False on a server whose user store cannot keep allowances, where those operations answer 503 */
+      /** @description Whether the /admin/users/{id}/profiles/{profile_id}/allowed-titles and allowed-collections operations and listAdminUserTitleAllowanceProfiles read and change the titles and personal collections a profile is allowed above its limits. False on a server whose user store cannot keep allowances, where those operations answer 503 */
       title_allowances: boolean;
       /** @description Whether getAdminUserWatchSummary can total an account's finalized plays */
       watch_summary: boolean;
@@ -20571,6 +20733,12 @@ export interface components {
       progress_updated: number;
       /**
        * Format: int64
+       * @description Movie and show ratings the run added; a title the profile had already rated keeps its rating
+       * @example 0
+       */
+      ratings_imported: number;
+      /**
+       * Format: int64
        * @example 0
        */
       skipped: number;
@@ -20614,7 +20782,7 @@ export interface components {
     AdminHistoryImportRunCreate: {
       /**
        * Format: int64
-       * @description Import only items last played within this many hours before the run is queued. Resume positions and favorites are still read in full. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import.
+       * @description Import only items last played within this many hours before the run is queued. Resume positions, favorites, and liked items (rated 6.5 or more) are still read in full, and every item read brings its rating. Only the read that finds the other movies and shows rated below 6.5 is skipped; a full import brings those in. Silo keeps movie and show ratings only. Jellyfin sources only. Write it as a plain JSON integer; 72.0 and 1e2 are refused. Omit it or send null for a full import.
        * @example 72
        */
       lookback_hours?: number | null;
@@ -22046,8 +22214,15 @@ export interface components {
        * @example 1
        */
       id: string;
+      /** @description Newest non-empty reporter description, for previewing in the queue */
+      latest_description?: string;
       /** @description The provider whose season order the target's numbers follow */
       numbering?: string;
+      /**
+       * Format: uri-reference
+       * @description Card-size poster as a signed path on this server when the title is in the library and has a poster; absent otherwise
+       */
+      poster_url?: string;
       /** Format: int64 */
       report_count: number;
       resolution_note?: string;
@@ -22126,15 +22301,34 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       created_at: string;
+      /** @description External metadata ids of the season or episode, when reported */
+      episode_provider_ids?: {
+        [key: string]: string;
+      };
       /** @description Validator for PATCH and DELETE */
       etag: string;
+      /** @description Media files behind this issue: the reported version's file, or up to 50 current files of a movie or episode reported for all versions */
+      files?: components["schemas"]["AdminIssueFile"][];
+      /** @description Up to 20 distinct folder paths on disk for a series or season issue */
+      folder_paths?: string[];
       /**
        * @description Opaque identifier
        * @example 1
        */
       id: string;
+      /** @description Newest non-empty reporter description, for previewing in the queue */
+      latest_description?: string;
       /** @description The provider whose season order the target's numbers follow */
       numbering?: string;
+      /**
+       * Format: uri-reference
+       * @description Card-size poster as a signed path on this server when the title is in the library and has a poster; absent otherwise
+       */
+      poster_url?: string;
+      /** @description External metadata ids snapshotted when reported (such as tmdb, imdb, tvdb) */
+      provider_ids?: {
+        [key: string]: string;
+      };
       /** Format: int64 */
       report_count: number;
       reports: components["schemas"]["AdminIssueReport"][];
@@ -22160,6 +22354,31 @@ export interface components {
       updated_at: string;
       /** @description The version the issue is about; null for all versions */
       version: components["schemas"]["IssueVersion"];
+    };
+    AdminIssueFile: {
+      audio_codec?: string;
+      container?: string;
+      edition?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      file_id: string;
+      /** @description The file's path as the scanning server stores it */
+      file_path: string;
+      /**
+       * Format: int64
+       * @description Bytes
+       */
+      file_size?: number;
+      hdr: boolean;
+      /** @description English version label, such as "Director's Cut · 2160p HDR · HEVC" */
+      label?: string;
+      library_name?: string;
+      /** @description True when the file is still present in the library */
+      present: boolean;
+      resolution?: string;
+      video_codec?: string;
     };
     AdminIssuePlayback: {
       adaptation_reasons?: string[];
@@ -23158,7 +23377,7 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision, or null
        */
       last_health_check: string | null;
-      /** @description Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, and artifacts members. Read GET /api/v2/admin/nodes/summary resources for the typed, path-free form. */
+      /** @description Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, artifacts, and path_mappings members; path_mappings is {count, missing, denied, fingerprint}, where missing lists the positions in path_mappings of the folders that were absent or did not answer at the node's last look, denied those it sees but may not read, and fingerprint names the list the node checked; it is stored only while it describes the node's current path_mappings. GET /api/v2/admin/nodes/summary resources gives system, gpu, attribution and sampled_at in a typed, path-free form; the other members, path_mappings among them, appear only here. */
       last_stats?: unknown;
       /** Format: int64 */
       max_bandwidth_kbps: number | null;
@@ -23169,6 +23388,8 @@ export interface components {
       network_access?: {
         [key: string]: components["schemas"]["AdminNodeNetworkAccess"];
       };
+      /** @description Where this transcode node reads folders of the API servers' library paths with local source access (see createAdminNode). Absent when it has none, and on proxies. */
+      path_mappings?: components["schemas"]["AdminNodePathMapping"][];
       physical_gpu_keys?: string[];
       /** @description Client-facing node address as configured; not validated as a URI */
       public_url?: string;
@@ -23191,8 +23412,12 @@ export interface components {
       drain: boolean;
       /** @description Nodes can declare their own configuration from their environment: env_managed on node rows names the fields a node declares, and updateAdminNode refuses a change to them with field code managed_by_environment. */
       env_declarations: boolean;
+      /** @description Macs can be added as transcode nodes with one pasted command or the Silo Node app: POST /admin/node-pairings. False on a build without the macOS node binary. */
+      mac_pairing: boolean;
       /** @description Transcode nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows. */
       node_keys: boolean;
+      /** @description Transcode nodes can read the library from a mount at other paths than the API servers': path_mappings on node rows and in the create and update bodies. */
+      path_mappings: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /** @description Transcode nodes can read source media through the API servers instead of a library mount: source_access on node rows and in the create and update bodies. */
@@ -23212,6 +23437,8 @@ export interface components {
       /** Format: int64 */
       max_jobs?: number | null;
       name: string;
+      /** @description Where this transcode node reads folders of the API servers' library paths, for a node with local source access whose library mount sits elsewhere, such as a Mac that mounts the library's SMB share under /Volumes. The longest server_path that covers a file's path is replaced by its node_path; a path no mapping covers is read as it is. Ignored while the node reads through the API servers (source_access core). At most 32; a proxy accepts none. Requires the path_mappings node capability. */
+      path_mappings?: components["schemas"]["AdminNodePathMapping"][];
       /** Format: uri-reference */
       public_url?: string;
       /**
@@ -23269,6 +23496,98 @@ export interface components {
        * @description When the node last heard from the provider, on the node's clock.
        */
       updated_at?: string;
+    };
+    AdminNodePairing: {
+      /** @enum {string} */
+      address_mode: "automatic" | "pinned";
+      /** @description SHA-256 of the macOS node binary the pairing installs. */
+      binary_sha256: string;
+      /** Format: date-time */
+      confirmed_at?: string;
+      /** Format: uri */
+      core_url: string;
+      /** Format: date-time */
+      expires_at: string;
+      /**
+       * @description Why the last check of the Mac failed: the server could not reach it, something else answered at its address, another node has the address, the address is outside the local network and Tailscale, its FFmpeg failed the VideoToolbox check, or its capabilities could not be read. The pairing can still confirm while it is open.
+       * @enum {string}
+       */
+      failure?:
+        | "unreachable"
+        | "not_this_node"
+        | "address_taken"
+        | "address_not_allowed"
+        | "no_videotoolbox"
+        | "capabilities_unreadable";
+      id: string;
+      name: string;
+      /** @description The node the pairing created, once redeemed. */
+      node_id?: string;
+      /**
+       * @description pending until the Mac redeems it; redeemed while the server checks the Mac's address; confirmed once the node is reachable, shows VideoToolbox and is enabled; failed with a reason while it can still be retried; expired or revoked when it closed unconfirmed.
+       * @enum {string}
+       */
+      state: "pending" | "redeemed" | "confirmed" | "failed" | "expired" | "revoked";
+    };
+    AdminNodePairingCreate: {
+      /**
+       * Format: uri
+       * @description The address the Mac uses for this server: an http or https URL, with any path prefix. Prefer a direct local-network or Tailscale address; a reverse proxy works, but the node's media then goes through it.
+       */
+      core_url: string;
+      group?: string;
+      /** Format: int64 */
+      max_jobs?: number;
+      name: string;
+      /**
+       * Format: uri
+       * @description The address the server uses for the Mac, for a custom setup. Absent means the Mac reports its address and the server checks and follows it.
+       */
+      pinned_url?: string;
+      /** @description The local_route.spki_sha256 pin from GET /system/connections, when core_url is a direct address of this server's API port. The Mac then talks to the server over TLS that must present this key, whatever core_url's scheme says. */
+      spki_sha256?: string;
+    };
+    AdminNodePairingCreated: {
+      /** @enum {string} */
+      address_mode: "automatic" | "pinned";
+      /** @description SHA-256 of the macOS node binary the pairing installs. */
+      binary_sha256: string;
+      /** @description The Terminal command for the Mac: downloads the node binary, checks it against binary_sha256, and runs its installer with pairing_text on standard input, so the secret is in no process's arguments. Shown only in this response. */
+      command: string;
+      /** Format: date-time */
+      confirmed_at?: string;
+      /** Format: uri */
+      core_url: string;
+      /** Format: date-time */
+      expires_at: string;
+      /**
+       * @description Why the last check of the Mac failed: the server could not reach it, something else answered at its address, another node has the address, the address is outside the local network and Tailscale, its FFmpeg failed the VideoToolbox check, or its capabilities could not be read. The pairing can still confirm while it is open.
+       * @enum {string}
+       */
+      failure?:
+        | "unreachable"
+        | "not_this_node"
+        | "address_taken"
+        | "address_not_allowed"
+        | "no_videotoolbox"
+        | "capabilities_unreadable";
+      id: string;
+      name: string;
+      /** @description The node the pairing created, once redeemed. */
+      node_id?: string;
+      /** @description One line for the Silo Node app, or for silo node install --pair - on standard input. Carries the one-time secret; shown only in this response. */
+      pairing_text: string;
+      /**
+       * @description pending until the Mac redeems it; redeemed while the server checks the Mac's address; confirmed once the node is reachable, shows VideoToolbox and is enabled; failed with a reason while it can still be retried; expired or revoked when it closed unconfirmed.
+       * @enum {string}
+       */
+      state: "pending" | "redeemed" | "confirmed" | "failed" | "expired" | "revoked";
+    };
+    AdminNodePathMapping: {
+      /** @description The same folder on the transcode node, such as /Volumes/media. */
+      node_path: string;
+      /** @description A folder of the library as the API servers' paths name it, such as /mnt/media. */
+      server_path: string;
     };
     AdminNodeReloadOutputBody: {
       results: components["schemas"]["AdminNodeReloadResult"][];
@@ -23425,6 +23744,8 @@ export interface components {
       /** Format: int64 */
       max_jobs?: number;
       name?: string;
+      /** @description Replaces this transcode node's path mappings (see the create body); an empty list or null removes them. Applies to jobs the node starts after the change. Requires the path_mappings node capability. */
+      path_mappings?: components["schemas"]["AdminNodePathMapping"][] | null;
       /** Format: uri-reference */
       public_url?: string | null;
       /**
@@ -28160,7 +28481,7 @@ export interface components {
        */
       item_count: number;
       /**
-       * @description Whether the collection allows its titles now: true while it is a manual collection the primary profile created. A collection that stops meeting that allows nothing until it does again
+       * @description Whether the collection allows its titles now: for a personal collection, true while it is a manual collection the primary profile created; for a server collection, true while its visibility is visible and the account can reach at least one of its libraries. A collection that stops meeting that allows nothing until it does again
        * @example true
        */
       live: boolean;
@@ -31552,7 +31873,15 @@ export interface components {
       username: string;
     };
     DirectConnectionPeerCollection: {
+      /** @description Whether the replica that answered runs the direct connection engine, with its coordination service attached, now. When false the page is empty and says nothing about the devices on other replicas. When true, an empty page means no device past the cursor or matching the search has a direct path to that engine now */
+      engine_running: boolean;
       items: components["schemas"]["DirectConnectionPeer"][];
+      page: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Separate live count; not a snapshot of the page.
+       */
+      total: number;
     };
     DirectConnectionRegion: {
       code: string;
@@ -31618,6 +31947,18 @@ export interface components {
       stun_servers: string[];
       /** @description Base64 SHA-256 of the SubjectPublicKeyInfo the direct path and the local route present. It authenticates those two only, never coordination_url */
       tls_pin: string;
+    };
+    DirectConnectionsEndpointCandidate: {
+      /** @description The address as host:port; not validated as a URI */
+      endpoint: string;
+      /**
+       * @description The first source that found the address: announced is an entry of the announced endpoints setting; a changed address can show twice for about five minutes. A client treats an unknown value as unknown
+       * @enum {string}
+       */
+      source: "announced" | "stun" | "port_mapping" | "stun_local_port" | "local" | "unknown";
+    };
+    DirectConnectionsEndpointCandidates: {
+      items: components["schemas"]["DirectConnectionsEndpointCandidate"][];
     };
     DirectConnectionsFeature: {
       detail?: string;
@@ -31691,6 +32032,7 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       checked_at: string;
+      endpoint_candidates?: components["schemas"]["DirectConnectionsEndpointCandidates"];
       features: components["schemas"]["DirectConnectionsFeature"][];
       host: components["schemas"]["NetworkAccessHostRef"];
       knobs: components["schemas"]["DirectConnectionsKnob"][];
@@ -33435,6 +33777,12 @@ export interface components {
        * @example 0
        */
       progress_updated: number;
+      /**
+       * Format: int64
+       * @description Movie and show ratings the run added; a title the profile had already rated keeps its rating
+       * @example 0
+       */
+      ratings_imported: number;
       /**
        * Format: int64
        * @example 0
@@ -35843,6 +36191,23 @@ export interface components {
       render_device_details?: components["schemas"]["RenderDeviceInfo"][];
       render_devices?: string[];
       resolved?: string;
+    };
+    NodePairingRedeem: {
+      /** @description A random ID the installer keeps for this install attempt; a retry with the same ID gets the same node with a new key. */
+      install_id: string;
+      node_version?: string;
+      /**
+       * Format: int64
+       * @description The port the node will listen on.
+       */
+      port: number;
+      /** @description The pairing's one-time secret, from its pairing text. */
+      secret: string;
+    };
+    NodePairingRedeemed: {
+      node_id: string;
+      /** @description The node's key. Shown only in this response. */
+      node_key: string;
     };
     NotificationAccountChannelCapability: {
       available: boolean;
@@ -41814,6 +42179,11 @@ export interface components {
       allowed: boolean;
       /** @description Opaque revision of this document */
       revision: string;
+      /**
+       * @description Whether visible server collections can be allowed live for a limited profile
+       * @example true
+       */
+      server_collections: boolean;
       /**
        * @description Support and configuration state, not health
        * @enum {string}
@@ -60312,7 +60682,14 @@ export interface operations {
   };
   listAdminDirectConnectionPeers: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Matches the account's username, the device's name or the device ID as a case-insensitive substring; empty after trimming means no search */
+        q?: string;
+      };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
@@ -78029,6 +78406,368 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["NetworkAccessStatus"];
         };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createAdminNodePairing: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminNodePairingCreate"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminNodePairingCreated"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminNodePairing: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminNodePairing"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  revokeAdminNodePairing: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Bad Request */
       400: {
@@ -105758,6 +106497,339 @@ export interface operations {
       };
     };
   };
+  listAdminUserProfileAllowedServerCollections: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        id: string;
+        /** @description A profile of the account */
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AllowedCollectionCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  allowAdminUserProfileServerCollection: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Server collection identifier */
+        collection_id: string;
+        /** @description The account */
+        id: string;
+        /** @description A profile of the account */
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  disallowAdminUserProfileServerCollection: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Server collection identifier */
+        collection_id: string;
+        /** @description The account */
+        id: string;
+        /** @description A profile of the account */
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listAdminUserProfileAllowedTitles: {
     parameters: {
       query?: {
@@ -108126,6 +109198,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Request Entity Too Large */
       413: {
         headers: {
@@ -108250,6 +109331,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -108945,6 +110035,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description conflict: the scheduler on the server that took the request is handling a sync of this collection */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -125069,6 +126168,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Request Entity Too Large */
       413: {
         headers: {
@@ -125189,6 +126297,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description conflict: the collection is a smart or imported one; only a manual collection's titles can be added or removed */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -125719,6 +126836,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description conflict: the scheduler on the server that took the request is handling a sync of this collection */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -146166,6 +147292,210 @@ export interface operations {
       };
     };
   };
+  downloadNodePairingBinary: {
+    parameters: {
+      query: {
+        sha256: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The node binary. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/octet-stream": string;
+        };
+      };
+      /** @description No open pairing, or no binary on this build. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description This API server has another binary. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  redeemNodePairing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NodePairingRedeem"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NodePairingRedeemed"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Gone */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listNotInterested: {
     parameters: {
       query?: {
@@ -157697,6 +159027,333 @@ export interface operations {
       };
       path: {
         /** @description Personal collection identifier */
+        collection_id: string;
+        /** @description Profile identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAllowedServerCollections: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Profile identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AllowedCollectionCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  allowServerCollection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Server collection identifier */
+        collection_id: string;
+        /** @description Profile identifier */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  disallowServerCollection: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Server collection identifier */
         collection_id: string;
         /** @description Profile identifier */
         id: string;

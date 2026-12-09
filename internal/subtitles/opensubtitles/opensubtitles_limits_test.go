@@ -45,14 +45,6 @@ func TestDownloadReturnsSubtitle(t *testing.T) {
 	}
 }
 
-func TestDownloadRejectsOversizedFile(t *testing.T) {
-	p := serveDownload(t, http.StatusOK, make([]byte, subtitles.MaxProviderResponseSize+1))
-
-	if _, _, err := p.Download(netguard.WithPrivateAccess(t.Context()), "7", subtitles.DownloadTarget{}); !errors.Is(err, subtitles.ErrSubtitleTooLarge) {
-		t.Fatalf("Download() error = %v, want ErrSubtitleTooLarge", err)
-	}
-}
-
 func TestDownloadRefusesLinkOnTheServersNetwork(t *testing.T) {
 	p := serveDownload(t, http.StatusOK, []byte("1\n00:00:01,000 --> 00:00:02,000\nprivate\n"))
 

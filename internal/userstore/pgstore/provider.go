@@ -48,6 +48,22 @@ func (p *PostgresProvider) StoresAccountsIn(pool *pgxpool.Pool) bool {
 	return p != nil && pool != nil && p.pool == pool
 }
 
+var _ userstore.SessionBinder = (*PostgresProvider)(nil)
+
+// BindSession returns a store for userID whose profile reads, profile update,
+// preference-settings transaction and profile delete run on conn, when this
+// provider stores accounts in pool; otherwise nil and false. Every other
+// method of the store keeps the pool. The store is valid only while the
+// caller holds conn.
+func (p *PostgresProvider) BindSession(pool *pgxpool.Pool, conn *pgx.Conn, userID int) (userstore.UserStore, bool) {
+	if conn == nil || !p.StoresAccountsIn(pool) {
+		return nil, false
+	}
+	store := newStore(p.pool, userID)
+	store.db = conn
+	return store, true
+}
+
 // CreateProfileInTransaction joins account provisioning's transaction so the
 // profile can reference the new user before the account and invite commit.
 func (p *PostgresProvider) CreateProfileInTransaction(ctx context.Context, tx pgx.Tx, userID int, profile userstore.Profile) error {

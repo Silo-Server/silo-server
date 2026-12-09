@@ -539,6 +539,12 @@
       "value": "Selle sõlme määrab serveri juurutuskonfiguratsioon. Et seda siin hallata, eemaldage see sealt ja taaskäivitage API-serverid."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "See sidumine on aegunud, tühistatud või juba kasutatud. Alustage halduses toimingut „Lisa Mac“ uuesti."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2217,6 +2223,12 @@
       "value": "Väljas"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Heledus salvestatakse ainult selles seadmes. Teised seadmed kasutavad profiili seadeid."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2749,18 @@
     {
       "type": 0,
       "value": "Subtiitrite välimus"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Määrake subtiitrite heledus eraldi SDR-, HDR- ja Dolby Visioni esituse jaoks."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Subtiitrite heledus"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36868,6 +36892,12 @@
       "value": "."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Subtiitrite heledus"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -46209,6 +46239,12 @@
       "value": "Nende ülekandmiseks impordib iga inimene need oma Plexi kontolt jaotises „Seaded → Ajaloo import“."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Hinnangud"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46527,6 +46563,12 @@
     {
       "type": 0,
       "value": "Sobitatud"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Hinnangud"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -56035,6 +56077,232 @@
       "value": "Sobitamata"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Avage Macis rakendus Silo Node ja kleepige see tekst sinna. See toimib üks kord ja ühe tunni jooksul."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Rakendus Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Lisa Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Tühista sidumine"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Kohandatud aadressid"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Sisestage mõlemad aadressid ise, näiteks pöördpuhverserveri taga."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Kohtvõrk"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Server ja Mac on samas võrgus."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Mõlemad on samas tailnetis. Tailscale peab töötama serveri masinas endas, mitte ainult Silo Tailscale’i pistikprogrammis."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Kuidas server ja Mac teineteiseni jõuavad"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Selle serveri aadresside laadimine ebaõnnestus, seega ei saa sidumist veel luua."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopeeritud"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopeeri"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Loo sidumine"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Kasutage Apple silicon kiibiga Maci transkodeerimissõlmena. See teisendab videot oma riistvaraga."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac teatas aadressi, mis on väljaspool teie võrku või Tailscale’i. Kasutage kohandatud aadresse."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Maci aadressi kasutab juba teine sõlm."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Server jõudis Macini, kuid ei saanud lugeda, mida see suudab."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Maci FFmpeg ei läbinud VideoToolboxi kontrolli. Vaadake sõlme logi Macis."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Maci aadressil vastab midagi muud. Kontrollige porti või kasutage kohandatud aadresse."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Server ei jõua Macini. Kui Maci tulemüür on sees, lubage Silo sõlmele sissetulevad ühendused või kasutage kohandatud aadresse."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Aadress, mida server Maci jaoks kasutab"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nimi"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "See paistab olevat avalik aadress, seega lahkuks sõlme video teie võrgust. Võimaluse korral kasutage kohalikku või Tailscale’i aadressi."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Macil peab olema Apple silicon kiip ja kasutaja, kes jääb sisselogituks. Ilma ekraanita Mac minis lülitage sisse automaatne sisselogimine ja hoidke see unerežiimi minemast."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Aadress, mida Mac selle serveri jaoks kasutab"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac installib. Server kontrollib, kas see jõuab Macini…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " on valmis ja teisendab videot VideoToolboxiga."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "See sidumine on aegunud. Alustage uuesti."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac proovib edasi, kuni see sidumine aegub."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "See sidumine tühistati."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Maci ootamine…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Avage Macis rakendus Terminal, kleepige see käsk ja vajutage Return. See toimib üks kord ja ühe tunni jooksul."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Lisa Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "See ühendus pole krüptitud. Kasutage seda ainult võrgus, mida usaldate."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -56449,6 +56717,41 @@
     {
       "type": 0,
       "value": "Kustuta sõlm"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Meediakogu kaust, mida see sõlm ei tohi lugeda:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " meediakogu kausta, mida see sõlm ei tohi lugeda:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Sõlm näeb neid kaustu, kuid ei tohi neid lugeda. Parandage kaustade õigused või lubage Macis sõlm jaotises Süsteemiseaded › Privaatsus ja turvalisus › Failid ja kaustad. Seni käivad nendes kaustades olevate failide tööd teises sõlmes või serveris."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56971,6 +57274,64 @@
     {
       "type": 0,
       "value": "Transkodeerimissõlm 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Lisa kaust"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Sõlm ei tohi seda kausta lugeda. Parandage selle õigused või lubage Macis sõlm jaotises Süsteemiseaded › Privaatsus ja turvalisus › Failid ja kaustad."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Meediakogu kaustad selles sõlmes"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Vajalik ainult siis, kui see sõlm haagib meediakogu serverist erinevatele teedele, näiteks Mac, mis haagib SMB-jaosväljundi kausta /Volumes alla. Kaustu, mida te ei loetle, loetakse serveri tee kaudu."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Täitke mõlemad kaustad täielike teedena, mis algavad märgiga /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Sõlm ei näe seda kausta. Kontrollige, kas jaosväljund on sellele haagitud."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Sama kaust selles sõlmes"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Eemalda kaust "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Kaust serveris"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57925,6 +58286,45 @@
     {
       "type": 0,
       "value": "Võrk"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Selles sõlmes puudub meediakogu kaust:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Selles sõlmes puudub "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " meediakogu kausta:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Puuduvas kaustas olevate failide tööd käivad teises sõlmes või serveris, kuni kaust on selles sõlmes taas olemas."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -71308,6 +71708,90 @@
       "value": "Sünkrooni veebimarkerid"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", kirje "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Eemalda"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Iga aadress on loetletud selle allika all, mis selle esimesena leidis, nii et mõni teie kirje võib olla teises rühmas ja muutunud aadress võib umbes viie minuti jooksul ilmuda kaks korda."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Teie avaldatud lõpp-punktid"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Tuletatud UDP-pordist "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Tuvastatud selles serveris"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Teie kirje"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Hosti aadress"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Ruuteri pordisuunamine"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Avalik aadress STUN-i kaudu"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Oletatud STUN-i ja pordi põhjal"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Aadressid, mida see server seadmetele pakub"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -71346,10 +71830,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Lisa aadress"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Lisaaadressid, mille kaudu seadmed võivad proovida selle serverini otse jõuda: kuni kaheksa kirjet kujul host:port, komadega eraldatult, IP-aadresside või DNS-nimedena. Kasutage välist porti, mille teie ruuter või tulemüür edasi suunab; see võib erineda serveri enda UDP-pordist."
+      "value": "Kuni 8 lisaaadressi, mida seadmed võivad proovida; igaüks on IP-aadress või DNS-nimi koos välise pordiga, mille teie ruuter või tulemüür edasi suunab ja mis võib serveri UDP-pordist erineda."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -71392,10 +71882,80 @@
       "value": "Selle serveriga pole ühtegi seadet otse ühendatud."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Ükski seade ei vasta päringule „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Kaugaadress"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Otsi seadme või konto järgi"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuvatakse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " seadmest "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuvatakse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " seadmest "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -71494,10 +72054,28 @@
       "value": "Sokli saatepuhver"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Võrk"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "See server"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Hosti häälestus"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Hosti häälestus ja kuulajad"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -71602,6 +72180,16 @@
       "value": "Pordivastendus"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Avalik IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -71623,7 +72211,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Selle sisselülitamine avab otseühenduste jaoks UDP-pordi ja küsib ruuterilt selle suunamist, kui valik „Pordisuunamine“ on sees. Nupp „Käivita kontroll“ kontrollib ainult praegust olekut."
+      "value": "Nupp „Käivita kontroll“ küsib STUN-serveritelt selle serveri avalikku aadressi ja otsib, kui valik „Pordivastendus“ on sees, ruuterit, mis suudab porte suunata, midagi muutmata."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71946,16 +72534,56 @@
       "value": "Teadmata"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Lisa server"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Kuni 8 komadega eraldatud kirjet kujul host:port. Vaikeväärtuste kasutamiseks jätke tühjaks."
+      "value": "Kuni 8 serverit, mis teatavad Silole selle avaliku aadressi; kui ühtegi pole, kasutab Silo oma vaikeservereid."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-serverid"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " seade on otse ühendatud"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " seadet on otse ühendatud"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -75180,6 +75808,36 @@
     {
       "type": 0,
       "value": "Kui olemas on mõlemad, transkodeeritakse 4K faili asemel 1080p versioonist."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Transkodeerimise eelseadistus"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Tasakaalustatud"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Seab transkodeeritud esituse puhul tasakaalu kodeerimiskiiruse ja samaaegsete voogude arvu ning pildikvaliteedi vahel."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvaliteet"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Kiirus"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -112155,6 +112813,30 @@
       "value": "Jälgib"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBListi järjestus"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Kohandatud järjestus"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Kohandatud järjestus järgib järjekorda, mis on loendi MDBListi lehel käsitsi määratud valikuga Custom Order. Loendite puhul, mida keegi pole ümber järjestanud, jätke valituks MDBListi pingerida. Privaatsed loendid tulevad alati MDBListi pingereas. Kui soovite pealkirju selles järjekorras näidata, jätke välja „Järjestus“ väärtuseks „Loendi järjestus“."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBListi pingerida"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -138175,6 +138857,12 @@
       "value": "Ühelgi teisel profiilil pole vanusepiirangut ega soovitusliku vanuse piirangut."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Märgitud profiilid saavad vaadata kõiki selle kollektsiooni pealkirju, isegi kui need ületavad nende piirangut. Ka kollektsiooni värskendamisel lisatud pealkirjad on lubatud."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -138365,6 +139053,90 @@
     {
       "type": 0,
       "value": "Otsimine…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkiri"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkirja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkiri · Peatatud: see serveri kollektsioon on peidetud"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkirja · Peatatud: see serveri kollektsioon on peidetud"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -144883,6 +145655,12 @@
       "value": "Seadistuste ühilduvuse kontrollimine ebaõnnestus"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Muuda heledust"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -146149,6 +146927,12 @@
     {
       "type": 0,
       "value": "Edenemine"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Hinnangud"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -147606,7 +148390,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopeerige vaatamisajalugu, vaatamisloend ja lemmikud ühekordselt Embyst, Plexist või Jellyfinist."
+      "value": "Kopeerige vaatamisajalugu ühekordselt Embyst, Plexist või Jellyfinist koos vaatamisloendi, lemmikute ja hinnangutega, mida allikas säilitab."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -152343,6 +153127,60 @@
       "value": "Taust ja asukoht"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Määrake subtiitrite heledus eraldi SDR-, HDR- ja Dolby Visioni esituse jaoks. Tuhmendab tekstisubtiitreid, ASS- ja PGS-subtiitreid neid läbipaistvaks muutmata."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Heledus Dolby Visioni esitusel."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Visioni heledus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Heledus esitusel vormingus HDR10, HDR10+ või HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR-heledus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Eelvaate dünaamiline ulatus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Heledus standardse dünaamilise ulatusega esitusel."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR-heledus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Heledus"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -152823,6 +153661,46 @@
     {
       "type": 0,
       "value": "Tausta läbipaistmatus"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Heledus"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Esitusvorming: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Tuhmendab tekstisubtiitreid, ASS- ja PGS-subtiitreid neid läbipaistvaks muutmata."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

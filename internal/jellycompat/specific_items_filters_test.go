@@ -3,10 +3,8 @@ package jellycompat
 import (
 	"context"
 	"errors"
-	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -88,47 +86,4 @@ func TestSpecificIDsWithoutLimitReturnEveryNamedItem(t *testing.T) {
 			}
 		})
 	}
-}
-
-// batchedDetailsContent resolves the batched ids through GetItemDetailsByIDs
-// and every other id through GetItemDetail, which knows a season, answers 404
-// for "missing", and fails for "broken". It records each call.
-type batchedDetailsContent struct {
-	*librariesContentService
-	batched    map[string]bool
-	batchErr   error
-	batchCalls [][]string
-	perItem    []string
-}
-
-func batchedDetailsFixture(id string) *upstreamItemDetail {
-	if id == "season" {
-		return &upstreamItemDetail{ContentID: id, Type: "season", Title: id}
-	}
-	return &upstreamItemDetail{ContentID: id, Type: "movie", Title: id}
-}
-
-func (s *batchedDetailsContent) GetItemDetailsByIDs(_ context.Context, _ *Session, ids []string, _ *int, _ detailBatchOptions) (map[string]*upstreamItemDetail, error) {
-	s.batchCalls = append(s.batchCalls, slices.Clone(ids))
-	if s.batchErr != nil {
-		return nil, s.batchErr
-	}
-	out := make(map[string]*upstreamItemDetail, len(ids))
-	for _, id := range ids {
-		if s.batched[id] {
-			out[id] = batchedDetailsFixture(id)
-		}
-	}
-	return out, nil
-}
-
-func (s *batchedDetailsContent) GetItemDetail(_ context.Context, _ *Session, id string, _ *int) (*upstreamItemDetail, error) {
-	s.perItem = append(s.perItem, id)
-	switch id {
-	case "missing":
-		return nil, &HTTPError{StatusCode: http.StatusNotFound, Message: "item not found"}
-	case "broken":
-		return nil, errors.New("database unavailable")
-	}
-	return batchedDetailsFixture(id), nil
 }

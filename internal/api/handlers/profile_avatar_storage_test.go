@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
@@ -37,7 +40,12 @@ func TestProfileAvatarStorePreservesPrivateBucketWithoutLookup(t *testing.T) {
 	for _, assets := range []blobstore.Store{public, local, nil} {
 		store := NewProfileAvatarStore(blobstore.Stores{Assets: assets, Operational: blobstore.NewS3(private)})
 		before := requests.Load()
-		kind, url := resolveProfileAvatar(context.Background(), store, time.Minute, "upload:profile-avatars/1/main/original.webp")
+		direct, ok := store.(blobstore.DirectURLer)
+		if !ok {
+			t.Fatal("a private bucket does not advertise direct URLs")
+		}
+		avatars := profileavatar.New(profileavatar.Config{Store: store, Resolver: artworkurl.NewDirectResolver(direct, time.Minute), LegacyTTL: time.Minute})
+		kind, url := avatars.URL(context.Background(), "upload:profile-avatars/1/main/original.webp")
 		if kind != "upload" || !strings.Contains(url, "/private/profile-avatars/") || !strings.Contains(url, "X-Amz-Signature=") {
 			t.Fatalf("avatar URL: %s %s", kind, url)
 		}
@@ -67,7 +75,8 @@ func TestProfileAvatarStoreAllowsOnlyLocalWithoutPrivateS3(t *testing.T) {
 		t.Fatal("local storage advertises direct URLs")
 	}
 	signer := artworkurl.NewSigner("test-secret", time.Minute)
-	_, rawURL := resolveProfileAvatar(context.Background(), store, time.Minute, "upload:profile-avatars/1/main/original.webp", artworkurl.NewServerResolver(signer))
+	avatars := profileavatar.New(profileavatar.Config{Store: store, Resolver: artworkurl.NewServerResolver(signer), LegacyTTL: time.Minute})
+	_, rawURL := avatars.URL(context.Background(), "upload:profile-avatars/1/main/original.webp")
 	signed, err := url.Parse(rawURL)
 	if err != nil {
 		t.Fatal(err)
@@ -87,6 +96,25 @@ func TestProfileAvatarStoreAllowsOnlyLocalWithoutPrivateS3(t *testing.T) {
 	}
 	if NewProfileAvatarStore(blobstore.Stores{}) != nil {
 		t.Fatal("missing storage accepted")
+	}
+}
+
+// A store that kept rate limiting a write is a retryable 503 with Retry-After
+// 30, and any other store error is the caller's own status.
+func TestAvatarErrorMapsAThrottledStoreToRetryableBusy(t *testing.T) {
+	fallback := apiError(http.StatusInternalServerError, "internal_error", "Failed to store avatar")
+
+	throttled := fmt.Errorf("s3 DeleteObjects silo: SlowDown: %w", s3client.ErrThrottled)
+	got := avatarError(throttled, fallback)
+	if got.Status != http.StatusServiceUnavailable || got.Code != "service_unavailable" || got.RetryAfter != 30 {
+		t.Errorf("avatarError(throttled) = %d %q RetryAfter %d, want 503 service_unavailable RetryAfter 30", got.Status, got.Code, got.RetryAfter)
+	}
+	if !errors.Is(got, s3client.ErrThrottled) {
+		t.Errorf("avatarError(throttled) lost its cause: %v", got.Unwrap())
+	}
+
+	if other := avatarError(errors.New("s3 DeleteObjects silo: AccessDenied"), fallback); other != fallback {
+		t.Errorf("avatarError(other) = %d %q, want the caller's fallback", other.Status, other.Code)
 	}
 }
 

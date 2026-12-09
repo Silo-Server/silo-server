@@ -674,7 +674,7 @@ func (s *Store) adminIssues(ctx context.Context, f AdminFilter) ([]Issue, error)
 	if f.AfterCreatedAt != nil {
 		add("(i.created_at, i.id) < (?, ?)", *f.AfterCreatedAt, f.AfterID)
 	}
-	query := `SELECT ` + issueColumns + ` FROM media_issues i`
+	query := `SELECT ` + adminIssueColumns + ` FROM media_issues i` + adminIssueJoins
 	if len(where) > 0 {
 		query += ` WHERE ` + strings.Join(where, " AND ")
 	}
@@ -687,7 +687,7 @@ func (s *Store) adminIssues(ctx context.Context, f AdminFilter) ([]Issue, error)
 	defer rows.Close()
 	var out []Issue
 	for rows.Next() {
-		it, err := scanIssue(rows)
+		it, err := scanAdminIssue(rows)
 		if err != nil {
 			return nil, fmt.Errorf("issues: scan issue: %w", err)
 		}

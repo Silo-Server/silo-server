@@ -513,6 +513,37 @@ export function describeCapabilityDrift(node: StreamNode): CapabilityDriftBadge 
   };
 }
 
+// --- Unreadable mapped folders -------------------------------------------
+
+/**
+ * The node folders of a transcode node's path mappings that it could not see
+ * at its last health check, usually a share its host has not mounted. Jobs
+ * for files under them run elsewhere until it is mounted again.
+ */
+export function missingNodePathMappingFolders(node: StreamNode | null | undefined): string[] {
+  return nodePathMappingFolders(node, node?.last_stats?.path_mappings?.missing);
+}
+
+/**
+ * The node folders of a transcode node's path mappings that it sees but may
+ * not read: file permissions, or on a Mac a network volume nobody has allowed
+ * the node to read. Jobs for files under them run elsewhere meanwhile.
+ */
+export function deniedNodePathMappingFolders(node: StreamNode | null | undefined): string[] {
+  return nodePathMappingFolders(node, node?.last_stats?.path_mappings?.denied);
+}
+
+function nodePathMappingFolders(
+  node: StreamNode | null | undefined,
+  positions: number[] | undefined,
+): string[] {
+  const mappings = node?.path_mappings ?? [];
+  if (node?.source_access !== "local" || !positions?.length) return [];
+  return positions
+    .map((index) => mappings[index]?.node_path)
+    .filter((path): path is string => typeof path === "string" && path !== "");
+}
+
 // --- Per-node device-override picker ---------------------------------------
 
 /** One render device in a node's own device-override picker. */

@@ -50,14 +50,15 @@ func classGate(deps Dependencies) func(huma.Context, func(huma.Context)) {
 		profileOptional, _ := op.Metadata[metaProfileOptional].(bool)
 		household, _ := op.Metadata[metaHouseholdGate].(bool)
 		bucket, _ := op.Metadata[metaRateLimitBucket].(string)
-		chain, missing := gateChain(deps, class, permission, libraryScoped, demoRestricted, profileOptional, household, bucket)
+		mediaDelivery := streamReferenceOperations[op.OperationID]
+		chain, missing := buildGateChain(deps, class, permission, libraryScoped, demoRestricted, profileOptional, household, bucket, mediaDelivery)
 		if op.OperationID == notificationApplePushDisplayOperation {
 			chain, missing = notificationDisplayGateChain(deps)
 		}
 		if link, _ := op.Metadata[metaDirectDownloadLink].(bool); link && missing == "" {
 			chain = directDownloadGateChain(deps, chain)
 		}
-		if streamReferenceOperations[op.OperationID] && missing == "" {
+		if mediaDelivery && missing == "" {
 			chain = streamReferenceGateChain(deps, chain)
 		}
 		if attach, _ := op.Metadata[metaAttachSession].(bool); attach && class == ClassPublic && deps.Auth != nil {
@@ -93,6 +94,10 @@ func classGate(deps Dependencies) func(huma.Context, func(huma.Context)) {
 // refused before any permission gate or handler sees it. The second result
 // names the first gate the wiring lacks.
 func gateChain(deps Dependencies, class Class, permission string, libraryScoped, demoRestricted, profileOptional, household bool, bucket string) ([]func(http.Handler) http.Handler, string) {
+	return buildGateChain(deps, class, permission, libraryScoped, demoRestricted, profileOptional, household, bucket, false)
+}
+
+func buildGateChain(deps Dependencies, class Class, permission string, libraryScoped, demoRestricted, profileOptional, household bool, bucket string, mediaDelivery bool) ([]func(http.Handler) http.Handler, string) {
 	if class == ClassPublic {
 		// A public operation with a named budget runs the per-endpoint
 		// limiter and nothing else; a missing limiter leaves it unlimited,
@@ -123,9 +128,13 @@ func gateChain(deps Dependencies, class Class, permission string, libraryScoped,
 	if household && deps.HouseholdProfile == nil {
 		return nil, "household profile gate"
 	}
+	viewerAccessGate := deps.ViewerAccess.RequireViewerAccess
+	if mediaDelivery {
+		viewerAccessGate = deps.ViewerAccess.RequireMediaViewerAccess
+	}
 	switch class {
 	case ClassProfileScoped:
-		chain = append(chain, deps.ViewerAccess.RequireViewerAccess)
+		chain = append(chain, viewerAccessGate)
 		if !profileOptional {
 			chain = append(chain, apimw.RequireProfile)
 		} else if household {
@@ -135,7 +144,7 @@ func gateChain(deps Dependencies, class Class, permission string, libraryScoped,
 		if deps.ActingAdmin == nil {
 			return nil, "acting admin"
 		}
-		chain = append(chain, deps.ViewerAccess.RequireViewerAccess, apimw.RequireActingAdminWith(deps.ActingAdmin))
+		chain = append(chain, viewerAccessGate, apimw.RequireActingAdminWith(deps.ActingAdmin))
 	case ClassPermissionGated:
 		gate := deps.PermissionGates[permission]
 		if libraryScoped {
@@ -144,7 +153,7 @@ func gateChain(deps Dependencies, class Class, permission string, libraryScoped,
 		if gate == nil {
 			return nil, "permission " + permission
 		}
-		chain = append(chain, deps.ViewerAccess.RequireViewerAccess)
+		chain = append(chain, viewerAccessGate)
 		if household {
 			chain = append(chain, deps.HouseholdProfile)
 		}

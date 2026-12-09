@@ -388,10 +388,19 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	if opts, encoderErr = resolveNVENCOverlayCUDAContext(ctx, opts); encoderErr != nil {
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
+	if opts, encoderErr = resolveGPUTextSubtitleContext(ctx, opts); encoderErr != nil {
+		return fmt.Errorf("prepare-file: %w", encoderErr)
+	}
 	opts = resolveBitmapSubtitleFit(opts)
 	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
+	capOpts := opts
+	capOpts.preparedFileEncode = !strings.EqualFold(opts.TargetCodecVideo, codecCopyV3)
+	if capOpts, encoderErr = resolveSDRCapabilitiesContext(ctx, capOpts); encoderErr != nil {
+		return fmt.Errorf("prepare-file: %w", encoderErr)
+	}
+	opts.sdrCaps = capOpts.sdrCaps
 	if err := validateToneMapSource(ctx, opts); err != nil {
 		return fmt.Errorf("prepare-file: %w", err)
 	}
@@ -547,9 +556,14 @@ func syncPreparedDirectory(path string) error {
 // segment-boundary keyframes.
 func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 	opts = normalizeTranscodeOpts(opts)
+	isVideoCopy := opts.TargetCodecVideo == codecCopyV3
+	if !isVideoCopy {
+		opts.preparedFileEncode = true
+	}
 	opts = resolveNVENCOverlayCUDA(opts)
-	isVideoCopy := opts.TargetCodecVideo == "copy"
-	isAudioCopy := opts.TargetCodecAudio == "copy"
+	opts = resolveGPUTextSubtitle(opts)
+	opts = resolveSDRCapabilities(opts)
+	isAudioCopy := opts.TargetCodecAudio == codecCopyV3
 	if opts.PreparedTracks != nil {
 		isAudioCopy = opts.PreparedTracks.AllAudioCopied()
 	}
@@ -580,7 +594,6 @@ func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 	if isVideoCopy {
 		args = append(args, "-c:v", "copy")
 	} else {
-		opts.preparedFileEncode = true
 		args = appendVideoArgs(args, opts)
 		if strings.EqualFold(opts.TargetCodecVideo, transcodeCodecHEVC) {
 			// Apple players only open HEVC in MP4 under the hvc1 sample entry;

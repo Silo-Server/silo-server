@@ -7,6 +7,7 @@ type Schemas = components["schemas"];
 
 export type AdminIssue = Schemas["AdminIssue"];
 export type AdminIssueDetail = Schemas["AdminIssueDetail"];
+export type AdminIssueFile = Schemas["AdminIssueFile"];
 export type AdminIssueReport = Schemas["AdminIssueReport"];
 export type AdminIssueActivity = Schemas["AdminIssueActivity"];
 export type AdminIssuePlayback = Schemas["AdminIssuePlayback"];

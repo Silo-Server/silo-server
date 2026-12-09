@@ -401,13 +401,16 @@ read: one the key's account owns. `mdblist_account_lists` in the
 `getAdminCollectionCapabilities` document is `true` when the server has a key.
 
 - **Sync.** A sync reads the list's public feed first, so a public list costs no API quota.
+  The feed gets the stored link's query, so a link with `?sort=usort` follows the list owner's
+  Custom Order; a link without a `sort` gets the feed's rank order.
   When the feed refuses the list with its error object, as it does for a private list, the
   sync reads the list through the MDBList API with the server's key: it looks up the list's
   IDs from its `/lists/{user}/{slug}` URL (a movie list and a show list sharing one name have
-  two), reads each, and keeps MDBList's rank order. A link by numeric ID (`/lists/{id}`) skips
-  the lookup. Other paths, such as an external list's, keep the feed's refusal. When this read
-  fails, the stored sync message says why and what to change: no key, a key MDBList rejected,
-  a key that can't read the list, or the key's daily limit.
+  two), reads each, and keeps MDBList's rank order, even when the link asks for Custom Order.
+  A link by numeric ID (`/lists/{id}`) skips the lookup. Other paths, such as an external
+  list's, keep the feed's refusal. When this read fails, the stored sync message says why and
+  what to change: no key, a key MDBList rejected, a key that can't read the list, or the key's
+  daily limit.
 - **Picking a list.** `listAdminMDBListLists` (`GET /api/v2/admin/collections/mdblist/lists`)
   returns the lists of the account that owns the key: its own, private ones included, then the
   ones it liked. Each item's `url` is what an import stores; a movie list and a show list that
@@ -875,7 +878,8 @@ clients can update. See
 The household's primary profile can let a limited profile watch specific movies
 and series above its rating or advisory-age limit. Detect support with
 `GET /api/v2/capabilities/title-allowances`; it reports `unsupported` on a
-server whose user store is not PostgreSQL. Every operation below needs the
+server whose user store is not PostgreSQL, and `server_collections: true` when
+visible server collections can be allowed live. Every operation below needs the
 acting profile to manage the household (the verified primary profile) and
 answers `403` otherwise.
 
@@ -904,6 +908,18 @@ answers `403` otherwise.
   after the profile's limits are cleared.
   `GET /api/v2/profiles/{id}/allowed-collections` lists them, with `live: false`
   for a collection that no longer qualifies and so allows nothing.
+- `PUT` and `DELETE /api/v2/profiles/{id}/allowed-server-collections/{collection_id}`
+  allow a visible server collection the account can access as it changes:
+  manual edits, synced list updates (MDBList, TMDb), and smart server
+  collection refreshes all update what the profile sees (smart memberships
+  refresh on allow, rule edit, after library scans, and hourly). `PUT` refuses
+  a profile with no limit with `422 validation_failed` (`no_maturity_limits` at
+  `path.id`), and answers `404 not_found` for a missing, hidden, or
+  out-of-scope server collection. `DELETE` runs neither check, so it removes an
+  allowance even after the collection is hidden or the profile's limits are
+  cleared. `GET /api/v2/profiles/{id}/allowed-server-collections` lists them
+  newest first, with `live: false` while the collection is hidden or outside
+  the account's libraries.
 - `POST /api/v2/profiles/{id}/allowed-titles/copy-collection` with
   `{"collection_id": ...}` allows the movies and series a personal collection
   holds now, in libraries the profile can reach (for a smart collection, what its query matches for the acting
@@ -934,9 +950,9 @@ and episodes, and when the user store has no episode rollup. "Available" and "wa
 while it belongs to a library, and is watched when its visible progress or a
 visible completed history row says so. Clients draw the episodes-left mark in a
 card's top-right status corner from the pair (see
-[card-overlays.md](architecture/card-overlays.md)). `played` still comes from the
-completion query; the counts come from one batched rollup per kind for just the
-unfinished series and seasons on the page.
+[card-overlays.md](architecture/card-overlays.md)). One batched rollup per kind
+gives both for the series and seasons on the page: a series or season is
+`played` when it has available episodes and the profile watched all of them.
 
 ## Watchlist titles outside the library
 

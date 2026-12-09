@@ -67,7 +67,10 @@ function HomeLayoutProbe() {
 }
 
 vi.mock("@/pages/Home", () => ({ default: HomeLayoutProbe }));
-vi.mock("@/lib/routeChunkPrefetch", () => ({ prefetchRouteChunks: () => () => {} }));
+vi.mock("@/lib/routeChunkPrefetch", () => ({
+  prefetchRouteChunks: () => () => {},
+  scheduleWhenIdle: () => () => {},
+}));
 vi.mock("@/player/hooks/useCodecDetection", async () => {
   const actual = await vi.importActual<typeof import("@/player/hooks/useCodecDetection")>(
     "@/player/hooks/useCodecDetection",

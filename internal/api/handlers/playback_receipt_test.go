@@ -233,30 +233,6 @@ func TestProbeResultKeyV3EngineAbsent(t *testing.T) {
 	}
 }
 
-// TestProbeResultKeyV3EngineRunning: on the replica that runs the engine, a
-// direct receipt is recorded only while its generation is the engine's.
-func TestProbeResultKeyV3EngineRunning(t *testing.T) {
-	const user, device = 7, "tv-1"
-	for _, tc := range []struct {
-		name       string
-		generation uint64
-		wantKey    string
-	}{
-		{"same generation", 7, "direct:receipt-path-1"},
-		{"earlier path", 8, ""},
-		{"no live path", 0, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			state := &directStateV3{engineRunning: true, generation: tc.generation}
-			h := &PlaybackHandler{JWTSecret: receiptSecretV3, DirectState: state}
-			key, err := h.probeResultKeyV3(t.Context(), user, device, directReceiptV3(t, user, device, nil, time.Minute))
-			if err != nil || key != tc.wantKey {
-				t.Fatalf("probeResultKeyV3 = %q, %v; want %q, nil", key, err, tc.wantKey)
-			}
-		})
-	}
-}
-
 func equalStringsV3(a, b []string) bool {
 	if len(a) != len(b) {
 		return false

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -190,29 +192,114 @@ func (n *NoopEventBus) Close() error { return nil }
 // RedisEventBus
 // ---------------------------------------------------------------------------
 
-// subscription tracks a single Redis pub/sub subscription so it can be
-// torn down on Close.
-type subscription struct {
-	pubsub *redis.PubSub
-	cancel context.CancelFunc
+// eventDispatchBuffer is the per-subscriber queue size on a shared channel,
+// matching go-redis's default PubSub channel buffer.
+const eventDispatchBuffer = 100
+
+// eventDropLogInterval throttles per-subscriber full-queue drop warnings.
+const eventDropLogInterval = 5 * time.Second
+
+// eventSubscriber receives decoded events for one Subscribe caller on its own
+// goroutine so a slow handler cannot stall another subscriber on the same
+// channel. Its bounded ring buffer drops the oldest queued event when full so
+// the shared reader never blocks and a transient burst never loses the final
+// invalidation (such as settings_changed).
+type eventSubscriber struct {
+	handler EventHandler
+	notify  chan struct{}
+
+	mu          sync.Mutex
+	ring        []Event
+	head        int
+	count       int
+	dropped     uint64
+	lastDropLog time.Time
 }
 
-// RedisEventBus implements EventBus using Redis pub/sub. Events are
-// JSON-serialized before being published.
+func newEventSubscriber(handler EventHandler) *eventSubscriber {
+	return &eventSubscriber{
+		handler: handler,
+		notify:  make(chan struct{}, 1),
+	}
+}
+
+func (s *eventSubscriber) enqueue(evt Event) (dropped uint64, shouldLog bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ring == nil {
+		s.ring = make([]Event, eventDispatchBuffer)
+	}
+	if s.count == len(s.ring) {
+		s.ring[s.head] = evt
+		s.head = (s.head + 1) % len(s.ring)
+		s.dropped++
+		now := time.Now()
+		if s.lastDropLog.IsZero() || now.Sub(s.lastDropLog) >= eventDropLogInterval {
+			s.lastDropLog = now
+			dropped = s.dropped
+			shouldLog = true
+		}
+	} else {
+		tail := (s.head + s.count) % len(s.ring)
+		s.ring[tail] = evt
+		s.count++
+	}
+	select {
+	case s.notify <- struct{}{}:
+	default:
+	}
+	return dropped, shouldLog
+}
+
+func (s *eventSubscriber) dequeue() (Event, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.count == 0 {
+		return Event{}, false
+	}
+	evt := s.ring[s.head]
+	s.ring[s.head] = Event{}
+	s.head = (s.head + 1) % len(s.ring)
+	s.count--
+	return evt, true
+}
+
+// channelSub owns the single Redis pub/sub connection shared by every
+// subscriber to one scoped Redis channel.
+type channelSub struct {
+	channel string
+
+	// ready closes once the initial SUBSCRIBE completes (or fails). While open,
+	// concurrent Subscribe calls for the same channel wait on ready instead of
+	// dialing a second connection.
+	ready   chan struct{}
+	initErr error
+
+	pubsub *redis.PubSub
+	cancel context.CancelFunc
+
+	mu   sync.Mutex
+	subs []*eventSubscriber
+}
+
+// RedisEventBus implements EventBus using Redis pub/sub. Subscribers to the
+// same channel share one Redis pub/sub connection and receive events on their
+// own goroutines, avoiding a socket per subscriber while preserving per-handler
+// isolation. Events are JSON-serialized before being published.
 type RedisEventBus struct {
 	client *redis.Client
 	// db is the database number the client selects; see redisChannel.
 	db int
 
-	// Set for a Sentinel URL only. A subscription pings its server every
-	// pingInterval and leaves one that has been silent for silenceLimit.
+	// Set for a Sentinel URL only. Each channel connection pings its server
+	// every pingInterval and leaves one that has been silent for silenceLimit.
 	pingInterval time.Duration
 	silenceLimit time.Duration
 
-	mu   sync.Mutex
-	subs []subscription
-	once sync.Once // ensures Close is idempotent
-	done chan struct{}
+	mu       sync.Mutex
+	channels map[string]*channelSub
+	once     sync.Once // ensures Close is idempotent
+	done     chan struct{}
 }
 
 // newRedisEventBus creates a RedisEventBus connected to the Redis cfg names.
@@ -228,9 +315,10 @@ func newRedisEventBus(cfg config.RedisConfig) *RedisEventBus {
 // whether the client follows the master of a Sentinel deployment.
 func newRedisEventBusFromClient(client *redis.Client, sentinel bool) *RedisEventBus {
 	bus := &RedisEventBus{
-		client: instrumentRedis(client, "events"),
-		db:     client.Options().DB,
-		done:   make(chan struct{}),
+		client:   instrumentRedis(client, "events"),
+		db:       client.Options().DB,
+		channels: make(map[string]*channelSub),
+		done:     make(chan struct{}),
 	}
 	if sentinel {
 		bus.pingInterval, bus.silenceLimit = 3*time.Second, 10*time.Second
@@ -352,50 +440,172 @@ func PublishEvent(ctx context.Context, client *redis.Client, channel string, eve
 	return client.Publish(ctx, redisChannel(channel, client.Options().DB), data).Err()
 }
 
-// Subscribe creates a Redis pub/sub subscription on the given channel,
-// scoped to the bus's database number, and spawns a goroutine that delivers
-// incoming messages to the handler.
+// Subscribe registers handler on the given channel, scoped to the bus's
+// database number. Multiple subscribers to the same channel share one Redis
+// pub/sub connection; each handler runs in its own goroutine so a slow handler
+// cannot stall another subscriber on the same channel.
 func (r *RedisEventBus) Subscribe(ctx context.Context, channel string, handler EventHandler) error {
-	subCtx, cancel := context.WithCancel(ctx)
-	pubsub := r.client.Subscribe(subCtx, redisChannel(channel, r.db))
+	scoped := redisChannel(channel, r.db)
 
-	// Wait for the subscription to be confirmed.
+	for {
+		r.mu.Lock()
+		if r.isClosed() {
+			r.mu.Unlock()
+			return errors.New("redis event bus is closed")
+		}
+		if existing, ok := r.channels[scoped]; ok {
+			r.mu.Unlock()
+			select {
+			case <-existing.ready:
+				if existing.initErr != nil {
+					// The in-flight initializer failed (for example its caller
+					// context expired); loop to retry with this caller's ctx.
+					continue
+				}
+				return r.attachSubscriber(existing, handler)
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-r.done:
+				return errors.New("redis event bus is closed")
+			}
+		}
+
+		// Claim initialization for this channel so concurrent Subscribe calls
+		// wait on cs.ready instead of opening duplicate Redis connections.
+		subCtx, cancel := context.WithCancel(ctx)
+		cs := &channelSub{channel: scoped, ready: make(chan struct{}), cancel: cancel}
+		r.channels[scoped] = cs
+		r.mu.Unlock()
+
+		return r.initChannelSub(subCtx, cancel, scoped, cs, handler)
+	}
+}
+
+func (r *RedisEventBus) initChannelSub(subCtx context.Context, cancel context.CancelFunc, scoped string, cs *channelSub, handler EventHandler) error {
+	pubsub := r.client.Subscribe(subCtx, scoped)
+
+	// Wait for the subscription to be confirmed before exposing the channel.
 	if _, err := pubsub.Receive(subCtx); err != nil {
 		cancel()
 		_ = pubsub.Close()
+		r.failChannelInit(scoped, cs, err)
 		return err
 	}
 
 	// A Sentinel subscription pings and redials for as long as the bus is
 	// open, which can be long after the caller's context has ended.
 	listenCtx, stopListening := context.WithCancel(context.Background())
-	sub := subscription{pubsub: pubsub, cancel: func() { cancel(); stopListening() }}
+
+	sub := newEventSubscriber(handler)
 
 	r.mu.Lock()
-	select {
-	case <-r.done:
-		// Close has taken the list of subscriptions and would never end
-		// this one.
+	if r.isClosed() {
 		r.mu.Unlock()
-		sub.cancel()
+		cancel()
+		stopListening()
 		_ = pubsub.Close()
-		return errors.New("redis event bus is closed")
-	default:
+		cs.initErr = errors.New("redis event bus is closed")
+		close(cs.ready)
+		return cs.initErr
 	}
-	r.subs = append(r.subs, sub)
+	cs.pubsub = pubsub
+	cs.cancel = func() { cancel(); stopListening() }
+	cs.mu.Lock()
+	cs.subs = append(cs.subs, sub)
+	cs.mu.Unlock()
+	close(cs.ready)
 	r.mu.Unlock()
 
+	go r.deliver(sub)
 	if r.silenceLimit > 0 {
 		go r.keepAlive(listenCtx, pubsub)
-		go r.listenToMaster(listenCtx, pubsub, handler)
+		go r.listenToMaster(listenCtx, pubsub, cs)
 	} else {
-		go r.listen(pubsub, handler)
+		go r.listen(pubsub, cs)
 	}
 	return nil
 }
 
-// listen reads messages from the pub/sub channel and invokes the handler.
-func (r *RedisEventBus) listen(pubsub *redis.PubSub, handler EventHandler) {
+func (r *RedisEventBus) failChannelInit(scoped string, cs *channelSub, err error) {
+	r.mu.Lock()
+	if r.channels[scoped] == cs {
+		delete(r.channels, scoped)
+	}
+	cs.initErr = err
+	close(cs.ready)
+	r.mu.Unlock()
+}
+
+func (r *RedisEventBus) attachSubscriber(cs *channelSub, handler EventHandler) error {
+	sub := newEventSubscriber(handler)
+	r.mu.Lock()
+	if r.isClosed() {
+		r.mu.Unlock()
+		return errors.New("redis event bus is closed")
+	}
+	cs.mu.Lock()
+	cs.subs = append(cs.subs, sub)
+	cs.mu.Unlock()
+	r.mu.Unlock()
+
+	go r.deliver(sub)
+	return nil
+}
+
+func (r *RedisEventBus) isClosed() bool {
+	select {
+	case <-r.done:
+		return true
+	default:
+		return false
+	}
+}
+
+func (r *RedisEventBus) deliver(sub *eventSubscriber) {
+	for {
+		for {
+			if r.isClosed() {
+				return
+			}
+			evt, ok := sub.dequeue()
+			if !ok {
+				break
+			}
+			sub.handler(evt)
+		}
+		select {
+		case <-sub.notify:
+		case <-r.done:
+			return
+		}
+	}
+}
+
+func (r *RedisEventBus) dispatch(cs *channelSub, payload string) {
+	var evt Event
+	if err := json.Unmarshal([]byte(payload), &evt); err != nil {
+		// Skip malformed messages.
+		return
+	}
+	cs.mu.Lock()
+	subs := slices.Clone(cs.subs)
+	cs.mu.Unlock()
+
+	for _, sub := range subs {
+		if dropped, shouldLog := sub.enqueue(evt); shouldLog {
+			slog.Warn("redis event bus: subscriber queue full, dropped oldest event",
+				"component", "cache",
+				"channel", cs.channel,
+				"event_type", evt.Type,
+				"dropped", dropped,
+			)
+		}
+	}
+}
+
+// listen reads messages from the shared pub/sub channel and fans them out to
+// every subscriber registered on cs.
+func (r *RedisEventBus) listen(pubsub *redis.PubSub, cs *channelSub) {
 	ch := pubsub.Channel()
 	for {
 		select {
@@ -403,12 +613,7 @@ func (r *RedisEventBus) listen(pubsub *redis.PubSub, handler EventHandler) {
 			if !ok {
 				return
 			}
-			var evt Event
-			if err := json.Unmarshal([]byte(msg.Payload), &evt); err != nil {
-				// Skip malformed messages.
-				continue
-			}
-			handler(evt)
+			r.dispatch(cs, msg.Payload)
 		case <-r.done:
 			return
 		}
@@ -425,7 +630,7 @@ func (r *RedisEventBus) listen(pubsub *redis.PubSub, handler EventHandler) {
 // deadline, keepAlive makes a healthy server answer within it, and go-redis
 // drops a connection whose deadline passes. The next connection goes to the
 // master Sentinel names at that moment.
-func (r *RedisEventBus) listenToMaster(ctx context.Context, pubsub *redis.PubSub, handler EventHandler) {
+func (r *RedisEventBus) listenToMaster(ctx context.Context, pubsub *redis.PubSub, cs *channelSub) {
 	for {
 		receiveCtx, cancel := context.WithTimeout(ctx, r.silenceLimit)
 		msg, err := pubsub.Receive(receiveCtx)
@@ -441,12 +646,7 @@ func (r *RedisEventBus) listenToMaster(ctx context.Context, pubsub *redis.PubSub
 			// A pong or a subscription confirmation.
 			continue
 		}
-		var evt Event
-		if err := json.Unmarshal([]byte(message.Payload), &evt); err != nil {
-			// Skip malformed messages.
-			continue
-		}
-		handler(evt)
+		r.dispatch(cs, message.Payload)
 	}
 }
 
@@ -485,28 +685,39 @@ func (r *RedisEventBus) keepAlive(ctx context.Context, pubsub *redis.PubSub) {
 	}
 }
 
-// Close stops all subscriber goroutines and closes the Redis client.
-// It is safe to call Close multiple times; only the first call has any
-// effect.
+// Close stops all subscriber goroutines, closes each channel's pub/sub
+// connection, and closes the Redis client. It is safe to call Close multiple
+// times; only the first call has any effect.
 func (r *RedisEventBus) Close() error {
 	var firstErr error
 	r.once.Do(func() {
 		close(r.done)
 
 		r.mu.Lock()
-		subs := r.subs
-		r.subs = nil
+		type closingChannel struct {
+			cancel context.CancelFunc
+			pubsub *redis.PubSub
+		}
+		channels := make([]closingChannel, 0, len(r.channels))
+		for _, cs := range r.channels {
+			channels = append(channels, closingChannel{cancel: cs.cancel, pubsub: cs.pubsub})
+		}
+		r.channels = nil
 		r.mu.Unlock()
 
-		// End the subscriptions' contexts before closing them. A Sentinel
-		// subscription that is redialling holds its lock until the dial
-		// ends, and Close would wait for each of them in turn.
-		for _, s := range subs {
-			s.cancel()
+		// End every channel's contexts before closing its pub/sub. A Sentinel
+		// subscription that is redialling holds its lock until the dial ends,
+		// and Close would otherwise wait for each of them in turn.
+		for _, cs := range channels {
+			if cs.cancel != nil {
+				cs.cancel()
+			}
 		}
-		for _, s := range subs {
-			if err := s.pubsub.Close(); err != nil && firstErr == nil {
-				firstErr = err
+		for _, cs := range channels {
+			if cs.pubsub != nil {
+				if err := cs.pubsub.Close(); err != nil && firstErr == nil {
+					firstErr = err
+				}
 			}
 		}
 

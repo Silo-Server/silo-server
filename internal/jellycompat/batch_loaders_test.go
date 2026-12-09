@@ -2,7 +2,6 @@ package jellycompat
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -107,58 +106,6 @@ func (r *countingItemRepo) GetItemsInLibrary(_ context.Context, contentIDs []str
 		}
 	}
 	return result, nil
-}
-
-// countingEpisodeRepo is an in-memory episodeRepoForBatchLoader fake.
-type countingEpisodeRepo struct {
-	episodesByID  map[string]*models.Episode
-	hasFilesByID  map[string]bool
-	getByIDsCalls int
-}
-
-func (r *countingEpisodeRepo) GetByIDs(_ context.Context, contentIDs []string) ([]*models.Episode, error) {
-	r.getByIDsCalls++
-	out := make([]*models.Episode, 0, len(contentIDs))
-	for _, id := range contentIDs {
-		if ep, ok := r.episodesByID[id]; ok {
-			out = append(out, ep)
-		}
-	}
-	return out, nil
-}
-
-func (r *countingEpisodeRepo) HasFilesByIDs(_ context.Context, contentIDs []string) (map[string]bool, error) {
-	out := make(map[string]bool, len(contentIDs))
-	for _, id := range contentIDs {
-		if r.hasFilesByID[id] {
-			out[id] = true
-		}
-	}
-	return out, nil
-}
-
-func (r *countingEpisodeRepo) ListBySeason(context.Context, string, int) ([]*models.Episode, error) {
-	return nil, errors.New("ListBySeason not used in fallback test")
-}
-
-func (r *countingEpisodeRepo) ListBySeries(context.Context, string) ([]*models.Episode, error) {
-	return nil, errors.New("ListBySeries not used in fallback test")
-}
-
-func (r *countingEpisodeRepo) ListBySeriesIDs(context.Context, []string) (map[string][]*models.Episode, error) {
-	return nil, errors.New("ListBySeriesIDs not used in fallback test")
-}
-
-func (r *countingEpisodeRepo) ListIDsBySeriesIDs(context.Context, []string) (map[string][]string, error) {
-	return nil, nil
-}
-
-func (r *countingEpisodeRepo) ListIDsBySeasonIDs(context.Context, []string) (map[string][]string, error) {
-	return nil, nil
-}
-
-func (r *countingEpisodeRepo) ListAdjacentInSeriesFor(context.Context, string, int, int, catalog.AccessFilter) ([]*models.Episode, error) {
-	return nil, errors.New("ListAdjacentInSeries not used in fallback test")
 }
 
 // TestFetchCompatItemsByContentIDsFallback_LibraryOutsideAllowlistShortCircuits

@@ -8,23 +8,50 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
 type S3 struct{ client *s3client.Client }
 
 func NewS3(client *s3client.Client) *S3 { return &S3{client: client} }
+
+// cacheControlFor is the Cache-Control an object at key is stored with, or ""
+// for none. The caching policy decides from the key's shape alone; a key under
+// an unserved namespace is never artwork, so it gets no header even when its
+// shape matches a class.
+func cacheControlFor(key string) string {
+	if Unserved(key) {
+		return ""
+	}
+	return artworkkey.CacheControl(key)
+}
+
+func putOptionsFor(key string) s3client.PutOptions {
+	return s3client.PutOptions{CacheControl: cacheControlFor(key)}
+}
+
 func (s *S3) Put(ctx context.Context, key string, data []byte) error {
 	if err := ValidateKey(key); err != nil {
 		return err
 	}
-	return s.client.PutObject(ctx, s.client.Bucket(), key, data)
+	return s.client.PutObjectWith(ctx, s.client.Bucket(), key, data, putOptionsFor(key))
+}
+
+// PutChecked writes data as Put does, running check once after the client's
+// mutation semaphore is taken, before the request is sent.
+func (s *S3) PutChecked(ctx context.Context, key string, data []byte, check func(context.Context) error) error {
+	if err := ValidateKey(key); err != nil {
+		return err
+	}
+	return s.client.PutObjectChecked(ctx, s.client.Bucket(), key, data, putOptionsFor(key), check)
 }
 func (s *S3) PutStream(ctx context.Context, key string, r io.Reader, contentType string) error {
 	if err := ValidateKey(key); err != nil {
 		return err
 	}
-	return s.client.PutObjectStream(ctx, s.client.Bucket(), key, r, contentType)
+	// A part size of 0 uses the client's default part size.
+	return s.client.PutObjectStreamPartsWith(ctx, s.client.Bucket(), key, r, contentType, 0, putOptionsFor(key))
 }
 
 // PutStreamParts streams an object as a multipart upload of partSize-byte
@@ -33,7 +60,7 @@ func (s *S3) PutStreamParts(ctx context.Context, key string, r io.Reader, conten
 	if err := ValidateKey(key); err != nil {
 		return err
 	}
-	return s.client.PutObjectStreamParts(ctx, s.client.Bucket(), key, r, contentType, partSize)
+	return s.client.PutObjectStreamPartsWith(ctx, s.client.Bucket(), key, r, contentType, partSize, putOptionsFor(key))
 }
 func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, ObjectInfo, error) {
 	if err := ValidateKey(key); err != nil {
@@ -68,6 +95,17 @@ func (s *S3) Delete(ctx context.Context, keys []string) (int, error) {
 		}
 	}
 	return s.client.DeleteObjects(ctx, s.client.Bucket(), keys)
+}
+
+// DeleteChecked deletes keys as Delete does, running check before each batch
+// request the client sends.
+func (s *S3) DeleteChecked(ctx context.Context, keys []string, check func(context.Context) error) (int, error) {
+	for _, key := range keys {
+		if err := ValidateKey(key); err != nil {
+			return 0, err
+		}
+	}
+	return s.client.DeleteObjectsChecked(ctx, s.client.Bucket(), keys, check)
 }
 func (s *S3) DeletePrefix(ctx context.Context, prefix string) (int, error) {
 	prefix = strings.TrimSuffix(prefix, "/")

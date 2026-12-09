@@ -539,6 +539,12 @@
       "value": "Този възел е зададен от конфигурацията за внедряване на сървъра. Премахнете го оттам и рестартирайте API сървърите, за да го управлявате тук."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Това сдвояване е изтекло, отменено или вече използвано. Започнете отново „Добавяне на Mac“ в администраторския панел."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2217,6 +2223,12 @@
       "value": "Изключено"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Яркостта се запазва само на това устройство. Другите устройства използват настройките на профила."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2749,18 @@
     {
       "type": 0,
       "value": "Изглед на субтитрите"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Задайте отделна яркост на субтитрите за възпроизвеждане в SDR, HDR и Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Яркост на субтитрите"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36472,6 +36496,12 @@
       "value": ", за да отидете на друга администраторска страница."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Яркост на субтитрите"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -45825,6 +45855,12 @@
       "value": "За да ги прехвърли, всеки човек импортира от собствения си акаунт в Plex в „Настройки → Импортиране на история“."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46143,6 +46179,12 @@
     {
       "type": 0,
       "value": "Съпоставени"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -55635,6 +55677,236 @@
       "value": "Без съвпадение"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Отворете приложението Silo Node на Mac и поставете този текст в него. Работи еднократно, в рамките на един час."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Приложение Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Добавяне на Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Отказ от сдвояването"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Персонализирани адреси"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Въведете сами двата адреса, например при обратен прокси сървър."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Локална мрежа"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Сървърът и Mac са в една и съща мрежа."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "И двете устройства са в един и същ tailnet. Tailscale трябва да работи на самата машина на сървъра, а не само в плъгина Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Как сървърът и Mac се свързват помежду си"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят адресите на този сървър, затова все още не може да се създаде сдвояване."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Копирано"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Копиране"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Създаване на сдвояване"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Използвайте Mac с Apple silicon като възел за транскодиране. Той конвертира видео със собствения си хардуер."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac отчете адрес извън вашата мрежа или Tailscale. Използвайте персонализирани адреси."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Друг възел вече използва адреса на Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Сървърът се свърза с Mac, но не можа да прочете възможностите му."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg на Mac не премина проверката за VideoToolbox. Вижте дневника на възела на Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "На адреса на Mac отговаря нещо друго. Проверете порта или използвайте персонализирани адреси."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Сървърът не може да се свърже с Mac. Ако защитната стена на Mac е включена, разрешете входящите връзки за възела Silo или използвайте персонализирани адреси."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Адрес, който сървърът използва за Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Име"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Това изглежда като публичен адрес, така че видеото на възела ще напуска вашата мрежа. Ако е възможно, използвайте локален адрес или адрес в Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac трябва да е с Apple silicon и с потребител, чиято сесия остава активна. На Mac mini без дисплей включете автоматичното влизане и не позволявайте компютърът да преминава в режим на заспиване."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Адрес, който Mac използва за този сървър"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "На Mac се извършва инсталиране. Сървърът проверява дали може да се свърже с него…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Възелът "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " е готов и конвертира видео с VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Това сдвояване е изтекло. Започнете отначало."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac продължава да опитва, докато това сдвояване не изтече."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Това сдвояване беше отменено."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Изчаква се Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Отворете „Терминал“ на Mac, поставете тази команда и натиснете Return. Работи еднократно, в рамките на един час."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Терминал"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Добавяне на Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Тази връзка не е шифрована. Използвайте я само в мрежа, на която имате доверие."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -56037,6 +56309,41 @@
     {
       "type": 0,
       "value": "Изтриване на възел"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Папка от библиотека, която този възел няма разрешение да чете:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки от библиотеки, които този възел няма разрешение да чете:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Възелът вижда тези папки, но няма разрешение да ги чете. Поправете разрешенията на папките или на Mac разрешете възела в „Системни настройки › Поверителност и сигурност › Файлове и папки“. Дотогава заданията за файлове в тях се изпълняват на друг възел или на сървъра."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56559,6 +56866,64 @@
     {
       "type": 0,
       "value": "Възел за транскодиране 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Добавяне на папка"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Възелът няма разрешение да чете тази папка. Поправете разрешенията ѝ или на Mac разрешете възела в „Системни настройки › Поверителност и сигурност › Файлове и папки“."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Папки от библиотеки на този възел"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Нужно е само когато този възел монтира библиотеката на пътища, различни от тези на сървъра, например Mac, който монтира SMB споделяне под /Volumes. Папките, които не посочите, се четат по пътя на сървъра."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Попълнете двете папки като пълни пътища, започващи с /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Възелът не вижда тази папка. Проверете дали споделянето е монтирано на него."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Същата папка на този възел"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Премахване на папка "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Папка на сървъра"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57513,6 +57878,41 @@
     {
       "type": 0,
       "value": "Мрежа"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Папка от библиотека, която липсва на този възел:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки от библиотеки, които липсват на този възел:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Заданията за файлове в липсваща папка се изпълняват на друг възел или на сървъра, докато папката не се появи отново на този възел."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -70912,6 +71312,90 @@
       "value": "Синхронизиране на онлайн маркери"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", запис "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Премахване"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Всеки адрес е посочен под източника, който пръв го е открил, така че някой от вашите записи може да се покаже в друга група, а променен адрес може да се показва два пъти за около пет минути."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Вашите обявени крайни точки"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Изведени от UDP порт "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Открити на този сървър"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Ваш запис"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Адрес на хоста"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Пренасочване на порт в рутера"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Публичен адрес чрез STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Предположен от STUN и порта"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Адреси, които този сървър предлага на устройствата"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70950,10 +71434,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Добавяне на адрес"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Допълнителни адреси, на които устройствата могат да опитат да се свържат директно с този сървър: до осем записа host:port, разделени със запетаи, като IP адреси или DNS имена. Използвайте външния порт, който рутерът или защитната стена пренасочва; той може да се различава от собствения UDP порт на сървъра."
+      "value": "До 8 допълнителни адреса, които устройствата могат да опитат – всеки е IP адрес или DNS име с външния порт, който рутерът или защитната стена пренасочва; той може да се различава от UDP порта на сървъра."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -70996,10 +71486,88 @@
       "value": "Няма устройство, свързано директно с този сървър."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Няма устройство, което да отговаря на „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Отдалечен адрес"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Търсене по устройство или акаунт"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показани "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " от "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " устройство"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Показани "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " от "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " устройства"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -71098,10 +71666,28 @@
       "value": "Буфер за изпращане на сокета"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Мрежа"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Този сървър"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Настройка на хоста"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Настройка на хоста и слушатели"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -71206,6 +71792,16 @@
       "value": "Пренасочване на портове"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Публичен IP адрес: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -71227,7 +71823,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Включването на тази опция отваря UDP порт за директни връзки и изисква от рутера да го пренасочи, когато опцията „Пренасочване на портове“ е включена. Бутонът „Изпълнение на проверка“ само проверява текущото състояние."
+      "value": "Бутонът „Изпълнение на проверка“ пита STUN сървърите за публичния адрес на този сървър и когато „Пренасочване на портове“ е включено, търси рутер, който може да пренасочва портове, без да променя нищо."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71550,16 +72146,56 @@
       "value": "Неизвестно"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Добавяне на сървър"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "До 8 записа host:port, разделени със запетаи. Оставете празно, за да се използват стойностите по подразбиране."
+      "value": "До 8 сървъра, които съобщават на Silo публичния му адрес; ако няма такива, Silo използва стойностите си по подразбиране."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN сървъри"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " устройство е свързано директно"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " устройства са свързани директно"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -74784,6 +75420,36 @@
     {
       "type": 0,
       "value": "Транскодиране от версията в 1080p вместо от 4K файла, когато има и двете."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Профил за транскодиране"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Балансиран"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "При възпроизвеждане с транскодиране балансира скоростта на кодиране и капацитета за потоци спрямо качеството на картината."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Качество"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Скорост"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -111793,6 +112459,30 @@
       "value": "Следва"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Подредба в MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Персонализирана подредба"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Опцията „Персонализирана подредба“ следва реда, зададен ръчно с Custom Order на страницата на списъка в MDBList. Оставете „Класиране в MDBList“ за списъци, които никой не е пренареждал. Частните списъци винаги идват по класирането в MDBList. За да се показват заглавията в този ред, оставете за „Подредба“ стойността „Ред в списъка“."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Класиране в MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -137721,6 +138411,12 @@
       "value": "Никой друг профил няма възрастово ограничение или ограничение по препоръчителна възраст."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Отметнатите профили могат да гледат всяко заглавие в тази колекция, дори ако е над ограничението им. Заглавията, добавени при обновяване на колекцията, също са разрешени."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137911,6 +138607,90 @@
     {
       "type": 0,
       "value": "Търси се…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекция на сървъра · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " заглавие"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекция на сървъра · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " заглавия"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекция на сървъра · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " заглавие · На пауза: тази колекция на сървъра е скрита"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Колекция на сървъра · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " заглавия · На пауза: тази колекция на сървъра е скрита"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -144409,6 +145189,12 @@
       "value": "Не можа да се провери съвместимостта на настройките"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Промяна на яркостта"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -145703,6 +146489,12 @@
     {
       "type": 0,
       "value": "Напредък"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Оценки"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -147140,7 +147932,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Еднократно копиране на историята на гледане, списъка за гледане и любимите от Emby, Plex или Jellyfin."
+      "value": "Еднократно копиране на историята на гледане от Emby, Plex или Jellyfin заедно със списъка за гледане, любимите и оценките, които източникът съхранява."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -151881,6 +152673,60 @@
       "value": "Фон и позиция"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Задайте отделна яркост на субтитрите за възпроизвеждане в SDR, HDR и Dolby Vision. Затъмнява текстови, ASS и PGS субтитри без прозрачност."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Яркост при възпроизвеждане в Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Яркост за Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Яркост при възпроизвеждане в HDR10, HDR10+ и HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Яркост за HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Обхват за визуализацията"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Яркост при възпроизвеждане със стандартен динамичен обхват."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Яркост за SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Яркост"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -152361,6 +153207,46 @@
     {
       "type": 0,
       "value": "Непрозрачност на фона"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Яркост"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Възпроизвежда се в "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Затъмнява текстови, ASS и PGS субтитри, без да ги прави прозрачни."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

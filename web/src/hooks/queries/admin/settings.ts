@@ -123,15 +123,18 @@ const ADMIN_SENSITIVE_STATUS_QUERY = {
 /**
  * Warms what every settings page waits on before it can draw, so a click on
  * Settings lands on a filled page instead of a skeleton. Call on intent
- * (hover, focus); fresh entries are left alone.
+ * (hover, focus); fresh entries are left alone. The prefetch settles once
+ * both requests have.
  */
 export function usePrefetchAdminServerSettings() {
   const queryClient = useQueryClient();
-  return () => {
+  return (): Promise<unknown> => {
     const profileContext = captureProfileRequestContext();
-    if (!profileContext) return;
-    void queryClient.prefetchQuery(adminServerSettingsQuery(profileContext));
-    void queryClient.prefetchQuery(ADMIN_SENSITIVE_STATUS_QUERY);
+    if (!profileContext) return Promise.resolve();
+    return Promise.all([
+      queryClient.prefetchQuery(adminServerSettingsQuery(profileContext)),
+      queryClient.prefetchQuery(ADMIN_SENSITIVE_STATUS_QUERY),
+    ]);
   };
 }
 

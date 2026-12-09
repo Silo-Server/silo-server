@@ -3,8 +3,6 @@ package logstream
 import (
 	"context"
 	"errors"
-	"log/slog"
-	"sync"
 	"testing"
 	"time"
 
@@ -39,26 +37,6 @@ func (b *stuckBus) Publish(ctx context.Context, _ string, _ cache.Event) error {
 
 func (b *stuckBus) Subscribe(context.Context, string, cache.EventHandler) error { return nil }
 func (b *stuckBus) Close() error                                                { return nil }
-
-// recordingBus records published events; err, when set, fails every publish.
-type recordingBus struct {
-	mu     sync.Mutex
-	events []cache.Event
-	err    error
-}
-
-func (b *recordingBus) Publish(_ context.Context, _ string, event cache.Event) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.err != nil {
-		return b.err
-	}
-	b.events = append(b.events, event)
-	return nil
-}
-
-func (b *recordingBus) Subscribe(context.Context, string, cache.EventHandler) error { return nil }
-func (b *recordingBus) Close() error                                                { return nil }
 
 func tailDrops(stream Stream, reason string) float64 {
 	return testutil.ToFloat64(tailDropped.WithLabelValues(string(stream), reason))
@@ -110,25 +88,4 @@ func publishOne(t *testing.T, hub *Hub) <-chan struct{} {
 	}
 	bus := hub.eventBus.(*stuckBus)
 	return bus.calls
-}
-
-type recordCounter struct {
-	mu sync.Mutex
-	n  int
-}
-
-func (c *recordCounter) Enabled(context.Context, slog.Level) bool { return true }
-func (c *recordCounter) Handle(context.Context, slog.Record) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.n++
-	return nil
-}
-func (c *recordCounter) WithAttrs([]slog.Attr) slog.Handler { return c }
-func (c *recordCounter) WithGroup(string) slog.Handler      { return c }
-
-func (c *recordCounter) count() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.n
 }

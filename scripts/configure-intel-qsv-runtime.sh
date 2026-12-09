@@ -1,10 +1,12 @@
 #!/bin/sh
-# Image-build selection: keep the standard package for older Intel hardware;
-# isolate modern Flex/DG2 VPL from the legacy Media SDK runtime when requested.
+# Image-build selection: keep the legacy Intel Media SDK runtime in
+# /opt/silo-ffmpeg/lib for older Intel hardware; isolate modern Flex/DG2/Arc
+# VPL (libmfx-gen) from the legacy Media SDK runtime when requested.
 set -eu
 qsv_runtime=${1-auto}
 qsv_arch=${2:-}
-qsv_lib_dir=${3:-/usr/lib/jellyfin-ffmpeg/lib}
+qsv_legacy_dir=${3:-/opt/silo-ffmpeg/lib}
+qsv_vpl_dir=${4:-/usr/lib/x86_64-linux-gnu}
 case "$qsv_runtime" in
   auto) exit 0 ;;
   vpl) ;;
@@ -14,11 +16,21 @@ if [ "$qsv_arch" != amd64 ]; then
   printf '%s\n' 'The VPL image option requires amd64 Intel graphics' >&2
   exit 1
 fi
-set -- "$qsv_lib_dir"/libmfx-gen.so.*
-if [ ! -f "$1" ]; then
-  printf '%s\n' 'The Jellyfin modern Intel VPL GPU runtime is missing' >&2
+vpl_found=0
+for candidate in "$qsv_vpl_dir"/libmfx-gen.so.* "$qsv_legacy_dir"/libmfx-gen.so.*; do
+  if [ -f "$candidate" ]; then
+    vpl_found=1
+    break
+  fi
+done
+if [ "$vpl_found" -ne 1 ]; then
+  printf '%s\n' 'The modern Intel VPL GPU runtime (libmfx-gen) is missing' >&2
   exit 1
 fi
-# Keep the dispatcher, modern runtime, iHD driver and their dependencies.
-# Removing symlinks as well as the versioned file prevents dispatcher fallback.
-rm -f "$qsv_lib_dir"/libmfxhw64.so*
+# Keep the libvpl dispatcher, modern libmfx-gen runtime, iHD driver and their
+# dependencies. Removing symlinks, versioned files, and legacy plugins prevents
+# dispatcher fallback to Media SDK 1.35.
+rm -rf "$qsv_legacy_dir"/libmfxhw64.so* "$qsv_legacy_dir"/mfx
+if [ "$qsv_legacy_dir" = "/opt/silo-ffmpeg/lib" ] && command -v ldconfig >/dev/null 2>&1; then
+  ldconfig
+fi

@@ -9,7 +9,6 @@ import {
 } from "@/player/stillWatching";
 import { useSeekPreferences } from "@/hooks/queries/seekPreferences";
 import {
-  lazy,
   Suspense,
   useCallback,
   useContext,
@@ -38,7 +37,7 @@ import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import { codeNumber, numberText, useT, type Translate } from "@/i18n";
+import { codeNumber, lazyWithExtraMessages, numberText, useT, type Translate } from "@/i18n";
 import { fetchCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { useContinueWatching } from "@/hooks/queries/progress";
 import {
@@ -97,21 +96,22 @@ import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
 
-const WatchPage = lazy(() =>
-  import("@/player/components/WatchPage").then((module) => ({ default: module.WatchPage })),
+const importWatchPage = () => import("@/player/components/WatchPage");
+const WatchPage = lazyWithExtraMessages(() =>
+  importWatchPage().then((module) => ({ default: module.WatchPage })),
 );
 
-// The post-roll screen animates with framer-motion, which is too large to load
-// on every launch for a screen that only appears at the end of an episode. The
-// host fetches it once an episode is playing, well before post-roll can begin.
+// The post-roll screen only appears at the end of an episode, so keep it out of
+// the launch bundle. The host fetches it once an episode is playing, well before
+// post-roll can begin.
 const importPlayingNextScreen = () => import("@/player/components/PlayingNextScreen");
-const PlayingNextScreen = lazy(() =>
+const PlayingNextScreen = lazyWithExtraMessages(() =>
   importPlayingNextScreen().then((module) => ({ default: module.PlayingNextScreen })),
 );
 
 // A shuffle's post-roll wraps the same screen; it loads only during shuffles.
 const importShufflePlayingNext = () => import("./ShufflePlayingNext");
-const ShufflePlayingNext = lazy(importShufflePlayingNext);
+const ShufflePlayingNext = lazyWithExtraMessages(importShufflePlayingNext);
 
 let playingNextScreenPrefetched = false;
 let shufflePlayingNextPrefetched = false;
@@ -411,9 +411,14 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        // When transitioning from post-roll, explicitly set foreground state
-        // before navigating so the new route picks up the correct mode immediately.
-        if (current.mode === "post-roll") {
+        // Eagerly kick off WatchPage chunk loading and dispatch foreground
+        // playback state before routing so watch-detail and playback start do
+        // not wait for WatchRoute's lazy mount and passive effect cycle. A
+        // start for the request already loaded (a title in picture-in-picture
+        // brought back with the same parameters) is left to the route sync,
+        // which keeps its transport; a fresh state would drop it.
+        void importWatchPage();
+        if (current.mode === "post-roll" || currentRequestKey !== request.requestKey) {
           dispatch({
             type: "START_PLAYBACK",
             request,
@@ -423,6 +428,7 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
 
         navigate(buildWatchHref(request), {
           state: buildWatchLocationState(request),
+          viewTransition: false,
         });
       };
 

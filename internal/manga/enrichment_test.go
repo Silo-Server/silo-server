@@ -18,19 +18,6 @@ type fakeMangaMetadataProvider struct {
 	getErr    error
 }
 
-type fakeMangaProviderIDOwner struct {
-	ownerByID map[string]string
-}
-
-func (f *fakeMangaProviderIDOwner) FindContentIDByProviderIDs(_ context.Context, ids map[string]string, _ string, exclude string) (string, error) {
-	for _, providerID := range ids {
-		if owner := f.ownerByID[providerID]; owner != "" && owner != exclude {
-			return owner, nil
-		}
-	}
-	return "", nil
-}
-
 func (f *fakeMangaMetadataProvider) Slug() string       { return f.slug }
 func (f *fakeMangaMetadataProvider) Name() string       { return f.slug }
 func (f *fakeMangaMetadataProvider) ForTypes() []string { return []string{"manga"} }
@@ -118,22 +105,6 @@ func TestEnrichWithProvidersRetriesProviderErrorBeforeAuthorMismatch(t *testing.
 	if !errors.Is(err, providerErr) {
 		t.Fatalf("enrichment error = %v, want provider failure to remain retryable", err)
 	}
-}
-
-type failingMangaProviderIDRepository struct {
-	err error
-}
-
-func (f *failingMangaProviderIDRepository) GetByContentIDs(context.Context, []string) (map[string][]*models.MediaItemProviderID, error) {
-	return nil, nil
-}
-
-func (f *failingMangaProviderIDRepository) ReplaceByContentID(context.Context, string, map[string]string) error {
-	return f.err
-}
-
-func (f *failingMangaProviderIDRepository) FindContentIDByProviderIDs(context.Context, map[string]string, string, string) (string, error) {
-	return "", nil
 }
 
 // An item with no author has no author check after GetMetadata, so a partial

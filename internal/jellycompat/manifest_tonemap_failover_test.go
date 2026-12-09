@@ -614,6 +614,7 @@ func useLocalToneMapFFmpeg(t *testing.T, handler *PlaybackHandler, source Playba
 	handler.TranscodeDir = t.TempDir()
 	handler.FFmpegPath = filepath.Join(t.TempDir(), "ffmpeg")
 	ffmpegScript := "#!/bin/sh\n" + prelude +
+		"case \" $* \" in *\" -filters \"*|*\" -h \"*|*\" -f lavfi \"*) exit 0;; esac\n" +
 		"out=\"\"\n" +
 		"for arg in \"$@\"; do case \"$arg\" in *.m3u8) out=\"$(dirname \"$arg\")\";; esac; done\n" +
 		"mkdir -p \"$out\"\n" +

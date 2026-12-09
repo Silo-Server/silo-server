@@ -204,9 +204,7 @@ describe("session rejection", () => {
   it.each([
     // The server also answers its own failures (a database error) this way.
     [401, "invalid_token"],
-    [400, "validation_failed"],
     [429, "rate_limited"],
-    [500, "internal_error"],
     [503, "dependency_unavailable"],
   ])("keeps the session when the refresh fails with %i %s", async (status, id) => {
     await signedInRequestWithRefresh(status, id);

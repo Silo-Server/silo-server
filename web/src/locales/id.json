@@ -539,6 +539,12 @@
       "value": "Node ini ditetapkan oleh konfigurasi deployment server. Hapus node ini di sana, lalu mulai ulang server API agar dapat mengelolanya di sini."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Penyandingan ini sudah kedaluwarsa, dibatalkan, atau sudah digunakan. Mulai “Tambahkan Mac” lagi di Admin."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2184,6 +2190,12 @@
       "value": "Nonaktif"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Kecerahan hanya disimpan di perangkat ini. Perangkat lain menggunakan pengaturan profil."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2704,6 +2716,18 @@
     {
       "type": 0,
       "value": "Tampilan subtitel"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Atur kecerahan subtitel secara terpisah untuk pemutaran SDR, HDR, dan Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Kecerahan subtitel"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -32700,6 +32724,12 @@
       "value": " untuk beralih ke halaman admin lain."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Kecerahan subtitel"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -40599,6 +40629,12 @@
       "value": "Untuk memindahkannya, setiap orang mengimpor dari akun Plex mereka sendiri di Pengaturan → Impor riwayat."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Rating"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -40877,6 +40913,12 @@
     {
       "type": 0,
       "value": "Cocok"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Rating"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -49451,6 +49493,232 @@
       "value": "Belum dicocokkan"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Buka aplikasi Silo Node di Mac, lalu tempel teks ini ke dalamnya. Teks ini hanya berfungsi sekali, dalam waktu satu jam."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Aplikasi Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Tambahkan Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Batalkan penyandingan"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Alamat kustom"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Ketik sendiri kedua alamat, misalnya di belakang reverse proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Jaringan lokal"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Server dan Mac berada di jaringan yang sama."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Keduanya berada di tailnet yang sama. Tailscale harus berjalan di mesin server itu sendiri, tidak hanya di plugin Tailscale Silo."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Cara server dan Mac saling terhubung"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat alamat server ini, jadi penyandingan belum dapat dibuat."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Disalin"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Salin"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Buat penyandingan"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Gunakan Mac dengan Apple silicon sebagai node transkode. Mac ini mengonversi video dengan perangkat kerasnya sendiri."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac melaporkan alamat di luar jaringan Anda atau Tailscale. Gunakan alamat kustom."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Node lain sudah menggunakan alamat Mac ini."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Server dapat menjangkau Mac, tetapi tidak dapat membaca kemampuan Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg di Mac tidak lolos pemeriksaan VideoToolbox. Lihat log node di Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Ada layanan lain yang menjawab di alamat Mac. Periksa port, atau gunakan alamat kustom."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Server tidak dapat menjangkau Mac. Jika firewall Mac aktif, izinkan koneksi masuk untuk node Silo, atau gunakan alamat kustom."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat yang digunakan server untuk Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nama"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Ini tampaknya alamat publik, sehingga video node akan keluar dari jaringan Anda. Gunakan alamat lokal atau Tailscale jika memungkinkan."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac memerlukan Apple silicon dan pengguna yang tetap masuk. Di Mac mini tanpa layar, aktifkan login otomatis, dan cegah Mac masuk ke mode tidur."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat yang digunakan Mac untuk server ini"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac sedang menginstal. Server sedang memeriksa apakah dapat menjangkau Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " siap dan mengonversi video dengan VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Penyandingan ini sudah kedaluwarsa. Mulai lagi."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac akan terus mencoba sampai penyandingan ini kedaluwarsa."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Penyandingan ini dibatalkan."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Menunggu Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Buka Terminal di Mac, tempel perintah ini, lalu tekan Return. Perintah ini hanya berfungsi sekali, dalam waktu satu jam."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Tambahkan Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Koneksi ini tidak dienkripsi. Gunakan hanya di jaringan yang Anda percayai."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -49769,6 +50037,33 @@
     {
       "type": 0,
       "value": "Hapus node"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " folder perpustakaan yang tidak boleh dibaca node ini:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Node melihat folder ini tetapi tidak boleh membacanya. Perbaiki izin folder, atau di Mac, izinkan node di Pengaturan Sistem › Privasi & Keamanan › File & Folder. Sampai saat itu, pekerjaan untuk file di folder ini berjalan di node lain atau di server."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -50275,6 +50570,64 @@
     {
       "type": 0,
       "value": "Node Transkode 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Tambahkan folder"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Node tidak boleh membaca folder ini. Perbaiki izin folder ini, atau di Mac, izinkan node di Pengaturan Sistem › Privasi & Keamanan › File & Folder."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Folder perpustakaan di node ini"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Hanya diperlukan jika node ini me-mount perpustakaan di path yang berbeda dari server, seperti Mac yang me-mount share SMB di bawah /Volumes. Folder yang tidak Anda cantumkan dibaca di path server."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Isi kedua folder sebagai path lengkap yang diawali dengan /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Node tidak dapat melihat folder ini. Periksa apakah share sudah di-mount di node ini."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Folder yang sama di node ini"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Hapus folder "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Folder di server"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -51147,6 +51500,33 @@
     {
       "type": 0,
       "value": "Jaringan"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " folder perpustakaan tidak ada di node ini:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Pekerjaan untuk file di folder yang hilang berjalan di node lain atau di server sampai folder itu kembali ada di node ini."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -63513,6 +63893,90 @@
       "value": "Sinkronkan penanda online"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", entri "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Hapus"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Setiap alamat dicantumkan di bawah sumber yang pertama kali menemukannya, sehingga salah satu entri Anda dapat muncul di grup lain, dan alamat yang berubah dapat muncul dua kali selama sekitar lima menit."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Endpoint yang Anda umumkan"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Diturunkan dari port UDP "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Terdeteksi di server ini"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Entri Anda"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Alamat host"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Pemetaan port router"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Alamat publik melalui STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Ditebak dari STUN dan port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Alamat yang ditawarkan server ini ke perangkat"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -63551,10 +64015,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Tambahkan alamat"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Alamat tambahan yang dapat dicoba perangkat untuk menjangkau server ini secara langsung: hingga delapan entri host:port, dipisahkan koma, berupa alamat IP atau nama DNS. Gunakan port luar yang diteruskan router atau firewall Anda; port ini dapat berbeda dari port UDP server itu sendiri."
+      "value": "Hingga 8 alamat tambahan yang dapat dicoba perangkat, masing-masing berupa alamat IP atau nama DNS dengan port luar yang diteruskan router atau firewall Anda, yang dapat berbeda dari port UDP server."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -63597,10 +64067,64 @@
       "value": "Tidak ada perangkat yang terhubung langsung ke server ini."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Tidak ada perangkat yang cocok dengan “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Alamat jarak jauh"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Cari berdasarkan perangkat atau akun"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menampilkan "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " dari "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " perangkat"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -63699,10 +64223,28 @@
       "value": "Buffer pengiriman socket"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Jaringan"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Server ini"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Penyesuaian host"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Penyetelan host dan listener"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -63807,6 +64349,16 @@
       "value": "Pemetaan port"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "IP publik: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -63828,7 +64380,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Mengaktifkan opsi ini akan membuka port UDP untuk koneksi langsung dan meminta router Anda meneruskannya saat Pemetaan port aktif. Jalankan pemeriksaan hanya memeriksa status saat ini."
+      "value": "Jalankan pemeriksaan meminta alamat publik server ini dari server STUN dan, saat Pemetaan port aktif, mencari router yang dapat memetakan port, tanpa mengubah apa pun."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -64151,16 +64703,44 @@
       "value": "Tidak diketahui"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Tambahkan server"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Hingga 8 entri host:port yang dipisahkan koma. Kosongkan untuk menggunakan default."
+      "value": "Hingga 8 server yang memberi tahu Silo alamat publiknya; jika tidak ada, Silo menggunakan server default."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "Server STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " perangkat terhubung langsung"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -67317,6 +67897,36 @@
     {
       "type": 0,
       "value": "Transkode dari versi 1080p alih-alih file 4K jika keduanya tersedia."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Preset transkode"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Seimbang"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Menyeimbangkan kecepatan encoding dan kapasitas stream dengan kualitas gambar untuk pemutaran yang ditranskode."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kualitas"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Kecepatan"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -101480,6 +102090,30 @@
       "value": "Mengikuti"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "Urutan MDBList"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Urutan kustom"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Urutan kustom mengikuti urutan yang diatur secara manual dengan Custom Order di halaman MDBList daftar ini. Gunakan peringkat MDBList untuk daftar yang tidak pernah diurutkan ulang. Daftar privat selalu menggunakan peringkat MDBList. Untuk menampilkan judul dalam urutan ini, biarkan Urutan disetel ke Urutan daftar."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "Peringkat MDBList"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -125552,6 +126186,12 @@
       "value": "Tidak ada profil lain yang memiliki batas rating usia atau batas usia anjuran."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Profil yang dicentang dapat menonton setiap judul di koleksi ini meskipun melebihi batasnya. Judul yang ditambahkan saat koleksi diperbarui juga diizinkan."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -125742,6 +126382,58 @@
     {
       "type": 0,
       "value": "Mencari…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Koleksi server · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " judul"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Koleksi server · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " judul · Dijeda: koleksi server ini disembunyikan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -131878,6 +132570,12 @@
       "value": "Tidak dapat memeriksa kompatibilitas pengaturan"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Ubah kecerahan"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -132968,6 +133666,12 @@
     {
       "type": 0,
       "value": "Progres"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Rating"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -134383,7 +135087,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Salin riwayat menonton, daftar tonton, dan favorit dari Emby, Plex, atau Jellyfin satu kali."
+      "value": "Salin riwayat menonton satu kali dari Emby, Plex, atau Jellyfin, beserta daftar tonton, favorit, dan rating yang disimpan sumber tersebut."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -138917,6 +139621,60 @@
       "value": "Latar & Posisi"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Atur kecerahan subtitel secara terpisah untuk pemutaran SDR, HDR, dan Dolby Vision. Meredupkan subtitel teks, ASS, dan PGS tanpa transparansi."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk pemutaran Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk pemutaran HDR10, HDR10+, dan HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Rentang pratinjau"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk pemutaran rentang dinamis standar."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Kecerahan"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -139397,6 +140155,46 @@
     {
       "type": 0,
       "value": "Opasitas latar belakang"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Kecerahan"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Diputar dalam "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Meredupkan subtitel teks, ASS, dan PGS tanpa membuatnya transparan."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

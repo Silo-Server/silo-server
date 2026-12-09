@@ -13,6 +13,8 @@ import {
 import { detectFormFactor } from "./form-factor";
 import { networkInformation, type NetworkInformationLike } from "./network-information";
 import type { ProbeMode, ProbeResult } from "./probe-meter";
+import { seedPlaybackCapabilitiesV2 } from "./start-v2";
+import { preconnectToStreamOrigin } from "./stream-url";
 
 /**
  * The connection speed test (docs/design/2026-10-17-buffering-quality.md,
@@ -73,6 +75,10 @@ interface ProbeSchedule {
 
 async function probeSchedule(): Promise<ProbeSchedule> {
   const cap = await v2("GET /api/v2/playback/capabilities");
+  seedPlaybackCapabilitiesV2({ apiBaseUrl: "/api/v2" }, cap);
+  if (cap.bandwidth_probe_url) {
+    preconnectToStreamOrigin(cap.bandwidth_probe_url);
+  }
   const reporting = cap.features.includes("connection_speed_v1") && !!cap.bandwidth_probe_url;
   if (!reporting) {
     return {

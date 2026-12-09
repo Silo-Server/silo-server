@@ -13,5 +13,3 @@ func (f *fakeAdminCollections) AdminCollectionTemplateCatalog(context.Context) t
 	}
 	return templates.CatalogDefault()
 }
-
-const adminTemplatesPath = "/api/v2/admin/collections/templates"
