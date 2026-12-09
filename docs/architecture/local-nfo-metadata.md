@@ -748,18 +748,21 @@ one action per slot (`selectLocalArtwork`):
    season poster and episode still keep their art, and a banner, logo, thumb,
    clear art or disc slot holding a local source clears.
 
-A write that corrects the match (an Identify, or a manual refresh with a
-corrected NFO; see the rules for a corrected match above), written in the
-item's own language, starts the selector from the stored art without the
-previous match's provider artwork, so rule 4's keep restores none of it. A slot
-whose art was only that provider artwork takes the winning local candidate or
-the new match's image, and ends empty when there is neither. Locked slots and
-slots holding a library's local source, an upload or a video frame follow the
-rules above as for any other write.
+A write that corrects the match (a manual refresh with a corrected NFO; see
+the rules for a corrected match above), written in the item's own language,
+starts the selector from the stored art without the previous match's provider
+artwork, so rule 4's keep restores none of it. A slot whose art was only that
+provider artwork takes the winning local candidate or the new match's image,
+and ends empty when there is neither. Locked slots and slots holding a
+library's local source, an upload or a video frame follow the rules above as
+for any other write. An Identify reads no local files, since the admin's choice
+outranks them, so it takes no fence, runs no selector and stores no
+observation: it writes the item's art as a write of a title held by one library
+does.
 
 A title held by one library with no stored row takes none of this and writes as
-it did before. When a title falls back to one library the rows of the others
-are removed. Seasons and episodes select per exact child: a season's libraries
+it did before. When a title falls back to one library, every row of the title
+is removed, that library's too, since a title held by one library needs none. Seasons and episodes select per exact child: a season's libraries
 are the libraries holding any of its episodes, a write replaces the rows only of
 the children and slots it read cleanly, and it stores them after the child rows
 and their cache jobs were written. When a library's files that held a child's art

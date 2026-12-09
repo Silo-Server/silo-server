@@ -588,11 +588,12 @@ func selectionProviderImageWithoutProbe(t *testing.T) {
 	}
 }
 
-// An Identify that corrects a title two libraries hold drops the previous
-// match's provider artwork where the new match has none: the selector keeps a
-// slot nothing replaces, and what it keeps starts from the stored art without
-// that artwork. The art library B's files own, which B has no view of here,
-// stays.
+// A manual refresh whose corrected NFO moves a title two libraries hold to
+// another match drops the previous match's provider artwork where the new
+// match has none: the selector keeps a slot nothing replaces, and what it keeps
+// starts from the stored art without that artwork. The art library B's files
+// own, which B has no view of here, stays. (An Identify reads no local files,
+// so it takes no fence and runs no selector.)
 func selectionCorrectionDropsPreviousArt(t *testing.T) {
 	f := newSelectionFixture(t)
 	bFanart := artworkCandidate(1, f.b.file("fanart.jpg"))
@@ -604,14 +605,16 @@ func selectionCorrectionDropsPreviousArt(t *testing.T) {
 	f.a.src.set(LocalArtworkView{ArtworkSlotPoster: knownSlot(), ArtworkSlotBanner: knownSlot()})
 
 	ctx := withLocalItemArtworkView(context.Background(), f.a.id, f.a.src, ImageRequest{})
-	_, err := f.service.mergeAndPersist(ctx,
-		ProcessRequest{ContentID: f.id, Mode: ModeIdentify, Language: "en", FolderID: strconv.Itoa(f.a.id), identityCorrection: true},
+	result, err := f.service.mergeAndPersist(ctx,
+		ProcessRequest{ContentID: f.id, Mode: ModeManualRefresh, Language: "en", FolderID: strconv.Itoa(f.a.id), identityCorrection: true},
 		&MetadataResult{HasMetadata: true, Title: "Film", ProviderIDs: map[string]string{"tmdb": strconv.FormatInt(900_000_000+f.nonce, 10)}},
 		f.a.src.images(), nil, nil, "movie")
 	if err != nil {
-		t.Fatalf("Identify in library A: %v", err)
+		t.Fatalf("corrected refresh in library A: %v", err)
 	}
-	item := f.item(f.id)
+	// The correction moves the title to its new match's ID.
+	f.seeded = append(f.seeded, result.ContentID)
+	item := f.item(result.ContentID)
 	if item.PosterPath != "" || item.PosterSourcePath != "" {
 		t.Errorf("poster = %q from %q, want none: the previous match's image", item.PosterPath, item.PosterSourcePath)
 	}
@@ -625,7 +628,7 @@ func selectionCorrectionDropsPreviousArt(t *testing.T) {
 // every library offers, so a write in one library never changes art another
 // library owns and cannot be heard from, whatever order the libraries write in.
 func TestLocalArtworkSelectionItemDB(t *testing.T) {
-	t.Run("identify_correction_drops_previous_art", selectionCorrectionDropsPreviousArt)
+	t.Run("correction_drops_previous_art", selectionCorrectionDropsPreviousArt)
 	t.Run("unknown_owner_kept", selectionUnknownOwnerKept)
 	t.Run("trace_order_independent", selectionTraceOrderIndependent)
 	t.Run("unreadable_kept", selectionUnreadableKept)
