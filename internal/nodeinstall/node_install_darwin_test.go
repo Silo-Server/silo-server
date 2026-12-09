@@ -241,7 +241,7 @@ func TestCheckServerReadyKeepsAPathPrefix(t *testing.T) {
 		if err := (nodeInstallSettings{server: url, port: 8100}).validateAllButKey(); err != nil {
 			t.Fatalf("--server %q: %v", url, err)
 		}
-		if err := checkServerReady(context.Background(), url); err != nil {
+		if err := checkServerReady(context.Background(), url, ""); err != nil {
 			t.Fatalf("--server %q: %v", url, err)
 		}
 	}

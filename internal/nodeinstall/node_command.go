@@ -26,6 +26,8 @@ import (
 )
 
 const nodeCommandUsage = `usage:
+  silo node install --pair TEXT [--port N] [--json]
+      Install this Mac's transcode node from Admin > Nodes > Add a Mac
   silo node install [--server URL] [--new-key] [--port N]
       Install this Mac's transcode node as a LaunchAgent, or upgrade it to this binary
   silo node uninstall
@@ -33,7 +35,8 @@ const nodeCommandUsage = `usage:
   silo node version
       Print this build's revision and build number`
 
-const nodeInstallUsage = `usage: silo node install [--server URL] [--new-key] [--port N]
+const nodeInstallUsage = `usage: silo node install --pair TEXT [--port N] [--json]
+       silo node install [--server URL] [--new-key] [--port N]
 
 Installs this Mac's transcode node as a LaunchAgent for the current user, or
 upgrades it to this binary. A rerun keeps every value it is not given, and any
@@ -45,6 +48,9 @@ time and with --new-key. To script an install, pipe the key in on standard
 input instead. It is never taken from the command line, where other users of
 this Mac could read it.
 
+  --pair TEXT    the pairing text from Admin > Nodes > Add a Mac, which
+                 names the server and replaces --server and the key prompt
+  --json         print progress as JSON lines (for the Silo Node app)
   --server URL   the Silo server's URL as this Mac reaches it, such as
                  http://localhost:8090 (required the first time)
   --new-key      replace the installed node key
@@ -127,6 +133,16 @@ type nodeInstallSettings struct {
 	server string
 	key    string
 	port   int
+	// spki pins the server's TLS key (transcodenode.EnvCoreSPKI): set by a
+	// pairing whose server address is direct.
+	spki string
+	// pair is the pairing text of an install from Add a Mac; json asks for
+	// machine-readable progress. Neither is stored.
+	pair string
+	json bool
+	// pairedServer marks an install from a pairing, whose address the server
+	// finds itself.
+	pairedServer bool
 }
 
 // parseNodeInstallFlags reads install's flags. help reports -h or --help.
@@ -136,6 +152,8 @@ func parseNodeInstallFlags(args []string) (given nodeInstallSettings, help bool,
 	flags.StringVar(&given.server, "server", "", "")
 	newKey := flags.Bool("new-key", false, "")
 	flags.IntVar(&given.port, "port", 0, "")
+	flags.StringVar(&given.pair, "pair", "", "")
+	flags.BoolVar(&given.json, "json", false, "")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nodeInstallSettings{}, true, nil
@@ -146,6 +164,10 @@ func parseNodeInstallFlags(args []string) (given nodeInstallSettings, help bool,
 		return nodeInstallSettings{}, false, errors.New(nodeInstallUsage)
 	}
 	given.server = strings.TrimSpace(given.server)
+	given.pair = strings.TrimSpace(given.pair)
+	if given.pair != "" && (given.server != "" || *newKey) {
+		return nodeInstallSettings{}, false, errors.New("--pair names the server and brings the key: leave out --server and --new-key")
+	}
 	if *newKey {
 		given.key = nodeKeyPrompt
 	}
@@ -158,6 +180,8 @@ func parseNodeInstallFlags(args []string) (given nodeInstallSettings, help bool,
 			err = errors.New("--port must be between 1 and 65535")
 		case f.Name == "server" && given.server == "":
 			err = errors.New("--server needs a value")
+		case f.Name == "pair" && given.pair == "":
+			err = errors.New("--pair needs the pairing text from Admin")
 		}
 	})
 	return given, false, err
@@ -168,7 +192,14 @@ func parseNodeInstallFlags(args []string) (given nodeInstallSettings, help bool,
 func mergeNodeInstall(stored, given nodeInstallSettings) nodeInstallSettings {
 	merged := stored
 	if given.server != "" {
+		// A pin belongs to the server it was given with.
+		if given.server != stored.server {
+			merged.spki = given.spki
+		}
 		merged.server = given.server
+	}
+	if given.spki != "" {
+		merged.spki = given.spki
 	}
 	if given.key != "" {
 		merged.key = given.key
@@ -179,12 +210,13 @@ func mergeNodeInstall(stored, given nodeInstallSettings) nodeInstallSettings {
 	if merged.port == 0 {
 		merged.port = defaultNodeInstallPort
 	}
+	merged.pairedServer = given.pairedServer
 	return merged
 }
 
 // nodeEnvManaged are the node.env variables the installer writes. A node key
 // set directly would clash with the key file, so it is dropped as well.
-var nodeEnvManaged = []string{"MODE", transcodenode.EnvCoreURL, transcodenode.EnvNodeKey + envutil.SecretFileSuffix, "PORT", transcodenode.EnvNodeKey}
+var nodeEnvManaged = []string{"MODE", transcodenode.EnvCoreURL, transcodenode.EnvCoreSPKI, transcodenode.EnvNodeKey + envutil.SecretFileSuffix, "PORT", transcodenode.EnvNodeKey}
 
 // storedNodeInstall reads an existing install's settings from its node.env
 // and node-key contents. extra holds the other variables in node.env, which
@@ -194,7 +226,8 @@ func storedNodeInstall(env, key []byte) (stored nodeInstallSettings, extra map[s
 	if err != nil {
 		return nodeInstallSettings{}, nil, fmt.Errorf("node.env: %w", err)
 	}
-	stored = nodeInstallSettings{server: strings.TrimSpace(values[transcodenode.EnvCoreURL]), key: strings.TrimSpace(string(key))}
+	stored = nodeInstallSettings{server: strings.TrimSpace(values[transcodenode.EnvCoreURL]), key: strings.TrimSpace(string(key)),
+		spki: strings.TrimSpace(values[transcodenode.EnvCoreSPKI])}
 	if port, err := strconv.Atoi(strings.TrimSpace(values["PORT"])); err == nil {
 		stored.port = port
 	}
@@ -237,6 +270,9 @@ func renderNodeEnv(s nodeInstallSettings, keyFile string, extra map[string]strin
 		{transcodenode.EnvCoreURL, s.server},
 		{transcodenode.EnvNodeKey + envutil.SecretFileSuffix, keyFile},
 		{"PORT", strconv.Itoa(s.port)},
+	}
+	if s.spki != "" {
+		entries = append(entries, [2]string{transcodenode.EnvCoreSPKI, s.spki})
 	}
 	for _, name := range slices.Sorted(maps.Keys(extra)) {
 		entries = append(entries, [2]string{name, extra[name]})

@@ -101,6 +101,7 @@ import {
   nodeUsesVideoToolbox,
 } from "./adminNodesPresentation";
 import { NodeRoutingSettings } from "@/pages/admin-settings/NodeRoutingSettings";
+import { AddMacDialog } from "@/components/admin/nodes/AddMacDialog";
 
 type NodeType = "proxy" | "transcode";
 
@@ -832,6 +833,8 @@ interface NodeSectionProps {
   onSetDrain: (node: StreamNode, requested: boolean) => void;
   settingDrainId: StreamNode["id"] | null;
   onKey?: (node: StreamNode) => void;
+  /** Opens Add a Mac; only against a server that can pair a Mac. */
+  onAddMac?: () => void;
 }
 
 function NodeSection({
@@ -852,6 +855,7 @@ function NodeSection({
   onSetDrain,
   settingDrainId,
   onKey,
+  onAddMac,
 }: NodeSectionProps) {
   const t = useT();
   const addLabel =
@@ -870,9 +874,16 @@ function NodeSection({
           </h2>
           <Badge variant="secondary">{nodes.length}</Badge>
         </div>
-        <Button size="sm" onClick={onAdd}>
-          <Plus className="me-1 h-4 w-4" /> {addLabel}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onAddMac ? (
+            <Button size="sm" variant="outline" onClick={onAddMac}>
+              <Plus className="me-1 h-4 w-4" /> {t("web.admin.nodes.addMac.button")}
+            </Button>
+          ) : null}
+          <Button size="sm" onClick={onAdd}>
+            <Plus className="me-1 h-4 w-4" /> {addLabel}
+          </Button>
+        </div>
       </div>
 
       {infoBanner}
@@ -1631,6 +1642,8 @@ export default function AdminNodes() {
   const toggleMutation = useToggleNode();
   const { data: nodeCapabilities } = useAdminNodeCapabilities();
   const [keyTarget, setKeyTarget] = useState<NodeKeyTarget | null>(null);
+  const [addMacOpen, setAddMacOpen] = useState(false);
+  const canPairMac = nodeCapabilities?.mac_pairing === true;
   // Key controls appear only against a server that can issue keys.
   const canIssueKeys = nodeCapabilities?.node_keys === true;
   const handleKey = canIssueKeys
@@ -1760,6 +1773,7 @@ export default function AdminNodes() {
         activeGroup={activeGroup}
         onClearGroup={() => setGroupFilter(null)}
         onAdd={() => handleAdd("transcode")}
+        onAddMac={canPairMac ? () => setAddMacOpen(true) : undefined}
         onEdit={handleEdit}
         onDelete={handleDelete}
         onToggle={(node) => toggleMutation.mutate(node)}
@@ -1819,6 +1833,7 @@ export default function AdminNodes() {
       </Dialog>
 
       {keyTarget && <NodeKeyDialog target={keyTarget} onClose={() => setKeyTarget(null)} />}
+      {canPairMac && <AddMacDialog open={addMacOpen} onOpenChange={setAddMacOpen} />}
     </div>
   );
 }

@@ -188,6 +188,11 @@ before nodes took their configuration and authority from the API, or reports
 `key_rejected`, as unhealthy, and logs the reason with the transition. Both
 answers are still `200`.
 
+A paired Mac node also carries `pairing` (`state`, and `reason` after a failed
+check of its address) from its last address report until the API puts it in
+service. The Silo Node app shows it instead of "ready"; the API reads its own
+pairing record and ignores the field.
+
 Proxy subtitle and attached-font GET routes retain
 `/stream/subtitles/{token}/{track}` and its `/fonts` suffix. The inventory's
 `public` middleware class does not mean anonymous access: the handler verifies

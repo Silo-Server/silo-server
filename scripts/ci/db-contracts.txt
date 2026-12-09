@@ -1775,6 +1775,8 @@
 # Two transcode nodes cannot share a canonical URL.
 ./internal/nodepool TestIssueNodeKeyDB
 ./internal/nodepool TestTranscodeNodeURLsAreUniqueDB
+./internal/nodepool TestPairingRedeemAndConfirmDB
+./internal/nodepool TestCommitAddressFencedDB
 
 # Transcode node source access: local or core is stored configuration that
 # moves the admin revision and pool generation; a proxy can only hold local,

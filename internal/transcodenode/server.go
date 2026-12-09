@@ -383,6 +383,19 @@ type HealthResponse struct {
 	// configuration read: it was rotated or the node deleted. The core treats
 	// the node as unhealthy until a read succeeds.
 	KeyRejected bool `json:"key_rejected,omitempty"`
+	// Pairing is this node's pairing while the core has not put it in
+	// service yet, as its last address report learned it. The Silo Node app
+	// shows it instead of "ready"; the core reads its own record. Absent on a
+	// node in service and on one set up by hand.
+	Pairing *PairingStatus `json:"pairing,omitempty"`
+}
+
+// PairingStatus is a paired node's setup state from its last address report
+// (nodecontrol.AddressState): a pairing state and, after a failed check of
+// its address, why.
+type PairingStatus struct {
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // sessionIdleTTL is how long a job may go without a manifest or segment
@@ -436,7 +449,9 @@ type Server struct {
 	opener SourceOpener
 	// keyRejected reports whether the core refuses this node's key; nil
 	// reports false.
-	keyRejected     func() bool
+	keyRejected func() bool
+	// pairing is what health reports as pairing; see SetPairingState.
+	pairing         atomic.Pointer[PairingStatus]
 	ffmpegSink      playback.FFmpegLogSink
 	prepareProgress prepareProgressRegistry
 	transcodeDir    string
@@ -1221,6 +1236,7 @@ func (s *Server) router() chi.Router {
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireBearer)
 		r.Get("/hw-capabilities", s.handleHWCapabilities)
+		r.Get("/identify", s.handleIdentify) // nodeauth.IdentifyPath
 		r.Post("/chapter-thumbnails/extract", s.handleChapterThumbnailExtract)
 		r.Post("/trickplay/extract", s.handleTrickplayExtract)
 		r.Post("/media-samples/run", s.handleMediaSample) // mediasample.RemotePath
@@ -1628,6 +1644,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		Artifacts:          artifacts,
 		NodeControlVersion: nodepool.NodeControlVersion,
 		KeyRejected:        s.keyRejected != nil && s.keyRejected(),
+		Pairing:            s.pairing.Load(),
 	})
 }
 
@@ -1974,6 +1991,37 @@ func (s *Server) requireBearer(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// handleIdentify answers the server's identity challenge (nodeauth.IdentifyPath)
+// with a proof only this node's key can make, so the server knows this node
+// answers at the address it reached.
+func (s *Server) handleIdentify(w http.ResponseWriter, r *http.Request) {
+	challenge := r.URL.Query().Get("c")
+	if len(challenge) < 16 || len(challenge) > 128 {
+		http.Error(w, "challenge required", http.StatusBadRequest)
+		return
+	}
+	nodeID, err := nodepool.ParseNodeKey(s.nodeKey)
+	if err != nil {
+		http.Error(w, "no node key", http.StatusServiceUnavailable)
+		return
+	}
+	proof, err := nodeauth.IdentifyProof(s.nodeKey, challenge, nodeID)
+	if err != nil {
+		http.Error(w, "proof failed", http.StatusInternalServerError)
+		return
+	}
+	body, _ := json.Marshal(IdentifyResponse{NodeID: nodeID, Proof: proof})
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(body)
+}
+
+// IdentifyResponse is the body of a node's answer to an identity challenge.
+type IdentifyResponse struct {
+	NodeID int    `json:"node_id"`
+	Proof  string `json:"proof"`
 }
 
 // handleStart validates and starts a remote HLS transcode.

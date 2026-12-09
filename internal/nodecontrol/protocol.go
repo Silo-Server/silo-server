@@ -29,6 +29,8 @@ const (
 	PathRevokeRecipes = "/api/internal/nodes/self/revoke-recipes"
 	PathSourcesOpen   = "/api/internal/nodes/self/sources/open"
 	PathRegistration  = "/api/internal/nodes/self/registration"
+	PathAddress       = "/api/internal/nodes/self/address"
+	PathPairing       = "/api/internal/nodes/self/pairing"
 )
 
 // Request headers of the node routes: the conditional header a node's

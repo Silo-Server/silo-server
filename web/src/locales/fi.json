@@ -539,6 +539,12 @@
       "value": "Tämä solmu on asetettu palvelimen käyttöönottomäärityksissä. Poista solmu sieltä ja käynnistä API-palvelimet uudelleen, jotta voit hallita sitä täällä."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Tämä laitepariliitos on vanhentunut, peruttu tai jo käytetty. Aloita ”Lisää Mac” uudelleen hallintapaneelissa."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -55623,6 +55629,226 @@
       "value": "Tunnistamaton"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Avaa Silo Node -sovellus Macissa ja liitä tämä teksti siihen. Teksti toimii kerran tunnin kuluessa."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node -sovellus"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Lisää Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Peruuta laitepariliitos"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Mukautetut osoitteet"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Kirjoita molemmat osoitteet itse, esimerkiksi käänteisen välityspalvelimen takana."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lähiverkko"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Palvelin ja Mac ovat samassa verkossa."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Molemmat ovat samassa tailnetissä. Tailscalen on oltava käynnissä itse palvelinkoneessa, ei pelkästään Silon Tailscale-laajennuksessa."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Miten palvelin ja Mac tavoittavat toisensa"
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopioitu"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopioi"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Luo laitepariliitos"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Käytä Apple silicon -sirulla varustettua Macia transkoodaussolmuna. Se muuntaa videota omalla laitteistollaan."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac ilmoitti osoitteen, joka ei kuulu verkkoosi tai Tailscaleen. Käytä mukautettuja osoitteita."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Toinen solmu käyttää jo Macin osoitetta."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Palvelin tavoitti Macin, mutta ei voinut lukea sen ominaisuuksia."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Macin FFmpeg ei läpäissyt VideoToolbox-tarkistusta. Katso solmun loki Macissa."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Macin osoitteessa vastaa jokin muu. Tarkista portti tai käytä mukautettuja osoitteita."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Palvelin ei saa yhteyttä Maciin. Jos Macin palomuuri on päällä, salli saapuvat yhteydet Silo-solmulle tai käytä mukautettuja osoitteita."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Osoite, jota palvelin käyttää Macille"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nimi"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Tämä näyttää julkiselta osoitteelta, joten solmun video kulkisi verkkosi ulkopuolelle. Käytä lähiverkon tai Tailscalen osoitetta, jos voit."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac tarvitsee Apple silicon -sirun ja käyttäjän, joka pysyy kirjautuneena. Jos Mac minissä ei ole näyttöä, ota automaattinen kirjautuminen käyttöön ja estä sitä menemästä lepotilaan."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Osoite, jota Mac käyttää tälle palvelimelle"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac asentaa. Palvelin tarkistaa, saako se yhteyden Maciin…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " on valmis ja muuntaa videota VideoToolboxin avulla."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Tämä laitepariliitos on vanhentunut. Aloita alusta."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac yrittää uudelleen seuraavan tunnin ajan."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Tämä laitepariliitos peruttiin."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Odotetaan Macia…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Avaa Pääte Macissa, liitä tämä komento ja paina Return. Komento toimii kerran tunnin kuluessa."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Pääte"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Lisää Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Tätä yhteyttä ei ole salattu. Käytä sitä vain luotetussa verkossa."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55997,6 +56223,41 @@
     {
       "type": 0,
       "value": "Poista solmu"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kirjastokansio, jota tämä solmu ei saa lukea:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kirjastokansiota, joita tämä solmu ei saa lukea:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Solmu näkee nämä kansiot, mutta ei saa lukea niitä. Korjaa kansioiden käyttöoikeudet tai salli Macissa solmu kohdassa Järjestelmäasetukset › Tietosuoja ja suojaus › Tiedostot ja kansiot. Siihen asti niissä olevien tiedostojen työt suoritetaan toisessa solmussa tai palvelimella."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56519,6 +56780,64 @@
     {
       "type": 0,
       "value": "Transkoodaussolmu 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Lisää kansio"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Solmu ei saa lukea tätä kansiota. Korjaa sen käyttöoikeudet tai salli Macissa solmu kohdassa Järjestelmäasetukset › Tietosuoja ja suojaus › Tiedostot ja kansiot."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Kirjastokansiot tässä solmussa"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Tarvitaan vain, jos tämä solmu liittää kirjaston eri polkuihin kuin palvelin, kuten Mac, joka liittää SMB-jaon kansioon /Volumes. Luettelemattomat kansiot luetaan palvelimen polusta."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Täytä molemmat kansiot täydellisinä polkuina, jotka alkavat merkillä /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Solmu ei näe tätä kansiota. Tarkista, että jako on liitetty solmuun."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Sama kansio tässä solmussa"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Poista kansio "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Kansio palvelimella"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57461,6 +57780,41 @@
     {
       "type": 0,
       "value": "Verkko"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kirjastokansio puuttuu tästä solmusta:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kirjastokansiota puuttuu tästä solmusta:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Puuttuvassa kansiossa olevien tiedostojen työt suoritetaan toisessa solmussa tai palvelimella, kunnes kansio on taas saatavilla tässä solmussa."
     }
   ],
   "web.admin.nodes.network.detail": [

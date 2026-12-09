@@ -27,6 +27,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
+	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/nodebuild"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
@@ -94,6 +95,9 @@ func installNode(args []string, in io.Reader, out io.Writer) error {
 		_, err := fmt.Fprintln(out, nodeInstallUsage)
 		return err
 	}
+	if given.pair != "" {
+		return installPairedNode(given, out)
+	}
 	if !nodebuild.Node {
 		return errors.New("this silo build links Homebrew libraries, so a Homebrew upgrade can stop it from starting. " +
 			"Install the node binary from the server image instead:\n  " + nodeImageCopyHint + "\n  ./silo node install --server <URL>")
@@ -120,7 +124,7 @@ func installNode(args []string, in io.Reader, out io.Writer) error {
 	}
 	ctx, stopSignals := nodeSignalContext()
 	defer stopSignals()
-	if err := checkServerReady(ctx, settings.server); err != nil {
+	if err := checkServerReady(ctx, settings.server, settings.spki); err != nil {
 		return err
 	}
 	unlock, err := lockNodeInstall(n.paths.lock)
@@ -174,7 +178,7 @@ func (n nodeInstaller) installLocked(ctx context.Context, given nodeInstallSetti
 	}
 	n.drain = max(n.newDrain, n.installedPlistDrain())
 	if settings.server != checkedServer {
-		if err := checkServerReady(ctx, settings.server); err != nil {
+		if err := checkServerReady(ctx, settings.server, settings.spki); err != nil {
 			return err
 		}
 	}
@@ -236,12 +240,12 @@ func (s nodeInstallSettings) validateAllButKey() error {
 
 // checkServerReady asks the server's readiness probe before anything
 // changes, so a run while the server restarts or migrates stops here.
-func checkServerReady(ctx context.Context, server string) error {
+func checkServerReady(ctx context.Context, server, spki string) error {
 	ctx, cancel := context.WithTimeout(ctx, nodeServerReadyTimeout)
 	defer cancel()
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := coreHTTPClient(spki, 0)
 	reason := ""
-	readyURL, err := nodeServerReadyURL(server)
+	readyURL, err := nodeServerReadyURL(coreURLFor(server, spki))
 	var req *http.Request
 	if err == nil {
 		req, err = http.NewRequestWithContext(ctx, http.MethodGet, readyURL, nil)
@@ -258,6 +262,8 @@ func checkServerReady(ctx context.Context, server string) error {
 	}
 	var urlErr *url.Error
 	switch {
+	case errors.Is(err, lantls.ErrPinMismatch):
+		return fmt.Errorf("the server at %s presented a different TLS key than the one Admin's pairing names, so this Mac will not trust it; copy the command again from Admin", server)
 	case reason != "":
 	case errors.Is(err, context.Canceled):
 		return errors.New("interrupted")
@@ -517,7 +523,9 @@ func (n nodeInstaller) reportInstalled(settings nodeInstallSettings, oldPort int
 	if drained {
 		b.WriteString("The node is drained: an administrator resumes it in Admin > Nodes.\n")
 	}
-	if oldPort != 0 && oldPort != settings.port {
+	if settings.pairedServer {
+		// The server finds and checks a paired node's address itself.
+	} else if oldPort != 0 && oldPort != settings.port {
 		fmt.Fprintf(&b, "The port changed from %d to %d, so the node's URL in Admin > Nodes must change to port %d, "+
 			"such as http://host.docker.internal:%d for a server in Docker Desktop on this Mac.\n", oldPort, settings.port, settings.port, settings.port)
 	} else {

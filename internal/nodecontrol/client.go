@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
@@ -95,6 +96,35 @@ func sourceTransport() http.RoundTripper {
 	t.MaxIdleConnsPerHost = 64
 	return t
 }
+
+// PinCoreKey makes the client reach the core over TLS that must present the
+// key whose lantls.Pin is pin, on the core URL's host and port whatever its
+// scheme says: the API listener answers TLS and plain HTTP on one port. A
+// node paired over a direct address gets the pin with its pairing
+// (SILO_CORE_SPKI_SHA256). Call it during construction.
+func (c *Client) PinCoreKey(pin string) error {
+	pin = strings.TrimSpace(pin)
+	if pin == "" {
+		return nil
+	}
+	parsed, err := url.Parse(c.coreURL)
+	if err != nil {
+		return err
+	}
+	parsed.Scheme = "https"
+	c.coreURL = parsed.String()
+	for _, client := range []*http.Client{c.http, c.sources} {
+		transport, ok := client.Transport.(*http.Transport)
+		if !ok {
+			return errors.New("core TLS pin: unexpected transport")
+		}
+		transport.TLSClientConfig = lantls.PinnedClientConfig(pin)
+	}
+	return nil
+}
+
+// CoreURL is the URL the client reaches the core at, after any pin.
+func (c *Client) CoreURL() string { return c.coreURL }
 
 // NodeID is the node's id, as its key names it.
 func (c *Client) NodeID() int { return c.nodeID }
@@ -348,4 +378,34 @@ func (c *Client) ShipLogs(ctx context.Context, entries []opslog.Entry) error {
 		return fmt.Errorf("%w: %w", logstream.ErrRetryable, err)
 	}
 	return err
+}
+
+// ReportAddress sends the node's own address (PathAddress) and returns the
+// core's answer: the pairing or address state before any check it started.
+func (c *Client) ReportAddress(ctx context.Context, nodeURL string) (AddressState, error) {
+	body, _ := json.Marshal(AddressReport{URL: nodeURL})
+	return c.addressState(ctx, http.MethodPost, PathAddress, body)
+}
+
+// PairingState reads the state of the pairing that created this node
+// (PathPairing).
+func (c *Client) PairingState(ctx context.Context) (AddressState, error) {
+	return c.addressState(ctx, http.MethodGet, PathPairing, nil)
+}
+
+func (c *Client) addressState(ctx context.Context, method, path string, body []byte) (AddressState, error) {
+	resp, err := c.do(ctx, method, path, body, nil)
+	if err != nil {
+		return AddressState{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusAccepted {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return AddressState{}, &StatusError{Path: path, Status: resp.StatusCode}
+	}
+	var state AddressState
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&state); err != nil {
+		return AddressState{}, err
+	}
+	return state, nil
 }

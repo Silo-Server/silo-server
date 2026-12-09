@@ -683,6 +683,11 @@ func (r *Repository) Update(ctx context.Context, id int, input UpdateNodeInput) 
 	if err := input.Validate(); err != nil {
 		return nil, err
 	}
+	if input.Enabled != nil && *input.Enabled {
+		if err := r.refuseEnablingPlaceholder(ctx, id, input.URL); err != nil {
+			return nil, err
+		}
+	}
 	var group *string
 	if input.Group != nil {
 		group = normalizeGroup(*input.Group)
@@ -778,6 +783,26 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNodeNotFound
+	}
+	return nil
+}
+
+// refuseEnablingPlaceholder refuses to enable a Mac's node while it holds a
+// pairing placeholder URL: the server enables it once it has reached the Mac
+// and read its capabilities, and the pairing's sweep or revoke deletes only
+// disabled nodes. An update that also gives it a real URL takes it over.
+func (r *Repository) refuseEnablingPlaceholder(ctx context.Context, id int, newURL *string) error {
+	nodeURL := ""
+	if newURL != nil {
+		nodeURL = *newURL
+	} else if err := r.pool.QueryRow(ctx, `SELECT url FROM stream_nodes WHERE id = $1`, id).Scan(&nodeURL); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // the update reports the missing node
+		}
+		return err
+	}
+	if IsPlaceholderURL(nodeURL) {
+		return fmt.Errorf("%w: this Mac's pairing is not confirmed yet; the server enables the node once it reaches the Mac", ErrInvalidNodeInput)
 	}
 	return nil
 }
