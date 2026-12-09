@@ -6,8 +6,10 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -216,8 +218,8 @@ func registerAdminNodePairings(reg *Registry) {
 func registerNodePairingRedeem(reg *Registry) {
 	pairings := func() NodePairingService { return reg.deps.NodePairings }
 	redeem := Operation{Operation: humaOp("POST", Prefix+"/node-pairings/{id}/redeem", "redeemNodePairing", "node-pairing",
-		"Trade a pairing's one-time secret for a transcode node and its key. The Mac's installer calls this; it is not for people. The first redeem claims the pairing for its install_id and creates the node, disabled, on a placeholder address; a retry with the same install_id before the node is confirmed rotates the same node's key. Ten wrong secrets revoke the pairing. Refused while the server runs as a public demo."),
-		Class: ClassPublic, ServiceBacked: true, RateLimitBucket: nodePairingBucket, RetrySafety: RetrySafetyNaturalIdempotent}
+		"Trade a pairing's one-time secret for a transcode node and its key. The Mac's installer calls this; it is not for people. The first redeem claims the pairing for its install_id and creates the node, disabled, on a placeholder address. A client never repeats it on its own: a redeem with the same install_id before the node is confirmed returns the same node with a new key, and the key an earlier answer carried stops working. Running the installer again with that install_id is the recovery after a lost answer. Ten wrong secrets revoke the pairing. Refused while the server runs as a public demo."),
+		Class: ClassPublic, ServiceBacked: true, RateLimitBucket: nodePairingBucket, RetrySafety: RetrySafetyNonRetryable}
 	redeem.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusGone}
 	Register(reg, redeem, func(ctx context.Context, in *NodePairingRedeemInput) (*NodePairingRedeemedOutput, error) {
 		service := pairings()
@@ -240,16 +242,22 @@ func registerNodePairingRedeem(reg *Registry) {
 func registerNodePairingBinary(reg *Registry) {
 	pairings := func() NodePairingService { return reg.deps.NodePairings }
 	binary := humaOp("GET", Prefix+"/node-pairings/{id}/binary", "downloadNodePairingBinary", "node-pairing",
-		"Download the macOS node binary a pairing names, until the pairing expires or is revoked, when this server's binary has that SHA-256. The pairing's public ID is the only credential: the binary is the same for every server on this build, and the command checks it against the digest Admin showed. 409: an API server on another build answered; get a new command. 404: no such pairing, an expired or revoked one, another digest, or no binary on this build.")
+		"Download the macOS node binary a pairing names, until the pairing expires or is revoked, when this server's binary has that SHA-256 (in either letter case). The pairing's public ID is the only credential: the binary is the same for every server on this build, and the command checks it against the digest Admin showed. Failures are problem documents. 409: an API server on another build answered; get a new command. 404: no such pairing, an expired or revoked one, another digest, or no binary on this build. 429: past the node_pairing budget.")
 	binary.Parameters = []*huma.Param{
 		{Name: "id", In: paramInPath, Required: true, Schema: &huma.Schema{Type: huma.TypeString, Pattern: pairingIDPattern.String()}},
 		{Name: "sha256", In: artworkParamQuery, Required: true, Schema: &huma.Schema{Type: huma.TypeString, Pattern: sha256Pattern.String()}},
 	}
+	problem := func(description string) *huma.Response {
+		return &huma.Response{Description: description, Content: map[string]*huma.MediaType{
+			problemContentType: {Schema: reg.api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[Problem](), true, "")},
+		}}
+	}
+	// 429 and 503 come from the shared gates (RawImpliedStatuses), as
+	// problem documents too.
 	binary.Responses = map[string]*huma.Response{
 		"200": {Description: "The node binary.", Content: map[string]*huma.MediaType{directMediaBinary: {Schema: &huma.Schema{Type: huma.TypeString, Format: artworkBinaryFormat}}}},
-		"404": {Description: "No open pairing, or no binary on this build."},
-		"409": {Description: "This API server has another binary."},
-		"429": {Description: "Too many requests from this client."},
+		"404": problem("No open pairing, or no binary on this build."),
+		"409": problem("This API server has another binary."),
 	}
 	RegisterRaw(reg, RawOperation{
 		Operation: Operation{Operation: binary, Class: ClassPublic, ServiceBacked: true, RateLimitBucket: nodePairingBucket},
@@ -257,29 +265,30 @@ func registerNodePairingBinary(reg *Registry) {
 		Reason:    "A curl in Terminal downloads tens of megabytes of executable; bytes must not pass through JSON encoding, compression or response buffering.",
 	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, want := chi.URLParam(r, "id"), r.URL.Query().Get("sha256")
+		notFound := func() { writeProblem(w, r, NewProblem(TypeNotFound, "Pairing not found.")) }
 		service := pairings()
 		if service == nil || !pairingIDPattern.MatchString(id) || !sha256Pattern.MatchString(want) {
-			http.Error(w, "not found", http.StatusNotFound)
+			notFound()
 			return
 		}
 		if demo, err := demoMode(r.Context(), reg.deps.DemoSettings); err != nil || demo {
-			http.Error(w, "not found", http.StatusNotFound)
+			notFound()
 			return
 		}
 		// The pairing's ID opens only its own binary, and only until the
 		// pairing expires, confirmed or not.
 		p, err := service.Get(r.Context(), id)
-		if err != nil || p.RevokedAt != nil || !time.Now().Before(p.ExpiresAt) || p.BinarySHA256 != want {
-			http.Error(w, "not found", http.StatusNotFound)
+		if err != nil || p.RevokedAt != nil || !time.Now().Before(p.ExpiresAt) || !strings.EqualFold(p.BinarySHA256, want) {
+			notFound()
 			return
 		}
 		f, modTime, err := service.OpenBinary(want)
 		switch {
 		case errors.Is(err, nodepairing.ErrBinaryChanged):
-			http.Error(w, "this server is on another build; get a new command from Admin", http.StatusConflict)
+			writeProblem(w, r, NewProblem(TypeConflict, "This server is on another build. Get a new command from Admin."))
 			return
 		case err != nil:
-			http.Error(w, "not found", http.StatusNotFound)
+			notFound()
 			return
 		}
 		defer func() { _ = f.Close() }()
@@ -293,7 +302,7 @@ func registerNodePairingBinary(reg *Registry) {
 func ServeNodeBinary(w http.ResponseWriter, r *http.Request, f *os.File, modTime time.Time) {
 	info, err := f.Stat()
 	if err != nil {
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		writeProblem(w, r, unavailable("node binary"))
 		return
 	}
 	sw := httpstream.NewRollingDeadlineWriter(w)

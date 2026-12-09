@@ -11712,7 +11712,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Download the macOS node binary a pairing names, until the pairing expires or is revoked, when this server's binary has that SHA-256. The pairing's public ID is the only credential: the binary is the same for every server on this build, and the command checks it against the digest Admin showed. 409: an API server on another build answered; get a new command. 404: no such pairing, an expired or revoked one, another digest, or no binary on this build. */
+    /** Download the macOS node binary a pairing names, until the pairing expires or is revoked, when this server's binary has that SHA-256 (in either letter case). The pairing's public ID is the only credential: the binary is the same for every server on this build, and the command checks it against the digest Admin showed. Failures are problem documents. 409: an API server on another build answered; get a new command. 404: no such pairing, an expired or revoked one, another digest, or no binary on this build. 429: past the node_pairing budget. */
     get: operations["downloadNodePairingBinary"];
     put?: never;
     post?: never;
@@ -11731,7 +11731,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Trade a pairing's one-time secret for a transcode node and its key. The Mac's installer calls this; it is not for people. The first redeem claims the pairing for its install_id and creates the node, disabled, on a placeholder address; a retry with the same install_id before the node is confirmed rotates the same node's key. Ten wrong secrets revoke the pairing. Refused while the server runs as a public demo. */
+    /** Trade a pairing's one-time secret for a transcode node and its key. The Mac's installer calls this; it is not for people. The first redeem claims the pairing for its install_id and creates the node, disabled, on a placeholder address. A client never repeats it on its own: a redeem with the same install_id before the node is confirmed returns the same node with a new key, and the key an earlier answer carried stops working. Running the installer again with that install_id is the recovery after a lost answer. Ten wrong secrets revoke the pairing. Refused while the server runs as a public demo. */
     post: operations["redeemNodePairing"];
     delete?: never;
     options?: never;
@@ -147305,21 +147305,27 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
       };
       /** @description This API server has another binary. */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
       };
-      /** @description Too many requests from this client. */
+      /** @description Too Many Requests */
       429: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
       };
       /** @description Service Unavailable */
       503: {

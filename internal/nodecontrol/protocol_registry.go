@@ -86,7 +86,7 @@ func Protocol(schemas huma.Registry) []workerprotocol.Operation {
 		jsonBody(reflect.TypeFor[AddressReport]()), nil, http.StatusBadRequest, http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable)
 	address.Responses["202"] = addressState("Accepted; the state before the check.")["200"]
 	pairing := op(http.MethodGet, PathPairing, "HandlePairing", "natural_idempotent",
-		"The state of the pairing that created the calling node, which its installer waits on: redeemed, then confirmed or failed with a reason; expired or revoked when it closed unconfirmed. 404: the node has no pairing. 429: the node exceeded its request budget on this server. 503 is transient.",
+		"The state of the pairing that created the calling node, which its installer waits on: redeemed, then confirmed or failed with a reason; expired or revoked when it closed unconfirmed. 401: the node's key is no longer accepted, because revoking the pairing deleted the node or the same install redeemed it again for a new key. 404: the node has no pairing, which a server that still holds a deleted node's key answers until it reloads its keys. 429: the node exceeded its request budget on this server. 503 is transient.",
 		nil, addressState("Pairing state."), http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable)
 	return []workerprotocol.Operation{
 		config,

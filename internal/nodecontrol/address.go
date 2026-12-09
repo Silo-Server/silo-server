@@ -24,7 +24,7 @@ type AddressReport struct {
 // AddressState answers an address report and a pairing read.
 type AddressState struct {
 	State   string `json:"state" doc:"A pairing state (pending, redeemed, confirmed, failed, expired, revoked) for a paired node being set up; ok for a node in service"`
-	Checked bool   `json:"checked,omitempty" doc:"The report started a check of the address"`
+	Checked bool   `json:"checked,omitempty" doc:"A check of the node's address is under way on this server: this report started it, or one already running held this report's off. The node reports the same address again after 1, 2, 4 and 8 minutes while answers say so."`
 	Reason  string `json:"reason,omitempty" enum:"unreachable,not_this_node,address_taken,address_not_allowed,no_videotoolbox,capabilities_unreadable" doc:"Why the last check failed"`
 }
 

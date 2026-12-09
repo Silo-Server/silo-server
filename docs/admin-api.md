@@ -1331,7 +1331,9 @@ redeem claims the pairing for its `install_id` and creates the node disabled, on
 the placeholder URL `http://pairing-<id>.invalid:<port>`, with `source_access`
 `core` and `hw_accel_override` `videotoolbox`. A retry with the same
 `install_id` before confirmation returns the same node with a new key, and the
-previous key stops working; the operation is natural_idempotent.
+previous key stops working, so the operation is non_retryable: a client never
+repeats it on its own, and running the installer again with the same
+`install_id` is the recovery after a lost answer.
 
 Failures are problem documents:
 
@@ -1354,18 +1356,20 @@ Failures are problem documents:
 the macOS node binary with it. The pairing's ID is the only credential, since the
 binary is the same for every server on a build and the command checks it against
 the digest Admin showed. The required `sha256` query parameter must be the
-pairing's `binary_sha256`. `200 OK` streams the binary as
+pairing's `binary_sha256`, in either letter case. `200 OK` streams the binary as
 `application/octet-stream` with `Content-Length` and `Last-Modified` until the
 pairing expires or is revoked, whether or not it is confirmed.
 
-Failures are plain text, not problem documents:
+Failures are problem documents:
 
-- `404`: a malformed ID or digest; no such pairing; one that expired or was
-  revoked; a digest other than the pairing's; a build without the macOS node
-  binary or without a pairing service; or a server running as a public demo.
-- `409`: this API server has another binary, because a replica on another build
-  answered. Get a new command from Admin.
-- `429`: past the `node_pairing` budget.
+- `404 not_found`: a malformed ID or digest; no such pairing; one that expired
+  or was revoked; a digest other than the pairing's; a build without the macOS
+  node binary or without a pairing service; or a server running as a public
+  demo.
+- `409 conflict`: this API server has another binary, because a replica on
+  another build answered. Get a new command from Admin.
+- `429 rate_limited`: past the `node_pairing` budget.
+- `503 dependency_unavailable`: the binary could not be read.
 
 ## Force reload nodes
 
