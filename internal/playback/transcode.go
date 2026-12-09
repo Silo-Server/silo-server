@@ -2146,7 +2146,9 @@ func appendNVENCHEVCVideoArgs(args []string, opts TranscodeOpts, preset string, 
 		if nvencHEVCQualityTFActive(opts) {
 			args = append(args, "-preset", "p7", "-tune", "hq", "-multipass", "qres", "-rc-lookahead", "20", "-lookahead_level", "3", "-bf", "4", "-tf_level", "4")
 		} else {
-			args = append(args, "-preset", "p5", "-multipass", "qres", "-rc-lookahead", "20", "-bf", "3")
+			// Omit -bf in the conservative fallback: Pascal/Volta GPUs support
+			// hevc_nvenc with 0 HEVC B-frames and fail init if -bf > 0 is passed.
+			args = append(args, "-preset", "p5", "-multipass", "qres", "-rc-lookahead", "20")
 		}
 	default:
 		args = append(args, "-preset", "p4")

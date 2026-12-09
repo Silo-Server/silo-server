@@ -173,10 +173,10 @@ func TestSDRPresetsNVENCHEVC(t *testing.T) {
 	hiFallback.TranscodePreset = TranscodePresetQuality
 	assertTokens(t, strings.Join(buildFFmpegArgs(hiFallback), " "),
 		[]string{
-			"-c:v hevc_nvenc -rc:v vbr -profile:v main -preset p5 -multipass qres -rc-lookahead 20 -bf 3 -cq:v 24 -b:v 0 -maxrate 2000k -bufsize 4000k",
+			"-c:v hevc_nvenc -rc:v vbr -profile:v main -preset p5 -multipass qres -rc-lookahead 20 -cq:v 24 -b:v 0 -maxrate 2000k -bufsize 4000k",
 			"-force_key_frames expr:gte(t,n_forced*2) -forced-idr 1 -g 132 -keyint_min 120 -no-scenecut 1",
 		},
-		[]string{"-tune uhq", "-tf_level", "-lookahead_level"},
+		[]string{"-tune uhq", "-tf_level", "-lookahead_level", "-bf "},
 	)
 }
 
