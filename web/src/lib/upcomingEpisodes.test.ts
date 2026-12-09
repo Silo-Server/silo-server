@@ -73,6 +73,15 @@ describe("unavailableArtwork", () => {
     });
     expect(unavailableArtwork(episode({}), "", "")).toEqual({ kind: "blank" });
   });
+
+  it("skips the episode's own still when the profile hides unwatched episode images", () => {
+    const ep = episode({ still_url: "/still.webp", still_is_episode_still: true });
+    expect(unavailableArtwork(ep, "/season.webp", "/series.webp", { hideStills: true })).toEqual({
+      kind: "season",
+      url: "/season.webp",
+    });
+    expect(unavailableArtwork(ep, "", "", { hideStills: true })).toEqual({ kind: "blank" });
+  });
 });
 
 describe("groupMissingRuns", () => {

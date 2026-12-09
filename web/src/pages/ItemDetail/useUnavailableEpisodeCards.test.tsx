@@ -41,6 +41,9 @@ vi.mock("@/hooks/queries/useRequests", () => ({
 vi.mock("@/hooks/useCanRequest", () => ({
   useMissingSeasonsRequestable: () => mocks.requestable,
 }));
+vi.mock("@/hooks/useEpisodeSpoilerPrefs", () => ({
+  useEpisodeSpoilerPrefs: () => ({ hideImages: false, hideOverviews: false }),
+}));
 vi.mock("@/hooks/useCurrentProfile", () => ({
   useCurrentProfile: () => ({ profile: { id: "profile-1" } }),
 }));

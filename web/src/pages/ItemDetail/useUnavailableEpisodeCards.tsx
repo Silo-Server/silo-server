@@ -7,6 +7,7 @@ import {
 import { useCreateMediaRequest, useRequestMediaDetail } from "@/hooks/queries/useRequests";
 import { useMissingSeasonsRequestable } from "@/hooks/useCanRequest";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
+import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useT } from "@/i18n";
 import { requestInputFromMediaResult, seasonRequestable } from "@/lib/mediaRequests";
 import {
@@ -40,6 +41,7 @@ export function useUnavailableEpisodeCards(
   const { profile } = useCurrentProfile();
   const { data: unavailableData } = useCatalogItemUnavailableEpisodes(item.content_id);
   const { data: seriesDetail } = useCatalogItemDetail(item.series_id ?? undefined, libraryId);
+  const spoilerPrefs = useEpisodeSpoilerPrefs();
   // Unfolded stacks, keyed by their first episode.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   // The stack a Fold card just folded: it takes focus back, as the Fold card
@@ -50,7 +52,9 @@ export function useUnavailableEpisodeCards(
     ? { upcoming: [], missing: [] }
     : splitUnavailableEpisodes(unavailableData?.episodes ?? [], episodes);
   const artFor = (episode: EpisodeListItem) =>
-    unavailableArtwork(episode, item.poster_url, seriesDetail?.poster_url);
+    unavailableArtwork(episode, item.poster_url, seriesDetail?.poster_url, {
+      hideStills: spoilerPrefs.hideImages,
+    });
 
   const seriesTmdbID = Number(seriesDetail?.tmdb_id) || 0;
   const requestable = useMissingSeasonsRequestable(
