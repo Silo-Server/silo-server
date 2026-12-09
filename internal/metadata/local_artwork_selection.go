@@ -447,8 +447,18 @@ func (f *artworkFence) plan(ctx context.Context, existing *models.MediaItem, ima
 	}
 	level := providerChainContentLevel(existing.Type)
 	plan := &artworkPlan{scope: f.scope, itemID: f.id, provider: f.carrier.provider, members: members}
+	// The scoped library's own files agree with the item, or the write would
+	// carry no view of them.
+	others := slices.DeleteFunc(slices.Clone(members), func(folderID int) bool { return folderID == f.scope })
+	conflicting, err := f.s.conflictingArtworkLibraries(ctx, existing, others)
+	if err != nil {
+		return nil, err
+	}
 	var eligible []selectionMember
 	for _, folderID := range members {
+		if conflicting[folderID] {
+			continue
+		}
 		sources, err := f.s.localSidecarProviders(ctx, folderID, level)
 		if err != nil {
 			return nil, err
@@ -583,6 +593,33 @@ func (p *artworkPlan) commit(ctx context.Context, s *MetadataService) error {
 	slog.DebugContext(ctx, "metadata: stored local artwork observations", "component", "metadata",
 		"content_id", p.itemID, "folder_id", p.scope, "libraries", len(p.members))
 	return nil
+}
+
+// conflictingArtworkLibraries returns the libraries among folders whose files,
+// as their last check recorded them, name another title than the one item
+// keeps (seriesLocalIdentityConflicts). Their art describes that title, so, as
+// their own writes skip local metadata, their observations take no part in the
+// selection of the item's or its children's art.
+func (s *MetadataService) conflictingArtworkLibraries(ctx context.Context, item *models.MediaItem, folders []int) (map[int]bool, error) {
+	conflicting := make(map[int]bool)
+	for _, folderID := range folders {
+		records, err := s.localSidecars.Get(ctx, folderID, RefreshTargetItem, []string{item.ContentID})
+		if err != nil {
+			return nil, fmt.Errorf("loading library %d's record of %s: %w", folderID, item.ContentID, err)
+		}
+		record, ok := records[item.ContentID]
+		if !ok {
+			continue
+		}
+		conflicts, err := s.seriesLocalIdentityConflicts(ctx, record.ProviderIDs, item)
+		if err != nil {
+			return nil, err
+		}
+		if conflicts {
+			conflicting[folderID] = true
+		}
+	}
+	return conflicting, nil
 }
 
 func hasRemoteImageOfType(images []RemoteImage, imageType ImageType) bool {

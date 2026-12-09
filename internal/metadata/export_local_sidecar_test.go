@@ -213,6 +213,10 @@ func (f *fakeLocalSidecarStore) ReconcileMayFindTargets(context.Context, int) (b
 	return false, nil
 }
 
+func (f *fakeLocalSidecarStore) MarkArtworkObserved(context.Context, int, string, string, []string) error {
+	return nil
+}
+
 func (f *fakeLocalSidecarStore) ReconcileTargets(context.Context, reconcileQuery) ([]reconcileTarget, error) {
 	return nil, nil
 }

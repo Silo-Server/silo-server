@@ -110,3 +110,51 @@ func selectionDepartedWithSurvivors(t *testing.T) {
 		t.Errorf("libraries with an observation = %v, want the two survivors %v", folders, want)
 	}
 }
+
+// A library whose files name another title offers it nothing, so the reconcile
+// records an observation with no slot for it, and later checks stop picking the
+// title for a missing row. A row the library already has is kept.
+func selectionConflictMarkerStopsReconcile(t *testing.T) {
+	f := newSelectionFixture(t)
+	ctx := context.Background()
+	f.seed(f.id, models.MediaItem{}, f.a, f.b)
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO media_files (content_id, media_folder_id, file_path, observed_root_path, file_size)
+		VALUES ($1, $2, $3, '', 1)`, f.id, f.a.id, filepath.Join(f.a.root, "Film (2020)", "Film.mkv")); err != nil {
+		t.Fatalf("seed the media file: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id = $1`, f.id)
+	})
+	targets := func() []reconcileTarget {
+		got, err := f.repo.ReconcileTargets(ctx, reconcileQuery{
+			FolderID: f.a.id, ScopePath: f.a.root, TargetType: RefreshTargetItem, ItemTypes: []string{matchContentTypeMovie},
+			Seed: "seed", Limit: 10,
+		})
+		if err != nil {
+			t.Fatalf("list the targets to reconcile: %v", err)
+		}
+		return got
+	}
+	if got := targets(); len(got) != 1 || got[0].ContentID != f.id {
+		t.Fatalf("targets before the mark = %+v, want the shared title", got)
+	}
+	if err := f.repo.MarkArtworkObserved(ctx, f.a.id, f.id, RefreshTargetItem, []string{f.id}); err != nil {
+		t.Fatalf("mark library A's read: %v", err)
+	}
+	if got := targets(); len(got) != 0 {
+		t.Fatalf("targets after the mark = %+v, want none", got)
+	}
+	if got := f.observed(f.id, f.a); got == nil || len(got) != 0 {
+		t.Fatalf("A's row = %+v, want a row with no slot", got)
+	}
+
+	poster := LocalArtworkView{ArtworkSlotPoster: knownSlot(artworkCandidate(0, f.b.file("poster.jpg")))}
+	f.storeObservation(f.id, f.b, poster)
+	if err := f.repo.MarkArtworkObserved(ctx, f.b.id, f.id, RefreshTargetItem, []string{f.id}); err != nil {
+		t.Fatalf("mark library B's read: %v", err)
+	}
+	if got := f.observed(f.id, f.b); firstOrigin(got, ArtworkSlotPoster) != f.b.file("poster.jpg") {
+		t.Fatalf("B's row = %+v, want the row it had kept", got)
+	}
+}

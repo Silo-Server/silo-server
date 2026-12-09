@@ -436,6 +436,42 @@ func selectionBusyNoLostEdit(t *testing.T) {
 	}
 }
 
+// A library whose files name another title than the item keeps (its NFO, as
+// its last check recorded it, contradicts the item's ID) skips local metadata
+// on its own writes, so its stored observation describes that other title. A
+// write in the other library leaves it out: its poster does not win, and the
+// banner it held clears, as no library that agrees with the item offers one.
+func selectionConflictingLibraryLeftOut(t *testing.T) {
+	f := newSelectionFixture(t)
+	ctx := context.Background()
+	aPoster := artworkCandidate(1, f.a.file("poster.jpg"))
+	bPoster, bBanner := artworkCandidate(0, f.b.file("Film (2020)-poster.jpg")), artworkCandidate(0, f.b.file("banner.jpg"))
+	f.seed(f.id, models.MediaItem{
+		PosterPath: cachedPath(f.id, "poster"), PosterSourcePath: bPoster.Source,
+		BannerPath: cachedPath(f.id, "banner"), BannerSourcePath: bBanner.Source,
+	}, f.a, f.b)
+	f.storeObservation(f.id, f.b, LocalArtworkView{ArtworkSlotPoster: knownSlot(bPoster), ArtworkSlotBanner: knownSlot(bBanner)})
+	if err := f.repo.Upsert(ctx, []localSidecarRecord{{
+		FolderID: f.b.id, TargetType: RefreshTargetItem, ContentID: f.id, ItemID: f.id, Fingerprint: "b",
+		ProviderIDs: map[string]string{"tmdb": strconv.FormatInt(990_000_000+f.nonce, 10)},
+	}}); err != nil {
+		t.Fatalf("record library B's check: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM local_sidecar_fingerprints WHERE content_id = $1`, f.id)
+	})
+	f.a.src.set(LocalArtworkView{ArtworkSlotPoster: knownSlot(aPoster), ArtworkSlotBanner: knownSlot()})
+
+	if err := f.write(f.a, f.id, ModeManualRefresh); err != nil {
+		t.Fatalf("write in library A: %v", err)
+	}
+	item := f.item(f.id)
+	f.assertSource(item, ArtworkSlotPoster, aPoster, "B's files name another title")
+	if item.BannerSourcePath != "" {
+		t.Errorf("banner source = %q, want none: only B, whose files name another title, offered one", item.BannerSourcePath)
+	}
+}
+
 // The write publishes the view it reads under the fence, not the one it read
 // at discovery.
 func selectionReadBeforeLock(t *testing.T) {
@@ -630,6 +666,7 @@ func selectionCorrectionDropsPreviousArt(t *testing.T) {
 func TestLocalArtworkSelectionItemDB(t *testing.T) {
 	t.Run("correction_drops_previous_art", selectionCorrectionDropsPreviousArt)
 	t.Run("unknown_owner_kept", selectionUnknownOwnerKept)
+	t.Run("conflicting_library_left_out", selectionConflictingLibraryLeftOut)
 	t.Run("trace_order_independent", selectionTraceOrderIndependent)
 	t.Run("unreadable_kept", selectionUnreadableKept)
 	t.Run("busy_no_lost_edit", selectionBusyNoLostEdit)
@@ -640,5 +677,6 @@ func TestLocalArtworkSelectionItemDB(t *testing.T) {
 	t.Run("provider_image_without_probe", selectionProviderImageWithoutProbe)
 	t.Run("season_localization_follows_selector", selectionSeasonLocalization)
 	t.Run("batch_rotates", selectionBatchRotates)
+	t.Run("conflict_marker_stops_reconcile", selectionConflictMarkerStopsReconcile)
 	t.Run("departed_with_survivors", selectionDepartedWithSurvivors)
 }

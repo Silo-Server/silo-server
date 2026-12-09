@@ -180,13 +180,20 @@ func (s *MetadataService) reconcileLocalItem(ctx context.Context, folderID int, 
 	if err != nil {
 		return err
 	}
-	// Files that name another title than the item describe that title's art.
+	// Files that name another title than the item describe that title's art:
+	// the library offers the item nothing, and a row with no slot records that
+	// it read them, so the next check does not pick the item again. The
+	// selector leaves such a library out (conflictingArtworkLibraries).
 	declared, err := s.localDeclaredProviderIDs(ctx, sources, req)
 	if err != nil {
 		return err
 	}
-	if conflicts, err := s.seriesLocalIdentityConflicts(ctx, declared, item); err != nil || conflicts {
+	conflicts, err := s.seriesLocalIdentityConflicts(ctx, declared, item)
+	if err != nil {
 		return err
+	}
+	if conflicts {
+		return s.localSidecars.MarkArtworkObserved(ctx, folderID, item.ContentID, RefreshTargetItem, []string{item.ContentID})
 	}
 	// The reconcile is best effort: a title another write holds is skipped
 	// and stays a target for the next check, so it waits for no lock.
@@ -246,10 +253,18 @@ func (s *MetadataService) reconcileLocalChildren(ctx context.Context, folderID i
 	if err != nil {
 		return err
 	}
+	conflicts := false
 	if record, ok := records[seriesID]; ok {
-		if conflicts, err := s.seriesLocalIdentityConflicts(ctx, record.ProviderIDs, series); err != nil || conflicts {
+		if conflicts, err = s.seriesLocalIdentityConflicts(ctx, record.ProviderIDs, series); err != nil {
 			return err
 		}
+	}
+	if conflicts {
+		// As for an item: the library's children describe another show.
+		if err := s.localSidecars.MarkArtworkObserved(ctx, folderID, seriesID, RefreshTargetSeason, group.seasons); err != nil {
+			return err
+		}
+		return s.localSidecars.MarkArtworkObserved(ctx, folderID, seriesID, RefreshTargetEpisode, group.episodes)
 	}
 	childCtx, err := s.loadSeriesChildLocalContext(ctx, seriesID, folderID)
 	if err != nil {

@@ -155,6 +155,26 @@ func storeArtworkObservation(ctx context.Context, tx pgx.Tx, commit artworkCommi
 	return nil
 }
 
+// MarkArtworkObserved stores a row with no slot for each target of one type
+// that the library has none for: the library read the target and offers it
+// nothing the selector can use, as when its files name another title. The
+// reconcile then stops picking the target for a missing row. A row the library
+// already has is kept.
+func (r *LocalSidecarRepository) MarkArtworkObserved(ctx context.Context, folderID int, itemID, targetType string, contentIDs []string) error {
+	if len(contentIDs) == 0 {
+		return nil
+	}
+	if _, err := r.pool.Exec(ctx, `
+		INSERT INTO local_artwork_observations (content_id, target_type, item_id, media_folder_id, candidates)
+		SELECT t.content_id, $2, mi.content_id, $4, '{}'::jsonb
+		FROM unnest($1::text[]) AS t(content_id) JOIN media_items mi ON mi.content_id = $3
+		ON CONFLICT (content_id, target_type, media_folder_id) DO NOTHING`,
+		contentIDs, targetType, itemID, int32(folderID)); err != nil { //nolint:gosec // media_folders.id is an integer column
+		return fmt.Errorf("recording that library %d read the %ss of %s: %w", folderID, targetType, itemID, err)
+	}
+	return nil
+}
+
 // childArtworkKey names one season or episode of a series.
 type childArtworkKey struct {
 	targetType string // RefreshTargetSeason or RefreshTargetEpisode

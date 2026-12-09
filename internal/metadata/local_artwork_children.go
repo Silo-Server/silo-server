@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -142,7 +143,10 @@ func joinNumbers(numbers []int) string {
 // childArtworkFolder is what the plan needs to know of one library holding a
 // child.
 type childArtworkFolder struct {
-	roots []string
+	// conflicts is set when the library's series files name another show
+	// (conflictingArtworkLibraries): its children's art takes no part.
+	conflicts bool
+	roots     []string
 	// takesLocal says, per child level ("season", "episode"), whether the
 	// library's provider chain reads local metadata there.
 	takesLocal map[string]bool
@@ -275,6 +279,19 @@ func (p *childArtworkPlan) load(ctx context.Context) error {
 			p.folders[folderID] = folder
 		}
 	}
+	series, err := p.s.itemRepo.GetByID(ctx, p.seriesID)
+	if err != nil {
+		return fmt.Errorf("loading series %s: %w", p.seriesID, err)
+	}
+	conflicting, err := p.s.conflictingArtworkLibraries(ctx, series, slices.Sorted(maps.Keys(p.folders)))
+	if err != nil {
+		return err
+	}
+	for folderID := range conflicting {
+		folder := p.folders[folderID]
+		folder.conflicts = true
+		p.folders[folderID] = folder
+	}
 	return nil
 }
 
@@ -340,7 +357,7 @@ func (p *childArtworkPlan) decide(key childArtworkKey, level string, slot Artwor
 	var members []selectionMember
 	for _, folderID := range p.state[key] {
 		folder := p.folders[folderID]
-		if !folder.takesLocal[level] {
+		if folder.conflicts || !folder.takesLocal[level] {
 			continue
 		}
 		scoped := folderID == p.scope && fresh != nil

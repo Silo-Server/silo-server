@@ -74,6 +74,7 @@ type localSidecarStore interface {
 	ChildArtworkObservations(ctx context.Context, seriesID string) (map[childArtworkKey]map[int]LocalArtworkView, error)
 	CommitArtworkObservationBatch(ctx context.Context, commits []artworkCommit) error
 	ReconcileMayFindTargets(ctx context.Context, folderID int) (bool, error)
+	MarkArtworkObserved(ctx context.Context, folderID int, itemID, targetType string, contentIDs []string) error
 	ReconcileTargets(ctx context.Context, q reconcileQuery) ([]reconcileTarget, error)
 	WriteSeasonArtwork(ctx context.Context, rows []childArtworkRow) error
 	WriteEpisodeArtwork(ctx context.Context, rows []childArtworkRow) error
