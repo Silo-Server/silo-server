@@ -622,9 +622,14 @@ func (s *MetadataService) conflictingArtworkLibraries(ctx context.Context, item 
 	return conflicting, nil
 }
 
+// hasRemoteImageOfType reports whether a provider image the write can apply
+// exists for the slot. A clear-art image a provider labels a logo (older TVDB
+// plugins) is one applyBestImages never takes, so it is no fallback for the
+// logo slot.
 func hasRemoteImageOfType(images []RemoteImage, imageType ImageType) bool {
 	return slices.ContainsFunc(images, func(image RemoteImage) bool {
-		return image.Type == imageType && strings.TrimSpace(image.URL) != "" && !isLocalImageSourcePath(image.URL)
+		return image.Type == imageType && strings.TrimSpace(image.URL) != "" && !isLocalImageSourcePath(image.URL) &&
+			isWordmarkLogoCandidate(image)
 	})
 }
 

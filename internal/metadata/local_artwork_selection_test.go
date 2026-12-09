@@ -245,3 +245,18 @@ func TestMergeObservedView(t *testing.T) {
 		t.Fatalf("unscoped merge = %+v, want the stored view %+v", got, stored)
 	}
 }
+
+// A clear-art image a provider labels a logo is not one the write applies, so
+// it does not stand in for the logo slot: with no library offering a logo, the
+// selector clears a stale local logo instead of keeping it for a fallback that
+// never lands.
+func TestClearArtLabelledLogoIsNoFallback(t *testing.T) {
+	clearArt := []RemoteImage{{ProviderID: "tvdb", Type: ImageLogo, URL: "https://artworks.example/clearart/1.png"}}
+	if hasRemoteImageOfType(clearArt, ImageLogo) {
+		t.Fatal("a clear-art image labeled a logo counts as a provider logo")
+	}
+	wordmark := []RemoteImage{{ProviderID: "tvdb", Type: ImageLogo, URL: "https://artworks.example/clearlogo/1.png"}}
+	if !hasRemoteImageOfType(wordmark, ImageLogo) {
+		t.Fatal("a provider wordmark logo does not count")
+	}
+}
