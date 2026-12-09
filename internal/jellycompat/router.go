@@ -532,6 +532,12 @@ func skipCompatMediaCompression(r *http.Request) bool {
 		return true
 	case len(p) == 5 && p[0] == videosSegment && p[1] != "" && p[2] == "Trickplay" && strings.HasSuffix(p[4], ".jpg"):
 		return true
+	case p[0] == "web":
+		// Jellyfin Web is anonymous and outside the rate limit, and its
+		// bundles run to megabytes: encoding them per request would let
+		// anyone spend the server's CPU and hold an encoded copy per
+		// connection.
+		return true
 	default:
 		return false
 	}

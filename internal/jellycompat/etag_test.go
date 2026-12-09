@@ -56,7 +56,8 @@ func TestWriteJSONWithETag(t *testing.T) {
 // TestCompatRewriteKeepsStatedLength: the Infuse image-tag rewrite lengthens
 // a JSON reply after writeJSONWithETag stated its length, so the length it
 // sends must be the rewritten body's. Stored SVG artwork keeps its storage
-// ETag, so the compat compressor leaves it identity.
+// ETag, and Jellyfin Web is anonymous, so the compat compressor leaves both
+// identity.
 func TestCompatRewriteKeepsStatedLength(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(compatCompressor())
@@ -69,6 +70,11 @@ func TestCompatRewriteKeepsStatedLength(t *testing.T) {
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("ETag", `"stored"`)
 		_, _ = io.WriteString(w, svg)
+	})
+	script := strings.Repeat("console.log('bundle');\n", 40)
+	r.Get("/web/main.js", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript")
+		_, _ = io.WriteString(w, script)
 	})
 	srv := httptest.NewServer(r)
 	defer srv.Close()
@@ -99,5 +105,8 @@ func TestCompatRewriteKeepsStatedLength(t *testing.T) {
 	header, _, body := get("/Items/item/Images/Logo", "gzip")
 	if header.Get("Content-Encoding") != "" || header.Get("ETag") != `"stored"` || string(body) != svg {
 		t.Errorf("SVG artwork: Content-Encoding=%q ETag=%q, want identity with the stored tag", header.Get("Content-Encoding"), header.Get("ETag"))
+	}
+	if header, _, body := get("/web/main.js", "gzip"); header.Get("Content-Encoding") != "" || string(body) != script {
+		t.Errorf("Jellyfin Web asset: Content-Encoding=%q, want identity", header.Get("Content-Encoding"))
 	}
 }
