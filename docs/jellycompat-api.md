@@ -684,7 +684,8 @@ id, then by width as a string, with `Interval` in milliseconds; a version
 without previews is absent. `GET /Videos/{itemId}/Trickplay/{width}/{index}.jpg`
 proxies a sheet (Roku does not follow image redirects) with an `ETag` and
 `private, no-cache`, requiring revalidation after a source switch or
-regeneration, and `…/tiles.m3u8` writes Jellyfin's HLS image playlist.
+regeneration; `HEAD` answers with the same headers and no body.
+`…/tiles.m3u8` writes Jellyfin's HLS image playlist.
 Where Jellyfin puts the caller's token on each sheet URL, Silo puts the
 `PlaySessionId` of a live play of the caller that covers that item and
 source: the one the playlist request names, else the most recent. With no
