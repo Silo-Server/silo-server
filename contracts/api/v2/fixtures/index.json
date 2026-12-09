@@ -7438,7 +7438,7 @@
       },
       "expected_status": 200,
       "response_headers": {
-        "Cache-Control": "private, no-cache",
+        "Cache-Control": "no-store",
         "Content-Type": "application/json"
       },
       "response_media_type": "application/json",
@@ -7459,7 +7459,7 @@
       },
       "expected_status": 200,
       "response_headers": {
-        "Cache-Control": "private, no-cache",
+        "Cache-Control": "no-store",
         "Content-Type": "application/json"
       },
       "response_media_type": "application/json",
