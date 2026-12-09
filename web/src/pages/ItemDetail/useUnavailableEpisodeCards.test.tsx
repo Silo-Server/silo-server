@@ -16,34 +16,23 @@ function episode(n: number, airDate = "2005-04-01"): EpisodeListItem {
 const missing = [4, 5, 6, 7].map((n) => episode(n));
 
 const mocks = vi.hoisted(() => ({
-  requestable: false,
-  seasonNumber: 1,
+  state: "none" as "none" | "requested" | "requestable",
   pending: false,
-  mutate: vi.fn(),
+  request: vi.fn(),
+  enabled: [] as boolean[],
 }));
 
 vi.mock("@/hooks/queries/catalogRead", () => ({
   useCatalogItemUnavailableEpisodes: () => missing,
-  useCatalogItemDetail: () => ({ data: { tmdb_id: "1416" } }),
+  useCatalogItemDetail: () => ({ data: { poster_url: "" } }),
 }));
 vi.mock("@/hooks/queries/useRequests", () => ({
-  useCreateMediaRequest: () => ({ mutate: mocks.mutate, isPending: mocks.pending }),
-  useRequestMediaDetail: () => ({
-    data: mocks.requestable
-      ? {
-          media_type: "series",
-          tmdb_id: 1416,
-          title: "Series",
-          request: { requestable: true },
-          seasons: [
-            { season_number: mocks.seasonNumber, availability: "partial", requested: false },
-          ],
-        }
-      : undefined,
-  }),
-}));
-vi.mock("@/hooks/useCanRequest", () => ({
-  useMissingSeasonsRequestable: () => mocks.requestable,
+  useSeasonRequest: (_season: unknown, _libraryId: unknown, enabled: boolean) => {
+    mocks.enabled.push(enabled);
+    return mocks.state === "requestable"
+      ? { kind: "requestable", pending: mocks.pending, request: mocks.request }
+      : { kind: mocks.state };
+  },
 }));
 vi.mock("@/hooks/useEpisodeSpoilerPrefs", () => ({
   useEpisodeSpoilerPrefs: () => ({ hideImages: false, hideOverviews: false }),
@@ -72,10 +61,10 @@ function Grid({ item = season }: { item?: ItemDetail & { type: "season" } }) {
 
 afterEach(() => {
   cleanup();
-  mocks.requestable = false;
-  mocks.seasonNumber = 1;
+  mocks.state = "none";
   mocks.pending = false;
-  mocks.mutate.mockReset();
+  mocks.request.mockReset();
+  mocks.enabled = [];
 });
 
 describe("useUnavailableEpisodeCards", () => {
@@ -111,23 +100,25 @@ describe("useUnavailableEpisodeCards", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("shows the season as requested once the request succeeds, before the detail refreshes", () => {
-    mocks.requestable = true;
-    mocks.mutate.mockImplementation(
-      (_input: unknown, options?: { onSuccess?: () => void; onSettled?: () => void }) => {
-        options?.onSuccess?.();
-        options?.onSettled?.();
-      },
-    );
+  it("offers the season request on missing cards and sends it from the chip", () => {
+    mocks.state = "requestable";
     render(<Grid />);
-    fireEvent.click(screen.getByRole("button", { name: "Request" }));
+    expect(mocks.enabled).not.toContain(false);
+    const chip = screen.getByRole("button", { name: "Request" });
+    expect(chip.getAttribute("title")).toContain("Season 1");
+    fireEvent.click(chip);
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads Requested when the season is requested", () => {
+    mocks.state = "requested";
+    render(<Grid />);
     expect(screen.queryByRole("button", { name: "Request" })).toBeNull();
-    expect(screen.getByText("Requested")).toBeTruthy();
-    expect(mocks.mutate).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("Requested").length).toBeGreaterThan(0);
   });
 
   it("reads Requesting… while the season request is being sent", () => {
-    mocks.requestable = true;
+    mocks.state = "requestable";
     mocks.pending = true;
     render(<Grid />);
     expect(screen.getByRole("button", { name: "Requesting…" })).toBeTruthy();
@@ -142,21 +133,10 @@ describe("useUnavailableEpisodeCards", () => {
   });
 
   it("names the specials season in the request hint", () => {
-    mocks.requestable = true;
-    mocks.seasonNumber = 0;
+    mocks.state = "requestable";
     render(<Grid item={{ ...season, season_number: 0 }} />);
     expect(screen.getByRole("button", { name: "Request" }).getAttribute("title")).toContain(
       "Specials",
     );
-  });
-
-  it("sends one season request for a double click", () => {
-    mocks.requestable = true;
-    render(<Grid />);
-    const chip = screen.getByRole("button", { name: "Request" });
-    fireEvent.click(chip);
-    fireEvent.click(chip);
-    expect(mocks.mutate).toHaveBeenCalledTimes(1);
-    expect(mocks.mutate.mock.calls[0]?.[0]).toMatchObject({ seasons: [1] });
   });
 });

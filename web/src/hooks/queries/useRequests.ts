@@ -1,10 +1,13 @@
 import {
   useInfiniteQuery,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
+  type MutationKey,
   type Query,
 } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
@@ -39,7 +42,8 @@ import type {
   RequestMediaType,
 } from "@/api/types";
 import { tmdbPageCount } from "@/lib/mediaRequests";
-import { adminKeys, requestKeys, watchlistKeys } from "./keys";
+import { fetchUnavailableEpisodesAvailable } from "./catalogRead";
+import { adminKeys, catalogKeys, requestKeys, watchlistKeys } from "./keys";
 
 export const REQUESTS_STALE_TIME = 30_000;
 const DISCOVER_BRAND_STALE_TIME = 24 * 60 * 60 * 1000;
@@ -280,11 +284,21 @@ function sameSearchOtherPage(previous: readonly unknown[], next: readonly unknow
   return previous.slice(0, 5).every((part, index) => part === next[index]);
 }
 
-export function useCreateMediaRequest() {
+/**
+ * Sends a media request. mutationKey lets other components see it in flight;
+ * onSettled runs once the request settles, and the mutation
+ * stays pending until the promise it returns settles.
+ */
+export function useCreateMediaRequest(options?: {
+  mutationKey?: MutationKey;
+  onSettled?: () => Promise<unknown>;
+}) {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
+    mutationKey: options?.mutationKey,
     mutationFn: (body: CreateMediaRequestInput) => createMediaRequestV2(body),
+    onSettled: options?.onSettled,
     onSuccess: () => {
       toast.success(t("web.common.requests.toast.submitted"));
       invalidateRequestSurfaces(queryClient);
@@ -388,4 +402,81 @@ export function useMyMediaRequests(
     refetchInterval: (query) =>
       pollDownloads ? requestDownloadRefetchInterval(query.state.data) : false,
   });
+}
+
+/** What a season's missing episode cards offer for requesting the season. */
+export type SeasonRequest =
+  | { kind: "requestable"; pending: boolean; request: () => void }
+  | { kind: "requested" }
+  | { kind: "none" };
+
+const NO_SEASON_REQUEST: SeasonRequest = { kind: "none" };
+const SEASON_REQUESTED: SeasonRequest = { kind: "requested" };
+
+/**
+ * A season's request state (getCatalogItemRequestState) and the request it
+ * offers. The read is cheap and runs only while enabled, on servers with the
+ * unavailable-episodes capability; a failed read offers nothing. Requesting
+ * posts the server's body unchanged, then re-reads every season of the title.
+ * Until that re-read answers, the requesting chip reads Requesting… and every
+ * other Request chip of the title holds, so no chip offers a request the
+ * server may already have.
+ */
+export function useSeasonRequest(
+  season: { content_id: string; series_id?: string | null },
+  libraryId: number | undefined,
+  enabled: boolean,
+): SeasonRequest {
+  const queryClient = useQueryClient();
+  const seriesId = season.series_id ?? "";
+  const titleKey = requestKeys.seasonStateTitle(seriesId);
+  const capability = useQuery({
+    queryKey: catalogKeys.unavailableEpisodesCapability(),
+    queryFn: ({ signal }) => fetchUnavailableEpisodesAvailable({ signal }),
+    staleTime: 60 * 1000,
+    enabled,
+  });
+  const state = useQuery({
+    queryKey: requestKeys.seasonState(seriesId, season.content_id, libraryId),
+    queryFn: ({ signal }) =>
+      v2("GET /api/v2/catalog/items/{id}/request-state", {
+        path: { id: season.content_id },
+        query: libraryId ? { library_id: String(libraryId) } : {},
+        signal,
+      }),
+    enabled: enabled && capability.data === true && !!seriesId && !!season.content_id,
+  });
+  const createKey = [...titleKey, "create"] as const;
+  const create = useCreateMediaRequest({
+    mutationKey: createKey,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: titleKey, refetchType: "all" }),
+  });
+  const titleHeld = useIsMutating({ mutationKey: createKey }) > 0;
+  // isPending only turns true on the next render, so a double click would
+  // otherwise send the request twice.
+  const sending = useRef(false);
+  // The season a request from here succeeded for: it reads Requested from then on.
+  const [sentFor, setSentFor] = useState<string | null>(null);
+
+  if (!enabled || capability.data !== true) return NO_SEASON_REQUEST;
+  if (sentFor === season.content_id) return SEASON_REQUESTED;
+  if (create.isPending) return { kind: "requestable", pending: true, request: () => {} };
+  if (titleHeld || state.isError || !state.data) return NO_SEASON_REQUEST;
+  const answer = state.data;
+  if (answer.state === "requested") return SEASON_REQUESTED;
+  if (answer.state !== "requestable" || !answer.request) return NO_SEASON_REQUEST;
+  const body = answer.request;
+  const seasonId = season.content_id;
+  return {
+    kind: "requestable",
+    pending: false,
+    request: () => {
+      if (sending.current) return;
+      sending.current = true;
+      create.mutate(body as CreateMediaRequestInput, {
+        onSuccess: () => setSentFor(seasonId),
+        onSettled: () => (sending.current = false),
+      });
+    },
+  };
 }

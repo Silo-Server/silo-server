@@ -1,15 +1,13 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import {
   useCatalogItemDetail,
   useCatalogItemUnavailableEpisodes,
 } from "@/hooks/queries/catalogRead";
-import { useCreateMediaRequest, useRequestMediaDetail } from "@/hooks/queries/useRequests";
-import { useMissingSeasonsRequestable } from "@/hooks/useCanRequest";
+import { useSeasonRequest } from "@/hooks/queries/useRequests";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useT } from "@/i18n";
-import { requestInputFromMediaResult, seasonRequestable } from "@/lib/mediaRequests";
 import {
   groupMissingRuns,
   splitUnavailableEpisodes,
@@ -28,8 +26,8 @@ import type { EpisodeGridExtra } from "./components/SeasonEpisodeGrid";
  * The cards a season's episode grid shows for episodes the library has no file
  * for: upcoming episodes, missing ones (runs of more than three folded into a
  * stack), and the season request a missing card offers. Requests name seasons,
- * so the request asks for this season, and it is offered exactly when the
- * series page would offer the season.
+ * so the request asks for this season; the server's request state for it
+ * decides whether a card offers it.
  */
 /** The season whose episodes the grid lists: a season page's item, or a single-season show's only season. */
 export interface UnavailableEpisodesSeason {
@@ -56,15 +54,11 @@ export function useUnavailableEpisodeCards(
   // stack's leading Fold card when it unfolds, the stack when it folds back.
   const [refocus, setRefocus] = useState<string | null>(null);
   // The page can move to another season without remounting: start it folded.
-  // A request this page sent succeeded: the season reads Requested from then
-  // on, even before (or if never) the request detail catches up.
-  const [requestSent, setRequestSent] = useState(false);
   const [stateSeason, setStateSeason] = useState(item.content_id);
   if (stateSeason !== item.content_id) {
     setStateSeason(item.content_id);
     setUnfolded(new Set());
     setRefocus(null);
-    setRequestSent(false);
   }
 
   const split = episodesLoading
@@ -75,49 +69,24 @@ export function useUnavailableEpisodeCards(
       hideStills: spoilerPrefs.hideImages,
     });
 
-  const seriesTmdbID = Number(seriesDetail?.tmdb_id) || 0;
-  const requestable = useMissingSeasonsRequestable(
-    Boolean(profile?.id) && seriesTmdbID > 0 && split.missing.length > 0,
+  const seasonRequest = useSeasonRequest(
+    item,
+    libraryId,
+    Boolean(profile?.id) && split.missing.length > 0,
   );
-  const { data: requestDetail } = useRequestMediaDetail("series", seriesTmdbID, {
-    enabled: requestable,
-  });
-  const createRequest = useCreateMediaRequest();
-  // isPending only turns true on the next render, so a double click would
-  // otherwise send the request twice.
-  const sending = useRef(false);
-  const requestSeason = requestDetail?.seasons?.find(
-    (season) => season.season_number === item.season_number,
-  );
+  const seasonNumber = item.season_number ?? 0;
   const request: MissingRequestState =
-    !requestable || !requestDetail
-      ? { kind: "none" }
-      : requestSent || requestSeason?.requested
-        ? { kind: "requested" }
-        : requestDetail.request.requestable && requestSeason && seasonRequestable(requestSeason)
-          ? {
-              kind: "requestable",
-              seasonLabel:
-                requestSeason.season_number === 0
-                  ? t("web.detail.seasons.specials")
-                  : t("web.detail.seasons.numbered", { season: requestSeason.season_number }),
-              pending: createRequest.isPending,
-              onRequest: () => {
-                if (sending.current) return;
-                sending.current = true;
-                createRequest.mutate(
-                  {
-                    ...requestInputFromMediaResult(requestDetail),
-                    seasons: [requestSeason.season_number],
-                  },
-                  {
-                    onSuccess: () => setRequestSent(true),
-                    onSettled: () => (sending.current = false),
-                  },
-                );
-              },
-            }
-          : { kind: "none" };
+    seasonRequest.kind === "requestable"
+      ? {
+          kind: "requestable",
+          seasonLabel:
+            seasonNumber === 0
+              ? t("web.detail.seasons.specials")
+              : t("web.detail.seasons.numbered", { season: seasonNumber }),
+          pending: seasonRequest.pending,
+          onRequest: seasonRequest.request,
+        }
+      : seasonRequest;
 
   const setFolded = (key: string, open: boolean) => {
     setRefocus(open ? `${key}:start` : key);

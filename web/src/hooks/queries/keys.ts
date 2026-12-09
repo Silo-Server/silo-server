@@ -175,6 +175,10 @@ export const requestKeys = {
   detail: (mediaType: string, tmdbID: number) => ["requests", "detail", mediaType, tmdbID] as const,
   mine: (params: Record<string, unknown>) => ["requests", "mine", params] as const,
   one: (id: string) => ["requests", "one", id] as const,
+  /** A season's request state (getCatalogItemRequestState), grouped by series so one request re-reads the title's seasons. */
+  seasonState: (seriesId: string, seasonId: string, libraryId?: number) =>
+    ["requests", "season-state", seriesId, seasonId, libraryId ?? "default"] as const,
+  seasonStateTitle: (seriesId: string) => ["requests", "season-state", seriesId] as const,
   // Prefixes for refreshing every params variant at once.
   discoverBrowseAll: () => ["requests", "discover", "browse"] as const,
   detailAll: () => ["requests", "detail"] as const,
