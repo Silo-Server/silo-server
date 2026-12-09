@@ -93,8 +93,10 @@ func TestContinueReadingFillsTheRowAfterCollapsingMangaChaptersPostgres(t *testi
 }
 
 // Continue Watching drops an episode once every file of it is gone: the scan
-// keeps the episode in the catalog with its files marked missing, and a card
-// for it would fail to play. An episode with a present file keeps its card.
+// keeps the episode in the catalog with its files marked missing but drops its
+// library membership, and a card for it would fail to play. An episode with a
+// present file keeps its card. Files are seeded with the membership the scan
+// keeps for them: one row per library that holds a present file.
 func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -146,7 +148,7 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 		if ep.missing {
 			missingSince = &now
 		}
-		exec(`INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, missing_since) VALUES ($1, $2, $3, $4, $5)`, series, ep.id, library, "/"+ep.id+".mkv", missingSince)
+		exec(`WITH f AS (INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path, missing_since) VALUES ($1, $2, $3, $4, $5) RETURNING episode_id, media_folder_id, missing_since) INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT episode_id, media_folder_id FROM f WHERE missing_since IS NULL`, series, ep.id, library, "/"+ep.id+".mkv", missingSince)
 		exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, 'p1', $2, 50, 120, $3)`,
 			userID, ep.id, now.Add(time.Duration(i)*time.Minute))
 	}
@@ -166,7 +168,7 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 	})
 	keepInOther := func() {
 		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, now())`, deleted+"-series", other)
-		exec(`INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path) VALUES ($1, $2, $3, $4)`, deleted+"-series", deleted, other, "/other/"+deleted+".mkv")
+		exec(`WITH f AS (INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path) VALUES ($1, $2, $3, $4) RETURNING episode_id, media_folder_id) INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT episode_id, media_folder_id FROM f`, deleted+"-series", deleted, other, "/other/"+deleted+".mkv")
 	}
 
 	fetcher := NewFetcher(pool)

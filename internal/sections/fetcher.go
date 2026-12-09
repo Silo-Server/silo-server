@@ -3211,7 +3211,8 @@ func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentID
 }
 
 // fetchPresentEpisodeTargets is fetchEpisodeTargetsByContentIDs for cards that
-// resume playback: it also leaves out episodes whose files are all missing.
+// resume playback: it also leaves out episodes with no present file in the
+// row's libraries.
 func (f *Fetcher) fetchPresentEpisodeTargets(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	return f.fetchEpisodeTargets(ctx, contentIDs, libraryID, libraryIDs, filter, true)
 }
@@ -3229,24 +3230,39 @@ func episodeTargetConditions(contentIDs []string, libraryID *int, libraryIDs []i
 	}
 
 	catalog.ApplySectionAccessFilter("si", filter, &conditions, &args, &argIdx)
-	// An episode with no version within the viewer's playback-quality ceiling
-	// cannot start, so it makes no card; with requirePresentFile neither does
-	// one whose files are all missing from the section's libraries.
-	playableSQL, fileFilter := catalog.EpisodePlayableUnderCeilingSQL, filter
+	bind := func(value any) int {
+		args = append(args, value)
+		return len(args)
+	}
+	fileFilter := filter
 	if requirePresentFile {
-		playableSQL = catalog.EpisodePlayableSQL
 		// The section's libraries, but only those the viewer may open: a row
 		// configured with a library the viewer can't see must not count its file.
 		fileFilter = collectionRailQueryAccess(filter, libraryID, libraryIDs)
 		fileFilter.AllowedLibraryIDs = narrowLibraryScope(fileFilter.AllowedLibraryIDs, filter.AllowedLibraryIDs)
+		conditions = append(conditions, episodeInLibrariesSQL(fileFilter, bind))
 	}
-	if playable := playableSQL("e.content_id", fileFilter, func(value any) int {
-		args = append(args, value)
-		return len(args)
-	}); playable != "" {
+	// An episode with no version within the viewer's playback-quality ceiling
+	// cannot start, so it makes no card.
+	if playable := catalog.EpisodePlayableUnderCeilingSQL("e.content_id", fileFilter, bind); playable != "" {
 		conditions = append(conditions, playable)
 	}
 	return conditions, args, true
+}
+
+// episodeInLibrariesSQL requires episode e to belong to a library filter
+// allows. A scan keeps an episode whose last file is deleted, but drops its
+// library membership once no present file, linked or spanning, serves it there,
+// as the series' episode list already reflects.
+func episodeInLibrariesSQL(filter catalog.AccessFilter, bind func(any) int) string {
+	conditions := []string{"el.episode_id = e.content_id"}
+	if filter.AllowedLibraryIDs != nil {
+		conditions = append(conditions, fmt.Sprintf("el.media_folder_id = ANY($%d)", bind(filter.AllowedLibraryIDs)))
+	}
+	if len(filter.DisabledLibraryIDs) > 0 {
+		conditions = append(conditions, fmt.Sprintf("NOT (el.media_folder_id = ANY($%d))", bind(filter.DisabledLibraryIDs)))
+	}
+	return "EXISTS (SELECT 1 FROM episode_libraries el WHERE " + strings.Join(conditions, " AND ") + ")"
 }
 
 func (f *Fetcher) fetchEpisodeTargets(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, requirePresentFile bool) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
