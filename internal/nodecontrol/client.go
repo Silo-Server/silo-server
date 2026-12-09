@@ -28,6 +28,18 @@ const requestTimeout = 10 * time.Second
 // maxConfigBytes bounds the configuration document a node reads.
 const maxConfigBytes = 1 << 20
 
+// gzipRefusedCooldown is how long a node sends plain report and log bodies
+// after a core refused a gzip one. During a rolling upgrade one node's calls
+// reach both upgraded and older core replicas, so a configuration answer from
+// an upgraded replica does not end it early: every refusal costs a resend,
+// and an older replica charges the refused bytes to the node's log byte
+// budget.
+const gzipRefusedCooldown = 5 * time.Minute
+
+// plainLogResendBackoff is the first wait before a log batch is resent plain
+// after a 429; see resendLogsPlain. A variable so tests can shorten it.
+var plainLogResendBackoff = time.Second
+
 // acceptsGzip reports whether a core's answer advertises gzip request bodies
 // in its Accept-Encoding header (RFC 7694). A core that predates them sends
 // none.
@@ -49,8 +61,12 @@ type Client struct {
 	// configuration read with 401. See SetOnUnauthorized.
 	onUnauthorized func()
 	// disableRequestGzip makes reports and log batches go plain, to a core
-	// that does not accept gzip request bodies. See postCompressed.
+	// whose last configuration answer did not advertise gzip request bodies.
+	// See postCompressed.
 	disableRequestGzip atomic.Bool
+	// plainUntil (Unix nanoseconds) keeps them plain after a core refused a
+	// gzip body, whatever configuration answers say until then.
+	plainUntil atomic.Int64
 }
 
 // NewClient returns the client of the node that holds nodeKey, calling the
@@ -200,22 +216,22 @@ func (c *Client) postWithHeader(ctx context.Context, path string, body []byte, h
 
 // postCompressed is post with body gzipped when that makes it smaller. A core
 // that predates gzip request bodies answers 400 and advertises no gzip; the
-// node then sends this body plain, and every later one until a configuration
-// read shows the core accepts gzip, so a rolling upgrade loses no report.
-func (c *Client) postCompressed(ctx context.Context, path string, body []byte) error {
-	if c.disableRequestGzip.Load() {
-		return c.post(ctx, path, body)
+// node then sends this body plain at once, reported as resent, and sends
+// plain for gzipRefusedCooldown, so a rolling upgrade loses no report.
+func (c *Client) postCompressed(ctx context.Context, path string, body []byte) (resent bool, err error) {
+	if c.disableRequestGzip.Load() || time.Now().UnixNano() < c.plainUntil.Load() {
+		return false, c.post(ctx, path, body)
 	}
 	compressed, ok := httpstream.GzipRequestBody(body)
 	if !ok {
-		return c.post(ctx, path, body)
+		return false, c.post(ctx, path, body)
 	}
 	header, err := c.postWithHeader(ctx, path, compressed, http.Header{"Content-Encoding": {"gzip"}})
 	if status := Status(err); (status == http.StatusBadRequest || status == http.StatusUnsupportedMediaType) && !acceptsGzip(header) {
-		c.disableRequestGzip.Store(true)
-		return c.post(ctx, path, body)
+		c.plainUntil.Store(time.Now().Add(gzipRefusedCooldown).UnixNano())
+		return true, c.post(ctx, path, body)
 	}
-	return err
+	return false, err
 }
 
 // FetchConfig reads the node's configuration. When etag names the current
@@ -257,7 +273,8 @@ func (c *Client) FetchConfig(ctx context.Context, etag string) (doc *NodeConfig,
 // a report whose encoding exceeds MaxBodyBytes before sending. A report the
 // core already has a newer one for is a StatusError with status 409.
 func (c *Client) PostReport(ctx context.Context, report []byte) error {
-	return c.postCompressed(ctx, PathReport, report)
+	_, err := c.postCompressed(ctx, PathReport, report)
+	return err
 }
 
 // maxResolutionBytes bounds the resolve answer a node reads.
@@ -380,13 +397,42 @@ func (c *Client) ShipLogs(ctx context.Context, entries []opslog.Entry) error {
 		half := len(entries) / 2
 		return errors.Join(c.ShipLogs(ctx, entries[:half]), c.ShipLogs(ctx, entries[half:]))
 	}
-	err = c.postCompressed(ctx, PathLogs, body)
+	resent, err := c.postCompressed(ctx, PathLogs, body)
+	if resent && Status(err) == http.StatusTooManyRequests {
+		err = c.resendLogsPlain(ctx, body, err)
+	}
 	if err == nil {
 		return nil
 	}
 	// Status 0 is no answer: the network or the core is down, which passes.
 	if status := Status(err); status == 0 || status == http.StatusTooManyRequests || status >= 500 {
 		return fmt.Errorf("%w: %w", logstream.ErrRetryable, err)
+	}
+	return err
+}
+
+// resendLogsPlain sends a log batch again, plain, while the core answers 429
+// and the call's time allows another wait, doubling the wait from
+// plainLogResendBackoff each time. ShipLogs calls it when the plain resend
+// after a refused gzip body met 429: a core that predates gzip bodies charges
+// the refused bytes to the node's log byte budget before refusing them, so the
+// resend can meet 429 where the batch alone would fit. Retrying here keeps the
+// batch also when this is the log drain's single attempt at shutdown.
+func (c *Client) resendLogsPlain(ctx context.Context, body []byte, err error) error {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	backoff := plainLogResendBackoff
+	for Status(err) == http.StatusTooManyRequests && time.Until(deadline) > backoff {
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return err
+		case <-timer.C:
+		}
+		err = c.post(ctx, PathLogs, body)
+		backoff = min(2*backoff, 10*time.Second)
 	}
 	return err
 }
