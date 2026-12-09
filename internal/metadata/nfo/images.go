@@ -38,8 +38,8 @@ func itemArtworkNames(contentType string, imageType metadata.ImageType) (suffixe
 			names = append(names, "movie")
 		}
 	case metadata.ImageBackdrop:
-		// The first match is the primary backdrop; findBackdrops lists the
-		// rest after it.
+		// The first match is the primary backdrop; findBackdropHits lists
+		// the rest after it.
 		suffixes = []string{"-fanart"}
 		names = []string{"fanart", "backdrop", "background", "art"}
 	case metadata.ImageLogo:
@@ -79,7 +79,7 @@ func itemImageTypes(contentType string) []metadata.ImageType {
 // (poster.jpg, fanart.jpg, clearlogo.png, banner.jpg, landscape.jpg,
 // clearart.png, disc.png, <basename>-poster.jpg, ...) next to the item's media
 // files. It returns one image per type, except backdrops, which come in
-// display order (findBackdrops). Returned URLs are file:// sources with a size and
+// display order (findBackdropHits). Returned URLs are file:// sources with a size and
 // mtime fingerprint (metadata.LocalImageSourceURL); the image cache processor
 // copies them into artwork storage so library files are never served
 // directly. Local art applies even when no .nfo file is present. A slot with
@@ -161,7 +161,9 @@ func (p *Provider) discoverItemArt(ctx context.Context, req metadata.ImageReques
 		suffixes, names := itemArtworkNames(req.ContentType, image.Type)
 		entry := view[slot]
 		entry.Candidates = append(entry.Candidates, metadata.LocalArtworkCandidate{
-			Source: image.URL, Tier: len(suffixes) + len(names), Origin: nfoArt.path,
+			// One tier past every sidecar name, numbered and extrafanart
+			// backdrops included: a sidecar file outranks NFO art.
+			Source: image.URL, Tier: len(suffixes) + len(names) + 1, Origin: nfoArt.path,
 		})
 		view[slot] = entry
 	}
@@ -188,15 +190,9 @@ type artworkHit struct {
 	tier   int
 }
 
-// findItemArtwork returns the source of the first usable sidecar: basename
-// suffixes across the media files first, then generic names across the
-// search directories.
-func (f *sidecarFinder) findItemArtwork(suffixes, names, searchDirs, mediaFiles []string) string {
-	hit, _ := f.findItemArtworkHit(suffixes, names, searchDirs, mediaFiles)
-	return hit.source
-}
-
-// findItemArtworkHit is findItemArtwork with the tier the sidecar matched.
+// findItemArtworkHit returns the first usable sidecar and the tier it matched:
+// basename suffixes across the media files first, then generic names across
+// the search directories.
 func (f *sidecarFinder) findItemArtworkHit(suffixes, names, searchDirs, mediaFiles []string) (artworkHit, bool) {
 	for tier, suffix := range suffixes {
 		for _, mediaFile := range mediaFiles {

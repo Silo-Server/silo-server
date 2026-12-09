@@ -25,27 +25,13 @@ const (
 	maxBackdropGap      = 3
 )
 
-// findBackdrops returns the item's backdrop sources in display order, at most
-// metadata.MaxItemBackdrops. The first is the primary backdrop, found by the
-// same precedence findItemArtwork uses: the media file's "-fanart" sidecar,
-// then fanart, backdrop, background and art. The numbered families follow,
-// then the images in extrafanart/, sorted by name, while room remains; images
-// past the cap are never checked.
-func (f *sidecarFinder) findBackdrops(contentType string, searchDirs, mediaFiles []string) []string {
-	hits := f.findBackdropHits(contentType, searchDirs, mediaFiles)
-	sources := make([]string, 0, len(hits))
-	for _, hit := range hits {
-		sources = append(sources, hit.source)
-	}
-	if len(sources) == 0 {
-		return nil
-	}
-	return sources
-}
-
-// findBackdropHits is findBackdrops with the name tier of each backdrop: the
-// index of the suffix or name that matched, and one tier past every name for a
-// numbered or extrafanart image.
+// findBackdropHits returns the item's backdrops in display order, at most
+// metadata.MaxItemBackdrops, each with its name tier. The first is the primary
+// backdrop, found by the same precedence findItemArtworkHit uses: the media
+// file's "-fanart" sidecar, then fanart, backdrop, background and art, each at
+// the index of the suffix or name that matched. The numbered families follow,
+// then the images in extrafanart/, sorted by name, while room remains, one tier
+// past every name; images past the cap are never checked.
 func (f *sidecarFinder) findBackdropHits(contentType string, searchDirs, mediaFiles []string) []artworkHit {
 	var hits []artworkHit
 	seen := make(map[string]bool)

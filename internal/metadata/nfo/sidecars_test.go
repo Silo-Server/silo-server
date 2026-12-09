@@ -420,6 +420,24 @@ func artworkViewUnsearchableNFOImageFolder(t *testing.T, provider *Provider, roo
 	}
 }
 
+// A backdrop an NFO names ranks below a numbered sidecar backdrop, so across
+// libraries a sidecar file wins the slot whatever the folders' paths.
+func artworkViewNFOBackdropRanksLast(t *testing.T, provider *Provider, root string) {
+	ctx := context.Background()
+	numbered := filepath.Join(root, "m", "Film")
+	writeFile(t, filepath.Join(numbered, "Film.mkv"), "video")
+	writeFile(t, filepath.Join(numbered, "fanart-1.jpg"), "fanart")
+	named := filepath.Join(root, "n", "Film")
+	writeFile(t, filepath.Join(named, "Film.mkv"), "video")
+	writeFile(t, filepath.Join(named, "Film.nfo"), `<movie><title>Film</title><fanart><thumb>custom.jpg</thumb></fanart></movie>`)
+	writeFile(t, filepath.Join(named, "custom.jpg"), "fanart")
+	sidecar := artworkViewCandidate(t, provider.ItemArtworkView(ctx, artworkImageRequest(numbered, []string{"Film.mkv"})), metadata.ArtworkSlotBackdrop)
+	nfoArt := artworkViewCandidate(t, provider.ItemArtworkView(ctx, artworkImageRequest(named, []string{"Film.mkv"})), metadata.ArtworkSlotBackdrop)
+	if nfoArt.Tier <= sidecar.Tier {
+		t.Fatalf("NFO backdrop tier = %d, numbered sidecar tier = %d; want the NFO's after", nfoArt.Tier, sidecar.Tier)
+	}
+}
+
 // An unmounted share leaves the item's folder missing under the mountpoint, or
 // the mountpoint empty when the item sits in it. Neither says the item lost
 // its art, so no slot is known, for a movie or a series.
@@ -476,6 +494,7 @@ func TestArtworkViewTierAndAuthority(t *testing.T) {
 		{"an NFO image that cannot be examined leaves its slot unknown", artworkViewUnexaminableNFOImage},
 		{"an NFO image folder that cannot be searched leaves its slot unknown", artworkViewUnsearchableNFOImageFolder},
 		{"an NFO image behind a dangling link leaves its slot unknown", artworkViewDanglingNFOImageLink},
+		{"an NFO backdrop ranks below a numbered sidecar backdrop", artworkViewNFOBackdropRanksLast},
 		{"an unmounted share leaves every slot unknown", artworkViewUnmountedShare},
 		{"an empty folder is known to hold nothing", artworkViewEmptyFolder},
 	} {
