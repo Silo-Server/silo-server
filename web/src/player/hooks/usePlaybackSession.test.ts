@@ -4017,7 +4017,9 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     });
     const { result, unmount } = await startPlaying();
 
-    act(() => result.current.recoverConnection(240, false, "replaced-session"));
+    act(() => {
+      expect(result.current.recoverConnection(240, false, "replaced-session")).toBe(false);
+    });
     await advance(RECONNECT_BASE_DELAY_MS);
 
     expect(harness.replanBodies).toHaveLength(0);
@@ -4040,7 +4042,11 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     act(() => {
       result.current.changeQuality("720p", 100);
     });
-    act(() => result.current.recoverConnection(240, false, result.current.sessionId ?? ""));
+    act(() => {
+      expect(result.current.recoverConnection(240, false, result.current.sessionId ?? "")).toBe(
+        false,
+      );
+    });
     await advance(RECONNECT_BASE_DELAY_MS * 4);
 
     expect(harness.replanBodies).toHaveLength(1);

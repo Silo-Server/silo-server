@@ -299,9 +299,14 @@ interface VideoPlayerProps {
    * The stream already played and then lost its connection to the server. The
    * session reconnects and resumes at `positionSeconds`, playing again only
    * when `resume` is set. `lostSessionId` names the session a request found
-   * gone, so a late answer about a session already replaced is ignored.
+   * gone, so a late answer about a session already replaced is ignored; the
+   * callback then returns false.
    */
-  onConnectionLost?: (positionSeconds: number, resume: boolean, lostSessionId?: string) => void;
+  onConnectionLost?: (
+    positionSeconds: number,
+    resume: boolean,
+    lostSessionId?: string,
+  ) => boolean | void;
   /** Starts another reconnect after the session gave up. */
   onRetryConnection?: () => void;
   /** The session's mid-stream connection state. */
@@ -1087,16 +1092,22 @@ export function VideoPlayer({
       const video = videoRef.current;
       if (!onConnectionLost || !video || !streamFramedRef.current) return false;
       if (connectionStatusRef.current === "connected") {
-        // The transport is gone. When the session recovers the route instead of
-        // reconnecting (a progressive remux that drops again at the same point),
-        // a refusal of that recovery is this revision's to show.
-        transportFailedForPlanRevisionRef.current = planRevisionRef.current;
         // A seek still in flight is where the viewer wants to be.
         const positionSeconds =
           pendingSeekTimeRef.current ?? toMediaTime(video.currentTime, timelineOffsetRef.current);
-        if (lostSessionId === undefined)
+        const revision = planRevisionRef.current;
+        // The transport is gone. When the session recovers the route instead of
+        // reconnecting (a progressive remux that drops again at the same point),
+        // a refusal of that recovery is this revision's to show. A session the
+        // server lost marks it only once the session hook takes the loss on.
+        if (lostSessionId === undefined) {
+          transportFailedForPlanRevisionRef.current = revision;
           onConnectionLost(positionSeconds, viewerPlayingRef.current);
-        else onConnectionLost(positionSeconds, viewerPlayingRef.current, lostSessionId);
+        } else if (
+          onConnectionLost(positionSeconds, viewerPlayingRef.current, lostSessionId) !== false
+        ) {
+          transportFailedForPlanRevisionRef.current = revision;
+        }
       }
       return true;
     },
