@@ -249,20 +249,33 @@ func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefiniti
 			item.AddedAt = new(item.CreatedAt)
 		}
 	}
-	if includeTotal {
-		countSQL, countArgs, err := e.buildCountQuery(def, access)
-		if err != nil {
-			return QueryCursorPage{}, err
-		}
-		if err := tx.QueryRow(ctx, countSQL, countArgs...).Scan(&result.Total); err != nil {
-			return QueryCursorPage{}, fmt.Errorf("counting cursor page: %w", err)
-		}
-		result.TotalExact = true
-		if err := tx.Commit(ctx); err != nil {
-			return QueryCursorPage{}, err
-		}
+	if err := e.totalCursorPage(ctx, tx, def, access, &result, after == nil); err != nil {
+		return QueryCursorPage{}, err
 	}
 	return result, nil
+}
+
+// totalCursorPage sets page's exact total and commits tx, the snapshot the
+// page was read in. A nil tx means the page was read without its total.
+func (e *QueryExecutor) totalCursorPage(ctx context.Context, tx pgx.Tx, def QueryDefinition, access AccessFilter, page *QueryCursorPage, firstPage bool) error {
+	if tx == nil {
+		return nil
+	}
+	if firstPage && !page.HasMore {
+		// The first page found no row past its last, so it holds every
+		// match the count would read in this snapshot.
+		page.Total = len(page.Items)
+	} else {
+		countSQL, countArgs, err := e.buildCountQuery(def, access)
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, countSQL, countArgs...).Scan(&page.Total); err != nil {
+			return fmt.Errorf("counting cursor page: %w", err)
+		}
+	}
+	page.TotalExact = true
+	return tx.Commit(ctx)
 }
 
 func (p previewPagePlan) cursorSQL(after *QueryCursor) (string, []any, error) {
