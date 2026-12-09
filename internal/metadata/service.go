@@ -738,9 +738,6 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		}
 	}
 
-	// prepareProcessRequest adds the stored provider IDs to the caller's.
-	caller := req
-	caller.ProviderIDs = maps.Clone(req.ProviderIDs)
 	var err error
 	req, err = s.prepareProcessRequest(ctx, req)
 	if err != nil {
@@ -785,19 +782,7 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	}
 
 	var final ProcessResult
-	for i, language := range languages {
-		// An Identify's first pass can correct the match and drop the stored
-		// IDs the admin didn't choose. A later pass reads the stored IDs
-		// again, so it fetches with the corrected set, not the previous
-		// match's.
-		if i > 0 && req.Mode == ModeIdentify {
-			next := caller
-			next.ContentID = req.ContentID
-			next.ProviderIDs = maps.Clone(caller.ProviderIDs)
-			if req, err = s.prepareProcessRequest(ctx, next); err != nil {
-				return nil, err
-			}
-		}
+	for _, language := range languages {
 		langReq := req
 		langReq.Language = language
 		langReq.AdoptLanguage = adoptTarget != "" && strings.EqualFold(language, adoptTarget)
@@ -906,20 +891,7 @@ func (s *MetadataService) resolveProcessLanguages(ctx context.Context, req Proce
 		return []string{strings.TrimSpace(req.Language)}, nil
 	}
 	if folderID > 0 {
-		folderLanguage := s.resolveFolderLanguage(ctx, folderID)
-		// An Identify chooses the item's identity, and the base row in the
-		// item's own language describes it: that row's text and artwork come
-		// only from a write in that language. So an Identify from a library in
-		// another language writes the item's language first, then the
-		// library's.
-		if req.Mode == ModeIdentify && req.ContentID != "" && s.itemRepo != nil {
-			if item, err := s.itemRepo.GetByID(ctx, req.ContentID); err == nil && item != nil {
-				if own := strings.TrimSpace(item.DefaultMetadataLanguage); own != "" && !strings.EqualFold(own, folderLanguage) {
-					return []string{own, folderLanguage}, nil
-				}
-			}
-		}
-		return []string{folderLanguage}, nil
+		return []string{s.resolveFolderLanguage(ctx, folderID)}, nil
 	}
 	if req.ContentID != "" {
 		defaultLanguage := ""
@@ -3050,6 +3022,7 @@ func (s *MetadataService) mergeAndPersist(
 	// keeps that item's own values.
 	corrected := existingItem != nil && req.identityCorrection && identityChoiceCorrects(
 		canonicalIdentityProviderIDs(accumulator.ProviderIDs), writtenIdentity)
+
 	// Adoption restamps default_metadata_language to req.Language while the
 	// merge below rewrites the language-bearing text (title, overview). Field
 	// locks win over adoption: if BOTH are locked, nothing would actually be
@@ -3069,6 +3042,7 @@ func (s *MetadataService) mergeAndPersist(
 	if corrected && isCanonicalWrite && !req.enrichmentOnly {
 		storedArtwork = withoutPreviousMatchArtwork(existingItem)
 	}
+
 	switch {
 	case isCanonicalWrite:
 		// Fallback text belongs to the provider IDs it was fetched with, so it

@@ -3,11 +3,8 @@ package metadata
 import (
 	"context"
 	"errors"
-	"maps"
 	"slices"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -441,9 +438,8 @@ func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
 		{name: "library logo with no recorded source stays", cacheOn: true, logoPath: "local/movie/146000000000000100/ab12/logo/original.webp", noSource: true, wantLogo: "local/movie/146000000000000100/ab12/logo/original.webp"},
 		{name: "locked logo stays", cacheOn: true, logoPath: oldLogo, locked: []MetadataField{FieldLogo}, wantLogo: oldLogo},
 		{name: "new match's logo applies", cacheOn: true, logoPath: oldLogo, newLogo: "tmdb://logo/new.png", wantLogo: "tmdb://logo/new.png"},
-		// A write in another language picks no base row artwork: the
-		// Identify's pass in the item's own language does (see
-		// TestFolderIdentifyWritesTheItemsLanguageFirst).
+		// Only a write in the item's own language picks the base row's
+		// artwork, so a correction in another language leaves it as stored.
 		{name: "a write in another language leaves the base row's artwork", cacheOn: true, logoPath: oldLogo, language: "fr", wantLogo: oldLogo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -671,107 +667,4 @@ func TestIdentifyDropsEpisodeLabelsTheNewMatchLacks(t *testing.T) {
 	if got := h.itemRepo.items[contentID].EpisodeLabels; got != "" {
 		t.Fatalf("EpisodeLabels = %q after Identify to a numbered show, want empty", got)
 	}
-}
-
-// An Identify from a library in another language writes the item's own
-// language first, so the corrected base row gets the new match's artwork and
-// text, then the library's language for its localization row.
-func TestFolderIdentifyWritesTheItemsLanguageFirst(t *testing.T) {
-	const contentID, folderID = "146000000000000100", 7
-	for _, tc := range []struct {
-		name   string
-		mode   RefreshMode
-		folder string
-		want   []string
-	}{
-		{name: "identify in another language", mode: ModeIdentify, folder: "fr", want: []string{"en", "fr"}},
-		{name: "identify in the item's language", mode: ModeIdentify, folder: "en", want: []string{"en"}},
-		{name: "a manual refresh keeps the library's language", mode: ModeManualRefresh, folder: "fr", want: []string{"fr"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h := newTestHarness()
-			seedWrongMatch(t, h, contentID)
-			h.itemRepo.items[contentID].DefaultMetadataLanguage = "en"
-			h.service.folderRepo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
-				folderID: {ID: folderID, Type: "movies", Enabled: true, MetadataLanguage: tc.folder},
-			}}
-			got, err := h.service.resolveProcessLanguages(t.Context(), ProcessRequest{ContentID: contentID, Mode: tc.mode}, folderID)
-			if err != nil {
-				t.Fatalf("resolveProcessLanguages: %v", err)
-			}
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("languages = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-// requestRecordingProvider answers every metadata request with one movie and
-// records the language and provider IDs of each request.
-type requestRecordingProvider struct {
-	mu       sync.Mutex
-	requests []MetadataRequest
-}
-
-func (p *requestRecordingProvider) Slug() string       { return "capture" }
-func (p *requestRecordingProvider) Name() string       { return "capture" }
-func (p *requestRecordingProvider) ForTypes() []string { return []string{"movie"} }
-
-func (p *requestRecordingProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	req.ProviderIDs = maps.Clone(req.ProviderIDs)
-	p.requests = append(p.requests, req)
-	return &MetadataResult{HasMetadata: true, Title: "A Film", ProviderIDs: map[string]string{"tmdb": "200"}}, nil
-}
-
-// storingProviderIDRepo stores what ReplaceByContentID writes, so a later read
-// sees it, as the database does.
-type storingProviderIDRepo struct{ *fakeProviderIDRepo }
-
-func (r storingProviderIDRepo) ReplaceByContentID(ctx context.Context, contentID string, providerIDs map[string]string) error {
-	if err := r.fakeProviderIDRepo.ReplaceByContentID(ctx, contentID, providerIDs); err != nil {
-		return err
-	}
-	var rows []*models.MediaItemProviderID
-	for provider, id := range providerIDs {
-		rows = append(rows, &models.MediaItemProviderID{ContentID: contentID, ItemType: "movie", Provider: provider, ProviderID: id})
-	}
-	r.set(contentID, rows...)
-	return nil
-}
-
-// An Identify from a library in another language corrects the match in the
-// item's language pass; the library's pass after it must fetch with the
-// corrected IDs, not put the previous match's back.
-func TestFolderIdentifyKeepsTheCorrectionInTheLibrarysPass(t *testing.T) {
-	const contentID, folderID = "146000000000000100", 7
-	h := newTestHarness()
-	providerRepo := seedWrongMatch(t, h, contentID)
-	h.service.providerIDRepo = storingProviderIDRepo{providerRepo}
-	h.itemRepo.items[contentID].DefaultMetadataLanguage = "en"
-	h.service.folderRepo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
-		folderID: {ID: folderID, Type: "movies", Enabled: true, MetadataLanguage: "fr"},
-	}}
-	provider := &requestRecordingProvider{}
-	h.service.chainCache = map[string]chainCacheEntry{}
-	for _, level := range []string{"series", "movie"} {
-		h.service.chainCache[chainCacheKeyForTest(folderID, level)] = chainCacheEntry{providers: []Provider{provider}, expiresAt: time.Now().Add(time.Hour)}
-	}
-	if _, err := h.service.Process(t.Context(), ProcessRequest{
-		ContentID: contentID, ProviderIDs: map[string]string{"tmdb": "200"}, FolderID: "7", Mode: ModeIdentify,
-	}); err != nil {
-		t.Fatalf("Process: %v", err)
-	}
-	var languages []string
-	for _, req := range provider.requests {
-		languages = append(languages, req.Language)
-		if req.ProviderIDs["imdb"] != "" {
-			t.Errorf("%s pass fetched with the previous match's IMDb ID %q", req.Language, req.ProviderIDs["imdb"])
-		}
-	}
-	if !slices.Equal(languages, []string{"en", "fr"}) {
-		t.Errorf("fetched languages = %v, want [en fr]", languages)
-	}
-	assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
 }
