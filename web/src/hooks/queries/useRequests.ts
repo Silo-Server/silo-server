@@ -457,6 +457,10 @@ export function useSeasonRequest(
   const sending = useRef(false);
   // The season a request from here succeeded for: it reads Requested from then on.
   const [sentFor, setSentFor] = useState<string | null>(null);
+  // The season a request from here failed for. The server can answer
+  // requestable for a season TMDB does not list and then refuse it, so the
+  // season is not offered again on this page.
+  const [failedFor, setFailedFor] = useState<string | null>(null);
 
   if (!enabled || capability.data !== true) return NO_SEASON_REQUEST;
   if (sentFor === season.content_id) return SEASON_REQUESTED;
@@ -464,7 +468,9 @@ export function useSeasonRequest(
   if (titleHeld || state.isError || !state.data) return NO_SEASON_REQUEST;
   const answer = state.data;
   if (answer.state === "requested") return SEASON_REQUESTED;
-  if (answer.state !== "requestable" || !answer.request) return NO_SEASON_REQUEST;
+  if (answer.state !== "requestable" || !answer.request || failedFor === season.content_id) {
+    return NO_SEASON_REQUEST;
+  }
   const body = answer.request;
   const seasonId = season.content_id;
   return {
@@ -475,6 +481,7 @@ export function useSeasonRequest(
       sending.current = true;
       create.mutate(body as CreateMediaRequestInput, {
         onSuccess: () => setSentFor(seasonId),
+        onError: () => setFailedFor(seasonId),
         onSettled: () => (sending.current = false),
       });
     },

@@ -772,7 +772,10 @@ request covers the season), or `none`, with `season_number`. A `requestable` ans
 `request`, a `MediaRequestCreate` body naming only that season, which the client posts to
 `createRequest` unchanged. The answer matches what the series request page offers for that
 season, but is read from the database alone: no TMDB call and no watchlist update, so a season
-page can read it on every view. A series without a TMDB ID answers `none`. The read takes the same
+page can read it on every view. Two things the request page also weighs are not read: TMDB's
+season list, so a season TMDB does not list (yet, or under another number) can answer `requestable`
+and `createRequest` then refuses it, and the profile's certification ceiling. A series without a
+TMDB ID answers `none`. The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
 `none`, read it again once a request they posted settles, and offer no Request chip for the title
