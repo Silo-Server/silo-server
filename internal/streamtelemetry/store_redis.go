@@ -27,11 +27,6 @@ type RedisStore struct {
 	published      map[string][16]byte
 	needFullResync bool
 	publishCount   uint64
-
-	// ingestMu guards ingested, what IngestNodeSnapshot last wrote for each
-	// transcode node, kept apart from this process's own Publish state.
-	ingestMu sync.Mutex
-	ingested map[string]*ingestedSnapshot
 }
 
 func NewRedisStore(client *redis.Client, cfg Config, logger *slog.Logger) *RedisStore {

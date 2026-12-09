@@ -96,88 +96,6 @@ func NodeSnapshotStore(registry *Registry) *RedisStore {
 	return store
 }
 
-// ingestedSnapshot is what this API replica last wrote for one transcode
-// node's publisher: the report's epoch and sequence, its metadata value, and a
-// digest of every other field. An entry is never changed once stored; a later
-// write replaces it.
-type ingestedSnapshot struct {
-	epoch    int64
-	sequence uint64
-	meta     []byte
-	digests  map[string][16]byte
-	// writes counts this replica's writes of the publisher, for
-	// FullResyncEvery.
-	writes uint64
-	at     time.Time
-}
-
-// ingestDeltaScript applies a delta to a node's snapshot hash only while Redis
-// still holds the metadata value and field count this replica last wrote. If
-// another replica wrote in between, or the key expired or was evicted, it
-// returns 0 without changing anything and the caller rewrites the whole hash.
-var ingestDeltaScript = redis.NewScript(`
-local curMeta = redis.call('HGET', KEYS[1], ARGV[1])
-if curMeta ~= ARGV[2] then
-  return 0
-end
-if redis.call('HLEN', KEYS[1]) ~= tonumber(ARGV[3]) then
-  return 0
-end
-local delCount = tonumber(ARGV[9])
-local idx = 10
-for i = 1, delCount do
-  redis.call('HDEL', KEYS[1], ARGV[idx])
-  idx = idx + 1
-end
-while idx <= #ARGV do
-  redis.call('HSET', KEYS[1], ARGV[idx], ARGV[idx + 1])
-  idx = idx + 2
-end
-redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[4]))
-redis.call('ZADD', KEYS[2], ARGV[5], ARGV[6])
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[7])
-redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[8]))
-return 1
-`)
-
-func (s *RedisStore) lastIngested(publisherID string) *ingestedSnapshot {
-	s.ingestMu.Lock()
-	defer s.ingestMu.Unlock()
-	return s.ingested[publisherID]
-}
-
-// recordIngested stores entry as publisherID's last write, unless a newer
-// report's write was recorded meanwhile, which leaves Redis holding an
-// unknown one of the two: the entry is dropped then, so the next report
-// rewrites the whole hash.
-func (s *RedisStore) recordIngested(publisherID string, entry *ingestedSnapshot) {
-	s.ingestMu.Lock()
-	defer s.ingestMu.Unlock()
-	if s.ingested == nil {
-		s.ingested = make(map[string]*ingestedSnapshot)
-	}
-	if cur := s.ingested[publisherID]; cur != nil &&
-		(entry.epoch < cur.epoch || (entry.epoch == cur.epoch && entry.sequence < cur.sequence)) {
-		delete(s.ingested, publisherID)
-		return
-	}
-	s.ingested[publisherID] = entry
-	if len(s.ingested) > max(s.cfg.MaxPublishers, 64) {
-		cutoff := entry.at.Add(-2 * s.cfg.MembershipTTL)
-		for id, cached := range s.ingested {
-			if cached.at.Before(cutoff) {
-				delete(s.ingested, id)
-			}
-		}
-	}
-}
-
-func (s *RedisStore) forgetIngested(publisherID string) {
-	s.ingestMu.Lock()
-	delete(s.ingested, publisherID)
-	s.ingestMu.Unlock()
-}
-
 // IngestNodeSnapshot stores a transcode node's reported telemetry as the
 // complete snapshot of publisher publisherID, replacing whatever that
 // publisher had. It uses only the store's client and configuration, never the
@@ -230,32 +148,6 @@ func (s *RedisStore) IngestNodeSnapshot(ctx context.Context, publisherID, nodeNa
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidNodeSnapshot, err)
 	}
-	key := s.snapshotKey(publisherID)
-	cutoff := now.Add(-2 * s.cfg.MembershipTTL).UnixNano()
-	entry := &ingestedSnapshot{epoch: epoch, sequence: sequence, meta: fields[publisherMetaField],
-		digests: make(map[string][16]byte, len(fields)-1), writes: 1, at: now}
-	for field, value := range fields {
-		if field != publisherMetaField {
-			entry.digests[field] = digest128(value)
-		}
-	}
-
-	prev := s.lastIngested(publisherID)
-	if prev != nil {
-		entry.writes = prev.writes + 1
-	}
-	if s.deltaApplies(prev, epoch, sequence) {
-		applied, err := s.ingestDelta(ctx, key, publisherID, fields, entry.digests, prev, now, cutoff)
-		if err != nil {
-			s.forgetIngested(publisherID)
-			return err
-		}
-		if applied {
-			s.recordIngested(publisherID, entry)
-			return nil
-		}
-	}
-
 	names := make([]string, 0, len(fields))
 	for field := range fields {
 		if field != publisherMetaField {
@@ -263,6 +155,7 @@ func (s *RedisStore) IngestNodeSnapshot(ctx context.Context, publisherID, nodeNa
 		}
 	}
 	sort.Strings(names)
+	key := s.snapshotKey(publisherID)
 	_, err = s.client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 		pipe.Del(ctx, key)
 		for start := 0; start < len(names); start += redisFieldChunk {
@@ -276,77 +169,12 @@ func (s *RedisStore) IngestNodeSnapshot(ctx context.Context, publisherID, nodeNa
 		pipe.HSet(ctx, key, publisherMetaField, fields[publisherMetaField])
 		pipe.PExpire(ctx, key, s.cfg.MembershipTTL)
 		pipe.ZAdd(ctx, s.rosterKey(), redis.Z{Score: float64(now.UnixNano()), Member: publisherID})
+		cutoff := now.Add(-2 * s.cfg.MembershipTTL).UnixNano()
 		pipe.ZRemRangeByScore(ctx, s.rosterKey(), "-inf", "("+strconv.FormatInt(cutoff, 10))
 		pipe.PExpire(ctx, s.rosterKey(), 10*s.cfg.MembershipTTL)
 		return nil
 	})
-	if err != nil {
-		s.forgetIngested(publisherID)
-		return err
-	}
-	s.recordIngested(publisherID, entry)
-	return nil
-}
-
-// deltaApplies reports whether a report may be written as a delta of prev:
-// it is the report right after prev's, from the same node boot, and not one
-// FullResyncEvery asks to rewrite whole. A sequence gap means another replica
-// took the reports in between, or one was lost; the hash then no longer holds
-// prev, so the delta script would only refuse.
-func (s *RedisStore) deltaApplies(prev *ingestedSnapshot, epoch int64, sequence uint64) bool {
-	return prev != nil && prev.epoch == epoch && prev.sequence+1 == sequence &&
-		(s.cfg.FullResyncEvery <= 0 || prev.writes%uint64(s.cfg.FullResyncEvery) != 0)
-}
-
-// ingestDelta writes the fields whose digest differs from prev's and deletes
-// the ones gone since, in one script run. It reports false, having written
-// nothing, when Redis no longer holds prev's write, and when every field
-// changed or more than redisFieldChunk did: the full rewrite then sends no
-// more, and the script's argument list stays bounded.
-func (s *RedisStore) ingestDelta(ctx context.Context, key, publisherID string, fields map[string][]byte, digests map[string][16]byte, prev *ingestedSnapshot, now time.Time, cutoff int64) (bool, error) {
-	var setNames []string
-	for field, digest := range digests {
-		if old, ok := prev.digests[field]; !ok || old != digest {
-			setNames = append(setNames, field)
-		}
-	}
-	var dels []string
-	for field := range prev.digests {
-		if _, ok := digests[field]; !ok {
-			dels = append(dels, field)
-		}
-	}
-	if (len(digests) > 0 && len(setNames) == len(digests)) || len(dels)+len(setNames)+1 > redisFieldChunk {
-		return false, nil
-	}
-	sort.Strings(dels)
-	sort.Strings(setNames)
-
-	args := make([]any, 0, 9+len(dels)+(len(setNames)+1)*2)
-	args = append(args,
-		publisherMetaField,
-		prev.meta,
-		len(prev.digests)+1,
-		s.cfg.MembershipTTL.Milliseconds(),
-		strconv.FormatFloat(float64(now.UnixNano()), 'f', -1, 64),
-		publisherID,
-		"("+strconv.FormatInt(cutoff, 10),
-		(10 * s.cfg.MembershipTTL).Milliseconds(),
-		len(dels),
-	)
-	for _, field := range dels {
-		args = append(args, field)
-	}
-	for _, field := range setNames {
-		args = append(args, field, fields[field])
-	}
-	args = append(args, publisherMetaField, fields[publisherMetaField])
-
-	applied, err := ingestDeltaScript.Run(ctx, s.client, []string{key, s.rosterKey()}, args...).Int()
-	if err != nil {
-		return false, err
-	}
-	return applied == 1, nil
+	return err
 }
 
 func clampSession(session *SessionView, latest time.Time) {
