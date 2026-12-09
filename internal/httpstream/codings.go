@@ -134,6 +134,38 @@ func EncodeBody(codingName string, body []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// DecodeBody returns body decoded from a content coding EncodeBody produces
+// (zstd, br or gzip). "" and "identity" return body itself. It is for a relay
+// that holds a whole upstream body and must encode it again; any other coding
+// is an error.
+func DecodeBody(codingName string, body []byte) ([]byte, error) {
+	if isIdentity(codingName) {
+		return body, nil
+	}
+	i := codingIndex(codingName)
+	if i < 0 {
+		return nil, unsupportedCoding(codingName)
+	}
+	src := bytes.NewReader(body)
+	switch codings[i].name {
+	case codingZstd:
+		dec, err := zstd.NewReader(src, zstd.WithDecoderConcurrency(1))
+		if err != nil {
+			return nil, err
+		}
+		defer dec.Close()
+		return io.ReadAll(dec)
+	case codingBrotli:
+		return io.ReadAll(brotli.NewReader(src))
+	default:
+		dec, err := gzip.NewReader(src)
+		if err != nil {
+			return nil, err
+		}
+		return io.ReadAll(dec)
+	}
+}
+
 // ImmutableBody serves one body that never changes, such as an embedded
 // document, in each coding at most once: the first request for a coding
 // encodes it with EncodeBody (brotli at immutableBrotliQuality instead), and

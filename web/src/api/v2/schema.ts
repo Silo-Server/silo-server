@@ -29390,8 +29390,6 @@ export interface components {
       imdb_id?: string;
       /** @description On a continue-watching card: in_progress or next_up */
       item_source?: string;
-      /** @description Empty, never null */
-      keywords: string[];
       /**
        * Format: date
        * @description Calendar date, YYYY-MM-DD
@@ -29673,8 +29671,6 @@ export interface components {
       is_specials?: boolean;
       /** @description On a continue-watching card: in_progress or next_up */
       item_source?: string;
-      /** @description Empty, never null */
-      keywords: string[];
       /**
        * Format: date
        * @description Calendar date, YYYY-MM-DD
@@ -33539,8 +33535,6 @@ export interface components {
       imdb_id?: string;
       /** @description On a continue-watching card: in_progress or next_up */
       item_source?: string;
-      /** @description Empty, never null */
-      keywords: string[];
       /**
        * Format: date
        * @description Calendar date, YYYY-MM-DD
@@ -43689,8 +43683,6 @@ export interface components {
       imdb_id?: string;
       /** @description On a continue-watching card: in_progress or next_up */
       item_source?: string;
-      /** @description Empty, never null */
-      keywords: string[];
       /**
        * Format: date
        * @description Calendar date, YYYY-MM-DD
@@ -43938,8 +43930,6 @@ export interface components {
       imdb_id?: string;
       /** @description On a continue-watching card: in_progress or next_up */
       item_source?: string;
-      /** @description Empty, never null */
-      keywords: string[];
       /**
        * Format: date
        * @description Calendar date, YYYY-MM-DD

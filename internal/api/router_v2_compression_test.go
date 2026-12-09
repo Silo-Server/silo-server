@@ -27,11 +27,17 @@ func (strongBrandingFixture) HasStorage() bool { return true }
 func (strongBrandingFixture) Load(context.Context) branding.Snapshot {
 	return branding.Snapshot{ServerName: "Silo"}
 }
-func (f strongBrandingFixture) GetAsset(_ context.Context, kind branding.AssetKind) ([]byte, string, string, error) {
+func (strongBrandingFixture) AssetRef(_ context.Context, kind branding.AssetKind) (string, string, error) {
 	if kind == branding.KindMark {
-		return f.svg, "image/svg+xml", "mark-v1.svg", nil
+		return "mark-v1.svg", "image/svg+xml", nil
 	}
-	return nil, "", "", branding.ErrAssetNotConfigured
+	return "", "", branding.ErrAssetNotConfigured
+}
+func (f strongBrandingFixture) AssetSize(context.Context, branding.AssetKind, string) (int64, error) {
+	return int64(len(f.svg)), nil
+}
+func (f strongBrandingFixture) AssetData(context.Context, branding.AssetKind, string) ([]byte, error) {
+	return f.svg, nil
 }
 
 // The v2 subtree runs under the native listener's compression middleware.

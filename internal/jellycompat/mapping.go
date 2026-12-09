@@ -308,6 +308,10 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 	if item.Type == compatEpisodeType {
 		stillPath = item.PosterPath
 	}
+	listFields := requestedFields
+	if allFields {
+		listFields = allDetailFields
+	}
 	dto := m.itemFromList(upstreamListItem{
 		ContentID:        item.ContentID,
 		Type:             item.Type,
@@ -336,6 +340,9 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		EpisodeCount:     item.EpisodeCount,
 		Runtime:          item.Runtime,
 		AirDate:          derefString(item.AirDate),
+		Studios:          item.Studios,
+		Countries:        item.Countries,
+		Tagline:          item.Tagline,
 		ImdbID:           item.ImdbID,
 		TmdbID:           item.TmdbID,
 		TvdbID:           item.TvdbID,
@@ -346,7 +353,7 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		ClearArtPath:       item.ClearArtPath,
 		DiscPath:           item.DiscPath,
 		ExtraBackdropPaths: item.ExtraBackdropPaths,
-	}, isFavorite, progress, allDetailFields)
+	}, isFavorite, progress, listFields)
 
 	if wantField("people") {
 		dto.People = make([]personDTO, 0, len(item.Cast)+len(item.Crew))
@@ -381,10 +388,30 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 			})
 		}
 	}
-	// Remote provider trailers and local extras counts. The itemFromList base
-	// stamped RemoteTrailers as an empty slice; override with real data here
-	// on the detail path.
-	dto.RemoteTrailers = remoteTrailerDTOs(item.Videos)
+	// Remote provider trailers and local extras counts. Gate optional detail
+	// fields on wantField so list callers asking for a single detail field (for
+	// example Fields=MediaSources) do not receive unrequested metadata.
+	if wantField("remotetrailers") {
+		dto.RemoteTrailers = remoteTrailerDTOs(item.Videos)
+	}
+	if wantField("externalurls") && dto.ExternalURLs == nil {
+		dto.ExternalURLs = []map[string]any{}
+	}
+	if wantField("settings") && dto.LockedFields == nil {
+		dto.LockedFields = []string{}
+	}
+	if wantField("displaypreferencesid") {
+		dto.DisplayPreferencesID = m.codec.EncodeStringID(EncodedIDItem, item.ContentID)
+	}
+	if wantField("playaccess") {
+		dto.PlayAccess = "Full"
+	}
+	if wantField("enablemediasourcedisplay") {
+		dto.EnableMediaSourceDisplay = true
+	}
+	if wantField("imageblurhashes") && dto.ImageBlurHashes == nil {
+		dto.ImageBlurHashes = map[string]map[string]string{}
+	}
 	localTrailers, specialFeatures := countLocalExtras(item.Extras)
 	dto.LocalTrailerCount = localTrailers
 	dto.SpecialFeatureCount = specialFeatures
@@ -397,13 +424,12 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 	}
 	dto.ServerID = m.serverID
 	dto.CanDelete = false
-	dto.OriginalTitle = firstNonEmpty(item.OriginalTitle, item.Title)
-	dto.SortName = firstNonEmpty(item.SortTitle, item.OriginalTitle, item.Title)
-	dto.ForcedSortName = dto.SortName
-	dto.Studios = m.namePairs(item.Studios, EncodedIDStudio)
-	dto.ProductionLocations = append([]string{}, lang.UniqueCountries(item.Countries)...)
-	if item.Tagline != "" {
-		dto.Taglines = []string{item.Tagline}
+	if wantField("originaltitle") {
+		dto.OriginalTitle = firstNonEmpty(item.OriginalTitle, item.Title)
+	}
+	if wantField("sortname") {
+		dto.SortName = detailSortName(&item)
+		dto.ForcedSortName = dto.SortName
 	}
 	if item.AirDate != nil {
 		dto.PremiereDate = ensureRFC3339(*item.AirDate)
@@ -416,7 +442,9 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		if firstVersion.Duration > 0 {
 			dto.RunTimeTicks = secondsToTicks(float64(firstVersion.Duration))
 		}
-		dto.DateCreated = formatCompatTime(firstVersion.AddedAt)
+		if wantField("datecreated") {
+			dto.DateCreated = formatCompatTime(firstVersion.AddedAt)
+		}
 		// CanDownload is load-bearing for Infuse: it refuses Direct Play
 		// (Static=true streaming) of items it believes it cannot download.
 		// The flag is backed by the /Items/{id}/Download route (streams.go).
@@ -425,7 +453,9 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		dto.SupportsSync = false
 		dto.Container = strings.ToLower(firstVersion.Container)
 		applyPlayableLocation(&dto, true)
-		dto.Path = compatMediaPath(firstVersion)
+		if wantField("path") {
+			dto.Path = compatMediaPath(firstVersion)
+		}
 		if len(firstVersion.VideoTracks) > 0 {
 			dto.Width = firstVersion.VideoTracks[0].Width
 			dto.Height = firstVersion.VideoTracks[0].Height
@@ -461,66 +491,25 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		// itemFromList with Jellyfin's Virtual contract.
 		applyPlayableLocation(&dto, false)
 	}
-	// A requested MediaSources on a playable item without a present version
-	// is [], as in Jellyfin; series and seasons have no media sources.
-	if wantField("mediasources") && isPlayableItemType(item.Type) && dto.MediaSources == nil {
-		dto.MediaSources = []mediaSourceDTO{}
-	}
-	if !allFields {
-		dropUnrequestedEmptyLists(&dto, wantField)
+	// A requested MediaSources/MediaStreams/Chapters on a playable item without
+	// a present version is [], as in Jellyfin; series and seasons have none.
+	if isPlayableItemType(item.Type) {
+		if wantField("mediasources") && dto.MediaSources == nil {
+			dto.MediaSources = []mediaSourceDTO{}
+		}
+		if wantField("mediastreams") && dto.MediaStreams == nil {
+			dto.MediaStreams = []mediaStreamDTO{}
+		}
+		if wantField("chapters") && dto.Chapters == nil {
+			dto.Chapters = []map[string]any{}
+		}
 	}
 	return dto
 }
 
-// dropUnrequestedEmptyLists leaves an empty list field out of a list
-// response unless Fields asked for it. The detail mapping fills every list
-// field, and an empty one would otherwise be sent as [], which Jellyfin sends
-// only for requested fields. Non-empty values are left as they were.
-func dropUnrequestedEmptyLists(dto *baseItemDTO, wantField func(string) bool) {
-	if !wantField("genres") {
-		dto.Genres = nilIfEmpty(dto.Genres)
-		dto.GenreItems = nilIfEmpty(dto.GenreItems)
-	}
-	if !wantField("studios") {
-		dto.Studios = nilIfEmpty(dto.Studios)
-	}
-	if !wantField("tags") {
-		dto.Tags = nilIfEmpty(dto.Tags)
-	}
-	if !wantField("taglines") {
-		dto.Taglines = nilIfEmpty(dto.Taglines)
-	}
-	if !wantField("productionlocations") {
-		dto.ProductionLocations = nilIfEmpty(dto.ProductionLocations)
-	}
-	if !wantField("externalurls") {
-		dto.ExternalURLs = nilIfEmpty(dto.ExternalURLs)
-	}
-	if !wantField("remotetrailers") {
-		dto.RemoteTrailers = nilIfEmpty(dto.RemoteTrailers)
-	}
-	if !wantField("settings") {
-		dto.LockedFields = nilIfEmpty(dto.LockedFields)
-	}
-	if !wantField("people") {
-		dto.People = nilIfEmpty(dto.People)
-	}
-	if !wantField("chapters") {
-		dto.Chapters = nilIfEmpty(dto.Chapters)
-	}
-	if !wantField("mediasources") {
-		dto.MediaSources = nilIfEmpty(dto.MediaSources)
-	}
-	if !wantField("mediastreams") {
-		dto.MediaStreams = nilIfEmpty(dto.MediaStreams)
-	}
-}
-
-func nilIfEmpty[T any](values []T) []T {
-	if len(values) == 0 {
-		return nil
-	}
-	return values
+// detailSortName is an item's Jellyfin SortName.
+func detailSortName(item *upstreamItemDetail) string {
+	return firstNonEmpty(item.SortTitle, item.OriginalTitle, item.Title)
 }
 
 func (m *mapper) seasonFromUpstream(season upstreamSeason, seriesID string, isFavorite bool) baseItemDTO {
@@ -546,21 +535,26 @@ func (m *mapper) seasonFromUpstream(season upstreamSeason, seriesID string, isFa
 	return dto
 }
 
-func (m *mapper) episodeFromUpstream(ep upstreamEpisode, isFavorite bool, progress *upstreamProgress) baseItemDTO {
+func (m *mapper) episodeFromUpstream(ep upstreamEpisode, isFavorite bool, progress *upstreamProgress, fields map[string]bool) baseItemDTO {
+	_, allFields := fields["*"]
 	dto := baseItemDTO{
 		ID:           m.codec.EncodeStringID(EncodedIDItem, ep.ContentID),
 		Type:         "Episode",
 		MediaType:    "Video",
 		Name:         ep.Title,
 		ServerID:     m.serverID,
-		Overview:     ep.Overview,
 		RunTimeTicks: runtimeTicks(ep.DurationSeconds, ep.Runtime),
 		ImageTags:    map[string]string{},
 		SeriesName:   ep.SeriesTitle,
 		UserData:     userDataDTO(m.codec.EncodeStringID(EncodedIDItem, ep.ContentID), false, ep.UserData, isFavorite, progress),
 	}
 	applyPlayableLocation(&dto, ep.HasMediaFiles == nil || *ep.HasMediaFiles)
-	dto.ProviderIDs = providerIDMap(ep.ImdbID, ep.TmdbID, ep.TvdbID)
+	if allFields || fields["overview"] {
+		dto.Overview = ep.Overview
+	}
+	if allFields || fields["providerids"] {
+		dto.ProviderIDs = providerIDMap(ep.ImdbID, ep.TmdbID, ep.TvdbID)
+	}
 	dto.IndexNumber = &ep.EpisodeNumber
 	dto.ParentIndexNumber = &ep.SeasonNumber
 	if ep.SeriesID != "" {
