@@ -92,16 +92,21 @@ type trackedSession struct {
 	plain bool
 }
 
+// urlNodeHash returns the 8-hex-char prefix Tracker uses in Redis session keys.
+func urlNodeHash(nodeURL string) string {
+	h := sha256.Sum256([]byte(nodeURL))
+	return hex.EncodeToString(h[:4]) // 8 hex chars
+}
+
 // NewTracker creates a session tracker for the given node.
 // rdb may be nil, in which case all operations are no-ops.
 func NewTracker(rdb *redis.Client, nodeURL, nodeName, nodeType string) *Tracker {
-	h := sha256.Sum256([]byte(nodeURL))
 	return &Tracker{
 		rdb:       rdb,
 		nodeURL:   nodeURL,
 		nodeName:  nodeName,
 		nodeType:  nodeType,
-		nodeHash:  hex.EncodeToString(h[:4]), // 8 hex chars
+		nodeHash:  urlNodeHash(nodeURL),
 		sessions:  make(map[string]*trackedSession),
 		touched:   make(map[string]time.Time),
 		delivered: make(map[string]time.Time),

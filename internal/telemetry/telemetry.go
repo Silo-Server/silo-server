@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -156,20 +158,47 @@ func newSampler(cfg Config) sdktrace.Sampler {
 	}
 }
 
-// newTraceExporter builds the OTLP trace exporter for the configured protocol.
-func newTraceExporter(ctx context.Context, cfg Config) (sdktrace.SpanExporter, error) {
-	if cfg.TracesProtocol == ProtocolHTTP {
-		return otlptracehttp.New(ctx)
-	}
-	return otlptracegrpc.New(ctx)
+// otlpDefaultGzip reports whether an OTLP signal exporter should default to
+// gzip compression. Any explicit value on the signal-specific variable or the
+// generic OTEL_EXPORTER_OTLP_COMPRESSION variable (for example "none") lets
+// the OTel SDK apply the operator's configuration directly.
+func otlpDefaultGzip(signalEnvVar string) bool {
+	return strings.TrimSpace(os.Getenv(signalEnvVar)) == "" &&
+		strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_COMPRESSION")) == ""
 }
 
-// newLogExporter builds the OTLP log exporter for the configured protocol.
+// newTraceExporter builds the OTLP trace exporter for the configured protocol,
+// defaulting to gzip compression unless the operator configured compression.
+func newTraceExporter(ctx context.Context, cfg Config) (sdktrace.SpanExporter, error) {
+	if cfg.TracesProtocol == ProtocolHTTP {
+		var opts []otlptracehttp.Option
+		if otlpDefaultGzip("OTEL_EXPORTER_OTLP_TRACES_COMPRESSION") {
+			opts = append(opts, otlptracehttp.WithCompression(otlptracehttp.GzipCompression))
+		}
+		return otlptracehttp.New(ctx, opts...)
+	}
+	var opts []otlptracegrpc.Option
+	if otlpDefaultGzip("OTEL_EXPORTER_OTLP_TRACES_COMPRESSION") {
+		opts = append(opts, otlptracegrpc.WithCompressor("gzip"))
+	}
+	return otlptracegrpc.New(ctx, opts...)
+}
+
+// newLogExporter builds the OTLP log exporter for the configured protocol,
+// defaulting to gzip compression unless the operator configured compression.
 func newLogExporter(ctx context.Context, cfg Config) (sdklog.Exporter, error) {
 	if cfg.LogsProtocol == ProtocolHTTP {
-		return otlploghttp.New(ctx)
+		var opts []otlploghttp.Option
+		if otlpDefaultGzip("OTEL_EXPORTER_OTLP_LOGS_COMPRESSION") {
+			opts = append(opts, otlploghttp.WithCompression(otlploghttp.GzipCompression))
+		}
+		return otlploghttp.New(ctx, opts...)
 	}
-	return otlplog.New(ctx)
+	var opts []otlplog.Option
+	if otlpDefaultGzip("OTEL_EXPORTER_OTLP_LOGS_COMPRESSION") {
+		opts = append(opts, otlplog.WithCompressor("gzip"))
+	}
+	return otlplog.New(ctx, opts...)
 }
 
 // newIdempotentShutdown returns a shutdown func that runs the accumulated

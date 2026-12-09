@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/hex"
@@ -16,6 +17,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -149,6 +151,13 @@ type CatalogServiceOptions struct {
 	Signatures *SignatureChecker
 }
 
+const maxCachedRepositoryIndexes = 64
+
+type cachedRepositoryIndex struct {
+	etag string
+	raw  []byte
+}
+
 type CatalogService struct {
 	repositories   *RepositoryStore
 	httpClient     *http.Client
@@ -156,6 +165,9 @@ type CatalogService struct {
 	currentOS      string
 	currentArch    string
 	signatures     *SignatureChecker
+
+	indexCacheMu sync.RWMutex
+	indexCache   map[string]cachedRepositoryIndex
 }
 
 func NewCatalogService(repositories *RepositoryStore, opts CatalogServiceOptions) *CatalogService {
@@ -185,6 +197,7 @@ func NewCatalogService(repositories *RepositoryStore, opts CatalogServiceOptions
 		currentOS:      currentOS,
 		currentArch:    currentArch,
 		signatures:     opts.Signatures,
+		indexCache:     make(map[string]cachedRepositoryIndex),
 	}
 }
 
@@ -492,15 +505,62 @@ func (s *CatalogService) fetchRepositoryIndex(ctx context.Context, repositoryURL
 }
 
 func (s *CatalogService) fetchRepositoryIndexLimited(ctx context.Context, repositoryURL, subject string, limit int64) (*RepositoryIndex, error) {
-	data, err := s.fetchCatalogMetadata(ctx, repositoryURL, subject, limit)
+	s.indexCacheMu.RLock()
+	cached, hasCached := s.indexCache[repositoryURL]
+	s.indexCacheMu.RUnlock()
+
+	ifNoneMatch := ""
+	if hasCached && cached.etag != "" && (limit <= 0 || int64(len(cached.raw)) <= limit) {
+		ifNoneMatch = cached.etag
+	}
+
+	res, err := fetchPackageResourceConditional(ctx, s.httpClient, repositoryURL, subject, packageFetchReadIdleTimeout, limit, ifNoneMatch)
+	if errors.Is(err, errPackageResourceTooLarge) {
+		return nil, packageError(err, "Silo couldn't read %s because it exceeds the size limit.", subject)
+	}
 	if err != nil {
 		return nil, err
 	}
+
+	data := res.data
+	if res.notModified {
+		data = cached.raw
+		if res.etag != "" && res.etag != cached.etag {
+			s.indexCacheMu.Lock()
+			if s.indexCache == nil {
+				s.indexCache = make(map[string]cachedRepositoryIndex)
+			}
+			s.indexCache[repositoryURL] = cachedRepositoryIndex{etag: res.etag, raw: cached.raw}
+			s.indexCacheMu.Unlock()
+		}
+	}
+
 	var index RepositoryIndex
 	if err := json.Unmarshal(data, &index); err != nil {
 		return nil, packageError(fmt.Errorf("decode repository index %q: %w", repositoryURL, err), "Silo couldn't read %s: it isn't a valid plugin catalog.", subject)
 	}
+
+	if !res.notModified {
+		s.storeCachedRepositoryIndex(repositoryURL, res.etag, res.data)
+	}
+
 	return &index, nil
+}
+
+func (s *CatalogService) storeCachedRepositoryIndex(repositoryURL, etag string, raw []byte) {
+	s.indexCacheMu.Lock()
+	defer s.indexCacheMu.Unlock()
+	if etag == "" {
+		delete(s.indexCache, repositoryURL)
+		return
+	}
+	if s.indexCache == nil {
+		s.indexCache = make(map[string]cachedRepositoryIndex)
+	}
+	if _, exists := s.indexCache[repositoryURL]; !exists && len(s.indexCache) >= maxCachedRepositoryIndexes {
+		clear(s.indexCache)
+	}
+	s.indexCache[repositoryURL] = cachedRepositoryIndex{etag: etag, raw: bytes.Clone(raw)}
 }
 
 func (s *CatalogService) fetchCatalogMetadata(ctx context.Context, rawURL, subject string, limit int64) ([]byte, error) {

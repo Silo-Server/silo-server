@@ -2,23 +2,53 @@ package catalog
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
+
+const (
+	// meilisearchSettingsCacheTTL bounds how long GetSettings reuses a cached
+	// index settings document (notably pagination.maxTotalHits on cursor search).
+	// UpdateSettings and DeleteIndex invalidate the cached entry immediately.
+	meilisearchSettingsCacheTTL = 30 * time.Second
+	meilisearchSettingsCacheMax = 64
+	// meilisearchMinGzipBytes skips gzip overhead for tiny AddDocuments batches.
+	meilisearchMinGzipBytes = 512
+)
+
+var meilisearchGzipWriterPool = sync.Pool{
+	New: func() any { return gzip.NewWriter(io.Discard) },
+}
+
+type cachedMeilisearchSettings struct {
+	settings  meilisearchIndexSettings
+	expiresAt time.Time
+}
 
 type meilisearchClient struct {
 	baseURL    *url.URL
 	apiKey     string
 	httpClient *http.Client
+
+	settingsMu    sync.RWMutex
+	settingsCache map[string]cachedMeilisearchSettings
+	settingsTTL   time.Duration
+	now           func() time.Time
+
+	disableAddDocumentsGzip atomic.Bool
 }
 
 type meilisearchHTTPError struct {
@@ -221,6 +251,9 @@ func newMeilisearchClient(rawURL, apiKey string, timeout time.Duration) (*meilis
 		httpClient: &http.Client{
 			Timeout: timeout,
 		},
+		settingsCache: make(map[string]cachedMeilisearchSettings),
+		settingsTTL:   meilisearchSettingsCacheTTL,
+		now:           time.Now,
 	}, nil
 }
 
@@ -329,19 +362,109 @@ func (c *meilisearchClient) CreateIndex(ctx context.Context, uid string) (meilis
 	return newMeilisearchTaskRef(task.TaskUID), nil
 }
 
+func (c *meilisearchClient) clock() time.Time {
+	if c != nil && c.now != nil {
+		return c.now()
+	}
+	return time.Now()
+}
+
+func (c *meilisearchClient) settingsCacheTTL() time.Duration {
+	if c != nil && c.settingsTTL > 0 {
+		return c.settingsTTL
+	}
+	return meilisearchSettingsCacheTTL
+}
+
+func cloneMeilisearchIndexSettings(src meilisearchIndexSettings) meilisearchIndexSettings {
+	out := src
+	if src.Embedders != nil {
+		out.Embedders = maps.Clone(src.Embedders)
+	}
+	return out
+}
+
+func (c *meilisearchClient) invalidateSettings(uid string) {
+	if c == nil {
+		return
+	}
+	c.settingsMu.Lock()
+	delete(c.settingsCache, uid)
+	c.settingsMu.Unlock()
+}
+
+func gzipMeilisearchPayload(raw []byte) ([]byte, bool) {
+	if len(raw) < meilisearchMinGzipBytes {
+		return nil, false
+	}
+	var buf bytes.Buffer
+	gz, ok := meilisearchGzipWriterPool.Get().(*gzip.Writer)
+	if !ok {
+		gz = gzip.NewWriter(&buf)
+	} else {
+		gz.Reset(&buf)
+	}
+	_, werr := gz.Write(raw)
+	cerr := gz.Close()
+	gz.Reset(io.Discard)
+	meilisearchGzipWriterPool.Put(gz)
+	if werr != nil || cerr != nil || buf.Len() >= len(raw) {
+		return nil, false
+	}
+	return buf.Bytes(), true
+}
+
 func (c *meilisearchClient) UpdateSettings(ctx context.Context, uid string, settings map[string]any) (meilisearchTaskRef, error) {
+	c.invalidateSettings(uid)
 	var task meilisearchTask
 	if err := c.do(ctx, http.MethodPatch, "/indexes/"+url.PathEscape(uid)+"/settings", settings, &task); err != nil {
 		return meilisearchTaskRef{}, err
 	}
+	c.invalidateSettings(uid)
 	return newMeilisearchTaskRef(task.TaskUID), nil
 }
 
+func (c *meilisearchClient) storeSettingsCache(uid string, out meilisearchIndexSettings) {
+	if c == nil {
+		return
+	}
+	now := c.clock()
+	c.settingsMu.Lock()
+	defer c.settingsMu.Unlock()
+	if c.settingsCache == nil {
+		c.settingsCache = make(map[string]cachedMeilisearchSettings)
+	}
+	if len(c.settingsCache) >= meilisearchSettingsCacheMax {
+		for k, entry := range c.settingsCache {
+			if !now.Before(entry.expiresAt) {
+				delete(c.settingsCache, k)
+			}
+		}
+		if len(c.settingsCache) >= meilisearchSettingsCacheMax {
+			clear(c.settingsCache)
+		}
+	}
+	c.settingsCache[uid] = cachedMeilisearchSettings{
+		settings:  cloneMeilisearchIndexSettings(out),
+		expiresAt: now.Add(c.settingsCacheTTL()),
+	}
+}
+
 func (c *meilisearchClient) GetSettings(ctx context.Context, uid string) (meilisearchIndexSettings, error) {
+	if c != nil {
+		now := c.clock()
+		c.settingsMu.RLock()
+		cached, ok := c.settingsCache[uid]
+		c.settingsMu.RUnlock()
+		if ok && now.Before(cached.expiresAt) {
+			return cloneMeilisearchIndexSettings(cached.settings), nil
+		}
+	}
 	var out meilisearchIndexSettings
 	if err := c.do(ctx, http.MethodGet, "/indexes/"+url.PathEscape(uid)+"/settings", nil, &out); err != nil {
 		return meilisearchIndexSettings{}, err
 	}
+	c.storeSettingsCache(uid, out)
 	return out, nil
 }
 
@@ -365,16 +488,42 @@ func (c *meilisearchClient) MultiSearch(ctx context.Context, queries []meilisear
 }
 
 // AddDocuments sends payload, a JSON array of documents already encoded (see
-// forEachCatalogSearchDocumentPayload), as it is.
+// forEachCatalogSearchDocumentPayload), gzip-compressing batches when smaller
+// and falling back transparently to raw JSON if the server answers HTTP 415.
 func (c *meilisearchClient) AddDocuments(ctx context.Context, uid string, payload json.RawMessage) (meilisearchTaskRef, error) {
 	if len(payload) == 0 {
 		return meilisearchTaskRef{}, nil
 	}
+	endpoint := "/indexes/" + url.PathEscape(uid) + "/documents"
+	if ref, handled, err := c.tryAddDocumentsGzip(ctx, endpoint, payload); handled {
+		return ref, err
+	}
 	var task meilisearchTask
-	if err := c.do(ctx, http.MethodPost, "/indexes/"+url.PathEscape(uid)+"/documents", payload, &task); err != nil {
+	if err := c.do(ctx, http.MethodPost, endpoint, payload, &task); err != nil {
 		return meilisearchTaskRef{}, err
 	}
 	return newMeilisearchTaskRef(task.TaskUID), nil
+}
+
+func (c *meilisearchClient) tryAddDocumentsGzip(ctx context.Context, endpoint string, payload json.RawMessage) (meilisearchTaskRef, bool, error) {
+	if c.disableAddDocumentsGzip.Load() {
+		return meilisearchTaskRef{}, false, nil
+	}
+	compressed, ok := gzipMeilisearchPayload(payload)
+	if !ok {
+		return meilisearchTaskRef{}, false, nil
+	}
+	var task meilisearchTask
+	err := c.doWithEncoding(ctx, http.MethodPost, endpoint, json.RawMessage(compressed), "gzip", &task)
+	if err == nil {
+		return newMeilisearchTaskRef(task.TaskUID), true, nil
+	}
+	var httpErr *meilisearchHTTPError
+	if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusUnsupportedMediaType {
+		c.disableAddDocumentsGzip.Store(true)
+		return meilisearchTaskRef{}, false, nil
+	}
+	return meilisearchTaskRef{}, true, err
 }
 
 func (c *meilisearchClient) DeleteDocuments(ctx context.Context, uid string, ids []string) (meilisearchTaskRef, error) {
@@ -392,6 +541,7 @@ func (c *meilisearchClient) DeleteDocuments(ctx context.Context, uid string, ids
 // DeleteIndex removes an index. A missing index is not an error — cleanup of
 // superseded rebuild indexes must be idempotent across crashes and retries.
 func (c *meilisearchClient) DeleteIndex(ctx context.Context, uid string) (meilisearchTaskRef, error) {
+	c.invalidateSettings(uid)
 	var task meilisearchTask
 	err := c.do(ctx, http.MethodDelete, "/indexes/"+url.PathEscape(uid), nil, &task)
 	if err != nil {
@@ -401,6 +551,7 @@ func (c *meilisearchClient) DeleteIndex(ctx context.Context, uid string) (meilis
 		}
 		return meilisearchTaskRef{}, err
 	}
+	c.invalidateSettings(uid)
 	return newMeilisearchTaskRef(task.TaskUID), nil
 }
 
@@ -476,6 +627,10 @@ func (c *meilisearchClient) WaitTask(ctx context.Context, ref meilisearchTaskRef
 }
 
 func (c *meilisearchClient) do(ctx context.Context, method, endpoint string, body any, out any) error {
+	return c.doWithEncoding(ctx, method, endpoint, body, "", out)
+}
+
+func (c *meilisearchClient) doWithEncoding(ctx context.Context, method, endpoint string, body any, contentEncoding string, out any) error {
 	if c == nil || c.baseURL == nil || c.httpClient == nil {
 		return fmt.Errorf("meilisearch client is not configured")
 	}
@@ -510,6 +665,9 @@ func (c *meilisearchClient) do(ctx context.Context, method, endpoint string, bod
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+		if contentEncoding != "" {
+			req.Header.Set("Content-Encoding", contentEncoding)
+		}
 	}
 	if c.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)

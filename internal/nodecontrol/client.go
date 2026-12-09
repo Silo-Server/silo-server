@@ -2,6 +2,7 @@ package nodecontrol
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/logstream"
@@ -26,6 +29,46 @@ const requestTimeout = 10 * time.Second
 // maxConfigBytes bounds the configuration document a node reads.
 const maxConfigBytes = 1 << 20
 
+// minGzipBodyBytes skips gzip framing on tiny payloads (such as idle reports)
+// where compression would save nothing.
+const minGzipBodyBytes = 256
+
+var nodeGzipWriterPool = sync.Pool{
+	New: func() any { return gzip.NewWriter(io.Discard) },
+}
+
+func gzipRequestBody(raw []byte) ([]byte, bool) {
+	if len(raw) < minGzipBodyBytes {
+		return nil, false
+	}
+	var buf bytes.Buffer
+	gz, ok := nodeGzipWriterPool.Get().(*gzip.Writer)
+	if !ok {
+		gz = gzip.NewWriter(&buf)
+	} else {
+		gz.Reset(&buf)
+	}
+	_, werr := gz.Write(raw)
+	cerr := gz.Close()
+	gz.Reset(io.Discard)
+	nodeGzipWriterPool.Put(gz)
+	if werr != nil || cerr != nil || buf.Len() >= len(raw) {
+		return nil, false
+	}
+	return buf.Bytes(), true
+}
+
+func acceptsGzipHeader(h http.Header) bool {
+	for _, value := range h.Values(headerAcceptEncoding) {
+		for token := range strings.SplitSeq(value, ",") {
+			if strings.EqualFold(strings.TrimSpace(token), "gzip") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Client is a transcode node's side of the control plane: every call it makes
 // to the core, signed with the node's own key.
 type Client struct {
@@ -39,6 +82,9 @@ type Client struct {
 	// onUnauthorized runs when the core answers a call other than the
 	// configuration read with 401. See SetOnUnauthorized.
 	onUnauthorized func()
+	// disableRequestGzip falls back to uncompressed POST bodies when talking to
+	// an older core that predates Content-Encoding: gzip on report/log routes.
+	disableRequestGzip atomic.Bool
 }
 
 // NewClient returns the client of the node that holds nodeKey, calling the
@@ -179,6 +225,38 @@ func (c *Client) post(ctx context.Context, path string, body []byte) error {
 	return nil
 }
 
+// postCompressed sends body gzip-encoded when beneficial and supported by the
+// core. If an older core without gzip decoding answers 400 or 415 without
+// advertising X-Silo-Accept-Encoding: gzip, it disables request compression and
+// retries the same request uncompressed so mixed-version upgrades never fail.
+func (c *Client) postCompressed(ctx context.Context, path string, body []byte) error {
+	if c.disableRequestGzip.Load() {
+		return c.post(ctx, path, body)
+	}
+	compressed, ok := gzipRequestBody(body)
+	if !ok {
+		return c.post(ctx, path, body)
+	}
+	resp, err := c.do(ctx, http.MethodPost, path, compressed, http.Header{"Content-Encoding": {"gzip"}})
+	if err != nil {
+		return err
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
+	advertised := acceptsGzipHeader(resp.Header)
+	if advertised {
+		c.disableRequestGzip.Store(false)
+	}
+	if (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnsupportedMediaType) && !advertised {
+		c.disableRequestGzip.Store(true)
+		return c.post(ctx, path, body)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return &StatusError{Path: path, Status: resp.StatusCode}
+	}
+	return nil
+}
+
 // FetchConfig reads the node's configuration. When etag names the current
 // revision the core answers 304 and FetchConfig returns notModified.
 func (c *Client) FetchConfig(ctx context.Context, etag string) (doc *NodeConfig, notModified bool, err error) {
@@ -193,8 +271,10 @@ func (c *Client) FetchConfig(ctx context.Context, etag string) (doc *NodeConfig,
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
 	case http.StatusNotModified:
+		c.disableRequestGzip.Store(!acceptsGzipHeader(resp.Header))
 		return nil, true, nil
 	case http.StatusOK:
+		c.disableRequestGzip.Store(!acceptsGzipHeader(resp.Header))
 	default:
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return nil, false, &StatusError{Path: PathConfig, Status: resp.StatusCode}
@@ -216,7 +296,7 @@ func (c *Client) FetchConfig(ctx context.Context, etag string) (doc *NodeConfig,
 // a report whose encoding exceeds MaxBodyBytes before sending. A report the
 // core already has a newer one for is a StatusError with status 409.
 func (c *Client) PostReport(ctx context.Context, report []byte) error {
-	return c.post(ctx, PathReport, report)
+	return c.postCompressed(ctx, PathReport, report)
 }
 
 // maxResolutionBytes bounds the resolve answer a node reads.
@@ -339,7 +419,7 @@ func (c *Client) ShipLogs(ctx context.Context, entries []opslog.Entry) error {
 		half := len(entries) / 2
 		return errors.Join(c.ShipLogs(ctx, entries[:half]), c.ShipLogs(ctx, entries[half:]))
 	}
-	err = c.post(ctx, PathLogs, body)
+	err = c.postCompressed(ctx, PathLogs, body)
 	if err == nil {
 		return nil
 	}

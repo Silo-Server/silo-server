@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"sync/atomic"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // PublishObserver is called with every event this process publishes.
@@ -52,4 +54,16 @@ func (b *ObservedEventBus) Publish(ctx context.Context, channel string, event Ev
 		}
 	}
 	return err
+}
+
+// RedisClient returns the wrapped bus's underlying Redis client when backed by
+// Redis, or nil otherwise.
+func (b *ObservedEventBus) RedisClient() *redis.Client {
+	if b == nil {
+		return nil
+	}
+	if provider, ok := b.EventBus.(interface{ RedisClient() *redis.Client }); ok {
+		return provider.RedisClient()
+	}
+	return nil
 }

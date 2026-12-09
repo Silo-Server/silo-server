@@ -96,6 +96,115 @@ func NodeSnapshotStore(registry *Registry) *RedisStore {
 	return store
 }
 
+// ingestedPublisherState caches the hash digests last written to Redis for one
+// transcode node publisher on this API replica so repeated reports apply only
+// changed fields instead of deleting and rewriting the entire hash every second.
+type ingestedPublisherState struct {
+	epoch       int64
+	sequence    uint64
+	meta        []byte
+	fieldCount  int
+	fields      map[string][16]byte
+	ingestCount uint64
+	lastSeen    time.Time
+}
+
+// ingestDeltaScript atomically applies a delta update to a node's snapshot hash
+// only when Redis still holds the exact metadata value and field count this
+// replica last wrote. If another replica wrote in between, or the key expired
+// or was evicted, it returns 0 without modifying Redis so the caller falls back
+// to a full replacement write.
+var ingestDeltaScript = redis.NewScript(`
+local curMeta = redis.call('HGET', KEYS[1], ARGV[1])
+if curMeta ~= ARGV[2] then
+  return 0
+end
+if redis.call('HLEN', KEYS[1]) ~= tonumber(ARGV[3]) then
+  return 0
+end
+local delCount = tonumber(ARGV[9])
+local idx = 10
+for i = 1, delCount do
+  redis.call('HDEL', KEYS[1], ARGV[idx])
+  idx = idx + 1
+end
+while idx <= #ARGV do
+  redis.call('HSET', KEYS[1], ARGV[idx], ARGV[idx + 1])
+  idx = idx + 2
+end
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[4]))
+redis.call('ZADD', KEYS[2], ARGV[5], ARGV[6])
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[7])
+redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[8]))
+return 1
+`)
+
+func (s *RedisStore) snapshotIngestedState(publisherID string) *ingestedPublisherState {
+	s.ingestMu.Lock()
+	defer s.ingestMu.Unlock()
+	prev := s.ingested[publisherID]
+	if prev == nil {
+		return nil
+	}
+	copied := &ingestedPublisherState{
+		epoch:       prev.epoch,
+		sequence:    prev.sequence,
+		meta:        prev.meta,
+		fieldCount:  prev.fieldCount,
+		fields:      make(map[string][16]byte, len(prev.fields)),
+		ingestCount: prev.ingestCount,
+		lastSeen:    prev.lastSeen,
+	}
+	for k, v := range prev.fields {
+		copied.fields[k] = v
+	}
+	return copied
+}
+
+func (s *RedisStore) recordIngestedState(publisherID string, epoch int64, sequence uint64, fields map[string][]byte, now time.Time, prevCount uint64) {
+	digests := make(map[string][16]byte, len(fields))
+	for field, value := range fields {
+		digests[field] = digest128(value)
+	}
+	metaCopy := append([]byte(nil), fields[publisherMetaField]...)
+
+	s.ingestMu.Lock()
+	defer s.ingestMu.Unlock()
+	if s.ingested == nil {
+		s.ingested = make(map[string]*ingestedPublisherState)
+	}
+	if cur := s.ingested[publisherID]; cur != nil {
+		if epoch < cur.epoch || (epoch == cur.epoch && sequence < cur.sequence) {
+			delete(s.ingested, publisherID)
+			return
+		}
+	}
+	s.ingested[publisherID] = &ingestedPublisherState{
+		epoch:       epoch,
+		sequence:    sequence,
+		meta:        metaCopy,
+		fieldCount:  len(fields),
+		fields:      digests,
+		ingestCount: prevCount + 1,
+		lastSeen:    now,
+	}
+	maxEntries := max(s.cfg.MaxPublishers, 64)
+	if len(s.ingested) > maxEntries {
+		cutoff := now.Add(-2 * s.cfg.MembershipTTL)
+		for id, st := range s.ingested {
+			if id != publisherID && st.lastSeen.Before(cutoff) {
+				delete(s.ingested, id)
+			}
+		}
+	}
+}
+
+func (s *RedisStore) clearIngestedState(publisherID string) {
+	s.ingestMu.Lock()
+	delete(s.ingested, publisherID)
+	s.ingestMu.Unlock()
+}
+
 // IngestNodeSnapshot stores a transcode node's reported telemetry as the
 // complete snapshot of publisher publisherID, replacing whatever that
 // publisher had. It uses only the store's client and configuration, never the
@@ -148,6 +257,24 @@ func (s *RedisStore) IngestNodeSnapshot(ctx context.Context, publisherID, nodeNa
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidNodeSnapshot, err)
 	}
+	key := s.snapshotKey(publisherID)
+	cutoff := now.Add(-2 * s.cfg.MembershipTTL).UnixNano()
+
+	prev := s.snapshotIngestedState(publisherID)
+	prevCount := uint64(0)
+	if prev != nil {
+		prevCount = prev.ingestCount
+	}
+	applied, deltaErr := s.tryIngestDeltaIfEligible(ctx, key, publisherID, fields, prev, now, cutoff)
+	if deltaErr != nil {
+		s.clearIngestedState(publisherID)
+		return deltaErr
+	}
+	if applied {
+		s.recordIngestedState(publisherID, epoch, sequence, fields, now, prevCount)
+		return nil
+	}
+
 	names := make([]string, 0, len(fields))
 	for field := range fields {
 		if field != publisherMetaField {
@@ -155,26 +282,102 @@ func (s *RedisStore) IngestNodeSnapshot(ctx context.Context, publisherID, nodeNa
 		}
 	}
 	sort.Strings(names)
-	key := s.snapshotKey(publisherID)
 	_, err = s.client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 		pipe.Del(ctx, key)
-		for start := 0; start < len(names); start += redisFieldChunk {
-			end := min(start+redisFieldChunk, len(names))
-			values := make([]any, 0, (end-start)*2)
-			for _, field := range names[start:end] {
-				values = append(values, field, fields[field])
+		if len(names) == 0 {
+			pipe.HSet(ctx, key, publisherMetaField, fields[publisherMetaField])
+		} else {
+			for start := 0; start < len(names); start += redisFieldChunk {
+				end := min(start+redisFieldChunk, len(names))
+				lastChunk := end == len(names)
+				extra := 0
+				if lastChunk {
+					extra = 2
+				}
+				values := make([]any, 0, (end-start)*2+extra)
+				for _, field := range names[start:end] {
+					values = append(values, field, fields[field])
+				}
+				if lastChunk {
+					values = append(values, publisherMetaField, fields[publisherMetaField])
+				}
+				pipe.HSet(ctx, key, values...)
 			}
-			pipe.HSet(ctx, key, values...)
 		}
-		pipe.HSet(ctx, key, publisherMetaField, fields[publisherMetaField])
 		pipe.PExpire(ctx, key, s.cfg.MembershipTTL)
 		pipe.ZAdd(ctx, s.rosterKey(), redis.Z{Score: float64(now.UnixNano()), Member: publisherID})
-		cutoff := now.Add(-2 * s.cfg.MembershipTTL).UnixNano()
 		pipe.ZRemRangeByScore(ctx, s.rosterKey(), "-inf", "("+strconv.FormatInt(cutoff, 10))
 		pipe.PExpire(ctx, s.rosterKey(), 10*s.cfg.MembershipTTL)
 		return nil
 	})
-	return err
+	if err != nil {
+		s.clearIngestedState(publisherID)
+		return err
+	}
+	s.recordIngestedState(publisherID, epoch, sequence, fields, now, prevCount)
+	return nil
+}
+
+func (s *RedisStore) tryIngestDeltaIfEligible(ctx context.Context, key, publisherID string, fields map[string][]byte, prev *ingestedPublisherState, now time.Time, cutoff int64) (bool, error) {
+	if prev == nil {
+		return false, nil
+	}
+	if s.cfg.FullResyncEvery > 0 && prev.ingestCount%uint64(s.cfg.FullResyncEvery) == 0 {
+		return false, nil
+	}
+	return s.tryIngestDelta(ctx, key, publisherID, fields, prev, now, cutoff)
+}
+
+func (s *RedisStore) tryIngestDelta(ctx context.Context, key, publisherID string, fields map[string][]byte, prev *ingestedPublisherState, now time.Time, cutoff int64) (bool, error) {
+	var setNames []string
+	for field, value := range fields {
+		if field == publisherMetaField {
+			continue
+		}
+		if old, ok := prev.fields[field]; !ok || old != digest128(value) {
+			setNames = append(setNames, field)
+		}
+	}
+	var dels []string
+	for field := range prev.fields {
+		if _, ok := fields[field]; !ok {
+			dels = append(dels, field)
+		}
+	}
+	// If every non-meta field changed or the delta exceeds one chunk, a full
+	// TxPipelined replacement is as compact and avoids large Lua arg lists.
+	nonMetaCount := len(fields) - 1
+	if (nonMetaCount > 0 && len(setNames) == nonMetaCount) || len(dels)+len(setNames)+1 > redisFieldChunk {
+		return false, nil
+	}
+	sort.Strings(dels)
+	sort.Strings(setNames)
+
+	args := make([]any, 0, 9+len(dels)+(len(setNames)+1)*2)
+	args = append(args,
+		publisherMetaField,
+		prev.meta,
+		prev.fieldCount,
+		s.cfg.MembershipTTL.Milliseconds(),
+		strconv.FormatFloat(float64(now.UnixNano()), 'f', -1, 64),
+		publisherID,
+		"("+strconv.FormatInt(cutoff, 10),
+		(10 * s.cfg.MembershipTTL).Milliseconds(),
+		len(dels),
+	)
+	for _, field := range dels {
+		args = append(args, field)
+	}
+	for _, field := range setNames {
+		args = append(args, field, fields[field])
+	}
+	args = append(args, publisherMetaField, fields[publisherMetaField])
+
+	applied, err := ingestDeltaScript.Run(ctx, s.client, []string{key, s.rosterKey()}, args...).Int()
+	if err != nil {
+		return false, err
+	}
+	return applied == 1, nil
 }
 
 func clampSession(session *SessionView, latest time.Time) {

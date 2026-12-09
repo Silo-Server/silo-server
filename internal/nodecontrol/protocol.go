@@ -31,12 +31,14 @@ const (
 	PathRegistration  = "/api/internal/nodes/self/registration"
 )
 
-// Request headers of the node routes: the conditional header a node's
-// configuration poll sends, and the range and condition of a source read.
+// Request and response headers of the node routes: the conditional header a
+// node's configuration poll sends, the range and condition of a source read,
+// and the request-encoding capability header the core advertises.
 const (
-	headerIfNoneMatch = "If-None-Match"
-	headerRange       = "Range"
-	headerIfMatch     = "If-Match"
+	headerIfNoneMatch    = "If-None-Match"
+	headerRange          = "Range"
+	headerIfMatch        = "If-Match"
+	headerAcceptEncoding = "X-Silo-Accept-Encoding"
 )
 
 // Report and log batch bounds. A node that has more sends the newest and
@@ -233,7 +235,7 @@ type Report struct {
 	// Truncated reports that the node left out its oldest sessions or
 	// transfers to keep the report within bounds.
 	Truncated bool                          `json:"truncated,omitzero"`
-	Sessions  []nodesessions.SessionInfo    `json:"sessions"`
+	Sessions  []nodesessions.SessionInfo    `json:"sessions,omitempty"`
 	Telemetry *streamtelemetry.NodeSnapshot `json:"telemetry,omitempty"`
 }
 
