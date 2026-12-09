@@ -1486,9 +1486,9 @@ primary profile, or a server administrator acting as no profile where `updatePro
 may change any profile's avatar, and any other profile only its own; a request acting as no
 profile may change the avatar of an account's only profile. Other callers get
 `403 permission_denied`, or `403 profile_verification_required` when the acting primary profile's
-PIN is not verified. Every
-avatar write (`uploadProfileAvatar`, `deleteProfileAvatar`, an `updateProfile` that changes `avatar`, `deleteProfile`, their admin
-counterparts, and `deleteAdminUser`) also answers `503 dependency_unavailable` with
+PIN is not verified. Every avatar write (`uploadProfileAvatar`, `deleteProfileAvatar`, an
+`updateProfile` that changes `avatar`, `deleteProfile`, their admin counterparts, and
+`deleteAdminUser`) also answers `503 dependency_unavailable` with
 `Retry-After: 30` and changes nothing when another write on the account's avatars holds the
 account's avatar lock for 30 seconds ([blob storage](blob-storage.md#delivery)). Section
 overrides drop the `/reset` suffix

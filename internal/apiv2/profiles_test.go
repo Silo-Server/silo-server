@@ -360,6 +360,11 @@ func TestUploadProfileAvatar(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodPut, "/api/v2/profiles/p-missing/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypeNotFound)
 	requireProblem(t, do(t, newTestHandler(t, pilotDeps(nil, &fakeProfiles{view: fixtureProfileView(), noAvatarStore: true})), http.MethodPut, "/api/v2/profiles/p-owner/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypeDependencyUnavailable)
 	requireProblem(t, do(t, newTestHandler(t, pilotDeps(nil, &fakeProfiles{err: errors.New("boom")})), http.MethodPut, "/api/v2/profiles/p-owner/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypeInternalError)
+	// The household check's refusals keep updateProfile's problem types.
+	refused := &handlers.APIError{Status: http.StatusForbidden, Code: "forbidden", Message: "You can only change the active profile's avatar"}
+	requireProblem(t, do(t, newTestHandler(t, pilotDeps(nil, &fakeProfiles{err: refused})), http.MethodPut, "/api/v2/profiles/p-owner/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypePermissionDenied)
+	unverified := &handlers.APIError{Status: http.StatusForbidden, Code: codeProfileManagement, Message: "Profile management requires verifying the primary profile PIN"}
+	requireProblem(t, do(t, newTestHandler(t, pilotDeps(nil, &fakeProfiles{err: unverified})), http.MethodPut, "/api/v2/profiles/p-owner/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypeProfileVerificationRequired)
 }
 
 // TestUploadProfileAvatarChunkedTooLarge sends an oversized form without a

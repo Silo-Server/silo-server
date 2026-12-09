@@ -137,11 +137,10 @@ func authorizeAvatarWrite(
 // UploadAvatar stores a profile's uploaded avatar: the store guard, the
 // profile lookup, the household check (authorizeAvatarWrite), the media-type
 // and size checks, the resized variants, the object writes and the profile
-// reference. v1 PUT /profiles/{id}/avatar and
-// v2 uploadProfileAvatar both call it; a failure is an *APIError carrying
-// the v1 status, code and message. The caller must have checked that the
-// upload store is configured (AvatarUploadEnabled) so a missing store is a
-// 503 rather than a bug.
+// reference. uploadProfileAvatar and uploadAdminUserProfileAvatar call it; a
+// failure is an *APIError carrying the v1 status, code and message. The
+// caller must have checked that the upload store is configured
+// (AvatarUploadEnabled) so a missing store is a 503 rather than a bug.
 func (h *ProfileHandler) UploadAvatar(ctx context.Context, up ProfileAvatarUpload) (ProfileView, error) {
 	var none ProfileView
 	if !h.Avatars.Enabled() {
@@ -215,8 +214,8 @@ func (h *ProfileHandler) UploadAvatar(ctx context.Context, up ProfileAvatarUploa
 
 // DeleteAvatar clears a profile's uploaded avatar (a preset reference is
 // left alone) and removes its objects, under the account's avatar lock, after
-// the household check (authorizeAvatarWrite). v1 DELETE /profiles/{id}/avatar and
-// v2 deleteProfileAvatar both call it; a failure is an *APIError carrying
+// the household check (authorizeAvatarWrite). deleteProfileAvatar and
+// deleteAdminUserProfileAvatar call it; a failure is an *APIError carrying
 // the v1 status, code and message.
 func (h *ProfileHandler) DeleteAvatar(ctx context.Context, cmd ProfileAvatarDeleteCommand) (ProfileView, error) {
 	var none ProfileView
