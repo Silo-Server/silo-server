@@ -1280,10 +1280,9 @@ installer on standard input. The pairing can be redeemed and confirmed for an
 hour.
 
 `409 capability_not_configured` on a build without the macOS node binary.
-`400 malformed_request` when `core_url` has another scheme, no host, user
-information, a query or a fragment. `422 validation_failed` for a missing or
-over-long field. `503 dependency_unavailable` when this server has no pairing
-service.
+`422 validation_failed` for a missing or over-long field, or a `core_url` with
+another scheme, no host, user information, a query or a fragment.
+`503 dependency_unavailable` when this server has no pairing service.
 
 ### `GET /api/v2/admin/node-pairings/{id}`
 

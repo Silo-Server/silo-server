@@ -143,7 +143,7 @@ func nodePairingProblem(err error) *Problem {
 	case errors.Is(err, nodepairing.ErrNoDarwinBinary):
 		return NewProblem(TypeCapabilityNotConfigured, "This server build has no macOS node to install.")
 	case errors.Is(err, nodepool.ErrInvalidNodeInput):
-		return NewProblem(TypeMalformedRequest, err.Error())
+		return NewProblem(TypeValidationFailed, err.Error())
 	default:
 		return unavailable("node pairing")
 	}
