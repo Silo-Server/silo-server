@@ -539,6 +539,12 @@
       "value": "โหนดนี้กำหนดโดยการกำหนดค่าการติดตั้งใช้งานของเซิร์ฟเวอร์ โปรดนำโหนดออกจากการกำหนดค่านั้นแล้วรีสตาร์ตเซิร์ฟเวอร์ API เพื่อจัดการโหนดที่นี่"
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "การจับคู่นี้หมดอายุ ยกเลิกไปแล้ว หรือใช้ไปแล้ว โปรดเริ่ม “เพิ่ม Mac” อีกครั้งในหน้าผู้ดูแลระบบ"
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2184,6 +2190,12 @@
       "value": "ปิด"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "บันทึกความสว่างไว้ในอุปกรณ์นี้เท่านั้น อุปกรณ์อื่นใช้การตั้งค่าของโปรไฟล์"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2704,6 +2716,18 @@
     {
       "type": 0,
       "value": "ลักษณะคำบรรยาย"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าความสว่างของคำบรรยายแยกกันสำหรับการเล่นแบบ SDR HDR และ Dolby Vision"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "ความสว่างของคำบรรยาย"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -33268,6 +33292,12 @@
       "value": " เพื่อไปยังหน้าผู้ดูแลอื่น"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "ความสว่างของคำบรรยาย"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -50339,6 +50369,232 @@
       "value": "ไม่ได้จับคู่"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "เปิดแอป Silo Node บน Mac แล้ววางข้อความนี้ลงในแอป ข้อความนี้ใช้ได้ครั้งเดียวภายในหนึ่งชั่วโมง"
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "แอป Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "เพิ่ม Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "ยกเลิกการจับคู่"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "ที่อยู่แบบกำหนดเอง"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "พิมพ์ที่อยู่ทั้งสองเอง เช่น เมื่ออยู่หลังรีเวิร์สพร็อกซี"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "เครือข่ายภายใน"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์และ Mac อยู่ในเครือข่ายเดียวกัน"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "ทั้งสองเครื่องอยู่ใน tailnet เดียวกัน ต้องเรียกใช้ Tailscale บนเครื่องของเซิร์ฟเวอร์โดยตรง ไม่ใช่เฉพาะในปลั๊กอิน Silo Tailscale เท่านั้น"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "วิธีที่เซิร์ฟเวอร์และ Mac เชื่อมต่อถึงกัน"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "โหลดที่อยู่ของเซิร์ฟเวอร์นี้ไม่ได้ จึงยังสร้างการจับคู่ไม่ได้"
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "คัดลอกแล้ว"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "คัดลอก"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "สร้างการจับคู่"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "ใช้ Mac ที่มี Apple silicon เป็นโหนดแปลงรหัส Mac จะแปลงวิดีโอด้วยฮาร์ดแวร์ของตัวเอง"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac รายงานที่อยู่ที่อยู่นอกเครือข่ายหรือ Tailscale ของคุณ โปรดใช้ที่อยู่แบบกำหนดเอง"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "มีโหนดอื่นใช้ที่อยู่ของ Mac นี้อยู่แล้ว"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์เชื่อมต่อกับ Mac ได้ แต่อ่านความสามารถของ Mac ไม่ได้"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg ของ Mac ไม่ผ่านการตรวจสอบ VideoToolbox โปรดดูล็อกของโหนดบน Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "มีบริการอื่นตอบกลับที่ที่อยู่ของ Mac โปรดตรวจสอบพอร์ต หรือใช้ที่อยู่แบบกำหนดเอง"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์เชื่อมต่อกับ Mac ไม่ได้ หากไฟร์วอลล์ของ Mac เปิดอยู่ โปรดอนุญาตการเชื่อมต่อขาเข้าสำหรับโหนด Silo หรือใช้ที่อยู่แบบกำหนดเอง"
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ที่เซิร์ฟเวอร์ใช้เชื่อมต่อกับ Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "ชื่อ"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "ที่อยู่นี้ดูเหมือนเป็นที่อยู่สาธารณะ วิดีโอของโหนดจึงจะออกไปนอกเครือข่ายของคุณ โปรดใช้ที่อยู่ภายในหรือที่อยู่ Tailscale หากทำได้"
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac ต้องมี Apple silicon และมีผู้ใช้ที่ลงชื่อเข้าใช้ค้างไว้ สำหรับ Mac mini ที่ไม่มีจอภาพ ให้เปิดการเข้าสู่ระบบอัตโนมัติและไม่ให้เครื่องเข้าสู่โหมดพัก"
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ที่ Mac ใช้เชื่อมต่อกับเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac กำลังติดตั้ง เซิร์ฟเวอร์กำลังตรวจสอบว่าเชื่อมต่อกับ Mac ได้…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " พร้อมใช้งานแล้วและแปลงวิดีโอด้วย VideoToolbox"
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "การจับคู่นี้หมดอายุแล้ว โปรดเริ่มใหม่"
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac จะลองใหม่ต่อไปจนกว่าการจับคู่นี้จะหมดอายุ"
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "ยกเลิกการจับคู่นี้แล้ว"
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "กำลังรอ Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "เปิดเทอร์มินัลบน Mac วางคำสั่งนี้ แล้วกด Return คำสั่งนี้ใช้ได้ครั้งเดียวภายในหนึ่งชั่วโมง"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "เทอร์มินัล"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "เพิ่ม Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "การเชื่อมต่อนี้ไม่ได้เข้ารหัส โปรดใช้เฉพาะในเครือข่ายที่คุณเชื่อถือเท่านั้น"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -50685,6 +50941,37 @@
     {
       "type": 0,
       "value": "ลบโหนด"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "โฟลเดอร์คลัง "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " โฟลเดอร์ที่โหนดนี้ไม่มีสิทธิ์อ่าน:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "โหนดมองเห็นโฟลเดอร์เหล่านี้แต่ไม่มีสิทธิ์อ่าน โปรดแก้ไขสิทธิ์ของโฟลเดอร์ หรือบน Mac ให้อนุญาตโหนดใน การตั้งค่าระบบ › ความเป็นส่วนตัวและความปลอดภัย › ไฟล์และโฟลเดอร์ ระหว่างนี้งานสำหรับไฟล์ในโฟลเดอร์เหล่านี้จะทำงานบนโหนดอื่นหรือบนเซิร์ฟเวอร์"
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -51191,6 +51478,68 @@
     {
       "type": 0,
       "value": "โหนดแปลงรหัส 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "เพิ่มโฟลเดอร์"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "โหนดไม่มีสิทธิ์อ่านโฟลเดอร์นี้ โปรดแก้ไขสิทธิ์ของโฟลเดอร์ หรือบน Mac ให้อนุญาตโหนดใน การตั้งค่าระบบ › ความเป็นส่วนตัวและความปลอดภัย › ไฟล์และโฟลเดอร์"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์คลังบนโหนดนี้"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "จำเป็นเฉพาะเมื่อโหนดนี้เมานต์คลังไว้ที่พาธอื่นที่ไม่ใช่พาธเดียวกับเซิร์ฟเวอร์ เช่น Mac ที่เมานต์การแชร์ SMB ไว้ใต้ /Volumes ระบบจะอ่านโฟลเดอร์ที่คุณไม่ได้ระบุไว้ที่พาธของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "กรอกทั้งสองโฟลเดอร์เป็นพาธแบบเต็มที่ขึ้นต้นด้วย /"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "โหนดมองไม่เห็นโฟลเดอร์นี้ โปรดตรวจสอบว่าได้เมานต์การแชร์บนโหนดแล้ว"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์เดียวกันบนโหนดนี้"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "นำโฟลเดอร์ "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " ออก"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "โฟลเดอร์บนเซิร์ฟเวอร์"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -52091,6 +52440,37 @@
     {
       "type": 0,
       "value": "เครือข่าย"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "โฟลเดอร์คลัง "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " โฟลเดอร์ที่ไม่พบบนโหนดนี้:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "งานสำหรับไฟล์ในโฟลเดอร์ที่ไม่พบจะทำงานบนโหนดอื่นหรือบนเซิร์ฟเวอร์จนกว่าโฟลเดอร์จะกลับมาอยู่บนโหนดนี้"
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -68581,6 +68961,36 @@
     {
       "type": 0,
       "value": "แปลงรหัสจากเวอร์ชัน 1080p แทนไฟล์ 4K เมื่อมีทั้งสองแบบ"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "พรีเซ็ตการแปลงรหัส"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "สมดุล"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "ปรับสมดุลระหว่างความเร็วในการเข้ารหัสและจำนวนสตรีมที่รองรับ กับคุณภาพของภาพ สำหรับการเล่นแบบแปลงรหัส"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "คุณภาพ"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "ความเร็ว"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -133648,6 +134058,12 @@
       "value": "ตรวจสอบความเข้ากันได้ของการตั้งค่าไม่ได้"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนความสว่าง"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -140733,6 +141149,60 @@
       "value": "พื้นหลังและตำแหน่ง"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าความสว่างของคำบรรยายแยกกันสำหรับการเล่นแบบ SDR HDR และ Dolby Vision หรี่คำบรรยายแบบข้อความ ASS และ PGS โดยไม่ทำให้โปร่งใส"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "ความสว่างสำหรับการเล่นแบบ Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "ความสว่าง Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "ความสว่างสำหรับการเล่นแบบ HDR10 HDR10+ และ HLG"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "ความสว่าง HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "ช่วงไดนามิกของตัวอย่าง"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "ความสว่างสำหรับการเล่นแบบช่วงไดนามิกมาตรฐาน"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "ความสว่าง SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "ความสว่าง"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -141213,6 +141683,46 @@
     {
       "type": 0,
       "value": "ความทึบของพื้นหลัง"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "ความสว่าง"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "กำลังเล่นแบบ "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "หรี่คำบรรยายแบบข้อความ ASS และ PGS โดยไม่ทำให้โปร่งใส"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

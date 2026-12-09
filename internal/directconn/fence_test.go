@@ -28,7 +28,7 @@ func TestEngineWindowIsTheGrantWindow(t *testing.T) {
 		build := r.svc.cfg.newEngine
 		r.svc.cfg.newEngine = func(ctx context.Context, c engine.Config) (engineHandle, error) {
 			mu.Lock()
-			windows = append(windows, c.Window)
+			windows = append(windows, c.PacketPermitDeadline)
 			mu.Unlock()
 			return build(ctx, c)
 		}

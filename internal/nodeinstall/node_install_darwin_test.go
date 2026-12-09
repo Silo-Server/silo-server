@@ -12,9 +12,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
@@ -241,7 +243,7 @@ func TestCheckServerReadyKeepsAPathPrefix(t *testing.T) {
 		if err := (nodeInstallSettings{server: url, port: 8100}).validateAllButKey(); err != nil {
 			t.Fatalf("--server %q: %v", url, err)
 		}
-		if err := checkServerReady(context.Background(), url); err != nil {
+		if err := checkServerReady(context.Background(), url, ""); err != nil {
 			t.Fatalf("--server %q: %v", url, err)
 		}
 	}
@@ -619,5 +621,43 @@ func TestCommitSwapKeepsBackupsWhenMarkerRemovalFails(t *testing.T) {
 		if _, err := os.Stat(path + ".old"); err != nil {
 			t.Fatalf("backup %s.old was deleted despite failed marker removal: %v", path, err)
 		}
+	}
+}
+
+// Revoking a pairing deletes its node, so the server stops accepting the
+// node's key: the installer's wait ends at the second refusal instead of
+// polling until it gives up and saying the server is still checking.
+func TestWaitPairingConfirmedStopsWhenTheKeyIsRefused(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	key, err := nodepool.GenerateNodeKey(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := waitPairingConfirmed(t.Context(), nodeInstallSettings{server: server.URL, key: key}); !errors.Is(err, errPairingGone) || calls.Load() != 2 {
+		t.Fatalf("wait = %v after %d polls; want errPairingGone after 2", err, calls.Load())
+	}
+}
+
+// Trying a second pairing keeps the first one's install ID, so a rerun of the
+// first after the second failed gets the same node back instead of being
+// refused as another install.
+func TestPairingFileKeepsEarlierPairings(t *testing.T) {
+	n := nodeInstaller{paths: nodeInstallPathsIn(t.TempDir())}
+	if err := os.MkdirAll(filepath.Dir(n.paths.pairing()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var pf pairingFile
+	pf.add(pairingRecord{PairingID: "a", InstallID: "install-a"})
+	pf.add(pairingRecord{PairingID: "b", InstallID: "install-b"})
+	if err := n.writePairingFile(pf); err != nil {
+		t.Fatal(err)
+	}
+	if got := n.readPairingFile(); got.installID("a") != "install-a" || got.installID("b") != "install-b" {
+		t.Fatalf("records = %+v; want both pairings' install IDs", got)
 	}
 }

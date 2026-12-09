@@ -1,6 +1,6 @@
 {
   "fixture_version": 1,
-  "manifest_revision": 31,
+  "manifest_revision": 32,
   "description": "Cross-platform conformance cases for settings resolution. Every case runs against the shipped manifest in this directory: definitions are referenced by key, never restated, so an expectation can only be satisfied by resolving the real contract. Each platform's resolver (Go in internal/settingsresolve, TypeScript in web/src/lib/settingsResolve.ts, Kotlin and Swift in the client repos) runs every case through a hand-written runner; a runner must fail on any fixture field it does not know, because schema drift in the fixture itself is drift. A case's constraint_bindings attach a constraint to a copy of a real definition so constraint semantics stay testable even while no shipped definition carries that constraint kind. In expected entries, constrained:true requires stored_value and constraint_kind to be present, and stored_value may be null to mean the authored value was JSON null.",
   "cases": [
     {
@@ -893,6 +893,95 @@
             "textOutlineColor": "#000000",
             "position": "bottom"
           },
+          "source": "default"
+        }
+      ]
+    },
+    {
+      "name": "subtitle_brightness_ignores_content_scopes",
+      "description": "Library and series values cannot affect subtitle brightness. The sparse device object replaces the profile object in full.",
+      "keys": ["playback.subtitle_brightness"],
+      "context": {
+        "profile_id": "p1",
+        "device_id": "d1",
+        "library_ids": [7],
+        "series_ids": ["s-101"]
+      },
+      "stored": [
+        {
+          "key": "playback.subtitle_brightness",
+          "scope": "profile_library",
+          "profile_id": "p1",
+          "library_id": 7,
+          "value": { "hdr": 40 }
+        },
+        {
+          "key": "playback.subtitle_brightness",
+          "scope": "profile_series",
+          "profile_id": "p1",
+          "series_id": "s-101",
+          "value": { "hdr": 50 }
+        },
+        {
+          "key": "playback.subtitle_brightness",
+          "scope": "profile",
+          "profile_id": "p1",
+          "value": { "sdr": 90, "dolbyVision": 60 }
+        },
+        {
+          "key": "playback.subtitle_brightness",
+          "scope": "profile_device",
+          "profile_id": "p1",
+          "device_id": "d1",
+          "value": { "hdr": 70 }
+        }
+      ],
+      "expected": [
+        {
+          "key": "playback.subtitle_brightness",
+          "value": { "hdr": 70 },
+          "source": "profile_device"
+        }
+      ]
+    },
+    {
+      "name": "subtitle_brightness_falls_to_profile_without_device",
+      "description": "Without a device identity, the resolver returns the profile's sparse brightness object.",
+      "keys": ["playback.subtitle_brightness"],
+      "context": { "profile_id": "p1" },
+      "stored": [
+        {
+          "key": "playback.subtitle_brightness",
+          "scope": "profile",
+          "profile_id": "p1",
+          "value": { "sdr": 90, "dolbyVision": 60 }
+        },
+        {
+          "key": "playback.subtitle_brightness",
+          "scope": "profile_device",
+          "profile_id": "p1",
+          "device_id": "d1",
+          "value": { "hdr": 70 }
+        }
+      ],
+      "expected": [
+        {
+          "key": "playback.subtitle_brightness",
+          "value": { "sdr": 90, "dolbyVision": 60 },
+          "source": "profile"
+        }
+      ]
+    },
+    {
+      "name": "subtitle_brightness_uses_shared_default",
+      "description": "With no stored brightness, the resolver returns 100% for every dynamic range.",
+      "keys": ["playback.subtitle_brightness"],
+      "context": { "profile_id": "p1", "device_id": "d1" },
+      "stored": [],
+      "expected": [
+        {
+          "key": "playback.subtitle_brightness",
+          "value": { "sdr": 100, "hdr": 100, "dolbyVision": 100 },
           "source": "default"
         }
       ]

@@ -342,3 +342,37 @@ func (s *progressCountingStore) LatestHistoryIDs(context.Context, string, map[st
 func (s *seriesRollupCountingStore) SeriesLatestViewedAt(context.Context, string, []string) (map[string]string, error) {
 	return map[string]string{}, nil
 }
+
+// TestCompatDetailBatchOptionsKeepRequestedFields pins which detail parts a
+// Jellyfin Fields list keeps: a part the client asked for must not be skipped.
+func TestCompatDetailBatchOptionsKeepRequestedFields(t *testing.T) {
+	always := catalog.ItemDetailBatchOptions{SkipFolderPaths: true, SkipMarkers: true, SkipRatingSources: true}
+	with := func(edit func(*catalog.ItemDetailBatchOptions)) catalog.ItemDetailBatchOptions {
+		o := always
+		edit(&o)
+		return o
+	}
+	for _, tc := range []struct {
+		name string
+		opts detailBatchOptions
+		want catalog.ItemDetailBatchOptions
+	}{
+		{"all fields", detailBatchOptions{}, with(func(o *catalog.ItemDetailBatchOptions) { o.SkipSubtitleDefaults = true })},
+		{"media sources and people", detailBatchOptions{Fields: parseRequestedFields("MediaSources,People")}, with(func(o *catalog.ItemDetailBatchOptions) {
+			o.SkipSubtitleDefaults, o.SkipPlaybackPreviews, o.SkipChapters = true, true, true
+		})},
+		{"media streams, chapters and trickplay with subtitle defaults", detailBatchOptions{Fields: parseRequestedFields("MediaStreams,Chapters,Trickplay"), SubtitleDefaults: true}, with(func(o *catalog.ItemDetailBatchOptions) {
+			o.SkipCredits = true
+		})},
+		{"overview only", detailBatchOptions{Fields: parseRequestedFields("Overview")}, with(func(o *catalog.ItemDetailBatchOptions) {
+			o.SkipCredits, o.SkipSubtitleDefaults, o.SkipPlaybackPreviews, o.SkipChapters, o.SkipAudioPreferences = true, true, true, true, true
+		})},
+		{"overview with subtitle defaults", detailBatchOptions{Fields: parseRequestedFields("Overview"), SubtitleDefaults: true}, with(func(o *catalog.ItemDetailBatchOptions) {
+			o.SkipCredits, o.SkipPlaybackPreviews, o.SkipChapters = true, true, true
+		})},
+	} {
+		if got := compatDetailBatchOptions(tc.opts); got != tc.want {
+			t.Errorf("%s: options = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
