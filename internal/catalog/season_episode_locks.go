@@ -130,7 +130,7 @@ func childOverviewApplies(locks []int, source string) bool {
 // ClearSeriesChildEditsTx empties what the seasons and episodes of seriesID
 // hold from the show the series named before, for a series that now names a
 // different show: every lock, lockable value and title detail, an episode's
-// provider IDs and ratings, provider artwork, and localized text other than
+// provider IDs, ratings and place in the provider's order, provider artwork, and localized text other than
 // an admin's. It all describes the old show, so it must not stay even when the
 // new show's provider has nothing to replace it with. The refresh that follows
 // writes the new show's values on the rows it lists; a row it doesn't list
@@ -151,6 +151,7 @@ func ClearSeriesChildEditsTx(ctx context.Context, tx pgx.Tx, seriesID string) er
 		{episodesTable, episodeLockedColumns, episodeEditedColumns, []string{
 			clearProviderArt("still_path", "still_source_path", "still_thumbhash"),
 			"tvdb_id = ''", "tmdb_id = ''", "imdb_id = ''", "rating_imdb = NULL", "rating_tmdb = NULL",
+			"provider_numbering = NULL", "provider_season_number = NULL", "provider_episode_number = NULL",
 		}},
 	} {
 		query := clearChildEditsSQL(target.table, target.columns, target.edited) +

@@ -907,7 +907,7 @@ func targetSeasonNumbers(seasons []SeasonResult, episodes []EpisodeResult) []int
 // clearPreviousShowChildren empties, inside tx, the seasons and episodes the
 // show seriesID named before a correction to a different one left on it. It
 // deletes the episodes that came only from that show's provider (rows no file
-// links and no user state references), empties what the rest hold from it
+// links or spans and no user state references), empties what the rest hold from it
 // (catalog.ClearSeriesChildEditsTx), and then prunes the seasons left with no
 // episode. The refresh that follows writes the new show's seasons and
 // episodes; one it lists comes back at its numbers. A row with a file or user
@@ -917,6 +917,7 @@ func clearPreviousShowChildren(ctx context.Context, tx pgx.Tx, seriesID string) 
 		DELETE FROM episodes e
 		WHERE e.series_id = $1
 		  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id)
+		  AND NOT EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`)
 		  AND NOT `+reattribute.HasUserStateSQL("e.content_id"), seriesID)
 	if err != nil {
 		return fmt.Errorf("correction: delete the previous show's episodes of %s: %w", seriesID, err)

@@ -367,8 +367,8 @@ func assertEditsCleared(t *testing.T, pool *pgxpool.Pool, seriesID string, seaso
 
 // A correction to a different show takes the previous show's seasons and
 // episodes off the series: an episode only its provider listed goes with the
-// season it leaves empty, and a row a file keeps loses that show's provider
-// artwork, IDs and localized text. Artwork from the files themselves stays.
+// season it leaves empty, and a row a file links or spans keeps its place but
+// loses that show's provider artwork, IDs, order and localized text. Artwork from the files themselves stays.
 func TestIdentify_DifferentShowDropsThePreviousShowsChildren(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
@@ -386,6 +386,10 @@ func TestIdentify_DifferentShowDropsThePreviousShowsChildren(t *testing.T) {
 	if err := f.seasons.Upsert(ctx, &models.Season{ContentID: season2, SeriesID: from, SeasonNumber: 2, Title: "Season 2", DefaultMetadataLanguage: "en", MetadataSource: "provider"}); err != nil {
 		t.Fatal(err)
 	}
+	episode12, _ := contentid.ForEpisode(from, 1, 2)
+	if err := f.episodes.Upsert(ctx, &models.Episode{ContentID: episode12, SeriesID: from, SeasonID: season1, SeasonNumber: 1, EpisodeNumber: 2, Title: "Old show's second episode", DefaultMetadataLanguage: "en", MetadataSource: "provider"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.episodes.Upsert(ctx, &models.Episode{ContentID: episode21, SeriesID: from, SeasonID: season2, SeasonNumber: 2, EpisodeNumber: 1, Title: "Old show's episode", DefaultMetadataLanguage: "en", MetadataSource: "provider"}); err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +400,10 @@ func TestIdentify_DifferentShowDropsThePreviousShowsChildren(t *testing.T) {
 		{`UPDATE seasons SET poster_path = 'artwork/season01.jpg', poster_source_path = 'file:///tv/show/season01-poster.jpg'
 			WHERE content_id = $1`, season1},
 		{`UPDATE episodes SET still_path = 'artwork/old-still.jpg', still_source_path = 'tmdb://still/old.jpg', still_thumbhash = 'h',
-			tmdb_id = '999', rating_tmdb = 8.5 WHERE content_id = $1`, episode1},
+			tmdb_id = '999', rating_tmdb = 8.5, provider_numbering = 'tvdb', provider_season_number = 3, provider_episode_number = 4
+			WHERE content_id = $1`, episode1},
+		// Episode 1's file is S01E01-E02, so it serves episode 2 too.
+		{`UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2 WHERE episode_id = $1`, episode1},
 		{`INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
 			VALUES ($1, 'de', 'Alte Folge', 'Alter Text', 'provider')`, episode1},
 	} {
@@ -412,6 +419,9 @@ func TestIdentify_DifferentShowDropsThePreviousShowsChildren(t *testing.T) {
 	if _, err := f.episodes.GetBySeriesAndNumber(ctx, to, 2, 1); err == nil {
 		t.Error("the previous show's episode S02E01, which has no file, is still on the series")
 	}
+	if _, err := f.episodes.GetBySeriesAndNumber(ctx, to, 1, 2); err != nil {
+		t.Errorf("episode S01E02, which episode 1's S01E01-E02 file serves, is gone: %v", err)
+	}
 	if _, err := f.seasons.GetBySeriesAndNumber(ctx, to, 2); err == nil {
 		t.Error("season 2, which only the previous show's episode was in, is still on the series")
 	}
@@ -419,8 +429,9 @@ func TestIdentify_DifferentShowDropsThePreviousShowsChildren(t *testing.T) {
 	if season.PosterSourcePath != "file:///tv/show/season01-poster.jpg" {
 		t.Errorf("season 1 poster source = %q, want the sidecar kept", season.PosterSourcePath)
 	}
-	if episode.StillPath != "" || episode.StillSourcePath != "" || episode.TmdbID != "" {
-		t.Errorf("episode 1 still = %q (%q), tmdb id %q, want the previous show's cleared", episode.StillPath, episode.StillSourcePath, episode.TmdbID)
+	if episode.StillPath != "" || episode.StillSourcePath != "" || episode.TmdbID != "" || episode.ProviderSeasonNumber != nil {
+		t.Errorf("episode 1 still = %q (%q), tmdb id %q, provider season %v, want the previous show's cleared",
+			episode.StillPath, episode.StillSourcePath, episode.TmdbID, episode.ProviderSeasonNumber)
 	}
 	var localizations int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episode_localizations WHERE episode_content_id = $1`, episode.ContentID).Scan(&localizations); err != nil {
