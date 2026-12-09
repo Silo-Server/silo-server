@@ -83,8 +83,8 @@ func (b *etagBody) Write(p []byte) (int, error) {
 // Cache-Control, or a 304 when a GET or HEAD names that tag in If-None-Match.
 func writeBytesWithETag(w http.ResponseWriter, r *http.Request, contentType, cacheControl string, data []byte) {
 	etag := httpetag.WeakContentTag(data)
-	if rewritesImageProxyTags(r) {
-		// The image-proxy middleware rewrites this body after the tag is
+	if isJSONResponse(contentType) && rewritesImageProxyTags(r) {
+		// The image-proxy middleware rewrites this JSON after the tag is
 		// set, so its variant needs a tag of its own: a client whose
 		// classification changed must not get a 304 for the other one.
 		etag.Opaque += compatImageProxyTagSuffix

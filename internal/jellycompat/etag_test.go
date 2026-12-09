@@ -60,6 +60,14 @@ func TestWriteJSONWithETag(t *testing.T) {
 	if got := serve(http.MethodGet, small, infuseTag); got.Code != http.StatusOK {
 		t.Errorf("plain client naming the Infuse tag: status=%d, want 200", got.Code)
 	}
+	// HTML is never rewritten, so Infuse gets its plain tag.
+	page := httptest.NewRequest(http.MethodGet, "/web/index.html", nil)
+	page.Header.Set("User-Agent", "Infuse-Direct/7.1")
+	rec = httptest.NewRecorder()
+	writeBytesWithETag(rec, page, "text/html; charset=utf-8", "no-cache", []byte("<html></html>"))
+	if got := rec.Header().Get("ETag"); strings.Contains(got, compatImageProxyTagSuffix) {
+		t.Errorf("Infuse web page ETag = %q, want no image-proxy suffix", got)
+	}
 
 	got := serve(http.MethodGet, large, "*")
 	want, _ := json.Marshal(large)
