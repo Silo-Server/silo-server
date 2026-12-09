@@ -21,7 +21,7 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 	prevScaleVT := siloScaleVTSupported
 	prevVTVBR := vtVBRSupported
 	prevQSVVME := qsvSupportsVME
-	prevQSVHEVCLP := qsvHEVCLowPowerSupported
+	prevIntelLP := intelLowPowerSupported
 	prevQSVNativeDec := qsvNativeDecoderSupported
 	prevQSVVPP := qsvVPPCapabilities
 	prevH264TF := nvencH264TFSupported
@@ -34,7 +34,7 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 		siloScaleVTSupported = prevScaleVT
 		vtVBRSupported = prevVTVBR
 		qsvSupportsVME = prevQSVVME
-		qsvHEVCLowPowerSupported = prevQSVHEVCLP
+		intelLowPowerSupported = prevIntelLP
 		qsvNativeDecoderSupported = prevQSVNativeDec
 		qsvVPPCapabilities = prevQSVVPP
 		nvencH264TFSupported = prevH264TF
@@ -767,17 +767,21 @@ func TestSDRCapabilityProbesQSVVPPAndDecoders(t *testing.T) {
 		t.Fatal(err)
 	}
 	InvalidateHWProbeCache()
-	if probeQSVHEVCLowPower(bg, bin, transcodeHWQSV, "/dev/dri/renderD128") ||
-		probeQSVHEVCLowPower(bg, bin, transcodeHWVAAPI, "/dev/dri/renderD128") {
-		t.Fatal("gen9 fake ffmpeg must report HEVC low_power=false for QSV and VAAPI")
+	if probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecH264, "/dev/dri/renderD128") ||
+		probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecHEVC, "/dev/dri/renderD128") ||
+		probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecH264, "/dev/dri/renderD128") ||
+		probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecHEVC, "/dev/dri/renderD128") {
+		t.Fatal("gen9 fake ffmpeg must report low_power=false for H.264 and HEVC on QSV and VAAPI")
 	}
 	if err := os.WriteFile(modeFile, []byte("silo6"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	InvalidateHWProbeCache()
-	if !probeQSVHEVCLowPower(bg, bin, transcodeHWQSV, "/dev/dri/renderD128") ||
-		!probeQSVHEVCLowPower(bg, bin, transcodeHWVAAPI, "/dev/dri/renderD128") {
-		t.Fatal("silo6 fake ffmpeg must report HEVC low_power=true for QSV and VAAPI")
+	if !probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecH264, "/dev/dri/renderD128") ||
+		!probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecHEVC, "/dev/dri/renderD128") ||
+		!probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecH264, "/dev/dri/renderD128") ||
+		!probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecHEVC, "/dev/dri/renderD128") {
+		t.Fatal("silo6 fake ffmpeg must report low_power=true for H.264 and HEVC on QSV and VAAPI")
 	}
 }
 
@@ -823,11 +827,26 @@ func TestSDRPresetsQSVLibmfxAndMissingVPPCapabilityFallback(t *testing.T) {
 		}
 	})
 
-	t.Run("Gen9 VME-only HEVC omits -low_power 1 on QSV and VAAPI", func(t *testing.T) {
+	t.Run("Gen8/Gen9 VME-only omits -low_power 1 on H.264 speed and HEVC QSV/VAAPI", func(t *testing.T) {
 		withSDRCapabilitySeams(t, func() {
 			qsvSupportsVME = func(context.Context, string, string) bool { return true }
-			qsvHEVCLowPowerSupported = func(context.Context, string, string, string) bool { return false }
+			intelLowPowerSupported = func(context.Context, string, string, string, string) bool { return false }
 		})
+
+		qsvH264Speed := base
+		qsvH264Speed.TranscodePreset = TranscodePresetSpeed
+		assertTokens(t, strings.Join(buildFFmpegArgs(qsvH264Speed), " "),
+			[]string{"-c:v h264_qsv -profile:v high -low_power 0 -preset veryfast -mbbrc 1 -b:v 4000k -maxrate 4000k -bufsize 8000k"},
+			[]string{"-low_power 1", "4000001"},
+		)
+
+		vaapiH264Speed := base
+		vaapiH264Speed.HWAccel = transcodeHWVAAPI
+		vaapiH264Speed.TranscodePreset = TranscodePresetSpeed
+		assertTokens(t, strings.Join(buildFFmpegArgs(vaapiH264Speed), " "),
+			[]string{"-c:v h264_vaapi -profile:v high -low_power 0 -quality 7 -bf 0"},
+			[]string{"-low_power 1"},
+		)
 
 		qsvHEVC := base
 		qsvHEVC.TargetCodecVideo = transcodeCodecHEVC
@@ -842,7 +861,7 @@ func TestSDRPresetsQSVLibmfxAndMissingVPPCapabilityFallback(t *testing.T) {
 		vaapiHEVC.TargetCodecVideo = transcodeCodecHEVC
 		vaapiHEVC.TranscodePreset = TranscodePresetSpeed
 		assertTokens(t, strings.Join(buildFFmpegArgs(vaapiHEVC), " "),
-			[]string{"-c:v hevc_vaapi -profile:v main"},
+			[]string{"-c:v hevc_vaapi -profile:v main -quality 7"},
 			[]string{"-low_power 1"},
 		)
 	})

@@ -2197,22 +2197,7 @@ func appendQSVH264VideoArgs(args []string, opts TranscodeOpts, preset string, ha
 		return append(args, "-global_quality", "23")
 	}
 	if qsvVMEActive(opts) {
-		switch preset {
-		case TranscodePresetSpeed:
-			args = append(args, "-c:v", "h264_qsv", "-profile:v", "high", "-low_power", "1", "-preset", encoderPresetMedium, "-mbbrc", "1")
-			if hasBitrateCap {
-				return appendQSVVBRArgs(args, opts.TargetBitrateKbps)
-			}
-			return append(args, "-global_quality", "23")
-		case TranscodePresetQuality:
-			args = append(args, "-c:v", "h264_qsv", "-profile:v", "high", "-low_power", "0", "-preset", "veryslow", "-mbbrc", "1")
-		default:
-			args = append(args, "-c:v", "h264_qsv", "-profile:v", "high", "-low_power", "0", "-preset", "faster", "-mbbrc", "1")
-		}
-		if hasBitrateCap {
-			return appendCappedVBRArgs(args, opts.TargetBitrateKbps)
-		}
-		return append(args, "-global_quality", "23")
+		return appendQSVH264VMEVideoArgs(args, opts, preset, hasBitrateCap)
 	}
 	// Arc dGPU / VDENC-only QSV path.
 	qsvPreset := encoderPresetMedium
@@ -2225,6 +2210,30 @@ func appendQSVH264VideoArgs(args []string, opts TranscodeOpts, preset string, ha
 	args = append(args, "-c:v", "h264_qsv", "-profile:v", "high", "-preset", qsvPreset, "-async_depth", "2", "-bf", "3", "-mbbrc", "1")
 	if hasBitrateCap {
 		return appendQSVVBRArgs(args, opts.TargetBitrateKbps)
+	}
+	return append(args, "-global_quality", "23")
+}
+
+func appendQSVH264VMEVideoArgs(args []string, opts TranscodeOpts, preset string, hasBitrateCap bool) []string {
+	if preset == TranscodePresetSpeed && intelLowPowerActive(opts) {
+		args = append(args, "-c:v", "h264_qsv", "-profile:v", "high", "-low_power", "1", "-preset", encoderPresetMedium, "-mbbrc", "1")
+		if hasBitrateCap {
+			return appendQSVVBRArgs(args, opts.TargetBitrateKbps)
+		}
+		return append(args, "-global_quality", "23")
+	}
+	qsvPreset := "faster"
+	switch preset {
+	case TranscodePresetSpeed:
+		// Broadwell (Gen8) and other VME-only GPUs without H.264 VDENC stay on
+		// VME with the fastest preset instead of forcing -low_power 1.
+		qsvPreset = "veryfast"
+	case TranscodePresetQuality:
+		qsvPreset = "veryslow"
+	}
+	args = append(args, "-c:v", "h264_qsv", "-profile:v", "high", "-low_power", "0", "-preset", qsvPreset, "-mbbrc", "1")
+	if hasBitrateCap {
+		return appendCappedVBRArgs(args, opts.TargetBitrateKbps)
 	}
 	return append(args, "-global_quality", "23")
 }
@@ -2252,7 +2261,7 @@ func appendQSVHEVCVideoArgs(args []string, opts TranscodeOpts, preset string, ha
 		}
 	}
 	args = append(args, "-c:v", "hevc_qsv", "-profile:v", hevcMainProfileV3)
-	if qsvHEVCLowPowerActive(opts) {
+	if intelLowPowerActive(opts) {
 		args = append(args, "-low_power", "1")
 	}
 	args = append(args, "-preset", qsvPreset)
@@ -2296,8 +2305,13 @@ func appendVAAPILivePresetArgs(args []string, opts TranscodeOpts, preset string,
 	}
 	switch preset {
 	case TranscodePresetSpeed:
-		if !isHEVC || qsvHEVCLowPowerActive(opts) {
+		if intelLowPowerActive(opts) {
 			args = append(args, "-low_power", "1")
+		} else {
+			if !isHEVC {
+				args = append(args, "-low_power", "0")
+			}
+			args = append(args, "-quality", "7")
 		}
 		if !isHEVC {
 			args = append(args, "-bf", "0")

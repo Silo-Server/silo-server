@@ -37,7 +37,7 @@ type sdrCapabilityState struct {
 	siloScaleVT        uint8
 	vtVBR              uint8
 	qsvVME             uint8
-	qsvHEVCLowPower    uint8
+	intelLowPower      uint8
 	qsvNativeDec       uint8
 	qsvVPP             uint8
 	qsvVPPVE           uint8
@@ -82,7 +82,7 @@ var (
 	siloScaleVTSupported          = supportsSiloScaleVT
 	vtVBRSupported                = supportsVideoToolboxVBR
 	qsvSupportsVME                = probeQSVSupportsVME
-	qsvHEVCLowPowerSupported      = probeQSVHEVCLowPower
+	intelLowPowerSupported        = probeIntelLowPower
 	qsvNativeDecoderSupported     = supportsQSVNativeDecoder
 	qsvVPPCapabilities            = probeQSVVPPCapabilities
 	nvencH264TFSupported          = probeNVENCH264TF
@@ -176,9 +176,8 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 				return opts, err
 			}
 		}
-		if codec == transcodeCodecHEVC && !opts.preparedFileEncode && !opts.softwareEncode &&
-			opts.sdrCaps.qsvHEVCLowPower == sdrCapUnset {
-			opts.sdrCaps.qsvHEVCLowPower = sdrCapFlag(qsvHEVCLowPowerSupported(ctx, bin, transcodeHWVAAPI, opts.HWDevice))
+		if needIntelLowPowerProbe(opts, codec) && opts.sdrCaps.intelLowPower == sdrCapUnset {
+			opts.sdrCaps.intelLowPower = sdrCapFlag(intelLowPowerSupported(ctx, bin, transcodeHWVAAPI, codec, opts.HWDevice))
 		}
 		return opts, ctx.Err()
 	case transcodeHWVideoToolbox:
@@ -188,6 +187,19 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 	}
 }
 
+func needIntelLowPowerProbe(opts TranscodeOpts, codec string) bool {
+	if opts.preparedFileEncode || opts.softwareEncode {
+		return false
+	}
+	if codec == transcodeCodecHEVC {
+		return opts.HWAccel == transcodeHWQSV ||
+			(NormalizeTranscodePreset(opts.TranscodePreset) == TranscodePresetSpeed && qsvVMEActive(opts))
+	}
+	return codec == transcodeCodecH264 &&
+		NormalizeTranscodePreset(opts.TranscodePreset) == TranscodePresetSpeed &&
+		qsvVMEActive(opts)
+}
+
 func resolveQSVSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin, codec string) (TranscodeOpts, error) {
 	if opts.sdrCaps.qsvVME == sdrCapUnset {
 		opts.sdrCaps.qsvVME = sdrCapFlag(qsvSupportsVME(ctx, bin, opts.HWDevice))
@@ -195,9 +207,8 @@ func resolveQSVSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin, cod
 			return opts, err
 		}
 	}
-	if codec == transcodeCodecHEVC && !opts.preparedFileEncode && !opts.softwareEncode &&
-		opts.sdrCaps.qsvHEVCLowPower == sdrCapUnset {
-		opts.sdrCaps.qsvHEVCLowPower = sdrCapFlag(qsvHEVCLowPowerSupported(ctx, bin, transcodeHWQSV, opts.HWDevice))
+	if needIntelLowPowerProbe(opts, codec) && opts.sdrCaps.intelLowPower == sdrCapUnset {
+		opts.sdrCaps.intelLowPower = sdrCapFlag(intelLowPowerSupported(ctx, bin, transcodeHWQSV, codec, opts.HWDevice))
 		if err := ctx.Err(); err != nil {
 			return opts, err
 		}
@@ -323,14 +334,14 @@ func qsvVMEActive(opts TranscodeOpts) bool {
 	}
 }
 
-func qsvHEVCLowPowerActive(opts TranscodeOpts) bool {
-	switch opts.sdrCaps.qsvHEVCLowPower {
+func intelLowPowerActive(opts TranscodeOpts) bool {
+	switch opts.sdrCaps.intelLowPower {
 	case sdrCapYes:
 		return true
 	case sdrCapNo:
 		return false
 	default:
-		return qsvHEVCLowPowerSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), opts.HWAccel, opts.HWDevice)
+		return intelLowPowerSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), opts.HWAccel, effectiveTargetVideoCodec(opts), opts.HWDevice)
 	}
 }
 
@@ -743,16 +754,20 @@ func qsvVMESmokeArgs(device string) []string {
 	return append(args, sink...)
 }
 
-// probeQSVHEVCLowPower smoke-tests hevc_qsv / hevc_vaapi with -low_power 1 on
-// the selected render device. Intel Gen9 (Skylake/Kaby Lake/Coffee Lake) GPUs
-// support HEVC only via VME and reject -low_power 1, whereas Gen11+ (Ice Lake
-// onward) and Arc dGPUs encode HEVC via VDENC.
-func probeQSVHEVCLowPower(ctx context.Context, bin, hwAccel, hwDevice string) bool {
+// probeIntelLowPower smoke-tests h264/hevc on QSV or VAAPI with -low_power 1
+// on the selected render device. Intel Broadwell (Gen8) lacks H.264 VDENC and
+// Gen9 (Skylake/Kaby Lake/Coffee Lake) lacks HEVC VDENC; both support those
+// codecs via VME and reject -low_power 1.
+func probeIntelLowPower(ctx context.Context, bin, hwAccel, codec, hwDevice string) bool {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if hwAccel != transcodeHWQSV && hwAccel != transcodeHWVAAPI {
 		return false
+	}
+	normCodec := strings.ToLower(strings.TrimSpace(codec))
+	if normCodec != transcodeCodecHEVC {
+		normCodec = transcodeCodecH264
 	}
 	device := PickRenderDevice(hwDevice)
 	if device == "" {
@@ -761,29 +776,33 @@ func probeQSVHEVCLowPower(ctx context.Context, bin, hwAccel, hwDevice string) bo
 	probe := hwBackendProbe{
 		commandCount: 1,
 		run: func(probeCtx context.Context, path, dev string, timeout time.Duration) hwProbeResult {
-			output, err := runFFmpegProbe(probeCtx, timeout, path, intelHEVCLowPowerSmokeArgs(hwAccel, dev)...)
+			output, err := runFFmpegProbe(probeCtx, timeout, path, intelLowPowerSmokeArgs(hwAccel, normCodec, dev)...)
 			if err != nil {
 				return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
 			}
 			return hwProbeResult{available: true}
 		},
 	}
-	available, _ := cachedHardwareProbeContext(ctx, hwAccel+":sdr_hevc_low_power", bin, device, probe)
+	available, _ := cachedHardwareProbeContext(ctx, hwAccel+":sdr_"+normCodec+"_low_power", bin, device, probe)
 	return available
 }
 
-func intelHEVCLowPowerSmokeArgs(hwAccel, device string) []string {
+func intelLowPowerSmokeArgs(hwAccel, codec, device string) []string {
 	base := hardwareSmokeEncodeArgs(hwAccel, device)
 	sink := base[len(base)-3:] // -f null -
 	args := append([]string{}, base[:len(base)-3]...)
-	oldEnc := hardwareEncoder(hwAccel)
-	hevcEnc := "hevc_" + hwAccel
-	for i := range args {
-		if args[i] == oldEnc {
-			args[i] = hevcEnc
+	profile := "high"
+	if codec == transcodeCodecHEVC {
+		oldEnc := hardwareEncoder(hwAccel)
+		hevcEnc := "hevc_" + hwAccel
+		for i := range args {
+			if args[i] == oldEnc {
+				args[i] = hevcEnc
+			}
 		}
+		profile = hevcMainProfileV3
 	}
-	args = append(args, "-profile:v", hevcMainProfileV3, "-low_power", "1")
+	args = append(args, "-profile:v", profile, "-low_power", "1")
 	return append(args, sink...)
 }
 
