@@ -343,26 +343,6 @@ func (r *RefreshDebtRepository) DeleteDebt(ctx context.Context, contentID string
 	return r.DeleteTargetDebt(ctx, RefreshTargetItem, contentID)
 }
 
-// DeleteDebtUnlessClaimed is DeleteDebt for a row another worker may hold: it
-// leaves a row whose claim lease hasn't expired, in the same statement.
-func (r *RefreshDebtRepository) DeleteDebtUnlessClaimed(ctx context.Context, contentID string) error {
-	if err := r.requireConfigured(); err != nil {
-		return err
-	}
-	contentID = strings.TrimSpace(contentID)
-	if contentID == "" {
-		return nil
-	}
-	if _, err := r.pool.Exec(ctx, `
-		DELETE FROM metadata_refresh_debt
-		WHERE target_type = $1 AND content_id = $2
-		  AND (lease_expires_at IS NULL OR lease_expires_at <= NOW())
-	`, RefreshTargetItem, contentID); err != nil {
-		return fmt.Errorf("deleting metadata refresh debt: %w", err)
-	}
-	return nil
-}
-
 func (r *RefreshDebtRepository) DeleteTargetDebt(ctx context.Context, targetType, contentID string) error {
 	if err := r.requireConfigured(); err != nil {
 		return err
@@ -498,21 +478,6 @@ func (r *RefreshDebtRepository) MarkFailure(
 	return r.MarkTargetFailure(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt, attemptCount, lastError)
 }
 
-// MarkFailureKeepingLiveClaim is MarkFailure for a row another worker may
-// hold: it records the failure but leaves a claim whose lease hasn't expired,
-// in the same statement, so a claim taken meanwhile isn't ended either.
-func (r *RefreshDebtRepository) MarkFailureKeepingLiveClaim(
-	ctx context.Context,
-	contentID string,
-	priority int,
-	reasonMask int64,
-	nextRefreshAt time.Time,
-	attemptCount int,
-	lastError string,
-) error {
-	return r.markTargetFailure(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt, attemptCount, lastError, true)
-}
-
 func (r *RefreshDebtRepository) MarkTargetFailure(
 	ctx context.Context,
 	targetType string,
@@ -522,20 +487,6 @@ func (r *RefreshDebtRepository) MarkTargetFailure(
 	nextRefreshAt time.Time,
 	attemptCount int,
 	lastError string,
-) error {
-	return r.markTargetFailure(ctx, targetType, contentID, priority, reasonMask, nextRefreshAt, attemptCount, lastError, false)
-}
-
-func (r *RefreshDebtRepository) markTargetFailure(
-	ctx context.Context,
-	targetType string,
-	contentID string,
-	priority int,
-	reasonMask int64,
-	nextRefreshAt time.Time,
-	attemptCount int,
-	lastError string,
-	keepLiveClaim bool,
 ) error {
 	if err := r.requireConfigured(); err != nil {
 		return err
@@ -564,15 +515,13 @@ func (r *RefreshDebtRepository) markTargetFailure(
 			priority = EXCLUDED.priority,
 			reason_mask = EXCLUDED.reason_mask,
 			next_refresh_at = EXCLUDED.next_refresh_at,
-			claimed_at = CASE WHEN $8 AND metadata_refresh_debt.lease_expires_at > NOW()
-				THEN metadata_refresh_debt.claimed_at END,
-			lease_expires_at = CASE WHEN $8 AND metadata_refresh_debt.lease_expires_at > NOW()
-				THEN metadata_refresh_debt.lease_expires_at END,
+			claimed_at = NULL,
+			lease_expires_at = NULL,
 			last_attempt_at = NOW(),
 			attempt_count = GREATEST(metadata_refresh_debt.attempt_count, EXCLUDED.attempt_count),
 			last_error = EXCLUDED.last_error,
 			updated_at = NOW()
-	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError), keepLiveClaim)
+	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError))
 	if err != nil {
 		return fmt.Errorf("marking metadata refresh debt failure: %w", err)
 	}
