@@ -92,8 +92,8 @@ func StatContext(ctx context.Context, name string) (os.FileInfo, error) {
 // Only callers of one path share its call, so opens of other paths on a hung
 // mount each stay behind until the kernel answers them, each holding an OS
 // thread blocked in the kernel. A caller that may open many paths bounds how
-// many it leaves behind: with an OpenLimit of its own, or with slots it holds
-// itself, as nodesource's job opener does.
+// many it leaves behind with an OpenLimit of its own, as a transcode node's
+// job opener and folder check do.
 func StatOpenContext(ctx context.Context, name string) (os.FileInfo, error) {
 	return sharedStat(ctx, statCallKey{name: name, open: true}, statOpen, nil)
 }
@@ -111,7 +111,8 @@ func NewOpenLimit(n int) *OpenLimit { return &OpenLimit{slots: make(chan struct{
 // StatOpenContext is fspath.StatOpenContext holding one of l's slots from the
 // start of the open until it returns, whenever ctx ends. While every slot is
 // held it fails at once with ErrOpensBusy, except for a path with an open
-// already in flight, which it joins whoever started it.
+// already in flight, which it joins whoever started it, taking no slot: one
+// open holds one slot however many callers wait on it.
 func (l *OpenLimit) StatOpenContext(ctx context.Context, name string) (os.FileInfo, error) {
 	return sharedStat(ctx, statCallKey{name: name, open: true}, statOpen, l.slots)
 }

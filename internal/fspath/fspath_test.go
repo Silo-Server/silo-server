@@ -195,17 +195,7 @@ func TestOpenLimitBoundsOpensThatDoNotReturn(t *testing.T) {
 		if err := os.WriteFile(movie, []byte("movie"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		hung := make(chan struct{})
-		release := sync.OnceFunc(func() { close(hung) })
-		orig := osOpenFile
-		osOpenFile = func(name string, flag int, perm os.FileMode) (*os.File, error) {
-			if !strings.HasPrefix(name, "/media/hung/") {
-				return orig(name, flag, perm)
-			}
-			<-hung
-			return nil, os.ErrNotExist
-		}
-		defer func() { osOpenFile = orig }()
+		release, _ := hangOpens(t)
 		defer release()
 
 		folders := NewOpenLimit(size)
@@ -255,6 +245,73 @@ func TestOpenLimitBoundsOpensThatDoNotReturn(t *testing.T) {
 			t.Fatalf("open once the hung opens returned = %v, want the open's own error", err)
 		}
 	})
+}
+
+// Callers of one path share its open, so however many of them give up on a
+// hung one, it holds one slot of their limit: a transcode node asked again
+// and again for one file on a hung mount still opens other files for its
+// jobs.
+func TestOpenLimitChargesOneSlotForCallersOfOnePath(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		movie := filepath.Join(t.TempDir(), "movie.mkv")
+		if err := os.WriteFile(movie, []byte("movie"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		release, opens := hangOpens(t)
+		defer release()
+
+		jobs := NewOpenLimit(2)
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		const requests = 8
+		waits := make(chan error, requests)
+		for range requests {
+			go func() {
+				_, err := jobs.StatOpenContext(ctx, "/media/hung/stuck.mkv")
+				waits <- err
+			}()
+		}
+		time.Sleep(5 * time.Second) //nolint:forbidigo // synctest: advances the bubble's fake clock
+		synctest.Wait()
+		for range requests {
+			if err := <-waits; !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("caller of the hung open = %v, want its deadline", err)
+			}
+		}
+		if n := opens.Load(); n != 1 {
+			t.Fatalf("%d opens for %d callers of one path, want one shared", n, requests)
+		}
+
+		if info, err := jobs.StatOpenContext(t.Context(), movie); err != nil || info.Size() != 5 {
+			t.Fatalf("open of a healthy file beside the hung one = %v, %v; want the file", info, err)
+		}
+		// The hung path holds exactly one slot: a second hung path takes the
+		// other, and only then is the limit full.
+		go func() { _, _ = jobs.StatOpenContext(context.Background(), "/media/hung/other.mkv") }()
+		synctest.Wait()
+		if _, err := jobs.StatOpenContext(t.Context(), movie); !errors.Is(err, ErrOpensBusy) {
+			t.Fatalf("open with both slots held = %v, want ErrOpensBusy", err)
+		}
+	})
+}
+
+// hangOpens makes opens of paths under /media/hung/ wait until release, then
+// fail as not found, and counts them.
+func hangOpens(t *testing.T) (release func(), opens *atomic.Int32) {
+	t.Helper()
+	hung := make(chan struct{})
+	opens = &atomic.Int32{}
+	orig := osOpenFile
+	osOpenFile = func(name string, flag int, perm os.FileMode) (*os.File, error) {
+		if !strings.HasPrefix(name, "/media/hung/") {
+			return orig(name, flag, perm)
+		}
+		opens.Add(1)
+		<-hung
+		return nil, os.ErrNotExist
+	}
+	t.Cleanup(func() { osOpenFile = orig })
+	return sync.OnceFunc(func() { close(hung) }), opens
 }
 
 // A FIFO, which a file on a library mount can be replaced with, opens at

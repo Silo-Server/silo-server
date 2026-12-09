@@ -191,11 +191,9 @@ type Opener struct {
 	// first one.
 	relay relayListener
 
-	// localChecks holds a slot for each local check whose open has not
-	// returned (statLocal).
-	localChecks chan struct{}
-	// statOpen is fspath.StatOpenContext; tests swap it for an open that
-	// does not return.
+	// statOpen is the StatOpenContext of the local checks' own
+	// fspath.OpenLimit of maxLocalChecks; tests swap it for an open that does
+	// not return.
 	statOpen func(context.Context, string) (os.FileInfo, error)
 
 	mu     sync.Mutex
@@ -224,8 +222,7 @@ func NewOpener(open OpenFunc, logger *slog.Logger) *Opener {
 		retry:         defaultBackoff,
 		now:           time.Now,
 		relay:         newRelayListener(),
-		localChecks:   make(chan struct{}, maxLocalChecks),
-		statOpen:      fspath.StatOpenContext,
+		statOpen:      fspath.NewOpenLimit(maxLocalChecks).StatOpenContext,
 		leases:        map[*lease]struct{}{},
 		entries:       map[string]*relayEntry{},
 	}
@@ -355,48 +352,17 @@ const localCheckTimeout = 15 * time.Second
 
 var errLocalCheckTimeout = fmt.Errorf("no answer within %s: the mount may be hung or, on a Mac, waiting for someone to allow the node to read it", localCheckTimeout)
 
-// maxLocalChecks bounds the local checks whose open has not returned. A
+// maxLocalChecks bounds the local checks' opens that have not returned. A
 // check stops waiting after localCheckTimeout, but its open goes on until the
 // kernel answers it, which a hung mount, or macOS waiting for someone to
-// allow the node to read a network volume, can put off indefinitely. Each
-// file holds its own open, so without a bound every job sent to the node
-// meanwhile would leave one more behind. At the bound the node refuses jobs
-// at once, and they run elsewhere, until an open returns.
+// allow the node to read a network volume, can put off indefinitely. Checks
+// of one file share its open while it waits (fspath), so only opens of
+// different files count, however many jobs ask for one. Without a bound every
+// job for another file sent to the node meanwhile would leave one more open
+// behind. At the bound the node refuses jobs for other files at once
+// (fspath.ErrOpensBusy, answered as a mount mismatch), and they run
+// elsewhere, until an open returns.
 const maxLocalChecks = 8
-
-var errLocalChecksBusy = fmt.Errorf("%d earlier opens on this node's mount have not returned: the mount may be hung or, on a Mac, waiting for someone to allow the node to read it", maxLocalChecks)
-
-// statLocal is fspath.StatOpenContext of input, holding one of the opener's
-// local check slots until the open returns rather than until ctx ends. With
-// every slot held it fails at once with errLocalChecksBusy.
-func (o *Opener) statLocal(ctx context.Context, input string) (os.FileInfo, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	select {
-	case o.localChecks <- struct{}{}:
-	default:
-		return nil, errLocalChecksBusy
-	}
-	type result struct {
-		info os.FileInfo
-		err  error
-	}
-	done := make(chan result, 1)
-	// The open outlives ctx, and so does its slot.
-	openCtx := context.WithoutCancel(ctx)
-	go func() {
-		info, err := o.statOpen(openCtx, input)
-		<-o.localChecks
-		done <- result{info, err}
-	}()
-	select {
-	case r := <-done:
-		return r.info, r.err
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-}
 
 // checkLocal checks that this node can open l's approved path, at input
 // where the node's path mappings place it, as a regular file of the size the
@@ -413,7 +379,7 @@ func (o *Opener) statLocal(ctx context.Context, input string) (os.FileInfo, erro
 func (o *Opener) checkLocal(ctx context.Context, l *lease, input string) (time.Time, error) {
 	checkCtx, cancel := context.WithTimeout(ctx, localCheckTimeout)
 	defer cancel()
-	info, err := o.statLocal(checkCtx, input)
+	info, err := o.statOpen(checkCtx, input)
 	if err == nil && info.Mode().IsRegular() && info.Size() == l.size {
 		if !SameModTime(info.ModTime(), l.modTime) {
 			o.noteModTimeDifference(ctx, l, input, info.ModTime())

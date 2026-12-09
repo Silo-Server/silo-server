@@ -1100,22 +1100,25 @@ be up to one grant lifetime old, plus the time the core spent on that check.
 
 On the node, `nodesource.Opener` exchanges the grant through
 `nodecontrol.Client.OpenSource`. With local source access it opens and stats
-the approved path on its own mount (`fspath.StatOpenContext`, at most 15
-seconds) and requires a regular file of the same size. Opening, not only
+the approved path on its own mount (`fspath.OpenLimit.StatOpenContext`, at most
+15 seconds) and requires a regular file of the same size. Opening, not only
 stating, finds a file the node may see but not read before FFmpeg does, and the
 bound turns a hung network mount, or macOS holding the open while it asks the
 user whether the node may read a network volume, into a refused job that runs
 elsewhere instead of a request stuck until the core gives up. The open does
 not block on a FIFO or device, so one at the path answers at once and fails the
 regular-file check instead of waiting for a writer. The bound ends only the
-job's wait: the open itself goes on until the kernel answers it, one for each
-file. So the opener lets at most eight such opens wait at once and, while eight
-have not returned, refuses each new job at once as a mount mismatch
-(`maxLocalChecks`), instead of leaving one more open behind for every job sent
-to the node until the mount returns or someone answers macOS. These eight
-slots are the jobs' own: the folder check of path mappings (see
-[Path mappings](#path-mappings)) bounds its opens separately, so opens it
-leaves on a hung mount never refuse a job. With core access it serves the
+job's wait: the open itself goes on until the kernel answers it. Jobs for one
+file share its open while it waits, so a file asked for again and again holds
+one open however many jobs give up on it, and each other file holds its own.
+So the opener's own `fspath.OpenLimit` lets at most eight such opens wait at
+once (`maxLocalChecks`) and, while eight have not returned, refuses each new
+job for another file at once as a mount mismatch (`fspath.ErrOpensBusy`),
+instead of leaving one more open behind for every job sent to the node until
+the mount returns or someone answers macOS. These eight slots are the jobs'
+own: the folder check of path mappings (see [Path mappings](#path-mappings))
+bounds its opens separately, so opens it leaves on a hung mount never refuse a
+job. With core access it serves the
 source on the loopback relay instead (see
 [Core source access](#core-source-access)). A mismatch is a
 `nodesource.MountMismatchError` naming both sides. The node does not compare
