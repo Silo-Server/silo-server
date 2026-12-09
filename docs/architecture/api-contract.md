@@ -898,8 +898,8 @@ queueing until configuration changes. An asynchronous operation may durably wait
 capacity loss only when its job contract explicitly promises that behavior. Capability discovery
 never grants authority: the operation repeats authorization and current-state checks.
 
-Account/profile capability documents use `Cache-Control: private, no-cache`, an `ETag` derived
-from the exact authorized representation, and conditional `If-None-Match` requests. Revalidation repeats authorization and reads current
+Account/profile capability documents use `Cache-Control: private, no-cache`, a weak `ETag` (`W/"..."`) derived
+from the exact authorized representation so responses compress over HTTP, and conditional `If-None-Match` requests. Revalidation repeats authorization and reads current
 configuration before returning 304. Revision and validator identities cover the complete authorized
 representation, so permission and domain-field changes invalidate cached answers. Missing service
 wiring returns a `not_configured` document; a configured service failure remains a dependency
@@ -997,19 +997,28 @@ Successful protected reads and mutations return the current ETag, except a prote
 whose bodyless `204` has no representation left to validate and carries none. First-party
 clients handle `412` by fetching the canonical representation and offering reload, comparison,
 or a deliberate overwrite. `If-None-Match: *` supports create-only semantics for client-selected resource IDs.
-Conditional reads may return `304`. A response that carries an `ETag` is served identity-encoded
-whatever `Accept-Encoding` asked for: a strong validator names the representation data including
-its content coding (RFC 9110 8.8.1), so the listener's compression layer skips validator-bearing v2
-responses (`apiv2.IdentityEncoded`) rather than letting a gzip body and an identity body share one
-strong tag or rewriting the tag per coding. The tag a client received is therefore the tag it echoes
-in `If-Match` or `If-None-Match`, whichever coding it accepts; responses without a validator
-compress as usual. Validator-bearing responses retain their cache policy and add `no-transform`
-so intermediaries must also preserve the identity representation and strong tag. The listener
-also explicitly sets `Content-Encoding: identity` because some proxy gzip filters ignore
-`no-transform` but skip responses with a declared content coding. A request whose
-`Accept-Encoding` excludes identity (`identity;q=0`, or `*;q=0`
-without a positive `identity` entry, RFC 9110 12.5.3) is answered `406 not_acceptable` on a
-validator-bearing operation rather than with a coding the client refused. V2 does not add a generic response-body revision; a body
+Conditional reads may return `304`. A response that carries a **strong** `ETag` is served
+identity-encoded whatever `Accept-Encoding` asked for: a strong validator names the representation
+data including its content coding (RFC 9110 8.8.1), so the listener's compression layer skips
+strong-validator v2 responses (`apiv2.IdentityEncoded`) rather than letting a compressed body and
+an identity body share one strong tag or rewriting the tag per coding. The tag a client received is
+therefore the tag it echoes in `If-Match` or `If-None-Match`, whichever coding it accepts.
+Strong-validator responses retain their cache policy and add `no-transform` so intermediaries must
+also preserve the identity representation and strong tag; the listener also explicitly sets
+`Content-Encoding: identity` because some proxy gzip filters ignore `no-transform` but skip
+responses with a declared content coding. A request whose `Accept-Encoding` excludes identity
+(`identity;q=0`, or `*;q=0` without a positive `identity` entry, RFC 9110 12.5.3) is answered
+`406 not_acceptable` on a strong-validator operation rather than with a coding the client refused.
+
+Responses carrying a **weak** `ETag` (`W/"..."`), or no validator at all, compress normally under
+HTTP content-coding negotiation (`zstd`, `br`, `gzip`, `Vary: Accept-Encoding`). Per RFC 9110
+8.8.1 and 8.8.3.2, a weak validator asserts semantic equivalence across content codings and never
+satisfies `If-Match`, so read-only cacheable or revalidatable endpoints — capability documents,
+`GET /api/v2/openapi.json`, `GET /api/v2/settings/contract`, and `/api/v2/docs/*` — declare
+`Operation.WeakValidator` (or emit weak tags directly on raw routes), transfer compressed on `200`,
+and revalidate to `304` on weak-matching `If-None-Match`. Optimistic-concurrency operations
+(`Guarded` and `CreateOnly`) forbid `WeakValidator` at registration time and keep strong,
+identity-encoded tags throughout. V2 does not add a generic response-body revision; a body
 revision exists only for a domain requirement such as capability invalidation or future offline
 synchronization. The implementation follows RFC 9110 parsing and precedence, including lists,
 optional whitespace, wildcard rules, and strong comparison, independent of Huma helper behavior.
@@ -1568,8 +1577,10 @@ shortcut `item` are declared extension bags because the plugin and the contract'
 schema own their keys; `X-Silo-Device-Id` is a required declared header on device-override
 mutations; ids are string `ID`s and `updated_at` is an instant. `updateNavigationShortcut` declares
 the `409` `conflict` its seam answers when concurrent shortcut updates exhaust the bounded
-compare-and-set loop; nothing is stored and the same request may be retried. The manifest GET
-always answers `200` with its `ETag` and does not honor `If-None-Match`. The writes are classified
+compare-and-set loop; nothing is stored and the same request may be retried. `getSettingsContract`
+emits a weak `ETag` carrying the public manifest digest so the response compresses on `200`, and
+honors `If-None-Match` (`304`) against either the weak tag or the quoted digest from
+`contract_etag`. The writes are classified
 naturally idempotent (`RetrySafetyNaturalIdempotent`): repeating one stores the same value, so they
 take no `X-Silo-Mutation-Id`. The admin-only `admin_form` descriptor is not carried.
 The first Phase 4 section, **settings-prefs** (`internal/apiv2/preferences.go`, tag

@@ -32,15 +32,25 @@ const fieldDeviceID = "device_id"
 // authentication: a proxy may not keep it, a client revalidates by ETag.
 const cachePrivateNoCache = "private, no-cache"
 
+var settingsContractAsset = newStaticAsset(settingscontract.PublicBytes)
+
+// SettingsContractInput binds optional RFC 9110 read preconditions for
+// getSettingsContract.
+type SettingsContractInput struct {
+	IfMatch     string `header:"If-Match"`
+	IfNoneMatch string `header:"If-None-Match"`
+}
+
 // SettingsContractOutput is the getSettingsContract response: the public
 // settings manifest, byte for byte what contracts/settings/v1 embeds after
 // canonicalization, so a client's vendored copy compares equal. The body is
-// written by hand so nothing re-encodes it.
+// written by hand so nothing re-encodes the JSON.
 type SettingsContractOutput struct {
+	Status      int
 	ContentType string `header:"Content-Type"`
 	// The manifest is fixed per build but served behind authentication, so
-	// it is private; the ETag is the canonical public projection's tag, the
-	// same value v1 sends, and identifies the revision without a transfer.
+	// it is private; the weak ETag carries the canonical public projection's
+	// digest so responses compress while conditional requests answer 304.
 	CacheControl string `header:"Cache-Control"`
 	ETag         string `header:"ETag"`
 	Body         func(huma.Context)
@@ -246,6 +256,8 @@ func registerSettings(reg *Registry) {
 		// is judged, not required.
 		Class:           ClassProfileScoped,
 		ProfileOptional: true,
+		Conditional:     true,
+		WeakValidator:   true,
 	}
 	contract.Responses = map[string]*huma.Response{
 		"200": {
@@ -396,26 +408,49 @@ func registerSettings(reg *Registry) {
 	}, reg.deleteSettingValue)
 }
 
-// getSettingsContract serves the canonical public manifest bytes with the
-// same ETag v1 GET /settings/contract and /settings/manifest send. A
-// conditional GET (If-None-Match, 304) lands with the foundation caching
-// rules, not here.
-func getSettingsContract(_ context.Context, _ *struct{}) (*SettingsContractOutput, error) {
-	body, err := settingscontract.PublicBytes()
+// getSettingsContract serves the canonical public manifest bytes with a weak
+// ETag derived from settingscontract.PublicETag so responses compress over
+// HTTP and conditional requests (If-None-Match matching either the weak ETag
+// or the quoted digest from contract_etag) answer 304 Not Modified.
+func getSettingsContract(ctx context.Context, in *SettingsContractInput) (*SettingsContractOutput, error) {
+	rawTag, err := settingscontract.PublicETag()
 	if err != nil {
 		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
 	}
-	etag, err := settingscontract.PublicETag()
+	parsed, err := ParseEntityTag(rawTag)
+	if err != nil {
+		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
+	}
+	tag := EntityTag{Opaque: parsed.Opaque, Weak: true}
+	matched, problem := EvaluateReadPreconditions(in.IfMatch, in.IfNoneMatch, tag)
+	if problem != nil {
+		return nil, problem
+	}
+	if matched {
+		out := &SettingsContractOutput{
+			CacheControl: cachePrivateNoCache,
+			Body: func(hctx huma.Context) {
+				hctx.SetStatus(http.StatusNotModified)
+			},
+		}
+		return NotModified(out, tag), nil
+	}
+	body, coding, err := settingsContractAsset.selectEncoding(acceptEncodingFrom(ctx))
 	if err != nil {
 		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
 	}
 	return &SettingsContractOutput{
+		Status:       http.StatusOK,
 		ContentType:  mediaTypeJSON,
 		CacheControl: cachePrivateNoCache,
-		ETag:         etag,
-		Body: func(ctx huma.Context) {
-			ctx.SetStatus(http.StatusOK)
-			_, _ = ctx.BodyWriter().Write(body)
+		ETag:         tag.String(),
+		Body: func(hctx huma.Context) {
+			if coding != "" {
+				hctx.SetHeader("Content-Encoding", coding)
+				hctx.SetHeader("Vary", "Accept-Encoding")
+			}
+			hctx.SetStatus(http.StatusOK)
+			_, _ = hctx.BodyWriter().Write(body)
 		},
 	}, nil
 }

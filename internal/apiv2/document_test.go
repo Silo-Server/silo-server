@@ -704,6 +704,22 @@ func TestRegisterRefusesBadConcurrencyDeclarations(t *testing.T) {
 		"conditional without Status": {conditional(http.MethodHead), func(r *Registry, op Operation) {
 			Register(r, op, func(context.Context, *okIn) (*noStatus, error) { return nil, nil })
 		}, "Status"},
+		"weak validator on guarded PUT": {func() Operation { op := guarded(http.MethodPut); op.WeakValidator = true; return op }(), func(r *Registry, op Operation) {
+			Register(r, op, func(context.Context, *okIn) (*okOut, error) { return nil, nil })
+		}, "weak validator"},
+		"weak validator on create-only PUT": {func() Operation { op := createOnly(http.MethodPut); op.WeakValidator = true; return op }(), func(r *Registry, op Operation) {
+			Register(r, op, func(context.Context, *okIn) (*okOut, error) { return nil, nil })
+		}, "weak validator"},
+		"weak validator on POST": {func() Operation {
+			return Operation{Operation: humaOp(http.MethodPost, Prefix+"/x/{id}", "opX", "x", ""), Class: ClassPublic, RetrySafety: RetrySafetyNaturalIdempotent, WeakValidator: true}
+		}(), func(r *Registry, op Operation) {
+			Register(r, op, func(context.Context, *okIn) (*okOut, error) { return nil, nil })
+		}, "weak validator"},
+		"weak validator without ETag": {func() Operation {
+			return Operation{Operation: humaOp(http.MethodGet, Prefix+"/x/{id}", "opX", "x", ""), Class: ClassPublic, WeakValidator: true}
+		}(), func(r *Registry, op Operation) {
+			Register(r, op, func(context.Context, *noHeaders) (*noETag, error) { return nil, nil })
+		}, "weak validator"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

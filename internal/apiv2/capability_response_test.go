@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/downloads"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/notifications"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 )
@@ -116,17 +117,59 @@ func TestCapabilityOperationsRuntimeAndRevalidation(t *testing.T) {
 				}
 			}
 			tag := rec.Header().Get("ETag")
-			if tag == "" || rec.Header().Get("Cache-Control") != cachePrivateNoCache {
-				t.Fatal("missing private revalidation", rec.Header())
+			if !strings.HasPrefix(tag, `W/"`) || rec.Header().Get("Cache-Control") != cachePrivateNoCache {
+				t.Fatal("missing weak private revalidation", rec.Header())
 			}
-			cached := do(t, h, http.MethodGet, path, "", with(headers, "If-None-Match", "W/"+tag))
-			if cached.Code != http.StatusNotModified || cached.Body.Len() != 0 || cached.Header().Get("ETag") != tag {
-				t.Fatalf("revalidation: %d %s", cached.Code, cached.Body.String())
+			for _, inm := range []string{tag, strings.TrimPrefix(tag, "W/")} {
+				cached := do(t, h, http.MethodGet, path, "", with(headers, "If-None-Match", inm))
+				if cached.Code != http.StatusNotModified || cached.Body.Len() != 0 || cached.Header().Get("ETag") != tag {
+					t.Fatalf("revalidation (%s): %d %s", inm, cached.Code, cached.Body.String())
+				}
+				if vary := cached.Header().Values("Vary"); len(vary) != 1 || vary[0] != "Accept-Encoding" {
+					t.Fatalf("revalidation (%s) Vary = %v, want single Accept-Encoding", inm, vary)
+				}
 			}
 			if op["x-silo-class"] != string(ClassPublic) {
 				requireProblem(t, do(t, h, http.MethodGet, path, "", map[string]string{"If-None-Match": tag}), TypeAuthenticationRequired)
 			}
 		})
+	}
+}
+
+func TestCapabilityDocumentsCompressUnderHTTPStream(t *testing.T) {
+	h := httpstream.CompressWithExclusions(nil, IdentityEncoded)(NewHandler(fixtureDeps()))
+	for _, tc := range []struct {
+		accept  string
+		wantEnc string
+	}{
+		{"gzip", "gzip"},
+		{"br", "br"},
+		{"zstd", "zstd"},
+		{"gzip, identity;q=0", "gzip"},
+	} {
+		rec := do(t, h, http.MethodGet, Prefix+"/playback/capabilities", "", with(profileOwner(), "Accept-Encoding", tc.accept))
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != tc.wantEnc {
+			t.Fatalf("playback/capabilities (%s): status=%d enc=%q hdr=%v", tc.accept, rec.Code, rec.Header().Get("Content-Encoding"), rec.Header())
+		}
+		tag := rec.Header().Get("ETag")
+		if !strings.HasPrefix(tag, `W/"`) {
+			t.Fatalf("expected weak ETag, got %q", tag)
+		}
+		if vary := rec.Header().Values("Vary"); len(vary) != 1 || vary[0] != "Accept-Encoding" {
+			t.Fatalf("Vary = %v, want single Accept-Encoding", vary)
+		}
+		decoded := decodeStaticBody(t, tc.wantEnc, rec.Body.Bytes())
+		var body map[string]any
+		if err := json.Unmarshal(decoded, &body); err != nil || body["revision"] == "" {
+			t.Fatalf("decoded capability body invalid: err=%v body=%s", err, decoded)
+		}
+		cached := do(t, h, http.MethodGet, Prefix+"/playback/capabilities", "", with(with(profileOwner(), "Accept-Encoding", tc.accept), "If-None-Match", tag))
+		if cached.Code != http.StatusNotModified || cached.Body.Len() != 0 || cached.Header().Get("ETag") != tag || cached.Header().Get("Content-Encoding") != "" {
+			t.Fatalf("304 (%s): status=%d len=%d hdr=%v", tc.accept, cached.Code, cached.Body.Len(), cached.Header())
+		}
+		if vary := cached.Header().Values("Vary"); len(vary) != 1 || vary[0] != "Accept-Encoding" {
+			t.Fatalf("304 (%s) Vary = %v, want single Accept-Encoding", tc.accept, vary)
+		}
 	}
 }
 

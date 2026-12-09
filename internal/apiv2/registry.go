@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -65,10 +66,13 @@ const (
 	metaDeprecation     = "silo.deprecation"
 	metaBlankBodyAbsent = "silo.blank_body_absent"
 	metaBodyNoMediaType = "silo.body_no_media_type"
-	// metaIdentityOnly marks an operation whose output declares an ETag: its
-	// responses are served identity-encoded (IdentityEncoded), so a request
-	// that forbids identity is refused up front (encodingGuard).
-	metaIdentityOnly = "silo.identity_only"
+	// metaIdentityOnly marks an operation whose output declares a strong ETag:
+	// its responses are served identity-encoded (IdentityEncoded), so a
+	// request that forbids identity is refused up front (encodingGuard).
+	// Weak-validator operations (Operation.WeakValidator) compress normally
+	// and receive Vary: Accept-Encoding on 304 via metaWeakValidator.
+	metaIdentityOnly  = "silo.identity_only"
+	metaWeakValidator = "silo.weak_validator"
 	// metaFormSchema names the multipart form type of an operation whose
 	// RawBody is a huma.MultipartFormFiles[T]; the document hook registers
 	// the form under that name so the request schema is not anonymous.
@@ -217,6 +221,12 @@ type Operation struct {
 	// binds `header:"If-None-Match"`, the output carries `header:"ETag"` and
 	// an int Status so the handler can answer 304 through NotModified.
 	Conditional bool
+	// WeakValidator marks a read-only GET or HEAD whose ETag is weak
+	// (`W/"..."`). Per RFC 9110 8.8.1 & 8.8.3.2, weak validators survive
+	// content-coding negotiation, so the operation is not marked identity-only
+	// and responses compress under httpstream. Forbidden on Guarded and
+	// CreateOnly mutations, which require strong validators.
+	WeakValidator bool
 	// CreateOnly marks a PUT with a client-selected resource ID that honors
 	// `If-None-Match: *` as a create-only request: the input binds
 	// `header:"If-None-Match"` as a string, the output carries
@@ -342,7 +352,8 @@ func Register[I, O any](reg *Registry, op Operation, handler func(context.Contex
 	if op.Deprecation != nil {
 		op.Metadata[metaDeprecation] = op.Deprecation
 	}
-	op.Metadata[metaIdentityOnly] = op.GuardedReceipt || declaresHeader(outType, etagField)
+	op.Metadata[metaIdentityOnly] = op.GuardedReceipt || (declaresHeader(outType, etagField) && !op.WeakValidator)
+	op.Metadata[metaWeakValidator] = op.WeakValidator
 	documentDeclaration(&op, inType)
 	limit := op.MaxBodyBytes
 	if limit == 0 {
@@ -493,6 +504,12 @@ func checkOperation(op Operation) error {
 	if op.Conditional && op.Method != http.MethodGet && op.Method != http.MethodHead {
 		return fmt.Errorf("conditional is for GET and HEAD; %s has no If-None-Match read to answer 304", op.Method)
 	}
+	if op.WeakValidator && (op.Guarded || op.CreateOnly) {
+		return errors.New("weak validator is forbidden on guarded or create-only mutations; If-Match requires a strong ETag")
+	}
+	if op.WeakValidator && op.Method != http.MethodGet && op.Method != http.MethodHead {
+		return fmt.Errorf("weak validator is for GET and HEAD reads; %s cannot declare WeakValidator", op.Method)
+	}
 	if op.CreateOnly && op.Method != http.MethodPut {
 		return fmt.Errorf("create-only is for PUT with a client-selected id; %s has no If-None-Match: * create to refuse", op.Method)
 	}
@@ -636,6 +653,9 @@ func checkConcurrencyShape(op Operation, in, out reflect.Type) error {
 		if f, ok := out.FieldByName("Status"); !ok || !f.IsExported() || f.Type.Kind() != reflect.Int || len(f.Index) != 1 {
 			return fmt.Errorf("conditional: output must declare a direct, exported int Status field so the handler can answer 304")
 		}
+	}
+	if op.WeakValidator && !declaresHeaderString(out, etagField) {
+		return fmt.Errorf("weak validator: output must declare a string field with `header:\"%s\"`", etagField)
 	}
 	return nil
 }
