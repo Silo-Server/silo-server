@@ -1751,13 +1751,10 @@ func appendToneMapSegmentBoundaryArgs(args []string, opts TranscodeOpts, expr st
 		gopSize := strconv.Itoa(opts.SegmentDuration * 30)
 		args = append(args, "-g", gopSize, "-keyint_min", gopSize)
 	}
-	// QSV and NVENC otherwise encode force_key_frames requests as non-IDR intra
-	// frames, which FFmpeg does not flag as key packets. The HLS muxer cannot
-	// split independent segments on those frames, so a 23.976 fps source with a
-	// 60-frame GOP produces 2.5-5 second fragments and breaks the
-	// fixed-duration VOD manifest/restart timeline. Promote requested keyframes
-	// to IDRs so the muxer cuts at the requested boundaries. VAAPI and
-	// VideoToolbox already encode forced keyframes as IDRs.
+	// As in appendSegmentBoundaryArgs, promote forced keyframes to IDRs on QSV
+	// and NVENC. Both otherwise encode them as non-IDR intra frames, which
+	// FFmpeg does not flag as key packets, so the HLS muxer cuts on the GOP
+	// instead of the fixed-duration grid the VOD playlist lists (#5971).
 	switch opts.HWAccel {
 	case transcodeHWQSV:
 		args = append(args, "-forced_idr", "1")

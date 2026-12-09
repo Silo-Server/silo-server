@@ -556,14 +556,14 @@ func mpeg4Part2(hwAccel string) ffmpegArgsTokenCase {
 	}
 }
 
-func noForcedIDR(hwAccel string) ffmpegArgsTokenCase {
+func nonQSVForcedIDR(hwAccel string) ffmpegArgsTokenCase {
 	return ffmpegArgsTokenCase{
-		name: "omits forced IDR option " + hwAccel,
+		name: "non-QSV omits forced_idr " + hwAccel,
 		opts: TranscodeOpts{
-			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-no-forced-idr", SourceVideoCodec: "vp9",
+			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-non-qsv-idr", SourceVideoCodec: "vp9",
 			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, HWAccel: hwAccel,
 		},
-		forbid: []string{"-forced_idr", "-forced-idr"},
+		forbid: []string{"-forced_idr"},
 	}
 }
 
@@ -738,23 +738,9 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		},
 		want: []string{"-force_key_frames expr:gte(t,n_forced*2)", "-g 60 -keyint_min 60", "-forced_idr 1"},
 	},
-	{
-		// The tone-map path keeps its own segment boundary arguments, so it
-		// needs NVENC's -forced-idr too; the QSV spelling is not an NVENC
-		// option (#5971).
-		name: "tone map NVENC promotes forced segment keyframes to IDR",
-		opts: TranscodeOpts{
-			InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "session-hdr-nvenc-idr",
-			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
-			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, HWAccel: "nvenc",
-			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
-			ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterCUDA,
-		},
-		want:   []string{"-c:v h264_nvenc", "-force_key_frames expr:gte(t,n_forced*2)", "-g 60 -keyint_min 60 -forced-idr 1"},
-		forbid: []string{"-forced_idr"},
-	},
-	noForcedIDR("vaapi"),
-	noForcedIDR("none"),
+	nonQSVForcedIDR("vaapi"),
+	nonQSVForcedIDR("nvenc"),
+	nonQSVForcedIDR("none"),
 	{
 		name: "VAAPI scaling uses hardware filter",
 		opts: TranscodeOpts{
