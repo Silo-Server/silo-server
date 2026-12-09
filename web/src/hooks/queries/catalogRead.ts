@@ -223,7 +223,8 @@ export async function fetchUnavailableEpisodesAvailable(options?: ReadOptions): 
 
 /**
  * Whether the server lists unavailable episodes and answers season request
- * states. Reads the capability only while enabled.
+ * states. Reads the capability only while enabled, and answers no while the
+ * last read failed.
  */
 export function useUnavailableEpisodesAvailable(enabled: boolean): boolean {
   const capability = useQuery({
@@ -232,7 +233,8 @@ export function useUnavailableEpisodesAvailable(enabled: boolean): boolean {
     staleTime: 60 * 1000,
     enabled,
   });
-  return enabled && capability.data === true;
+  // A failed refresh keeps the cached answer; the server may have changed.
+  return enabled && !capability.isError && capability.data === true;
 }
 
 const NO_UNAVAILABLE_EPISODES: EpisodeListItem[] = [];
