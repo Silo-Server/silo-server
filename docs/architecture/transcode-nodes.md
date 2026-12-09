@@ -461,7 +461,13 @@ their records. `HandleReport`:
 3. **Telemetry** replaces the snapshot of publisher `node:<node id>`
    (`nodecontrol.PublisherID`). The core's clock sets the capture time, and any
    reported time more than 30 seconds past the core's clock is moved back to
-   that bound.
+   that bound. Each API replica remembers a digest of every field it last wrote
+   for the node. While Redis still holds that write (the same metadata value
+   and field count), one script sets only the changed fields and deletes the
+   removed ones. Otherwise, when every field changed or the change exceeds 512
+   fields, and on every 60th report (`SILO_STREAM_TELEMETRY_FULL_RESYNC_EVERY`),
+   it deletes and rewrites the whole hash. A write from another replica or an
+   evicted key therefore costs one full write, never a mixed snapshot.
 
 Bounds: 2,000 sessions and 2,000 transfers per report (`413` beyond), inside the
 1 MiB body. A node with more sends the newest sessions and the most recently
@@ -470,6 +476,20 @@ still over 1 MiB halves both bounds. A core without Redis answers `204` and
 drops the report. Two replicas can pass the fence for reports n and n+1 and
 write them in the opposite order; the view is then one report old until the
 next one.
+
+### Request encoding
+
+Report and log bodies of 256 bytes or more go gzipped (`Content-Encoding:
+gzip`, `httpstream.GzipRequestBody` at `gzip.BestSpeed`) when that makes them
+smaller. The signature's `b` covers the body as sent. `HandleReport` and
+`HandleLogs` bound both the compressed body and its decompressed form at 1 MiB
+(`413` when the decompressed form is larger), answer `415` to any other content
+coding, and answer with `Accept-Encoding: gzip` (RFC 7694), as `HandleConfig`
+does. The node starts with gzip on and follows each
+configuration read: an answer without that header turns gzip off, one with it
+turns it back on. A report or log batch that gets `400` or `415` without the
+header is sent again plain at once and turns gzip off, so a core that predates
+gzip bodies loses nothing during a rolling upgrade.
 
 ## Logs
 
@@ -644,9 +664,10 @@ Each API replica gives each node three in-memory token buckets and answers
   a restarted node whose 64 sessions all rebuild while their players seek sends
   about 384 calls at once (a resolve, an open and four range requests each).
   Renewals add one call per source every 20 minutes.
-- **Log bytes** (`HandleLogs`): 128 KiB of log batches a second with bursts of
-  4 MiB, on top of the background budget. The request budget alone would
-  admit the 1 MiB body bound twenty times a second into `operational_logs`.
+- **Log bytes** (`HandleLogs`): 128 KiB of log batches a second, counted after
+  decompression, with bursts of 4 MiB, on top of the background budget. The
+  request budget alone would admit the 1 MiB body bound twenty times a second
+  into `operational_logs`.
   A node's log lines come to a few kilobytes a second per session; the burst
   takes the backlog a node ships after the core was unreachable.
 
