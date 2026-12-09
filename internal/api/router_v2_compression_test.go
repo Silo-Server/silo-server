@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"io"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	contracts "github.com/Silo-Server/silo-server/contracts/api/v2"
 	"github.com/Silo-Server/silo-server/internal/apiv2"
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -113,14 +115,8 @@ func TestMountedV2ValidatorBearingResponsesAreIdentityEncoded(t *testing.T) {
 	if cl := resp.Header.Get("Content-Length"); cl != strconv.Itoa(len(rawOpenAPI)) {
 		t.Fatalf("openapi.json Content-Length = %q, want %d", cl, len(rawOpenAPI))
 	}
-	zr, err := gzip.NewReader(strings.NewReader(string(rawOpenAPI)))
-	if err != nil {
-		t.Fatalf("gzip.NewReader openapi.json: %v", err)
-	}
-	unzipped, err := io.ReadAll(zr)
-	_ = zr.Close()
-	if err != nil || !strings.HasPrefix(strings.TrimSpace(string(unzipped)), "{") || !strings.Contains(string(unzipped), `"openapi"`) {
-		t.Fatalf("compressed openapi.json body invalid: err=%v body=%.60q", err, unzipped)
+	if unzipped := gunzipBytes(t, rawOpenAPI); !bytes.Equal(unzipped, contracts.OpenAPI) {
+		t.Fatalf("openapi.json decodes to %d bytes that differ from the %d-byte committed document", len(unzipped), len(contracts.OpenAPI))
 	}
 
 	resp = nativeSocketRequest(t, client, http.MethodGet, server.URL+"/api/v2/openapi.json", map[string]string{"Accept-Encoding": "gzip", "If-None-Match": etag})
@@ -140,8 +136,20 @@ func TestMountedV2ValidatorBearingResponsesAreIdentityEncoded(t *testing.T) {
 		t.Fatalf("theme/capabilities: status=%d enc=%q etag=%q", resp.StatusCode, resp.Header.Get("Content-Encoding"), resp.Header.Get("ETag"))
 	}
 	capETag := resp.Header.Get("ETag")
-	_, _ = io.Copy(io.Discard, resp.Body)
+	capGzip, err := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatalf("read theme/capabilities: %v", err)
+	}
+	resp = nativeSocketRequest(t, client, http.MethodGet, server.URL+"/api/v2/theme/capabilities", nil)
+	capIdentity, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil || resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("ETag") != capETag {
+		t.Fatalf("theme/capabilities identity: err=%v enc=%q etag=%q", err, resp.Header.Get("Content-Encoding"), resp.Header.Get("ETag"))
+	}
+	if unzipped := gunzipBytes(t, capGzip); !bytes.Equal(unzipped, capIdentity) {
+		t.Fatalf("theme/capabilities gzip body decodes to %q, identity body is %q", unzipped, capIdentity)
+	}
 	resp = nativeSocketRequest(t, client, http.MethodGet, server.URL+"/api/v2/theme/capabilities", map[string]string{"Accept-Encoding": "gzip", "If-None-Match": capETag})
 	body, _ = io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
@@ -164,13 +172,26 @@ func TestMountedV2ValidatorBearingResponsesAreIdentityEncoded(t *testing.T) {
 	if enc := resp.Header.Get("Content-Encoding"); enc != "gzip" {
 		t.Fatalf("unvalidated v2 JSON Content-Encoding = %q, want gzip", enc)
 	}
-	zr, err = gzip.NewReader(resp.Body)
+	zr, err := gzip.NewReader(resp.Body)
 	if err != nil {
 		t.Fatalf("gzip.NewReader: %v", err)
 	}
-	unzipped, err = io.ReadAll(zr)
+	unzipped, err := io.ReadAll(zr)
 	_ = resp.Body.Close()
 	if err != nil || !strings.Contains(string(unzipped), `"api_major"`) && !strings.Contains(string(unzipped), `"version"`) {
 		t.Fatalf("compressed system/info body invalid: body=%.80q err=%v", unzipped, err)
 	}
+}
+
+func gunzipBytes(t *testing.T, b []byte) []byte {
+	t.Helper()
+	zr, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatalf("gzip.NewReader: %v", err)
+	}
+	out, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatalf("gunzip: %v", err)
+	}
+	return out
 }
