@@ -14,9 +14,11 @@ import (
 const maxAddressBodyBytes = 2 << 10
 
 // AddressReport is the address a node reports for itself: the local address
-// of its own route to the core, with its port.
+// of its own route to the core, with its port. A node that cannot work out
+// its address while its pairing waits reports none, which still lets the core
+// check a pinned pairing's URL.
 type AddressReport struct {
-	URL string `json:"url" doc:"http://<address>:<port> the node listens at, as seen from its own route to the core"`
+	URL string `json:"url,omitempty" doc:"http://<address>:<port> the node listens at, as seen from its own route to the core; absent when the node cannot work it out"`
 }
 
 // AddressState answers an address report and a pairing read.
@@ -46,7 +48,7 @@ func (s *Server) HandleAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var report AddressReport
-	if err := json.NewDecoder(io.LimitReader(r.Body, maxAddressBodyBytes)).Decode(&report); err != nil || report.URL == "" {
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxAddressBodyBytes)).Decode(&report); err != nil {
 		http.Error(w, "invalid address report", http.StatusBadRequest)
 		return
 	}

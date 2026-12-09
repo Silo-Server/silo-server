@@ -285427,7 +285427,7 @@
           },
           "required": true
         },
-        "description": "The calling node's own address: http://\u003caddress\u003e:\u003cport\u003e, the local address of its route to the core (host.docker.internal for a core on loopback). Sent at startup, when that address changes, every 10 minutes, and every 10 seconds while its pairing is unconfirmed. For an unconfirmed pairing the core checks the pairing's pinned URL or the reported address in the background: it sends GET /identify to the node signed with the node's key and accepts only the answer that key's holder can make. An automatic address must be a private (RFC 1918 or IPv6 unique local) or 100.64.0.0/10 address or host.docker.internal, checked again on the address dialed. On success the core gives the node that URL (refused while another row has it, unless that row is an automatic node that no longer answers there), reads its capabilities, and enables it once they show VideoToolbox. A confirmed automatic node that reports a new address moves only when its current URL no longer answers as that node. The answer is 202 with the state before the check; one check per node runs at a time on a server. 404: the node row is gone. 429: the node exceeded its registration-sized budget on this server. 503 is transient.",
+        "description": "The calling node's own address: http://\u003caddress\u003e:\u003cport\u003e, the local address of its route to the core (host.docker.internal for a core on loopback). Sent at startup, when that address changes, again after 1, 2, 4 and 8 minutes while the answer says a check of a changed address started, every 10 minutes, and every 10 seconds while its pairing is unconfirmed. A node that cannot work out its address sends no url, and only while its pairing is unconfirmed. For an unconfirmed pairing the core checks the pairing's pinned URL, or the reported address when there is one, in the background: it sends GET /identify to the node signed with the node's key and accepts only the answer that key's holder can make. An automatic address must be a private (RFC 1918 or IPv6 unique local) or 100.64.0.0/10 address or host.docker.internal, checked again on the address dialed. On success the core gives the node that URL (refused while another row has it, unless that row is an automatic node that no longer answers there), reads its capabilities, and enables it once they show VideoToolbox. A confirmed automatic node that reports a new address moves only when its current URL no longer answers as that node. The answer is 202 with the state before the check; one check per node runs at a time on a server. 404: the node row is gone. 429: the node exceeded its registration-sized budget on this server. 503 is transient.",
         "retry_safety": "natural_idempotent",
         "listener": "api",
         "method": "POST",
@@ -287209,13 +287209,10 @@
         "additionalProperties": false,
         "properties": {
           "url": {
-            "description": "http://\u003caddress\u003e:\u003cport\u003e the node listens at, as seen from its own route to the core",
+            "description": "http://\u003caddress\u003e:\u003cport\u003e the node listens at, as seen from its own route to the core; absent when the node cannot work it out",
             "type": "string"
           }
         },
-        "required": [
-          "url"
-        ],
         "type": "object"
       },
       "nodecontrol_AddressState": {

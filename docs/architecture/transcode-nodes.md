@@ -686,9 +686,13 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   `POST /api/internal/nodes/self/address {url}`: the local address of a `udp4` "connection" to
   the core's host (its LAN address on a LAN, its tailnet address over Tailscale), or
   `host.docker.internal` when the core URL is loopback. At startup, on a change (checked every
-  minute), every 10 minutes, and every 10 seconds while its pairing is unconfirmed. The route
-  shares the registration budget and answers `202` with the state before any check; checks run
-  detached, one per node per replica.
+  minute), every 10 minutes, and every 10 seconds while its pairing is unconfirmed. While an
+  answer says a check of a changed address started (`checked`), the node asks again after 1,
+  2, 4 and 8 minutes, so a check that failed for a moment does not wait 10 minutes. A node that
+  cannot find a route to the core's host (an HTTP proxy, a name only the proxy resolves) reports
+  no `url` while its pairing is unconfirmed: a pinned pairing's check needs nothing from it, and
+  an automatic one only answers the state. The route shares the registration budget and answers
+  `202` with the state before any check; checks run detached, one per node per replica.
 - **Check.** The core sends `GET /identify?c=<challenge>` to the address, signed with the node's
   key as its row holds it now, not the key registry's copy (`PairingStore.NodeCheckKey`,
   `nodeauth.SignWithKey`), and accepts only the answer

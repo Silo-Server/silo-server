@@ -94,10 +94,9 @@ type AddressState = nodecontrol.AddressState
 // An unconfirmed pairing checks its pinned URL or the reported address and,
 // on success, confirms the node. A confirmed node in automatic mode that
 // reports a new address keeps its current URL while that still answers and
-// moves only when it does not.
+// moves only when it does not. An empty report is a node that cannot work
+// out its own address: only a pinned pairing's check runs for it.
 func (s *Service) ReportAddress(ctx context.Context, nodeID int, reported string) (AddressState, error) {
-	reportedURL, rangeErr := nodepool.ParseReportedAddress(reported)
-	inRange := rangeErr == nil
 	mode, currentURL, envManagedURL, err := s.store.NodeAddressMode(ctx, nodeID)
 	if err != nil {
 		return AddressState{}, err
@@ -107,8 +106,10 @@ func (s *Service) ReportAddress(ctx context.Context, nodeID int, reported string
 		return AddressState{}, err
 	}
 	if pairing != nil && pairing.ConfirmedAt == nil {
-		return s.reportWhilePairing(ctx, nodeID, pairing, reportedURL, inRange), nil
+		return s.reportWhilePairing(ctx, nodeID, pairing, reported), nil
 	}
+	reportedURL, rangeErr := nodepool.ParseReportedAddress(reported)
+	inRange := rangeErr == nil
 	now := s.now()
 	if mode != nodepool.AddressModeAutomatic || envManagedURL || !inRange || reportedURL == currentURL {
 		if inRange {
@@ -122,8 +123,9 @@ func (s *Service) ReportAddress(ctx context.Context, nodeID int, reported string
 
 // reportWhilePairing answers a report from a node whose pairing is not
 // confirmed yet, starting a check of its pinned URL or of the reported
-// address while the pairing can still confirm.
-func (s *Service) reportWhilePairing(ctx context.Context, nodeID int, pairing *nodepool.Pairing, reportedURL string, inRange bool) AddressState {
+// address while the pairing can still confirm. A pinned pairing ignores the
+// report, which may be empty.
+func (s *Service) reportWhilePairing(ctx context.Context, nodeID int, pairing *nodepool.Pairing, reported string) AddressState {
 	state := AddressState{State: pairing.State(s.now()), Reason: pairing.Failure}
 	if state.State != nodepool.PairingRedeemed && state.State != nodepool.PairingFailed {
 		return state
@@ -132,7 +134,11 @@ func (s *Service) reportWhilePairing(ctx context.Context, nodeID int, pairing *n
 		s.startCheck(nodeID, func(ctx context.Context) { s.confirm(ctx, nodeID, pairing, pairing.PinnedURL, false) })
 		return state
 	}
-	if !inRange {
+	if reported == "" {
+		return state
+	}
+	reportedURL, err := nodepool.ParseReportedAddress(reported)
+	if err != nil {
 		_ = s.store.MarkFailed(ctx, pairing.ID, FailureAddressNotAllowed)
 		return AddressState{State: nodepool.PairingFailed, Reason: FailureAddressNotAllowed}
 	}
