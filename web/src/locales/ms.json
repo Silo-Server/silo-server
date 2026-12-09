@@ -49547,6 +49547,12 @@
       "value": "Cara pelayan dan Mac saling berhubung"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan alamat pelayan ini, jadi penggandingan belum boleh dicipta."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -67879,6 +67885,36 @@
     {
       "type": 0,
       "value": "Transkod daripada versi 1080p dan bukannya fail 4K apabila kedua-duanya ada."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Pratetap transkod"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Seimbang"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Mengimbangi kelajuan pengekodan dan kapasiti strim dengan kualiti gambar untuk main balik yang ditranskod."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kualiti"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Kelajuan"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

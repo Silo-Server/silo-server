@@ -61966,6 +61966,12 @@
       "value": "Kako se poslužitelj i Mac međusobno povezuju"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati adrese ovog poslužitelja pa se uparivanje još ne može stvoriti."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -82728,6 +82734,36 @@
     {
       "type": 0,
       "value": "Transkodira iz verzije 1080p umjesto iz 4K datoteke kada postoje obje."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Predložak transkoda"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Uravnoteženo"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pri reprodukciji s transkodom odvaguje brzinu kodiranja i kapacitet streamova naspram kvalitete slike."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvaliteta"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Brzina"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

@@ -62865,6 +62865,12 @@
       "value": "Kā serveris un Mac dators sasniedz viens otru"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt šī servera adreses, tāpēc savienošanu pārī vēl nevar izveidot."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -83811,6 +83817,36 @@
     {
       "type": 0,
       "value": "Pārkodēt no 1080p versijas, nevis 4K faila, ja ir pieejami abi."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Pārkodēšanas sākotnējais iestatījums"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Līdzsvarots"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pārkodētai atskaņošanai līdzsvaro kodēšanas ātrumu un straumju jaudu pret attēla kvalitāti."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvalitāte"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Ātrums"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

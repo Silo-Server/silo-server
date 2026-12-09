@@ -55283,6 +55283,12 @@
       "value": "सर्वर और Mac एक-दूसरे तक कैसे पहुँचते हैं"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "इस सर्वर के पते लोड नहीं किए जा सके, इसलिए अभी पेयरिंग नहीं बनाई जा सकती।"
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -74870,6 +74876,36 @@
     {
       "type": 0,
       "value": "दोनों मौजूद होने पर 4K फ़ाइल की जगह 1080p वर्शन से ट्रांसकोड करें।"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "ट्रांसकोड प्रीसेट"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "संतुलित"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "ट्रांसकोड किए गए प्लेबैक के लिए, एन्कोडिंग की स्पीड और स्ट्रीम क्षमता को तस्वीर की क्वालिटी के मुकाबले संतुलित करता है।"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "क्वालिटी"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "स्पीड"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

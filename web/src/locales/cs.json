@@ -68325,6 +68325,12 @@
       "value": "Jak se server a Mac navzájem spojí"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se načíst adresy tohoto serveru, takže párování zatím nelze vytvořit."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -90310,6 +90316,36 @@
     {
       "type": 0,
       "value": "Pokud existují obě, překódovat z verze 1080p místo souboru 4K."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Předvolba překódování"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Vyvážená"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "U překódovaného přehrávání vyvažuje rychlost kódování a kapacitu streamů proti kvalitě obrazu."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvalita"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Rychlost"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

@@ -55811,6 +55811,12 @@
       "value": "Cách máy chủ và máy Mac kết nối với nhau"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải địa chỉ của máy chủ này, nên chưa thể tạo lượt ghép nối."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -75446,6 +75452,36 @@
     {
       "type": 0,
       "value": "Chuyển mã từ phiên bản 1080p thay vì tệp 4K khi có cả hai."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Cấu hình sẵn chuyển mã"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Cân bằng"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Cân đối tốc độ mã hóa và số luồng có thể phục vụ với chất lượng hình ảnh khi phát có chuyển mã."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Chất lượng"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Tốc độ"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

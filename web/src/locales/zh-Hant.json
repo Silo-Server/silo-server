@@ -50081,6 +50081,12 @@
       "value": "伺服器與 Mac 如何互相連線"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "無法載入此伺服器的位址，因此暫時無法建立配對。"
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -68617,6 +68623,36 @@
     {
       "type": 0,
       "value": "兩者都存在時，從 1080p 版本轉碼，而不是從 4K 檔案轉碼。"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "轉碼預設組合"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "平衡"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "在轉碼播放時，於編碼速度、串流容量與畫質之間取捨。"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "畫質優先"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "速度優先"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

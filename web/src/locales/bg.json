@@ -55743,6 +55743,12 @@
       "value": "Как сървърът и Mac се свързват помежду си"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят адресите на този сървър, затова все още не може да се създаде сдвояване."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -75414,6 +75420,36 @@
     {
       "type": 0,
       "value": "Транскодиране от версията в 1080p вместо от 4K файла, когато има и двете."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Профил за транскодиране"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Балансиран"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "При възпроизвеждане с транскодиране балансира скоростта на кодиране и капацитета за потоци спрямо качеството на картината."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Качество"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Скорост"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

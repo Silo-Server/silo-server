@@ -55123,6 +55123,12 @@
       "value": "Sunucu ve Mac’in birbirine nasıl ulaşacağı"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Bu sunucunun adresleri yüklenemedi, bu nedenle henüz eşleme oluşturulamıyor."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -74610,6 +74616,36 @@
     {
       "type": 0,
       "value": "Her ikisi de varsa 4K dosyası yerine 1080p sürümünden kod dönüştürme yapılır."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Dönüştürme ön ayarı"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Dengeli"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Dönüştürülen oynatmada kodlama hızı ve akış kapasitesi ile görüntü kalitesi arasında denge kurar."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kalite"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Hız"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

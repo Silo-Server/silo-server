@@ -55671,6 +55671,12 @@
       "value": "Sådan når serveren og din Mac hinanden"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke indlæse denne servers adresser, så der kan ikke oprettes en parring endnu."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -75150,6 +75156,36 @@
     {
       "type": 0,
       "value": "Transkod fra 1080p-versionen i stedet for 4K-filen, når begge findes."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Forudindstilling for transkodning"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Balanceret"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Afvejer kodningshastighed og streamkapacitet mod billedkvalitet ved transkodet afspilning."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvalitet"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Hastighed"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

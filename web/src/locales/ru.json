@@ -69034,6 +69034,12 @@
       "value": "Как сервер и Mac подключаются друг к другу"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить адреса этого сервера, поэтому создать привязку пока нельзя."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -91213,6 +91219,36 @@
     {
       "type": 0,
       "value": "Транскодировать из версии 1080p, а не из файла 4K, если есть обе."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Пресет транскодирования"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Сбалансированный"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Определяет, что важнее при воспроизведении с транскодированием: скорость кодирования и число одновременных потоков или качество изображения."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Качество"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Скорость"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

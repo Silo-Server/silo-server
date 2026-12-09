@@ -49559,6 +49559,12 @@
       "value": "Cara server dan Mac saling terhubung"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat alamat server ini, jadi penyandingan belum dapat dibuat."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -67891,6 +67897,36 @@
     {
       "type": 0,
       "value": "Transkode dari versi 1080p alih-alih file 4K jika keduanya tersedia."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Preset transkode"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Seimbang"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Menyeimbangkan kecepatan encoding dan kapasitas stream dengan kualitas gambar untuk pemutaran yang ditranskode."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kualitas"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Kecepatan"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

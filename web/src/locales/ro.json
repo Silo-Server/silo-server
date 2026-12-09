@@ -61918,6 +61918,12 @@
       "value": "Cum comunică serverul și Mac-ul între ele"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca adresele acestui server, așa că încă nu se poate crea o asociere."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -82718,6 +82724,36 @@
     {
       "type": 0,
       "value": "Transcodarea pornește de la versiunea 1080p în loc de fișierul 4K când există ambele."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Presetare de transcodare"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Echilibrată"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pune în balanță viteza de codare și capacitatea de streamuri cu calitatea imaginii pentru redarea cu transcodare."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Calitate"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Viteză"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

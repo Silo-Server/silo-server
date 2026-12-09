@@ -308,6 +308,22 @@ export function AddMacDialog({
                 />
               </div>
             ) : null}
+            {connections.isError ? (
+              <div className="flex items-center justify-between gap-3" role="alert">
+                <p className="text-destructive text-sm">
+                  {t("web.admin.nodes.addMac.connectionsFailed")}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={connections.isFetching}
+                  onClick={() => void connections.refetch()}
+                >
+                  {t("common.retry")}
+                </Button>
+              </div>
+            ) : null}
             {create.error ? (
               <p className="text-destructive text-sm" role="alert">
                 {create.error.message}

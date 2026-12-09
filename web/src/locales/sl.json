@@ -68136,6 +68136,12 @@
       "value": "Kako se strežnik in Mac povežeta med seboj"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti naslovov tega strežnika, zato seznanjanja še ni mogoče ustvariti."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -90171,6 +90177,36 @@
     {
       "type": 0,
       "value": "Prekodiraj iz različice 1080p namesto iz datoteke 4K, če obstajata obe."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Prednastavitev prekodiranja"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Uravnoteženo"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pri predvajanju s prekodiranjem uravnava hitrost kodiranja in zmogljivost pretokov v primerjavi s kakovostjo slike."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kakovost"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Hitrost"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

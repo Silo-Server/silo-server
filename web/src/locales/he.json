@@ -61184,6 +61184,12 @@
       "value": "איך השרת וה-Mac מתחברים זה לזה"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הכתובות של השרת הזה, ולכן עדיין אי אפשר ליצור צימוד."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -81922,6 +81928,36 @@
     {
       "type": 0,
       "value": "המרת קידוד מגרסת ה-1080p במקום מקובץ ה-4K כששניהם קיימים."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "פריסט המרת קידוד"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "מאוזן"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "איזון בין מהירות הקידוד וקיבולת ההזרמות לבין איכות התמונה בהפעלה עם המרת קידוד."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "איכות"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "מהירות"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

@@ -56143,6 +56143,12 @@
       "value": "Kuidas server ja Mac teineteiseni jõuavad"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Selle serveri aadresside laadimine ebaõnnestus, seega ei saa sidumist veel luua."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -75802,6 +75808,36 @@
     {
       "type": 0,
       "value": "Kui olemas on mõlemad, transkodeeritakse 4K faili asemel 1080p versioonist."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Transkodeerimise eelseadistus"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Tasakaalustatud"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Seab transkodeeritud esituse puhul tasakaalu kodeerimiskiiruse ja samaaegsete voogude arvu ning pildikvaliteedi vahel."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvaliteet"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Kiirus"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

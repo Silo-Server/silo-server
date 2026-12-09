@@ -60847,6 +60847,12 @@
       "value": "⟦Ĥöŵ ţĥé šéŕṽéŕ åñđ ţĥé Ṁåç ŕéåçĥ éåçĥ öţĥéŕ~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ţĥîš šéŕṽéŕ’š åđđŕéššéš, šö å þåîŕîñĝ çåñ’ţ ƀé çŕéåţéđ ýéţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -81770,6 +81776,36 @@
     {
       "type": 0,
       "value": "⟦Ţŕåñšçöđé ƒŕöɱ ţĥé 1080þ ṽéŕšîöñ îñšţéåđ öƒ ţĥé 4Ķ ƒîļé ŵĥéñ ƀöţĥ éẋîšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåñšçöđé þŕéšéţ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "⟦Ɓåļåñçéđ~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåđéš éñçöđîñĝ šþééđ åñđ šţŕéåɱ çåþåçîţý åĝåîñšţ þîçţûŕé ǫûåļîţý ƒöŕ ţŕåñšçöđéđ þļåýƀåçķ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "⟦Ǫûåļîţý~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "⟦Šþééđ~~⟧"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

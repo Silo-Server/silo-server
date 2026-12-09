@@ -49943,6 +49943,12 @@
       "value": "服务器和Mac如何互相连接"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "无法加载此服务器的地址，因此暂时无法创建配对。"
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -68467,6 +68473,36 @@
     {
       "type": 0,
       "value": "当两者都存在时，从1080p版本而不是4K文件转码。"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "转码预设"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "均衡"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "在转码播放时，权衡编码速度和串流容量与画质。"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "画质优先"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "速度优先"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

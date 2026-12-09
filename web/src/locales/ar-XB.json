@@ -58915,6 +58915,12 @@
       "value": "\u200F\u202EHow the server and the Mac reach each other\u202C"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load this server’s addresses, so a pairing can’t be created yet.\u202C"
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -79194,6 +79200,36 @@
     {
       "type": 0,
       "value": "\u200F\u202ETranscode from the 1080p version instead of the 4K file when both exist.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscode preset\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBalanced\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETrades encoding speed and stream capacity against picture quality for transcoded playback.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQuality\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESpeed\u202C"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

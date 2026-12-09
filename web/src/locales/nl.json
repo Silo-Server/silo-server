@@ -55403,6 +55403,12 @@
       "value": "Hoe de server en de Mac elkaar bereiken"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Kan de adressen van deze server niet laden, dus je kunt nog geen koppeling maken."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -74882,6 +74888,36 @@
     {
       "type": 0,
       "value": "Transcodeert vanaf de 1080p-versie in plaats van het 4K-bestand als beide bestaan."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Voorinstelling voor transcoderen"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Gebalanceerd"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Weegt coderingssnelheid en streamcapaciteit af tegen beeldkwaliteit bij getranscodeerd afspelen."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kwaliteit"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Snelheid"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

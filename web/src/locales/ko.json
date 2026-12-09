@@ -50007,6 +50007,12 @@
       "value": "서버와 Mac의 연결 방식"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "이 서버의 주소를 불러올 수 없어서 아직 페어링을 생성할 수 없어요."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -68435,6 +68441,36 @@
     {
       "type": 0,
       "value": "둘 다 있으면 4K 파일 대신 1080p 버전에서 트랜스코딩해요."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 프리셋"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "균형"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 재생 시 인코딩 속도 및 스트림 처리 용량과 화질 사이의 균형을 조절해요."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "화질"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "속도"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

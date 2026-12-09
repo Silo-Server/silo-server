@@ -55479,6 +55479,12 @@
       "value": "Hogyan éri el egymást a szerver és a Mac"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a szerver címeit, ezért még nem hozható létre párosítás."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -74994,6 +75000,36 @@
     {
       "type": 0,
       "value": "Átkódolás az 1080p-s verzióból a 4K-s fájl helyett, ha mindkettő létezik."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Átkódolási profil"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Kiegyensúlyozott"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Átkódolt lejátszásnál a kódolási sebességet és a streamkapacitást állítja szembe a képminőséggel."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Minőség"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Sebesség"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

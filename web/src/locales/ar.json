@@ -79133,6 +79133,12 @@
       "value": "كيف يتصل الخادم وجهاز Mac أحدهما بالآخر"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل عناوين هذا الخادم، لذا لا يمكن إنشاء إقران بعد."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -102953,6 +102959,36 @@
     {
       "type": 0,
       "value": "تحويل الترميز من إصدار 1080p بدلًا من ملف 4K عند وجود كليهما."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "إعداد تحويل الترميز المسبق"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "متوازن"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "يوازن بين سرعة الترميز وسعة البث من جهة وجودة الصورة من جهة أخرى عند التشغيل مع تحويل الترميز."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "الجودة"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "السرعة"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

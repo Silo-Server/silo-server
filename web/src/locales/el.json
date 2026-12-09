@@ -55879,6 +55879,12 @@
       "value": "Πώς επικοινωνούν ο διακομιστής και το Mac"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των διευθύνσεων αυτού του διακομιστή, οπότε δεν μπορεί να δημιουργηθεί ακόμη σύζευξη."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -75478,6 +75484,36 @@
     {
       "type": 0,
       "value": "Διακωδικοποίηση από την έκδοση 1080p αντί για το αρχείο 4K, όταν υπάρχουν και τα δύο."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Προρύθμιση διακωδικοποίησης"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Ισορροπημένη"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Σταθμίζει την ταχύτητα κωδικοποίησης και τον αριθμό ταυτόχρονων ροών έναντι της ποιότητας εικόνας για την αναπαραγωγή με διακωδικοποίηση."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Ποιότητα"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Ταχύτητα"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

@@ -61966,6 +61966,12 @@
       "value": "Cómo se conectan entre sí el servidor y el Mac"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar las direcciones de este servidor, así que aún no se puede crear una vinculación."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -82606,6 +82612,36 @@
     {
       "type": 0,
       "value": "Transcodifica desde la versión 1080p en lugar del archivo 4K cuando existen ambos."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Preajuste de transcodificación"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Equilibrado"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Equilibra la velocidad de codificación y la capacidad de transmisiones frente a la calidad de imagen en la reproducción con transcodificación."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Calidad"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Velocidad"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

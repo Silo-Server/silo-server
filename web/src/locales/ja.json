@@ -49663,6 +49663,12 @@
       "value": "サーバーとMacの接続方法"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "このサーバーのアドレスを読み込めなかったため、まだペアリングを作成できません。"
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -68027,6 +68033,36 @@
     {
       "type": 0,
       "value": "両方がある場合は、4Kのファイルではなく1080p版からトランスコードします。"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "トランスコードのプリセット"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "バランス"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "トランスコード再生時のエンコード速度とストリーム容量を、画質とのバランスで調整します。"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "画質優先"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "速度優先"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

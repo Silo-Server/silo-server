@@ -62002,6 +62002,12 @@
       "value": "Com es connecten el servidor i el Mac"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut carregar les adreces d’aquest servidor, de manera que encara no es pot crear cap vinculació."
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -82706,6 +82712,36 @@
     {
       "type": 0,
       "value": "Transcodifica a partir de la versió 1080p en lloc del fitxer 4K quan existeixen tots dos."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Perfil de transcodificació"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Equilibrat"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Equilibra la velocitat de codificació i la capacitat de transmissions amb la qualitat d’imatge en la reproducció transcodificada."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Qualitat"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Velocitat"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [

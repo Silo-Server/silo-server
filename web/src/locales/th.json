@@ -50435,6 +50435,12 @@
       "value": "วิธีที่เซิร์ฟเวอร์และ Mac เชื่อมต่อถึงกัน"
     }
   ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "โหลดที่อยู่ของเซิร์ฟเวอร์นี้ไม่ได้ จึงยังสร้างการจับคู่ไม่ได้"
+    }
+  ],
   "web.admin.nodes.addMac.copied": [
     {
       "type": 0,
@@ -68955,6 +68961,36 @@
     {
       "type": 0,
       "value": "แปลงรหัสจากเวอร์ชัน 1080p แทนไฟล์ 4K เมื่อมีทั้งสองแบบ"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "พรีเซ็ตการแปลงรหัส"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "สมดุล"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "ปรับสมดุลระหว่างความเร็วในการเข้ารหัสและจำนวนสตรีมที่รองรับ กับคุณภาพของภาพ สำหรับการเล่นแบบแปลงรหัส"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "คุณภาพ"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "ความเร็ว"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
