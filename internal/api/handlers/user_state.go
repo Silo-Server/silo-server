@@ -78,59 +78,24 @@ func resolveItemUserStatesWithOptions(
 		}
 	}
 
-	// Series and season state runs before the flag reads: one rollup per kind
-	// gives each parent's episode counts, and Played is every available
-	// episode watched. When the store has no rollup or it fails, the episodes
-	// are listed instead and their IDs join the played reads. A failed listing
-	// leaves only its own parents unplayed and without counts; the page's
-	// other state is still read.
+	// Series and season state comes from one rollup per kind, which gives
+	// each parent's episode counts; Played is every available episode watched.
+	// When the store has no rollup or it fails, the episodes are listed and
+	// their played state read separately, after the page's own reads. A failure
+	// on that path leaves only its own parents unplayed and without counts; the
+	// page's other state is still returned.
 	var seriesCounts, seasonCounts map[string]userstore.SeriesWatchCounts
 	if rollup, ok := store.(userstore.SeriesEpisodeRollupStore); ok {
 		seriesCounts = loadEpisodeCounts(ctx, "series", rollup.SeriesEpisodeWatchCounts, profileID, seriesIDs)
 		seasonCounts = loadEpisodeCounts(ctx, "season", rollup.SeasonEpisodeWatchCounts, profileID, seasonIDs)
 	}
-	var err error
-	seriesEpisodes := map[string][]string{}
-	seasonEpisodes := map[string][]string{}
+	var seriesEpisodes, seasonEpisodes map[string][]string
 	if episodeRepo != nil {
 		if len(seriesIDs) > 0 && seriesCounts == nil {
-			seriesEpisodes, err = episodeRepo.ListIDsBySeriesIDs(ctx, seriesIDs)
-			if err != nil {
-				slog.WarnContext(ctx, "listing series episodes failed", "component", "api", "error", err)
-				// A partial list could mark a series played on its first episodes.
-				seriesEpisodes = nil
-			}
-			for _, episodes := range seriesEpisodes {
-				for _, episodeID := range episodes {
-					if episodeID == "" {
-						continue
-					}
-					if _, ok := seenContent[episodeID]; ok {
-						continue
-					}
-					seenContent[episodeID] = struct{}{}
-					progressIDs = append(progressIDs, episodeID)
-				}
-			}
+			seriesEpisodes = listParentEpisodes(ctx, "series", episodeRepo.ListIDsBySeriesIDs, seriesIDs)
 		}
 		if len(seasonIDs) > 0 && seasonCounts == nil {
-			seasonEpisodes, err = episodeRepo.ListIDsBySeasonIDs(ctx, seasonIDs)
-			if err != nil {
-				slog.WarnContext(ctx, "listing season episodes failed", "component", "api", "error", err)
-				seasonEpisodes = nil
-			}
-			for _, episodes := range seasonEpisodes {
-				for _, episodeID := range episodes {
-					if episodeID == "" {
-						continue
-					}
-					if _, ok := seenContent[episodeID]; ok {
-						continue
-					}
-					seenContent[episodeID] = struct{}{}
-					progressIDs = append(progressIDs, episodeID)
-				}
-			}
+			seasonEpisodes = listParentEpisodes(ctx, "season", episodeRepo.ListIDsBySeasonIDs, seasonIDs)
 		}
 	}
 
@@ -138,6 +103,7 @@ func resolveItemUserStatesWithOptions(
 	if err != nil {
 		return nil, err
 	}
+	episodePlayed := readEpisodesPlayed(ctx, store, profileID, seriesEpisodes, seasonEpisodes)
 	ebookProgressMap, err := resolveEbookProgressForUserStates(ctx, options, profileID, ebookIDs)
 	if err != nil {
 		return nil, err
@@ -157,13 +123,13 @@ func resolveItemUserStatesWithOptions(
 			if seriesCounts != nil {
 				applyEpisodeCounts(state, seriesCounts[item.ContentID])
 			} else {
-				state.Played = allEpisodesCompleted(seriesEpisodes[item.ContentID], flags.played)
+				state.Played = allEpisodesCompleted(seriesEpisodes[item.ContentID], episodePlayed)
 			}
 		case "season":
 			if seasonCounts != nil {
 				applyEpisodeCounts(state, seasonCounts[item.ContentID])
 			} else {
-				state.Played = allEpisodesCompleted(seasonEpisodes[item.ContentID], flags.played)
+				state.Played = allEpisodesCompleted(seasonEpisodes[item.ContentID], episodePlayed)
 			}
 		case "ebook":
 			state.Played = ebookProgressMap[item.ContentID].Progress >= models.EbookFinishedProgressThreshold
@@ -224,6 +190,60 @@ func readItemUserFlags(ctx context.Context, store userstore.UserStore, profileID
 		reads.played[id] = progress.Completed
 	}
 	return reads, nil
+}
+
+// listParentEpisodes lists the episode IDs of parentIDs for the fallback
+// played check. A failed listing is logged and returns nil, leaving those
+// parents unplayed: a partial list could mark a parent played on its first
+// episodes.
+func listParentEpisodes(
+	ctx context.Context,
+	kind string,
+	list func(context.Context, []string) (map[string][]string, error),
+	parentIDs []string,
+) map[string][]string {
+	episodes, err := list(ctx, parentIDs)
+	if err != nil {
+		slog.WarnContext(ctx, "listing episodes failed", "component", "api", "kind", kind, "error", err)
+		return nil
+	}
+	return episodes
+}
+
+// readEpisodesPlayed reads which of the listed episodes the profile has
+// completed. It is a separate read from the page's own so that its failure
+// only costs the fallback parents their Played state: it logs and returns nil.
+// With no episodes to read it returns an empty map.
+func readEpisodesPlayed(ctx context.Context, store userstore.UserStore, profileID string, episodeLists ...map[string][]string) map[string]bool {
+	seen := make(map[string]struct{})
+	episodeIDs := make([]string, 0)
+	for _, lists := range episodeLists {
+		for _, episodes := range lists {
+			for _, episodeID := range episodes {
+				if episodeID == "" {
+					continue
+				}
+				if _, ok := seen[episodeID]; ok {
+					continue
+				}
+				seen[episodeID] = struct{}{}
+				episodeIDs = append(episodeIDs, episodeID)
+			}
+		}
+	}
+	played := make(map[string]bool, len(episodeIDs))
+	if len(episodeIDs) == 0 {
+		return played
+	}
+	progressMap, err := userstore.ListProgressWithCompletedHistory(ctx, store, profileID, episodeIDs)
+	if err != nil {
+		slog.WarnContext(ctx, "reading episode played state failed", "component", "api", "error", err)
+		return nil
+	}
+	for id, progress := range progressMap {
+		played[id] = progress.Completed
+	}
+	return played
 }
 
 // loadEpisodeCounts reads the episode rollup of parentIDs. It returns nil when
