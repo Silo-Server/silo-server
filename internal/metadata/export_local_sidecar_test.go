@@ -209,6 +209,10 @@ func (f *fakeLocalSidecarStore) CommitArtworkObservationBatch(context.Context, [
 
 // The fake finds nothing to reconcile, so a scan check changes nothing beyond
 // its fingerprints.
+func (f *fakeLocalSidecarStore) ReconcileMayFindTargets(context.Context, int) (bool, error) {
+	return false, nil
+}
+
 func (f *fakeLocalSidecarStore) ReconcileTargets(context.Context, reconcileQuery) ([]reconcileTarget, error) {
 	return nil, nil
 }

@@ -44,6 +44,9 @@ func (s *MetadataService) reconcileLocalArtwork(ctx context.Context, folderID in
 	if s == nil || s.localSidecars == nil || !s.localArtworkUsable() || len(contents) == 0 {
 		return nil
 	}
+	if may, err := s.localSidecars.ReconcileMayFindTargets(ctx, folderID); err != nil || !may {
+		return err
+	}
 	reachable := make(map[string]localSidecarContent, len(contents))
 	for _, content := range contents {
 		reachable[content.ContentID] = content

@@ -268,6 +268,26 @@ type reconcileTarget struct {
 	ItemID string
 }
 
+// ReconcileMayFindTargets reports whether ReconcileTargets can find anything
+// for the library: an observation is stored, or another library holds a title
+// this one holds. A shared season or episode needs no check of its own, since
+// both libraries then hold its series. A library that shares nothing on a
+// server with no observation (every server with one library, as a write of a
+// title one library holds stores none) has no target, and its scan checks skip
+// the three target queries.
+func (r *LocalSidecarRepository) ReconcileMayFindTargets(ctx context.Context, folderID int) (bool, error) {
+	var may bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM local_artwork_observations)
+		    OR EXISTS (SELECT 1 FROM media_item_libraries a
+		        JOIN media_item_libraries b ON b.content_id = a.content_id AND b.media_folder_id <> a.media_folder_id
+		        WHERE a.media_folder_id = $1)`, folderID).Scan(&may)
+	if err != nil {
+		return false, fmt.Errorf("checking for artwork to reconcile in library %d: %w", folderID, err)
+	}
+	return may, nil
+}
+
 // ReconcileTargets returns, at most Limit and in seed order, the targets of one
 // type with a file of the library in scope, held by the library, for which
 // either the library has no observation while two or more libraries hold the
