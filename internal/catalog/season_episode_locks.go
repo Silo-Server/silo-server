@@ -145,11 +145,11 @@ func ClearSeriesChildEditsTx(ctx context.Context, tx pgx.Tx, seriesID string) er
 		extra   []string
 	}{
 		{seasonsTable, seasonLockedColumns, seasonEditedColumns, []string{
-			clearProviderArt("poster_path", "poster_source_path", "poster_thumbhash"),
-			clearProviderArt("backdrop_path", "backdrop_source_path", "backdrop_thumbhash"),
+			clearProviderArt(seasonsTable, "poster_path", "poster_source_path", "poster_thumbhash"),
+			clearProviderArt(seasonsTable, "backdrop_path", "backdrop_source_path", "backdrop_thumbhash"),
 		}},
 		{episodesTable, episodeLockedColumns, episodeEditedColumns, []string{
-			clearProviderArt("still_path", "still_source_path", "still_thumbhash"),
+			clearProviderArt(episodesTable, "still_path", "still_source_path", "still_thumbhash"),
 			"tvdb_id = ''", "tmdb_id = ''", "imdb_id = ''", "rating_imdb = NULL", "rating_tmdb = NULL",
 			"provider_numbering = NULL", "provider_season_number = NULL", "provider_episode_number = NULL",
 		}},
@@ -180,13 +180,15 @@ func ClearSeriesChildEditsTx(ctx context.Context, tx pgx.Tx, seriesID string) er
 }
 
 // clearProviderArt is the assignments that empty a provider's image from a
-// slot: a URL whose scheme is none of the ones local artwork uses (see
-// metadata's isNonProviderImageScheme). The source and the served path are
-// judged apart: a local sidecar not yet cached serves a provider's image in
-// its place (localArtworkFallbackPath), which goes while the sidecar stays.
-func clearProviderArt(path, source, thumbhash string) string {
+// slot of table's rows: a URL whose scheme is none of the ones local artwork
+// uses (see metadata's isNonProviderImageScheme). The source and the served
+// path are judged apart: a local sidecar not yet cached serves a provider's
+// image in its place (localArtworkFallbackPath), which goes while the sidecar
+// stays. A series with FieldImages locked keeps every image, as the item's own
+// locked slots do through a correction.
+func clearProviderArt(table, path, source, thumbhash string) string {
 	isProvider := func(column string) string {
-		return fmt.Sprintf(`(lower(COALESCE(%[1]s, '')) LIKE '%%://%%' AND lower(COALESCE(%[1]s, '')) !~ '^((s3|file|local|upload|generated)://|nfo\+)')`, column)
+		return fmt.Sprintf(`(NOT %[2]s AND lower(COALESCE(%[1]s, '')) LIKE '%%://%%' AND lower(COALESCE(%[1]s, '')) !~ '^((s3|file|local|upload|generated)://|nfo\+)')`, column, seriesImagesLockedSQL(table))
 	}
 	served := isProvider(source) + " OR " + isProvider(path)
 	return fmt.Sprintf("%[1]s = CASE WHEN %[4]s THEN '' ELSE %[1]s END, %[3]s = CASE WHEN %[4]s THEN '' ELSE %[3]s END, %[2]s = CASE WHEN %[5]s THEN '' ELSE %[2]s END",

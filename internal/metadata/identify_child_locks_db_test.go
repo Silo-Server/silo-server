@@ -443,3 +443,38 @@ func TestIdentify_DifferentShowDropsThePreviousShowsChildren(t *testing.T) {
 		t.Errorf("episode 1 keeps %d localizations of the previous show", localizations)
 	}
 }
+
+// A series with FieldImages locked keeps its seasons' and episodes' images
+// through a correction, as its own locked slots do.
+func TestIdentify_DifferentShowKeepsChildArtworkUnderTheImagesLock(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	nonce := time.Now().UnixNano() % 100_000_000
+	wrong, right := strconv.FormatInt(650_000_000+nonce, 10), strconv.FormatInt(750_000_000+nonce, 10)
+	from, to := f.seed(t, wrong), "series-tvdb-"+right
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{from, to})
+	})
+	episode1, _ := contentid.ForEpisode(from, 1, 1)
+	for _, stmt := range []struct {
+		sql string
+		id  string
+	}{
+		{`UPDATE media_items SET locked_fields = array_append(locked_fields, 10) WHERE content_id = $1`, from},
+		{`UPDATE episodes SET still_path = 'artwork/chosen-still.jpg', still_source_path = 'tmdb://still/chosen.jpg', still_thumbhash = 'h' WHERE content_id = $1`, episode1},
+	} {
+		if _, err := pool.Exec(ctx, stmt.sql, stmt.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got := f.identify(t, from, right); got != to {
+		t.Fatalf("identify moved to %q, want %q", got, to)
+	}
+
+	_, episode := f.read(t, to)
+	if episode.StillPath != "artwork/chosen-still.jpg" || episode.StillSourcePath != "tmdb://still/chosen.jpg" {
+		t.Errorf("episode 1 still = %q from %q, want the still the images lock holds", episode.StillPath, episode.StillSourcePath)
+	}
+}
