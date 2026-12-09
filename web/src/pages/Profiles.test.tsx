@@ -262,28 +262,35 @@ describe("Profiles", () => {
     expect(logout).toHaveBeenCalled();
   });
 
-  it("keeps the retry state and its exits while Try again is loading", async () => {
-    // The list failed on another screen before the picker opened.
-    const unread = {
-      data: [],
-      dataUpdatedAt: 0,
-      errorUpdateCount: 1,
-      refetch: vi.fn(),
-      maxProfiles: null,
-    };
-    const reading = { ...unread, isLoading: true, isFetching: true, error: null };
-    mocks.useProfiles.mockReturnValue(reading);
-    await render(<Profiles />);
-    expect(container.textContent).not.toContain("Couldn't load your profiles.");
+  // A read is running and none has succeeded; an earlier one failed.
+  const rereading = {
+    data: [],
+    isLoading: true,
+    isFetching: true,
+    dataUpdatedAt: 0,
+    errorUpdateCount: 1,
+    error: null,
+    refetch: vi.fn(),
+    maxProfiles: null,
+  };
 
-    mocks.useProfiles.mockReturnValue({ ...unread, errorUpdateCount: 2, error: new Error("500") });
-    await render(<Profiles />);
-    mocks.useProfiles.mockReturnValue({ ...reading, errorUpdateCount: 2 });
+  it("keeps the retry state and its exits while Try again is loading", async () => {
+    mocks.useProfiles.mockReturnValue({ ...rereading, isFetchedAfterMount: true });
+
     await render(<Profiles />);
 
     expect(container.textContent).toContain("Couldn't load your profiles.");
     expect(findButton(container, "Try again")?.disabled).toBe(true);
     expect(findButton(container, "Sign out")).toBeDefined();
+  });
+
+  it("loads like a first visit when the list failed on another screen", async () => {
+    mocks.useProfiles.mockReturnValue({ ...rereading, isFetchedAfterMount: false });
+
+    await render(<Profiles />);
+
+    expect(container.textContent).not.toContain("Couldn't load your profiles.");
+    expect(container.textContent).not.toContain("Create your first profile");
   });
 
   it("keeps the first-profile form open when a later refresh fails", async () => {

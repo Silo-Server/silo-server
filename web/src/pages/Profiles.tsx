@@ -46,7 +46,7 @@ export default function Profiles() {
     data: profiles = [],
     isLoading: profilesLoading,
     dataUpdatedAt: profilesLoadedAt,
-    errorUpdateCount: profilesErrorCount,
+    isFetchedAfterMount: profilesSettledHere,
     error: profilesError,
     isFetching: profilesFetching,
     refetch: refetchProfiles,
@@ -68,21 +68,17 @@ export default function Profiles() {
   const [searchParams] = useSearchParams();
   const redirectTarget = sanitizeAuthRedirect(searchParams.get("redirect"));
 
-  // Failures from before the picker opened (another screen's read of the same
-  // list) say nothing about the read this visit starts, so it shows the
-  // skeleton like any first read.
-  const [profilesErrorCountOnOpen] = useState(profilesErrorCount);
-
   useDocumentTitle(t("web.profiles.picker.documentTitle"));
 
   // Until one read succeeds (it failed, it is retrying after a failure, or an
   // offline browser is holding it) an empty list is not an account with no
   // profiles: offer a retry, not the first profile. A failed refresh after a
-  // successful read keeps the list it has.
+  // successful read keeps the list it has. The skeleton covers the picker's
+  // own first read, even when the list failed on another screen before it
+  // opened; once a read fails here, Try again keeps the retry screen up.
   const profilesUnread = profilesLoadedAt === 0;
   const isLoading =
-    (profilesLoading && profilesErrorCount === profilesErrorCountOnOpen) ||
-    (librariesLoading && !profilesUnread);
+    (profilesLoading && !profilesSettledHere) || (librariesLoading && !profilesUnread);
   const pinPurposeDescription = pinRequest
     ? PIN_PURPOSE_DESCRIPTIONS[pinRequest.purpose]
     : undefined;
