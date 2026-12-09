@@ -424,13 +424,18 @@ function isRequestRefusal(err: unknown): boolean {
 }
 
 /**
- * Marks every request state of the title stale and reads the ones on screen
- * again, joining a read already under way. A stale state is held (offers
- * nothing) until a read answers, so an inactive season reads again when it
- * is next shown and offers nothing before that.
+ * Re-reads the title's request states after a post settles. Every read on
+ * screen was restarted when the post answered (invalidateRequestSurfaces on success, a
+ * title invalidation on failure), so
+ * this joins those fresh reads rather than starting more. A read still in
+ * flight for a season off screen started before the post answered: it is
+ * cancelled, so its answer cannot release the hold. Every state of the title
+ * is marked stale, and a stale state offers nothing until a read answers, so
+ * a season off screen reads again when it is next shown.
  */
-function rereadTitle(queryClient: ReturnType<typeof useQueryClient>, seriesId: string) {
+async function rereadTitle(queryClient: ReturnType<typeof useQueryClient>, seriesId: string) {
   const queryKey = requestKeys.seasonStateTitle(seriesId);
+  await queryClient.cancelQueries({ queryKey, type: "inactive" });
   void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
   return queryClient.refetchQueries({ queryKey, type: "active" }, { cancelRefetch: false });
 }
@@ -486,6 +491,12 @@ export function useSeasonRequest(
     },
     onError: (err, variables) => {
       if (isRequestRefusal(err)) setRefusedFor(variables.seasonId);
+      // Restart the title's reads on screen, as a success does through
+      // invalidateRequestSurfaces: a read that started before the post
+      // answered must not release the hold.
+      void queryClient.invalidateQueries({
+        queryKey: requestKeys.seasonStateTitle(variables.seriesId),
+      });
       onError(err);
     },
     // Awaited: the post stays in flight, and the title held, until the re-read settles.

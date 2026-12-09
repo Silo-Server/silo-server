@@ -33,6 +33,10 @@ const problem = (status: number) =>
  */
 function stubServer(states: Record<string, StateAnswer>, capability = "available") {
   const calls: string[] = [];
+  // Season ids whose next read hangs until released, answering as the
+  // server did when the read started.
+  const hangNext = new Set<string>();
+  const hung: (() => void)[] = [];
   let settlePost: (outcome: PostOutcome) => void = () => {};
   vi.stubGlobal(
     "fetch",
@@ -50,11 +54,16 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
         const answer = states[id] ?? "none";
         if (answer === "fail") return problem(500);
         const season = Number(id.split("-").pop());
-        return json({
-          state: answer,
-          season_number: season,
-          ...(answer === "requestable" ? { request: body(season) } : {}),
-        });
+        const reply = () =>
+          json({
+            state: answer,
+            season_number: season,
+            ...(answer === "requestable" ? { request: body(season) } : {}),
+          });
+        if (hangNext.delete(id)) {
+          return new Promise<Response>((resolve) => hung.push(() => resolve(reply())));
+        }
+        return reply();
       }
       if (method === "POST" && url.endsWith("/api/v2/requests")) {
         const sent = request ? await request.text() : String(init?.body ?? "");
@@ -96,7 +105,13 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
   );
   const count = (prefix: string) =>
     calls.filter((c) => c === prefix || c.startsWith(`${prefix} `)).length;
-  return { calls, count, settlePost: (outcome: PostOutcome) => settlePost(outcome) };
+  return {
+    calls,
+    count,
+    hangNext,
+    releaseHung: () => hung.splice(0).forEach((release) => release()),
+    settlePost: (outcome: PostOutcome) => settlePost(outcome),
+  };
 }
 
 function wrapperFor(queryClient: QueryClient) {
@@ -359,6 +374,49 @@ describe("useSeasonRequest", () => {
     await waitFor(() => expect(label(page.result.current)).toBe("request:false"));
     queryClient.clear();
   });
+
+  it.each(["ok", 500] as const)(
+    "does not let a read that started before the post (%s) release the hold",
+    async (outcome) => {
+      const states: Record<string, StateAnswer> = {
+        "season-1": "requestable",
+        "season-2": "requestable",
+      };
+      const server = stubServer(states);
+      const queryClient = newClient();
+      const sent = renderSeason(queryClient, 1);
+      const other = renderSeason(queryClient, 2);
+      await waitFor(() => expect(other.result.current.kind).toBe("requestable"));
+      await waitFor(() => expect(sent.result.current.kind).toBe("requestable"));
+      click(sent.result.current);
+      await waitFor(() => expect(server.count("POST")).toBe(1));
+      const clicked = other.rendered.length;
+
+      // Season 2 starts a read while the post is in flight; it answers late,
+      // with what the server said before the request.
+      server.hangNext.add("season-2");
+      act(() => {
+        void queryClient.refetchQueries({
+          queryKey: requestKeys.seasonState("series-1", "season-2"),
+        });
+      });
+      await waitFor(() => expect(server.count("GET season-2")).toBe(2));
+      states["season-1"] = "requested";
+      states["season-2"] = "none";
+      act(() => server.settlePost(outcome));
+      await waitFor(() => expect(server.count("GET season-2")).toBe(3));
+      act(() => server.releaseHung());
+      await mutationsSettled(queryClient);
+      await waitFor(() =>
+        expect(
+          queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"))?.fetchStatus,
+        ).toBe("idle"),
+      );
+      expect(other.rendered.slice(clicked)).not.toContain("request:false");
+      expect(other.result.current.kind).toBe("none");
+      queryClient.clear();
+    },
+  );
 
   it("sends one request for a double click", async () => {
     const server = stubServer({ "season-2": "requestable" });
