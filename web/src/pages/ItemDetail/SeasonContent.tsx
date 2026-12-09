@@ -2,6 +2,7 @@ import { useState } from "react";
 import { episodeSubtitle } from "@/lib/episodeCardLabels";
 import { useNavigate } from "react-router";
 import type { ItemDetail } from "@/api/types";
+import { isNotFoundProblem } from "@/api/v2/request";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useItemEpisodes } from "@/hooks/queries/episodes";
 import { useRefreshItemMetadata } from "@/hooks/queries/items";
@@ -54,13 +55,17 @@ export default function SeasonContent({
   const refreshMetadataMutation = useRefreshItemMetadata();
 
   const {
-    data: episodesData,
+    data: cachedEpisodes,
     // Pending, not isLoading: a retry queued while offline is pending but
     // not fetching, and must not read as a season with no episodes.
     isPending: episodesLoading,
     error: episodesError,
     refetch: refetchEpisodes,
   } = useItemEpisodes(item.content_id, libraryId);
+  // A 404 outranks cached episodes, as it does cached detail on the item page:
+  // a refetch that finds the season gone, or out of the viewer's reach, must
+  // not leave its old list up.
+  const episodesData = isNotFoundProblem(episodesError) ? undefined : cachedEpisodes;
 
   const episodes = episodesData?.episodes ?? [];
   // The season's pending language also covers its episodes. While an episode

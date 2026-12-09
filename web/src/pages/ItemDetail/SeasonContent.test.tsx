@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EpisodeListItem } from "@/api/types";
+import { V2ProblemError } from "@/api/v2/request";
 import SeasonContent from "./SeasonContent";
 import { makeItemDetail } from "./itemDetail.test-support";
 
@@ -67,15 +68,15 @@ const season = makeItemDetail("season", {
 });
 
 function renderSeason() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <SeasonContent item={season} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 afterEach(() => {
@@ -116,5 +117,26 @@ describe("SeasonContent", () => {
 
     act(() => onlineManager.setOnline(true));
     expect(await screen.findByText("Pilot")).toBeTruthy();
+  });
+
+  it("drops the episodes it has when a refetch finds the season gone", async () => {
+    fetchEpisodes
+      .mockResolvedValueOnce({ episodes: [{ content_id: "episode-1", title: "Pilot" }] })
+      .mockRejectedValueOnce(
+        new V2ProblemError("GET /api/v2/catalog/items/{id}/episodes", {
+          type: "https://silo.example/problems/not_found",
+          title: "Not found",
+          status: 404,
+          detail: "Not found",
+          instance: "/api/v2/catalog/items/season-1/episodes",
+        }),
+      );
+    const client = renderSeason();
+    expect(await screen.findByText("Pilot")).toBeTruthy();
+
+    await act(() => client.refetchQueries());
+
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByText("Pilot")).toBeNull();
   });
 });
