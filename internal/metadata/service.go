@@ -738,6 +738,9 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		}
 	}
 
+	// prepareProcessRequest adds the stored provider IDs to the caller's.
+	caller := req
+	caller.ProviderIDs = maps.Clone(req.ProviderIDs)
 	var err error
 	req, err = s.prepareProcessRequest(ctx, req)
 	if err != nil {
@@ -782,7 +785,19 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	}
 
 	var final ProcessResult
-	for _, language := range languages {
+	for i, language := range languages {
+		// An Identify's first pass can correct the match and drop the stored
+		// IDs the admin didn't choose. A later pass reads the stored IDs
+		// again, so it fetches with the corrected set, not the previous
+		// match's.
+		if i > 0 && req.Mode == ModeIdentify {
+			next := caller
+			next.ContentID = req.ContentID
+			next.ProviderIDs = maps.Clone(caller.ProviderIDs)
+			if req, err = s.prepareProcessRequest(ctx, next); err != nil {
+				return nil, err
+			}
+		}
 		langReq := req
 		langReq.Language = language
 		langReq.AdoptLanguage = adoptTarget != "" && strings.EqualFold(language, adoptTarget)

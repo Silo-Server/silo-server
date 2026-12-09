@@ -3,8 +3,11 @@ package metadata
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -701,4 +704,74 @@ func TestFolderIdentifyWritesTheItemsLanguageFirst(t *testing.T) {
 			}
 		})
 	}
+}
+
+// requestRecordingProvider answers every metadata request with one movie and
+// records the language and provider IDs of each request.
+type requestRecordingProvider struct {
+	mu       sync.Mutex
+	requests []MetadataRequest
+}
+
+func (p *requestRecordingProvider) Slug() string       { return "capture" }
+func (p *requestRecordingProvider) Name() string       { return "capture" }
+func (p *requestRecordingProvider) ForTypes() []string { return []string{"movie"} }
+
+func (p *requestRecordingProvider) GetMetadata(_ context.Context, req MetadataRequest) (*MetadataResult, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	req.ProviderIDs = maps.Clone(req.ProviderIDs)
+	p.requests = append(p.requests, req)
+	return &MetadataResult{HasMetadata: true, Title: "A Film", ProviderIDs: map[string]string{"tmdb": "200"}}, nil
+}
+
+// storingProviderIDRepo stores what ReplaceByContentID writes, so a later read
+// sees it, as the database does.
+type storingProviderIDRepo struct{ *fakeProviderIDRepo }
+
+func (r storingProviderIDRepo) ReplaceByContentID(ctx context.Context, contentID string, providerIDs map[string]string) error {
+	if err := r.fakeProviderIDRepo.ReplaceByContentID(ctx, contentID, providerIDs); err != nil {
+		return err
+	}
+	var rows []*models.MediaItemProviderID
+	for provider, id := range providerIDs {
+		rows = append(rows, &models.MediaItemProviderID{ContentID: contentID, ItemType: "movie", Provider: provider, ProviderID: id})
+	}
+	r.set(contentID, rows...)
+	return nil
+}
+
+// An Identify from a library in another language corrects the match in the
+// item's language pass; the library's pass after it must fetch with the
+// corrected IDs, not put the previous match's back.
+func TestFolderIdentifyKeepsTheCorrectionInTheLibrarysPass(t *testing.T) {
+	const contentID, folderID = "146000000000000100", 7
+	h := newTestHarness()
+	providerRepo := seedWrongMatch(t, h, contentID)
+	h.service.providerIDRepo = storingProviderIDRepo{providerRepo}
+	h.itemRepo.items[contentID].DefaultMetadataLanguage = "en"
+	h.service.folderRepo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
+		folderID: {ID: folderID, Type: "movies", Enabled: true, MetadataLanguage: "fr"},
+	}}
+	provider := &requestRecordingProvider{}
+	h.service.chainCache = map[string]chainCacheEntry{}
+	for _, level := range []string{"series", "movie"} {
+		h.service.chainCache[chainCacheKeyForTest(folderID, level)] = chainCacheEntry{providers: []Provider{provider}, expiresAt: time.Now().Add(time.Hour)}
+	}
+	if _, err := h.service.Process(t.Context(), ProcessRequest{
+		ContentID: contentID, ProviderIDs: map[string]string{"tmdb": "200"}, FolderID: "7", Mode: ModeIdentify,
+	}); err != nil {
+		t.Fatalf("Process: %v", err)
+	}
+	var languages []string
+	for _, req := range provider.requests {
+		languages = append(languages, req.Language)
+		if req.ProviderIDs["imdb"] != "" {
+			t.Errorf("%s pass fetched with the previous match's IMDb ID %q", req.Language, req.ProviderIDs["imdb"])
+		}
+	}
+	if !slices.Equal(languages, []string{"en", "fr"}) {
+		t.Errorf("fetched languages = %v, want [en fr]", languages)
+	}
+	assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
 }
