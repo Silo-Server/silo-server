@@ -285,3 +285,64 @@ func TestCuratorRefreshReanchorStaysInScopePostgres(t *testing.T) {
 		})
 	}
 }
+
+// A correction's localization clear commits with its identity write: a write
+// that fails leaves the rows, and a conflict whose recovery merges the item
+// onto the row holding the new identity doesn't carry the previous title's
+// localized rows over.
+func TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := context.Background()
+	itemRepo := catalog.NewItemRepository(pool)
+	providerRepo := catalog.NewProviderIDRepository(pool)
+	locRepo := catalog.NewMediaItemLocalizationRepository(pool)
+	svc := &MetadataService{dbPool: pool, itemRepo: itemRepo, providerIDRepo: providerRepo, itemLocalizationRepo: locRepo}
+
+	suffix := uuid.NewString()
+	owner, corrected := "loc-clear-owner-"+suffix, "loc-clear-corrected-"+suffix
+	tmdbID := "8" + strings.ReplaceAll(suffix[:8], "-", "")
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_localizations WHERE content_id = ANY($1)`, []string{owner, corrected})
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{owner, corrected})
+	})
+	for _, id := range []string{owner, corrected} {
+		if err := itemRepo.Upsert(ctx, &models.MediaItem{ContentID: id, Type: "movie", Title: "Film", SortTitle: "film", Status: "matched"}); err != nil {
+			t.Fatalf("seed %s: %v", id, err)
+		}
+	}
+	if err := providerRepo.ReplaceByContentID(ctx, owner, map[string]string{"tmdb": tmdbID}); err != nil {
+		t.Fatalf("seed provider id: %v", err)
+	}
+	// The corrected item's French row still shows the previous title.
+	if err := locRepo.Upsert(ctx, &models.MediaItemLocalization{ContentID: corrected, Language: "fr", Title: "Mauvais", LogoPath: "tmdb/movie/100/logo/original.webp"}); err != nil {
+		t.Fatalf("seed localization: %v", err)
+	}
+	frLogo := func(id string) string {
+		t.Helper()
+		loc, err := locRepo.Get(ctx, id, "fr")
+		if err != nil {
+			t.Fatalf("read %s: %v", id, err)
+		}
+		if loc == nil {
+			return ""
+		}
+		return loc.LogoPath
+	}
+
+	item := &models.MediaItem{ContentID: corrected, Type: "movie", Title: "Film", SortTitle: "film", Status: "matched"}
+	steps := itemWriteSteps{clearLocalizations: &localizationClear{}}
+	if err := svc.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, steps); err == nil {
+		t.Fatal("persist succeeded although another item owns the provider ID")
+	}
+	if got := frLogo(corrected); got == "" {
+		t.Error("a failed identity write cleared the localized logo")
+	}
+
+	reboundTo, err := svc.persistItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, false, nil, false, "movie", steps)
+	if err != nil {
+		t.Fatalf("persist with recovery: %v", err)
+	}
+	if got := frLogo(reboundTo); got != "" {
+		t.Errorf("%s fr logo = %q after the correction, want the previous title's gone", reboundTo, got)
+	}
+}
