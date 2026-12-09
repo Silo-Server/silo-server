@@ -2711,11 +2711,9 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 		}
 	}
 	if strings.HasSuffix(path, ".m3u8") && validToken == "" {
-		// Pass-through relay: advertise the client's supported codings
-		// explicitly so Go's http.Transport does not transparently decompress
-		// and strip Content-Length. When validToken != "", leave Accept-Encoding
-		// unset so http.Transport requests gzip from the node and transparently
-		// decompresses resp.Body before token re-injection and WriteHLSManifest.
+		// The playlist passes through unchanged, so ask the node only for
+		// codings the client accepts. A playlist rewritten below leaves the
+		// field to Go's transport, which asks for gzip and decodes the body.
 		req.Header.Set("Accept-Encoding", playback.ManifestRelayAcceptEncoding(r))
 	}
 
