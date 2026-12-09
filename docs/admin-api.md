@@ -414,6 +414,7 @@ freshness or worker protocol compatibility.
 | `key_issued` | bool | A node key has been issued to this transcode node. The key itself is shown only in the response that issues it. Always `false` on a proxy. See [node keys](#node-keys). |
 | `deployment_managed` | bool | The API servers' deployment configuration (`SILO_TRANSCODE_NODES`) lists this transcode node and supplies its key. Key issue and delete refuse it with `409 node_deployment_managed`. See [node keys](#node-keys). |
 | `source_access` | string | How this transcode node reads source media: `local` through its own library mount at the API servers' paths, `core` over HTTP from the API servers. Omitted on a proxy. See [node source access](#node-source-access). |
+| `path_mappings` | object[] | Where this transcode node reads library folders it mounts at other paths than the API servers: `server_path` and `node_path` pairs. Omitted when it has none, and on a proxy. See [node path mappings](#node-path-mappings). |
 | `env_managed` | string[] | Fields the node declared from its environment, which the update refuses to change. See [node-declared configuration](#node-declared-configuration). |
 | `active_jobs`, `egress_kbps` | int | Last health-reported load. `egress_kbps` is a rolling average and is currently non-zero for proxy nodes only. |
 | `group` | string \| null | Co-location group. A group is only eligible while every enabled member is healthy. |
@@ -445,8 +446,9 @@ the configuration tag. In place of the opaque `last_stats` it carries
 `resources`: the node's last sample in the shape of
 [`GET /api/v2/admin/system/resources`](#get-apiv2adminsystemresources)
 (`sampled_at`, `system`, `gpu`, `attribution`), without mount paths, build
-identity or download-storage measurements. `resources` is absent when the node
-reported no sample. Scoped API keys read nodes only through this operation.
+identity, download-storage measurements or the `path_mappings` report.
+`resources` is absent when the node reported no sample. Scoped API keys read
+nodes only through this operation.
 
 ### Acceleration overrides
 
@@ -648,6 +650,20 @@ ancestor cgroup outside its namespace), so `cpu_pct`, `cores`, `load1`, and the
 memory fields below read as the bare-metal host's totals unless the deployment
 bind-mounts lxcfs's virtualized `/proc` files in — see
 [Node resource sampling](architecture/observability.md#node-resource-sampling).
+
+`last_stats.path_mappings`, on a transcode node with path mappings and `local`
+source access: `count`, how many mappings the node reads with; `missing`, the
+positions in its `path_mappings` of the folders that were absent or did not answer
+at its last look; `denied`, the positions of those it sees but may not read; and
+`fingerprint`, which names the list the node checked. The node starts a look when
+its last is 30 seconds old, but a look with folders that do not answer takes up
+to five seconds for each, so the report can be older than the sample. Positions,
+not paths, because the node's health route takes no credential. The server stores
+the report only while it describes the node's current `path_mappings`, so it is
+absent for a while after a change. A missing folder is usually a share the
+node's host has not mounted; a denied one has file permissions the node's user
+lacks or, on a Mac, a network volume nobody has allowed the node to read in System
+Settings > Privacy & Security > Files & Folders.
 
 `last_stats.system`:
 
@@ -924,11 +940,11 @@ selection, which is round-robin and does no GPU work.
 
 `createAdminNode` registers a node. It requires an acting administrator, is
 demo-restricted, and does not contact the worker. Body: `name`, `type` (`proxy` or `transcode`), `url`, and the
-optional `public_url`, `group`, `max_jobs`, `max_bandwidth_kbps` and
-`source_access`. A non-positive cap and an empty group mean "unlimited" and
-"ungrouped"; an empty `public_url` means clients use `url`; an omitted
-`source_access` means `local`, and a proxy accepts only `local`
-(`422 validation_failed` otherwise).
+optional `public_url`, `group`, `max_jobs`, `max_bandwidth_kbps`,
+`source_access` and `path_mappings`. A non-positive cap and an empty group mean
+"unlimited" and "ungrouped"; an empty `public_url` means clients use `url`; an
+omitted `source_access` means `local`, and a proxy accepts only `local` and no
+path mappings (`422 validation_failed` otherwise).
 
 `201 Created` with the created node and its `ETag`, in the same shape as one list
 entry (with no capability fields yet: nothing has been fetched). The URL is the
@@ -980,7 +996,9 @@ prepared again and cached ones are dropped. See
 
 `source_access` (`local` or `core`) is writable here for a transcode node; a
 proxy accepts only `local`, and anything else is `422 validation_failed`. See
-[node source access](#node-source-access).
+[node source access](#node-source-access). `path_mappings` replaces the node's
+list; an empty list or `null` removes it. See
+[node path mappings](#node-path-mappings).
 
 Capability fields are not writable here. They are owned by the health sweep,
 because only the node can say what hardware it has.
@@ -1004,6 +1022,35 @@ their mode. `GET /api/v2/admin/nodes/capabilities` advertises
 `source_access: true` when the server takes the field.
 [Transcode nodes: core source access](architecture/transcode-nodes.md#core-source-access)
 describes the design.
+
+### Node path mappings
+
+A transcode node with `local` source access can mount the library at other
+paths than the API servers, such as a Mac that mounts the library's SMB share
+under `/Volumes`. Its `path_mappings` list the folders it reads elsewhere:
+
+```json
+"path_mappings": [{"server_path": "/mnt/media", "node_path": "/Volumes/media"}]
+```
+
+For each job the node replaces the longest `server_path` that covers the
+approved file's path with that mapping's `node_path`. A mapping covers its
+folder and everything under it, so `/mnt/media` does not cover `/mnt/media2`;
+a path no mapping covers is read as it is. Both paths must be absolute, not `/`,
+and at most 1024 bytes, and may not contain the code points U+10FE80 to U+10FEFF,
+which Silo reserves for file names that are not UTF-8 (a folder whose name holds
+one can still lie below a mapping); a `server_path` may appear once, and a node
+holds at most 32 mappings.
+The server stores them trimmed and cleaned (`/Volumes/media/` is
+`/Volumes/media`). They are ignored while the node reads through the API
+servers, and like `source_access` they are stored configuration that applies to
+jobs the node starts after a change. `GET /api/v2/admin/nodes/capabilities`
+advertises `path_mappings: true` when the server takes the field.
+
+A node whose mount does not show a job's file, or that may not read it, under a
+mapping or not, refuses the job and it runs elsewhere. Its health reports the mapped
+folders it cannot see or read, which `last_stats.path_mappings` carries (see
+[`last_stats`](#last_stats)).
 
 ## `DELETE /api/v2/admin/nodes/{id}`
 
@@ -1235,6 +1282,141 @@ node's row reports `deployment_managed: true`; `issueAdminNodeKey` and
 `409 node_deployment_managed` until an API server starts with a declaration
 that no longer lists it. Its other fields stay editable. The capabilities
 response advertises `deployment_nodes: true` when this server supports it.
+
+## Pairing a Mac
+
+Admin > Nodes > **Add a Mac** adds a Mac as a transcode node from a one-time
+pairing: an administrator creates it, the Mac redeems it for a node and its key,
+and the server checks the Mac's address, reads its capabilities, and enables the
+node once they show VideoToolbox. `GET /api/v2/admin/nodes/capabilities`
+advertises `mac_pairing: true` when this build carries the macOS node binary; it
+is false on local and development builds. Every response that carries a
+pairing, a node key or the binary sends `Cache-Control: no-store`. The design, including the address check and the
+node's own pairing reads, is in
+[transcode nodes: pairing a Mac](architecture/transcode-nodes.md#pairing-a-mac).
+
+### `POST /api/v2/admin/node-pairings`
+
+`createAdminNodePairing` creates a pairing. It requires an acting administrator,
+is demo-restricted, and is non_retryable: after a lost response, create another;
+the unused pairing expires. Body:
+
+- `core_url` (required, up to 2048 characters): the address the Mac uses for
+  this server, an `http` or `https` URL with a host and an optional path prefix.
+  A trailing slash is dropped.
+- `spki_sha256`: the `local_route.spki_sha256` pin from
+  [`GET /api/v2/system/connections`](network-access-api.md#get-apiv2systemconnections),
+  only when `core_url` reaches this server's API port directly. The Mac then
+  talks to the server over TLS that must present that key, on `core_url`'s host
+  and port whatever its scheme says (port 80 for an `http` URL that names none).
+  Leave it out for a reverse proxy, which presents its own certificate.
+- `pinned_url`: the address the server uses for the Mac, for a custom setup. The
+  pairing's `address_mode` is then `pinned`, and the server checks only that URL.
+  Without it the mode is `automatic`: the Mac reports its address, and the
+  server checks it and follows it.
+- `name` (required), `group` and `max_jobs`, as on
+  [`POST /api/v2/admin/nodes`](#post-apiv2adminnodes).
+
+`201 Created` with the pairing, in the shape `getAdminNodePairing` returns, and
+two fields returned only here: `pairing_text`, one line (`silo-pair:v1:…`) that
+carries the server address, the pairing ID, the binary digest, the pin and the
+one-time secret, for the Silo Node app or `silo node install --pair -` on
+standard input; and `command`, the Terminal command that downloads the node
+binary, checks it against `binary_sha256`, and passes `pairing_text` to the
+installer on standard input. The pairing can be redeemed and confirmed for an
+hour.
+
+`409 capability_not_configured` on a build without the macOS node binary.
+`422 validation_failed` for a missing or over-long field, or a `core_url` with
+another scheme, no host, user information, a query or a fragment.
+`503 dependency_unavailable` when this server has no pairing service.
+
+### `GET /api/v2/admin/node-pairings/{id}`
+
+`getAdminNodePairing` reads a pairing for the dialog that watches it. It
+requires an acting administrator. `{id}` is 32 lowercase hexadecimal characters
+(`422 validation_failed` otherwise).
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The pairing's public ID. |
+| `state` | `pending` until the Mac redeems it; `redeemed` while the server checks the Mac's address; `confirmed` once the node answered at that address, showed VideoToolbox and was enabled; `failed` after a failed check, while the pairing is still open and can confirm; `expired` or `revoked` once it closed unconfirmed. |
+| `name`, `core_url` | As created. |
+| `address_mode` | `automatic` or `pinned`. |
+| `binary_sha256` | SHA-256 of the macOS node binary the pairing installs. |
+| `expires_at` | An hour after creation. |
+| `node_id` | The node the redeem created. Absent before the redeem. |
+| `confirmed_at` | Absent until confirmed. |
+| `failure` | Why the last check failed: `unreachable`, `not_this_node` (something else answered at the address), `address_taken` (another node has it), `address_not_allowed` (an automatic address outside the private ranges and Tailscale), `no_videotoolbox`, or `capabilities_unreadable`. |
+
+`404 not_found` for an unknown pairing. Within a minute of expiring, an
+unconfirmed pairing is deleted with its disabled node and reads `404` from then
+on; a confirmed pairing stays.
+
+### `DELETE /api/v2/admin/node-pairings/{id}`
+
+`revokeAdminNodePairing` closes an unconfirmed pairing, so its command and
+pairing text stop working, and deletes the disabled node it already created. It
+requires an acting administrator, is demo-restricted and natural_idempotent.
+`204 No Content` for any existing pairing: a closed one stays closed, and a
+confirmed one is left as it is (remove its node with `deleteAdminNode`). `404`
+for an unknown pairing.
+
+### `POST /api/v2/node-pairings/{id}/redeem`
+
+`redeemNodePairing` is `public`: the Mac's installer calls it with the pairing's
+secret and no session. Body:
+
+- `secret` (required): the one-time secret from the pairing text.
+- `install_id` (required, 16 to 128 characters): a random ID the installer keeps
+  for this install attempt.
+- `port` (required, 1 to 65535): the port the node will listen on.
+- `node_version` (optional, up to 256 characters).
+
+`200 OK` with `{node_id, node_key}`; the key is returned only here. The first
+redeem claims the pairing for its `install_id` and creates the node disabled, on
+the placeholder URL `http://pairing-<id>.invalid:<port>`, with `source_access`
+`core` and `hw_accel_override` `videotoolbox`. A retry with the same
+`install_id` before confirmation returns the same node with a new key, and the
+previous key stops working, so the operation is non_retryable: a client never
+repeats it on its own, and running the installer again with the same
+`install_id` is the recovery after a lost answer.
+
+Failures are problem documents:
+
+- `403 permission_denied`: a wrong secret, or a server running as a public demo.
+  The tenth wrong secret revokes the pairing and deletes its node.
+- `404 not_found`: no such pairing.
+- `409 conflict`: another `install_id` redeemed the pairing first.
+- `410 node_pairing_closed`: the pairing expired, was revoked, or is already
+  confirmed.
+- `422 validation_failed`: a missing or out-of-range field, or a malformed
+  `{id}`.
+- `429 rate_limited`: past the `node_pairing` budget, which the binary download
+  shares: 20 requests a minute with bursts of 10 per client by default, set like
+  the other endpoint budgets under
+  [rate-limit configuration](#rate-limit-configuration).
+
+### `GET /api/v2/node-pairings/{id}/binary`
+
+`downloadNodePairingBinary` is `public`: the Terminal command's `curl` downloads
+the macOS node binary with it. The pairing's ID is the only credential, since the
+binary is the same for every server on a build and the command checks it against
+the digest Admin showed. The required `sha256` query parameter must be the
+pairing's `binary_sha256`, in either letter case. `200 OK` streams the binary as
+`application/octet-stream` with `Content-Length` and `Last-Modified` until the
+pairing expires or is revoked, whether or not it is confirmed.
+
+Failures are problem documents:
+
+- `404 not_found`: a malformed ID or digest; no such pairing; one that expired
+  or was revoked; a digest other than the pairing's; a build without the macOS
+  node binary or without a pairing service; or a server running as a public
+  demo.
+- `409 conflict`: this API server has another binary, because a replica on
+  another build answered. Get a new command from Admin.
+- `429 rate_limited`: past the `node_pairing` budget.
+- `503 dependency_unavailable`: the binary could not be read.
 
 ## Force reload nodes
 

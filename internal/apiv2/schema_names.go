@@ -6,6 +6,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalogseed"
 	"github.com/Silo-Server/silo-server/internal/collections/templates"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/onboarding"
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -19,6 +20,7 @@ var domainSchemaNames = map[reflect.Type]string{
 	reflect.TypeFor[onboarding.Flow]():          "OnboardingFlow",
 	reflect.TypeFor[diagnostics.IngestResult](): "DiagnosticsIngestResult",
 	reflect.TypeFor[catalogseed.PathRewrite]():  "CatalogImportPathRewrite",
+	reflect.TypeFor[nodesource.PathMapping]():   "AdminNodePathMapping",
 }
 
 func nativeSchemaName(t reflect.Type, hint string) string {

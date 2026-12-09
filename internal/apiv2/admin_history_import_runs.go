@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Silo-Server/silo-server/internal/historyimport"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 )
 
 type AdminHistoryImportRun struct {
@@ -130,7 +131,7 @@ func registerAdminHistoryImportRuns(reg *Registry, op func(string, string, strin
 			return nil, adminHistoryProblem(err)
 		}
 		out := adminHistoryRunOutput(run)
-		tag, _ := ParseEntityTag(out.ETag)
+		tag, _ := httpetag.Parse(out.ETag)
 		if matched, p := EvaluateReadPreconditions(in.IfMatch, in.IfNoneMatch, tag); p != nil {
 			return nil, p
 		} else if matched {

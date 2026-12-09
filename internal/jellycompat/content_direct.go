@@ -928,15 +928,14 @@ func (s *directContentService) addUpstreamDetailsWithUserData(ctx context.Contex
 	}
 }
 
-// compatDetailBatchOptions trims the batched catalog detail to what the
-// caller reads.
+// compatDetailBatchOptions trims the batched catalog detail to what the caller reads.
 func compatDetailBatchOptions(opts detailBatchOptions) catalog.ItemDetailBatchOptions {
+	fields := opts.Fields
 	return catalog.ItemDetailBatchOptions{
-		// itemFromDetailWithFields reads Cast and Crew only for People.
-		SkipCredits: opts.Fields != nil && !opts.Fields["people"],
-		// The compat surface never exposes a series' folder paths.
-		SkipFolderPaths:      true,
-		SkipSubtitleDefaults: !opts.SubtitleDefaults,
+		SkipCredits: fields != nil && !fields["people"], SkipFolderPaths: true, SkipSubtitleDefaults: !opts.SubtitleDefaults,
+		SkipPlaybackPreviews: fields != nil && !fields["trickplay"], SkipChapters: fields != nil && !fields["chapters"],
+		SkipMarkers: true, SkipRatingSources: true,
+		SkipAudioPreferences: fields != nil && !fields["mediasources"] && !fields["mediastreams"] && !opts.SubtitleDefaults,
 	}
 }
 
