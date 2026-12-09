@@ -92,6 +92,21 @@ describe("useUnavailableEpisodeCards", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("shows the season as requested once the request succeeds, before the detail refreshes", () => {
+    mocks.requestable = true;
+    mocks.mutate.mockImplementation(
+      (_input: unknown, options?: { onSuccess?: () => void; onSettled?: () => void }) => {
+        options?.onSuccess?.();
+        options?.onSettled?.();
+      },
+    );
+    render(<Grid />);
+    fireEvent.click(screen.getByRole("button", { name: "Request" }));
+    expect(screen.queryByRole("button", { name: "Request" })).toBeNull();
+    expect(screen.getByText("Requested")).toBeTruthy();
+    expect(mocks.mutate).toHaveBeenCalledTimes(1);
+  });
+
   it("sends one season request for a double click", () => {
     mocks.requestable = true;
     render(<Grid />);
