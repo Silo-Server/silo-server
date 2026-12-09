@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // TrickplaySheets opens published seek-bar preview sheets
@@ -111,8 +112,8 @@ func (h *PlaybackHandler) HandleTrickplayPlaylist(w http.ResponseWriter, r *http
 		query.Set("PlaySessionId", grant)
 	}
 	w.Header().Set("Content-Type", "application/x-mpegURL")
-	w.Header().Set("Cache-Control", "private, no-cache")
-	_, _ = io.WriteString(w, trickplayPlaylist(*grid, query.Encode()))
+	w.Header().Set("Cache-Control", "private, no-cache, no-transform")
+	playback.WriteHLSManifest(w, r, []byte(trickplayPlaylist(*grid, query.Encode())))
 }
 
 // trickplayPlaylist writes the image playlist of grid's sheets.
