@@ -271,7 +271,7 @@ func (c *Cacher) CacheBytes(ctx context.Context, data []byte, req CacheRequest) 
 		return nil, fmt.Errorf("imagecache: thumbhash: %w", err)
 	}
 	widths := variantWidths(req.ImageType)
-	result, err := imageutil.GenerateVariants(data, widths)
+	result, err := generateVariantsForType(data, widths, req.ImageType)
 	if err != nil {
 		return nil, fmt.Errorf("imagecache: generate variants: %w", err)
 	}
@@ -341,6 +341,18 @@ func (c *Cacher) Cache(ctx context.Context, req CacheRequest) (*CacheResult, err
 		return nil, fmt.Errorf("imagecache: download %s: %w", url, err)
 	}
 	return c.CacheBytes(ctx, data, req)
+}
+
+// generateVariantsForType encodes stills, landscape thumbnails, and cast/crew
+// headshots at thumbnail WebP quality and every other artwork type at standard
+// artwork quality (whose small w300 card rung still uses thumbnail quality).
+func generateVariantsForType(data []byte, widths []int, t metadata.ImageType) (*imageutil.VariantResult, error) {
+	switch t {
+	case metadata.ImageStill, metadata.ImageThumb, metadata.ImageProfile:
+		return imageutil.GenerateThumbnailVariants(data, widths)
+	default:
+		return imageutil.GenerateVariants(data, widths)
+	}
 }
 
 // variantWidths returns the resize widths for the given image type. The

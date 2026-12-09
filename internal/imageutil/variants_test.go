@@ -115,13 +115,16 @@ const tinyAVIF = "AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAARdtZXRhAAAAAAAAACFoZG
 func assertSourceRejected(t *testing.T, data []byte) {
 	t.Helper()
 	for name, process := range map[string]func() error{
-		"GenerateVariants":       func() error { _, err := GenerateVariants(data, []int{300}); return err },
-		"GenerateSquareVariants": func() error { _, err := GenerateSquareVariants(data, []int{256}); return err },
-		"EncodeWebPWidth":        func() error { _, err := EncodeWebPWidth(data, 300); return err },
-		"EncodeWebPWithin":       func() error { _, _, _, err := EncodeWebPWithin(data, 300, 300); return err },
-		"EncodePNGWithin":        func() error { _, _, _, err := EncodePNGWithin(data, 300, 300); return err },
-		"Thumbhash":              func() error { _, err := Thumbhash(data); return err },
-		"CheckImage":             func() error { return CheckImage(data) },
+		"GenerateVariants":                func() error { _, err := GenerateVariants(data, []int{300}); return err },
+		"GenerateThumbnailVariants":       func() error { _, err := GenerateThumbnailVariants(data, []int{300}); return err },
+		"GenerateSquareVariants":          func() error { _, err := GenerateSquareVariants(data, []int{256}); return err },
+		"GenerateSquareThumbnailVariants": func() error { _, err := GenerateSquareThumbnailVariants(data, []int{256}); return err },
+		"EncodeWebPWidth":                 func() error { _, err := EncodeWebPWidth(data, 300); return err },
+		"EncodeThumbnailWebPWidth":        func() error { _, err := EncodeThumbnailWebPWidth(data, 300); return err },
+		"EncodeWebPWithin":                func() error { _, _, _, err := EncodeWebPWithin(data, 300, 300); return err },
+		"EncodePNGWithin":                 func() error { _, _, _, err := EncodePNGWithin(data, 300, 300); return err },
+		"Thumbhash":                       func() error { _, err := Thumbhash(data); return err },
+		"CheckImage":                      func() error { return CheckImage(data) },
 	} {
 		if err := process(); !errors.Is(err, ErrInvalidImage) {
 			t.Errorf("%s: err = %v, want ErrInvalidImage", name, err)
@@ -219,5 +222,71 @@ func TestVariantResultRevisionGolden(t *testing.T) {
 	const want = "b2f361bf5e8f8a9bcfcbeda9f1bade261684803fb7634abfc93e36ebd9d0d96a"
 	if got := result.Revision(); got != want {
 		t.Fatalf("Revision() = %q, want %q", got, want)
+	}
+}
+
+// Thumbnail helpers use a lower WebP quality than standard artwork, and
+// GenerateVariants does not reuse an original's higher-quality buffer for a
+// small card rung even when the source is already narrower than the rung.
+func TestThumbnailQualityEncodesSmallerThanStandard(t *testing.T) {
+	// High-frequency textured source so Q=82 vs Q=75 produces distinct byte counts.
+	src := testPNG(t, 280, 280)
+
+	stdSingle, err := EncodeWebPWidth(src, 280)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thumbSingle, err := EncodeThumbnailWebPWidth(src, 280)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(thumbSingle) >= len(stdSingle) {
+		t.Fatalf("EncodeThumbnailWebPWidth = %d B, want strictly smaller than EncodeWebPWidth = %d B", len(thumbSingle), len(stdSingle))
+	}
+
+	stdSquare, err := GenerateSquareVariants(src, []int{256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	thumbSquare, err := GenerateSquareThumbnailVariants(src, []int{256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(thumbSquare.Variants[1].Data) >= len(stdSquare.Variants[1].Data) {
+		t.Fatalf("GenerateSquareThumbnailVariants w256 = %d B, want < GenerateSquareVariants w256 = %d B",
+			len(thumbSquare.Variants[1].Data), len(stdSquare.Variants[1].Data))
+	}
+
+	// Source (280px) is narrower than w300: w300 must still re-encode at
+	// thumbnail quality rather than cloning the Q=82 original buffer.
+	variants, err := GenerateVariants(src, []int{500, 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var origLen, w500Len, w300Len int
+	for _, v := range variants.Variants {
+		switch v.Key {
+		case "original":
+			origLen = len(v.Data)
+		case "w500":
+			w500Len = len(v.Data)
+		case "w300":
+			w300Len = len(v.Data)
+		}
+	}
+	if w500Len != origLen {
+		t.Fatalf("w500 = %d B, want reuse of original = %d B", w500Len, origLen)
+	}
+	if w300Len >= origLen {
+		t.Fatalf("w300 = %d B, want smaller than original = %d B", w300Len, origLen)
+	}
+
+	thumbVariants, err := GenerateThumbnailVariants(src, []int{500, 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(thumbVariants.Variants[0].Data) >= origLen {
+		t.Fatalf("GenerateThumbnailVariants original = %d B, want < GenerateVariants original = %d B",
+			len(thumbVariants.Variants[0].Data), origLen)
 	}
 }

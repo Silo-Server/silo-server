@@ -118,10 +118,10 @@ func (r Request) For(slot Slot) Size {
 const widthPrefix = "width:"
 
 // Width is a size that names a target width in device pixels instead of a
-// ladder position. It resolves to the narrowest rung of the image's own
-// ladder at least that wide, or the original when every rung is narrower. It
-// is server-internal: Parse never produces one, because clients send widths
-// through the per-slot width parameters, not image_size.
+// ladder position. It resolves to the narrowest rung of the image's own ladder
+// that covers px within rungTolerancePercent (85%), or the original when every
+// rung falls short. It is server-internal: Parse never produces one, because
+// clients send widths through the per-slot width parameters, not image_size.
 func Width(px int) Size {
 	return Size(widthPrefix + strconv.Itoa(px))
 }
@@ -139,12 +139,24 @@ func (s Size) TargetWidth() (int, bool) {
 	return px, true
 }
 
-// variantForWidth is the narrowest rung of imageType's ladder at least px
-// wide, or the original when every rung is narrower.
+// rungTolerancePercent is the minimum percentage of a requested target width a
+// rung must cover to serve it (85%, matching jellycompat's rung tolerance
+// approach). Scaling a rung up slightly (~1.176x max) preserves perceived
+// sharpness while avoiding 2-3x wire-byte jumps when a viewport sits just above
+// a rung boundary (e.g. 320px stays on w300, 540px stays on w500, 520px photo
+// stays on w500 instead of original).
+const rungTolerancePercent = 85
+
+func rungCovers(rungWidth, targetWidth int) bool {
+	return rungWidth*100 >= targetWidth*rungTolerancePercent
+}
+
+// variantForWidth is the narrowest rung of imageType's ladder that covers px
+// within rungTolerancePercent, or the original when every rung falls short.
 func variantForWidth(imageType string, px int) string {
 	widths := artworkkey.VariantWidths(imageType)
 	for i := len(widths) - 1; i >= 0; i-- {
-		if widths[i] >= px {
+		if rungCovers(widths[i], px) {
 			return widthVariant(widths[i])
 		}
 	}
@@ -156,11 +168,11 @@ func variantForWidth(imageType string, px int) string {
 // approximation by width class rather than a ladder lookup.
 func pluginVariantForWidth(px int) string {
 	switch {
-	case px <= 300:
+	case rungCovers(300, px):
 		return PluginVariantCard
-	case px <= 500:
+	case rungCovers(500, px):
 		return PluginVariantFeatured
-	case px <= 1280:
+	case rungCovers(1280, px):
 		return PluginVariantLarge
 	default:
 		return PluginVariantOriginal

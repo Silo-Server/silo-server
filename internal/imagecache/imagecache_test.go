@@ -407,6 +407,73 @@ func TestCache_LocalizedPosterUsesLanguageScopedPath(t *testing.T) {
 	}
 }
 
+func makeNoisyPNG(t *testing.T, width, height int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	var state uint32 = 0x12345678
+	for y := range height {
+		for x := range width {
+			state = state*1664525 + 1013904223
+			img.SetNRGBA(x, y, color.NRGBA{
+				R: uint8(state >> 24),
+				G: uint8(state >> 16),
+				B: uint8(state >> 8),
+				A: 255,
+			})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("makeNoisyPNG: encode: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestCacheBytesUsesThumbnailQualityForStillsAndProfiles(t *testing.T) {
+	// High-entropy image so Q=75 vs Q=82 yields strictly smaller encoded bytes.
+	src := makeNoisyPNG(t, 320, 180)
+	posterS3 := &mockS3{bucket: "artwork"}
+	stillS3 := &mockS3{bucket: "artwork"}
+	profileS3 := &mockS3{bucket: "artwork"}
+
+	posterRes, err := newWithHTTPClient(posterS3, nil).CacheBytes(context.Background(), src, CacheRequest{
+		ProviderID: testTMDBProviderID, ContentType: testMoviesContentType, ContentID: "1", ImageType: metadata.ImagePoster,
+	})
+	if err != nil {
+		t.Fatalf("cache poster: %v", err)
+	}
+	stillRes, err := newWithHTTPClient(stillS3, nil).CacheBytes(context.Background(), src, CacheRequest{
+		ProviderID: testTMDBProviderID, ContentType: testMoviesContentType, ContentID: "1", ImageType: metadata.ImageStill,
+	})
+	if err != nil {
+		t.Fatalf("cache still: %v", err)
+	}
+	profileRes, err := newWithHTTPClient(profileS3, nil).CacheBytes(context.Background(), src, CacheRequest{
+		ProviderID: testTMDBProviderID, ContentType: "people", ContentID: "1", ImageType: metadata.ImageProfile,
+	})
+	if err != nil {
+		t.Fatalf("cache profile: %v", err)
+	}
+
+	sizeOf := func(m *mockS3, key string) int {
+		for _, c := range m.calls {
+			if c.key == key {
+				return c.size
+			}
+		}
+		return 0
+	}
+	posterOrig := sizeOf(posterS3, posterRes.OriginalPath)
+	stillOrig := sizeOf(stillS3, stillRes.OriginalPath)
+	profileOrig := sizeOf(profileS3, profileRes.OriginalPath)
+	if stillOrig == 0 || stillOrig >= posterOrig {
+		t.Fatalf("still original = %d B, want strictly smaller than poster original = %d B", stillOrig, posterOrig)
+	}
+	if profileOrig == 0 || profileOrig >= posterOrig {
+		t.Fatalf("profile original = %d B, want strictly smaller than poster original = %d B", profileOrig, posterOrig)
+	}
+}
+
 func newWithHTTPClient(s3 ObjectPutter, client *http.Client) *Cacher {
 	if client == nil {
 		client = http.DefaultClient

@@ -1,10 +1,14 @@
 package apiv2
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -17,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 )
 
@@ -58,21 +63,48 @@ func newLibraryPosterFixtureWith(t *testing.T, adjust func(*handlers.LibraryHand
 	return &libraryPosterFixture{pool: pool, store: store, handler: newTestHandler(t, deps), library: id}
 }
 
-// posterKey is the key an upload of data under ext is expected to get. It is
-// built here from the contract in docs/libraries-api.md, not by the code under
-// test.
-func (f *libraryPosterFixture) posterKey(data, ext string) string {
-	sum := sha256.Sum256([]byte(data))
-	return "library-posters/" + strconv.Itoa(f.library) + "/poster/original." + hex.EncodeToString(sum[:]) + ext
+// posterPNG builds a small deterministic valid PNG keyed by label so each
+// test fixture uploads real image bytes that encode identically on repeat runs.
+func posterPNG(t *testing.T, label string) string {
+	t.Helper()
+	sum := sha256.Sum256([]byte(label))
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 9))
+	for y := range 9 {
+		for x := range 16 {
+			img.SetNRGBA(x, y, color.NRGBA{
+				R: sum[0] ^ uint8(x*13),
+				G: sum[1] ^ uint8(y*23),
+				B: sum[2] ^ uint8((x+y)*7),
+				A: 255,
+			})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode test poster PNG %q: %v", label, err)
+	}
+	return buf.String()
+}
+
+// posterKey is the key an upload of label is expected to get once re-encoded
+// to WebP. It is built from the contract in docs/libraries-api.md.
+func (f *libraryPosterFixture) posterKey(t *testing.T, label string) string {
+	t.Helper()
+	encoded, _, _, err := imageutil.EncodeWebPWithin([]byte(posterPNG(t, label)), 1000, 1000)
+	if err != nil {
+		t.Fatalf("encode expected WebP for %q: %v", label, err)
+	}
+	sum := sha256.Sum256(encoded)
+	return "library-posters/" + strconv.Itoa(f.library) + "/poster/original." + hex.EncodeToString(sum[:]) + ".webp"
 }
 
 func (f *libraryPosterFixture) path() string {
 	return "/api/v2/libraries/" + strconv.Itoa(f.library) + "/poster"
 }
 
-func (f *libraryPosterFixture) upload(t *testing.T, data string) *httptest.ResponseRecorder {
+func (f *libraryPosterFixture) upload(t *testing.T, label string) *httptest.ResponseRecorder {
 	t.Helper()
-	return do(t, f.handler, http.MethodPut, f.path(), fixtureMultipart("poster", "poster.png", "image/png", data),
+	return do(t, f.handler, http.MethodPut, f.path(), fixtureMultipart("poster", "poster.png", "image/png", posterPNG(t, label)),
 		with(bearer(adminToken), "Content-Type", fixtureMultipartType))
 }
 
@@ -81,16 +113,16 @@ func (f *libraryPosterFixture) clear(t *testing.T) *httptest.ResponseRecorder {
 	return do(t, f.handler, http.MethodDelete, f.path(), "", bearer(adminToken))
 }
 
-// mustUpload uploads data as a PNG and requires the library to name the
-// versioned key afterwards. It returns that key.
-func (f *libraryPosterFixture) mustUpload(t *testing.T, data string) string {
+// mustUpload uploads label as a PNG and requires the library to name the
+// versioned WebP key afterwards. It returns that key.
+func (f *libraryPosterFixture) mustUpload(t *testing.T, label string) string {
 	t.Helper()
-	want := f.posterKey(data, ".png")
-	if rec := f.upload(t, data); rec.Code != http.StatusOK {
-		t.Fatalf("upload of %q answered %d, want 200: %s", data, rec.Code, rec.Body.String())
+	want := f.posterKey(t, label)
+	if rec := f.upload(t, label); rec.Code != http.StatusOK {
+		t.Fatalf("upload of %q answered %d, want 200: %s", label, rec.Code, rec.Body.String())
 	}
 	if got := f.posterPath(t); got != want {
-		t.Fatalf("library poster path after uploading %q = %q, want %q", data, got, want)
+		t.Fatalf("library poster path after uploading %q = %q, want %q", label, got, want)
 	}
 	return want
 }
@@ -327,7 +359,7 @@ func TestLibraryPosterRetentionDB(t *testing.T) {
 
 	t.Run("held_answers_503", func(t *testing.T) {
 		f := newLibraryPosterFixture(t)
-		a := f.posterKey("poster A", ".png")
+		a := f.posterKey(t, "poster A")
 		// A collector worker leased A's row: it may be deleting A's objects.
 		mustExec(t, f.pool, `
 			INSERT INTO artwork_revision_gc_candidates (original_path, image_type, object_keys, not_before, next_attempt_at, locked_at, locked_by)
@@ -383,7 +415,7 @@ func TestLibraryPosterUploadWritesNothingWithoutAReservationDB(t *testing.T) {
 				}
 				h.ArtworkReservations = tc.reserver
 			})
-			key := f.posterKey("poster A", ".png")
+			key := f.posterKey(t, "poster A")
 			rec := f.upload(t, "poster A")
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Fatalf("upload answered %d, want 503: %s", rec.Code, rec.Body.String())

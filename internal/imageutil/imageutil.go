@@ -19,7 +19,9 @@ import (
 )
 
 const (
-	webpQuality              = 90
+	webpQuality              = 82
+	webpThumbnailQuality     = 75
+	smallVariantMaxWidth     = 300
 	posterCropQuality        = 95
 	thumbhashSourceDimension = 100
 )
@@ -88,8 +90,20 @@ func SourceUnusable(err error, data []byte) bool {
 // widths, plus an "original" re-encoded as WebP. WebP provides better quality
 // per byte than JPEG and supports transparency (unlike JPEG). Images narrower
 // than a target width are re-encoded without upscaling. All resizes operate on
-// the original bytes to avoid compounding quality loss.
+// the original bytes to avoid compounding quality loss. Small card rungs
+// (<= smallVariantMaxWidth) use thumbnail quality to cut card-grid wire bytes.
 func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
+	return generateVariants(data, widths, webpQuality)
+}
+
+// GenerateThumbnailVariants is GenerateVariants at thumbnail WebP quality, for
+// stills, landscape thumbnails, and cast headshots where smaller wire bytes
+// matter more than near-lossless fidelity.
+func GenerateThumbnailVariants(data []byte, widths []int) (*VariantResult, error) {
+	return generateVariants(data, widths, webpThumbnailQuality)
+}
+
+func generateVariants(data []byte, widths []int, baseQuality int) (*VariantResult, error) {
 	size, release, err := reserveSource(data)
 	if err != nil {
 		return nil, err
@@ -102,7 +116,7 @@ func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
 	// artwork so cached originals do not preserve oversized source dimensions.
 	originalOptions := bimg.Options{
 		Type:          bimg.WEBP,
-		Quality:       webpQuality,
+		Quality:       baseQuality,
 		StripMetadata: true,
 	}
 	fitWithin(&originalOptions, size, MaxCachedOriginalDimension)
@@ -117,21 +131,26 @@ func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
 	slices.Sort(sorted)
 	slices.Reverse(sorted)
 
-	previousWidth, previousHeight := originalOptions.Width, originalOptions.Height
+	previousWidth, previousHeight, previousQuality := originalOptions.Width, originalOptions.Height, originalOptions.Quality
 	previousOutput := original
 	for _, w := range sorted {
+		q := baseQuality
+		if w <= smallVariantMaxWidth && q > webpThumbnailQuality {
+			q = webpThumbnailQuality
+		}
 		opts := bimg.Options{
 			Type:          bimg.WEBP,
-			Quality:       webpQuality,
+			Quality:       q,
 			StripMetadata: true,
 		}
 		if size.Width > w {
 			opts.Width = w
 		}
 		var out []byte
-		if opts.Width == previousWidth && opts.Height == previousHeight {
+		if opts.Width == previousWidth && opts.Height == previousHeight && opts.Quality == previousQuality {
 			// Equivalent encodes share the work, while each variant retains its
-			// own buffer. Compare both dimensions: tall originals may be capped.
+			// own buffer. Compare dimensions and quality: tall originals may be
+			// capped and small card rungs may use lower quality.
 			out = bytes.Clone(previousOutput)
 		} else {
 			out, err = bimg.NewImage(data).Process(opts)
@@ -139,7 +158,7 @@ func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
 				return nil, fmt.Errorf("imageutil: resize to w%d: %w", w, err)
 			}
 		}
-		previousWidth, previousHeight, previousOutput = opts.Width, opts.Height, out
+		previousWidth, previousHeight, previousQuality, previousOutput = opts.Width, opts.Height, opts.Quality, out
 		variants = append(variants, Variant{Key: fmt.Sprintf("w%d", w), Data: out})
 	}
 
@@ -172,6 +191,16 @@ func CheckImage(data []byte) error {
 // for callers that store that one variant and no original. Narrower sources
 // keep their width.
 func EncodeWebPWidth(data []byte, width int) ([]byte, error) {
+	return encodeWebPWidth(data, width, webpQuality)
+}
+
+// EncodeThumbnailWebPWidth is EncodeWebPWidth at thumbnail WebP quality, for
+// chapter/marker thumbnails and small picker previews.
+func EncodeThumbnailWebPWidth(data []byte, width int) ([]byte, error) {
+	return encodeWebPWidth(data, width, webpThumbnailQuality)
+}
+
+func encodeWebPWidth(data []byte, width, quality int) ([]byte, error) {
 	size, release, err := reserveSource(data)
 	if err != nil {
 		return nil, err
@@ -179,7 +208,7 @@ func EncodeWebPWidth(data []byte, width int) ([]byte, error) {
 	defer release()
 	opts := bimg.Options{
 		Type:          bimg.WEBP,
-		Quality:       webpQuality,
+		Quality:       quality,
 		StripMetadata: true,
 	}
 	if size.Width > width {
@@ -276,6 +305,16 @@ func encodeWithin(data []byte, opts bimg.Options, format string, maxWidth, maxHe
 // original is capped at MaxCachedOriginalDimension, because libwebp holds the
 // whole picture while it encodes.
 func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
+	return generateSquareVariants(data, sizes, webpQuality)
+}
+
+// GenerateSquareThumbnailVariants is GenerateSquareVariants at thumbnail WebP
+// quality, for profile avatars.
+func GenerateSquareThumbnailVariants(data []byte, sizes []int) (*VariantResult, error) {
+	return generateSquareVariants(data, sizes, webpThumbnailQuality)
+}
+
+func generateSquareVariants(data []byte, sizes []int, quality int) (*VariantResult, error) {
 	size, release, err := reserveSource(data)
 	if err != nil {
 		return nil, err
@@ -285,7 +324,7 @@ func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
 	squareSize := min(size.Width, size.Height)
 
 	variants := make([]Variant, 0, len(sizes)+1)
-	original, err := encodeSquare(data, min(squareSize, MaxCachedOriginalDimension), squareSize)
+	original, err := encodeSquare(data, min(squareSize, MaxCachedOriginalDimension), squareSize, quality)
 	if err != nil {
 		return nil, fmt.Errorf("imageutil: encode square original: %w", err)
 	}
@@ -299,7 +338,7 @@ func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
 		if square <= 0 {
 			continue
 		}
-		out, err := encodeSquare(data, square, squareSize)
+		out, err := encodeSquare(data, square, squareSize, quality)
 		if err != nil {
 			return nil, fmt.Errorf("imageutil: resize square to %d: %w", square, err)
 		}
@@ -313,10 +352,10 @@ func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
 // shorter edge is squareSize. libvips scales the source so that edge fills
 // the square, then crops, in one pass: no full-resolution intermediate, and
 // the crop is taken after EXIF auto-rotation.
-func encodeSquare(data []byte, side, squareSize int) ([]byte, error) {
+func encodeSquare(data []byte, side, squareSize, quality int) ([]byte, error) {
 	return bimg.NewImage(data).Process(bimg.Options{
 		Type:          bimg.WEBP,
-		Quality:       webpQuality,
+		Quality:       quality,
 		StripMetadata: true,
 		Width:         side,
 		Height:        side,

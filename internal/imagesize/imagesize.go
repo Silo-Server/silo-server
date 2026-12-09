@@ -71,8 +71,8 @@ func Parse(raw string) (Size, error) {
 // must keep resolving to the same key even if the ladder grows, so that an
 // absent parameter and an explicit medium agree.
 //
-// A Width size resolves to the narrowest rung at least that wide on the
-// image's own ladder, or the original.
+// A Width size resolves to the narrowest rung on the image's own ladder that
+// covers the requested width within the 85% tolerance, or the original.
 //
 // size must not be Unset — the caller decides what "no preference" means. Unset
 // is treated as Medium here so a missed check degrades to today's behavior
