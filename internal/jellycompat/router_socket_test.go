@@ -20,7 +20,7 @@ import (
 const compatSocketToken = "compat-socket-token"
 
 func TestMountedCompatRouterPreservesMediaHTTPAndCompression(t *testing.T) {
-	server, client, mediaURL, _ := newCompatSocketServer(t)
+	server, client, mediaURL, itemURL := newCompatSocketServer(t)
 
 	full := compatSocketRequest(t, client, http.MethodGet, mediaURL, nil)
 	etag := full.Header.Get("ETag")
@@ -43,7 +43,34 @@ func TestMountedCompatRouterPreservesMediaHTTPAndCompression(t *testing.T) {
 	assertCompatSocketResponse(t, gzipMedia, http.StatusOK, "0123456789abcdefghijklmnopqrstuvwxyz")
 	_ = gzipMedia.Body.Close()
 
-	jsonResp := compatSocketRequest(t, client, http.MethodGet, server.URL+"/System/Info/Public", map[string]string{"Accept-Encoding": "gzip"})
+	// Tiny JSON (<256 B) stays identity with exact Content-Length and weak ETag.
+	infoResp := compatSocketRequest(t, client, http.MethodGet, server.URL+"/System/Info/Public", map[string]string{"Accept-Encoding": "gzip"})
+	infoBody, err := io.ReadAll(infoResp.Body)
+	_ = infoResp.Body.Close()
+	if err != nil || infoResp.StatusCode != http.StatusOK || !bytes.Contains(infoBody, []byte(`"ProductName":"Jellyfin Server"`)) {
+		t.Fatalf("public info invalid: status=%d body=%q err=%v", infoResp.StatusCode, infoBody, err)
+	}
+	if encoding := infoResp.Header.Get("Content-Encoding"); encoding != "" {
+		t.Fatalf("tiny JSON Content-Encoding = %q, want identity", encoding)
+	}
+	if infoResp.ContentLength != int64(len(infoBody)) || len(infoResp.TransferEncoding) != 0 {
+		t.Fatalf("tiny JSON framing: Content-Length=%d len=%d TE=%v", infoResp.ContentLength, len(infoBody), infoResp.TransferEncoding)
+	}
+	infoETag := infoResp.Header.Get("ETag")
+	if !strings.HasPrefix(infoETag, `W/"`) {
+		t.Fatalf("tiny JSON ETag = %q, want weak ETag", infoETag)
+	}
+	info304 := compatSocketRequest(t, client, http.MethodGet, server.URL+"/System/Info/Public", map[string]string{"Accept-Encoding": "gzip", "If-None-Match": infoETag})
+	_ = info304.Body.Close()
+	if info304.StatusCode != http.StatusNotModified {
+		t.Fatalf("public info revalidation status = %d, want 304", info304.StatusCode)
+	}
+
+	// Larger JSON (>=256 B) compresses with exact encoded Content-Length, single Vary, and weak ETag.
+	jsonResp := compatSocketRequest(t, client, http.MethodGet, itemURL, map[string]string{
+		"Accept-Encoding": "gzip",
+		"X-Emby-Token":    compatSocketToken,
+	})
 	defer func() { _ = jsonResp.Body.Close() }()
 	if encoding := jsonResp.Header.Get("Content-Encoding"); encoding != "gzip" {
 		t.Fatalf("JSON Content-Encoding = %q, want gzip", encoding)
@@ -51,14 +78,30 @@ func TestMountedCompatRouterPreservesMediaHTTPAndCompression(t *testing.T) {
 	if vary := jsonResp.Header.Values("Vary"); !compatHeaderContains(vary, "Accept-Encoding") {
 		t.Fatalf("JSON Vary = %q, want Accept-Encoding", vary)
 	}
+	if len(jsonResp.TransferEncoding) != 0 || jsonResp.ContentLength <= 0 {
+		t.Fatalf("compressed JSON framing: Content-Length=%d TE=%v", jsonResp.ContentLength, jsonResp.TransferEncoding)
+	}
+	itemETag := jsonResp.Header.Get("ETag")
+	if !strings.HasPrefix(itemETag, `W/"`) {
+		t.Fatalf("item ETag = %q, want weak ETag", itemETag)
+	}
 	zr, err := gzip.NewReader(jsonResp.Body)
 	if err != nil {
 		t.Fatalf("gzip.NewReader: %v", err)
 	}
 	defer func() { _ = zr.Close() }()
 	body, err := io.ReadAll(zr)
-	if err != nil || !bytes.Contains(body, []byte(`"ProductName":"Jellyfin Server"`)) {
+	if err != nil || !bytes.Contains(body, []byte(`"Name":"Socket Movie"`)) {
 		t.Fatalf("compressed JSON body invalid: body=%q err=%v", body, err)
+	}
+	item304 := compatSocketRequest(t, client, http.MethodGet, itemURL, map[string]string{
+		"Accept-Encoding": "gzip",
+		"X-Emby-Token":    compatSocketToken,
+		"If-None-Match":   itemETag,
+	})
+	_ = item304.Body.Close()
+	if item304.StatusCode != http.StatusNotModified {
+		t.Fatalf("item revalidation status = %d, want 304", item304.StatusCode)
 	}
 }
 

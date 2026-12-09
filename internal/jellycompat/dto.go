@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"cmp"
 	"encoding/json"
+	"strings"
 )
 
 // queryResultDTO mirrors Jellyfin's common paged result envelope.
@@ -49,7 +50,7 @@ type queryFiltersDTO struct {
 type baseItemDTO struct {
 	ServerID                 string                                 `json:"ServerId,omitempty"`
 	ID                       string                                 `json:"Id"`
-	ChannelID                *string                                `json:"ChannelId"`
+	ChannelID                *string                                `json:"ChannelId,omitempty"`
 	DateCreated              string                                 `json:"DateCreated,omitempty"`
 	Type                     string                                 `json:"Type,omitempty"`
 	MediaType                string                                 `json:"MediaType,omitempty"`
@@ -276,18 +277,30 @@ type mediaSourceDTO struct {
 }
 
 // MarshalJSON adds the flag labels Jellyfin sets on audio and subtitle streams
-// (MediaStreamRepository): Default and External on both, the rest on subtitles. Clients build track names from them; Wholphin shows
-// "English SRT (null)" for an external track without LocalizedExternal.
+// (MediaStreamRepository) when the corresponding flag or undetermined language
+// applies. Clients build track names from them (for example Wholphin shows
+// "English SRT (null)" for an external track without LocalizedExternal), while
+// omitting inactive labels avoids repeating ~160 B per track across streams.
 func (s mediaStreamDTO) MarshalJSON() ([]byte, error) {
 	type plain mediaStreamDTO
 	if s.Type == compatStreamTypeAudio || s.Type == compatStreamTypeSubtitle {
-		s.LocalizedDefault = cmp.Or(s.LocalizedDefault, "Default")
-		s.LocalizedExternal = cmp.Or(s.LocalizedExternal, "External")
+		if s.IsDefault {
+			s.LocalizedDefault = cmp.Or(s.LocalizedDefault, "Default")
+		}
+		if s.IsExternal {
+			s.LocalizedExternal = cmp.Or(s.LocalizedExternal, "External")
+		}
 	}
 	if s.Type == compatStreamTypeSubtitle {
-		s.LocalizedUndefined = cmp.Or(s.LocalizedUndefined, "Undefined")
-		s.LocalizedForced = cmp.Or(s.LocalizedForced, "Forced")
-		s.LocalizedHearingImpaired = cmp.Or(s.LocalizedHearingImpaired, "Hearing Impaired")
+		if s.Language == "" || strings.EqualFold(s.Language, "und") {
+			s.LocalizedUndefined = cmp.Or(s.LocalizedUndefined, "Undefined")
+		}
+		if s.IsForced {
+			s.LocalizedForced = cmp.Or(s.LocalizedForced, "Forced")
+		}
+		if s.IsHearingImpaired {
+			s.LocalizedHearingImpaired = cmp.Or(s.LocalizedHearingImpaired, "Hearing Impaired")
+		}
 	}
 	return json.Marshal(plain(s))
 }
@@ -312,39 +325,42 @@ type mediaStreamDTO struct {
 	IsForced                 bool   `json:"IsForced"`
 	// IsOriginal is required by the Jellyfin 12 SDK models; Silo does not track
 	// which audio track is the original language.
-	IsOriginal             bool    `json:"IsOriginal"`
-	IsHearingImpaired      bool    `json:"IsHearingImpaired"`
-	IsTextSubtitleStream   bool    `json:"IsTextSubtitleStream"`
-	SupportsExternalStream bool    `json:"SupportsExternalStream"`
-	DeliveryURL            string  `json:"DeliveryUrl,omitempty"`
-	DeliveryMethod         string  `json:"DeliveryMethod,omitempty"`
-	Path                   string  `json:"Path,omitempty"`
-	IsExternalURL          *bool   `json:"IsExternalUrl,omitempty"`
-	IsInterlaced           bool    `json:"IsInterlaced"`
-	IsAVC                  bool    `json:"IsAVC"`
-	IsAnamorphic           bool    `json:"IsAnamorphic"`
-	NalLengthSize          string  `json:"NalLengthSize,omitempty"`
-	BitDepth               int     `json:"BitDepth,omitempty"`
-	RefFrames              int     `json:"RefFrames,omitempty"`
-	Profile                string  `json:"Profile,omitempty"`
-	Level                  int     `json:"Level,omitempty"`
-	AspectRatio            string  `json:"AspectRatio,omitempty"`
-	VideoRange             string  `json:"VideoRange,omitempty"`
-	VideoRangeType         string  `json:"VideoRangeType,omitempty"`
-	ColorRange             string  `json:"ColorRange,omitempty"`
-	ColorPrimaries         string  `json:"ColorPrimaries,omitempty"`
-	ColorSpace             string  `json:"ColorSpace,omitempty"`
-	ColorTransfer          string  `json:"ColorTransfer,omitempty"`
-	PixelFormat            string  `json:"PixelFormat,omitempty"`
-	AudioSpatialFormat     string  `json:"AudioSpatialFormat,omitempty"`
-	AverageFrameRate       float64 `json:"AverageFrameRate,omitempty"`
-	RealFrameRate          float64 `json:"RealFrameRate,omitempty"`
-	ReferenceFrameRate     float64 `json:"ReferenceFrameRate,omitempty"`
-	Height                 int     `json:"Height"`
-	Width                  int     `json:"Width"`
-	ChannelLayout          string  `json:"ChannelLayout,omitempty"`
-	Channels               int     `json:"Channels,omitempty"`
-	BitRate                int     `json:"BitRate,omitempty"`
+	IsOriginal             bool   `json:"IsOriginal"`
+	IsHearingImpaired      bool   `json:"IsHearingImpaired"`
+	IsTextSubtitleStream   bool   `json:"IsTextSubtitleStream"`
+	SupportsExternalStream bool   `json:"SupportsExternalStream"`
+	DeliveryURL            string `json:"DeliveryUrl,omitempty"`
+	DeliveryMethod         string `json:"DeliveryMethod,omitempty"`
+	Path                   string `json:"Path,omitempty"`
+	IsExternalURL          *bool  `json:"IsExternalUrl,omitempty"`
+	// IsInterlaced is a non-nullable bool in Jellyfin's MediaStream model and
+	// required without a default by jellyfin-sdk-kotlin; IsAVC and IsAnamorphic
+	// are nullable video-only flags and safely omitted when false.
+	IsInterlaced       bool    `json:"IsInterlaced"`
+	IsAVC              bool    `json:"IsAVC,omitempty"`
+	IsAnamorphic       bool    `json:"IsAnamorphic,omitempty"`
+	NalLengthSize      string  `json:"NalLengthSize,omitempty"`
+	BitDepth           int     `json:"BitDepth,omitempty"`
+	RefFrames          int     `json:"RefFrames,omitempty"`
+	Profile            string  `json:"Profile,omitempty"`
+	Level              int     `json:"Level,omitempty"`
+	AspectRatio        string  `json:"AspectRatio,omitempty"`
+	VideoRange         string  `json:"VideoRange,omitempty"`
+	VideoRangeType     string  `json:"VideoRangeType,omitempty"`
+	ColorRange         string  `json:"ColorRange,omitempty"`
+	ColorPrimaries     string  `json:"ColorPrimaries,omitempty"`
+	ColorSpace         string  `json:"ColorSpace,omitempty"`
+	ColorTransfer      string  `json:"ColorTransfer,omitempty"`
+	PixelFormat        string  `json:"PixelFormat,omitempty"`
+	AudioSpatialFormat string  `json:"AudioSpatialFormat,omitempty"`
+	AverageFrameRate   float64 `json:"AverageFrameRate,omitempty"`
+	RealFrameRate      float64 `json:"RealFrameRate,omitempty"`
+	ReferenceFrameRate float64 `json:"ReferenceFrameRate,omitempty"`
+	Height             int     `json:"Height,omitempty"`
+	Width              int     `json:"Width,omitempty"`
+	ChannelLayout      string  `json:"ChannelLayout,omitempty"`
+	Channels           int     `json:"Channels,omitempty"`
+	BitRate            int     `json:"BitRate,omitempty"`
 }
 
 // trickplayInfoDTO is Jellyfin's TrickplayInfoDto: how one width of a media

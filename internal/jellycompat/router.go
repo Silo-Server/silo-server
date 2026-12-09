@@ -63,7 +63,8 @@ func NewRouter(deps Dependencies) chi.Router {
 		MaxAge:           86400,
 	}))
 	r.Use(normalizeCompatPathMiddleware)
-	r.Use(httpstream.CompressExcept(skipCompatMediaCompression, "application/json"))
+	r.Use(httpstream.CompressExcept(skipCompatMediaCompression, compatCompressibleTypes...))
+	r.Use(markCompatCompressorActive)
 	if debugPath := os.Getenv("JELLYCOMPAT_DEBUG_LOG"); debugPath != "" {
 		rotator := &lumberjack.Logger{
 			Filename:   debugPath,
@@ -493,12 +494,49 @@ func skipCompatActivityLog(pattern string) bool {
 	return redactHLSPlaySessionID(pattern) != pattern
 }
 
+// compatCompressibleTypes lists every text, structured, and uncompressed font
+// media type that the Jellyfin compatibility router negotiates through
+// httpstream. Passing types to httpstream.CompressExcept replaces its default
+// list, so this slice retains the default web/JSON/VTT types and adds ASS/SSA,
+// SRT, TTML, and uncompressed font attachments while leaving binary artwork,
+// video, audio, WOFF/WOFF2 fonts, and HLS manifests uncompressed.
+var compatCompressibleTypes = []string{
+	"text/html",
+	"text/css",
+	"text/plain",
+	"text/javascript",
+	"text/markdown",
+	"text/csv",
+	"text/vtt",
+	"text/x-ssa",
+	"text/x-ass",
+	"application/x-subrip",
+	"application/ttml+xml",
+	"application/javascript",
+	"application/x-javascript",
+	compatJSONContentType,
+	"application/problem+json",
+	"application/manifest+json",
+	"application/wasm",
+	"application/atom+xml",
+	"application/rss+xml",
+	"application/xml",
+	"text/xml",
+	"image/svg+xml",
+	"font/ttf",
+	"font/otf",
+	"font/collection",
+}
+
 func skipCompatMediaCompression(r *http.Request) bool {
 	const (
 		videosSegment = "Videos"
 		hlsManifest   = "stream.m3u8"
 	)
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if r.Method == http.MethodHead {
+		return true
+	}
+	if r.Method != http.MethodGet {
 		return false
 	}
 	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")

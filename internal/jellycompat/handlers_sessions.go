@@ -144,7 +144,10 @@ func (h *PlaybackHandler) HandleSessions(w http.ResponseWriter, r *http.Request)
 			if err == nil && detail != nil {
 				m := newMapper(h.codec, h.cfg)
 				m.ratings = h.ratings
-				item := m.itemFromDetail(*detail, false, nil)
+				// NowPlayingItem uses the lightweight list field set (omitting
+				// People, Chapters, MediaSources, MediaStreams, and Overview)
+				// while preserving probed RunTimeTicks, Container, and dimensions.
+				item := m.itemFromDetailWithFields(*detail, false, nil, map[string]bool{})
 				dto.NowPlayingItem = &item
 			}
 		}
