@@ -416,10 +416,17 @@ interface SeasonRequestVariables {
   body: V2Body<"POST /api/v2/requests">;
 }
 
-/** A refusal that will not change on retry: a 4xx other than a 409 conflict. */
+/**
+ * A refusal that will not change on retry: a 4xx other than a conflict (409)
+ * and the ones that pass (401 sign-in, 408 timeout, 429 rate limit). A 403 is
+ * the request policy saying no, so it counts.
+ */
 function isRequestRefusal(err: unknown): boolean {
   return (
-    err instanceof V2ProblemError && err.status >= 400 && err.status < 500 && err.status !== 409
+    err instanceof V2ProblemError &&
+    err.status >= 400 &&
+    err.status < 500 &&
+    ![401, 408, 409, 429].includes(err.status)
   );
 }
 
@@ -449,7 +456,7 @@ async function rereadTitle(queryClient: ReturnType<typeof useQueryClient>, serie
  * season in flight reads Requesting… (Requested once the post succeeded)
  * and the title's other seasons offer nothing. A failed read keeps holding
  * until a later read answers; the request is never posted again on its own.
- * Only a refusal (a 4xx other than 409) keeps the season from being offered
+ * Only a refusal (see isRequestRefusal) keeps the season from being offered
  * again on this page: the server can answer requestable for a season TMDB
  * does not list, then refuse it.
  */
