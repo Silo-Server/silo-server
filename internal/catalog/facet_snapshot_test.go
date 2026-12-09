@@ -332,7 +332,7 @@ func TestFacetSnapshotsReloadKeepsLocalState(t *testing.T) {
 // or lowercase name keeps its alphabetical place, within one library and
 // across a merge of several.
 func TestFacetOrderKeepsCollationPlace(t *testing.T) {
-	order := newFacetOrder("c", "en_US.UTF-8")
+	order := newFacetOrder("c", "en_US.UTF-8", "")
 	var filler []string
 	for i := range catalogFacetMaxValues {
 		filler = append(filler, fmt.Sprintf("Studio %04d", i))
@@ -355,8 +355,13 @@ func TestFacetOrderKeepsCollationPlace(t *testing.T) {
 	if got := order.first([]string{"Lions Gate", "1st", "Lionsgate", "#1 Films", "10 Films"}); !slices.Equal(got, []string{"10 Films", "#1 Films", "1st", "Lionsgate", "Lions Gate"}) {
 		t.Errorf("punctuation order %q", got)
 	}
-	if got := newFacetOrder("c", "C.UTF-8").first([]string{"b", "Á", "a", "B"}); !slices.Equal(got, []string{"B", "a", "b", "Á"}) {
+	if got := newFacetOrder("c", "C.UTF-8", "").first([]string{"b", "Á", "a", "B"}); !slices.Equal(got, []string{"B", "a", "b", "Á"}) {
 		t.Errorf("C collation order %q", got)
+	}
+	// An ICU database orders by its ICU locale, not by datcollate, which is
+	// only its libc fallback: Swedish puts Ö after Z.
+	if got := newFacetOrder("i", "C", "sv-SE").first([]string{"Ö", "Z", "O"}); !slices.Equal(got, []string{"O", "Z", "Ö"}) {
+		t.Errorf("ICU sv-SE order %q", got)
 	}
 
 	// Two libraries, each holding half the filler and one early name.

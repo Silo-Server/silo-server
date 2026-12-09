@@ -37,31 +37,39 @@ type facetOrder struct {
 
 // defaultFacetOrder is the order before the database's collation is known:
 // glibc's en_US.UTF-8, the collation of the official PostgreSQL images.
-var defaultFacetOrder = newFacetOrder("c", "en_US.UTF-8")
+var defaultFacetOrder = newFacetOrder("c", "en_US.UTF-8", "")
 
 // newFacetOrder returns the order of a database whose default collation is
 // collation under provider (pg_database.datlocprovider: b builtin, c libc,
-// i ICU).
-func newFacetOrder(provider, collation string) *facetOrder {
+// i ICU). An ICU database orders by icuLocale (datlocale, or daticulocale
+// before PostgreSQL 17); its datcollate is only the libc fallback.
+func newFacetOrder(provider, collation, icuLocale string) *facetOrder {
 	name := strings.ToLower(collation)
 	cLocale := name == "c" || name == "posix" || strings.HasPrefix(name, "c.")
 	if provider == "b" || (provider != "i" && cLocale) {
 		return &facetOrder{bytes: true}
 	}
-	// en_US.UTF-8 names English (United States). Under ICU, datcollate is
-	// only the libc fallback, so a C there says nothing of the language.
-	tag, err := language.Parse(strings.ReplaceAll(strings.SplitN(collation, ".", 2)[0], "_", "-"))
-	if err != nil || cLocale {
+	// en_US.UTF-8 names English (United States); an ICU locale is a
+	// language tag such as sv-SE, possibly with @keywords.
+	locale := strings.SplitN(collation, ".", 2)[0]
+	if provider == "i" {
+		locale = strings.SplitN(icuLocale, "@", 2)[0]
+	}
+	tag, err := language.Parse(strings.ReplaceAll(locale, "_", "-"))
+	if err != nil || locale == "" {
 		tag = language.English
 	}
 	return &facetOrder{ignorePunct: provider != "i", tag: tag, collators: &sync.Pool{}}
 }
 
-// detectFacetOrder reads the database's default collation.
+// detectFacetOrder reads the database's default collation. The ICU locale
+// column is datlocale from PostgreSQL 17 and daticulocale in 15 and 16, so it
+// is read by name from the row.
 func detectFacetOrder(ctx context.Context, q rowQuerier) (*facetOrder, error) {
 	rows, err := q.Query(ctx, `
-		SELECT datlocprovider::text, datcollate
-		FROM pg_database
+		SELECT datlocprovider::text, datcollate,
+			COALESCE(to_jsonb(d)->>'datlocale', to_jsonb(d)->>'daticulocale', '')
+		FROM pg_database d
 		WHERE datname = current_database()`)
 	if err != nil {
 		return nil, err
@@ -69,11 +77,11 @@ func detectFacetOrder(ctx context.Context, q rowQuerier) (*facetOrder, error) {
 	defer rows.Close()
 	order := defaultFacetOrder
 	for rows.Next() {
-		var provider, collation string
-		if err := rows.Scan(&provider, &collation); err != nil {
+		var provider, collation, icuLocale string
+		if err := rows.Scan(&provider, &collation, &icuLocale); err != nil {
 			return nil, err
 		}
-		order = newFacetOrder(provider, collation)
+		order = newFacetOrder(provider, collation, icuLocale)
 	}
 	return order, rows.Err()
 }
