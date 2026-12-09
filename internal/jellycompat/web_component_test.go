@@ -382,3 +382,16 @@ func TestInstallWebComponentAllowsUnpinnedCustomVersion(t *testing.T) {
 		t.Fatalf("status.CommitSHA = %q, want %q", status.CommitSHA, wantSHA)
 	}
 }
+
+func TestSelectPinnedCompatibleWebVersionSkipsUnpinnedReleases(t *testing.T) {
+	got, err := selectPinnedCompatibleWebVersion("12.1.0", []string{"12.1", "12.1.1", "12.5"})
+	if err != nil {
+		t.Fatalf("selectPinnedCompatibleWebVersion: %v", err)
+	}
+	if got != "12.1" {
+		t.Fatalf("selectPinnedCompatibleWebVersion = %q, want %q", got, "12.1")
+	}
+	if _, err := selectPinnedCompatibleWebVersion("12.1.0", []string{"12.1.1", "12.5"}); err == nil {
+		t.Fatal("selectPinnedCompatibleWebVersion succeeded with only unpinned releases; want error")
+	}
+}

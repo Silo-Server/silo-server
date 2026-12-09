@@ -94,6 +94,7 @@ func TestWebInstallCommandRunnerAllowlistsEnv(t *testing.T) {
 		"SILO_INTERNAL_SECRET":  "silo-secret",
 		"OPENAI_API_KEY":        "sk-test-secret",
 		"NPM_TOKEN":             "npm-secret-token",
+		"npm_config_password":   "npm-secret-password",
 		"GITHUB_TOKEN":          "ghp-secret-token",
 		"UNLISTED_SERVER_VAR":   "must-not-leak",
 	}
@@ -105,26 +106,35 @@ func TestWebInstallCommandRunnerAllowlistsEnv(t *testing.T) {
 	t.Setenv("NODE_OPTIONS", "--use-openssl-ca")
 
 	allowed := map[string]string{
-		"HOME":                filepath.Join(tmp, "home"),
-		"USER":                "silo",
-		"LOGNAME":             "silo",
-		"TMPDIR":              filepath.Join(tmp, "tmpdir"),
-		"TEMP":                filepath.Join(tmp, "temp"),
-		"TMP":                 filepath.Join(tmp, "tmp"),
-		"TZ":                  "UTC",
-		"LANG":                "C.UTF-8",
-		"LC_ALL":              "C.UTF-8",
-		"SSL_CERT_FILE":       "/etc/ssl/certs/custom.pem",
-		"SSL_CERT_DIR":        "/etc/ssl/certs",
-		"NODE_EXTRA_CA_CERTS": "/etc/ssl/certs/extra.pem",
-		"HTTP_PROXY":          "http://proxy.example:8080",
-		"HTTPS_PROXY":         "http://proxy.example:8443",
-		"NO_PROXY":            "localhost,127.0.0.1",
-		"http_proxy":          "http://proxy.example:8080",
-		"https_proxy":         "http://proxy.example:8443",
-		"no_proxy":            "localhost",
-		"npm_config_registry": "https://registry.example/",
-		"NPM_CONFIG_REGISTRY": "https://registry.example/",
+		"HOME":                   filepath.Join(tmp, "home"),
+		"USER":                   "silo",
+		"LOGNAME":                "silo",
+		"TMPDIR":                 filepath.Join(tmp, "tmpdir"),
+		"TEMP":                   filepath.Join(tmp, "temp"),
+		"TMP":                    filepath.Join(tmp, "tmp"),
+		"TZ":                     "UTC",
+		"LANG":                   "C.UTF-8",
+		"LC_ALL":                 "C.UTF-8",
+		"SSL_CERT_FILE":          "/etc/ssl/certs/custom.pem",
+		"SSL_CERT_DIR":           "/etc/ssl/certs",
+		"NODE_EXTRA_CA_CERTS":    "/etc/ssl/certs/extra.pem",
+		"GIT_SSL_CAINFO":         "/etc/ssl/certs/git-ca.pem",
+		"GIT_SSL_CAPATH":         "/etc/ssl/certs/git",
+		"HTTP_PROXY":             "http://proxy.example:8080",
+		"HTTPS_PROXY":            "http://proxy.example:8443",
+		"ALL_PROXY":              "socks5://proxy.example:1080",
+		"NO_PROXY":               "localhost,127.0.0.1",
+		"http_proxy":             "http://proxy.example:8080",
+		"https_proxy":            "http://proxy.example:8443",
+		"all_proxy":              "socks5://proxy.example:1080",
+		"no_proxy":               "localhost",
+		"npm_config_registry":    "https://registry.example/",
+		"NPM_CONFIG_REGISTRY":    "https://registry.example/",
+		"npm_config_proxy":       "http://npm-proxy.example:8080",
+		"npm_config_https_proxy": "http://npm-proxy.example:8443",
+		"npm_config_noproxy":     "localhost",
+		"npm_config_cafile":      "/etc/ssl/certs/npm-ca.pem",
+		"npm_config_strict_ssl":  "true",
 	}
 	for k, v := range allowed {
 		t.Setenv(k, v)
@@ -200,9 +210,9 @@ func TestCommandOutputAllowlistsEnv(t *testing.T) {
 }
 
 func TestInstallWebComponentAcceptsMatchingPinnedCommit(t *testing.T) {
-	const pinnedV121Commit = "fae41f33eb7cd636a9ef68984adb82bb247a6e1b"
-	if config.DefaultJellyfinWebVersion != "12.1" {
-		t.Fatalf("update test commit SHA for DefaultJellyfinWebVersion=%q", config.DefaultJellyfinWebVersion)
+	pinnedDefaultCommit, ok := pinnedWebCommits[normalizeWebVersion(config.DefaultJellyfinWebVersion)]
+	if !ok {
+		t.Fatalf("DefaultJellyfinWebVersion %q is missing from pinnedWebCommits", config.DefaultJellyfinWebVersion)
 	}
 	tmp := t.TempDir()
 	binDir := filepath.Join(tmp, "bin")
@@ -210,7 +220,7 @@ func TestInstallWebComponentAcceptsMatchingPinnedCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	fakeGit := filepath.Join(binDir, "git")
-	if err := os.WriteFile(fakeGit, []byte("#!/bin/sh\necho "+pinnedV121Commit+"\n"), 0o755); err != nil {
+	if err := os.WriteFile(fakeGit, []byte("#!/bin/sh\necho "+pinnedDefaultCommit+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -251,8 +261,8 @@ func TestInstallWebComponentAcceptsMatchingPinnedCommit(t *testing.T) {
 	if status.WebState != WebComponentInstalled {
 		t.Fatalf("status.WebState = %q, want %q", status.WebState, WebComponentInstalled)
 	}
-	if status.CommitSHA != pinnedV121Commit {
-		t.Fatalf("status.CommitSHA = %q, want %q", status.CommitSHA, pinnedV121Commit)
+	if status.CommitSHA != pinnedDefaultCommit {
+		t.Fatalf("status.CommitSHA = %q, want %q", status.CommitSHA, pinnedDefaultCommit)
 	}
 	if len(npmSteps) != 2 {
 		t.Fatalf("npm steps = %v, want ci and build:production", npmSteps)

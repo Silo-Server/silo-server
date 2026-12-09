@@ -82,31 +82,48 @@ var (
 	// webInstallEnvNames are the server environment variables forwarded to the
 	// Jellyfin Web installer's git and npm subprocesses. Everything else,
 	// including DATABASE_URL, SECRET_KEY, REDIS_URL, and storage or API
-	// tokens, stays with the server so package lifecycle scripts and build
-	// plugins cannot read them. The list covers locating executables,
-	// user/temp/home directories, time zone and locale, CA certificates,
-	// outbound proxies, and npm registry configuration.
+	// tokens, is omitted from the child's environment. Filtering cmd.Env
+	// prevents accidental exposure to child processes and build logs; OS-level
+	// isolation against same-UID inspection (such as /proc/<pid>/environ or
+	// host files under HOME) is outside what environment filtering provides.
+	// The list covers locating executables, user/temp/home directories, time
+	// zone and locale, CA certificates, outbound proxies, and non-secret npm
+	// and git transport configuration.
 	webInstallEnvNames = map[string]bool{
-		"PATH":                true,
-		"HOME":                true,
-		"USER":                true,
-		"LOGNAME":             true,
-		"TMPDIR":              true,
-		"TEMP":                true,
-		"TMP":                 true,
-		"TZ":                  true,
-		"LANG":                true,
-		"SSL_CERT_FILE":       true,
-		"SSL_CERT_DIR":        true,
-		"NODE_EXTRA_CA_CERTS": true,
-		"HTTP_PROXY":          true,
-		"HTTPS_PROXY":         true,
-		"NO_PROXY":            true,
-		"http_proxy":          true,
-		"https_proxy":         true,
-		"no_proxy":            true,
-		"npm_config_registry": true,
-		"NPM_CONFIG_REGISTRY": true,
+		"PATH":                   true,
+		"HOME":                   true,
+		"USER":                   true,
+		"LOGNAME":                true,
+		"TMPDIR":                 true,
+		"TEMP":                   true,
+		"TMP":                    true,
+		"TZ":                     true,
+		"LANG":                   true,
+		"SSL_CERT_FILE":          true,
+		"SSL_CERT_DIR":           true,
+		"NODE_EXTRA_CA_CERTS":    true,
+		"GIT_SSL_CAINFO":         true,
+		"GIT_SSL_CAPATH":         true,
+		"HTTP_PROXY":             true,
+		"HTTPS_PROXY":            true,
+		"ALL_PROXY":              true,
+		"NO_PROXY":               true,
+		"http_proxy":             true,
+		"https_proxy":            true,
+		"all_proxy":              true,
+		"no_proxy":               true,
+		"npm_config_registry":    true,
+		"NPM_CONFIG_REGISTRY":    true,
+		"npm_config_proxy":       true,
+		"NPM_CONFIG_PROXY":       true,
+		"npm_config_https_proxy": true,
+		"NPM_CONFIG_HTTPS_PROXY": true,
+		"npm_config_noproxy":     true,
+		"NPM_CONFIG_NOPROXY":     true,
+		"npm_config_cafile":      true,
+		"NPM_CONFIG_CAFILE":      true,
+		"npm_config_strict_ssl":  true,
+		"NPM_CONFIG_STRICT_SSL":  true,
 	}
 )
 
@@ -269,11 +286,29 @@ func ResolveCompatibleWebVersion(ctx context.Context, sourceURL, apiVersion stri
 	if err != nil {
 		return "", fmt.Errorf("list Jellyfin Web versions: %w", err)
 	}
-	version, err := SelectCompatibleWebVersion(apiVersion, versions)
+	version, err := selectPinnedCompatibleWebVersion(apiVersion, versions)
 	if err != nil {
 		return "", err
 	}
 	return version, nil
+}
+
+// selectPinnedCompatibleWebVersion restricts automatic release selection to
+// versions whose commit SHA is in pinnedWebCommits, so default installs fail
+// closed instead of silently picking an unverified upstream tag. Admins can
+// still enter an unlisted version explicitly.
+func selectPinnedCompatibleWebVersion(apiVersion string, available []string) (string, error) {
+	pinned := make([]string, 0, len(available))
+	for _, raw := range available {
+		normalized := normalizeWebVersion(raw)
+		if _, ok := pinnedWebCommits[normalized]; ok {
+			pinned = append(pinned, normalized)
+		}
+	}
+	if len(pinned) == 0 {
+		return "", errors.New("no pinned Jellyfin Web versions found")
+	}
+	return SelectCompatibleWebVersion(apiVersion, pinned)
 }
 
 func SelectCompatibleWebVersion(apiVersion string, available []string) (string, error) {
