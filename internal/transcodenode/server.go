@@ -1234,8 +1234,8 @@ func (s *Server) router() chi.Router {
 	declareTranscodeNodeMediaRoutes()
 	s.startIdleReaper()
 	r := chi.NewRouter()
-	// Compress JSON and text/vtt control, health, status, artifact listing,
-	// and subtitle segment routes while leaving binary media/downloads unwrapped.
+	// Compress the JSON control routes; media routes stay unwrapped
+	// (skipTranscodeNodeMediaCompression).
 	r.Use(httpstream.CompressExcept(skipTranscodeNodeMediaCompression))
 	r.Get("/api/v1/health", s.handleHealth)
 	// Unauthenticated, matching the main server's dedicated metrics listener: a
@@ -1272,21 +1272,20 @@ func (s *Server) router() chi.Router {
 	return r
 }
 
+// skipTranscodeNodeMediaCompression leaves media routes unwrapped so their
+// bytes keep io.ReaderFrom. That includes WebVTT segments: only a Silo relay
+// fetches them, and it encodes for its own client. An encoded hop would cost
+// the node an encode and the relay a decode, and lose the length the relay
+// forwards.
 func skipTranscodeNodeMediaCompression(r *http.Request) bool {
-	if r.Method == http.MethodHead {
-		return true
-	}
-	if r.Method != http.MethodGet {
-		return false
-	}
 	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	switch {
-	case len(p) == 3 && p[0] == "downloads" && p[1] == "artifacts" && p[2] != "":
+	case len(p) == 3 && p[0] == "downloads" && p[1] == "artifacts":
 		return true
-	case len(p) == 2 && p[0] == "remux" && p[1] != "":
+	case len(p) == 2 && p[0] == "remux":
 		return true
-	case len(p) == 4 && p[0] == Mode && p[1] != "" && p[2] == "segment" && p[3] != "":
-		return !strings.HasSuffix(strings.ToLower(p[3]), ".vtt")
+	case len(p) == 4 && p[0] == Mode && p[2] == "segment":
+		return true
 	default:
 		return false
 	}

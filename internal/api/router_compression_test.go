@@ -2,11 +2,9 @@ package api
 
 import (
 	"bytes"
-	"compress/gzip"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"strconv"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -24,7 +22,6 @@ func TestSkipNativeMediaCompression(t *testing.T) {
 		{http.MethodHead, "/api/v2/stream/s1", true},
 		{http.MethodGet, "/api/v2/playback/transcode/s1/segment/000.m4s", true},
 		{http.MethodGet, "/api/v2/playback/transcode/s1/segment/sub_00001.vtt", false},
-		{http.MethodGet, "/api/v2/playback/transcode/s1/segment/sub_3_00001.vtt", false},
 		{http.MethodGet, "/api/v2/playback/transcode/s1/master.m3u8", false},
 		{http.MethodGet, "/api/v3/stream/s1", false},
 		{http.MethodHead, "/api/v2/playback/transcode/s1/segment/000.ts", true},
@@ -34,9 +31,6 @@ func TestSkipNativeMediaCompression(t *testing.T) {
 		{http.MethodHead, "/api/v2/direct-download-proxy", true},
 		{http.MethodGet, "/api/v2/ebooks/c1/files/f1/read", true},
 		{http.MethodGet, "/api/v2/stream/s1/subtitles/1", false},
-		{http.MethodGet, "/api/v2/stream/s1/subtitles/1.ass", false},
-		{http.MethodGet, "/api/v2/stream/s1/subtitles/1.srt", false},
-		{http.MethodGet, "/api/v2/stream/s1/subtitles/1.vtt", false},
 		{http.MethodGet, "/api/v2/stream/s1/subtitles/1.sup", true},
 		{http.MethodGet, "/api/v2/stream/s1/subtitles/1/fonts", false},
 		{http.MethodGet, "/api/v2/stream/s1/", false},
@@ -52,124 +46,51 @@ func TestSkipNativeMediaCompression(t *testing.T) {
 	}
 }
 
-func newNativeCompressionTestRouter(t *testing.T, payload []byte) http.Handler {
-	t.Helper()
+// A subtitle the compressor can hold goes out encoded with its encoded
+// length, and its 304 carries the Vary the 200 does. One longer than the
+// compressor holds would go out encoded without a length, which Infuse and
+// AetherEngine's ranged reader can't open, so it stays identity.
+func TestNativeCompressionKeepsSubtitleLength(t *testing.T) {
 	cfg, err := config.LoadFromDB(map[string]string{})
 	if err != nil {
 		t.Fatalf("LoadFromDB: %v", err)
 	}
+	cue := []byte("1\n00:00:01,000 --> 00:00:03,000\nA line of subtitle text\n\n")
+	small := bytes.Repeat(cue, 40)
+	large := bytes.Repeat(cue, 8<<20/len(cue)+1)
 	root := chi.NewRouter()
 	useBaseMiddleware(root, Dependencies{Config: cfg})
-	root.Get("/api/v2/stream/s1/subtitles/0.ass", func(w http.ResponseWriter, r *http.Request) {
-		playback.ServeSubtitleRequest(w, r, payload, "ass")
+	root.Get("/api/v2/stream/s1/subtitles/{track}", func(w http.ResponseWriter, r *http.Request) {
+		body := small
+		if chi.URLParam(r, "track") == "1.srt" {
+			body = large
+		}
+		playback.ServeSubtitle(w, r, body, "srt")
 	})
-	root.Head("/api/v2/stream/s1/subtitles/0.ass", func(w http.ResponseWriter, r *http.Request) {
-		playback.ServeSubtitleRequest(w, r, payload, "ass")
-	})
-	root.Get("/api/v2/stream/s1/subtitles/0.srt", func(w http.ResponseWriter, r *http.Request) {
-		playback.ServeSubtitleRequest(w, r, payload, "srt")
-	})
-	root.Get("/api/v2/stream/s1/subtitles/0.vtt", func(w http.ResponseWriter, r *http.Request) {
-		playback.ServeSubtitleRequest(w, r, payload, "vtt")
-	})
-	root.Get("/api/v2/playback/transcode/s1/segment/sub_00001.vtt", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
-		_, _ = w.Write(payload)
-	})
-	root.Get("/api/v2/assets/font.ttf", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "font/ttf")
-		_, _ = w.Write(payload)
-	})
-	root.Get("/api/v2/assets/font.ttc", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "font/collection")
-		_, _ = w.Write(payload)
-	})
-	root.Get("/api/v2/assets/sub.ttml", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/ttml+xml")
-		_, _ = w.Write(payload)
-	})
-	return root
-}
-
-func TestNativeCompressionCoversSubtitlesFontsAndVTTSegments(t *testing.T) {
-	//nolint:misspell // ASS uses the literal Dialogue record type.
-	payload := bytes.Repeat([]byte("Dialogue: 0,0:00:01.00,0:00:05.00,Default,,0,0,0,,Line of subtitle text\n"), 40)
-
-	server := httptest.NewServer(newNativeCompressionTestRouter(t, payload))
+	server := httptest.NewServer(root)
 	t.Cleanup(server.Close)
 	client := &http.Client{Transport: &http.Transport{DisableCompression: true}}
 	t.Cleanup(client.CloseIdleConnections)
-
-	for _, path := range []string{
-		"/api/v2/stream/s1/subtitles/0.ass",
-		"/api/v2/stream/s1/subtitles/0.srt",
-		"/api/v2/stream/s1/subtitles/0.vtt",
-		"/api/v2/playback/transcode/s1/segment/sub_00001.vtt",
-		"/api/v2/assets/font.ttf",
-		"/api/v2/assets/font.ttc",
-		"/api/v2/assets/sub.ttml",
-	} {
-		t.Run(path, func(t *testing.T) {
-			resp := nativeSocketRequest(t, client, http.MethodGet, server.URL+path, map[string]string{"Accept-Encoding": "gzip"})
-			raw, err := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Encoding") != "gzip" {
-				t.Fatalf("status=%d enc=%q", resp.StatusCode, resp.Header.Get("Content-Encoding"))
-			}
-			if got := countVaryToken(resp.Header.Values("Vary"), "Accept-Encoding"); got != 1 {
-				t.Fatalf("200 Vary = %q, want exactly one Accept-Encoding token (got %d)", resp.Header.Values("Vary"), got)
-			}
-			if len(raw) >= len(payload) {
-				t.Fatalf("wire bytes = %d, expected compressed < %d", len(raw), len(payload))
-			}
-			zr, err := gzip.NewReader(bytes.NewReader(raw))
-			if err != nil {
-				t.Fatalf("gzip reader: %v", err)
-			}
-			decoded, err := io.ReadAll(zr)
-			_ = zr.Close()
-			if err != nil || !bytes.Equal(decoded, payload) {
-				t.Fatalf("decoded mismatch: len=%d err=%v", len(decoded), err)
-			}
-			if etag := resp.Header.Get("ETag"); strings.HasPrefix(etag, "W/") {
-				reval := nativeSocketRequest(t, client, http.MethodGet, server.URL+path, map[string]string{
-					"Accept-Encoding": "gzip",
-					"If-None-Match":   etag,
-				})
-				revalBody, _ := io.ReadAll(reval.Body)
-				_ = reval.Body.Close()
-				if reval.StatusCode != http.StatusNotModified || len(revalBody) != 0 {
-					t.Fatalf("revalidation = %d len=%d, want 304 empty", reval.StatusCode, len(revalBody))
-				}
-				if got := countVaryToken(reval.Header.Values("Vary"), "Accept-Encoding"); got != 1 {
-					t.Fatalf("304 Vary = %q, want exactly one Accept-Encoding token (got %d)", reval.Header.Values("Vary"), got)
-				}
-			}
-		})
+	get := func(track string, headers map[string]string) (int, http.Header, []byte) {
+		resp := nativeSocketRequest(t, client, http.MethodGet, server.URL+"/api/v2/stream/s1/subtitles/"+track, headers)
+		body := readNativeSocketBody(t, resp)
+		_ = resp.Body.Close()
+		return resp.StatusCode, resp.Header, body
 	}
 
-	head := nativeSocketRequest(t, client, http.MethodHead, server.URL+"/api/v2/stream/s1/subtitles/0.ass", map[string]string{"Accept-Encoding": "gzip"})
-	headBody, _ := io.ReadAll(head.Body)
-	_ = head.Body.Close()
-	if head.StatusCode != http.StatusOK || head.Header.Get("Content-Encoding") != "" || head.ContentLength != int64(len(payload)) || len(headBody) != 0 {
-		t.Fatalf("HEAD = %d enc=%q cl=%d len=%d, want 200 identity cl=%d empty", head.StatusCode, head.Header.Get("Content-Encoding"), head.ContentLength, len(headBody), len(payload))
+	_, header, wire := get("0.srt", map[string]string{"Accept-Encoding": "gzip"})
+	if header.Get("Content-Encoding") != "gzip" || header.Get("Content-Length") != strconv.Itoa(len(wire)) || len(wire) >= len(small) {
+		t.Fatalf("small: Content-Encoding=%q Content-Length=%q, read %d of %d bytes",
+			header.Get("Content-Encoding"), header.Get("Content-Length"), len(wire), len(small))
 	}
-	if got := countVaryToken(head.Header.Values("Vary"), "Accept-Encoding"); got != 1 {
-		t.Fatalf("HEAD Vary = %q, want exactly one Accept-Encoding token (got %d)", head.Header.Values("Vary"), got)
+	status, revalHeader, _ := get("0.srt", map[string]string{"Accept-Encoding": "gzip", "If-None-Match": header.Get("ETag")})
+	if vary := revalHeader.Values("Vary"); status != http.StatusNotModified || len(vary) != 1 || vary[0] != "Accept-Encoding" {
+		t.Fatalf("revalidation: status=%d Vary=%q, want 304 with one Vary: Accept-Encoding", status, vary)
 	}
-}
 
-func countVaryToken(values []string, token string) int {
-	n := 0
-	for _, v := range values {
-		for part := range strings.SplitSeq(v, ",") {
-			if strings.EqualFold(strings.TrimSpace(part), token) {
-				n++
-			}
-		}
+	_, header, _ = get("1.srt", map[string]string{"Accept-Encoding": "gzip"})
+	if header.Get("Content-Encoding") != "" || header.Get("Content-Length") != strconv.Itoa(len(large)) {
+		t.Fatalf("large: Content-Encoding=%q Content-Length=%q, want identity with %d",
+			header.Get("Content-Encoding"), header.Get("Content-Length"), len(large))
 	}
-	return n
 }

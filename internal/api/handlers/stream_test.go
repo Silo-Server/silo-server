@@ -571,17 +571,9 @@ func TestHandleSubtitleAppliesSidecarTiming(t *testing.T) {
 	if got := rr.Header().Get("Cache-Control"); got != "private, no-cache" {
 		t.Fatalf("Cache-Control = %q", got)
 	}
-	vttETag := rr.Header().Get("ETag")
-	if !strings.HasPrefix(vttETag, `W/"`) {
-		t.Fatalf("vtt caching headers: ETag=%q", vttETag)
-	}
 	rr = serve("/api/v2/stream/", "0.srt", "file_id=42&original=1", true)
 	if want := "1\n00:00:03,500 --> 00:00:04,500\nHello\n"; rr.Code != http.StatusOK || rr.Body.String() != want {
 		t.Fatalf("original SRT = %d %q, want %q", rr.Code, rr.Body.String(), want)
-	}
-	srtETag := rr.Header().Get("ETag")
-	if !strings.HasPrefix(srtETag, `W/"`) {
-		t.Fatalf("srt caching headers: ETag=%q", srtETag)
 	}
 	// Each delivery tells the sync service the sidecar is being played; a
 	// HEAD request only asks about it.
@@ -591,19 +583,6 @@ func TestHandleSubtitleAppliesSidecarTiming(t *testing.T) {
 	played := subtitles.SyncTarget{MediaFileID: 42, ExternalPath: path}
 	if len(plays.targets) != 2 || plays.targets[0] != played || plays.targets[1] != played {
 		t.Fatalf("played %+v", plays.targets)
-	}
-
-	// Revalidating with If-None-Match answers 304 without body bytes.
-	revalReq := httptest.NewRequest(http.MethodGet, "/api/v2/stream/"+session.ID+"/subtitles/0.srt?file_id=42&original=1", nil)
-	revalReq.Header.Set("If-None-Match", srtETag)
-	revalRC := chi.NewRouteContext()
-	revalRC.URLParams.Add("session_id", session.ID)
-	revalRC.URLParams.Add("track", "0.srt")
-	revalReq = revalReq.WithContext(context.WithValue(WithNativeAPIV2(newAuthorizedPlaybackContext()), chi.RouteCtxKey, revalRC))
-	revalRR := httptest.NewRecorder()
-	handler.HandleSubtitle(revalRR, revalReq)
-	if revalRR.Code != http.StatusNotModified || revalRR.Body.Len() != 0 {
-		t.Fatalf("original SRT If-None-Match = %d len=%d, want 304 empty", revalRR.Code, revalRR.Body.Len())
 	}
 
 	// Edited on disk, the sidecar no longer matches its old correction.

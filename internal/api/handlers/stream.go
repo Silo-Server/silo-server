@@ -532,7 +532,7 @@ func (h *StreamHandler) serveSubtitleData(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if playback.IsASS(format) && requestedFormat != subtitleFormatVTTV3 {
-		playback.ServeSubtitleRequest(w, r, data, subtitleFormatASS)
+		playback.ServeSubtitle(w, r, data, subtitleFormatASS)
 		return
 	}
 
@@ -587,7 +587,7 @@ func servesOriginalSubRip(r *http.Request, codec, requestedFormat string) bool {
 // written for left-to-right players get their right-to-left lines marked so
 // the punctuation lands where the author put it.
 func serveSubtitleVTT(w http.ResponseWriter, r *http.Request, data []byte) {
-	playback.ServeSubtitleRequest(w, r, subtitles.MarkLTRAuthoredLines(data), "vtt")
+	playback.ServeSubtitle(w, r, subtitles.MarkLTRAuthoredLines(data), "vtt")
 }
 
 // serveOriginalSubRip writes stored SRT bytes as they are. SRT declares no

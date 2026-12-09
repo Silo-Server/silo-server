@@ -295,21 +295,17 @@ func (s *Server) router() chi.Router {
 		},
 		MaxAge: 86400,
 	}))
-	r.Group(func(r chi.Router) {
-		r.Use(httpstream.CompressExcept(skipProxyMediaCompression, proxyCompressibleTypes...))
-		r.Get("/api/v1/health", s.handleHealth)
-		// Unauthenticated, matching the main server's dedicated metrics listener: a
-		// scrape target that needs a credential is a scrape target that goes
-		// unmonitored, and the exposure is host resource counters, not media.
-		r.Method(http.MethodGet, "/metrics", promhttp.Handler())
-	})
+	r.Get("/api/v1/health", s.handleHealth)
+	// Unauthenticated, matching the main server's dedicated metrics listener: a
+	// scrape target that needs a credential is a scrape target that goes
+	// unmonitored, and the exposure is host resource counters, not media.
+	r.Method(http.MethodGet, "/metrics", promhttp.Handler())
 	r.Group(func(r chi.Router) {
 		// Streaming and download bytes count toward the node's measured egress.
-		// Mount compression inside meterEgress so metered bytes reflect
-		// compressed wire bytes on text, subtitle, and font routes while
-		// skipped bulk media routes keep raw io.ReaderFrom (sendfile).
+		// The compressor sits inside the meter, so an encoded subtitle counts
+		// its wire bytes.
 		r.Use(s.meterEgress)
-		r.Use(httpstream.CompressExcept(skipProxyMediaCompression, proxyCompressibleTypes...))
+		r.Use(httpstream.CompressWithExclusions(skipProxyMediaCompression, playback.KeepSubtitleLength, proxyCompressibleTypes...))
 		r.Get("/stream/bandwidth-probe/{token}", observeProxy(s.telemetry, http.MethodGet, "/stream/bandwidth-probe/{token}", s.handleBandwidthProbe))
 		r.Head("/stream/direct/{token}", observeProxy(s.telemetry, http.MethodHead, "/stream/direct/{token}", s.handleDirectPlay))
 		r.Get("/stream/direct/{token}", observeProxy(s.telemetry, http.MethodGet, "/stream/direct/{token}", s.handleDirectPlay))
@@ -339,7 +335,7 @@ func (s *Server) router() chi.Router {
 	// Admin routes — callers must sign each request (nodeauth).
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireBearer)
-		r.Use(httpstream.CompressExcept(skipProxyMediaCompression, proxyCompressibleTypes...))
+		r.Use(httpstream.CompressExcept(nil))
 		r.Get("/hw-capabilities", s.handleHWCapabilities)
 		r.Post("/admin/force-reload", s.handleForceReload)
 		r.Post("/admin/reload-config", s.handleReloadConfig)
@@ -355,79 +351,29 @@ func (s *Server) router() chi.Router {
 	return r
 }
 
-var proxyCompressibleTypes = []string{
-	"text/html",
-	"text/css",
-	"text/plain",
-	"text/javascript",
-	"text/markdown",
-	"text/csv",
-	"text/vtt",
-	"text/x-ssa",
-	"text/x-ass",
-	"application/javascript",
-	"application/x-javascript",
-	"application/json",
-	"application/problem+json",
-	"application/manifest+json",
-	"application/wasm",
-	"application/atom+xml",
-	"application/rss+xml",
-	"application/xml",
-	"application/x-subrip",
-	"application/ttml+xml",
-	"text/xml",
-	"image/svg+xml",
-	"font/ttf",
-	"font/otf",
-	"font/collection",
-}
+// proxyCompressibleTypes adds ASS, the one subtitle format the proxy sends
+// that the compressor's defaults lack.
+var proxyCompressibleTypes = append(httpstream.DefaultCompressibleTypes(), "text/x-ssa")
 
+// skipProxyMediaCompression leaves every media route unwrapped, so its bytes
+// keep io.ReaderFrom through the egress meter, except the text ones: a
+// subtitle track other than PGS, its font bundle, and a WebVTT segment
+// relayed from a transcode node. A relayed playlist encodes itself
+// (playback.WriteHLSManifest).
 func skipProxyMediaCompression(r *http.Request) bool {
-	if r.Method == http.MethodHead {
+	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if len(p) < 4 || p[0] != "stream" {
 		return true
 	}
-	if r.Method != http.MethodGet {
-		return false
-	}
-	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	if len(p) < 3 {
-		return false
-	}
-	switch p[0] {
-	case "stream":
-		return skipProxyStreamCompression(p[1:])
-	case "downloads":
-		return len(p) == 3 && p[1] == "file" && p[2] != ""
-	default:
-		return false
-	}
-}
-
-func skipProxyStreamCompression(rest []string) bool {
-	switch rest[0] {
-	case "bandwidth-probe", "direct", "theme":
-		return len(rest) == 2 && rest[1] != ""
-	case "remux":
-		return (len(rest) == 2 && rest[1] != "") ||
-			(len(rest) == 3 && rest[1] == "audio-v2" && rest[2] != "")
-	case "v3":
-		if len(rest) == 2 && rest[1] != "" {
-			return true
-		}
-		return isNonVTTProxySegment(rest)
-	case "transcode":
-		return isNonVTTProxySegment(rest)
+	last := strings.ToLower(p[len(p)-1])
+	switch p[1] {
 	case "subtitles":
-		return len(rest) == 3 && rest[1] != "" && strings.HasSuffix(strings.ToLower(rest[2]), ".sup")
+		return strings.HasSuffix(last, ".sup")
+	case "transcode", "v3":
+		return len(p) != 5 || p[3] != "segment" || !strings.HasSuffix(last, ".vtt")
 	default:
-		return false
+		return true
 	}
-}
-
-func isNonVTTProxySegment(rest []string) bool {
-	return len(rest) == 4 && rest[1] != "" && rest[2] == "segment" && rest[3] != "" &&
-		!strings.HasSuffix(strings.ToLower(rest[3]), ".vtt")
 }
 
 // handleHWCapabilities advertises what this proxy's ffmpeg can actually do, in

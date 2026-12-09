@@ -3787,11 +3787,9 @@ func useBaseMiddleware(r chi.Router, deps Dependencies) {
 	r.Use(middleware.Recoverer)
 	r.Use(apimw.Metrics)
 
-	// Compress text-like responses (JSON, SVG, subtitles, SFNT fonts, …),
-	// while leaving exact bulk media routes unwrapped so their
-	// io.ReaderFrom/sendfile path survives, and serving strong-validator v2
-	// responses identity-encoded so a strong ETag names exactly one
-	// representation (skipNativeResponseCompression / apiv2.IdentityEncoded).
+	// Compress text-like responses (JSON, SVG, subtitles, …), while leaving
+	// exact bulk media routes unwrapped so their io.ReaderFrom/sendfile path
+	// survives.
 	r.Use(httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...))
 
 	// Activity logging (before auth — captures all requests including failed auth).
@@ -3820,51 +3818,16 @@ func nodeConfigSettings(settings serversettings.SettingsStore) func(context.Cont
 	}
 }
 
-// nativeCompressibleTypes extends httpstream's default compressible media
-// types with subtitle scripts (ASS/SSA, SRT, TTML) and uncompressed SFNT font
-// binaries (TTF/OTF). Passing explicit types to httpstream replaces its
-// default list, so the defaults are preserved alongside the extra types.
-var nativeCompressibleTypes = []string{
-	"text/html",
-	"text/css",
-	"text/plain",
-	"text/javascript",
-	"text/markdown",
-	"text/csv",
-	"text/vtt",
-	"text/x-ssa",
-	"text/x-ass",
-	"application/javascript",
-	"application/x-javascript",
-	"application/json",
-	"application/problem+json",
-	"application/manifest+json",
-	"application/wasm",
-	"application/atom+xml",
-	"application/rss+xml",
-	"application/xml",
-	"application/x-subrip",
-	"application/ttml+xml",
-	"text/xml",
-	"image/svg+xml",
-	"font/ttf",
-	"font/otf",
-	"font/collection",
-}
+// nativeCompressibleTypes adds the subtitle formats the API sends to the
+// compressor's defaults, which already hold WebVTT.
+var nativeCompressibleTypes = append(httpstream.DefaultCompressibleTypes(), "text/x-ssa", "application/x-subrip")
 
-// skipNativeResponseCompression skips HEAD responses (which carry no body and
-// must preserve their declared identity Content-Length without empty encoder
-// framing) and enforces apiv2.IdentityEncoded for strong validators while
-// allowing weak-ETag responses (W/"...", such as subtitle sidecars) to
-// negotiate HTTP compression per RFC 9110 §8.8.1 and §8.8.3.2.
+// skipNativeResponseCompression keeps two kinds of response identity-encoded:
+// a v2 response with a strong ETag, so the tag names exactly one
+// representation (apiv2.IdentityEncoded), and a subtitle too long for the
+// compressor to keep its length (playback.KeepSubtitleLength).
 func skipNativeResponseCompression(r *http.Request, h http.Header) bool {
-	if r != nil && r.Method == http.MethodHead {
-		return true
-	}
-	if strings.HasPrefix(strings.TrimSpace(h.Get("ETag")), "W/") {
-		return false
-	}
-	return apiv2.IdentityEncoded(r, h)
+	return apiv2.IdentityEncoded(r, h) || playback.KeepSubtitleLength(r, h)
 }
 
 func skipNativeMediaCompression(r *http.Request) bool {

@@ -3,10 +3,8 @@ package playback
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -17,6 +15,8 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
@@ -208,141 +208,9 @@ func ParseSubtitleTrackParam(param string) (int, string, error) {
 	return index, format, nil
 }
 
-// WeakContentETag returns an RFC 9110 weak entity tag derived from data's
-// SHA-256 digest. Using a weak validator allows HTTP compression middleware
-// to negotiate content codings on the response without violating RFC 9110 §8.8.1.
-func WeakContentETag(data []byte) string {
-	sum := sha256.Sum256(data)
-	return fmt.Sprintf(`W/"%x"`, sum[:16])
-}
-
-func ifNoneMatchMatches(values []string, etag string) bool {
-	target := strings.TrimPrefix(strings.TrimSpace(etag), "W/")
-	if target == "" {
-		return false
-	}
-	for _, header := range values {
-		buf := header
-		for {
-			buf = strings.TrimLeft(buf, " \t,")
-			if buf == "" {
-				break
-			}
-			if buf[0] == '*' {
-				rest := strings.TrimLeft(buf[1:], " \t")
-				if rest == "" || rest[0] == ',' {
-					return true
-				}
-				if _, after, ok := strings.Cut(buf, ","); ok {
-					buf = after
-					continue
-				}
-				break
-			}
-			cand := strings.TrimPrefix(buf, "W/")
-			if len(cand) < 2 || cand[0] != '"' {
-				if _, after, ok := strings.Cut(buf, ","); ok {
-					buf = after
-					continue
-				}
-				break
-			}
-			end := strings.IndexByte(cand[1:], '"')
-			if end < 0 {
-				break
-			}
-			quoted := cand[:end+2]
-			buf = cand[end+2:]
-			if quoted == target {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func addVaryToken(h http.Header, token string) {
-	for _, v := range h.Values("Vary") {
-		for part := range strings.SplitSeq(v, ",") {
-			if strings.EqualFold(strings.TrimSpace(part), token) {
-				return
-			}
-		}
-	}
-	h.Add("Vary", token)
-}
-
-// ServeSubtitleBytes writes subtitle data with a content-hash weak ETag,
-// RFC 9110 If-None-Match revalidation (304), and Content-Length. It emits
-// Vary: Accept-Encoding on 304 and HEAD responses where HTTP compression
-// middleware does not negotiate, leaving 200 GET responses to the middleware
-// so Vary is never duplicated. It always states Content-Length on 200: without
-// it net/http sends a body over its 2 KiB buffer chunked, and Infuse drops a
-// chunked external subtitle.
-func ServeSubtitleBytes(w http.ResponseWriter, r *http.Request, contentType string, data []byte) {
-	etag := WeakContentETag(data)
-	h := w.Header()
-	h.Set("ETag", etag)
-	if r != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
-		ifNoneMatchMatches(r.Header.Values("If-None-Match"), etag) {
-		addVaryToken(h, "Accept-Encoding")
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	if r != nil && r.Method == http.MethodHead {
-		addVaryToken(h, "Accept-Encoding")
-	}
-	h.Set("Content-Type", contentType)
-	h.Set("Content-Length", strconv.Itoa(len(data)))
-	w.WriteHeader(http.StatusOK)
-	if r == nil || r.Method != http.MethodHead {
-		_, _ = w.Write(data)
-	}
-}
-
-type conditionalVaryWriter struct {
-	http.ResponseWriter
-	method string
-	wrote  bool
-}
-
-func (w *conditionalVaryWriter) WriteHeader(status int) {
-	if !w.wrote {
-		w.wrote = true
-		if status == http.StatusNotModified || (status == http.StatusOK && w.method == http.MethodHead) {
-			addVaryToken(w.Header(), "Accept-Encoding")
-		}
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-func (w *conditionalVaryWriter) Write(p []byte) (int, error) {
-	if !w.wrote {
-		w.WriteHeader(http.StatusOK)
-	}
-	return w.ResponseWriter.Write(p)
-}
-
-func (w *conditionalVaryWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-// ServeNegotiatedContent serves content via http.ServeContent while emitting
-// Vary: Accept-Encoding only on 304 Not Modified and 200 HEAD responses where
-// HTTP compression middleware does not negotiate. It leaves negotiated 200 GET
-// responses to the compression middleware (avoiding duplicate Vary headers)
-// and avoids adding Vary to 206 Partial Content range responses.
-func ServeNegotiatedContent(w http.ResponseWriter, r *http.Request, name string, modtime time.Time, content io.ReadSeeker) {
-	cw := &conditionalVaryWriter{ResponseWriter: w, method: r.Method}
-	http.ServeContent(cw, r, name, modtime, content)
-	if !cw.wrote && r.Method == http.MethodHead {
-		addVaryToken(w.Header(), "Accept-Encoding")
-	}
-}
-
-// ServeSubtitleRequest writes subtitle data to the HTTP response with the
-// appropriate content type, weak ETag, If-None-Match (304) revalidation,
-// Vary: Accept-Encoding, and Content-Length. The native API and jellycompat
-// both answer through it.
-func ServeSubtitleRequest(w http.ResponseWriter, r *http.Request, data []byte, format string) {
+// ServeSubtitle writes a whole subtitle document with the content type for
+// its format: ASS/SSA, SRT, or else WebVTT. See ServeSubtitleBytes.
+func ServeSubtitle(w http.ResponseWriter, r *http.Request, data []byte, format string) {
 	contentType := "text/vtt; charset=utf-8"
 	switch strings.ToLower(format) {
 	case "ass", "ssa":
@@ -353,11 +221,36 @@ func ServeSubtitleRequest(w http.ResponseWriter, r *http.Request, data []byte, f
 	ServeSubtitleBytes(w, r, contentType, data)
 }
 
-// ServeSubtitle writes subtitle data to the HTTP response with the appropriate
-// content type for the given format. Callers with an HTTP request should prefer
-// ServeSubtitleRequest so conditional If-None-Match requests answer 304.
-func ServeSubtitle(w http.ResponseWriter, data []byte, format string) {
-	ServeSubtitleRequest(w, nil, data, format)
+// ServeSubtitleBytes writes a whole subtitle document with a weak ETag of its
+// bytes, answering a matching If-None-Match with 304 and a Range with 206. It
+// always states Content-Length: without it net/http sends a body over its
+// 2 KiB buffer chunked, and Infuse drops a chunked external subtitle. The
+// native API and jellycompat both answer through it.
+//
+// The tag is weak because the API's compressor may encode the body after it
+// is set. The compressor varies the 200 on Accept-Encoding but cannot mark the
+// 304, so both carry it here.
+func ServeSubtitleBytes(w http.ResponseWriter, r *http.Request, contentType string, data []byte) {
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Set("ETag", httpetag.WeakContentTag(data).String())
+	httpstream.AddVary(h, "Accept-Encoding")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+}
+
+// KeepSubtitleLength is the compressor's skipResponse rule (see
+// httpstream.CompressWithExclusions) on each listener that encodes subtitles.
+// A subtitle longer than the compressor holds stays identity-encoded so it
+// keeps its Content-Length: encoded, it would go out without one, and Infuse
+// and AetherEngine's ranged reader on Apple platforms can't open a
+// length-less subtitle.
+func KeepSubtitleLength(_ *http.Request, h http.Header) bool {
+	mediaType, _, _ := strings.Cut(h.Get("Content-Type"), ";")
+	switch strings.ToLower(strings.TrimSpace(mediaType)) {
+	case "text/vtt", "text/x-ssa", "application/x-subrip":
+		return httpstream.ExceedsHeldLength(h)
+	}
+	return false
 }
 
 // LoadExternalSubtitleAsVTT reads a sidecar subtitle file as UTF-8

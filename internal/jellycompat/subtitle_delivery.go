@@ -1,7 +1,6 @@
 package jellycompat
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -104,13 +103,15 @@ func (h *PlaybackHandler) deliverSubtitle(w http.ResponseWriter, r *http.Request
 	}
 	copyTimestamps, _ := parseOptionalBool(firstQueryValue(r.URL.Query(), "CopyTimestamps"))
 	timeMap, _ := parseOptionalBool(firstQueryValue(r.URL.Query(), "AddVttTimeMap"))
+	// The URL is stable across play sessions, so a client revalidates its copy
+	// against the ETag ServeSubtitleBytes sets.
+	w.Header().Set("Cache-Control", "private, no-cache")
 	if requested == compatSubtitleASS {
 		if !playback.IsASS(format) || start > 0 || end > 0 || timeMap {
 			writeError(w, 406, "NotSupported", "ASS requires original timestamps and an ASS source")
 			return
 		}
-		ensureSubtitleCacheControl(w)
-		playback.ServeSubtitleRequest(w, r, data, requested)
+		playback.ServeSubtitle(w, r, data, requested)
 		return
 	}
 	// Text written for left-to-right players gets its right-to-left lines
@@ -119,8 +120,7 @@ func (h *PlaybackHandler) deliverSubtitle(w http.ResponseWriter, r *http.Request
 		data = subtitles.MarkLTRAuthoredLines(data)
 	}
 	if requested == format && start == 0 && end == 0 && !timeMap {
-		ensureSubtitleCacheControl(w)
-		playback.ServeSubtitleRequest(w, r, data, requested)
+		playback.ServeSubtitle(w, r, data, requested)
 		return
 	}
 	if format != compatSubtitleVTT {
@@ -141,37 +141,16 @@ func (h *PlaybackHandler) deliverSubtitle(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if requested == "js" {
-		ensureSubtitleCacheControl(w)
-		if !strings.Contains(string(result), " --> ") {
-			playback.ServeSubtitleBytes(w, r, "application/json; charset=utf-8", []byte(`{"TrackEvents":[]}`))
-			return
-		}
-		capture := &subtitleJSONCapture{header: make(http.Header)}
-		if err := writeJellyfinJSONSubtitleResponse(capture, result); err != nil {
+		body, err := jellyfinJSONSubtitle(result)
+		if err != nil {
 			writeError(w, 500, "ServerError", "Failed to encode subtitle")
 			return
 		}
-		playback.ServeSubtitleBytes(w, r, "application/json; charset=utf-8", capture.buf.Bytes())
+		playback.ServeSubtitleBytes(w, r, "application/json; charset=utf-8", body)
 		return
 	}
-	ensureSubtitleCacheControl(w)
-	playback.ServeSubtitleRequest(w, r, result, requested)
+	playback.ServeSubtitle(w, r, result, requested)
 }
-
-func ensureSubtitleCacheControl(w http.ResponseWriter) {
-	if w.Header().Get("Cache-Control") == "" {
-		w.Header().Set("Cache-Control", "private, no-cache")
-	}
-}
-
-type subtitleJSONCapture struct {
-	header http.Header
-	buf    bytes.Buffer
-}
-
-func (c *subtitleJSONCapture) Header() http.Header         { return c.header }
-func (c *subtitleJSONCapture) WriteHeader(int)             {}
-func (c *subtitleJSONCapture) Write(p []byte) (int, error) { return c.buf.Write(p) }
 
 func subtitleTicks(value string) (int64, error) {
 	if value == "" {
