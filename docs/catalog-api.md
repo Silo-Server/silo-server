@@ -950,9 +950,9 @@ and episodes, and when the user store has no episode rollup. "Available" and "wa
 while it belongs to a library, and is watched when its visible progress or a
 visible completed history row says so. Clients draw the episodes-left mark in a
 card's top-right status corner from the pair (see
-[card-overlays.md](architecture/card-overlays.md)). `played` still comes from the
-completion query; the counts come from one batched rollup per kind for just the
-unfinished series and seasons on the page.
+[card-overlays.md](architecture/card-overlays.md)). One batched rollup per kind
+gives both for the series and seasons on the page: a series or season is
+`played` when it has available episodes and the profile watched all of them.
 
 ## Watchlist titles outside the library
 

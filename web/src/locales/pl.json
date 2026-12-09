@@ -539,6 +539,12 @@
       "value": "Ten węzeł jest ustawiony w konfiguracji wdrożenia serwera. Usuń go tam i uruchom ponownie serwery API, aby zarządzać nim tutaj."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "To parowanie wygasło, zostało anulowane lub zostało już użyte. Uruchom ponownie „Dodaj komputer Mac” w panelu administratora."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2283,6 +2289,12 @@
       "value": "Wył."
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Jasność jest zapisywana tylko na tym urządzeniu. Inne urządzenia używają ustawień profilu."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2803,6 +2815,18 @@
     {
       "type": 0,
       "value": "Wygląd napisów"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Ustaw osobną jasność napisów dla odtwarzania SDR, HDR i Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Jasność napisów"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -44858,6 +44882,12 @@
       "value": ", aby przejść do innej strony administracyjnej."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Jasność napisów"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -68727,6 +68757,236 @@
       "value": "Bez dopasowania"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Otwórz aplikację Silo Node na komputerze Mac i wklej do niej ten tekst. Działa jednorazowo, w ciągu godziny."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Aplikacja Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Dodaj komputer Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Anuluj parowanie"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Adresy niestandardowe"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Wpisz oba adresy samodzielnie, np. gdy serwer działa za reverse proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Sieć lokalna"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Serwer i komputer Mac są w tej samej sieci."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Oba urządzenia są w tej samej sieci tailnet. Tailscale musi działać na samej maszynie serwera, a nie tylko w ramach wtyczki Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Jak serwer i komputer Mac łączą się ze sobą"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać adresów tego serwera, więc nie można jeszcze utworzyć parowania."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Skopiowano"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Skopiuj"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Utwórz parowanie"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Użyj komputera Mac z procesorem Apple silicon jako węzła transkodowania. Konwertuje on wideo przy użyciu własnego sprzętu."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Komputer Mac zgłosił adres spoza twojej sieci lub sieci Tailscale. Użyj adresów niestandardowych."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Inny węzeł używa już adresu komputera Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Serwer połączył się z komputerem Mac, ale nie udało się odczytać jego możliwości."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg na komputerze Mac nie przeszedł testu VideoToolbox. Sprawdź log węzła na komputerze Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Pod adresem komputera Mac odpowiada coś innego. Sprawdź port lub użyj adresów niestandardowych."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Serwer nie może połączyć się z komputerem Mac. Jeśli zapora komputera Mac jest włączona, zezwól na połączenia przychodzące dla węzła Silo lub użyj adresów niestandardowych."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adres komputera Mac używany przez serwer"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nazwa"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "To wygląda na adres publiczny, więc wideo z węzła opuszczałoby twoją sieć. Jeśli możesz, użyj adresu lokalnego lub adresu Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Komputer Mac musi mieć procesor Apple silicon i zalogowanego użytkownika, który się nie wylogowuje. Na komputerze Mac mini bez monitora włącz automatyczne logowanie i nie pozwól mu przechodzić w stan uśpienia."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adres tego serwera używany przez komputer Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Trwa instalacja na komputerze Mac. Serwer sprawdza, czy może się z nim połączyć…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Węzeł "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " jest gotowy i konwertuje wideo za pomocą VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "To parowanie wygasło. Zacznij od nowa."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Komputer Mac ponawia próby, dopóki to parowanie nie wygaśnie."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Anulowano to parowanie."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Oczekiwanie na komputer Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Otwórz Terminal na komputerze Mac, wklej to polecenie i naciśnij Return. Działa jednorazowo, w ciągu godziny."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Dodaj komputer Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "To połączenie nie jest szyfrowane. Używaj go tylko w zaufanej sieci."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -69273,6 +69533,63 @@
     {
       "type": 0,
       "value": "Usuń węzeł"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Folder biblioteki, którego ten węzeł nie może odczytać:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " foldery biblioteki, których ten węzeł nie może odczytać:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " folderów biblioteki, których ten węzeł nie może odczytać:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " folderu biblioteki, których ten węzeł nie może odczytać:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Węzeł widzi te foldery, ale nie może ich odczytać. Popraw uprawnienia folderów lub na komputerze Mac zezwól węzłowi na dostęp w Ustawieniach systemowych › Prywatność i ochrona › Pliki i foldery. Do tego czasu zlecenia dotyczące plików w tych folderach są wykonywane na innym węźle lub na serwerze."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -69827,6 +70144,64 @@
     {
       "type": 0,
       "value": "Węzeł transkodowania 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Dodaj folder"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Węzeł nie może odczytać tego folderu. Popraw jego uprawnienia lub na komputerze Mac zezwól węzłowi na dostęp w Ustawieniach systemowych › Prywatność i ochrona › Pliki i foldery."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Foldery biblioteki na tym węźle"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Potrzebne tylko wtedy, gdy ten węzeł montuje bibliotekę w innych ścieżkach niż serwer, np. komputer Mac montujący udział SMB w /Volumes. Foldery, których nie wymienisz, są odczytywane ze ścieżki serwera."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Podaj oba foldery jako pełne ścieżki zaczynające się od /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Węzeł nie widzi tego folderu. Sprawdź, czy udział jest na nim zamontowany."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Ten sam folder na tym węźle"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Usuń folder "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Folder na serwerze"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -70905,6 +71280,63 @@
     {
       "type": 0,
       "value": "Sieć"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Brakujący folder biblioteki na tym węźle:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " brakujące foldery biblioteki na tym węźle:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " brakujących folderów biblioteki na tym węźle:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " brakującego folderu biblioteki na tym węźle:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Zlecenia dotyczące plików w brakującym folderze są wykonywane na innym węźle lub na serwerze, dopóki folder nie pojawi się ponownie na tym węźle."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -90494,6 +90926,36 @@
     {
       "type": 0,
       "value": "Używaj do transkodowania wersji 1080p zamiast pliku 4K, gdy dostępne są obie."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Profil transkodowania"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Zrównoważony"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Równoważy szybkość kodowania i liczbę obsługiwanych strumieni względem jakości obrazu przy odtwarzaniu z transkodowaniem."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Jakość"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Szybkość"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -169701,6 +170163,12 @@
       "value": "Nie udało się sprawdzić zgodności ustawień"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Zmień jasność"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -177873,6 +178341,60 @@
       "value": "Tło i położenie"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Ustaw osobną jasność napisów dla odtwarzania SDR, HDR i Dolby Vision. Przyciemnia napisy tekstowe, ASS i PGS bez dodawania przezroczystości."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Jasność podczas odtwarzania Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Jasność Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Jasność podczas odtwarzania HDR10, HDR10+ i HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Jasność HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Zakres podglądu"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Jasność podczas odtwarzania w standardowym zakresie dynamiki."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Jasność SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Jasność"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -178353,6 +178875,46 @@
     {
       "type": 0,
       "value": "Krycie tła"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Jasność"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Odtwarzanie: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Przyciemnia napisy tekstowe, ASS i PGS bez dodawania przezroczystości."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

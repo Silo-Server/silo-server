@@ -539,6 +539,12 @@
       "value": "Этот узел задан в конфигурации развёртывания сервера. Удалите его там и перезапустите API-серверы, чтобы управлять им здесь."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Срок действия привязки истёк, она отменена или уже использована. Снова запустите «Добавить Mac» в панели администратора."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2331,6 +2337,12 @@
       "value": "Выкл."
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Яркость сохраняется только на этом устройстве. На других устройствах используются настройки профиля."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2851,6 +2863,18 @@
     {
       "type": 0,
       "value": "Вид субтитров"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Задайте отдельную яркость субтитров для воспроизведения SDR, HDR и Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Яркость субтитров"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -44906,6 +44930,12 @@
       "value": ", чтобы перейти на другую страницу администрирования."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Яркость субтитров"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -68938,6 +68968,236 @@
       "value": "Не сопоставлено"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Откройте приложение Silo Node на Mac и вставьте в него этот текст. Он сработает один раз в течение часа."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Приложение Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Добавить Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Отменить привязку"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Свои адреса"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Введите оба адреса вручную, например при использовании обратного прокси."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Локальная сеть"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Сервер и Mac находятся в одной сети."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Оба устройства находятся в одном tailnet. Tailscale должен работать на самом компьютере сервера, а не только в плагине Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Как сервер и Mac подключаются друг к другу"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить адреса этого сервера, поэтому создать привязку пока нельзя."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Скопировано"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Копировать"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Создать привязку"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Используйте Mac с Apple silicon как узел транскодирования. Он преобразует видео собственными аппаратными средствами."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac сообщил адрес за пределами вашей сети или Tailscale. Используйте свои адреса."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Адрес этого Mac уже использует другой узел."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Сервер подключился к Mac, но не смог прочитать его возможности."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg на Mac не прошёл проверку VideoToolbox. Посмотрите логи узла на Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "По адресу Mac отвечает другая служба. Проверьте порт или используйте свои адреса."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Сервер не может подключиться к Mac. Если на Mac включён брандмауэр, разрешите входящие подключения для узла Silo или используйте свои адреса."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Адрес, по которому сервер обращается к Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Название"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Похоже, это публичный адрес, поэтому видео узла будет выходить за пределы вашей сети. По возможности используйте локальный адрес или адрес Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Нужен Mac с Apple silicon и пользователь, который остаётся в системе. На Mac mini без дисплея включите автоматический вход и отключите переход в режим сна."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Адрес, по которому Mac обращается к этому серверу"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac выполняет установку. Сервер проверяет, может ли подключиться к нему…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Узел "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " готов и преобразует видео с помощью VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Срок действия привязки истёк. Начните заново."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac будет повторять попытки, пока не истечёт срок действия привязки."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Привязка отменена."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Ожидание Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Откройте «Терминал» на Mac, вставьте эту команду и нажмите Return. Она сработает один раз в течение часа."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Терминал"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Добавить Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Это подключение не зашифровано. Используйте его только в доверенной сети."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -69490,6 +69750,82 @@
       "value": "Удалить узел"
     }
   ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Этот узел не может читать "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папку медиатеки:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Этот узел не может читать "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки медиатеки:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Этот узел не может читать "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папок медиатеки:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Этот узел не может читать "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки медиатеки:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Узел видит эти папки, но не может их читать. Исправьте права доступа к папкам или на Mac разрешите доступ узлу в разделе «Системные настройки › Конфиденциальность и безопасность › Файлы и папки». До этого задания для файлов в них выполняются на другом узле или на сервере."
+    }
+  ],
   "web.admin.nodes.devicePicker.balanced": [
     {
       "type": 0,
@@ -70026,6 +70362,64 @@
     {
       "type": 0,
       "value": "Узел транскодирования 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Добавить папку"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Узел не может читать эту папку. Исправьте права доступа к ней или на Mac разрешите доступ узлу в разделе «Системные настройки › Конфиденциальность и безопасность › Файлы и папки»."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Папки медиатеки на этом узле"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Нужно, только если этот узел монтирует медиатеку по другим путям, чем сервер, например Mac, который монтирует общую папку SMB в /Volumes. Папки, не указанные здесь, читаются по пути сервера."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Укажите обе папки полными путями, начинающимися с /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Узел не видит эту папку. Проверьте, что общая папка на нём смонтирована."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Та же папка на этом узле"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Удалить папку "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Папка на сервере"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -71108,6 +71502,82 @@
     {
       "type": 0,
       "value": "Сеть"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На этом узле отсутствует "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папка медиатеки:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На этом узле отсутствуют "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки медиатеки:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На этом узле отсутствует "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папок медиатеки:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На этом узле отсутствует "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки медиатеки:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Задания для файлов в отсутствующей папке выполняются на другом узле или на сервере, пока папка снова не появится на этом узле."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -90749,6 +91219,36 @@
     {
       "type": 0,
       "value": "Транскодировать из версии 1080p, а не из файла 4K, если есть обе."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Пресет транскодирования"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Сбалансированный"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Определяет, что важнее при воспроизведении с транскодированием: скорость кодирования и число одновременных потоков или качество изображения."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Качество"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Скорость"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -170326,6 +170826,12 @@
       "value": "Не удалось проверить совместимость настроек"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Изменить яркость"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -178546,6 +179052,60 @@
       "value": "Фон и положение"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Задайте отдельную яркость субтитров для воспроизведения SDR, HDR и Dolby Vision. Приглушает текстовые субтитры, ASS и PGS без прозрачности."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Яркость при воспроизведении Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Яркость Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Яркость при воспроизведении HDR10, HDR10+ и HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Яркость HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Диапазон для предпросмотра"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Яркость при воспроизведении со стандартным динамическим диапазоном."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Яркость SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Яркость"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -179026,6 +179586,46 @@
     {
       "type": 0,
       "value": "Непрозрачность фона"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Яркость"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Динамический диапазон: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Приглушает текстовые субтитры, ASS и PGS, не делая их прозрачными."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

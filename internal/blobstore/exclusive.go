@@ -55,7 +55,7 @@ func (s *S3) CreateExclusive(ctx context.Context, key string, r io.Reader, _ str
 	if len(data) > maxExclusiveCreateBytes {
 		return fmt.Errorf("blobstore: %s is too large for an exclusive create", key)
 	}
-	err = s.client.PutObjectIfAbsent(ctx, s.client.Bucket(), key, data)
+	err = s.client.PutObjectIfAbsentWith(ctx, s.client.Bucket(), key, data, putOptionsFor(key))
 	switch {
 	case errors.Is(err, s3client.ErrObjectExists):
 		return ErrExists

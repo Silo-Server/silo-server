@@ -89,8 +89,9 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 	position = min(position, len(session.IDs))
 	start := position
 	items := make([]*models.MediaItem, 0, req.Limit)
+	batchSize := req.Limit
 	for position < len(session.IDs) && len(items) < req.Limit {
-		end := min(position+200, len(session.IDs))
+		end := min(position+batchSize, len(session.IDs))
 		batch, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, session.IDs[position:end], req.Access)
 		if err != nil {
 			return nil, err
@@ -106,6 +107,7 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 				items = append(items, item)
 			}
 		}
+		batchSize = min(cursorPageMax, max(req.Limit-len(items), batchSize*2))
 	}
 	scope := &CatalogSearchCursor{Provider: SearchProviderMeilisearch, Config: config, SessionID: sessionID}
 	result := &CatalogSearchResult{Items: items, Total: start + len(items), TotalExact: false,
@@ -131,13 +133,9 @@ func (p *MeilisearchSearchProvider) visibleRankingBoundary(ctx context.Context, 
 	position, visible := 0, 0
 	for position < len(ids) && visible < index {
 		end := min(position+200, len(ids))
-		items, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, ids[position:end], access)
+		available, err := p.itemRepo.FilterAccessibleSearchIDs(ctx, ids[position:end], access)
 		if err != nil {
 			return 0, err
-		}
-		available := make(map[string]bool, len(items))
-		for _, item := range items {
-			available[item.ContentID] = true
 		}
 		for position < end && visible < index {
 			if available[ids[position]] {
@@ -256,13 +254,9 @@ func (p *MeilisearchSearchProvider) keywordRankingWindow(ctx context.Context, in
 	return ids, nil
 }
 
-// The source is the provider's bounded ranking window, never the full catalog.
-// Apply structured filters/custom ordering and work representatives in SQL,
-// then retain those IDs as the immutable session ranking.
-func (p *MeilisearchSearchProvider) filterRankingWindow(ctx context.Context, req CatalogSearchRequest, ids []string) ([]string, error) {
-	if len(ids) == 0 {
-		return ids, nil
-	}
+// rankingWindowExecutor builds the cursor query that filters and orders the
+// provider's ranking window ids. A relevance sort keeps the provider's order.
+func (p *MeilisearchSearchProvider) rankingWindowExecutor(req CatalogSearchRequest, ids []string) (*QueryExecutor, QueryDefinition, AccessFilter, error) {
 	def := req.Definition
 	relevance := def.Sort.Field == "" || def.Sort.Field == searchSortRelevance
 	if relevance {
@@ -270,7 +264,7 @@ func (p *MeilisearchSearchProvider) filterRankingWindow(ctx context.Context, req
 	}
 	executor, outer, access, err := p.itemRepo.searchCandidatesExecutor(def, req.Access, "SELECT unnest($1::text[])", []any{ids})
 	if err != nil {
-		return nil, err
+		return nil, QueryDefinition{}, AccessFilter{}, err
 	}
 	executor.GroupByWork = req.GroupByWork
 	if relevance {
@@ -279,16 +273,28 @@ func (p *MeilisearchSearchProvider) filterRankingWindow(ctx context.Context, req
 			{expression: cursorContentIDExpression, kind: cursorKindText, nullsLast: true},
 		}
 	}
+	return executor, outer, access, nil
+}
+
+// The source is the provider's bounded ranking window, never the full catalog.
+// Apply structured filters/custom ordering and work representatives in SQL,
+// then retain those IDs as the immutable session ranking.
+func (p *MeilisearchSearchProvider) filterRankingWindow(ctx context.Context, req CatalogSearchRequest, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return ids, nil
+	}
+	executor, outer, access, err := p.rankingWindowExecutor(req, ids)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]string, 0, len(ids))
 	var after *QueryCursor
 	for {
-		page, err := executor.PreviewCursorPage(ctx, outer, access, 200, after, false)
+		page, err := executor.PreviewCursorIDs(ctx, outer, access, cursorPageMax, after)
 		if err != nil {
 			return nil, err
 		}
-		for _, item := range page.Items {
-			result = append(result, item.ContentID)
-		}
+		result = append(result, page.IDs...)
 		if !page.HasMore {
 			return result, nil
 		}

@@ -121,6 +121,9 @@ func TestArtworkSlowClientDoesNotTimeOutTheStore(t *testing.T) {
 	if err := s.streamArtwork(context.Background(), out, nil, upstream.URL+"/backdrop.jpg"); err != nil || out.Body.Len() != len(image) {
 		t.Fatalf("err = %v, wrote %d of %d bytes", err, out.Body.Len(), len(image))
 	}
+	if got := out.Header().Get("Cache-Control"); got != "private, max-age=604800, immutable" {
+		t.Fatalf("Cache-Control = %q, want one week, private", got)
+	}
 }
 
 func TestArtworkStoreStallingMidBodyIsRetryable(t *testing.T) {

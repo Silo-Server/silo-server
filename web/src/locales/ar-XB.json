@@ -539,6 +539,12 @@
       "value": "\u200F\u202EThis node is set by the server’s deployment configuration. Remove it there and restart the API servers to manage it here.\u202C"
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis pairing expired, was cancelled, or was already used. Start Add a Mac again in Admin.\u202C"
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2241,6 +2247,12 @@
       "value": "\u200F\u202EOff\u202C"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness is saved only on this device. Other devices use the profile’s settings.\u202C"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2761,6 +2773,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ESubtitle appearance\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet separate subtitle brightness for SDR, HDR, and Dolby Vision playback.\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle brightness\u202C"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -38664,6 +38688,12 @@
       "value": "\u202E to jump to another admin page.\u202C"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle brightness\u202C"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -58819,6 +58849,236 @@
       "value": "\u200F\u202EUnmatched\u202C"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen the Silo Node app on the Mac and paste this text into it. It works once, within an hour.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo Node app\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd a Mac\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECancel pairing\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom addresses\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EType both addresses yourself, for example behind a reverse proxy.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocal network\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server and the Mac are on the same network.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETailscale\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBoth are on the same tailnet. Tailscale has to run on the server's machine itself, not only in the Silo Tailscale plugin.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHow the server and the Mac reach each other\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load this server’s addresses, so a pairing can’t be created yet.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopied\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECreate pairing\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a Mac with Apple silicon as a transcode node. It converts video with its own hardware.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Mac reported an address outside your network or Tailscale. Use custom addresses.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnother node already uses the Mac's address.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server reached the Mac but couldn't read what it can do.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Mac's FFmpeg didn't pass the VideoToolbox check. See the node's log on the Mac.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomething else answers at the Mac's address. Check the port, or use custom addresses.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server can't reach the Mac. If the Mac's firewall is on, allow incoming connections for the Silo node, or use custom addresses.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAddress the server uses for the Mac\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EName\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis looks like a public address, so the node's video would leave your network. Use a local or Tailscale address if you can.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Mac needs Apple silicon and a user who stays signed in. On a Mac mini without a display, turn on automatic login, and keep it from sleeping.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAddress the Mac uses for this server\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Mac is installing. The server is checking it can reach it…\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is ready and converts video with VideoToolbox.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis pairing expired. Start again.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Mac keeps trying until this pairing expires.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis pairing was cancelled.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting for the Mac…\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen Terminal on the Mac, paste this command, and press Return. It works once, within an hour.\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETerminal\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd a Mac\u202C"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis connection isn't encrypted. Use it only on a network you trust.\u202C"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -59241,6 +59501,45 @@
     {
       "type": 0,
       "value": "\u200F\u202EDelete node\u202C"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202ELibrary folder this node may not read:\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E library folders this node may not read:\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe node sees these folders but may not read them. Fix the folder permissions, or on a Mac allow the node in System Settings › Privacy & Security › Files & Folders. Until then, jobs for files in them run on another node or the server.\u202C"
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -59787,6 +60086,64 @@
     {
       "type": 0,
       "value": "\u200F\u202ETranscode Node 1\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd folder\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe node may not read this folder. Fix its permissions, or on a Mac allow the node in System Settings › Privacy & Security › Files & Folders.\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELibrary folders on this node\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly needed when this node mounts the library at other paths than the server, such as a Mac that mounts an SMB share under /Volumes. Folders you don't list are read at the server's path.\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFill in both folders as full paths that start with /.\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe node can't see this folder. Check that the share is mounted on it.\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESame folder on this node\u202C"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove folder \u202C"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFolder on the server\u202C"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -60789,6 +61146,45 @@
     {
       "type": 0,
       "value": "\u200F\u202ENet\u202C"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202ELibrary folder missing on this node:\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E library folders missing on this node:\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EJobs for files in a missing folder run on another node or the server until the folder is back on this node.\u202C"
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -78804,6 +79200,36 @@
     {
       "type": 0,
       "value": "\u200F\u202ETranscode from the 1080p version instead of the 4K file when both exist.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETranscode preset\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBalanced\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETrades encoding speed and stream capacity against picture quality for transcoded playback.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQuality\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESpeed\u202C"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -151429,6 +151855,12 @@
       "value": "\u200F\u202ECouldn't check settings compatibility\u202C"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChange brightness\u202C"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -159103,6 +159535,60 @@
       "value": "\u200F\u202EBackground & Position\u202C"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet separate subtitle brightness for SDR, HDR, and Dolby Vision playback. Dims text, ASS, and PGS subtitles without transparency.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for Dolby Vision playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDolby Vision brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for HDR10, HDR10+, and HLG playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHDR brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreview range\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness for standard dynamic range playback.\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESDR brightness\u202C"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness\u202C"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -159587,6 +160073,46 @@
     {
       "type": 0,
       "value": "\u200F\u202EBackground opacity\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBrightness\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlaying in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDims text, ASS, and PGS subtitles without making them transparent.\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDolby Vision\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHDR\u202C"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESDR\u202C"
     }
   ],
   "web.settings.subtitlePanel.close": [

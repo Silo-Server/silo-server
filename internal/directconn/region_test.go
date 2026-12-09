@@ -19,6 +19,7 @@ import (
 
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
+	"github.com/darthShadow/shunpike/coordination/signaling"
 	"github.com/darthShadow/shunpike/engine"
 	"tailscale.com/derp"
 	"tailscale.com/types/key"
@@ -724,10 +725,10 @@ func TestRegionDropLog(t *testing.T) {
 			defer mu.Unlock()
 			closes[reason] += n
 		}
-		stats := func() server.RegionStats {
+		stats := func() signaling.RegionStats {
 			mu.Lock()
 			defer mu.Unlock()
-			return server.RegionStats{Drops: maps.Clone(drops), Closes: maps.Clone(closes)}
+			return signaling.RegionStats{Drops: maps.Clone(drops), Closes: maps.Clone(closes)}
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))

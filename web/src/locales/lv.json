@@ -539,6 +539,12 @@
       "value": "Šo mezglu iestata servera izvietošanas konfigurācija. Noņemiet to tur un restartējiet API serverus, lai to pārvaldītu šeit."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Šīs savienošanas pārī derīguma termiņš ir beidzies, tā ir atcelta vai jau izmantota. Administrēšanas sadaļā vēlreiz sāciet darbību „Pievienot Mac”."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2266,6 +2272,12 @@
       "value": "Izslēgts"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Spilgtums tiek saglabāts tikai šajā ierīcē. Citās ierīcēs tiek izmantoti profila iestatījumi."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2786,6 +2798,18 @@
     {
       "type": 0,
       "value": "Subtitru izskats"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Iestatiet atsevišķu subtitru spilgtumu SDR, HDR un Dolby Vision atskaņošanai."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Subtitru spilgtums"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -41092,6 +41116,12 @@
       "value": ", lai pārietu uz citu administrēšanas lapu."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Subtitru spilgtums"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -62769,6 +62799,236 @@
       "value": "Nav atbilstības"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Atveriet Mac datorā lietotni Silo Node un ielīmējiet tajā šo tekstu. Tas darbojas vienu reizi, stundas laikā."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Lietotne Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Pievienot Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Atcelt savienošanu pārī"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Pielāgotas adreses"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Ievadiet abas adreses paši, piemēram, ja izmantojat reverso starpniekserveri."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokālais tīkls"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Serveris un Mac dators ir vienā tīklā."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Abi ir vienā tailnet tīklā. Tailscale ir jādarbojas pašā servera datorā, ne tikai Silo Tailscale spraudnī."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Kā serveris un Mac dators sasniedz viens otru"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt šī servera adreses, tāpēc savienošanu pārī vēl nevar izveidot."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Nokopēts"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopēt"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Izveidot savienošanu pārī"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Izmantojiet Mac datoru ar Apple silicon procesoru kā pārkodēšanas mezglu. Tas pārveido video, izmantojot savu aparatūru."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac dators norādīja adresi ārpus jūsu tīkla vai Tailscale tīkla. Izmantojiet pielāgotas adreses."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Mac datora adresi jau izmanto cits mezgls."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Serveris sasniedza Mac datoru, taču neizdevās nolasīt tā iespējas."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Mac datora FFmpeg neizturēja VideoToolbox pārbaudi. Skatiet mezgla žurnālu Mac datorā."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Mac datora adresē atbild kas cits. Pārbaudiet portu vai izmantojiet pielāgotas adreses."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Serveris nevar sasniegt Mac datoru. Ja Mac datorā ir ieslēgts ugunsmūris, atļaujiet ienākošos savienojumus Silo mezglam vai izmantojiet pielāgotas adreses."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adrese, ko serveris izmanto Mac datoram"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nosaukums"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Šī, šķiet, ir publiska adrese, tāpēc mezgla video atstātu jūsu tīklu. Ja iespējams, izmantojiet lokālo vai Tailscale adresi."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac datoram ir nepieciešams Apple silicon procesors un lietotājs, kura sesija paliek aktīva. Mac mini datorā bez displeja ieslēdziet automātisko pierakstīšanos un neļaujiet tam pāriet miega režīmā."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adrese, ko Mac dators izmanto šim serverim"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Notiek instalēšana Mac datorā. Serveris pārbauda, vai var to sasniegt…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Mezgls "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ir gatavs un pārveido video, izmantojot VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Šīs savienošanas pārī derīguma termiņš ir beidzies. Sāciet no jauna."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac dators turpinās mēģināt, līdz beigsies šīs savienošanas pārī derīguma termiņš."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Šī savienošana pārī tika atcelta."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Gaida Mac datoru…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Atveriet Mac datorā lietotni Terminal, ielīmējiet šo komandu un nospiediet Return. Tā darbojas vienu reizi, stundas laikā."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Pievienot Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Šis savienojums nav šifrēts. Izmantojiet to tikai uzticamā tīklā."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -63251,6 +63511,55 @@
     {
       "type": 0,
       "value": "Dzēst mezglu"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mapes, kuras šis mezgls nedrīkst lasīt:"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mape, kuru šis mezgls nedrīkst lasīt:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mapes, kuras šis mezgls nedrīkst lasīt:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Mezgls redz šīs mapes, taču nedrīkst tās lasīt. Izlabojiet mapju atļaujas vai Mac datorā atļaujiet mezglam piekļuvi sadaļā Sistēmas iestatījumi › Privātums un drošība › Faili un mapes. Līdz tam darbi ar failiem šajās mapēs tiek veikti citā mezglā vai serverī."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -63789,6 +64098,64 @@
     {
       "type": 0,
       "value": "Pārkodēšanas mezgls 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Pievienot mapi"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Mezgls nedrīkst lasīt šo mapi. Izlabojiet tās atļaujas vai Mac datorā atļaujiet mezglam piekļuvi sadaļā Sistēmas iestatījumi › Privātums un drošība › Faili un mapes."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Bibliotēkas mapes šajā mezglā"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Nepieciešams tikai tad, ja šis mezgls bibliotēku montē citos ceļos nekā serveris, piemēram, Mac dators, kas montē SMB koplietojumu mapē /Volumes. Mapes, kuras nenorādāt, tiek lasītas servera ceļā."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Aizpildiet abas mapes kā pilnus ceļus, kas sākas ar /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Mezgls neredz šo mapi. Pārbaudiet, vai koplietojums tajā ir montēts."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Tā pati mape šajā mezglā"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Noņemt mapi "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Mape serverī"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -64817,6 +65184,67 @@
     {
       "type": 0,
       "value": "Tīkls"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šajā mezglā trūkst "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mapju:"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šajā mezglā trūkst "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mapes:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šajā mezglā trūkst "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mapju:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Darbi ar failiem trūkstošā mapē tiek veikti citā mezglā vai serverī, līdz mape atkal ir pieejama šajā mezglā."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -83389,6 +83817,36 @@
     {
       "type": 0,
       "value": "Pārkodēt no 1080p versijas, nevis 4K faila, ja ir pieejami abi."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Pārkodēšanas sākotnējais iestatījums"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Līdzsvarots"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pārkodētai atskaņošanai līdzsvaro kodēšanas ātrumu un straumju jaudu pret attēla kvalitāti."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvalitāte"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Ātrums"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -158733,6 +159191,12 @@
       "value": "Neizdevās pārbaudīt iestatījumu saderību"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Mainīt spilgtumu"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -166660,6 +167124,60 @@
       "value": "Fons un novietojums"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Iestatiet atsevišķu subtitru spilgtumu SDR, HDR un Dolby Vision atskaņošanai. Aptumšo teksta, ASS un PGS subtitrus bez caurspīdīguma."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums Dolby Vision atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums HDR10, HDR10+ un HLG atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Priekšskatījuma diapazons"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums standarta dinamiskā diapazona atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Spilgtums"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -167140,6 +167658,46 @@
     {
       "type": 0,
       "value": "Fona necaurredzamība"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Spilgtums"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Tiek atskaņots formātā "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Aptumšo teksta, ASS un PGS subtitrus, nepadarot tos caurspīdīgus."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

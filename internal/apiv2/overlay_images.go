@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/overlays"
 )
 
@@ -208,7 +209,7 @@ func (reg *Registry) serveOverlayImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tag := EntityTag{Opaque: ref}
-	w.Header().Set(directCacheControl, "public, max-age=31536000, immutable")
+	w.Header().Set(directCacheControl, artworkkey.CacheMonth)
 	w.Header().Set(etagField, tag.String())
 	w.Header().Set(contentTypeOptions, "nosniff")
 	w.Header().Set("Content-Security-Policy", overlayImageContentSecurityPolicy)

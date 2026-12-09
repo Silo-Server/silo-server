@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/transcodenode"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -399,6 +402,106 @@ func TestNVENCSDRBaseInitialAndThawedRecipeUseIdenticalFFmpegArgs(t *testing.T) 
 	}
 	if !strings.Contains(initialArgs, "hwdownload,format=p010le") {
 		t.Fatalf("10-bit NVENC SDR-base args did not preserve p010le: %s", initialArgs)
+	}
+}
+
+func TestSeekReanchorPreservesFrozenTranscodePresetV3(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	handler := newKeyedPlaybackHandler(manager)
+
+	filePath := filepath.Join(t.TempDir(), "movie.mkv")
+	if err := os.WriteFile(filePath, []byte("video"), 0o644); err != nil {
+		t.Fatalf("write movie: %v", err)
+	}
+	file := &models.MediaFile{
+		ID: 42, FilePath: filePath, Container: "mkv", Duration: 7200,
+		VideoTracks: []models.VideoTrack{{Codec: "h264", Profile: "high", BitDepth: 8, Width: 1920, Height: 1080, Interlaced: false, FrameRate: "24000/1001"}},
+		AudioTracks: []models.AudioTrack{{Codec: "aac", Channels: 2}},
+	}
+	plan := &playback.PlanV3{PlanID: "plan:preset-freeze", Delivery: playback.DeliveryTranscodeHLSV3}
+	session, err := manager.StartSession(7, "profile-1", file.ID, playback.PlayTranscode, true)
+	if err != nil {
+		t.Fatalf("start playback session: %v", err)
+	}
+	transcodeDir := t.TempDir()
+	argsPath := filepath.Join(t.TempDir(), "thawed-args.txt")
+	ffmpegPath := writePlaybackArgsRecordingFFmpegV3(t, argsPath)
+
+	// Freeze while server config is "quality", then switch server config to "speed".
+	currentPreset := playback.TranscodePresetQuality
+	handler.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{
+			FFmpegPath:       ffmpegPath,
+			TranscodeDir:     transcodeDir,
+			TranscodeEnabled: true,
+			HWAccel:          playback.HWAccelNone,
+			TranscodePreset:  currentPreset,
+		}
+	}
+	initial := playback.PlannerResultV3{
+		Plan: plan, PlayMethod: playback.PlayTranscode, TranscodeAudio: true,
+		TargetVideoCodec: "h264", TargetAudioCodec: "aac", TargetResolution: "720p", TargetBitrateKbps: 2000,
+		SubtitleTrackIndex: -1, SubtitleTransportTrackIndex: -1,
+	}
+	recipe, err := handler.freezeExecutableRecipeV3(context.Background(), file, initial)
+	if err != nil {
+		t.Fatalf("freeze recipe: %v", err)
+	}
+	if recipe.TranscodePreset != playback.TranscodePresetQuality {
+		t.Fatalf("frozen recipe TranscodePreset = %q, want %q", recipe.TranscodePreset, playback.TranscodePresetQuality)
+	}
+
+	currentPreset = playback.TranscodePresetSpeed
+	thawed := recipe.PlannerResult(plan)
+	if thawed.TranscodePreset != playback.TranscodePresetQuality {
+		t.Fatalf("thawed PlannerResult TranscodePreset = %q, want %q", thawed.TranscodePreset, playback.TranscodePresetQuality)
+	}
+
+	// Local seek reanchor must use frozen quality preset (-preset medium), not live speed (-preset superfast).
+	transport, transportErr := handler.prepareTransportV3(httptest.NewRequest(http.MethodPost, "/", nil), session, file, thawed, mediaAuthModeV3{})
+	if transportErr != nil {
+		t.Fatalf("prepare thawed local transport: %v", transportErr)
+	}
+	argsBytes, readErr := os.ReadFile(argsPath)
+	transport.rollback()
+	if readErr != nil {
+		t.Fatalf("read thawed FFmpeg args: %v", readErr)
+	}
+	args := string(argsBytes)
+	if !strings.Contains(args, "\n-preset\nmedium\n") || strings.Contains(args, "\n-preset\nsuperfast\n") {
+		t.Fatalf("local seek reanchor discarded frozen quality preset (got args):\n%s", args)
+	}
+
+	// Remote seek reanchor must also forward the frozen quality preset instead of live config.
+	var gotRemotePreset string
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/transcode/start" {
+			var startReq transcodenode.TranscodeStartRequest
+			if err := json.NewDecoder(r.Body).Decode(&startReq); err == nil {
+				gotRemotePreset = startReq.TranscodePreset
+			}
+			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{SessionID: startReq.SessionID, Status: "ready"})
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(remote.Close)
+
+	remoteTransport, remoteErr := handler.prepareRemoteTransportV3(
+		httptest.NewRequest(http.MethodPost, "/", nil),
+		session,
+		file,
+		thawed,
+		nodepool.Plan{TranscodeNode: &nodepool.Node{ID: 1, URL: remote.URL}},
+		preparedTimelineV3{},
+		mediaAuthModeV3{},
+	)
+	if remoteErr != nil {
+		t.Fatalf("prepare thawed remote transport: %v", remoteErr)
+	}
+	remoteTransport.rollback()
+	if gotRemotePreset != playback.TranscodePresetQuality {
+		t.Fatalf("remote seek reanchor TranscodePreset = %q, want %q", gotRemotePreset, playback.TranscodePresetQuality)
 	}
 }
 
