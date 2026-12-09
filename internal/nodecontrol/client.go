@@ -100,9 +100,8 @@ func sourceTransport() http.RoundTripper {
 // PinCoreKey makes the client reach the core over TLS that must present the
 // key whose lantls.Pin is pin, on the core URL's host and port whatever its
 // scheme says (lantls.PinnedURL): the API listener answers TLS and plain HTTP
-// on one port. A
-// node paired over a direct address gets the pin with its pairing
-// (SILO_CORE_SPKI_SHA256). Call it during construction.
+// on one port. A node paired over a direct address gets the pin with its
+// pairing (SILO_CORE_SPKI_SHA256). Call it during construction.
 func (c *Client) PinCoreKey(pin string) error {
 	pin = strings.TrimSpace(pin)
 	if pin == "" {
