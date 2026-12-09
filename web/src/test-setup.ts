@@ -1,11 +1,17 @@
 import "@testing-library/jest-dom";
 import { vi } from "vitest";
 
-import { loadAdminEnglishForTests } from "@/i18n";
+import { loadV2OperationsForTests } from "@/api/v2/operationsLoader";
+import { loadAdminEnglishForTests, loadExtraEnglishForTests } from "@/i18n";
 
-// Tests render admin pages and call admin helpers without the admin layout
-// that would load their text.
-await loadAdminEnglishForTests();
+// Tests render lazy routes, admin pages, and helpers without the route/admin
+// loaders that would fetch their catalog parts, and expect synchronous
+// operation ids on v2 errors under fake timers.
+await Promise.all([
+  loadExtraEnglishForTests(),
+  loadAdminEnglishForTests(),
+  loadV2OperationsForTests(),
+]);
 
 // Components render inside the app's message provider. Tests render them alone,
 // so every render and renderHook gets the English one, which formats from the

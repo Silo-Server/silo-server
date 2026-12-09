@@ -12,12 +12,14 @@ import { configDefaults } from "vitest/config";
 /// <reference types="vitest" />
 
 const PRECOMPRESS_MIN_BYTES = 1024;
-// Large lazy JS chunks (primarily the 40 precompiled locale catalogs, ~1.2-1.5 MB
-// each) dominate Brotli-11 CPU time while barely benefiting over quality 6.
+// Large lazy JS chunks (primarily the precompiled non-core locale catalogs)
+// compress with Brotli quality 10 rather than 11: ~10% smaller than quality 6
+// (~1.1 MiB off the embedded bundle) while adding only a few seconds to release
+// builds (PR builds skip precompression via SILO_SKIP_PRECOMPRESS=1).
 // Keep quality 11 for the launch chunks, CSS, WASM, and smaller JS chunks.
 const BROTLI_FAST_JS_MIN_BYTES = 512 * 1024;
 const BROTLI_QUALITY_MAX = 11;
-const BROTLI_QUALITY_LARGE_LAZY_JS = 6;
+const BROTLI_QUALITY_LARGE_LAZY_JS = 10;
 const EAGER_OR_VENDOR_CHUNK = /(?:^|[\\/])(?:index|vendor-react)-[A-Za-z0-9_-]+\.js$/;
 
 // Exported for vite.config.test.ts.
@@ -173,34 +175,110 @@ function themeBootScript(): Plugin {
 
 /** Messages the admin area shows; src/i18n/catalog.ts loads them only when it asks. */
 const ADMIN_MESSAGE_PREFIX = "web.admin.";
-const CATALOG_PART = /[\\/]src[\\/]locales[\\/][^\\/]+\.json\?part=(app|admin)$/;
+/**
+ * Non-launch route namespaces split into `?part=extra` and loaded alongside
+ * lazy routes so initial launch never downloads settings, collections, player,
+ * watch-party, setup, reader, or curator dialog strings up front.
+ */
+const EXTRA_MESSAGE_PREFIXES = [
+  "web.settings.",
+  "web.collections.",
+  "web.watchTogether.",
+  "watchParty.",
+  "web.player.",
+  "web.setup.",
+  "web.subtitles.",
+  "subtitleSearch.",
+  "web.reader.",
+  "web.markers.",
+  "marker.",
+  "web.recommendations.",
+  "web.person.",
+  "settingsManifest.",
+  "upNext.",
+  "bufferingQuality.",
+  "introSkip.",
+  "web.downloads.",
+  "web.home.rows.",
+  "web.home.addRow.",
+  "web.item.episodeOrder.",
+  "web.item.arrangeSeasons.",
+  "web.item.editMetadata.",
+  "web.item.split.",
+  "web.item.translate.",
+  "web.item.match.",
+  "web.item.images.",
+] as const;
+
+/** Sub-prefixes inside EXTRA_MESSAGE_PREFIXES used directly by the eager launch shell. */
+const EAGER_EXTRA_EXCEPTIONS = [
+  "web.settings.overlays.",
+  "web.settings.notifications.push.error.",
+  "web.settings.offlineChangeNotSaved",
+  "web.settings.profiles.limitReached",
+  "web.collections.builder.",
+  "web.collections.guidedRules.",
+  "web.collections.personalOwnership.",
+  "web.collections.posterCard.",
+  "web.player.bar.",
+  "web.player.episode.",
+  "web.player.error.",
+  "web.player.watch.",
+] as const;
+
+export type CatalogPart = "app" | "extra" | "admin";
+
+// Exported for vite.config.test.ts.
+export function catalogPartForKey(key: string): CatalogPart {
+  if (key.startsWith(ADMIN_MESSAGE_PREFIX)) return "admin";
+  if (EAGER_EXTRA_EXCEPTIONS.some((prefix) => key === prefix || key.startsWith(prefix))) {
+    return "app";
+  }
+  if (EXTRA_MESSAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) return "extra";
+  return "app";
+}
+
+const CATALOG_PART = /[\\/]src[\\/]locales[\\/][^\\/]+\.json\?part=(app|extra|admin)$/;
 
 /**
  * Serves one part of a generated catalog: `locales/<tag>.json?part=admin` holds
- * the `web.admin.*` messages and `?part=app` the rest, so admin text never
- * rides in the launch bundle. The part is still JSON, so Vite's JSON plugin
- * turns it into a module as it does the whole file.
+ * the `web.admin.*` messages, `?part=extra` holds lazy-route namespaces, and
+ * `?part=app` holds the core launch shell messages, so admin and lazy-route
+ * text never ride in the launch bundle. Each part is still JSON, so Vite's JSON
+ * plugin turns it into a module as it does the whole file.
  */
 // Exported for vite.config.test.ts.
 export function catalogParts(): Plugin {
-  // Both ?part=app and ?part=admin read the same locale JSON file (~3 MB each).
-  // Cache the split strings per (file, mtimeMs) so builds and test workers parse
-  // each catalog once instead of twice per load.
-  const cache = new Map<string, Promise<{ mtimeMs: number; app: string; admin: string }>>();
+  // ?part=app, ?part=extra and ?part=admin read the same locale JSON file
+  // (~3 MB each). Cache the split strings per (file, mtimeMs) so builds and
+  // test workers parse each catalog once instead of three times per load.
+  const cache = new Map<
+    string,
+    Promise<{ mtimeMs: number; app: string; extra: string; admin: string }>
+  >();
 
   function splitCatalog(file: string, mtimeMs: number) {
     return readFile(file, "utf8").then((raw) => {
       const messages = JSON.parse(raw) as Record<string, unknown>;
       const app: Record<string, unknown> = {};
+      const extra: Record<string, unknown> = {};
       const admin: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(messages)) {
-        if (key.startsWith(ADMIN_MESSAGE_PREFIX)) {
+        const part = catalogPartForKey(key);
+        if (part === "admin") {
           admin[key] = value;
+        } else if (part === "extra") {
+          extra[key] = value;
         } else {
           app[key] = value;
         }
       }
-      return { mtimeMs, app: JSON.stringify(app), admin: JSON.stringify(admin) };
+      return {
+        mtimeMs,
+        app: JSON.stringify(app),
+        extra: JSON.stringify(extra),
+        admin: JSON.stringify(admin),
+      };
     });
   }
 
@@ -225,7 +303,7 @@ export function catalogParts(): Plugin {
           throw err;
         }
       }
-      return match[1] === "admin" ? entry.admin : entry.app;
+      return entry[match[1] as CatalogPart];
     },
   };
 }

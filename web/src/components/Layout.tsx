@@ -49,14 +49,18 @@ import { catalogKeys } from "@/hooks/queries/keys";
 import { fetchCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { markCriticalContentLoaded, useCriticalContentLoaded } from "@/lib/startupPriority";
 import { useSettingsReturnPath } from "@/hooks/useSettingsReturnPath";
-import { useT } from "@/i18n";
+import { ensureExtraMessages, useT } from "@/i18n";
 import { useSidebarSwap } from "@/hooks/useSidebarSwap";
 import { getInitial } from "@/lib/text";
 
 // Only admins see the activity indicator, so everyone else skips downloading it.
 const ServerActivity = lazy(() => import("@/components/ServerActivity"));
 // Settings swap the app sidebar for their own; it loads with the settings pages.
-const UserSettingsSidebar = lazy(() => import("@/components/settings/UserSettingsSidebar"));
+const UserSettingsSidebar = lazy(() =>
+  Promise.all([import("@/components/settings/UserSettingsSidebar"), ensureExtraMessages()]).then(
+    ([module]) => module,
+  ),
+);
 
 // Tailwind's `lg`: the desktop sidebar shows and the phone header hides.
 const DESKTOP_MEDIA_QUERY = "(min-width: 64rem)";

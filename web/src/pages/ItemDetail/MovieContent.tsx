@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { leafUserData, type FileVersion, type ItemDetail } from "@/api/types";
 import { buildFieldFilterHref } from "@/pages/catalogSearchParams";
@@ -16,10 +16,7 @@ import CastCarousel from "@/components/CastCarousel";
 import MovieBoxSetRow from "@/components/boxsets/MovieBoxSetRow";
 import ItemCollectionsRow from "@/components/collections/ItemCollectionsRow";
 import { buildCrewGroups } from "@/components/castCrewGroups";
-import DownloadVersionPicker from "@/components/DownloadVersionPicker";
 import MediaLocations from "@/components/MediaLocations";
-import MatchItemDialog from "@/components/MatchItemDialog";
-import SplitItemDialog from "@/components/SplitItemDialog";
 import PageBack from "@/components/PageBack";
 import RecommendationGrid from "@/components/RecommendationGrid";
 import DetailHero from "./DetailHero";
@@ -32,8 +29,6 @@ import QualityBadges from "./components/QualityBadges";
 import ScoreRow from "./components/ScoreRow";
 import HeroCrewLine from "./components/HeroCrewLine";
 import MediaUserActionBar from "./components/MediaUserActionBar";
-import MediaInfoDialog from "./components/MediaInfoDialog";
-import SubtitleSearchDialog from "./components/SubtitleSearchDialog";
 import {
   selectDefaultPlaybackVariantVersion,
   selectedDownloadVersions,
@@ -52,6 +47,12 @@ import { useDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogethe
 import { hasMachineTranslation } from "./components/machineTranslation";
 import { useT } from "@/i18n";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
+
+const DownloadVersionPicker = lazy(() => import("@/components/DownloadVersionPicker"));
+const MatchItemDialog = lazy(() => import("@/components/MatchItemDialog"));
+const SplitItemDialog = lazy(() => import("@/components/SplitItemDialog"));
+const MediaInfoDialog = lazy(() => import("./components/MediaInfoDialog"));
+const SubtitleSearchDialog = lazy(() => import("./components/SubtitleSearchDialog"));
 
 export default function MovieContent({
   item,
@@ -371,43 +372,59 @@ export default function MovieContent({
           {canCurateMetadata && editOpen && (
             <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
           )}
-          {canCurateMetadata && (
-            <MatchItemDialog
-              key={item.content_id}
-              item={scopedItem}
-              open={matchOpen}
-              onOpenChange={setMatchOpen}
-              onReplaced={followReplacedItem}
-            />
+          {canCurateMetadata && matchOpen && (
+            <Suspense fallback={null}>
+              <MatchItemDialog
+                key={item.content_id}
+                item={scopedItem}
+                open={matchOpen}
+                onOpenChange={setMatchOpen}
+                onReplaced={followReplacedItem}
+              />
+            </Suspense>
           )}
-          {canCurateMetadata && (
-            <SplitItemDialog
-              key={`split-${item.content_id}`}
-              item={scopedItem}
-              open={splitOpen}
-              onOpenChange={setSplitOpen}
-            />
+          {canCurateMetadata && splitOpen && (
+            <Suspense fallback={null}>
+              <SplitItemDialog
+                key={`split-${item.content_id}`}
+                item={scopedItem}
+                open={splitOpen}
+                onOpenChange={setSplitOpen}
+              />
+            </Suspense>
           )}
-          <DownloadVersionPicker
-            open={downloadOpen}
-            onOpenChange={setDownloadOpen}
-            versions={downloadVersions}
-            partsInOrder
-            title={title}
-          />
-          <SubtitleSearchDialog
-            open={subtitleSearchOpen}
-            onOpenChange={setSubtitleSearchOpen}
-            version={selectedVersion}
-            title={title}
-          />
-          <MediaInfoDialog
-            open={mediaInfoOpen}
-            onOpenChange={setMediaInfoOpen}
-            versions={item.versions}
-            title={title}
-            initialFileId={mediaInfoFileId}
-          />
+          {downloadOpen && (
+            <Suspense fallback={null}>
+              <DownloadVersionPicker
+                open={downloadOpen}
+                onOpenChange={setDownloadOpen}
+                versions={downloadVersions}
+                partsInOrder
+                title={title}
+              />
+            </Suspense>
+          )}
+          {subtitleSearchOpen && (
+            <Suspense fallback={null}>
+              <SubtitleSearchDialog
+                open={subtitleSearchOpen}
+                onOpenChange={setSubtitleSearchOpen}
+                version={selectedVersion}
+                title={title}
+              />
+            </Suspense>
+          )}
+          {mediaInfoOpen && (
+            <Suspense fallback={null}>
+              <MediaInfoDialog
+                open={mediaInfoOpen}
+                onOpenChange={setMediaInfoOpen}
+                versions={item.versions}
+                title={title}
+                initialFileId={mediaInfoFileId}
+              />
+            </Suspense>
+          )}
           {watchTogether.sheet}
         </>
       }

@@ -13,9 +13,17 @@ import {
   ADMIN_MESSAGE_PREFIX,
   adminEnglishLoaded,
   englishMessage,
+  extraEnglishLoaded,
+  extraLoadFailure,
+  hasLocaleProvider,
+  loadExtraEnglish,
+  loadExtraTranslations,
   requestAdminMessages,
+  requestExtraMessages,
+  subscribeExtraRequest,
   type Messages,
 } from "./catalog";
+import { getAppLocale } from "@/lib/appLocale";
 
 /** Values for a plain-text message. */
 export type TextValues = Record<string, PrimitiveType>;
@@ -58,6 +66,8 @@ export function createAppIntl(tag: string, messages: Messages, formatLocale?: st
 }
 
 let current = createAppIntl("en", {});
+/** Whether `current` carries its language's extra part (see `extraMessagesReady`). */
+let currentHasExtra = false;
 /** Whether `current` carries its language's admin part (see `adminMessagesReady`). */
 let currentHasAdmin = false;
 const listeners = new Set<() => void>();
@@ -68,15 +78,80 @@ export function appIntl(): IntlShape {
 }
 
 /**
- * Called by `LocaleProvider` once a language's messages have loaded; `admin`
- * says they include the language's admin part.
+ * Called by `LocaleProvider` once a language's messages have loaded; `extra`
+ * and `admin` say which lazy parts are merged into `intl`.
  */
-export function setAppIntl(intl: IntlShape, options: { admin?: boolean } = {}): void {
+export function setAppIntl(
+  intl: IntlShape,
+  options: { extra?: boolean; admin?: boolean } = {},
+): void {
+  const extra = options.extra ?? false;
   const admin = options.admin ?? false;
-  if (intl === current && admin === currentHasAdmin) return;
+  if (intl === current && extra === currentHasExtra && admin === currentHasAdmin) return;
   current = intl;
+  currentHasExtra = extra;
   currentHasAdmin = admin;
   for (const listener of listeners) listener();
+}
+
+/**
+ * Whether lazy-route extra text renders in the current language: the English
+ * extra part has loaded and, outside English, so has the language's own.
+ */
+export function extraMessagesReady(): boolean {
+  return extraEnglishLoaded() && (currentHasExtra || current.locale === "en");
+}
+
+/**
+ * Ensures the lazy-route extra catalog part is loaded for the active language
+ * before a lazy route or dialog renders. Runs in parallel with `React.lazy`
+ * chunk imports so routes land with zero text flash and zero extra waterfall.
+ */
+export async function ensureExtraMessages(): Promise<void> {
+  requestExtraMessages();
+  if (extraMessagesReady()) return;
+
+  const catalog = getAppLocale().catalog;
+  // Start the chunk download immediately instead of waiting for LocaleProvider's
+  // effect commit; Vite/ESM module caching deduplicates it with LocaleProvider.
+  const preload =
+    catalog === "en" ? loadExtraEnglish() : loadExtraTranslations(catalog).then(() => undefined);
+
+  if (!hasLocaleProvider() || (catalog === "en" && current.locale === "en")) {
+    await preload;
+    return;
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const check = () => {
+      if (extraMessagesReady()) {
+        cleanup();
+        resolve();
+        return;
+      }
+      const failure = extraLoadFailure();
+      if (failure !== undefined) {
+        cleanup();
+        reject(failure instanceof Error ? failure : new Error(String(failure)));
+        return;
+      }
+      if (!hasLocaleProvider()) {
+        cleanup();
+        void preload.then(resolve, reject);
+      }
+    };
+    const unsubscribeIntl = subscribeAppIntl(check);
+    const unsubscribeExtra = subscribeExtraRequest(check);
+    const cleanup = () => {
+      unsubscribeIntl();
+      unsubscribeExtra();
+    };
+    void preload.catch((error: unknown) => {
+      cleanup();
+      reject(error instanceof Error ? error : new Error(String(error)));
+    });
+    check();
+  });
 }
 
 /**
@@ -293,11 +368,12 @@ export function formatWith(intl: IntlShape, id: MessageKey, values?: RichValues)
   }
   const english = englishMessage(id);
   if (!english) {
-    // Admin text before its part has loaded. Ask for it; components using
-    // `useT()` or `useAppLanguage()` re-render when it arrives.
+    // Admin or lazy-route extra text before its part has loaded. Ask for it;
+    // components using `useT()` or `useAppLanguage()` re-render when it arrives.
     if (import.meta.env.MODE === "test") throw new Error(`formatWith: ${id} is not loaded`);
     // Deferred: asking notifies LocaleProvider, which must not update during a render.
     if (id.startsWith(ADMIN_MESSAGE_PREFIX)) queueMicrotask(requestAdminMessages);
+    else queueMicrotask(requestExtraMessages);
     return "";
   }
   const translated = translation(intl, id);

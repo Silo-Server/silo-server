@@ -10,6 +10,7 @@ import { useIntentPrefetch, type IntentPrefetchMode } from "@/hooks/useIntentPre
 import { shouldUseRouteViewTransition, useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { markItemNavigationStart } from "@/lib/itemNavigationTiming";
 import { markNavigationDirection } from "@/lib/navigationHistory";
+import { prefetchItemDetail } from "@/pages/itemDetailRoute";
 
 type ViewTransitionLinkProps = LinkProps &
   React.AnchorHTMLAttributes<HTMLAnchorElement> & {
@@ -84,6 +85,7 @@ const ViewTransitionLink = forwardRef<HTMLAnchorElement, ViewTransitionLinkProps
     const prefetchDetail = useCallback(() => {
       if (onPrefetch) return onPrefetch();
       if (!queryClient || contentId === null) return Promise.resolve();
+      prefetchItemDetail();
       return prefetchCatalogItemDetail(queryClient, contentId, libraryId);
     }, [onPrefetch, queryClient, contentId, libraryId]);
     const intent = useIntentPrefetch(

@@ -3,13 +3,21 @@
 export type { MessageKey } from "@/locales/keys";
 export {
   adminMessagesRequested,
+  extraMessagesRequestVersion,
+  extraMessagesRequested,
   loadAdminEnglishForTests,
   loadAdminTranslations,
+  loadExtraEnglishForTests,
+  loadExtraTranslations,
   loadTranslations,
   PSEUDO_LOCALES_ENABLED,
+  registerLocaleProvider,
   requestAdminMessages,
+  requestExtraMessages,
   setAdminLoadError,
+  setExtraLoadError,
   subscribeAdminRequest,
+  subscribeExtraRequest,
   type Messages,
 } from "./catalog";
 export {
@@ -17,6 +25,7 @@ export {
   codeNumber,
   createAppIntl,
   englishText,
+  ensureExtraMessages,
   exactAmount,
   messageNumberingSystem,
   numberText,

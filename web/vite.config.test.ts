@@ -73,14 +73,14 @@ describe("precompressStaticAssets", () => {
     }
   });
 
-  it("uses quality 11 for eager chunks, css, wasm, and small js, and quality 6 for large lazy js", () => {
+  it("uses quality 11 for eager chunks, css, wasm, and small js, and quality 10 for large lazy js", () => {
     const large = 1024 * 1024;
     expect(brotliQualityForAsset("assets/index-Abc123.js", large)).toBe(11);
     expect(brotliQualityForAsset("assets/vendor-react-Abc123.js", large)).toBe(11);
     expect(brotliQualityForAsset("assets/jassub-worker-modern.wasm", large * 2)).toBe(11);
     expect(brotliQualityForAsset("assets/index-Abc123.css", large)).toBe(11);
     expect(brotliQualityForAsset("assets/small-Abc123.js", 64 * 1024)).toBe(11);
-    expect(brotliQualityForAsset("assets/ar-CqUlOaGF.js", large)).toBe(6);
+    expect(brotliQualityForAsset("assets/ar-CqUlOaGF.js", large)).toBe(10);
   });
 });
 
@@ -105,13 +105,32 @@ describe("catalogParts", () => {
     return typeof code === "string" ? JSON.parse(code) : code;
   }
 
-  it("splits web.admin.* messages from the rest", async () => {
+  it("splits web.admin.* and lazy extra namespaces cleanly from the core app part", async () => {
     const file = path.join(dir, "src", "locales", "en.json");
     writeFileSync(
       file,
-      JSON.stringify({ "common.save": [1], "web.admin.users.title": [2], "web.administer": [3] }),
+      JSON.stringify({
+        "common.save": [1],
+        "web.admin.users.title": [2],
+        "web.administer": [3],
+        "web.settings.playback.title": [4],
+        "web.settings.overlays.position.topLeft": [5],
+        "web.watchTogether.lobby.title": [6],
+        "web.player.bar.play": [7],
+        "web.player.audioMenu.heading": [8],
+      }),
     );
-    expect(await load(`${file}?part=app`)).toEqual({ "common.save": [1], "web.administer": [3] });
+    expect(await load(`${file}?part=app`)).toEqual({
+      "common.save": [1],
+      "web.administer": [3],
+      "web.settings.overlays.position.topLeft": [5],
+      "web.player.bar.play": [7],
+    });
+    expect(await load(`${file}?part=extra`)).toEqual({
+      "web.settings.playback.title": [4],
+      "web.watchTogether.lobby.title": [6],
+      "web.player.audioMenu.heading": [8],
+    });
     expect(await load(`${file}?part=admin`)).toEqual({ "web.admin.users.title": [2] });
     expect(await load(file)).toBeNull();
   });

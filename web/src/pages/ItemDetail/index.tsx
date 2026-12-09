@@ -1,5 +1,5 @@
 import { useThemeMusic } from "./useThemeMusic";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { useAvailableUserLibraries, useUserLibraries } from "@/hooks/queries/libraries";
@@ -12,16 +12,7 @@ import PageBack from "@/components/PageBack";
 import PageUnavailable from "@/components/PageUnavailable";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { toast } from "sonner";
-import MovieContent from "@/pages/ItemDetail/MovieContent";
-import SeriesContent from "@/pages/ItemDetail/SeriesContent";
-import SeasonContent from "@/pages/ItemDetail/SeasonContent";
-import EpisodeContent from "@/pages/ItemDetail/EpisodeContent";
-import AudiobookContent from "@/pages/ItemDetail/AudiobookContent";
-import "@/pages/audiobooks/audiobooks.css";
-import EbookContent from "@/pages/ItemDetail/EbookContent";
-import MangaContent from "@/pages/ItemDetail/MangaContent";
 import ItemDetailSkeleton from "./ItemDetailSkeleton";
-import AudiobookDetailSkeleton from "./AudiobookDetailSkeleton";
 import {
   useSidebarItemDetailsReady,
   useSidebarItemEnteredFromHome,
@@ -32,6 +23,17 @@ import { markItemDetailShown } from "@/lib/itemNavigationTiming";
 import { useShowTitleArt } from "@/hooks/useTitleArt";
 import { isAudiobookLibraryType, isEbookLibraryType } from "@/pages/libraryPageSearchParams";
 import { useT } from "@/i18n";
+
+// Each media-type detail view loads on demand so opening a movie or series does
+// not download audiobook, ebook, manga, season, or episode views alongside it.
+const MovieContent = lazy(() => import("@/pages/ItemDetail/MovieContent"));
+const SeriesContent = lazy(() => import("@/pages/ItemDetail/SeriesContent"));
+const SeasonContent = lazy(() => import("@/pages/ItemDetail/SeasonContent"));
+const EpisodeContent = lazy(() => import("@/pages/ItemDetail/EpisodeContent"));
+const AudiobookContent = lazy(() => import("@/pages/ItemDetail/AudiobookContent"));
+const EbookContent = lazy(() => import("@/pages/ItemDetail/EbookContent"));
+const MangaContent = lazy(() => import("@/pages/ItemDetail/MangaContent"));
+const AudiobookDetailSkeleton = lazy(() => import("./AudiobookDetailSkeleton"));
 
 interface HomeItemTransitionShape {
   compact: boolean;
@@ -222,24 +224,26 @@ export default function ItemDetail() {
     if (detailShown && id) markItemDetailShown(id);
   }, [detailShown, id]);
 
+  const loadingFallback = loadingBookKind ? (
+    <div
+      data-testid={enteredItemFromHome ? "home-item-transition-shell" : undefined}
+      className={enteredItemFromHome ? "bg-background relative min-h-screen" : "relative"}
+      aria-busy="true"
+    >
+      <span className="sr-only">{t("web.detail.page.loadingDetails")}</span>
+      <PageBack />
+      <Suspense fallback={<ItemDetailSkeleton />}>
+        <AudiobookDetailSkeleton solid={enteredItemFromHome} kind={loadingBookKind} />
+      </Suspense>
+    </div>
+  ) : enteredItemFromHome ? (
+    <HomeItemTransitionShell key={id} item={item} />
+  ) : (
+    <ItemDetailSkeleton />
+  );
+
   if (loading || !itemDetailsReady) {
-    if (loadingBookKind) {
-      return (
-        <div
-          data-testid={enteredItemFromHome ? "home-item-transition-shell" : undefined}
-          className={enteredItemFromHome ? "bg-background relative min-h-screen" : "relative"}
-          aria-busy="true"
-        >
-          <span className="sr-only">{t("web.detail.page.loadingDetails")}</span>
-          <PageBack />
-          <AudiobookDetailSkeleton solid={enteredItemFromHome} kind={loadingBookKind} />
-        </div>
-      );
-    }
-    if (enteredItemFromHome) {
-      return <HomeItemTransitionShell key={id} item={item} />;
-    }
-    return <ItemDetailSkeleton />;
+    return loadingFallback;
   }
 
   if (!item) {
@@ -258,49 +262,59 @@ export default function ItemDetail() {
     return <ItemUnavailable key={`${id}:${libraryId ?? ""}`} libraryId={libraryId} />;
   }
 
+  let content;
   switch (item.type) {
     case "movie":
-      return (
+      content = (
         <MovieContent
           item={item as ItemDetail & { type: "movie" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />
       );
+      break;
     case "series":
-      return (
+      content = (
         <SeriesContent
           item={item as ItemDetail & { type: "series" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />
       );
+      break;
     case "season":
-      return <SeasonContent item={item as ItemDetail & { type: "season" }} libraryId={libraryId} />;
+      content = (
+        <SeasonContent item={item as ItemDetail & { type: "season" }} libraryId={libraryId} />
+      );
+      break;
     case "episode":
-      return (
+      content = (
         <EpisodeContent item={item as ItemDetail & { type: "episode" }} libraryId={libraryId} />
       );
+      break;
     case "audiobook":
-      return (
+      content = (
         <AudiobookContent item={item as ItemDetail & { type: "audiobook" }} libraryId={libraryId} />
       );
+      break;
     case "ebook":
-      return (
+      content = (
         <EbookContent
           item={item as ItemDetail & { type: "ebook" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />
       );
+      break;
     case "manga":
-      return (
+      content = (
         <MangaContent
           item={item as ItemDetail & { type: "manga" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />
       );
+      break;
     case "podcast":
       // Podcasts are listed in libraries, but no web page shows one yet.
       return (
@@ -324,4 +338,6 @@ export default function ItemDetail() {
         </div>
       );
   }
+
+  return <Suspense fallback={loadingFallback}>{content}</Suspense>;
 }

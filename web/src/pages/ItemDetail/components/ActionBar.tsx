@@ -547,15 +547,16 @@ export default function ActionBar({
       selectedVersion,
     ],
   );
-  // Prefetch the watch detail payload when the viewer reaches for Play, so the
-  // click can open the player and dispatch POST /api/v2/playback/start without
-  // a blocking watch-detail round trip. Doing it on intent rather than on mount
-  // keeps browsing from costing a watch-detail read for every page viewed. The
-  // player chunk is already warmed after sign-in (HOT_ROUTE_CHUNKS).
+  // Prefetch the watch detail payload and player chunk when the viewer reaches
+  // for Play, so the click can open the player and dispatch
+  // POST /api/v2/playback/start without waiting on either round trip. Doing it
+  // on intent keeps browsing and cold Home from downloading player code
+  // speculatively.
   const prefetchPlayback = useCallback(() => {
     if (!playHref) return;
     const parsed = parseWatchHref(playHref);
     if (!parsed) return;
+    void import("@/player/components/WatchPage").catch(() => undefined);
     const targetFileId = selectedVersion?.file_id ?? parsed.fileId;
     void queryClient.prefetchQuery({
       queryKey: itemKeys.watchDetail(parsed.contentId, targetFileId, parsed.libraryId),

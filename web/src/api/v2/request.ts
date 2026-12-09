@@ -24,9 +24,12 @@ import {
 } from "../client";
 import { API_READ_TIMEOUT_MS, startRequestDeadline } from "../requestDeadline";
 import { serverText } from "@/i18n";
-import { v2Operations } from "./operations";
+import type { v2Operations } from "./operations";
+import { cachedV2OperationId, resolveV2OperationId, syncV2OperationId } from "./operationsLoader";
 import { problemId } from "./problemId";
 import type { components, paths } from "./schema";
+
+export { resolveV2OperationId };
 
 // ---------------------------------------------------------------------------
 // Operation selection: `METHOD /path` literal -> generated operation type.
@@ -498,10 +501,11 @@ function buildUrl(
   return encoded ? `${url}?${encoded}` : url;
 }
 
-async function readBody(res: Response, operationId: string): Promise<unknown> {
+async function readBody(res: Response, key: V2OperationKey): Promise<unknown> {
   const text = await res.text();
   if (text.trim() === "") return undefined;
   if (!isJsonMediaType(res.headers.get("Content-Type"))) {
+    const operationId = cachedV2OperationId(key) ?? (await resolveV2OperationId(key));
     throw new V2TransportError(
       operationId,
       res.status,
@@ -512,6 +516,7 @@ async function readBody(res: Response, operationId: string): Promise<unknown> {
   try {
     return JSON.parse(text) as unknown;
   } catch {
+    const operationId = cachedV2OperationId(key) ?? (await resolveV2OperationId(key));
     throw new V2TransportError(
       operationId,
       res.status,
@@ -599,7 +604,7 @@ export async function withV2Deadline<T>(
 ): Promise<T> {
   const deadline = startRequestDeadline(
     timeoutMs,
-    () => new V2TimeoutError(v2Operations[key], timeoutMs),
+    () => new V2TimeoutError(syncV2OperationId(key), timeoutMs),
     callerSignal,
   );
   try {
@@ -666,13 +671,13 @@ export async function decodeV2Response<K extends V2OperationKey>(
   key: K,
   res: Response,
 ): Promise<V2Result<K>> {
-  const operationId: string = v2Operations[key];
   if (res.ok) {
-    const decoded = await readBody(res, operationId);
+    const decoded = await readBody(res, key);
     return brand(decoded as SuccessOf<OperationOf<K>>);
   }
 
-  const body = await readBody(res, operationId);
+  const body = await readBody(res, key);
+  const operationId = cachedV2OperationId(key) ?? (await resolveV2OperationId(key));
   if (!isProblem(body)) {
     throw new V2TransportError(
       operationId,

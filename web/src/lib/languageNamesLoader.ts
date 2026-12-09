@@ -5,10 +5,9 @@ import { subscribeAppLocale } from "@/lib/appLocale";
 
 type LanguageNames = typeof import("@/lib/languageNames");
 
-// languageNames.ts bundles the formatjs DisplayNames polyfill and its English
-// locale data so every browser shows the same names. Card overlays render on
-// the launch screen, so they load it on first use instead of pulling it into
-// the entry chunk.
+// Card overlays render on the launch screen, so they load languageNames.ts on
+// first use instead of pulling it (and its lazy DisplayNames polyfill imports)
+// into the entry chunk.
 let languageNames: LanguageNames | null = null;
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();

@@ -14,7 +14,7 @@ import {
 import { SiloBrand } from "@/components/SiloBrand";
 import { findLibraryType } from "@/components/admin/libraries/libraryTypes";
 import { useAuth } from "@/hooks/useAuth";
-import { useT } from "@/i18n";
+import { requestAdminMessages, requestExtraMessages, useT } from "@/i18n";
 import { useSidebarEntrance, type SidebarSwap } from "@/hooks/useSidebarSwap";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
@@ -204,9 +204,16 @@ interface AppSidebarProps {
  * than a blank frame while the chunks arrive.
  */
 function preloadSettings() {
+  requestExtraMessages();
   void import("@/pages/SettingsLayout");
   void import("@/components/settings/UserSettingsSidebar");
   void import("@/pages/settings/PlaybackSettings");
+}
+
+function preloadAdmin() {
+  requestAdminMessages();
+  requestExtraMessages();
+  void import("@/components/AdminLayout").catch(() => undefined);
 }
 
 interface ResolvedPrimaryMenuLink {
@@ -1115,6 +1122,8 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
             <Link
               to="/admin"
               onClick={onNavigate}
+              onPointerEnter={preloadAdmin}
+              onFocus={preloadAdmin}
               className={navLinkClass("/admin")}
               aria-current={isActive("/admin") ? "page" : undefined}
             >

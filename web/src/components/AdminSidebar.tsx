@@ -28,6 +28,7 @@ import { useBuildInfo } from "@/hooks/queries/admin/system";
 import { useAdminRequestCounts } from "@/hooks/queries/admin/requests";
 import { useAdminIssueCounts } from "@/hooks/queries/admin/issues";
 import { usePrefetchAdminServerSettings } from "@/hooks/queries/admin/settings";
+import { preloadAdminSettingsPage } from "@/pages/admin-settings/adminSettingsRoutes";
 import { cn } from "@/lib/utils";
 import { numberText, useT } from "@/i18n";
 
@@ -44,8 +45,9 @@ interface AdminSidebarProps {
 
 const SETTINGS_PREFIX = "/admin/settings/";
 
-function preloadSettingsPages() {
-  void import("@/pages/admin-settings/AdminSettingsLayout");
+function preloadSettingsPage(href: string) {
+  void import("@/pages/admin-settings/AdminSettingsLayout").catch(() => undefined);
+  preloadAdminSettingsPage(href.slice(SETTINGS_PREFIX.length));
 }
 
 function useSessionCount() {
@@ -194,7 +196,7 @@ export default function AdminSidebar({
   function intentFor(item: AdminNavItem) {
     if (!item.href.startsWith(SETTINGS_PREFIX)) return undefined;
     return () => {
-      preloadSettingsPages();
+      preloadSettingsPage(item.href);
       prefetchSettings();
     };
   }
