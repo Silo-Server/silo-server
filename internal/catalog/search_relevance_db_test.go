@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -243,6 +244,79 @@ func TestSearchTextFoldMatchesGoPostgres(t *testing.T) {
 	for i, input := range inputs {
 		if want := foldSearchDiacritics(input); got[i] != want {
 			t.Errorf("fold_search_diacritics(%q) = %q, Go folds it to %q", input, got[i], want)
+		}
+	}
+}
+
+// TestRankingWindowIDsMatchCursorPagesDB keeps the id-only read behind
+// filterRankingWindow (PreviewCursorIDs) in step with PreviewCursorPage: the
+// same ids in the same order with the same continuation cursors, across sorts,
+// scopes, work grouping, and access, on one page and across many.
+func TestRankingWindowIDsMatchCursorPagesDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	library, id := seedSearchRelevanceFixture(t, pool)
+	ctx := t.Context()
+	var ids []string
+	for _, name := range []string{"dexter-pilot", "godfather", "good-place", "palace", "godfather-2", "dexter", "star-wars", "shogun", "missing", "dark-place", "star-wars-rebels", "dexter-new-blood"} {
+		ids = append(ids, id(name))
+	}
+	p := &MeilisearchSearchProvider{itemRepo: NewItemRepository(pool)}
+	sorted := func(field, order string) QueryDefinition {
+		return QueryDefinition{Sort: QuerySort{Field: field, Order: order}}
+	}
+	inLibrary := sorted(defaultSortField, "desc")
+	inLibrary.LibraryIDs = []int{library}
+	for _, tc := range []struct {
+		name string
+		req  CatalogSearchRequest
+	}{
+		{"relevance", CatalogSearchRequest{}},
+		{"relevance grouped by work", CatalogSearchRequest{GroupByWork: true}},
+		{"title descending", CatalogSearchRequest{Definition: sorted(querySortTitle, "desc")}},
+		{"year", CatalogSearchRequest{Definition: sorted(querySortYear, querySortAsc)}},
+		{"movie scope", CatalogSearchRequest{Definition: QueryDefinition{MediaScope: "movie"}}},
+		{"date added in one allowed library", CatalogSearchRequest{Definition: inLibrary, Access: AccessFilter{AllowedLibraryIDs: []int{library}}}},
+	} {
+		executor, def, access, err := p.rankingWindowExecutor(tc.req, ids)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		for _, limit := range []int{2, cursorPageMax} {
+			var pageIDs, idIDs []string
+			var pageNext, idNext []*QueryCursor
+			for after := (*QueryCursor)(nil); ; {
+				page, err := executor.PreviewCursorPage(ctx, def, access, limit, after, false)
+				if err != nil {
+					t.Fatalf("%s/%d: PreviewCursorPage: %v", tc.name, limit, err)
+				}
+				for _, item := range page.Items {
+					pageIDs = append(pageIDs, item.ContentID)
+				}
+				if pageNext = append(pageNext, page.Next); !page.HasMore {
+					break
+				}
+				after = page.Next
+			}
+			for after := (*QueryCursor)(nil); ; {
+				page, err := executor.PreviewCursorIDs(ctx, def, access, limit, after)
+				if err != nil {
+					t.Fatalf("%s/%d: PreviewCursorIDs: %v", tc.name, limit, err)
+				}
+				idIDs = append(idIDs, page.IDs...)
+				if idNext = append(idNext, page.Next); !page.HasMore {
+					break
+				}
+				after = page.Next
+			}
+			if len(pageIDs) < 2 {
+				t.Fatalf("%s/%d: fixture matched %d ids; the comparison needs a real window", tc.name, limit, len(pageIDs))
+			}
+			if !slices.Equal(idIDs, pageIDs) {
+				t.Errorf("%s/%d: ids = %v, want %v", tc.name, limit, idIDs, pageIDs)
+			}
+			if !reflect.DeepEqual(idNext, pageNext) {
+				t.Errorf("%s/%d: continuation cursors differ", tc.name, limit)
+			}
 		}
 	}
 }

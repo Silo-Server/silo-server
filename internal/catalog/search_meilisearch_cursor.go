@@ -254,13 +254,9 @@ func (p *MeilisearchSearchProvider) keywordRankingWindow(ctx context.Context, in
 	return ids, nil
 }
 
-// The source is the provider's bounded ranking window, never the full catalog.
-// Apply structured filters/custom ordering and work representatives in SQL,
-// then retain those IDs as the immutable session ranking.
-func (p *MeilisearchSearchProvider) filterRankingWindow(ctx context.Context, req CatalogSearchRequest, ids []string) ([]string, error) {
-	if len(ids) == 0 {
-		return ids, nil
-	}
+// rankingWindowExecutor builds the cursor query that filters and orders the
+// provider's ranking window ids. A relevance sort keeps the provider's order.
+func (p *MeilisearchSearchProvider) rankingWindowExecutor(req CatalogSearchRequest, ids []string) (*QueryExecutor, QueryDefinition, AccessFilter, error) {
 	def := req.Definition
 	relevance := def.Sort.Field == "" || def.Sort.Field == searchSortRelevance
 	if relevance {
@@ -268,7 +264,7 @@ func (p *MeilisearchSearchProvider) filterRankingWindow(ctx context.Context, req
 	}
 	executor, outer, access, err := p.itemRepo.searchCandidatesExecutor(def, req.Access, "SELECT unnest($1::text[])", []any{ids})
 	if err != nil {
-		return nil, err
+		return nil, QueryDefinition{}, AccessFilter{}, err
 	}
 	executor.GroupByWork = req.GroupByWork
 	if relevance {
@@ -277,10 +273,24 @@ func (p *MeilisearchSearchProvider) filterRankingWindow(ctx context.Context, req
 			{expression: cursorContentIDExpression, kind: cursorKindText, nullsLast: true},
 		}
 	}
+	return executor, outer, access, nil
+}
+
+// The source is the provider's bounded ranking window, never the full catalog.
+// Apply structured filters/custom ordering and work representatives in SQL,
+// then retain those IDs as the immutable session ranking.
+func (p *MeilisearchSearchProvider) filterRankingWindow(ctx context.Context, req CatalogSearchRequest, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return ids, nil
+	}
+	executor, outer, access, err := p.rankingWindowExecutor(req, ids)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]string, 0, len(ids))
 	var after *QueryCursor
 	for {
-		page, err := executor.PreviewCursorIDs(ctx, outer, access, 200, after)
+		page, err := executor.PreviewCursorIDs(ctx, outer, access, cursorPageMax, after)
 		if err != nil {
 			return nil, err
 		}
