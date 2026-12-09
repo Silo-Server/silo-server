@@ -16,7 +16,14 @@ import { findLibraryType } from "@/components/admin/libraries/libraryTypes";
 import { useAuth } from "@/hooks/useAuth";
 import { useIntentPrefetch } from "@/hooks/useIntentPrefetch";
 import { speculationAllowed } from "@/lib/intentPrefetch";
-import { requestAdminMessages, requestExtraMessages, useT } from "@/i18n";
+import {
+  ensureExtraMessages,
+  loadAdminTranslations,
+  requestAdminMessages,
+  requestExtraMessages,
+  useT,
+} from "@/i18n";
+import { getAppLocale } from "@/lib/appLocale";
 import { useSidebarEntrance, type SidebarSwap } from "@/hooks/useSidebarSwap";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
@@ -213,11 +220,19 @@ function preloadSettings() {
   void import("@/pages/settings/PlaybackSettings");
 }
 
-/** The admin area's code and text, warmed when the Admin link shows intent. */
+/**
+ * The admin area's code and text, warmed when the Admin link shows intent. The
+ * returned promise settles once the code and both catalogs have, so the
+ * prefetch slot stays taken until then.
+ */
 function preloadAdmin(): Promise<unknown> {
   requestAdminMessages();
   requestExtraMessages();
-  return import("@/components/AdminLayout").catch(() => undefined);
+  return Promise.allSettled([
+    import("@/components/AdminLayout"),
+    loadAdminTranslations(getAppLocale().catalog),
+    ensureExtraMessages(),
+  ]);
 }
 
 interface ResolvedPrimaryMenuLink {
