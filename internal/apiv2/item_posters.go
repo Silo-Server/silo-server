@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/Silo-Server/silo-server/internal/artworkserve"
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/imagecache"
@@ -342,7 +343,7 @@ func (h *itemPosterHandler) serveStored(w http.ResponseWriter, r *http.Request, 
 		writeProblem(w, r, unavailable("artwork storage"))
 		return
 	}
-	serveStoredArtwork(w, r, h.store, h.repair, key, func() string { return itemPosterProxyCache })
+	artworkserve.Serve(w, r, h.store, h.repair, key, func() string { return itemPosterProxyCache }, artworkErrors)
 }
 
 // serveRemotePoster downloads a poster that is not cached through fetcher,

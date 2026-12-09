@@ -55,7 +55,7 @@ func TestEngineRestartDropsTheOldEnginesConfirmations(t *testing.T) {
 		endpoint := netip.MustParseAddrPort("203.0.113.9:4000")
 		setPath := func(e *lifecycleEngine) {
 			e.stateMu.Lock()
-			e.paths = map[protocol.NodeKey]engine.PathStatus{principal.NodeKey: {Class: pathClassDirect, Endpoint: endpoint}}
+			e.paths = map[protocol.NodeKey]engine.PathStatus{principal.NodeKey: {Class: engine.PathDirect, Endpoint: endpoint}}
 			e.stateMu.Unlock()
 		}
 		setPath(f.engines[0])

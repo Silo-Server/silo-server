@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -26,7 +25,6 @@ func extendedArtworkImagesHandler(item *models.MediaItem, extras []string) (*Ima
 	detailSvc.SetImageResolver(resolver)
 	return &ImagesHandler{
 		codec:     NewResourceIDCodec(),
-		images:    NewImageCache(time.Hour, time.Now),
 		itemRepo:  fakeImageItemRepo{item: item},
 		detailSvc: detailSvc,
 		backdrops: fakeExtraBackdrops{item.ContentID: extras},
@@ -75,7 +73,7 @@ func TestHandleItemImageServesExtendedArtwork(t *testing.T) {
 		{"Backdrop", "0", "/bb/backdrop/"},
 		{"Backdrop", "1", "/gg-1/backdrop/"},
 		{"Backdrop", "2", "/hh-2/backdrop/"},
-		// A repeat answers from the route cache, which keys each index apart.
+		// A repeat answers the same, each index apart.
 		{"Backdrop", "1", "/gg-1/backdrop/"},
 		{"Backdrop", "", "/bb/backdrop/"},
 	} {

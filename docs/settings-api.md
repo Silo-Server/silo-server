@@ -774,6 +774,12 @@ The manifest's `allowed_scopes` decides where each key may be written, and its
 like clients. For example, a TV value applies to tvOS and Android TV but not to
 a phone or browser.
 
+Manifest revision 32 adds `playback.subtitle_brightness` to the generic setting value operations.
+It accepts a nonempty object with optional `sdr`, `hdr`, and `dolbyVision` fields, each an integer
+from 10 to 100. A value at `profile_device` scope takes precedence over the entire `profile`
+value. The resolver returns the selected object as stored, and clients use 100 for each omitted
+field. With no stored value, the resolver returns all three fields at 100.
+
 ### Explicit values
 
 Use the explicit operations to edit or clear one scope, without resolving

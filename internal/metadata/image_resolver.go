@@ -387,7 +387,12 @@ func (r *PluginImageResolver) resolveStoredBatch(ctx context.Context, resolver a
 				if value.ExpiresAt != nil {
 					expiry = minURLExpiry(expiry, *value.ExpiresAt)
 				}
+				// The cache bound goes on ExpiresAt only; the issuer's own
+				// LinkExpiresAt stays as given. The result names the key it
+				// served, and is exact only when that is the requested rung.
 				value.ExpiresAt = &expiry
+				value.Key = key
+				value.Exact = key == entry.originalPath
 				out[entry.originalPath] = value
 			}
 		}

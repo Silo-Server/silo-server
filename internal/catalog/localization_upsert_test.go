@@ -96,12 +96,12 @@ func TestClearMatchTextDB(t *testing.T) {
 		CREATE TEMP TABLE media_item_localizations (LIKE public.media_item_localizations INCLUDING DEFAULTS INCLUDING INDEXES);
 		INSERT INTO media_item_localizations (content_id, language, title, sort_title, overview, tagline, poster_path, poster_thumbhash,
 			backdrop_path, backdrop_thumbhash, logo_path, overview_source, tagline_source)
-		VALUES ('fixed', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', '', 'provider', 'ai'),
-		       ('fixed', 'de', 'Falsch', 'falsch', 'Manuell', 'Maschine', 'poster.jpg', '', '', '', '', 'manual', 'ai'),
-		       ('locked', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', '', 'provider', 'ai'),
-		       ('titlelock', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', '', 'provider', 'ai'),
-		       ('textlock', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', '', 'provider', 'ai'),
-		       ('other', 'fr', 'Autre', 'autre', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', '', 'provider', 'provider');
+		VALUES ('fixed', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
+		       ('fixed', 'de', 'Falsch', 'falsch', 'Manuell', 'Maschine', 'poster.jpg', '', '', '', 'poster.jpg', 'manual', 'ai'),
+		       ('locked', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
+		       ('titlelock', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
+		       ('textlock', 'fr', 'Mauvais', 'mauvais', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'ai'),
+		       ('other', 'fr', 'Autre', 'autre', 'Résumé', 'Accroche', 'poster.jpg', '', '', '', 'poster.jpg', 'provider', 'provider');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -137,8 +137,13 @@ func TestClearMatchTextDB(t *testing.T) {
 		if g := [6]string{got.Title, got.SortTitle, got.Overview, got.OverviewSource, got.Tagline, got.TaglineSource}; g != tc.want {
 			t.Errorf("%s/%s: title/sort/overview/source/tagline/source = %q, want %q", tc.id, tc.language, g, tc.want)
 		}
-		if got.PosterPath != "poster.jpg" {
-			t.Errorf("%s/%s: poster = %q, want it untouched", tc.id, tc.language, got.PosterPath)
+		// The previous title's artwork goes whatever the locks; another item keeps its own.
+		wantArt := ""
+		if tc.id == "other" {
+			wantArt = "poster.jpg"
+		}
+		if got.PosterPath != wantArt || got.LogoPath != wantArt {
+			t.Errorf("%s/%s: poster = %q, logo = %q, want %q", tc.id, tc.language, got.PosterPath, got.LogoPath, wantArt)
 		}
 	}
 }

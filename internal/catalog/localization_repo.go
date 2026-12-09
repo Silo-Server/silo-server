@@ -93,13 +93,25 @@ func (r *MediaItemLocalizationRepository) Upsert(ctx context.Context, loc *model
 	return nil
 }
 
-// ClearMatchText empties an item's localized text in every language, after a
-// correction of its match: the text describes the previous title. Upsert can't,
-// since an empty value never blanks stored text. keepTitle and keepText hold the
-// fields an admin locked, and manual translations stay, as Upsert keeps them.
-// Artwork stays for the artwork pass to decide.
+// ClearMatchText empties an item's localized text and artwork in every
+// language, after a correction of its match: both describe the previous title.
+// Upsert can't, since an empty value never blanks stored text, and a write
+// rebuilds only the language it fetched. keepTitle and keepText hold the fields
+// an admin locked, and manual translations stay, as Upsert keeps them. Localized
+// artwork is always provider artwork, and a locked slot never serves it, so all
+// of it goes. ClearLocalizedMatchTx does the same inside the identity write.
 func (r *MediaItemLocalizationRepository) ClearMatchText(ctx context.Context, contentID string, keepTitle, keepText bool) error {
-	_, err := r.pool.Exec(ctx, `
+	return clearLocalizedMatch(ctx, r.pool, contentID, keepTitle, keepText)
+}
+
+// ClearLocalizedMatchTx is ClearMatchText in tx, so the clear commits or rolls
+// back with the corrected identity.
+func ClearLocalizedMatchTx(ctx context.Context, tx pgx.Tx, contentID string, keepTitle, keepText bool) error {
+	return clearLocalizedMatch(ctx, tx, contentID, keepTitle, keepText)
+}
+
+func clearLocalizedMatch(ctx context.Context, db itemExecer, contentID string, keepTitle, keepText bool) error {
+	_, err := db.Exec(ctx, `
 		UPDATE media_item_localizations SET
 			title = CASE WHEN $2 THEN title ELSE '' END,
 			sort_title = CASE WHEN $2 THEN sort_title ELSE '' END,
@@ -107,11 +119,14 @@ func (r *MediaItemLocalizationRepository) ClearMatchText(ctx context.Context, co
 			overview_source = CASE WHEN $3 OR overview_source = 'manual' THEN overview_source ELSE 'provider' END,
 			tagline = CASE WHEN $3 OR tagline_source = 'manual' THEN tagline ELSE '' END,
 			tagline_source = CASE WHEN $3 OR tagline_source = 'manual' THEN tagline_source ELSE 'provider' END,
+			poster_path = '', poster_source_path = '', poster_thumbhash = '',
+			backdrop_path = '', backdrop_source_path = '', backdrop_thumbhash = '',
+			logo_path = '', logo_source_path = '',
 			updated_at = NOW()
 		WHERE content_id = $1
 	`, contentID, keepTitle, keepText)
 	if err != nil {
-		return fmt.Errorf("clearing media item localization text: %w", err)
+		return fmt.Errorf("clearing media item localization text and artwork: %w", err)
 	}
 	return nil
 }
@@ -228,6 +243,38 @@ func (r *MediaItemLocalizationRepository) GetByContentIDs(ctx context.Context, c
 			return nil, scanErr
 		}
 		result[loc.ContentID] = loc
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating media item localizations: %w", err)
+	}
+	return result, nil
+}
+
+// ListByContentID returns every stored language's localization of one title,
+// read by the table's primary key.
+func (r *MediaItemLocalizationRepository) ListByContentID(ctx context.Context, contentID string) ([]*models.MediaItemLocalization, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT content_id, language, title, sort_title, overview, tagline,
+		       poster_path, poster_source_path, poster_thumbhash,
+		       backdrop_path, backdrop_source_path, backdrop_thumbhash,
+		       logo_path, logo_source_path,
+		       overview_source, tagline_source,
+		       created_at, updated_at
+		FROM media_item_localizations
+		WHERE content_id = $1
+		ORDER BY language
+	`, contentID)
+	if err != nil {
+		return nil, fmt.Errorf("querying media item localizations: %w", err)
+	}
+	defer rows.Close()
+	var result []*models.MediaItemLocalization
+	for rows.Next() {
+		loc, scanErr := scanMediaItemLocalization(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		result = append(result, loc)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating media item localizations: %w", err)
@@ -445,6 +492,34 @@ func (r *SeasonLocalizationRepository) GetBySeasonIDs(ctx context.Context, seaso
 			return nil, scanErr
 		}
 		result[loc.SeasonContentID] = loc
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating season localizations: %w", err)
+	}
+	return result, nil
+}
+
+// ListBySeasonID returns every stored language's localization of one season,
+// read by the table's primary key.
+func (r *SeasonLocalizationRepository) ListBySeasonID(ctx context.Context, seasonContentID string) ([]*models.SeasonLocalization, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT season_content_id, language, title, overview, poster_path, poster_source_path, poster_thumbhash,
+		       overview_source, created_at, updated_at
+		FROM season_localizations
+		WHERE season_content_id = $1
+		ORDER BY language
+	`, seasonContentID)
+	if err != nil {
+		return nil, fmt.Errorf("querying season localizations: %w", err)
+	}
+	defer rows.Close()
+	var result []*models.SeasonLocalization
+	for rows.Next() {
+		loc, scanErr := scanSeasonLocalization(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		result = append(result, loc)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating season localizations: %w", err)

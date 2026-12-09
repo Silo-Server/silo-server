@@ -448,8 +448,8 @@ follows the wire rule.
    with subprotocol `derp`. The client applies `ack_decimation` and
    `receive_window_mib` to new direct connections after each refetch. First-party
    engine: pass the base URL as `coordclient.Options.BaseURL` and return the
-   ticket from `Options.Headers`; start `n4.Policy` from `n4.DefaultClientPolicy()`
-   and set `ACKDecimation` and, in bytes, `StreamWindow`; `InitialStreamWindow`
+   ticket from `Options.Headers`; start `peerhttp3.Policy` from `peerhttp3.DefaultClientPolicy()`
+   and set `ACKDecimation` and, in bytes, `MaxStreamReceiveWindow`; `InitialStreamReceiveWindow`
    keeps the default of 4 MiB, and the module derives the connection windows
    from the stream windows.
 4. Media transport: send `media_transport=direct` on start, replan and the probe
@@ -489,7 +489,7 @@ follows the wire rule.
 
 `protocol_revision` names one version of the direct protocol between a client
 engine and the server. The shunpike module owns the value: `coordination/protocol`
-exports the string constant `ProtocolRevision`, and the server publishes it
+exports the string constant `Revision`, and the server publishes it
 unchanged. It is `"1"` today. It covers:
 
 - the registration and netmap JSON shapes, limits and decoder rules in the module's

@@ -2266,6 +2266,12 @@
       "value": "Izslēgts"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Spilgtums tiek saglabāts tikai šajā ierīcē. Citās ierīcēs tiek izmantoti profila iestatījumi."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2786,6 +2792,18 @@
     {
       "type": 0,
       "value": "Subtitru izskats"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Iestatiet atsevišķu subtitru spilgtumu SDR, HDR un Dolby Vision atskaņošanai."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Subtitru spilgtums"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -41090,6 +41108,12 @@
     {
       "type": 0,
       "value": ", lai pārietu uz citu administrēšanas lapu."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Subtitru spilgtums"
     }
   ],
   "web.admin.devices.title": [
@@ -158733,6 +158757,12 @@
       "value": "Neizdevās pārbaudīt iestatījumu saderību"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Mainīt spilgtumu"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -166660,6 +166690,60 @@
       "value": "Fons un novietojums"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Iestatiet atsevišķu subtitru spilgtumu SDR, HDR un Dolby Vision atskaņošanai. Aptumšo teksta, ASS un PGS subtitrus bez caurspīdīguma."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums Dolby Vision atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums HDR10, HDR10+ un HLG atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Priekšskatījuma diapazons"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums standarta dinamiskā diapazona atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Spilgtums"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -167140,6 +167224,46 @@
     {
       "type": 0,
       "value": "Fona necaurredzamība"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Spilgtums"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Tiek atskaņots formātā "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Aptumšo teksta, ASS un PGS subtitrus, nepadarot tos caurspīdīgus."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

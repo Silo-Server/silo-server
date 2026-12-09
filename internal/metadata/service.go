@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
@@ -737,6 +738,9 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		}
 	}
 
+	// prepareProcessRequest adds the stored provider IDs to the caller's.
+	caller := req
+	caller.ProviderIDs = maps.Clone(req.ProviderIDs)
 	var err error
 	req, err = s.prepareProcessRequest(ctx, req)
 	if err != nil {
@@ -781,7 +785,19 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	}
 
 	var final ProcessResult
-	for _, language := range languages {
+	for i, language := range languages {
+		// A pass can correct the match (an Identify, or a manual refresh
+		// with a corrected NFO) and drop the stored IDs it didn't keep. A
+		// later pass reads the stored IDs again, so it fetches with the
+		// corrected set and doesn't write the previous match's IDs back.
+		if i > 0 {
+			next := caller
+			next.ContentID = req.ContentID
+			next.ProviderIDs = maps.Clone(caller.ProviderIDs)
+			if req, err = s.prepareProcessRequest(ctx, next); err != nil {
+				return nil, err
+			}
+		}
 		langReq := req
 		langReq.Language = language
 		langReq.AdoptLanguage = adoptTarget != "" && strings.EqualFold(language, adoptTarget)
@@ -3033,6 +3049,19 @@ func (s *MetadataService) mergeAndPersist(
 	canonicalLanguage, isCanonicalWrite := canonicalMetadataLanguage(req, existingItem, locked)
 	// Read once, so artwork and text in this write follow the same setting.
 	fallbackLanguage := s.FallbackLanguage()
+	// An enrichment write carries no artwork, and the image handling below
+	// would read the missing images as "no artwork": it would drop artwork
+	// still waiting to be cached. The item keeps exactly what is stored. Only
+	// a write in the item's own language picks the base row's artwork.
+	handleArtwork := isCanonicalWrite && !req.enrichmentOnly
+	// The stored artwork the merge and the artwork pass start from. A
+	// correction drops the previous match's, so only the new match fills it;
+	// a write that doesn't handle artwork leaves it as stored.
+	storedArtwork := existingItem
+	if corrected && handleArtwork {
+		storedArtwork = withoutPreviousMatchArtwork(existingItem)
+	}
+
 	switch {
 	case isCanonicalWrite:
 		// Fallback text belongs to the provider IDs it was fetched with, so it
@@ -3074,7 +3103,7 @@ func (s *MetadataService) mergeAndPersist(
 
 	mergeLocked := locked
 	if existingItem != nil {
-		existingResult := itemToMetadataResult(existingItem)
+		existingResult := itemToMetadataResult(storedArtwork)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.recordedStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.sameRunStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.rejectedIdentityProviderIDs)
@@ -3154,7 +3183,7 @@ func (s *MetadataService) mergeAndPersist(
 	// Build the item for persistence.
 	now := time.Now()
 	item := metadataResultToItem(accumulator, contentType)
-	carryItemOnlyArtwork(item, existingItem)
+	carryItemOnlyArtwork(item, storedArtwork)
 	item.DefaultMetadataLanguage = canonicalLanguage
 	item.MatchedAt = &now
 	item.LastRefreshed = &now
@@ -3183,10 +3212,6 @@ func (s *MetadataService) mergeAndPersist(
 	// unlocked; clients then load provider artwork straight from providers.
 	keepStored := s.autoCacheImages.Load() || artworkLocked(item)
 
-	// An enrichment write carries no artwork, and the image handling below
-	// would read the missing images as "no artwork": it would drop artwork
-	// still waiting to be cached. The item keeps exactly what is stored.
-	handleArtwork := isCanonicalWrite && !req.enrichmentOnly
 	if req.enrichmentOnly {
 		keepStoredArtwork(item, existingItem)
 	}
@@ -3209,29 +3234,29 @@ func (s *MetadataService) mergeAndPersist(
 			stored = clearStoredItemArtwork(item)
 		} else {
 			// So does a poster taken from the video.
-			stored = clearFramePoster(item, existingItem)
+			stored = clearFramePoster(item, storedArtwork)
 		}
 		applyBestImages(item, images, imageMode, req.Language, fallbackLanguage)
 		stored.restoreUnfilled(item)
 		// With local art unusable a pending local source is dropped too, so
 		// an unlocked slot's source is the provider image it serves.
-		keepUnconfirmedLocalItemArtwork(localArt, item, existingItem, s.localArtworkUsable())
+		keepUnconfirmedLocalItemArtwork(localArt, item, storedArtwork, s.localArtworkUsable())
 		item.PosterThumbhash = mergedImageThumbhash(
-			existingImagePath(existingItem, ImagePoster),
-			existingImageThumbhash(existingItem, ImagePoster),
+			existingImagePath(storedArtwork, ImagePoster),
+			existingImageThumbhash(storedArtwork, ImagePoster),
 			item.PosterPath,
 			"",
 		)
 		item.BackdropThumbhash = mergedImageThumbhash(
-			existingImagePath(existingItem, ImageBackdrop),
-			existingImageThumbhash(existingItem, ImageBackdrop),
+			existingImagePath(storedArtwork, ImageBackdrop),
+			existingImageThumbhash(storedArtwork, ImageBackdrop),
 			item.BackdropPath,
 			"",
 		)
 	}
 
 	if handleArtwork {
-		queuedFrom := withoutReplacedFramePoster(item, existingItem)
+		queuedFrom := withoutReplacedFramePoster(item, storedArtwork)
 		prepareItemImagesForQueue(item, queuedFrom, keepStored, req.Mode == ModeIdentify)
 		dropGoneItemOnlyArtwork(localArt, item, images)
 		applyLocalArtworkFallback(item, queuedFrom, images, req.Language, fallbackLanguage)
@@ -3257,10 +3282,17 @@ func (s *MetadataService) mergeAndPersist(
 	// Identify of a book, the admin naming the book, counts as one too; the
 	// answers it fetches supply the claims again.
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
+	// A correction empties what it keeps outside the item row. The credits go
+	// before the new identity is stored: afterwards a retry is no correction,
+	// and nothing would clear them. Credits the new match does list replace the
+	// stored ones later on. The localized text and artwork go with the
+	// identity write.
+	var clearLocalizations *localizationClear
 	if corrected {
-		if err := s.clearPreviousMatchRows(ctx, contentID, item, locked, mergeLocked); err != nil {
+		if err := s.clearUnlistedCredits(ctx, contentID, item, mergeLocked); err != nil {
 			return nil, err
 		}
+		clearLocalizations = &localizationClear{keepTitle: isFieldLocked(locked, FieldName), keepText: isFieldLocked(locked, FieldOverview)}
 	}
 	persistedContentID, err := s.persistItemAndProviderIDs(
 		ctx,
@@ -3271,12 +3303,13 @@ func (s *MetadataService) mergeAndPersist(
 		len(durableIDs) == 0,
 		contentType,
 		itemWriteSteps{
-			identityChosen:  req.Mode == ModeIdentify,
-			clearChildEdits: replacesShow,
-			resetLocks:      resetsRow,
-			clearCredits:    (resetsRow || rebuildsRow) && creditsUnlisted(item, mergeLocked),
-			clearWorkClaims: clearsWorkClaims,
-			workClaims:      accumulator.WorkClaims,
+			identityChosen:     req.Mode == ModeIdentify,
+			clearLocalizations: clearLocalizations,
+			clearChildEdits:    replacesShow,
+			resetLocks:         resetsRow,
+			clearCredits:       (resetsRow || rebuildsRow) && creditsUnlisted(item, mergeLocked),
+			clearWorkClaims:    clearsWorkClaims,
+			workClaims:         accumulator.WorkClaims,
 		},
 	)
 	if err != nil {
@@ -3457,18 +3490,10 @@ func (s *MetadataService) mergeAndPersist(
 	}, nil
 }
 
-// clearPreviousMatchRows empties what a correction keeps outside the item row:
-// localized text and, when the new match lists none, credits. It runs before the
-// new identity is stored: afterwards a retry is no correction, and nothing would
-// clear them. Credits the new match does list replace the stored ones later on.
-func (s *MetadataService) clearPreviousMatchRows(ctx context.Context, contentID string, item *models.MediaItem, locked, creditLocks []MetadataField) error {
-	if s.itemLocalizationRepo != nil {
-		if err := s.itemLocalizationRepo.ClearMatchText(ctx, contentID, isFieldLocked(locked, FieldName), isFieldLocked(locked, FieldOverview)); err != nil {
-			return err
-		}
-	}
-	return s.clearUnlistedCredits(ctx, contentID, item, creditLocks)
-}
+// localizationClear is the itemWriteSteps step that empties a corrected
+// item's localized text and artwork; keepTitle and keepText hold the fields an
+// admin locked.
+type localizationClear struct{ keepTitle, keepText bool }
 
 // creditsUnlisted reports whether the merged item lists no credits and a lock
 // holds neither group, so the stored credits have to go.
@@ -3491,23 +3516,30 @@ func (s *MetadataService) clearUnlistedCredits(ctx context.Context, contentID st
 }
 
 // itemWriteSteps are the extra writes that commit with an item's identity
-// write: an Identify's choice, clearing a replaced show's season and episode
+// write: an Identify's choice, a correction clearing its localized text and
+// artwork, clearing a replaced show's season and episode
 // edits, a Reset to Provider dropping the item's locks and the credits its
 // providers no longer list, a reset, an identity correction or a book's
 // Identify dropping its work ids, and the work ids the providers' answers claim.
 type itemWriteSteps struct {
-	identityChosen  bool
-	clearChildEdits bool
-	resetLocks      bool
-	clearCredits    bool
-	clearWorkClaims bool
-	workClaims      []bookid.WorkClaims
+	identityChosen bool
+	// clearLocalizations empties the localized text and artwork a correction
+	// replaces (ClearMatchText); nil leaves them.
+	clearLocalizations *localizationClear
+	clearChildEdits    bool
+	resetLocks         bool
+	clearCredits       bool
+	clearWorkClaims    bool
+	workClaims         []bookid.WorkClaims
 }
 
 // forRetry is the steps for the write retried after conflict recovery. A row
 // recovery merged into holds its own edits and locks; a retry on the same row
 // still owes the clears its first attempt rolled back.
 func (w itemWriteSteps) forRetry(sameRow bool) itemWriteSteps {
+	if !sameRow {
+		w.clearLocalizations = nil
+	}
 	w.clearChildEdits = w.clearChildEdits && sameRow
 	w.resetLocks = w.resetLocks && sameRow
 	w.clearCredits = w.clearCredits && sameRow
@@ -3531,6 +3563,13 @@ func (s *MetadataService) persistItemAndProviderIDs(
 	if itemRepo, ok := s.itemRepo.(*catalog.ItemRepository); ok && s.dbPool != nil {
 		if providerRepo, ok := s.providerIDRepo.(*catalog.ProviderIDRepository); ok && providerRepo != nil {
 			return s.persistItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, providerIDs, isNew, existingItem, missingDurableIDs, contentType, steps)
+		}
+	}
+	// Without a transaction the clear goes first: if it fails, the identity
+	// stays as it was and a retry is still a correction that clears.
+	if lc := steps.clearLocalizations; lc != nil && s.itemLocalizationRepo != nil {
+		if err := s.itemLocalizationRepo.ClearMatchText(ctx, item.ContentID, lc.keepTitle, lc.keepText); err != nil {
+			return "", err
 		}
 	}
 	contentID, err := s.persistItemAndProviderIDsLegacy(ctx, item, providerIDs, isNew, existingItem, missingDurableIDs, contentType)
@@ -3562,6 +3601,15 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	}
 	if !isProviderIDUniqueConflict(err) {
 		return "", fmt.Errorf("persisting provider IDs for %s: %w", contentID, err)
+	}
+	// The rolled-back write took a correction's localization clear with it.
+	// Recovery may merge this row into the one holding the new identity, which
+	// copies its localization rows, the previous title's, into languages that
+	// row lacks. Clear them first, as the retry onto another row doesn't.
+	if lc := steps.clearLocalizations; lc != nil && s.itemLocalizationRepo != nil {
+		if err := s.itemLocalizationRepo.ClearMatchText(ctx, contentID, lc.keepTitle, lc.keepText); err != nil {
+			return "", err
+		}
 	}
 
 	reboundTo, dropped, recoverErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true, steps.identityChosen)
@@ -3654,7 +3702,12 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		}
 	}
 	if steps.clearChildEdits {
-		if err := catalog.ClearSeriesChildEditsTx(ctx, tx, item.ContentID); err != nil {
+		if err := clearPreviousShowChildren(ctx, tx, item.ContentID); err != nil {
+			return err
+		}
+	}
+	if lc := steps.clearLocalizations; lc != nil {
+		if err := catalog.ClearLocalizedMatchTx(ctx, tx, item.ContentID, lc.keepTitle, lc.keepText); err != nil {
 			return err
 		}
 	}
@@ -10416,6 +10469,37 @@ func withoutReplacedFramePoster(item, existing *models.MediaItem) *models.MediaI
 	trimmed := *existing
 	trimmed.PosterPath, trimmed.PosterThumbhash = "", ""
 	return &trimmed
+}
+
+// withoutPreviousMatchArtwork returns a copy of existing without the provider
+// artwork of the match an identity correction replaces. That artwork shows the
+// previous title, so a slot the new match has no image for must go empty, not
+// keep it. A locked slot, and art from the item's own folder (a sidecar or an
+// NFO's URL, which an Identify does not read again), an upload or a video
+// frame, stay.
+func withoutPreviousMatchArtwork(existing *models.MediaItem) *models.MediaItem {
+	trimmed := *existing
+	for _, field := range itemArtworkFields(&trimmed) {
+		if artworkSlotLocked(existing, field.imageType) || !isProviderArtwork(*field.path, *field.source) {
+			continue
+		}
+		*field.path, *field.source = "", ""
+		if field.thumbhash != nil {
+			*field.thumbhash = ""
+		}
+	}
+	return &trimmed
+}
+
+// isProviderArtwork reports whether a slot serves a metadata provider's image.
+// A slot with no recorded source (a row cached before sources were recorded)
+// is judged by its path: a provider link, or a cached copy outside the keys of
+// library artwork, uploads and video frames (artworkkey.IsLocal).
+func isProviderArtwork(path, source string) bool {
+	if source != "" {
+		return isRemoteImageSourcePath(source)
+	}
+	return isRemoteImageSourcePath(path) || (isCachedImagePath(path) && !artworkkey.IsLocal(strings.TrimSpace(path)))
 }
 
 // restoreUnfilled gives each slot no provider image filled its stored copy

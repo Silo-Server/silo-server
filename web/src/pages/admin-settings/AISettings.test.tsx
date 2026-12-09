@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -9,8 +10,9 @@ import AISettings from "./AISettings";
 
 stubRadixDom();
 
-const { settings, capabilitiesFailed, settingsLoad } = vi.hoisted(() => ({
+const { settings, capabilitiesFailed, settingsLoad, chatGPTStatus } = vi.hoisted(() => ({
   settings: { current: {} as Record<string, string> },
+  chatGPTStatus: { current: undefined as unknown },
   capabilitiesFailed: { current: false },
   settingsLoad: {
     state: "loaded" as "loaded" | "failed" | "notStarted",
@@ -59,11 +61,13 @@ vi.mock("@/hooks/queries/admin/chatgpt", () => ({
           isSuccess: true,
           isFetching: false,
         },
-  useChatGPTStatus: () => ({ data: undefined }),
+  useChatGPTStatus: () => ({ data: chatGPTStatus.current }),
   useChatGPTModels: () => ({ data: undefined }),
 }));
 vi.mock("@/hooks/useRestartKeys", () => ({ useRestartKeys: () => ({ has: () => false }) }));
-vi.mock("./AIProviders", () => ({ AIProvidersList: () => null }));
+vi.mock("./AIProviders", () => ({
+  AIProvidersList: ({ leading }: { leading?: ReactNode }) => leading ?? null,
+}));
 vi.mock("./ChatGPTConnection", () => ({ ChatGPTConnection: () => null }));
 
 const page = (
@@ -151,6 +155,69 @@ describe("AI text model edits stay where the admin can see them", () => {
 
     // Only the switch to the plan is staged.
     expect(screen.getByText("1 unsaved change")).toBeInTheDocument();
+  });
+});
+
+describe("The ChatGPT plan in the provider list", () => {
+  const account = (overrides: Record<string, unknown> = {}) => ({
+    client_id: "client",
+    email: "admin@example.com",
+    connected: true,
+    needs_login: false,
+    ...overrides,
+  });
+  const status = (accounts: unknown[], active = "client") => ({
+    accounts,
+    active_client_id: active,
+    attempt_id: "",
+    login_pending: false,
+    login_result: "idle",
+  });
+
+  beforeEach(() => {
+    settings.current = { "ai.auth_mode": "api_key", "ai.text_provider_id": "oa" };
+  });
+  afterEach(() => {
+    chatGPTStatus.current = undefined;
+  });
+
+  it("is not listed when it was never set up", () => {
+    render(page);
+    expect(screen.queryByText("ChatGPT plan")).not.toBeInTheDocument();
+  });
+
+  it("is not listed after its account signs out", () => {
+    // Signing out keeps the account in the list but clears the active one.
+    chatGPTStatus.current = status([account({ connected: false, needs_login: true })], "");
+    render(page);
+    expect(screen.queryByText("ChatGPT plan")).not.toBeInTheDocument();
+  });
+
+  it("is listed while its account is signed in", () => {
+    chatGPTStatus.current = status([account()]);
+    render(page);
+    expect(screen.getByText("ChatGPT plan")).toBeInTheDocument();
+  });
+
+  it("is listed while an account is signed in but none is active", () => {
+    // Signing out the active account, or a failed activation, leaves no active
+    // account while another one keeps its sign-in.
+    chatGPTStatus.current = status([account()], "");
+    render(page);
+    expect(screen.getByText("ChatGPT plan")).toBeInTheDocument();
+    expect(screen.getByText(/admin@example\.com/)).toBeInTheDocument();
+  });
+
+  it("is listed while its account's plan is rejected", () => {
+    chatGPTStatus.current = status([account({ connected: false, plan_ineligible: true })]);
+    render(page);
+    expect(screen.getByText(/admin@example\.com/)).toBeInTheDocument();
+  });
+
+  it("is listed while it serves text", () => {
+    settings.current = { "ai.auth_mode": "chatgpt" };
+    render(page);
+    expect(screen.getAllByText("ChatGPT plan").length).toBeGreaterThan(0);
   });
 });
 
