@@ -440,7 +440,8 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
 	out := mediarequests.SeasonRequestTitle{SeriesContentID: seriesID, Season: number, IMDbID: strings.TrimSpace(series.ImdbID), Title: series.Title}
-	out.TMDBID, _ = strconv.Atoi(strings.TrimSpace(series.TmdbID))
+	// A stored TMDB ID can carry a slug ("1931-show-name").
+	out.TMDBID, _ = strconv.Atoi(catalog.NormalizeTMDBID(series.TmdbID))
 	if tvdb, err := strconv.Atoi(strings.TrimSpace(series.TvdbID)); err == nil && tvdb > 0 {
 		out.TVDBID = &tvdb
 	}
