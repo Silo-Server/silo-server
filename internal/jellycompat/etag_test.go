@@ -40,6 +40,27 @@ func TestWriteJSONWithETag(t *testing.T) {
 		t.Errorf("POST naming the tag: status=%d, want 200", got.Code)
 	}
 
+	// The Infuse variant, whose image tags the middleware rewrites, has a
+	// tag of its own.
+	infuse := httptest.NewRequest(http.MethodGet, "/Items", nil)
+	infuse.Header.Set("User-Agent", "Infuse-Direct/7.1")
+	infuse.Header.Set("If-None-Match", etag)
+	rec := httptest.NewRecorder()
+	writeJSONWithETag(rec, infuse, small)
+	infuseTag := rec.Header().Get("ETag")
+	if rec.Code != http.StatusOK || infuseTag == etag {
+		t.Errorf("Infuse naming the plain tag: status=%d ETag=%q, want 200 with a tag other than %q", rec.Code, infuseTag, etag)
+	}
+	infuse.Header.Set("If-None-Match", infuseTag)
+	rec = httptest.NewRecorder()
+	writeJSONWithETag(rec, infuse, small)
+	if rec.Code != http.StatusNotModified {
+		t.Errorf("Infuse revalidation: status=%d, want 304", rec.Code)
+	}
+	if got := serve(http.MethodGet, small, infuseTag); got.Code != http.StatusOK {
+		t.Errorf("plain client naming the Infuse tag: status=%d, want 200", got.Code)
+	}
+
 	got := serve(http.MethodGet, large, "*")
 	want, _ := json.Marshal(large)
 	if got.Code != http.StatusOK || got.Header().Get("ETag") != "" || !bytes.Equal(bytes.TrimSpace(got.Body.Bytes()), want) {
