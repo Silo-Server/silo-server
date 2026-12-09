@@ -806,10 +806,20 @@ second or two of the change (longer while a large scan drains). A subsequent
 request then reads current committed file metadata. The eviction reaches other
 API servers only through Redis. With several API servers and no Redis, only the
 server that drained the change evicts it; the others keep serving the old badge
-until their entry expires, so run such a deployment with Redis. A change to
-subtitle tracks alone or an episode renumbering is not evicted and shows once
-the entry expires, as does any change whose eviction was lost. Clients must
-fetch again to update their existing cards.
+until their entry expires, so run such a deployment with Redis. These changes
+are not evicted and show once the entry expires, as does any change whose
+eviction was lost:
+
+- a change to subtitle tracks alone;
+- a change to episode numbering or listing, which moves the episodes a
+  multi-episode file covers without touching the file;
+- for a series card, a change to a file not yet linked to an episode, or to the
+  files of a series whose episode content IDs name another series or none (a
+  series without a provider ID, or one that absorbed another series' episodes
+  in a merge);
+- book and podcast cards.
+
+Clients must fetch again to update their existing cards.
 
 Recently added TV groups a show's new episodes by arrival time. An episode
 first seen within 2 hours of the show's previous arrival joins that arrival's
@@ -835,8 +845,9 @@ one background rebuild runs, readers may use the previous membership for at most
 30 seconds from the first read after invalidation, capped by its original expiry.
 An idle scope retains that original expiry until a reader requests the refresh. Repeated scans and failed refreshes
 cannot extend that deadline. Cold or expired membership requires a fresh build;
-an older in-flight build cannot replace the current generation. Badge summaries
-and per-profile playability are recomputed during this grace period.
+an older in-flight build cannot replace the current generation. Per-profile
+playability is recomputed during this grace period; badge summaries come from
+the badge cache described under Home and library section cards.
 
 ## Continue Watching row
 

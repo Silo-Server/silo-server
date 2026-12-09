@@ -27,10 +27,13 @@ import (
 //
 //   - subtitle-only changes: subtitle_tracks and external_subtitles are not in
 //     the trigger, so the subtitle badge can lag until the entry expires;
-//   - episode renumbering, which moves the episodes a multi-episode file
-//     covers without touching the file;
-//   - episodes whose content ID names no series (an unanchored series), whose
-//     change cannot reach the series card;
+//   - episode renumbering or a listing change (unlisted, file numbers), which
+//     moves the episodes a multi-episode file covers without touching the
+//     file;
+//   - episodes whose content ID names no series (an unanchored series), or
+//     another series than the one that now holds them (a merge moves episodes
+//     without re-keying them), whose change cannot reach the series card;
+//   - series files not linked to an episode, which the outbox skips;
 //   - files of items the outbox skips (books, podcasts);
 //   - delivery is at most once: an event lost to a Redis outage or a full
 //     subscriber buffer evicts nothing.
