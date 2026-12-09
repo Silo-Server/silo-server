@@ -368,7 +368,7 @@ func configureTranscodeNodeLogging(ctx context.Context, cfg *config.Config, remo
 
 	buffer := logstream.NewBuffer[opslog.Entry](logstream.StreamApp, logBufferSize)
 	stopShipping := startLogDrain(func(ctx context.Context) {
-		opslog.Ship(ctx, buffer.Chan(), nodecontrol.MaxLogBatchEntries, transcodeNodeLogInterval, client.ShipLogs)
+		opslog.Ship(ctx, buffer.Chan(), nodecontrol.MaxLogBatchEntries, transcodeNodeLogInterval, logDrainStopTimeout, client.ShipLogs)
 	})
 	// Outermost, so stderr, telemetry and the log shipped to the core all see
 	// relay URLs, which are capabilities on this host, replaced by the name

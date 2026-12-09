@@ -2,6 +2,7 @@ package nodecontrol
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"fmt"
 	"net/http"
@@ -454,5 +455,42 @@ func TestHealthChangedAnnouncesTheNodesDrainChange(t *testing.T) {
 	want := cache.ChannelAdmin + " " + cache.EventNodeDrainChanged + " 7"
 	if got := f.bus.published(); len(got) != 1 || got[0] != want {
 		t.Fatalf("published %v, want [%s]", got, want)
+	}
+}
+
+// Gzip-encoded bodies on report and log routes are decompressed within
+// MaxBodyBytes; a gzip bomb expanding beyond MaxBodyBytes is refused with 413,
+// and an unknown Content-Encoding gets 415.
+func TestGzipBodyLimitAndUnsupportedEncoding(t *testing.T) {
+	f := newControlFixture(t)
+	key := f.addNode(7, "gpu-7")
+
+	var bomb bytes.Buffer
+	gz := gzip.NewWriter(&bomb)
+	chunk := bytes.Repeat([]byte("a"), 32<<10)
+	for written := 0; written <= MaxBodyBytes+32<<10; written += len(chunk) {
+		if _, err := gz.Write(chunk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if bomb.Len() >= MaxBodyBytes {
+		t.Fatalf("compressed bomb unexpectedly large: %d", bomb.Len())
+	}
+
+	for _, path := range []string{PathReport, PathLogs} {
+		got := f.serve(7, key, http.MethodPost, path, bomb.Bytes(), http.Header{"Content-Encoding": {"gzip"}})
+		if got.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("%s gzip bomb: %d, want 413", path, got.Code)
+		}
+		if got.Header().Get(headerAcceptEncoding) != "gzip" {
+			t.Fatalf("%s missing %s header", path, headerAcceptEncoding)
+		}
+		unsupported := f.serve(7, key, http.MethodPost, path, []byte(`{}`), http.Header{"Content-Encoding": {"br"}})
+		if unsupported.Code != http.StatusUnsupportedMediaType {
+			t.Fatalf("%s unsupported encoding: %d, want 415", path, unsupported.Code)
+		}
 	}
 }
