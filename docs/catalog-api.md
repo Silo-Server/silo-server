@@ -758,7 +758,8 @@ episodes do not. The list holds both episodes still to air and aired ones still 
 compares `air_date` (a calendar date, no time zone) with its own local date, treating today and
 later as upcoming. An episode whose `still_is_episode_still` is `false` carries series artwork in
 `still_url`, not a still of its own. A season the catalog only knows from its episodes (no season
-row) answers an empty list.
+row) answers an empty list, and 404 when none of its episodes is in a library, as item detail does;
+the request state below answers the same 404.
 
 Season pages show these episodes as cards among the ones the library has: upcoming ones faded with
 their air date, missing ones marked missing, with more than three missing episodes in a row folded
