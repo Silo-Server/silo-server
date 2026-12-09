@@ -38,14 +38,15 @@ func (f fullFileRead) ListByContentIDs(ctx context.Context, ids []string) (map[s
 func TestDetailFilesMatchFullReadDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 	ctx := t.Context()
-	ids, wantRepair := seedDetailFileMovies(t, pool)
+	ids, wantRepair, unreadable := seedDetailFileMovies(t, pool)
 	repo := NewFileRepository(pool)
 	fullFiles, err := repo.ListByContentIDs(ctx, ids)
 	if err != nil {
 		t.Fatalf("full file read: %v", err)
 	}
 	// A saved marker thumbnail shows only under its segment's identity, which
-	// hashes the stored file, so it is written once the file exists.
+	// hashes the stored file (file_hash included), so it is written once the
+	// file exists.
 	for _, id := range ids {
 		file := fullFiles[id][0]
 		intro := models.EffectiveMarkerSegments(file)[0]
@@ -92,7 +93,10 @@ func TestDetailFilesMatchFullReadDB(t *testing.T) {
 				t.Fatalf("%s: %s has no single-version detail in the full read", tc.name, id)
 			}
 			if !tc.opts.SkipPlaybackPreviews && len(want[id].Versions[0].MarkerPreviews) == 0 {
-				t.Fatalf("%s: %s shows no marker preview, so the fixture cannot catch a lost marker_thumbnails column", tc.name, id)
+				t.Fatalf("%s: %s shows no marker preview, so the fixture cannot catch a lost marker_thumbnails or file_hash column", tc.name, id)
+			}
+			if want[id].Versions[0].Unreadable != (id == unreadable) {
+				t.Fatalf("%s: %s unreadable = %v in the full read, so the fixture cannot catch a lost probe_failed_at column", tc.name, id, want[id].Versions[0].Unreadable)
 			}
 			if !reflect.DeepEqual(got[id], want[id]) {
 				gotJSON, _ := json.Marshal(got[id])
@@ -109,10 +113,11 @@ func TestDetailFilesMatchFullReadDB(t *testing.T) {
 	}
 }
 
-// seedDetailFileMovies stores four probed movies of one file each whose
-// chapters are present, empty, SQL NULL, and JSONB null, and returns their ids
-// and whether each file needs a probe repair.
-func seedDetailFileMovies(t *testing.T, pool *pgxpool.Pool) ([]string, map[string]bool) {
+// seedDetailFileMovies stores four probed movies of one hashed file each whose
+// chapters are present, empty, SQL NULL, and JSONB null, plus one whose file
+// ffprobe rejected. It returns their ids, whether each file needs a probe
+// repair, and the id of the movie with the rejected file.
+func seedDetailFileMovies(t *testing.T, pool *pgxpool.Pool) ([]string, map[string]bool, string) {
 	t.Helper()
 	ctx := t.Context()
 	prefix := fmt.Sprintf("detail-files-%d", time.Now().UnixNano())
@@ -136,7 +141,9 @@ func seedDetailFileMovies(t *testing.T, pool *pgxpool.Pool) ([]string, map[strin
 		{"empty-chapters", `[]`, false},
 		{"sql-null-chapters", "", true},
 		{"json-null-chapters", `null`, true},
+		{"probe-rejected", "", true},
 	}
+	unreadable := prefix + "-probe-rejected"
 	ids := make([]string, 0, len(files))
 	wantRepair := map[string]bool{}
 	for i, f := range files {
@@ -153,21 +160,27 @@ func seedDetailFileMovies(t *testing.T, pool *pgxpool.Pool) ([]string, map[strin
 		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id, folder); err != nil {
 			t.Fatalf("seed membership: %v", err)
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, base_type,
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, file_hash, base_type,
 			codec_video, codec_audio, resolution, audio_channels, hdr, container, duration, precise_duration, bitrate,
 			video_tracks, audio_tracks, subtitle_tracks, external_subtitles, chapters,
 			edition_raw, edition_key, marker_segments,
 			intro_start, intro_end, credits_start, credits_end, markers_source, probe_source, probe_updated_at)
-			VALUES ($1, $2, $3, 60000000000, 'movie', 'hevc', 'eac3', '2160p', 6, true, 'matroska', 7200, 7200.5, 66000000,
+			VALUES ($1, $2, $3, 60000000000, $5, 'movie', 'hevc', 'eac3', '2160p', 6, true, 'matroska', 7200, 7200.5, 66000000,
 			'[{"codec":"hevc","width":3840,"height":2160,"color_range":"tv","color_transfer":"smpte2084","bit_depth":10}]',
 			'[{"index":1,"codec":"eac3","channels":6,"language":"eng"}]',
 			'[{"index":2,"codec":"subrip","language":"eng","title":"English"}]', '[]', $4::jsonb,
 			'Director''s Cut', 'directors-cut',
 			'[{"kind":"intro","start_seconds":30.5,"end_seconds":95.25},{"kind":"credits","start_seconds":6000,"end_seconds":6100},{"kind":"credits","start_seconds":6900,"end_seconds":7200}]',
 			30.5, 95.25, 6900, 7200, 'chromaprint', 'local', now())`,
-			id, folder, fmt.Sprintf("/media/movies/%s/movie-%d.mkv", prefix, i), chapters); err != nil {
+			id, folder, fmt.Sprintf("/media/movies/%s/movie-%d.mkv", prefix, i), chapters, fmt.Sprintf("%016x", i+1)); err != nil {
 			t.Fatalf("seed file: %v", err)
 		}
 	}
-	return ids, wantRepair
+	// ffprobe rejected this file and no earlier probe described its streams,
+	// so its version shows as Unreadable.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET codec_video = NULL, codec_audio = NULL, video_tracks = '[]',
+		audio_tracks = '[]', probe_source = NULL, probe_updated_at = NULL, probe_failed_at = now() WHERE content_id = $1`, unreadable); err != nil {
+		t.Fatalf("seed rejected probe: %v", err)
+	}
+	return ids, wantRepair, unreadable
 }

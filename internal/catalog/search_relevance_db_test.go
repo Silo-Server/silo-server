@@ -248,17 +248,64 @@ func TestSearchTextFoldMatchesGoPostgres(t *testing.T) {
 	}
 }
 
+// seedRankingWindowExtras adds the candidates TestRankingWindowIDsMatchCursorPagesDB
+// needs beside the search fixture: "hidden", a movie in a second library, and
+// "edition-1" and "edition-2", two ebook editions of one work in library.
+func seedRankingWindowExtras(t *testing.T, pool *pgxpool.Pool, library int, id func(string) string) {
+	t.Helper()
+	ctx := t.Context()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var hiddenLibrary int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('movie',$1,true) RETURNING id`, id("hidden-library")).Scan(&hiddenLibrary); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM literary_works WHERE work_id=$1`, id("work"))
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, hiddenLibrary)
+	})
+	exec(`INSERT INTO media_items(content_id,type,title,year) VALUES($1,'movie','Hidden Harbor',2000)`, id("hidden"))
+	exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, id("hidden"), hiddenLibrary)
+	exec(`INSERT INTO literary_works(work_id,canonical_title,normalized_title) VALUES($1,'Harbor Lights','harbor lights')`, id("work"))
+	for _, name := range []string{"edition-1", "edition-2"} {
+		exec(`INSERT INTO media_items(content_id,type,title,year) VALUES($1,'ebook','Harbor Lights',2000)`, id(name))
+		exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, id(name), library)
+		exec(`INSERT INTO literary_work_items(work_id,content_id,format_type,link_source) VALUES($1,$2,'ebook','manual')`, id("work"), id(name))
+	}
+}
+
 // TestRankingWindowIDsMatchCursorPagesDB keeps the id-only read behind
 // filterRankingWindow (PreviewCursorIDs) in step with PreviewCursorPage: the
 // same ids in the same order with the same continuation cursors, across sorts,
-// scopes, work grouping, and access, on one page and across many.
+// scopes, work grouping, and access, on one page and across many. Both reads
+// share one executor, so filterRankingWindow's ids are also checked against
+// the expected window: a relevance sort keeps the provider's order, work
+// grouping keeps the first-ranked edition of a work, and a rule group drops a
+// candidate from a library the caller cannot open.
 func TestRankingWindowIDsMatchCursorPagesDB(t *testing.T) {
 	pool := newBatchEquivTestPool(t)
 	library, id := seedSearchRelevanceFixture(t, pool)
+	seedRankingWindowExtras(t, pool, library, id)
 	ctx := t.Context()
+	window := []string{"dexter-pilot", "godfather", "edition-2", "good-place", "palace", "godfather-2", "hidden", "dexter", "star-wars", "shogun", "missing", "dark-place", "edition-1", "star-wars-rebels", "dexter-new-blood"}
 	var ids []string
-	for _, name := range []string{"dexter-pilot", "godfather", "good-place", "palace", "godfather-2", "dexter", "star-wars", "shogun", "missing", "dark-place", "star-wars-rebels", "dexter-new-blood"} {
+	for _, name := range window {
 		ids = append(ids, id(name))
+	}
+	// expect returns the window's ids in provider order without the
+	// nonexistent candidate and the names in drop.
+	expect := func(drop ...string) []string {
+		var out []string
+		for _, name := range window {
+			if name != "missing" && !slices.Contains(drop, name) {
+				out = append(out, id(name))
+			}
+		}
+		return out
 	}
 	p := &MeilisearchSearchProvider{itemRepo: NewItemRepository(pool)}
 	sorted := func(field, order string) QueryDefinition {
@@ -266,17 +313,38 @@ func TestRankingWindowIDsMatchCursorPagesDB(t *testing.T) {
 	}
 	inLibrary := sorted(defaultSortField, "desc")
 	inLibrary.LibraryIDs = []int{library}
+	harbor := QueryDefinition{Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "title", Op: "contains", Value: "Harbor"}}}}}
+	allowed := AccessFilter{AllowedLibraryIDs: []int{library}}
+	notMovies := []string{"dexter-pilot", "edition-1", "edition-2", "good-place", "dexter", "shogun", "star-wars-rebels", "dexter-new-blood"}
 	for _, tc := range []struct {
 		name string
 		req  CatalogSearchRequest
+		// want is in order for a relevance sort and a set otherwise.
+		want []string
 	}{
-		{"relevance", CatalogSearchRequest{}},
-		{"relevance grouped by work", CatalogSearchRequest{GroupByWork: true}},
-		{"title descending", CatalogSearchRequest{Definition: sorted(querySortTitle, "desc")}},
-		{"year", CatalogSearchRequest{Definition: sorted(querySortYear, querySortAsc)}},
-		{"movie scope", CatalogSearchRequest{Definition: QueryDefinition{MediaScope: "movie"}}},
-		{"date added in one allowed library", CatalogSearchRequest{Definition: inLibrary, Access: AccessFilter{AllowedLibraryIDs: []int{library}}}},
+		{"relevance", CatalogSearchRequest{}, expect()},
+		{"relevance grouped by work", CatalogSearchRequest{GroupByWork: true}, expect("edition-1")},
+		// Rule groups apply the caller's access inside the window.
+		{"relevance with a rule in one allowed library", CatalogSearchRequest{Definition: harbor, Access: allowed}, []string{id("edition-2"), id("edition-1")}},
+		{"title descending", CatalogSearchRequest{Definition: sorted(querySortTitle, "desc")}, expect()},
+		{"year", CatalogSearchRequest{Definition: sorted(querySortYear, querySortAsc)}, expect()},
+		{"movie scope", CatalogSearchRequest{Definition: QueryDefinition{MediaScope: "movie"}}, expect(notMovies...)},
+		// Without rule groups the window keeps every candidate: the
+		// Meilisearch filter, page hydration, and the seek boundary apply
+		// access instead.
+		{"date added in one allowed library", CatalogSearchRequest{Definition: inLibrary, Access: allowed}, expect()},
 	} {
+		got, err := p.filterRankingWindow(ctx, tc.req, ids)
+		if err != nil {
+			t.Fatalf("%s: filterRankingWindow: %v", tc.name, err)
+		}
+		if tc.req.Definition.Sort.Field == "" {
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("%s: filterRankingWindow = %v, want %v", tc.name, got, tc.want)
+			}
+		} else if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(tc.want))) {
+			t.Errorf("%s: filterRankingWindow = %v, want the ids %v", tc.name, got, tc.want)
+		}
 		executor, def, access, err := p.rankingWindowExecutor(tc.req, ids)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
