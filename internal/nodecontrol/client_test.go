@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -165,33 +166,43 @@ func TestClientGzipNegotiationAndOldCoreFallback(t *testing.T) {
 
 // An older core charges a gzip log batch to the node's log byte budget before
 // refusing it, so the plain resend can meet 429 where the batch alone fits.
-// The node waits that out and keeps the batch, also on the log drain's single
-// attempt at shutdown.
+// At shutdown the log drain makes one attempt and stops waiting after its stop
+// timeout. Here the budget refills 4.3 Retry-After units after the refusal and
+// the drain waits 5: the node resends on each Retry-After and once more just
+// before the deadline, and the batch arrives before the drain gives up.
 func TestShipLogsKeepsABatchAnOldCoreChargedTwice(t *testing.T) {
-	backoff := plainLogResendBackoff
-	plainLogResendBackoff = time.Millisecond
-	t.Cleanup(func() { plainLogResendBackoff = backoff })
+	unit, lead := retryAfterUnit, lastLogResendLead
+	retryAfterUnit, lastLogResendLead = 200*time.Millisecond, 80*time.Millisecond
+	t.Cleanup(func() { retryAfterUnit, lastLogResendLead = unit, lead })
+	stopTimeout := 5 * retryAfterUnit
+	refill := 43 * retryAfterUnit / 10
+	deficit := int(float64(nodeLogBytesRate) * refill.Seconds())
 
-	entries := make([]opslog.Entry, 50)
+	// Messages that compress poorly, so the gzip body alone exceeds the
+	// deficit and the budget held the plain batch before the refusal.
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,:;-_=+()[]{}/|!?@#$%^*~"
+	rng := rand.New(rand.NewPCG(1, 2))
+	message := make([]byte, 1600)
+	entries := make([]opslog.Entry, MaxLogBatchEntries)
 	for i := range entries {
-		entries[i] = opslog.Entry{Timestamp: time.Now(), Level: "info", Component: "ffmpeg", Message: "encoded segment " + strconv.Itoa(i)}
+		for j := range message {
+			message[j] = alphabet[rng.IntN(len(alphabet))]
+		}
+		entries[i] = opslog.Entry{Timestamp: time.Now(), Level: "info", Component: "ffmpeg", Message: string(message)}
 	}
 	plain, err := json.Marshal(LogBatch{Entries: entries})
 	if err != nil {
 		t.Fatal(err)
 	}
 	compressed, ok := httpstream.GzipRequestBody(plain)
-	if !ok {
-		t.Fatal("log batch did not compress")
+	if !ok || len(compressed) < deficit {
+		t.Fatalf("gzip body is %d bytes, want at least the %d-byte deficit", len(compressed), deficit)
 	}
 
-	// The budget holds the plain batch and half the gzip one: enough for the
-	// plain batch alone, not for both.
-	var clock atomic.Int64
-	clock.Store(time.Now().UnixNano())
+	// The real limiter on the real clock, holding the plain batch and the
+	// gzip one less the deficit.
 	logBytes := newNodeLimiter(nodeLogBytesRate, nodeLogBytesBurst)
-	logBytes.now = func() time.Time { return time.Unix(0, clock.Load()) }
-	if !logBytes.allowN(7, nodeLogBytesBurst-len(plain)-len(compressed)/2) {
+	if !logBytes.allowN(7, nodeLogBytesBurst-len(plain)-len(compressed)+deficit) {
 		t.Fatal("could not spend the budget")
 	}
 	var gzipRequests, tooMany, stored atomic.Int32
@@ -208,8 +219,6 @@ func TestShipLogsKeepsABatchAnOldCoreChargedTwice(t *testing.T) {
 		}
 		if !logBytes.allowN(7, len(body)) {
 			tooMany.Add(1)
-			// The second Retry-After names passes before the node sends again.
-			clock.Add(int64(time.Second))
 			w.Header().Set("Retry-After", "1")
 			http.Error(w, "too many log bytes", http.StatusTooManyRequests)
 			return
@@ -235,12 +244,17 @@ func TestShipLogsKeepsABatchAnOldCoreChargedTwice(t *testing.T) {
 	}
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
-	opslog.Ship(stopped, queued, MaxLogBatchEntries, time.Hour, client.ShipLogs)
+	start := time.Now()
+	opslog.Ship(stopped, queued, MaxLogBatchEntries, time.Hour, stopTimeout, client.ShipLogs)
+	elapsed := time.Since(start)
 
-	if gzipRequests.Load() != 1 || tooMany.Load() != 1 {
-		t.Fatalf("gzip requests=%d, 429 answers=%d; want 1/1", gzipRequests.Load(), tooMany.Load())
+	if gzipRequests.Load() != 1 || tooMany.Load() < 2 {
+		t.Fatalf("gzip requests=%d, 429 answers=%d; want 1 and at least 2", gzipRequests.Load(), tooMany.Load())
 	}
 	if got := stored.Load(); got != int32(len(entries)) {
 		t.Fatalf("old core stored %d entries at shutdown, want %d", got, len(entries))
+	}
+	if elapsed >= stopTimeout {
+		t.Fatalf("the drain took %v, past its %v stop timeout", elapsed, stopTimeout)
 	}
 }
