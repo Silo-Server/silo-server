@@ -111,6 +111,9 @@ type VideoTrackInfo struct {
 	BitDepth        int
 	PixelFormat     string
 	ReferenceFrames int
+	// MaxDecPicBuffering is the HEVC stream's declared picture buffer; see
+	// models.VideoTrack.MaxDecPicBuffering.
+	MaxDecPicBuffering *int
 	// HDR10PlusUnchecked marks a PQ track whose first frame was not read;
 	// see models.VideoTrack.HDR10PlusUnchecked.
 	HDR10PlusUnchecked bool

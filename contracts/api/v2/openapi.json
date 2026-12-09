@@ -65274,6 +65274,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "max_dec_pic_buffering": {
+            "description": "Decoded pictures an HEVC stream tagged level 6 or higher declares its decoder must hold, from its sequence parameter set; 0 when it could not be read, absent when the stream was not read for it",
+            "format": "int64",
+            "type": "integer"
+          },
           "pixel_format": {
             "type": "string"
           },

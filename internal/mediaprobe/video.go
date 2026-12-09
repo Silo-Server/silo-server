@@ -85,6 +85,10 @@ type Stream struct {
 	FrameSideDataRead bool `json:"-"`
 	// FrameColorRange is the range FFmpeg reported on that first frame.
 	FrameColorRange string `json:"-"`
+	// MaxDecPicBuffering is the decoded picture buffer the stream's sequence
+	// parameter set declares, read separately for the streams
+	// models.HEVCLevelNeedsDecPicBuffering selects. Nil when it was not read.
+	MaxDecPicBuffering *int `json:"-"`
 	// ExtradataSize is the size of an attachment stream's file (a Matroska
 	// font, for example): FFmpeg carries attachment payloads as extradata.
 	ExtradataSize int64 `json:"extradata_size"`
@@ -234,6 +238,7 @@ func NormalizeVideoTrack(stream Stream) models.VideoTrack {
 		BitDepth:            models.NormalizeVideoBitDepth(parseBitDepth(stream), stream.PixFmt, stream.Profile),
 		PixelFormat:         stream.PixFmt,
 		ReferenceFrames:     stream.Refs,
+		MaxDecPicBuffering:  stream.MaxDecPicBuffering,
 	}
 }
 

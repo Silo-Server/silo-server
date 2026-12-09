@@ -211,6 +211,9 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 			return nil, err
 		}
 	}
+	if err := applyPrimaryHEVCDecPicBuffering(ctx, ffprobePath, filePath, raw.Streams, limits); err != nil {
+		return nil, err
+	}
 
 	probe := convertProbeDataForKind(&raw, forceAudioDetails)
 	applyMatroskaSubtitleTracks(ctx, filePath, probe)
@@ -648,6 +651,7 @@ func videoTrackFromStream(s ffprobeStream, isPrimary bool) VideoTrackInfo {
 		BitDepth:            normalized.BitDepth,
 		PixelFormat:         normalized.PixelFormat,
 		ReferenceFrames:     normalized.ReferenceFrames,
+		MaxDecPicBuffering:  normalized.MaxDecPicBuffering,
 		HDR10PlusUnchecked:  normalized.HDR10PlusUnchecked,
 	}
 }

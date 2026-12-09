@@ -1159,6 +1159,10 @@ type SourceDescriptorV3 struct {
 	// with strict decoders get the encode on the first plan; downloads, which
 	// cannot recover, never remux it.
 	VideoCopyUnsafe bool `json:"video_copy_unsafe,omitempty"`
+	// videoMaxDecPicBuffering is the decoded picture buffer an HEVC source's
+	// sequence parameter set declares, 0 when unknown. It is a planner input
+	// read from the file on every plan, unexported so it stays off the wire.
+	videoMaxDecPicBuffering int
 }
 
 type VideoClaimsV3 struct {

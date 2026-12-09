@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,6 +61,9 @@ func SourceDescriptorFromFileV3(file *models.MediaFile, audioIndex int) SourceDe
 		source.DVBLCompatID = track.DVBLCompatID
 		source.DVBaseLayerProven = track.DVConfigPresent && track.DVBLCompatIDPresent && track.DVBLPresent
 		source.VideoCopyUnsafe = videoCopyUnsafeFile(file)
+		if track.MaxDecPicBuffering != nil {
+			source.videoMaxDecPicBuffering = *track.MaxDecPicBuffering
+		}
 		switch EnhancementLayerV3(strings.ToLower(track.DVEnhancementLayer)) {
 		case EnhancementNoneV3, EnhancementMELV3, EnhancementFELV3, EnhancementUnknownV3:
 			source.DVEnhancementLayer = EnhancementLayerV3(strings.ToLower(track.DVEnhancementLayer))
@@ -165,8 +169,8 @@ func videoEligibleV3(source SourceDescriptorV3, request StartRequestV3) (bool, b
 			// stops at maxTradedFrameRateV3.
 			rateAtMaxSize := request.Capabilities.VideoEvidence == EvidenceExactV3 &&
 				source.FrameRate <= maxTradedFrameRateV3+0.01
-			hevcLevelInFamily := request.Capabilities.VideoEvidence == EvidenceExactV3 && capability.Hardware
-			if videoDecodeTakesSourceV3(capability, source, skipProfileLevel, rateAtMaxSize, hevcLevelInFamily) {
+			hevcLevelFromStream := request.Capabilities.VideoEvidence == EvidenceExactV3 && capability.Hardware
+			if videoDecodeTakesSourceV3(capability, source, skipProfileLevel, rateAtMaxSize, hevcLevelFromStream) {
 				return true, false
 			}
 		}
@@ -182,16 +186,16 @@ func videoEligibleV3(source SourceDescriptorV3, request StartRequestV3) (bool, b
 // videoDecodeTakesSourceV3 reports whether one decode entry's bounds admit
 // the source. An omitted bound is unconstrained. rateAtMaxSize lets the
 // source trade frame rate against size as decoderTakesFrameV3 describes;
-// otherwise the entry's rate is absolute. hevcLevelInFamily lets an HEVC
+// otherwise the entry's rate is absolute. hevcLevelFromStream lets an HEVC
 // level tag exceed the entry's levels as hevcLevelFitsDecoderV3 describes.
-func videoDecodeTakesSourceV3(capability VideoDecodeCapabilityV3, source SourceDescriptorV3, skipProfileLevel, rateAtMaxSize, hevcLevelInFamily bool) bool {
+func videoDecodeTakesSourceV3(capability VideoDecodeCapabilityV3, source SourceDescriptorV3, skipProfileLevel, rateAtMaxSize, hevcLevelFromStream bool) bool {
 	if !skipProfileLevel {
 		if len(capability.Profiles) > 0 && !videoProfileSupportedV3(source.VideoCodec, source.VideoProfile, capability.Profiles) {
 			return false
 		}
 		if len(capability.Levels) > 0 {
 			levelFits := (source.VideoLevel > 0 && containsAtLeastV3(capability.Levels, source.VideoLevel)) ||
-				(hevcLevelInFamily && hevcLevelFitsDecoderV3(source, slices.Max(capability.Levels)))
+				(hevcLevelFromStream && hevcLevelFitsDecoderV3(source, slices.Max(capability.Levels)))
 			if !levelFits {
 				return false
 			}
@@ -234,25 +238,56 @@ var hevcLevelLimitsV3 = map[int]hevcLevelLimitV3{
 // decoder's highest level stays within that level's decoding work. Encoders
 // pick the level from the declared buffer and peak bitrate as well as picture
 // size and rate, so a 4K24 encode with a high VBV ceiling is tagged 5.2
-// though a 5.1 decoder handles its pictures. The tag must share the decoder
-// level's picture-size family, and the source's sample rate and average
-// bitrate must fit the decoder's level. Peaks and per-picture slice counts
-// are not in the metadata, which is why the bitrate bound is Main tier's.
-// The stored frame rate is an average too, so a variable-rate stream could
-// hide faster stretches: the sample rate is checked at no less than
-// maxTradedFrameRateV3.
+// though a 5.1 decoder handles its pictures. The source's sample rate and
+// average bitrate must fit the decoder's level. A tag in the decoder level's
+// picture-size family shares its decoded picture buffer, slice-segment and
+// tile limits; a tag in a larger family must also fit the decoder level's
+// picture limits as hevcPictureFitsLevelV3 describes. Peaks and per-picture
+// slice and tile counts are not in the metadata, which is why the bitrate
+// bound is Main tier's. The stored frame rate is an average too, so a
+// variable-rate stream could hide faster stretches: the sample rate is
+// checked at no less than maxTradedFrameRateV3.
 func hevcLevelFitsDecoderV3(source SourceDescriptorV3, decoderLevel int) bool {
 	sourceLimit, sourceKnown := hevcLevelLimitsV3[source.VideoLevel]
 	decoderLimit, decoderKnown := hevcLevelLimitsV3[decoderLevel]
-	if !strings.EqualFold(source.VideoCodec, transcodeCodecHEVC) || !sourceKnown || !decoderKnown ||
-		sourceLimit.maxLumaPs != decoderLimit.maxLumaPs {
+	if !strings.EqualFold(source.VideoCodec, transcodeCodecHEVC) || !sourceKnown || !decoderKnown {
 		return false
 	}
 	lumaPs := source.Width * source.Height
+	if sourceLimit.maxLumaPs != decoderLimit.maxLumaPs && !hevcPictureFitsLevelV3(source, lumaPs, decoderLimit.maxLumaPs) {
+		return false
+	}
 	frameRate := max(source.FrameRate, maxTradedFrameRateV3)
 	return lumaPs > 0 && lumaPs <= decoderLimit.maxLumaPs &&
 		float64(lumaPs)*frameRate <= float64(decoderLimit.maxLumaSr) &&
 		source.BitrateKbps > 0 && source.BitrateKbps <= decoderLimit.maxBRKbps
+}
+
+// hevcPictureFitsLevelV3 reports whether a source's pictures fit a level with
+// maxLumaPs (H.265 A.4.1, A.4.2): neither dimension above sqrt(8 x maxLumaPs),
+// and the decoded picture buffer its sequence parameter set declares within
+// MaxDpbSize for its picture size. An unknown buffer does not fit: a level 6
+// tag allows a 4K picture 16 buffered pictures where level 5 allows 6.
+func hevcPictureFitsLevelV3(source SourceDescriptorV3, lumaPs, maxLumaPs int) bool {
+	maxDimension := int(math.Sqrt(8 * float64(maxLumaPs)))
+	return source.videoMaxDecPicBuffering > 0 && source.Width <= maxDimension && source.Height <= maxDimension &&
+		source.videoMaxDecPicBuffering <= hevcMaxDpbSizeV3(lumaPs, maxLumaPs)
+}
+
+// hevcMaxDpbSizeV3 is MaxDpbSize (H.265 A.4.2) for a picture of lumaPs
+// samples at a level with maxLumaPs: smaller pictures may buffer more.
+func hevcMaxDpbSizeV3(lumaPs, maxLumaPs int) int {
+	const maxDpbPicBuf = 6
+	switch {
+	case lumaPs <= maxLumaPs>>2:
+		return min(4*maxDpbPicBuf, 16)
+	case lumaPs <= maxLumaPs>>1:
+		return min(2*maxDpbPicBuf, 16)
+	case lumaPs <= (3*maxLumaPs)>>2:
+		return min(4*maxDpbPicBuf/3, 16)
+	default:
+		return maxDpbPicBuf
+	}
 }
 
 // maxTradedFrameRateV3 is the highest source frame rate a copy route admits
