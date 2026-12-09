@@ -27,9 +27,9 @@ import (
 	"golang.org/x/term"
 
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
+	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/nodebuild"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
@@ -60,6 +60,9 @@ type nodeInstaller struct {
 	// newDrain is the drain the node.env being installed sets, which the new
 	// plist records.
 	newDrain time.Duration
+	// addedFFmpeg is the Silo FFmpeg folder this run unpacked, which an
+	// install that rolls back removes again.
+	addedFFmpeg string
 }
 
 func newNodeInstaller(out io.Writer) (nodeInstaller, error) {
@@ -92,6 +95,14 @@ func installNode(args []string, in io.Reader, out io.Writer) error {
 		_, err := fmt.Fprintln(out, nodeInstallUsage)
 		return err
 	}
+	if given.pair == pairFromStdin {
+		if given.pair, err = readPairingText(in, out, given.json); err != nil {
+			return err
+		}
+	}
+	if given.pair != "" {
+		return installPairedNode(given, out)
+	}
 	if !nodebuild.Node {
 		return errors.New("this silo build links Homebrew libraries, so a Homebrew upgrade can stop it from starting. " +
 			"Install the node binary from the server image instead:\n  " + nodeImageCopyHint + "\n  ./silo node install --server <URL>")
@@ -116,12 +127,9 @@ func installNode(args []string, in io.Reader, out io.Writer) error {
 	if _, err := nodeEnvDrainTimeout(extra); err != nil {
 		return err
 	}
-	if !playback.HomebrewFFmpegFull(playback.ResolveFFmpegPath("")) {
-		return errors.New("ffmpeg-full from Homebrew is not installed: run `brew install ffmpeg-full`, then run this again")
-	}
 	ctx, stopSignals := nodeSignalContext()
 	defer stopSignals()
-	if err := checkServerReady(ctx, settings.server); err != nil {
+	if err := checkServerReady(ctx, settings.server, settings.spki); err != nil {
 		return err
 	}
 	unlock, err := lockNodeInstall(n.paths.lock)
@@ -175,7 +183,7 @@ func (n nodeInstaller) installLocked(ctx context.Context, given nodeInstallSetti
 	}
 	n.drain = max(n.newDrain, n.installedPlistDrain())
 	if settings.server != checkedServer {
-		if err := checkServerReady(ctx, settings.server); err != nil {
+		if err := checkServerReady(ctx, settings.server, settings.spki); err != nil {
 			return err
 		}
 	}
@@ -185,6 +193,9 @@ func (n nodeInstaller) installLocked(ctx context.Context, given nodeInstallSetti
 	}
 	if ours := loaded && stored.port == settings.port; !ours && nodePortTaken(ctx, settings.port) {
 		return fmt.Errorf("another program listens on port %d; choose a free one with --port", settings.port)
+	}
+	if n.addedFFmpeg, err = n.prepareFFmpeg(ctx); err != nil {
+		return err
 	}
 	return n.install(ctx, settings, stored.port, extra)
 }
@@ -234,12 +245,12 @@ func (s nodeInstallSettings) validateAllButKey() error {
 
 // checkServerReady asks the server's readiness probe before anything
 // changes, so a run while the server restarts or migrates stops here.
-func checkServerReady(ctx context.Context, server string) error {
+func checkServerReady(ctx context.Context, server, spki string) error {
 	ctx, cancel := context.WithTimeout(ctx, nodeServerReadyTimeout)
 	defer cancel()
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := coreHTTPClient(spki, 0)
 	reason := ""
-	readyURL, err := nodeServerReadyURL(server)
+	readyURL, err := nodeServerReadyURL(coreURLFor(server, spki))
 	var req *http.Request
 	if err == nil {
 		req, err = http.NewRequestWithContext(ctx, http.MethodGet, readyURL, nil)
@@ -256,6 +267,8 @@ func checkServerReady(ctx context.Context, server string) error {
 	}
 	var urlErr *url.Error
 	switch {
+	case errors.Is(err, lantls.ErrPinMismatch):
+		return fmt.Errorf("the server at %s presented a different TLS key than the one Admin's pairing names, so this Mac will not trust it; copy the command again from Admin", server)
 	case reason != "":
 	case errors.Is(err, context.Canceled):
 		return errors.New("interrupted")
@@ -485,6 +498,7 @@ func (n nodeInstaller) install(ctx context.Context, settings nodeInstallSettings
 	if err := n.commitSwap(); err != nil {
 		return err
 	}
+	n.dropOtherFFmpeg()
 	return n.reportInstalled(settings, oldPort, drained)
 }
 
@@ -514,7 +528,9 @@ func (n nodeInstaller) reportInstalled(settings nodeInstallSettings, oldPort int
 	if drained {
 		b.WriteString("The node is drained: an administrator resumes it in Admin > Nodes.\n")
 	}
-	if oldPort != 0 && oldPort != settings.port {
+	if settings.pairedServer {
+		// The server finds and checks a paired node's address itself.
+	} else if oldPort != 0 && oldPort != settings.port {
 		fmt.Fprintf(&b, "The port changed from %d to %d, so the node's URL in Admin > Nodes must change to port %d, "+
 			"such as http://host.docker.internal:%d for a server in Docker Desktop on this Mac.\n", oldPort, settings.port, settings.port, settings.port)
 	} else {
@@ -605,9 +621,9 @@ func discardStaged(swaps []nodeInstallSwap) {
 	}
 }
 
-// rollback stops the new job, puts the previous files back, and starts the
-// previous job again when launchd had it (oldLoaded); without one, it removes
-// what the install added. Until the new job is known to be gone it touches no
+// rollback stops the new job, puts the previous files back, removes the Silo
+// FFmpeg this run unpacked, and starts the previous job again when launchd had
+// it (oldLoaded); without one, it removes what the install added. Until the new job is known to be gone it touches no
 // file, so a node that may still run keeps its files, and the backups stay.
 func (n nodeInstaller) rollback(ctx context.Context, swaps []nodeInstallSwap, oldPlist []byte, oldLoaded bool) error {
 	if _, err := n.stop(ctx, io.Discard); err != nil {
@@ -673,6 +689,11 @@ func (n nodeInstaller) rollback(ctx context.Context, swaps []nodeInstallSwap, ol
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
+	}
+	// Remove the Silo FFmpeg this run unpacked before the previous job
+	// starts, so its FFmpeg discovery can't pick a folder about to go.
+	if n.addedFFmpeg != "" {
+		_ = os.RemoveAll(n.addedFFmpeg)
 	}
 	// The previous install is whole again, so the swap is over.
 	markerErr := os.Remove(n.paths.swapPending())
@@ -846,6 +867,28 @@ func readNodeKeyLine(in io.Reader) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(line), nil
+}
+
+// pairFromStdin is the --pair value that reads the pairing text from
+// standard input, so it is in no process's arguments.
+const pairFromStdin = "-"
+
+// readPairingText reads the pairing text "--pair -" takes: the first line of
+// in, trimmed. A person running it by hand at a terminal is asked for it.
+func readPairingText(in io.Reader, out io.Writer, jsonProgress bool) (string, error) {
+	if file, ok := in.(*os.File); ok && !jsonProgress && term.IsTerminal(int(file.Fd())) {
+		if _, err := fmt.Fprint(out, "Pairing text from Admin > Nodes > Add a Mac: "); err != nil {
+			return "", err
+		}
+	}
+	line, err := bufio.NewReader(io.LimitReader(in, 64<<10)).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	if text := strings.TrimSpace(line); text != "" {
+		return text, nil
+	}
+	return "", errors.New("--pair - reads the pairing text from standard input, which was empty")
 }
 
 // lockNodeInstall holds an exclusive lock on path until the returned func

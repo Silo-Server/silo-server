@@ -33,12 +33,17 @@ type AdminNodeCapabilities struct {
 	// SourceAccess is always true on a server that has the column: the mode
 	// is stored configuration and needs nothing else to be set.
 	SourceAccess bool `json:"source_access" doc:"Transcode nodes can read source media through the API servers instead of a library mount: source_access on node rows and in the create and update bodies."`
+	// PathMappings is stored configuration like SourceAccess.
+	PathMappings bool `json:"path_mappings" doc:"Transcode nodes can read the library from a mount at other paths than the API servers': path_mappings on node rows and in the create and update bodies."`
 	// EnvDeclarations is always true on a server that has the column: a node
 	// declares through its own database write or the node control plane.
 	EnvDeclarations bool `json:"env_declarations" doc:"Nodes can declare their own configuration from their environment: env_managed on node rows names the fields a node declares, and updateAdminNode refuses a change to them with field code managed_by_environment."`
 	// DeploymentNodes needs both key issuance and the configuration store:
 	// those are the two operations that refuse a deployment-managed node.
 	DeploymentNodes bool `json:"deployment_nodes" doc:"API servers can create transcode nodes and their keys from their deployment configuration (SILO_TRANSCODE_NODES or SILO_TRANSCODE_NODES_FILE): deployment_managed on node rows, and issueAdminNodeKey and deleteAdminNode refuse such a node with node_deployment_managed. An API server that starts with a document no longer listing a node releases it (nodes: {} releases every node); one started with neither variable set changes nothing."`
+	// MacPairing needs the macOS node binary in this server's image and the
+	// data cipher that seals the node keys pairing issues.
+	MacPairing bool `json:"mac_pairing" doc:"Macs can be added as transcode nodes with one pasted command or the Silo Node app: POST /admin/node-pairings. False on a build without the macOS node binary."`
 }
 type AdminNodeCapabilitiesOutput struct {
 	Status       int
@@ -68,7 +73,8 @@ func registerAdminNodeDrain(reg *Registry) {
 		if reg.deps.AdminNodeDrain == nil {
 			state = StateNotConfigured
 		}
-		return &AdminNodeCapabilitiesOutput{Body: AdminNodeCapabilities{Capability: Capability{State: state}, Drain: true, Summary: reg.deps.AdminNodesRead != nil, NodeKeys: reg.deps.AdminNodeKeys != nil, SourceAccess: reg.deps.AdminNodeConfiguration != nil, EnvDeclarations: reg.deps.AdminNodeConfiguration != nil, DeploymentNodes: reg.deps.AdminNodeKeys != nil && reg.deps.AdminNodeConfiguration != nil}}, nil
+		return &AdminNodeCapabilitiesOutput{Body: AdminNodeCapabilities{Capability: Capability{State: state}, Drain: true, Summary: reg.deps.AdminNodesRead != nil, NodeKeys: reg.deps.AdminNodeKeys != nil, SourceAccess: reg.deps.AdminNodeConfiguration != nil, PathMappings: reg.deps.AdminNodeConfiguration != nil, EnvDeclarations: reg.deps.AdminNodeConfiguration != nil, DeploymentNodes: reg.deps.AdminNodeKeys != nil && reg.deps.AdminNodeConfiguration != nil,
+			MacPairing: reg.deps.NodePairings != nil && reg.deps.NodePairings.BinaryAvailable()}}, nil
 	})
 
 	op := func(suffix, id, summary string) Operation {
