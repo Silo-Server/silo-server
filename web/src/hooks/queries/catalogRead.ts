@@ -234,7 +234,8 @@ export function useUnavailableEpisodesAvailable(enabled: boolean): boolean {
     staleTime: 60 * 1000,
     enabled,
   });
-  // A failed refresh keeps the cached answer; the server may have changed.
+  // TanStack keeps the cached answer when a refresh fails; the server may
+  // have changed since, so a failed read counts as no.
   return enabled && !capability.isError && capability.data === true;
 }
 
