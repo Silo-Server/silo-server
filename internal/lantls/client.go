@@ -3,6 +3,9 @@ package lantls
 import (
 	"crypto/tls"
 	"errors"
+	"net"
+	"net/url"
+	"strings"
 )
 
 // ErrPinMismatch reports a server whose TLS key is not the pinned one.
@@ -27,4 +30,20 @@ func PinnedClientConfig(pin string) *tls.Config {
 			return nil
 		},
 	}
+}
+
+// PinnedURL is the URL a pinned client reaches the API listener at for
+// rawURL: https on rawURL's host and port, since the listener answers TLS and
+// plain HTTP on one port. An http URL without a port was served on 80, so it
+// keeps 80 rather than moving to https's default 443.
+func PinnedURL(rawURL string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", err
+	}
+	if strings.EqualFold(u.Scheme, "http") && u.Host != "" && u.Port() == "" {
+		u.Host = net.JoinHostPort(u.Hostname(), "80")
+	}
+	u.Scheme = "https"
+	return u.String(), nil
 }

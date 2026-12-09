@@ -35,17 +35,16 @@ const pairConfirmTimeout = 3 * time.Minute
 const pairPortRange = 20
 
 // coreURLFor is the URL to reach server at: with a pin, TLS on the same host
-// and port, whatever server's scheme says (the API listener answers both).
+// and port, whatever server's scheme says (lantls.PinnedURL).
 func coreURLFor(server, spki string) string {
 	if spki == "" {
 		return server
 	}
-	u, err := url.Parse(server)
+	pinned, err := lantls.PinnedURL(server)
 	if err != nil {
 		return server
 	}
-	u.Scheme = "https"
-	return u.String()
+	return pinned
 }
 
 // coreHTTPClient reaches the server without following redirects, over TLS
