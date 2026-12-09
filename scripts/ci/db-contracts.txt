@@ -125,6 +125,9 @@
 ./internal/metadata TestResetToProvider_SeasonAndEpisodeRows
 ./internal/metadata TestResetToProvider_ItemRowClearsStoredLocks
 ./internal/metadata TestResetToProvider_DoesNotFollowARebind
+# A failed Identify still reports the id it moved the series to, whether an
+# earlier language pass or the failing pass moved it.
+./internal/metadata TestIdentifyFailureReportsTheMovedIDDB
 
 # Movie box sets: grouping by viewer access and the minimum, grouped browse
 # and letters, search, sync bookkeeping, and collection artwork.
@@ -153,6 +156,8 @@
 
 # A corrected match empties an item's localized text, keeping locks and manual translations.
 ./internal/catalog TestClearMatchTextDB
+# A refresh fetched under an identity a correction replaced writes no localization.
+./internal/catalog TestUpsertForIdentitySkipsAReplacedIdentityDB
 
 # Sidecar artwork saved on an unmatched item does not overwrite a match or an
 # artwork change that committed after the read.

@@ -439,7 +439,8 @@ func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
 		{name: "locked logo stays", cacheOn: true, logoPath: oldLogo, locked: []MetadataField{FieldLogo}, wantLogo: oldLogo},
 		{name: "new match's logo applies", cacheOn: true, logoPath: oldLogo, newLogo: "tmdb://logo/new.png", wantLogo: "tmdb://logo/new.png"},
 		// Only a write in the item's own language picks the base row's
-		// artwork, so a correction in another language leaves it as stored.
+		// artwork, so a correction in another language leaves it as stored,
+		// sources included.
 		{name: "a write in another language leaves the base row's artwork", cacheOn: true, logoPath: oldLogo, language: "fr", wantLogo: oldLogo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -477,8 +478,11 @@ func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
 			if tc.wantLogo == "" && got.LogoSourcePath != "" {
 				t.Errorf("logo_source_path = %q, want empty", got.LogoSourcePath)
 			}
-			if tc.language == "" && got.PosterSourcePath != sidecar {
+			if got.PosterSourcePath != sidecar {
 				t.Errorf("poster_source_path = %q, want the folder's %q", got.PosterSourcePath, sidecar)
+			}
+			if tc.language != "" && got.LogoSourcePath != oldLogo {
+				t.Errorf("logo_source_path = %q, want the stored %q", got.LogoSourcePath, oldLogo)
 			}
 		})
 	}
