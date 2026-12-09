@@ -464,6 +464,33 @@ func (r *fakeRefreshDebtRepo) MarkFailure(
 	return r.MarkTargetFailure(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt, attemptCount, lastError)
 }
 
+func (r *fakeRefreshDebtRepo) MarkFailureKeepingLiveClaim(
+	ctx context.Context,
+	contentID string,
+	priority int,
+	reasonMask int64,
+	nextRefreshAt time.Time,
+	attemptCount int,
+	lastError string,
+) error {
+	r.mu.Lock()
+	existing := r.debts[fakeRefreshDebtKey(RefreshTargetItem, contentID)]
+	var claimedAt, leaseExpiresAt *time.Time
+	if existing != nil && existing.LeaseExpiresAt != nil && existing.LeaseExpiresAt.After(time.Now()) {
+		claimedAt, leaseExpiresAt = existing.ClaimedAt, existing.LeaseExpiresAt
+	}
+	r.mu.Unlock()
+	if err := r.MarkTargetFailure(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt, attemptCount, lastError); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if debt := r.debts[fakeRefreshDebtKey(RefreshTargetItem, contentID)]; debt != nil {
+		debt.ClaimedAt, debt.LeaseExpiresAt = claimedAt, leaseExpiresAt
+	}
+	return nil
+}
+
 func (r *fakeRefreshDebtRepo) MarkTargetFailure(
 	_ context.Context,
 	targetType string,

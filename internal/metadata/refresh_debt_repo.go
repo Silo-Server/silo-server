@@ -478,6 +478,21 @@ func (r *RefreshDebtRepository) MarkFailure(
 	return r.MarkTargetFailure(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt, attemptCount, lastError)
 }
 
+// MarkFailureKeepingLiveClaim is MarkFailure for a row another worker may
+// hold: it records the failure but leaves a claim whose lease hasn't expired,
+// in the same statement, so a claim taken meanwhile isn't ended either.
+func (r *RefreshDebtRepository) MarkFailureKeepingLiveClaim(
+	ctx context.Context,
+	contentID string,
+	priority int,
+	reasonMask int64,
+	nextRefreshAt time.Time,
+	attemptCount int,
+	lastError string,
+) error {
+	return r.markTargetFailure(ctx, RefreshTargetItem, contentID, priority, reasonMask, nextRefreshAt, attemptCount, lastError, true)
+}
+
 func (r *RefreshDebtRepository) MarkTargetFailure(
 	ctx context.Context,
 	targetType string,
@@ -487,6 +502,20 @@ func (r *RefreshDebtRepository) MarkTargetFailure(
 	nextRefreshAt time.Time,
 	attemptCount int,
 	lastError string,
+) error {
+	return r.markTargetFailure(ctx, targetType, contentID, priority, reasonMask, nextRefreshAt, attemptCount, lastError, false)
+}
+
+func (r *RefreshDebtRepository) markTargetFailure(
+	ctx context.Context,
+	targetType string,
+	contentID string,
+	priority int,
+	reasonMask int64,
+	nextRefreshAt time.Time,
+	attemptCount int,
+	lastError string,
+	keepLiveClaim bool,
 ) error {
 	if err := r.requireConfigured(); err != nil {
 		return err
@@ -515,13 +544,15 @@ func (r *RefreshDebtRepository) MarkTargetFailure(
 			priority = EXCLUDED.priority,
 			reason_mask = EXCLUDED.reason_mask,
 			next_refresh_at = EXCLUDED.next_refresh_at,
-			claimed_at = NULL,
-			lease_expires_at = NULL,
+			claimed_at = CASE WHEN $8 AND metadata_refresh_debt.lease_expires_at > NOW()
+				THEN metadata_refresh_debt.claimed_at END,
+			lease_expires_at = CASE WHEN $8 AND metadata_refresh_debt.lease_expires_at > NOW()
+				THEN metadata_refresh_debt.lease_expires_at END,
 			last_attempt_at = NOW(),
 			attempt_count = GREATEST(metadata_refresh_debt.attempt_count, EXCLUDED.attempt_count),
 			last_error = EXCLUDED.last_error,
 			updated_at = NOW()
-	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError))
+	`, targetType, contentID, priority, reasonMask, nextRefreshAt.UTC(), attemptCount, strings.TrimSpace(lastError), keepLiveClaim)
 	if err != nil {
 		return fmt.Errorf("marking metadata refresh debt failure: %w", err)
 	}

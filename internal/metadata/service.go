@@ -136,6 +136,7 @@ type metadataRefreshDebtRepo interface {
 	UpsertTargetDebt(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error
 	RequestDue(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, cooldown time.Duration) error
 	MarkFailure(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, attemptCount int, lastError string) error
+	MarkFailureKeepingLiveClaim(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, attemptCount int, lastError string) error
 	MarkTargetFailure(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, attemptCount int, lastError string) error
 	MarkSuccess(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error
 	MarkTargetSuccess(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error
@@ -4574,27 +4575,17 @@ func refreshFailureLeavesNoDebt(err error) bool {
 
 // recordMovedRefreshFailure records a refresh failure on the row the refresh
 // moved the item to. A merge can move it onto an item another worker holds a
-// live refresh claim on; recording the failure on its debt row would end that
-// claim (MarkFailure clears the lease), so that worker's refresh could run
-// twice. The failure still counts on the item, and the claim holder settles
-// the debt row.
+// live refresh claim on, and recording the failure must not end that claim,
+// or that worker's refresh could run twice.
 func (s *MetadataService) recordMovedRefreshFailure(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt bool) {
-	if s != nil && s.refreshDebtRepo != nil && s.itemRepo != nil && refreshErr != nil && !refreshFailureLeavesNoDebt(refreshErr) {
-		if debt, err := s.refreshDebtRepo.Get(ctx, contentID); err == nil && debt != nil &&
-			debt.ClaimedAt != nil && debt.LeaseExpiresAt != nil && debt.LeaseExpiresAt.After(time.Now()) {
-			if err := s.itemRepo.IncrementRefreshFailure(ctx, contentID); err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
-				slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
-					"content_id", contentID,
-					"refresh_error", refreshErr,
-					"error", err)
-			}
-			return
-		}
-	}
-	s.recordRefreshFailure(ctx, contentID, refreshErr, incrementDebtAttempt)
+	s.recordRefreshFailureWith(ctx, contentID, refreshErr, incrementDebtAttempt, true)
 }
 
 func (s *MetadataService) recordRefreshFailure(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt bool) {
+	s.recordRefreshFailureWith(ctx, contentID, refreshErr, incrementDebtAttempt, false)
+}
+
+func (s *MetadataService) recordRefreshFailureWith(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt, keepLiveClaim bool) {
 	if s == nil || s.itemRepo == nil || strings.TrimSpace(contentID) == "" || refreshErr == nil {
 		return
 	}
@@ -4608,7 +4599,7 @@ func (s *MetadataService) recordRefreshFailure(ctx context.Context, contentID st
 			"error", err)
 		return
 	}
-	if err := s.syncRefreshDebtFailure(ctx, contentID, refreshErr, incrementDebtAttempt); err != nil {
+	if err := s.syncRefreshDebtFailure(ctx, contentID, refreshErr, incrementDebtAttempt, keepLiveClaim); err != nil {
 		slog.WarnContext(ctx, "metadata: failed to sync refresh debt after refresh failure", "component", "metadata",
 			"content_id", contentID,
 			"refresh_error", refreshErr,
@@ -4792,7 +4783,7 @@ func (s *MetadataService) syncRefreshDebtForEpisode(ctx context.Context, episode
 	)
 }
 
-func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID string, refreshErr error, incrementAttempt bool) error {
+func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID string, refreshErr error, incrementAttempt, keepLiveClaim bool) error {
 	if s == nil || s.refreshDebtRepo == nil || s.itemRepo == nil || strings.TrimSpace(contentID) == "" {
 		return nil
 	}
@@ -4842,7 +4833,11 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 	now := time.Now().UTC()
 	logRefreshDebtTerminal(RefreshTargetItem, contentID, reasonMask, attemptCount,
 		incrementAttempt || refreshAttemptCounted(ctx, RefreshTargetItem, contentID))
-	return s.refreshDebtRepo.MarkFailure(
+	markFailure := s.refreshDebtRepo.MarkFailure
+	if keepLiveClaim {
+		markFailure = s.refreshDebtRepo.MarkFailureKeepingLiveClaim
+	}
+	return markFailure(
 		ctx,
 		contentID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
@@ -4859,7 +4854,7 @@ func (s *MetadataService) syncRefreshDebtTargetFailure(ctx context.Context, targ
 	}
 	targetType = NormalizeRefreshTargetType(targetType)
 	if targetType == "" || targetType == RefreshTargetItem {
-		return s.syncRefreshDebtFailure(ctx, contentID, refreshErr, incrementAttempt)
+		return s.syncRefreshDebtFailure(ctx, contentID, refreshErr, incrementAttempt, false)
 	}
 
 	reasonMask := RefreshDebtReasonEpisodeIncomplete | RefreshDebtReasonRefreshFailure

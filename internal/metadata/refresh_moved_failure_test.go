@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -47,6 +48,64 @@ func TestMovedRefreshFailureKeepsAnotherWorkersClaim(t *testing.T) {
 			if held := debt != nil && debt.ClaimedAt != nil; held != tc.wantClaim {
 				t.Errorf("claim on %s held = %v, want %v", to, held, tc.wantClaim)
 			}
+			if debt == nil || debt.AttemptCount != 1 || debt.LastAttemptAt == nil {
+				t.Errorf("debt on %s = %+v, want the failed attempt recorded", to, debt)
+			}
 		})
+	}
+}
+
+// MarkFailureKeepingLiveClaim records the failure and keeps a claim whose
+// lease hasn't expired in one statement; MarkFailure ends it.
+func TestMarkFailureKeepingLiveClaimDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	debts := NewRefreshDebtRepository(pool)
+	contentID := "movie-claim-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM metadata_refresh_debt WHERE content_id = $1`, contentID)
+	})
+	claim := func(lease string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE metadata_refresh_debt SET claimed_at = NOW(), lease_expires_at = NOW() + $2::interval
+			WHERE target_type = 'item' AND content_id = $1`, contentID, lease); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() (claimed bool, attempts int, lastError string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT claimed_at IS NOT NULL, attempt_count, last_error FROM metadata_refresh_debt
+			WHERE target_type = 'item' AND content_id = $1`, contentID).Scan(&claimed, &attempts, &lastError); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	retry := time.Now().Add(time.Hour)
+	if err := debts.MarkFailure(ctx, contentID, 100, RefreshDebtReasonRefreshFailure, retry, 1, "first"); err != nil {
+		t.Fatal(err)
+	}
+
+	claim("1 hour")
+	if err := debts.MarkFailureKeepingLiveClaim(ctx, contentID, 100, RefreshDebtReasonRefreshFailure, retry, 2, "moved"); err != nil {
+		t.Fatal(err)
+	}
+	if claimed, attempts, lastError := read(); !claimed || attempts != 2 || lastError != "moved" {
+		t.Errorf("live claim: claimed=%v attempts=%d error=%q, want the claim kept and the failure recorded", claimed, attempts, lastError)
+	}
+
+	claim("-1 hour")
+	if err := debts.MarkFailureKeepingLiveClaim(ctx, contentID, 100, RefreshDebtReasonRefreshFailure, retry, 3, "expired"); err != nil {
+		t.Fatal(err)
+	}
+	if claimed, _, _ := read(); claimed {
+		t.Error("an expired claim stayed")
+	}
+
+	claim("1 hour")
+	if err := debts.MarkFailure(ctx, contentID, 100, RefreshDebtReasonRefreshFailure, retry, 4, "own"); err != nil {
+		t.Fatal(err)
+	}
+	if claimed, _, _ := read(); claimed {
+		t.Error("MarkFailure kept a live claim")
 	}
 }
