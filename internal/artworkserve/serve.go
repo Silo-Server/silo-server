@@ -110,16 +110,17 @@ func Serve(w http.ResponseWriter, r *http.Request, store blobstore.Store, repair
 	}
 
 	reader, res, err := blobstore.GetWith(ctx, store, key, opts)
-	if err != nil && !opts.IsZero() && ctx.Err() == nil && !answeredGetError(err) {
-		// A store or proxy answered a forwarded precondition or range with a
-		// status this code does not map (a non-compliant 412, mangled
-		// headers). Read the whole object; ServeContent evaluates both locally.
+	if errors.Is(err, blobstore.ErrOptionsRejected) {
+		// The store refused the forwarded precondition or range itself (a
+		// non-compliant 412, an unsupported header). Read the whole object;
+		// ServeContent evaluates both locally. A 5xx or a timeout is not read
+		// again: the SDK has already spent its retries on it.
 		var info blobstore.ObjectInfo
 		reader, info, err = store.Get(ctx, key)
 		res = blobstore.GetResult{Info: info}
 	}
 	if err != nil {
-		handleGetWithError(w, r, store, key, opts, res, err, cacheControl, handleErr)
+		handleGetWithError(w, r, store, key, ifNoneMatch, opts, res, err, cacheControl, handleErr)
 		return
 	}
 	defer func() { _ = reader.Close() }()
@@ -138,17 +139,27 @@ func Serve(w http.ResponseWriter, r *http.Request, store blobstore.Store, repair
 	}
 	setArtworkHeaders(w, key, info.ETag, cacheControl())
 	serveReq := r
-	content, ok := reader.(io.ReadSeeker)
-	if !ok {
+	content, seekable := reader.(io.ReadSeeker)
+	if !seekable {
 		// Object storage streams are forward-only. ServeContent only needs the
 		// size and a forward seek to a single range start, so wrap the stream
-		// rather than buffer the object. A multi-range request would seek
-		// backwards; answer it with the whole object, which HTTP permits.
-		if strings.Contains(r.Header.Get(rangeHeader), ",") {
-			serveReq = r.Clone(ctx)
-			serveReq.Header.Del(rangeHeader)
-		}
+		// rather than buffer the object.
 		content = &forwardSeeker{reader: reader, size: info.Size}
+	}
+	rangeValue := r.Header.Get(rangeHeader)
+	_, rangeKind := classifyByteRange(rangeValue)
+	switch {
+	case rangeKind == rangeKindUnsatisfiable:
+		// ServeContent answers bytes=-0 with an empty 206. A range that starts
+		// at the end gets the 416 and Content-Range S3 sends, once
+		// ServeContent has evaluated the preconditions.
+		serveReq = r.Clone(ctx)
+		serveReq.Header.Set(rangeHeader, "bytes="+strconv.FormatInt(info.Size, 10)+"-")
+	case !seekable && strings.Contains(rangeValue, ","):
+		// A multi-range request would seek a stream backwards; answer it with
+		// the whole object, which HTTP permits.
+		serveReq = r.Clone(ctx)
+		serveReq.Header.Del(rangeHeader)
 	}
 	http.ServeContent(w, serveReq, path.Base(key), info.ModTime, content)
 }
@@ -175,12 +186,13 @@ func forwardedOptions(
 		}
 	case parseErr != nil || (!star && len(tags) == 0):
 		// Matches nothing, and still overrides If-Modified-Since.
-	case !star && len(tags) == 1 && !tags[0].Weak:
+	case !star && len(tags) == 1 && !tags[0].Weak && tags[0].Opaque != "*":
 		// S3 compares a single strong tag itself.
 		opts.IfNoneMatch = tags[0].String()
 	case conditional:
-		// S3 does not evaluate weak tags, lists or "*" uniformly. Compare
-		// against HeadObject so a 304 moves no body bytes.
+		// S3 does not evaluate weak tags, lists or * uniformly, and Garage
+		// strips the quotes from the ordinary tag "*" and treats it as *.
+		// Compare against HeadObject so a 304 moves no body bytes.
 		info, err := store.Stat(r.Context(), key)
 		if err != nil {
 			handleErr(err)
@@ -225,19 +237,11 @@ func noneMatch(field, etag string) bool {
 	return hit
 }
 
-// answeredGetError reports whether err is a read outcome that
-// handleGetWithError answers as such: a missing object, a 304 or a 416.
-func answeredGetError(err error) bool {
-	return errors.Is(err, blobstore.ErrNotFound) ||
-		errors.Is(err, blobstore.ErrNotModified) ||
-		errors.Is(err, blobstore.ErrRangeNotSatisfiable)
-}
-
 func handleGetWithError(
 	w http.ResponseWriter,
 	r *http.Request,
 	store blobstore.Store,
-	key string,
+	key, ifNoneMatch string,
 	opts blobstore.GetOptions,
 	res blobstore.GetResult,
 	err error,
@@ -252,24 +256,28 @@ func handleGetWithError(
 		writeNotModified(w, etag, res.Info.ModTime, cacheControl())
 		return
 	}
-	if errors.Is(err, blobstore.ErrRangeNotSatisfiable) {
-		writeRangeNotSatisfiable(w, resolveRangeUnsatisfiableHeader(r, store, key, res))
+	if !errors.Is(err, blobstore.ErrRangeNotSatisfiable) {
+		handleErr(err)
 		return
 	}
-	handleErr(err)
-}
-
-func resolveRangeUnsatisfiableHeader(r *http.Request, store blobstore.Store, key string, res blobstore.GetResult) string {
-	if res.ContentRange != "" {
-		return res.ContentRange
+	contentRange := res.ContentRange
+	if contentRange == "" && res.Info.Size >= 0 {
+		contentRange = fmt.Sprintf("bytes */%d", res.Info.Size)
 	}
-	if res.Info.Size >= 0 {
-		return fmt.Sprintf("bytes */%d", res.Info.Size)
+	// If-None-Match outranks Range. The store compared a forwarded tag in the
+	// same read, but a weak or listed one was compared against an earlier
+	// Stat, and the object may since have been replaced by a shorter one
+	// that matches it.
+	if (ifNoneMatch != "" && opts.IfNoneMatch == "") || contentRange == "" {
+		if info, statErr := store.Stat(r.Context(), key); statErr == nil {
+			if noneMatch(ifNoneMatch, info.ETag) {
+				writeNotModified(w, info.ETag, info.ModTime, cacheControl())
+				return
+			}
+			contentRange = fmt.Sprintf("bytes */%d", info.Size)
+		}
 	}
-	if info, statErr := store.Stat(r.Context(), key); statErr == nil {
-		return fmt.Sprintf("bytes */%d", info.Size)
-	}
-	return ""
+	writeRangeNotSatisfiable(w, contentRange)
 }
 
 func writePartialResponse(w http.ResponseWriter, key string, res blobstore.GetResult, cacheControl string, reader io.Reader) {

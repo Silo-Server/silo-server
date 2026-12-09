@@ -8,9 +8,10 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 
-	"github.com/go-chi/chi/v5"
-
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/trickplay"
 )
 
@@ -37,25 +38,32 @@ func (c *countingConditionalTrickplay) OpenSheet(_ context.Context, _, _, _ int,
 
 // TestHandleTrickplaySheetPassesPreconditionsAndHead pins what the handler
 // hands the reader: every If-None-Match line, and HEAD as a metadata-only
-// read. A source-pinned URL still revalidates: regeneration keeps the URL.
+// read. A source-pinned URL still revalidates: regeneration keeps the URL. It
+// goes through the production router, so a HEAD route it lacks answers 405.
 func TestHandleTrickplaySheetPassesPreconditionsAndHead(t *testing.T) {
-	handler, _ := newTwoVersionPlaybackInfoHandler(t)
+	cfg, err := config.LoadFromDB(map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := NewSessionStore(time.Hour, nil)
+	if err := sessions.Put(Session{Token: "token", StreamAppUserID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	codec := NewResourceIDCodec()
+	codec.SetMediaSourceOwnerLookup(mediaSourceOwners{42: "movie-1"})
 	payload := bytes.Repeat([]byte("abcd"), 4096)
 	sheets := &countingConditionalTrickplay{data: payload, etag: `"900-0"`}
-	handler.Trickplay = sheets
-
-	router := chi.NewRouter()
-	router.Use(func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r = r.WithContext(context.WithValue(r.Context(), compatSessionKey, &Session{Token: "token-1"}))
-			next.ServeHTTP(w, r)
-		})
+	router := NewRouter(Dependencies{
+		Config:         cfg,
+		SessionStore:   sessions,
+		PlaybackStore:  NewPlaybackSessionStore(time.Hour, nil),
+		ContentService: &stubContentService{detail: &upstreamItemDetail{ContentID: "movie-1", Versions: []catalog.FileVersion{subtitleSelectionVersion()}}},
+		IDCodec:        codec,
+		Trickplay:      sheets,
 	})
-	router.Get(compatTrickplaySheetRoute, handler.HandleTrickplaySheet)
-	router.Head(compatTrickplaySheetRoute, handler.HandleTrickplaySheet)
 
-	itemID := handler.codec.EncodeStringID(EncodedIDItem, "movie-1")
-	sourceID := handler.codec.EncodeIntID(EncodedIDMediaSource, 42)
+	itemID := codec.EncodeStringID(EncodedIDItem, "movie-1")
+	sourceID := codec.EncodeIntID(EncodedIDMediaSource, 42)
 	pinnedPath := "/Videos/" + itemID + "/Trickplay/300/0.jpg?MediaSourceId=" + sourceID
 
 	rec := getWithToken(router, pinnedPath)

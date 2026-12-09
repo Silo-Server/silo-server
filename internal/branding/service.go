@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"path"
 	"sync"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
@@ -17,6 +18,11 @@ import (
 // cache holds one asset for each of the six kinds (two wordmarks, two marks,
 // favicon, login background); processed assets are usually tens of KiB.
 const maxCachedAssetBytes = 4 << 20
+
+// cachedAssetTTL bounds how long cached bytes answer without a storage read.
+// A ref is a content hash, so they never go stale, but an object deleted out
+// of band starts answering 404 on every replica within this window.
+const cachedAssetTTL = 5 * time.Minute
 
 // SettingsStore is the subset of the server settings repository the branding
 // service needs.
@@ -32,11 +38,12 @@ type AssetStore interface {
 	Stat(context.Context, string) (blobstore.ObjectInfo, error)
 }
 
-// cachedAsset is one kind's stored bytes at ref. Every reader shares data, so
-// nothing may modify it.
+// cachedAsset is one kind's stored bytes at ref, read from storage before
+// expires. Every reader shares data, so nothing may modify it.
 type cachedAsset struct {
-	ref  string
-	data []byte
+	ref     string
+	data    []byte
+	expires time.Time
 }
 
 // Service is the single source of truth for branding. It assembles a Snapshot
@@ -47,6 +54,7 @@ type Service struct {
 
 	assetCacheMu sync.RWMutex
 	assetCache   map[AssetKind]cachedAsset
+	now          func() time.Time
 }
 
 func NewService(settings SettingsStore, store AssetStore) *Service {
@@ -54,6 +62,7 @@ func NewService(settings SettingsStore, store AssetStore) *Service {
 		settings:   settings,
 		store:      store,
 		assetCache: make(map[AssetKind]cachedAsset, len(assetSpecs)),
+		now:        time.Now,
 	}
 }
 
@@ -208,7 +217,8 @@ func (s *Service) AssetSize(ctx context.Context, kind AssetKind, ref string) (in
 
 // AssetData returns the bytes of kind's asset at ref, a ref AssetRef returned.
 // Refs are content hashes, so the bytes cached for a ref never go stale; an
-// upload on another replica changes the ref in settings instead. The returned
+// upload on another replica changes the ref in settings instead. Cached bytes
+// expire after cachedAssetTTL, so a deleted object is noticed. The returned
 // slice is shared with the cache and must not be modified. Returns
 // ErrAssetNotConfigured when the object is missing.
 func (s *Service) AssetData(ctx context.Context, kind AssetKind, ref string) ([]byte, error) {
@@ -270,7 +280,7 @@ func (s *Service) getCachedAsset(kind AssetKind, ref string) (cachedAsset, bool)
 	s.assetCacheMu.RLock()
 	entry, ok := s.assetCache[kind]
 	s.assetCacheMu.RUnlock()
-	if !ok || entry.ref != ref {
+	if !ok || entry.ref != ref || !s.now().Before(entry.expires) {
 		return cachedAsset{}, false
 	}
 	return entry, true
@@ -285,7 +295,7 @@ func (s *Service) putCachedAsset(kind AssetKind, ref string, data []byte) {
 	if s.assetCache == nil {
 		s.assetCache = make(map[AssetKind]cachedAsset, len(assetSpecs))
 	}
-	s.assetCache[kind] = cachedAsset{ref: ref, data: data}
+	s.assetCache[kind] = cachedAsset{ref: ref, data: data, expires: s.now().Add(cachedAssetTTL)}
 	s.assetCacheMu.Unlock()
 }
 

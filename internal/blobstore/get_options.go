@@ -14,6 +14,10 @@ var (
 	// ErrRangeNotSatisfiable reports a byte-range read outside the object's
 	// bounds (HTTP 416).
 	ErrRangeNotSatisfiable = errors.New("blobstore: range not satisfiable")
+	// ErrOptionsRejected reports a conditional or ranged read that the backend
+	// refused because of the options themselves (a non-compliant 412, or a
+	// 400 or 501 for an unsupported header). A plain Get may still succeed.
+	ErrOptionsRejected = errors.New("blobstore: read options rejected")
 )
 
 // GetOptions carries HTTP conditional and byte-range parameters for GetWith.

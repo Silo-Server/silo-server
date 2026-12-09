@@ -23,6 +23,12 @@ var ErrNotModified = errors.New("s3: object not modified")
 // range outside the object's size (HTTP 416 / InvalidRange).
 var ErrRangeNotSatisfiable = errors.New("s3: range not satisfiable")
 
+// ErrOptionsRejected is returned when GetObjectStreamWith gets a 412, 400 or
+// 501: statuses with which a store refuses forwarded preconditions or a range
+// it does not support, so a plain GetObject may still succeed. A 5xx or a
+// timeout is not wrapped; the SDK has already retried it.
+var ErrOptionsRejected = errors.New("s3: get options rejected")
+
 // GetOptions carries HTTP conditional and byte-range headers for GetObject.
 type GetOptions struct {
 	// IfNoneMatch forwards a single entity tag in the S3 If-None-Match header.
@@ -73,12 +79,14 @@ func (c *Client) GetObjectStreamWith(ctx context.Context, bucket, key string, op
 		if isNotFoundErr(err) {
 			return nil, GetStreamResult{}, ErrNotFound
 		}
-		if httpStatusCode(err) == http.StatusNotModified {
+		switch status := httpStatusCode(err); {
+		case status == http.StatusNotModified:
 			return nil, GetStreamResult{Info: responseErrorObjectInfo(key, err)}, ErrNotModified
-		}
-		if httpStatusCode(err) == http.StatusRequestedRangeNotSatisfiable || ErrorCode(err) == "InvalidRange" {
+		case status == http.StatusRequestedRangeNotSatisfiable || ErrorCode(err) == "InvalidRange":
 			info, contentRange := responseErrorRangeInfo(key, err)
 			return nil, GetStreamResult{Info: info, ContentRange: contentRange}, ErrRangeNotSatisfiable
+		case status == http.StatusPreconditionFailed || status == http.StatusBadRequest || status == http.StatusNotImplemented:
+			return nil, GetStreamResult{}, fmt.Errorf("s3 GetObject %s/%s: %w: %w", bucket, key, ErrOptionsRejected, err)
 		}
 		return nil, GetStreamResult{}, fmt.Errorf("s3 GetObject %s/%s: %w", bucket, key, err)
 	}

@@ -39,7 +39,8 @@ type Server struct {
 	parts   int
 	// listRequests counts ListObjectsV2 requests.
 	listRequests atomic.Int64
-	// getRequests, headRequests, and bodyBytesSent track GET/HEAD traffic for tests.
+	// getRequests and headRequests count object reads; bodyBytesSent counts
+	// object payload bytes (see BodyBytesSent).
 	getRequests   atomic.Int64
 	headRequests  atomic.Int64
 	bodyBytesSent atomic.Int64
@@ -112,7 +113,9 @@ func (s *Server) GetRequests() int64 { return s.getRequests.Load() }
 // HeadRequests is the number of object HEAD requests served so far.
 func (s *Server) HeadRequests() int64 { return s.headRequests.Load() }
 
-// BodyBytesSent is the total object body bytes written in response to object GET requests.
+// BodyBytesSent is the object payload bytes written in 200 and 206 answers to
+// object GETs. It leaves out error bodies, such as a 416's, which a client
+// still reads.
 func (s *Server) BodyBytesSent() int64 { return s.bodyBytesSent.Load() }
 
 // ResetCounters zeroes the request and body-byte counters for test phases.
@@ -439,6 +442,7 @@ func decodeAWSChunked(data []byte) ([]byte, error) {
 	}
 }
 
+// countingResponseWriter adds the payload bytes of a 200 or 206 to bytes.
 type countingResponseWriter struct {
 	http.ResponseWriter
 	bytes  *atomic.Int64

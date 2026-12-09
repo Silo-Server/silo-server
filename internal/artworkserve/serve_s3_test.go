@@ -3,10 +3,12 @@ package artworkserve
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -239,21 +241,31 @@ func (s replacedAfterStat) GetWith(ctx context.Context, key string, opts blobsto
 // A weak or listed If-None-Match is checked against a Stat, and the ranged
 // read after it can return a newer object. The answer must follow the object
 // the read returned: If-None-Match outranks Range, so a match is a 304, not a
-// 206 of the new bytes.
+// 206 of the new bytes or a 416 from a shorter object.
 func TestServeS3ListedIfNoneMatchFollowsTheObjectARangedReadReturned(t *testing.T) {
-	f := newS3ArtworkFixture(t)
-	replacement := bytes.Repeat([]byte("B"), len(f.payload))
-	f.srv.Put("artwork", f.key, replacement)
-	newETag := serveReq(f.store, nil, f.key, http.MethodHead, nil).Header().Get("ETag")
-	f.srv.Put("artwork", f.key, f.payload)
+	for name, tc := range map[string]struct {
+		size int
+		rng  string
+	}{
+		"same length, ranged read answers 206": {size: 65536, rng: "bytes=0-9"},
+		"shorter, ranged read answers 416":     {size: 100, rng: "bytes=60000-60511"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newS3ArtworkFixture(t)
+			replacement := bytes.Repeat([]byte("B"), tc.size)
+			f.srv.Put("artwork", f.key, replacement)
+			newETag := serveReq(f.store, nil, f.key, http.MethodHead, nil).Header().Get("ETag")
+			f.srv.Put("artwork", f.key, f.payload)
 
-	store := replacedAfterStat{Store: f.store, replace: func() { f.srv.Put("artwork", f.key, replacement) }}
-	rec := serveReq(store, nil, f.key, http.MethodGet, map[string]string{
-		"If-None-Match": `"stale", W/` + newETag,
-		"Range":         "bytes=0-9",
-	})
-	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 || rec.Header().Get("ETag") != newETag {
-		t.Fatalf("status=%d len=%d headers=%v, want 304 with the replacement's ETag", rec.Code, rec.Body.Len(), rec.Header())
+			store := replacedAfterStat{Store: f.store, replace: func() { f.srv.Put("artwork", f.key, replacement) }}
+			rec := serveReq(store, nil, f.key, http.MethodGet, map[string]string{
+				"If-None-Match": `"stale", W/` + newETag,
+				"Range":         tc.rng,
+			})
+			if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 || rec.Header().Get("ETag") != newETag {
+				t.Fatalf("status=%d len=%d headers=%v, want 304 with the replacement's ETag", rec.Code, rec.Body.Len(), rec.Header())
+			}
+		})
 	}
 }
 
@@ -286,5 +298,64 @@ func TestServeRetriesAPlainReadAfterAnUnmappedConditionalStatus(t *testing.T) {
 	}
 	if conditional.Load() != 1 || plain.Load() != 1 {
 		t.Fatalf("conditional reads=%d plain reads=%d, want 1 and 1", conditional.Load(), plain.Load())
+	}
+}
+
+// Garage strips the quotes from an If-None-Match tag before comparing, so the
+// ordinary tag "*" matches every object there. Silo must not forward it and
+// relay that store's 304.
+func TestServeDoesNotForwardTheQuotedStarTag(t *testing.T) {
+	payload := []byte("RIFF....WEBPdata")
+	const etag = `"abc"`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Last-Modified", time.Unix(0, 0).UTC().Format(http.TimeFormat))
+		for _, tag := range strings.Split(r.Header.Get("If-None-Match"), ",") {
+			if tag = strings.Trim(strings.TrimSpace(tag), `"`); tag == "*" || `"`+tag+`"` == etag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+		if r.Method == http.MethodGet {
+			_, _ = w.Write(payload)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	client := s3client.NewClient(s3client.BucketConfig{Endpoint: srv.URL, Bucket: "artwork", AccessKey: "t", SecretKey: "t", PathStyle: true})
+	key := "tmdb/movies/550/poster/w500." + hex64 + ".webp"
+	rec := serveReq(blobstore.NewS3(client), nil, key, http.MethodGet, map[string]string{"If-None-Match": `"*"`})
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), payload) {
+		t.Fatalf("status=%d body=%q, want 200 with the object", rec.Code, rec.Body.String())
+	}
+}
+
+// failingConditionalStore fails every conditional read the way an S3 outage
+// does once the SDK has spent its retries, and counts plain reads.
+type failingConditionalStore struct {
+	*blobstoretest.Memory
+	plainGets int
+}
+
+func (s *failingConditionalStore) GetWith(context.Context, string, blobstore.GetOptions) (io.ReadCloser, blobstore.GetResult, error) {
+	return nil, blobstore.GetResult{}, errors.New("s3 GetObject: 503 SlowDown")
+}
+
+func (s *failingConditionalStore) Get(ctx context.Context, key string) (io.ReadCloser, blobstore.ObjectInfo, error) {
+	s.plainGets++
+	return s.Memory.Get(ctx, key)
+}
+
+// A conditional read that failed for a reason other than its headers is not
+// read again without them: that would double the failing calls in an outage.
+func TestServeDoesNotRetryAFailedConditionalRead(t *testing.T) {
+	store := &failingConditionalStore{Memory: blobstoretest.New()}
+	key := "tmdb/movies/550/poster/w500." + hex64 + ".webp"
+	if err := store.Put(t.Context(), key, []byte("RIFF....WEBPdata")); err != nil {
+		t.Fatal(err)
+	}
+	rec := serveReq(store, nil, key, http.MethodGet, map[string]string{"If-None-Match": `"old"`})
+	if rec.Code != http.StatusServiceUnavailable || store.plainGets != 0 {
+		t.Fatalf("status=%d plain reads=%d, want 503 and none", rec.Code, store.plainGets)
 	}
 }

@@ -3,6 +3,7 @@ package blobstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"strings"
@@ -101,6 +102,8 @@ func (s *S3) GetWith(ctx context.Context, key string, opts GetOptions) (io.ReadC
 		return nil, out, ErrNotModified
 	case errors.Is(err, s3client.ErrRangeNotSatisfiable):
 		return nil, out, ErrRangeNotSatisfiable
+	case errors.Is(err, s3client.ErrOptionsRejected):
+		return nil, GetResult{}, fmt.Errorf("%w: %w", ErrOptionsRejected, err)
 	case err != nil:
 		return nil, GetResult{}, err
 	}

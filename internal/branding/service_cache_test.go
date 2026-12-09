@@ -7,6 +7,7 @@ import (
 	"io"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
@@ -130,5 +131,32 @@ func TestServiceCachesBrandingAssetsByKindAndRef(t *testing.T) {
 	}
 	if store.gets != 2 {
 		t.Fatalf("deleted GetAsset touched store: gets=%d", store.gets)
+	}
+}
+
+// Cached bytes stand in for storage only for cachedAssetTTL, so a replica
+// with a warm cache stops serving an object deleted out of band.
+func TestServiceCachedAssetExpires(t *testing.T) {
+	data := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>`)
+	settings := &memSettings{vals: map[string]string{"branding.favicon_ref": "v1.svg"}}
+	store := &countingAssetStore{objects: map[string][]byte{"branding/favicon/v1.svg": data}}
+	svc := NewService(settings, store)
+	now := time.Unix(1_700_000_000, 0)
+	svc.now = func() time.Time { return now }
+
+	if _, err := svc.AssetData(t.Context(), KindFavicon, "v1.svg"); err != nil {
+		t.Fatal(err)
+	}
+	delete(store.objects, "branding/favicon/v1.svg")
+	now = now.Add(cachedAssetTTL - time.Second)
+	if _, err := svc.AssetData(t.Context(), KindFavicon, "v1.svg"); err != nil || store.gets != 1 {
+		t.Fatalf("within the TTL: err=%v gets=%d, want the cached bytes", err, store.gets)
+	}
+	now = now.Add(time.Second)
+	if _, err := svc.AssetSize(t.Context(), KindFavicon, "v1.svg"); !errors.Is(err, ErrAssetNotConfigured) {
+		t.Fatalf("AssetSize after the TTL err = %v, want ErrAssetNotConfigured", err)
+	}
+	if _, err := svc.AssetData(t.Context(), KindFavicon, "v1.svg"); !errors.Is(err, ErrAssetNotConfigured) {
+		t.Fatalf("AssetData after the TTL err = %v, want ErrAssetNotConfigured", err)
 	}
 }
