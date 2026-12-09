@@ -374,16 +374,50 @@ func hlsPlaylist(duration float64) []byte {
 	return []byte(b.String())
 }
 
-// hasRangeOrPrecondition reports whether a playlist request carries a Range
-// or a precondition the playlist can fail or satisfy. The playlist has no
-// ETag, so an If-None-Match listing tags never matches, and only "*" does.
-func hasRangeOrPrecondition(r *http.Request) bool {
-	for _, field := range [...]string{"Range", "If-Match", "If-Unmodified-Since", "If-Modified-Since"} {
-		if r.Header.Get(field) != "" {
-			return true
-		}
+// serveHLSPlaylist answers a playlist request. http.ServeContent evaluates
+// the preconditions and Range on the uncompressed playlist, as
+// Audiobookshelf's sendFile does, and its 304, 412, 206 and 416 answers go out
+// as they are. A full 200 goes out through playback.WriteHLSManifest instead,
+// in the coding the request negotiates. A 206 can only be identity, so a
+// client that refuses identity has its Range ignored and gets the full 200,
+// which RFC 9110 14.2 permits.
+func serveHLSPlaylist(w http.ResponseWriter, r *http.Request, playlist []byte, modTime time.Time) {
+	header := w.Header()
+	header.Set("Content-Type", hlsPlaylistMimeType)
+	header.Set("Cache-Control", hlsCacheControl+", no-transform")
+	httpstream.AddVary(header, "Accept-Encoding")
+	if r.Header.Get("Range") != "" && !httpstream.CodingAcceptable(r.Header.Values("Accept-Encoding"), "identity") {
+		r = r.Clone(r.Context())
+		r.Header.Del("Range")
 	}
-	return strings.TrimSpace(r.Header.Get("If-None-Match")) == "*"
+	full := &fullPlaylistWriter{ResponseWriter: w}
+	http.ServeContent(full, r, hlsPlaylistName, modTime, bytes.NewReader(playlist))
+	if full.full {
+		playback.WriteHLSManifest(w, r, playlist)
+	}
+}
+
+// fullPlaylistWriter passes http.ServeContent's answer through unless it is
+// a full 200, which it drops so serveHLSPlaylist can send it encoded. The
+// headers ServeContent set stay; WriteHLSManifest replaces Content-Length.
+type fullPlaylistWriter struct {
+	http.ResponseWriter
+	full bool
+}
+
+func (w *fullPlaylistWriter) WriteHeader(status int) {
+	if status == http.StatusOK {
+		w.full = true
+		return
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *fullPlaylistWriter) Write(p []byte) (int, error) {
+	if w.full {
+		return len(p), nil
+	}
+	return w.ResponseWriter.Write(p)
 }
 
 // hlsLastSegment is the number of the playlist's last segment.
@@ -450,21 +484,7 @@ func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.hls.warm(ctx, sess, files)
-		header := w.Header()
-		header.Set("Content-Type", hlsPlaylistMimeType)
-		header.Set("Cache-Control", hlsCacheControl+", no-transform")
-		httpstream.AddVary(header, "Accept-Encoding")
-		playlist := hlsPlaylist(duration)
-		if hasRangeOrPrecondition(r) {
-			// http.ServeContent answers these (206, 304, 412) on the
-			// uncompressed playlist, as Audiobookshelf does.
-			http.ServeContent(w, r, hlsPlaylistName, sess.StartedAt, bytes.NewReader(playlist))
-			return
-		}
-		if modTime := sess.StartedAt; !modTime.IsZero() && !modTime.Equal(time.Unix(0, 0)) {
-			header.Set("Last-Modified", modTime.UTC().Format(http.TimeFormat))
-		}
-		playback.WriteHLSManifest(w, r, playlist)
+		serveHLSPlaylist(w, r, hlsPlaylist(duration), sess.StartedAt)
 		return
 	}
 
