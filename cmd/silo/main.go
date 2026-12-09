@@ -1310,6 +1310,14 @@ func main() {
 	}); err != nil {
 		slog.Warn("subscribe section cache invalidation failed", "error", err)
 	}
+	// Without Redis the subscription above never fires, so the node that
+	// publishes an admin item change also evicts its own cached badges here.
+	// With Redis it evicts twice, which is harmless.
+	eventBus.ObservePublishes(func(channel string, event cache.Event) {
+		if channel == cache.ChannelCatalog && event.Type == cache.EventCatalogItemChanged {
+			catalog.EvictOverlaySummaries(event.Payload)
+		}
+	})
 	logStreamHub := logstream.NewHub(nodeID, eventBus)
 	if err := logStreamHub.Start(appCtx); err != nil {
 		log.Fatalf("log stream hub start: %v", err)
