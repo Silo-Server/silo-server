@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -216,4 +217,74 @@ func TestServeS3MissingHeadQueuesRepairWithoutGetObject(t *testing.T) {
 		t.Fatalf("missing HEAD: status=%d repairs=%v", miss.Code, repair.paths)
 	}
 	requireS3Counts(t, f.srv, "missing HEAD", 0, 0, 1)
+}
+
+// replacedAfterStat replaces the object once Serve has stat'ed it, so the
+// read that follows returns a different object.
+type replacedAfterStat struct {
+	blobstore.Store
+	replace func()
+}
+
+func (s replacedAfterStat) Stat(ctx context.Context, key string) (blobstore.ObjectInfo, error) {
+	info, err := s.Store.Stat(ctx, key)
+	s.replace()
+	return info, err
+}
+
+func (s replacedAfterStat) GetWith(ctx context.Context, key string, opts blobstore.GetOptions) (io.ReadCloser, blobstore.GetResult, error) {
+	return blobstore.GetWith(ctx, s.Store, key, opts)
+}
+
+// A weak or listed If-None-Match is checked against a Stat, and the ranged
+// read after it can return a newer object. The answer must follow the object
+// the read returned: If-None-Match outranks Range, so a match is a 304, not a
+// 206 of the new bytes.
+func TestServeS3ListedIfNoneMatchFollowsTheObjectARangedReadReturned(t *testing.T) {
+	f := newS3ArtworkFixture(t)
+	replacement := bytes.Repeat([]byte("B"), len(f.payload))
+	f.srv.Put("artwork", f.key, replacement)
+	newETag := serveReq(f.store, nil, f.key, http.MethodHead, nil).Header().Get("ETag")
+	f.srv.Put("artwork", f.key, f.payload)
+
+	store := replacedAfterStat{Store: f.store, replace: func() { f.srv.Put("artwork", f.key, replacement) }}
+	rec := serveReq(store, nil, f.key, http.MethodGet, map[string]string{
+		"If-None-Match": `"stale", W/` + newETag,
+		"Range":         "bytes=0-9",
+	})
+	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 || rec.Header().Get("ETag") != newETag {
+		t.Fatalf("status=%d len=%d headers=%v, want 304 with the replacement's ETag", rec.Code, rec.Body.Len(), rec.Header())
+	}
+}
+
+// A store that answers a forwarded precondition with a status the code does
+// not map (here a non-compliant 412) gets one plain read, which ServeContent
+// then answers, rather than failing the request.
+func TestServeRetriesAPlainReadAfterAnUnmappedConditionalStatus(t *testing.T) {
+	payload := []byte("RIFF....WEBPdata")
+	var conditional, plain atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"abc"`)
+		w.Header().Set("Last-Modified", time.Now().UTC().Format(http.TimeFormat))
+		if r.Header.Get("If-None-Match") != "" {
+			conditional.Add(1)
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusPreconditionFailed)
+			_, _ = io.WriteString(w, `<Error><Code>PreconditionFailed</Code></Error>`)
+			return
+		}
+		plain.Add(1)
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+		_, _ = w.Write(payload)
+	}))
+	t.Cleanup(srv.Close)
+	client := s3client.NewClient(s3client.BucketConfig{Endpoint: srv.URL, Bucket: "artwork", AccessKey: "t", SecretKey: "t", PathStyle: true})
+	key := "tmdb/movies/550/poster/w500." + hex64 + ".webp"
+	rec := serveReq(blobstore.NewS3(client), nil, key, http.MethodGet, map[string]string{"If-None-Match": `"old"`})
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), payload) {
+		t.Fatalf("status=%d body=%q, want 200 with the object", rec.Code, rec.Body.String())
+	}
+	if conditional.Load() != 1 || plain.Load() != 1 {
+		t.Fatalf("conditional reads=%d plain reads=%d, want 1 and 1", conditional.Load(), plain.Load())
+	}
 }

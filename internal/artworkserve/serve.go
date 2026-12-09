@@ -17,6 +17,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 )
 
 const (
@@ -94,33 +95,48 @@ func Serve(w http.ResponseWriter, r *http.Request, store blobstore.Store, repair
 		return
 	}
 
-	hasOtherPrecond := joinHeaderValues(r.Header, ifMatchHeader) != "" ||
-		joinHeaderValues(r.Header, ifUnmodifiedHeader) != ""
-	ifNoneMatch := joinHeaderValues(r.Header, ifNoneMatchHeader)
+	ctx := r.Context()
+	ifNoneMatch := strings.Join(r.Header.Values(ifNoneMatchHeader), ",")
+	// If-Match and If-Unmodified-Since are rare on artwork and outrank
+	// If-None-Match; leave every precondition to ServeContent on a plain read.
+	simple := r.Header.Get(ifMatchHeader) == "" && r.Header.Get(ifUnmodifiedHeader) == ""
 
-	opts, handled := prepareConditionalGet(w, r, store, key, ifNoneMatch, hasOtherPrecond, cacheControl, handleErr)
-	if handled {
-		return
+	var opts blobstore.GetOptions
+	if simple {
+		var handled bool
+		if opts, handled = forwardedOptions(w, r, store, key, ifNoneMatch, cacheControl, handleErr); handled {
+			return
+		}
 	}
 
-	reader, res, err := blobstore.GetWith(r.Context(), store, key, opts)
+	reader, res, err := blobstore.GetWith(ctx, store, key, opts)
+	if err != nil && !opts.IsZero() && ctx.Err() == nil && !answeredGetError(err) {
+		// A store or proxy answered a forwarded precondition or range with a
+		// status this code does not map (a non-compliant 412, mangled
+		// headers). Read the whole object; ServeContent evaluates both locally.
+		var info blobstore.ObjectInfo
+		reader, info, err = store.Get(ctx, key)
+		res = blobstore.GetResult{Info: info}
+	}
 	if err != nil {
 		handleGetWithError(w, r, store, key, opts, res, err, cacheControl, handleErr)
 		return
 	}
 	defer func() { _ = reader.Close() }()
 
+	info := res.Info
+	// Compare against the object this read returned. A weak or listed
+	// If-None-Match was checked against an earlier Stat, and the object may
+	// have been replaced since; If-None-Match outranks Range.
+	if simple && noneMatch(ifNoneMatch, info.ETag) {
+		writeNotModified(w, info.ETag, info.ModTime, cacheControl())
+		return
+	}
 	if res.Partial {
 		writePartialResponse(w, key, res, cacheControl(), reader)
 		return
 	}
-
-	info := res.Info
 	setArtworkHeaders(w, key, info.ETag, cacheControl())
-	if !hasOtherPrecond && ifNoneMatch != "" && etagListMatches(ifNoneMatch, info.ETag) {
-		writeNotModified(w, info.ETag, info.ModTime, cacheControl())
-		return
-	}
 	serveReq := r
 	content, ok := reader.(io.ReadSeeker)
 	if !ok {
@@ -129,7 +145,7 @@ func Serve(w http.ResponseWriter, r *http.Request, store blobstore.Store, repair
 		// rather than buffer the object. A multi-range request would seek
 		// backwards; answer it with the whole object, which HTTP permits.
 		if strings.Contains(r.Header.Get(rangeHeader), ",") {
-			serveReq = r.Clone(r.Context())
+			serveReq = r.Clone(ctx)
 			serveReq.Header.Del(rangeHeader)
 		}
 		content = &forwardSeeker{reader: reader, size: info.Size}
@@ -137,97 +153,84 @@ func Serve(w http.ResponseWriter, r *http.Request, store blobstore.Store, repair
 	http.ServeContent(w, serveReq, path.Base(key), info.ModTime, content)
 }
 
-func prepareConditionalGet(
+// forwardedOptions returns the preconditions and byte range that a
+// conditional store evaluates itself. It answers the request and reports true
+// when a metadata read already decides it: a weak or listed If-None-Match that
+// matches, or a range no object satisfies.
+func forwardedOptions(
 	w http.ResponseWriter,
 	r *http.Request,
 	store blobstore.Store,
 	key, ifNoneMatch string,
-	hasOtherPrecond bool,
 	cacheControl func() string,
 	handleErr func(error),
 ) (blobstore.GetOptions, bool) {
 	var opts blobstore.GetOptions
-	if hasOtherPrecond {
+	conditional := blobstore.SupportsConditionalGet(store)
+	tags, star, parseErr := httpetag.ParseList(ifNoneMatch)
+	switch {
+	case ifNoneMatch == "":
+		if ims, err := http.ParseTime(r.Header.Get(ifModifiedSinceHeader)); err == nil {
+			opts.IfModifiedSince = ims
+		}
+	case parseErr != nil || (!star && len(tags) == 0):
+		// Matches nothing, and still overrides If-Modified-Since.
+	case !star && len(tags) == 1 && !tags[0].Weak:
+		// S3 compares a single strong tag itself.
+		opts.IfNoneMatch = tags[0].String()
+	case conditional:
+		// S3 does not evaluate weak tags, lists or "*" uniformly. Compare
+		// against HeadObject so a 304 moves no body bytes.
+		info, err := store.Stat(r.Context(), key)
+		if err != nil {
+			handleErr(err)
+			return opts, true
+		}
+		if noneMatch(ifNoneMatch, info.ETag) {
+			writeNotModified(w, info.ETag, info.ModTime, cacheControl())
+			return opts, true
+		}
+	}
+
+	if r.Header.Get(ifRangeHeader) != "" {
 		return opts, false
 	}
-	if handled := populateValidators(w, r, store, key, ifNoneMatch, &opts, cacheControl, handleErr); handled {
-		return opts, true
-	}
-	if handled := populateByteRange(w, r, store, key, &opts, handleErr); handled {
+	switch normalized, kind := classifyByteRange(r.Header.Get(rangeHeader)); kind {
+	case rangeKindSingle:
+		opts.Range = normalized
+	case rangeKindUnsatisfiable:
+		if !conditional || !opts.IsZero() {
+			break
+		}
+		info, err := store.Stat(r.Context(), key)
+		if err != nil {
+			handleErr(err)
+			return opts, true
+		}
+		writeRangeNotSatisfiable(w, fmt.Sprintf("bytes */%d", info.Size))
 		return opts, true
 	}
 	return opts, false
 }
 
-func populateValidators(
-	w http.ResponseWriter,
-	r *http.Request,
-	store blobstore.Store,
-	key, ifNoneMatch string,
-	opts *blobstore.GetOptions,
-	cacheControl func() string,
-	handleErr func(error),
-) bool {
-	if ifNoneMatch == "" {
-		if rawIMS := strings.TrimSpace(r.Header.Get(ifModifiedSinceHeader)); rawIMS != "" {
-			if ims, err := http.ParseTime(rawIMS); err == nil {
-				opts.IfModifiedSince = ims
-			}
-		}
-		return false
-	}
-	if single, ok := singleStrongETag(ifNoneMatch); ok {
-		opts.IfNoneMatch = single
-		return false
-	}
-	if !blobstore.SupportsConditionalGet(store) {
-		return false
-	}
-	// Weak tags, comma-separated ETag lists, and "*" are not uniformly
-	// parsed by S3 GetObject If-None-Match; check metadata via HeadObject
-	// first so 304s pull 0 body bytes.
-	info, err := store.Stat(r.Context(), key)
+// noneMatch reports whether an If-None-Match field matches etag, a stored
+// object's ETag in wire form. A field or ETag that does not parse matches
+// nothing.
+func noneMatch(field, etag string) bool {
+	current, err := httpetag.Parse(etag)
 	if err != nil {
-		handleErr(err)
-		return true
+		return false
 	}
-	if etagListMatches(ifNoneMatch, info.ETag) {
-		writeNotModified(w, info.ETag, info.ModTime, cacheControl())
-		return true
-	}
-	return false
+	hit, _ := httpetag.IfNoneMatch(field, current)
+	return hit
 }
 
-func populateByteRange(
-	w http.ResponseWriter,
-	r *http.Request,
-	store blobstore.Store,
-	key string,
-	opts *blobstore.GetOptions,
-	handleErr func(error),
-) bool {
-	if joinHeaderValues(r.Header, ifRangeHeader) != "" {
-		return false
-	}
-	rawRange := joinHeaderValues(r.Header, rangeHeader)
-	if rawRange == "" {
-		return false
-	}
-	normalized, kind := classifyByteRange(rawRange)
-	if kind == rangeKindSingle {
-		opts.Range = normalized
-		return false
-	}
-	if kind == rangeKindUnsatisfiable && opts.IfNoneMatch == "" && opts.IfModifiedSince.IsZero() && blobstore.SupportsConditionalGet(store) {
-		info, err := store.Stat(r.Context(), key)
-		if err != nil {
-			handleErr(err)
-			return true
-		}
-		writeRangeNotSatisfiable(w, fmt.Sprintf("bytes */%d", info.Size))
-		return true
-	}
-	return false
+// answeredGetError reports whether err is a read outcome that
+// handleGetWithError answers as such: a missing object, a 304 or a 416.
+func answeredGetError(err error) bool {
+	return errors.Is(err, blobstore.ErrNotFound) ||
+		errors.Is(err, blobstore.ErrNotModified) ||
+		errors.Is(err, blobstore.ErrRangeNotSatisfiable)
 }
 
 func handleGetWithError(
@@ -283,17 +286,6 @@ func writePartialResponse(w http.ResponseWriter, key string, res blobstore.GetRe
 	_, _ = io.Copy(w, reader)
 }
 
-func joinHeaderValues(h http.Header, name string) string {
-	vals := h.Values(name)
-	var parts []string
-	for _, v := range vals {
-		if trimmed := strings.TrimSpace(v); trimmed != "" {
-			parts = append(parts, trimmed)
-		}
-	}
-	return strings.Join(parts, ", ")
-}
-
 func setArtworkHeaders(w http.ResponseWriter, key, etag, cacheControl string) {
 	w.Header().Set("Content-Type", blobstore.MediaType(key))
 	if etag != "" {
@@ -327,89 +319,6 @@ func writeRangeNotSatisfiable(w http.ResponseWriter, contentRange string) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	http.Error(w, "invalid range", http.StatusRequestedRangeNotSatisfiable)
-}
-
-// singleStrongETag returns the trimmed entity tag when header is a single
-// strong ETag (`"..."`) safe to forward verbatim in an S3 GetObject
-// If-None-Match header.
-func singleStrongETag(header string) (string, bool) {
-	s := strings.TrimSpace(header)
-	if len(s) < 2 || s[0] != '"' || s[len(s)-1] != '"' {
-		return "", false
-	}
-	if strings.ContainsRune(s[1:len(s)-1], '"') {
-		return "", false
-	}
-	return s, true
-}
-
-// etagListMatches evaluates RFC 9110 If-None-Match weak comparison against
-// currentETag.
-func etagListMatches(header, currentETag string) bool {
-	s := strings.TrimSpace(header)
-	if s == "" {
-		return false
-	}
-	if s == "*" {
-		return true
-	}
-	if currentETag == "" {
-		return false
-	}
-	target := stripWeakPrefix(strings.TrimSpace(currentETag))
-	if !isQuotedETag(target) {
-		return false
-	}
-	for len(s) > 0 {
-		s = strings.TrimLeft(s, " \t,")
-		if s == "" {
-			break
-		}
-		if strings.HasPrefix(s, "*") {
-			rest := strings.TrimLeft(s[1:], " \t")
-			if rest == "" || rest[0] == ',' {
-				return true
-			}
-			return false
-		}
-		token, rest, ok := scanETagToken(s)
-		if !ok {
-			return false
-		}
-		if stripWeakPrefix(token) == target {
-			return true
-		}
-		s = rest
-	}
-	return false
-}
-
-func stripWeakPrefix(tag string) string {
-	return strings.TrimPrefix(tag, "W/")
-}
-
-func isQuotedETag(tag string) bool {
-	return len(tag) >= 2 && tag[0] == '"' && tag[len(tag)-1] == '"'
-}
-
-func scanETagToken(s string) (token, rest string, ok bool) {
-	start := 0
-	if strings.HasPrefix(s, "W/") {
-		start = 2
-	}
-	if start >= len(s) || s[start] != '"' {
-		return "", "", false
-	}
-	end := strings.IndexByte(s[start+1:], '"')
-	if end < 0 {
-		return "", "", false
-	}
-	closeIdx := start + 1 + end
-	rest = strings.TrimLeft(s[closeIdx+1:], " \t")
-	if rest != "" && rest[0] != ',' {
-		return "", "", false
-	}
-	return s[:closeIdx+1], rest, true
 }
 
 type byteRangeKind uint8

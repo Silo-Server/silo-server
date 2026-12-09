@@ -7,7 +7,6 @@ import (
 	"io"
 	"log/slog"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,6 +14,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 )
 
 type manifestRepository interface {
@@ -47,16 +47,16 @@ type sheetStatStore interface {
 // SheetOpenOptions controls conditional and metadata-only trickplay sheet
 // reads.
 type SheetOpenOptions struct {
-	// IfNoneMatch is the caller's HTTP If-None-Match header. When it matches
-	// the revision-derived ETag read from Postgres, OpenSheetConditional
-	// reports NotModified without issuing any storage call.
+	// IfNoneMatch is the caller's If-None-Match field, repeated lines joined
+	// with commas. When it matches the revision-derived ETag read from
+	// Postgres, OpenSheet reports NotModified without a storage call.
 	IfNoneMatch string
 	// MetadataOnly returns ETag and Size without opening the object body (for
 	// HTTP HEAD), using Stat when the store supports it.
 	MetadataOnly bool
 }
 
-// OpenedSheet is the outcome of OpenSheetConditional.
+// OpenedSheet is the outcome of OpenSheet.
 type OpenedSheet struct {
 	Body        io.ReadCloser
 	ETag        string
@@ -155,21 +155,11 @@ func (r *Reader) SignedManifest(ctx context.Context, fileID int) (SignedManifest
 
 // OpenSheet opens sheet index of fileID's servable sheets of width, for a
 // caller that proxies them (Jellyfin clients fetch sheets by position, not by
-// a signed URL). It returns the sheet with an ETag naming its revision, or
-// false when the file has no such sheet.
-func (r *Reader) OpenSheet(ctx context.Context, fileID, width, index int) (io.ReadCloser, string, bool, error) {
-	sheet, ok, err := r.OpenSheetConditional(ctx, fileID, width, index, SheetOpenOptions{})
-	if err != nil || !ok {
-		return nil, "", ok, err
-	}
-	return sheet.Body, sheet.ETag, true, nil
-}
-
-// OpenSheetConditional resolves the published manifest from Postgres, validates
-// opts.IfNoneMatch against the revision-derived ETag before touching the blob
-// store, and opens the sheet body (or metadata via Stat when opts.MetadataOnly
-// is set) only when needed.
-func (r *Reader) OpenSheetConditional(ctx context.Context, fileID, width, index int, opts SheetOpenOptions) (OpenedSheet, bool, error) {
+// a signed URL). The ETag names the sheet's revision, so a matching
+// opts.IfNoneMatch answers NotModified from the manifest without a storage
+// call, and opts.MetadataOnly stats the sheet without opening its body. It
+// reports false when the file has no such sheet.
+func (r *Reader) OpenSheet(ctx context.Context, fileID, width, index int, opts SheetOpenOptions) (OpenedSheet, bool, error) {
 	manifests, err := r.repo.Manifests(ctx, []int{fileID}, r.store.Identity())
 	if err != nil {
 		return OpenedSheet{}, false, err
@@ -178,8 +168,9 @@ func (r *Reader) OpenSheetConditional(ctx context.Context, fileID, width, index 
 	if !ok || manifest.Width != width || index < 0 || index >= manifest.SheetCount {
 		return OpenedSheet{}, false, nil
 	}
-	etag := strconv.Quote(strconv.FormatInt(manifest.Revision, 10) + "-" + strconv.Itoa(index))
-	if opts.IfNoneMatch != "" && ETagMatches(opts.IfNoneMatch, etag) {
+	tag := httpetag.EntityTag{Opaque: strconv.FormatInt(manifest.Revision, 10) + "-" + strconv.Itoa(index)}
+	etag := tag.String()
+	if hit, _ := httpetag.IfNoneMatch(opts.IfNoneMatch, tag); hit {
 		return OpenedSheet{ETag: etag, NotModified: true}, true, nil
 	}
 	key := manifest.SheetKey(index)
@@ -215,52 +206,4 @@ func (r *Reader) statSheet(ctx context.Context, key, etag string) (OpenedSheet, 
 		return OpenedSheet{}, false, true, fmt.Errorf("stat trickplay sheet: %w", err)
 	}
 	return OpenedSheet{ETag: etag, Size: info.Size, HasSize: info.Size > 0}, true, true, nil
-}
-
-// ETagMatches reports whether an HTTP If-None-Match header matches etag using
-// RFC 9110 weak comparison (supporting exact strong tags, weak W/"..." tags,
-// comma-separated tag lists, and "*").
-func ETagMatches(ifNoneMatch, etag string) bool {
-	s := strings.TrimSpace(ifNoneMatch)
-	if s == "" || etag == "" {
-		return false
-	}
-	if s == "*" {
-		return true
-	}
-	target := strings.TrimPrefix(strings.TrimSpace(etag), "W/")
-	for len(s) > 0 {
-		s = strings.TrimLeft(s, " \t,")
-		if s == "" {
-			break
-		}
-		if strings.HasPrefix(s, "*") {
-			rest := strings.TrimLeft(s[1:], " \t")
-			if rest == "" || rest[0] == ',' {
-				return true
-			}
-			return false
-		}
-		start := 0
-		if strings.HasPrefix(s, "W/") {
-			start = 2
-		}
-		if start >= len(s) || s[start] != '"' {
-			return false
-		}
-		end := strings.IndexByte(s[start+1:], '"')
-		if end < 0 {
-			return false
-		}
-		closeIdx := start + 1 + end
-		rest := strings.TrimLeft(s[closeIdx+1:], " \t")
-		if rest != "" && rest[0] != ',' {
-			return false
-		}
-		if s[start:closeIdx+1] == target {
-			return true
-		}
-		s = rest
-	}
-	return false
 }

@@ -1,7 +1,6 @@
 package branding
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -14,9 +13,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
 
-// maxCachedAssetBytes bounds the per-slot in-memory branding asset cache.
-// Branding has a fixed small set of slots (wordmark, mark, favicon, login_bg)
-// whose processed assets are typically tens of KiB.
+// maxCachedAssetBytes is the largest asset the in-memory cache keeps. The
+// cache holds one asset for each of the six kinds (two wordmarks, two marks,
+// favicon, login background); processed assets are usually tens of KiB.
 const maxCachedAssetBytes = 4 << 20
 
 // SettingsStore is the subset of the server settings repository the branding
@@ -33,10 +32,11 @@ type AssetStore interface {
 	Stat(context.Context, string) (blobstore.ObjectInfo, error)
 }
 
+// cachedAsset is one kind's stored bytes at ref. Every reader shares data, so
+// nothing may modify it.
 type cachedAsset struct {
-	ref         string
-	contentType string
-	data        []byte
+	ref  string
+	data []byte
 }
 
 // Service is the single source of truth for branding. It assembles a Snapshot
@@ -129,7 +129,7 @@ func (s *Service) UploadAsset(ctx context.Context, kind AssetKind, data []byte, 
 	if s == nil || s.store == nil {
 		return "", ErrStorageUnavailable
 	}
-	out, serveType, ext, err := spec.process(data, declaredType)
+	out, _, ext, err := spec.process(data, declaredType)
 	if err != nil {
 		return "", err
 	}
@@ -147,7 +147,7 @@ func (s *Service) UploadAsset(ctx context.Context, kind AssetKind, data []byte, 
 	if err := s.settings.Set(ctx, spec.settingKey, ref); err != nil {
 		return "", err
 	}
-	s.putCachedAsset(kind, ref, serveType, out)
+	s.putCachedAsset(kind, ref, out)
 	return ref, nil
 }
 
@@ -188,70 +188,82 @@ func (s *Service) AssetRef(ctx context.Context, kind AssetKind) (ref, contentTyp
 	return ref, contentTypeForExt(path.Ext(ref)), nil
 }
 
-// StatAsset returns the byte length, media type, and content ref of the current
-// custom asset of kind without transferring its body from object storage. Warm
-// hits are served from the in-memory (kind, ref) cache with 0 storage calls;
-// cold hits use store.Stat (S3 HeadObject).
-func (s *Service) StatAsset(ctx context.Context, kind AssetKind) (size int64, contentType, ref string, err error) {
-	ref, contentType, err = s.AssetRef(ctx, kind)
+// AssetSize returns the stored length of kind's asset at ref, a ref AssetRef
+// returned, without reading its body. Returns ErrAssetNotConfigured when the
+// object is missing.
+func (s *Service) AssetSize(ctx context.Context, kind AssetKind, ref string) (int64, error) {
+	key, err := s.assetKey(kind, ref)
 	if err != nil {
-		return 0, "", "", err
+		return 0, err
 	}
 	if entry, ok := s.getCachedAsset(kind, ref); ok {
-		return int64(len(entry.data)), entry.contentType, ref, nil
+		return int64(len(entry.data)), nil
 	}
-	spec := assetSpecs[kind]
-	key := spec.s3Prefix + "/" + ref
 	info, err := s.store.Stat(ctx, key)
 	if err != nil {
-		if errors.Is(err, blobstore.ErrNotFound) {
-			s.evictCachedAsset(kind)
-			return 0, "", "", ErrAssetNotConfigured
-		}
-		return 0, "", "", err
+		return 0, s.readError(kind, err)
 	}
-	if info.Size > 0 {
-		return info.Size, contentType, ref, nil
-	}
-	// Fallback for stores/stubs that do not report object size in Stat: load
-	// once and warm the cache so Content-Length matches the body.
-	data, ct, loadedRef, err := s.GetAsset(ctx, kind)
-	if err != nil {
-		return 0, "", "", err
-	}
-	return int64(len(data)), ct, loadedRef, nil
+	return info.Size, nil
 }
 
-// GetAsset fetches the bytes of the current custom asset of the given kind.
-// Repeat reads whose settings ref matches the in-memory (kind, ref) entry
-// return cached bytes with 0 storage reads; updates on another replica change
-// the content-addressed ref in settings and automatically miss and refresh.
-// Returns ErrAssetNotConfigured when none is set or the object is missing.
-func (s *Service) GetAsset(ctx context.Context, kind AssetKind) (data []byte, contentType, ref string, err error) {
-	ref, contentType, err = s.AssetRef(ctx, kind)
+// AssetData returns the bytes of kind's asset at ref, a ref AssetRef returned.
+// Refs are content hashes, so the bytes cached for a ref never go stale; an
+// upload on another replica changes the ref in settings instead. The returned
+// slice is shared with the cache and must not be modified. Returns
+// ErrAssetNotConfigured when the object is missing.
+func (s *Service) AssetData(ctx context.Context, kind AssetKind, ref string) ([]byte, error) {
+	key, err := s.assetKey(kind, ref)
 	if err != nil {
-		return nil, "", "", err
+		return nil, err
 	}
 	if entry, ok := s.getCachedAsset(kind, ref); ok {
-		return bytes.Clone(entry.data), entry.contentType, ref, nil
+		return entry.data, nil
 	}
-	spec := assetSpecs[kind]
-	key := spec.s3Prefix + "/" + ref
-	var reader io.ReadCloser
-	reader, _, err = s.store.Get(ctx, key)
+	reader, _, err := s.store.Get(ctx, key)
+	var data []byte
 	if err == nil {
 		data, err = io.ReadAll(reader)
 		_ = reader.Close()
 	}
 	if err != nil {
-		if errors.Is(err, blobstore.ErrNotFound) {
-			s.evictCachedAsset(kind)
-			return nil, "", "", ErrAssetNotConfigured
-		}
+		return nil, s.readError(kind, err)
+	}
+	s.putCachedAsset(kind, ref, data)
+	return data, nil
+}
+
+// GetAsset returns the current custom asset of kind: AssetRef, then AssetData.
+// The returned slice must not be modified.
+func (s *Service) GetAsset(ctx context.Context, kind AssetKind) (data []byte, contentType, ref string, err error) {
+	ref, contentType, err = s.AssetRef(ctx, kind)
+	if err != nil {
 		return nil, "", "", err
 	}
-	s.putCachedAsset(kind, ref, contentType, data)
+	if data, err = s.AssetData(ctx, kind, ref); err != nil {
+		return nil, "", "", err
+	}
 	return data, contentType, ref, nil
+}
+
+func (s *Service) assetKey(kind AssetKind, ref string) (string, error) {
+	spec, ok := assetSpecs[kind]
+	if !ok {
+		return "", ErrInvalidKind
+	}
+	if s == nil || s.store == nil {
+		return "", ErrStorageUnavailable
+	}
+	return spec.s3Prefix + "/" + ref, nil
+}
+
+// readError reports a missing object as ErrAssetNotConfigured and drops the
+// kind's cached bytes.
+func (s *Service) readError(kind AssetKind, err error) error {
+	if errors.Is(err, blobstore.ErrNotFound) {
+		s.evictCachedAsset(kind)
+		return ErrAssetNotConfigured
+	}
+	return err
 }
 
 func (s *Service) getCachedAsset(kind AssetKind, ref string) (cachedAsset, bool) {
@@ -264,7 +276,8 @@ func (s *Service) getCachedAsset(kind AssetKind, ref string) (cachedAsset, bool)
 	return entry, true
 }
 
-func (s *Service) putCachedAsset(kind AssetKind, ref, contentType string, data []byte) {
+// putCachedAsset keeps data, which the caller must not modify afterwards.
+func (s *Service) putCachedAsset(kind AssetKind, ref string, data []byte) {
 	if len(data) > maxCachedAssetBytes {
 		return
 	}
@@ -272,11 +285,7 @@ func (s *Service) putCachedAsset(kind AssetKind, ref, contentType string, data [
 	if s.assetCache == nil {
 		s.assetCache = make(map[AssetKind]cachedAsset, len(assetSpecs))
 	}
-	s.assetCache[kind] = cachedAsset{
-		ref:         ref,
-		contentType: contentType,
-		data:        bytes.Clone(data),
-	}
+	s.assetCache[kind] = cachedAsset{ref: ref, data: data}
 	s.assetCacheMu.Unlock()
 }
 

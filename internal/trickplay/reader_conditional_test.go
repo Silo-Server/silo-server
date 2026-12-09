@@ -64,7 +64,7 @@ func TestOpenSheetConditional304SkipsS3(t *testing.T) {
 
 	for _, inm := range []string{`"7001-0"`, `W/"7001-0"`, `"1-0", "7001-0"`, `*`} {
 		srv.ResetCounters()
-		res, ok, err := reader.OpenSheetConditional(t.Context(), 42, 300, 0, SheetOpenOptions{IfNoneMatch: inm})
+		res, ok, err := reader.OpenSheet(t.Context(), 42, 300, 0, SheetOpenOptions{IfNoneMatch: inm})
 		if err != nil || !ok || !res.NotModified || res.Body != nil || res.ETag != `"7001-0"` {
 			t.Fatalf("If-None-Match %q: ok=%v res=%+v err=%v", inm, ok, res, err)
 		}
@@ -75,7 +75,7 @@ func TestOpenSheetConditional304SkipsS3(t *testing.T) {
 
 	// Stale If-None-Match fetches full bytes from S3.
 	srv.ResetCounters()
-	stale, ok, err := reader.OpenSheetConditional(t.Context(), 42, 300, 0, SheetOpenOptions{IfNoneMatch: `"6999-0"`})
+	stale, ok, err := reader.OpenSheet(t.Context(), 42, 300, 0, SheetOpenOptions{IfNoneMatch: `"6999-0"`})
 	if err != nil || !ok || stale.NotModified || stale.Body == nil {
 		t.Fatalf("stale If-None-Match: ok=%v res=%+v err=%v", ok, stale, err)
 	}
@@ -91,7 +91,7 @@ func TestOpenSheetConditionalGetSizeAndHeadStatsOnly(t *testing.T) {
 
 	// Unconditional GET returns exact Size.
 	srv.ResetCounters()
-	got, ok, err := reader.OpenSheetConditional(t.Context(), 42, 300, 0, SheetOpenOptions{})
+	got, ok, err := reader.OpenSheet(t.Context(), 42, 300, 0, SheetOpenOptions{})
 	if err != nil || !ok || got.NotModified {
 		t.Fatalf("unconditional open: ok=%v notMod=%v err=%v", ok, got.NotModified, err)
 	}
@@ -106,7 +106,7 @@ func TestOpenSheetConditionalGetSizeAndHeadStatsOnly(t *testing.T) {
 
 	// HEAD (MetadataOnly): 0 S3 GETs, 1 S3 HEAD, 0 body bytes, exact Size.
 	srv.ResetCounters()
-	head, ok, err := reader.OpenSheetConditional(t.Context(), 42, 300, 0, SheetOpenOptions{MetadataOnly: true})
+	head, ok, err := reader.OpenSheet(t.Context(), 42, 300, 0, SheetOpenOptions{MetadataOnly: true})
 	if err != nil || !ok || head.NotModified || head.Body != nil || !head.HasSize || head.Size != int64(len(sheetBytes)) {
 		t.Fatalf("MetadataOnly: ok=%v res=%+v err=%v", ok, head, err)
 	}

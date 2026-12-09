@@ -88,29 +88,24 @@ func TestServiceCachesBrandingAssetsByKindAndRef(t *testing.T) {
 		t.Fatalf("AssetRef touched store: gets=%d stats=%d", store.gets, store.stats)
 	}
 
-	// Cold StatAsset uses Stat (0 Get calls, 0 body bytes).
-	size, ct, ref, err := svc.StatAsset(t.Context(), KindFavicon)
-	if err != nil || size != int64(len(v1Bytes)) || ct != "image/svg+xml" || ref != "v1.svg" {
-		t.Fatalf("cold StatAsset = (%d, %q, %q, %v)", size, ct, ref, err)
+	// Cold AssetSize stats the object without reading its body.
+	size, err := svc.AssetSize(t.Context(), KindFavicon, ref)
+	if err != nil || size != int64(len(v1Bytes)) {
+		t.Fatalf("cold AssetSize = (%d, %v)", size, err)
 	}
 	if store.gets != 0 || store.stats != 1 || store.bytes != 0 {
-		t.Fatalf("cold StatAsset store traffic: gets=%d stats=%d bytes=%d", store.gets, store.stats, store.bytes)
+		t.Fatalf("cold AssetSize store traffic: gets=%d stats=%d bytes=%d", store.gets, store.stats, store.bytes)
 	}
 
-	// First GetAsset fetches from store once; subsequent GetAsset & StatAsset hit memory cache (0 store calls).
-	got1, _, _, err := svc.GetAsset(t.Context(), KindFavicon)
-	if err != nil || !bytes.Equal(got1, v1Bytes) {
-		t.Fatalf("first GetAsset: len=%d err=%v", len(got1), err)
+	// The first read fetches the object; later reads and sizes come from memory.
+	for range 2 {
+		got, err := svc.AssetData(t.Context(), KindFavicon, ref)
+		if err != nil || !bytes.Equal(got, v1Bytes) {
+			t.Fatalf("AssetData = (%q, %v)", got, err)
+		}
 	}
-	// Mutating returned bytes must not corrupt cached bytes.
-	got1[0] = 'X'
-
-	got2, _, _, err := svc.GetAsset(t.Context(), KindFavicon)
-	if err != nil || !bytes.Equal(got2, v1Bytes) {
-		t.Fatalf("second GetAsset corrupted or failed: %q err=%v", got2, err)
-	}
-	if _, _, _, err := svc.StatAsset(t.Context(), KindFavicon); err != nil {
-		t.Fatalf("warm StatAsset err = %v", err)
+	if _, err := svc.AssetSize(t.Context(), KindFavicon, ref); err != nil {
+		t.Fatalf("warm AssetSize err = %v", err)
 	}
 	if store.gets != 1 || store.stats != 1 || store.bytes != int64(len(v1Bytes)) {
 		t.Fatalf("warm repeat reads hit store: gets=%d stats=%d bytes=%d", store.gets, store.stats, store.bytes)

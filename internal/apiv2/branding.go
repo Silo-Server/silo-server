@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
@@ -18,12 +17,9 @@ import (
 type BrandingService interface {
 	HasStorage() bool
 	Load(context.Context) branding.Snapshot
-	GetAsset(context.Context, branding.AssetKind) ([]byte, string, string, error)
-}
-
-type brandingAssetMetaReader interface {
 	AssetRef(context.Context, branding.AssetKind) (ref, contentType string, err error)
-	StatAsset(context.Context, branding.AssetKind) (size int64, contentType, ref string, err error)
+	AssetSize(ctx context.Context, kind branding.AssetKind, ref string) (int64, error)
+	AssetData(ctx context.Context, kind branding.AssetKind, ref string) ([]byte, error)
 }
 type BrandingConfiguration struct {
 	ServerName       string `json:"server_name"`
@@ -119,68 +115,48 @@ func (reg *Registry) serveBrandingAsset(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	assetKind := branding.AssetKind(kind)
+	// One settings read decides the version, the validators and the object;
+	// a 304, 412 or stale version touches no storage.
+	ref, media, err := reg.deps.Branding.AssetRef(r.Context(), assetKind)
+	if err != nil {
+		writeBrandingAssetError(w, r, err)
+		return
+	}
 	version := r.URL.Query().Get("v")
-
-	if meta, ok := reg.deps.Branding.(brandingAssetMetaReader); ok {
-		reg.serveBrandingAssetWithMeta(w, r, meta, assetKind, version)
+	if version != "" && version != ref {
+		writeProblem(w, r, NewProblem(TypeNotFound, "This branding asset version is no longer current."))
 		return
 	}
-
-	data, media, ref, err := reg.deps.Branding.GetAsset(r.Context(), assetKind)
-	if err != nil {
-		writeBrandingAssetError(w, r, err)
+	tag := EntityTag{Opaque: ref}
+	if matched, p := EvaluateReadPreconditions(r.Header.Get("If-Match"), r.Header.Get("If-None-Match"), tag); p != nil {
+		setBrandingAssetHeaders(w, version, tag)
+		w.Header().Set("Cache-Control", "no-store")
+		writeProblem(w, r, p)
+		return
+	} else if matched {
+		setBrandingAssetHeaders(w, version, tag)
+		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	if evalBrandingVersionAndPreconditions(w, r, version, ref) {
-		return
-	}
-	writeBrandingAssetResponse(w, r, version, ref, media, data)
-}
-
-func (reg *Registry) serveBrandingAssetWithMeta(w http.ResponseWriter, r *http.Request, meta brandingAssetMetaReader, assetKind branding.AssetKind, version string) {
-	ref, _, err := meta.AssetRef(r.Context(), assetKind)
-	if err != nil {
-		writeBrandingAssetError(w, r, err)
-		return
-	}
-	if evalBrandingVersionAndPreconditions(w, r, version, ref) {
-		return
-	}
+	// HEAD needs only the length: a cold cache stats the object.
+	var data []byte
+	var size int64
 	if r.Method == http.MethodHead {
-		size, media, statRef, err := meta.StatAsset(r.Context(), assetKind)
-		if err != nil {
-			writeBrandingAssetError(w, r, err)
-			return
-		}
-		if statRef != ref && evalBrandingVersionAndPreconditions(w, r, version, statRef) {
-			return
-		}
-		setBrandingAssetHeaders(w, version, EntityTag{Opaque: statRef})
-		w.Header().Set("Content-Type", media)
-		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
-		w.WriteHeader(http.StatusOK)
-		return
+		size, err = reg.deps.Branding.AssetSize(r.Context(), assetKind, ref)
+	} else {
+		data, err = reg.deps.Branding.AssetData(r.Context(), assetKind, ref)
+		size = int64(len(data))
 	}
-	data, media, getRef, err := reg.deps.Branding.GetAsset(r.Context(), assetKind)
 	if err != nil {
 		writeBrandingAssetError(w, r, err)
 		return
 	}
-	if getRef != ref && evalBrandingVersionAndPreconditions(w, r, version, getRef) {
-		return
-	}
-	writeBrandingAssetResponse(w, r, version, getRef, media, data)
-}
-
-func writeBrandingAssetResponse(w http.ResponseWriter, r *http.Request, version, ref, media string, data []byte) {
-	setBrandingAssetHeaders(w, version, EntityTag{Opaque: ref})
+	setBrandingAssetHeaders(w, version, tag)
 	w.Header().Set("Content-Type", media)
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
-		// Stored branding images are hardened with nosniff and
-		// branding.AssetContentSecurityPolicy (sandboxed opaque origin).
-		_, _ = w.Write(data) //nolint:gosec // G705: see above
+		_, _ = w.Write(data)
 	}
 }
 
@@ -204,37 +180,6 @@ func setBrandingAssetHeaders(w http.ResponseWriter, version string, tag EntityTa
 	w.Header().Set("ETag", tag.String())
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", branding.AssetContentSecurityPolicy)
-}
-
-func evalBrandingVersionAndPreconditions(w http.ResponseWriter, r *http.Request, version, ref string) bool {
-	if version != "" && version != ref {
-		writeProblem(w, r, NewProblem(TypeNotFound, "This branding asset version is no longer current."))
-		return true
-	}
-	tag := EntityTag{Opaque: ref}
-	ifMatch := joinHeaderValues(r.Header, "If-Match")
-	ifNoneMatch := joinHeaderValues(r.Header, "If-None-Match")
-	if matched, p := EvaluateReadPreconditions(ifMatch, ifNoneMatch, tag); p != nil {
-		setBrandingAssetHeaders(w, version, tag)
-		w.Header().Set("Cache-Control", "no-store")
-		writeProblem(w, r, p)
-		return true
-	} else if matched {
-		setBrandingAssetHeaders(w, version, tag)
-		w.WriteHeader(http.StatusNotModified)
-		return true
-	}
-	return false
-}
-
-func joinHeaderValues(h http.Header, name string) string {
-	var parts []string
-	for _, v := range h.Values(name) {
-		if trimmed := strings.TrimSpace(v); trimmed != "" {
-			parts = append(parts, trimmed)
-		}
-	}
-	return strings.Join(parts, ", ")
 }
 
 func (c BrandingCapabilitiesOutputBody) capabilityState() string {

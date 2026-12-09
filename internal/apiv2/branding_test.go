@@ -91,41 +91,53 @@ func (s *countingBrandingStore) Stat(_ context.Context, key string) (blobstore.O
 	return blobstore.ObjectInfo{Key: key, Size: int64(len(data))}, nil
 }
 
-func TestBrandingAssetAvoidsStorageReadsOn304HeadStaleAndRepeatHits(t *testing.T) {
+type countingBrandingSettings struct {
+	brandingSettings
+	gets int
+}
+
+func (s *countingBrandingSettings) Get(ctx context.Context, key string) (string, error) {
+	s.gets++
+	return s.brandingSettings.Get(ctx, key)
+}
+
+// TestBrandingAssetReadsSettingsOnceAndStorageOnlyWhenNeeded pins the cost of
+// an asset request: one settings read (a Postgres query in production), no
+// storage call for a 304, 412 or stale version, a Stat for a cold HEAD, and one
+// object read for the first GET after which memory serves.
+func TestBrandingAssetReadsSettingsOnceAndStorageOnlyWhenNeeded(t *testing.T) {
 	body := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>`)
 	store := &countingBrandingStore{objects: map[string][]byte{
 		"branding/favicon/abc.svg": body,
 	}}
-	settings := brandingSettings{
+	settings := &countingBrandingSettings{brandingSettings: brandingSettings{
 		"branding.favicon_ref":  "abc.svg",
 		"branding.wordmark_ref": "missing.webp",
-	}
+	}}
 	h := NewHandler(Dependencies{Branding: branding.NewService(settings, store)})
 	path := Prefix + "/branding/assets/favicon?v=abc.svg"
+	request := func(method, target string, hdr map[string]string) *httptest.ResponseRecorder {
+		t.Helper()
+		settings.gets = 0
+		rec := do(t, h, method, target, "", hdr)
+		if settings.gets != 1 {
+			t.Fatalf("%s %s %v read settings %d times, want 1", method, target, hdr, settings.gets)
+		}
+		return rec
+	}
 
-	// 1. Cold 304 (single and multi-header If-None-Match): 0 S3 Get and 0 S3 Stat calls.
-	notMod := do(t, h, http.MethodGet, path, "", map[string]string{"If-None-Match": `"abc.svg"`})
+	notMod := request(http.MethodGet, path, map[string]string{"If-None-Match": `"abc.svg"`})
 	if notMod.Code != http.StatusNotModified || notMod.Header().Get("ETag") != `"abc.svg"` || notMod.Header().Get("Cache-Control") != "public, max-age=2592000, immutable" {
 		t.Fatalf("cold 304: status=%d headers=%v", notMod.Code, notMod.Header())
 	}
-	multiReq := httptest.NewRequest(http.MethodGet, path, nil)
-	multiReq.Header.Add("If-None-Match", `"stale.svg"`)
-	multiReq.Header.Add("If-None-Match", `"abc.svg"`)
-	multiRec := httptest.NewRecorder()
-	h.ServeHTTP(multiRec, multiReq)
-	if multiRec.Code != http.StatusNotModified || multiRec.Header().Get("ETag") != `"abc.svg"` {
-		t.Fatalf("multi-header cold 304: status=%d headers=%v", multiRec.Code, multiRec.Header())
-	}
-	// 2. Stale ?v= and 412 If-Match mismatch: 0 S3 Get and 0 S3 Stat calls.
-	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/branding/assets/favicon?v=stale.svg", "", nil), TypeNotFound)
-	requireProblem(t, do(t, h, http.MethodGet, path, "", map[string]string{"If-Match": `"other"`}), TypePreconditionFailed)
+	requireProblem(t, request(http.MethodGet, Prefix+"/branding/assets/favicon?v=stale.svg", nil), TypeNotFound)
+	requireProblem(t, request(http.MethodGet, path, map[string]string{"If-Match": `"other"`}), TypePreconditionFailed)
 	if store.gets != 0 || store.stats != 0 {
-		t.Fatalf("pre-S3 checks touched storage: gets=%d stats=%d", store.gets, store.stats)
+		t.Fatalf("304, stale version and 412 touched storage: gets=%d stats=%d", store.gets, store.stats)
 	}
 
-	// 3. Cold HEAD uses Stat only (0 Get calls) and reports exact Content-Length.
 	wantLen := strconv.Itoa(len(body))
-	head := do(t, h, http.MethodHead, path, "", nil)
+	head := request(http.MethodHead, path, nil)
 	if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Content-Length") != wantLen {
 		t.Fatalf("cold HEAD: status=%d len=%d headers=%v", head.Code, head.Body.Len(), head.Header())
 	}
@@ -133,14 +145,13 @@ func TestBrandingAssetAvoidsStorageReadsOn304HeadStaleAndRepeatHits(t *testing.T
 		t.Fatalf("cold HEAD storage calls: gets=%d stats=%d, want 0/1", store.gets, store.stats)
 	}
 
-	// 4. First GET loads once; repeat GETs and HEADs hit memory cache (0 further storage calls).
 	for i := range 3 {
-		got := do(t, h, http.MethodGet, path, "", nil)
+		got := request(http.MethodGet, path, nil)
 		if got.Code != http.StatusOK || got.Body.String() != string(body) {
 			t.Fatalf("GET #%d: status=%d body=%q", i, got.Code, got.Body.String())
 		}
 	}
-	warmHead := do(t, h, http.MethodHead, path, "", nil)
+	warmHead := request(http.MethodHead, path, nil)
 	if warmHead.Code != http.StatusOK || warmHead.Header().Get("Content-Length") != wantLen {
 		t.Fatalf("warm HEAD: status=%d headers=%v", warmHead.Code, warmHead.Header())
 	}
@@ -148,8 +159,8 @@ func TestBrandingAssetAvoidsStorageReadsOn304HeadStaleAndRepeatHits(t *testing.T
 		t.Fatalf("repeat hits touched storage: gets=%d stats=%d, want 1/1", store.gets, store.stats)
 	}
 
-	// 5. Dangling settings ref whose S3 object is missing returns 404 without immutable cache headers.
-	missing := do(t, h, http.MethodGet, Prefix+"/branding/assets/wordmark?v=missing.webp", "", nil)
+	// A ref whose object is missing answers 404 without the immutable lifetime.
+	missing := request(http.MethodGet, Prefix+"/branding/assets/wordmark?v=missing.webp", nil)
 	requireProblem(t, missing, TypeNotFound)
 	if strings.Contains(missing.Header().Get("Cache-Control"), "immutable") {
 		t.Fatalf("missing object 404 leaked immutable Cache-Control: %q", missing.Header().Get("Cache-Control"))

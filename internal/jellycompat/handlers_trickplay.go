@@ -16,13 +16,10 @@ import (
 )
 
 // TrickplaySheets opens published seek-bar preview sheets
-// (*trickplay.Reader).
+// (*trickplay.Reader). OpenSheet reports NotModified, with no body, when
+// opts.IfNoneMatch matches the sheet's ETag.
 type TrickplaySheets interface {
-	OpenSheet(ctx context.Context, fileID, width, index int) (io.ReadCloser, string, bool, error)
-}
-
-type conditionalTrickplaySheets interface {
-	OpenSheetConditional(ctx context.Context, fileID, width, index int, opts trickplay.SheetOpenOptions) (trickplay.OpenedSheet, bool, error)
+	OpenSheet(ctx context.Context, fileID, width, index int, opts trickplay.SheetOpenOptions) (trickplay.OpenedSheet, bool, error)
 }
 
 // The Jellyfin trickplay routes. Clients read the Trickplay member of an item
@@ -56,33 +53,10 @@ func (h *PlaybackHandler) HandleTrickplaySheet(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	// A sheet URL without an explicit MediaSourceId (or media-source route ID)
-	// resolves to whichever version the user is playing, so it must revalidate
-	// before reuse. A source-pinned URL always addresses one media file, though
-	// without a revision hash in the URL it cannot be marked immutable: cache
-	// privately for 24h and revalidate via the revision ETag thereafter.
-	sourcePinned := newCaseInsensitiveQuery(r.URL.Query()).Get(compatMediaSourceIDQuery) != ""
-	if !sourcePinned {
-		if _, err := h.codec.DecodeIntID(EncodedIDMediaSource, chiURLParam(r, "id")); err == nil {
-			sourcePinned = true
-		}
-	}
-	cacheControl := "private, no-cache"
-	if sourcePinned {
-		cacheControl = "private, max-age=86400"
-	}
-
-	ifNoneMatch := joinHeaderValues(r.Header, "If-None-Match")
-	var sheet trickplay.OpenedSheet
-	var err error
-	if cond, hasCond := h.Trickplay.(conditionalTrickplaySheets); hasCond {
-		sheet, ok, err = cond.OpenSheetConditional(r.Context(), version.FileID, width, index, trickplay.SheetOpenOptions{
-			IfNoneMatch:  ifNoneMatch,
-			MetadataOnly: r.Method == http.MethodHead,
-		})
-	} else {
-		sheet.Body, sheet.ETag, ok, err = h.Trickplay.OpenSheet(r.Context(), version.FileID, width, index)
-	}
+	sheet, ok, err := h.Trickplay.OpenSheet(r.Context(), version.FileID, width, index, trickplay.SheetOpenOptions{
+		IfNoneMatch:  strings.Join(r.Header.Values("If-None-Match"), ","),
+		MetadataOnly: r.Method == http.MethodHead,
+	})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "jellycompat: reading trickplay sheet failed", "component", "jellycompat", "file_id", version.FileID, "error", err)
 		writeError(w, http.StatusInternalServerError, "ServerError", "Failed to read trickplay sheet")
@@ -97,8 +71,10 @@ func (h *PlaybackHandler) HandleTrickplaySheet(w http.ResponseWriter, r *http.Re
 	}
 	header := w.Header()
 	header.Set("ETag", sheet.ETag)
-	header.Set("Cache-Control", cacheControl)
-	if sheet.NotModified || trickplay.ETagMatches(ifNoneMatch, sheet.ETag) {
+	// A sheet URL can resolve to another file after a version switch, or to
+	// another revision after regeneration. Revalidate before reusing it.
+	header.Set("Cache-Control", "private, no-cache")
+	if sheet.NotModified {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -111,16 +87,6 @@ func (h *PlaybackHandler) HandleTrickplaySheet(w http.ResponseWriter, r *http.Re
 	if r.Method != http.MethodHead && sheet.Body != nil {
 		_, _ = io.Copy(w, sheet.Body)
 	}
-}
-
-func joinHeaderValues(h http.Header, name string) string {
-	var parts []string
-	for _, v := range h.Values(name) {
-		if trimmed := strings.TrimSpace(v); trimmed != "" {
-			parts = append(parts, trimmed)
-		}
-	}
-	return strings.Join(parts, ", ")
 }
 
 // HandleTrickplayPlaylist serves an HLS image playlist of an item's sheets,

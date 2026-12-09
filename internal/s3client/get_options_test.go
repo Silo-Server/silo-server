@@ -140,6 +140,9 @@ func TestGetObjectStreamWithRanges(t *testing.T) {
 	if f.bodyBytes.Load() != 0 {
 		t.Fatalf("416 transferred %d body bytes, want 0", f.bodyBytes.Load())
 	}
+	if spans := f.exporter.GetSpans(); len(spans) != 2 || spans[1].Status.Code == codes.Error {
+		t.Fatalf("a client's unsatisfiable range should not mark the S3 span as an error: %+v", spans)
+	}
 }
 
 func TestGetObjectStreamWithChunkedPartialDerivesRangeLength(t *testing.T) {

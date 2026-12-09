@@ -26,6 +26,11 @@ type GetOptions struct {
 	Range string
 }
 
+// IsZero reports whether opts asks for nothing beyond a plain Get.
+func (o GetOptions) IsZero() bool {
+	return o.IfNoneMatch == "" && o.IfModifiedSince.IsZero() && o.Range == ""
+}
+
 // GetResult describes a conditional or ranged object read.
 type GetResult struct {
 	Info ObjectInfo
@@ -68,17 +73,20 @@ func SupportsConditionalGet(store Store) bool {
 // wraps) implements ConditionalGetter, falling back to store.Get otherwise.
 // When all options in opts are empty, it calls store.Get directly.
 func GetWith(ctx context.Context, store Store, key string, opts GetOptions) (io.ReadCloser, GetResult, error) {
-	if opts.IfNoneMatch == "" && opts.IfModifiedSince.IsZero() && opts.Range == "" {
-		reader, info, err := store.Get(ctx, key)
-		return reader, GetResult{Info: info}, err
-	}
-	if getter := findConditionalGetter(store); getter != nil {
-		return getter.GetWith(ctx, key, opts)
+	if !opts.IsZero() {
+		if getter := findConditionalGetter(store); getter != nil {
+			return getter.GetWith(ctx, key, opts)
+		}
 	}
 	reader, info, err := store.Get(ctx, key)
 	return reader, GetResult{Info: info}, err
 }
 
+// findConditionalGetter returns the first ConditionalGetter in store's wrapper
+// chain. It unwraps only this package's wrappers (fencedStore, recordingStore),
+// and only because they override writes and inherit Get and Stat. A wrapper
+// that changes reads must not be unwrapped here: GetWith would reach past its
+// Get. Give such a wrapper its own GetWith, as jellycompat's budgetStore has.
 func findConditionalGetter(store Store) ConditionalGetter {
 	for store != nil {
 		if getter, ok := store.(ConditionalGetter); ok {
