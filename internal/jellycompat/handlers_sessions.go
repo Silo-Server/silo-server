@@ -147,8 +147,9 @@ func (h *PlaybackHandler) HandleSessions(w http.ResponseWriter, r *http.Request)
 			if err == nil && detail != nil {
 				m := newMapper(h.codec, h.cfg)
 				m.ratings = h.ratings
-				item := m.itemFromDetailWithFields(*detail, false, nil, nowPlayingFields)
-				item.MediaStreams = h.playingSourceStreams(detail, playingFileID)
+				playing := playingVersionFirst(*detail, playingFileID)
+				item := m.itemFromDetailWithFields(playing, false, nil, nowPlayingFields)
+				item.MediaStreams = h.playingSourceStreams(&playing, playingFileID)
 				item.CanDownload, item.MediaSourceCount = false, 0
 				dto.NowPlayingItem = &item
 			}
@@ -164,6 +165,25 @@ func (h *PlaybackHandler) HandleSessions(w http.ResponseWriter, r *http.Request)
 // counts and settings, then fills MediaStreams from the playing source alone
 // (playingSourceStreams).
 var nowPlayingFields = parseRequestedFields("Chapters,DateCreated,ExternalUrls,Genres,OriginalTitle,Overview,Path,ProviderIds,Studios,Taglines,Trickplay")
+
+// playingVersionFirst returns detail with the version a session plays moved
+// to the front, so the fields the mapper reads from the first version (path,
+// runtime, container, dimensions) describe what is playing. Jellyfin models
+// each version as its own item, so its NowPlayingItem is that version.
+func playingVersionFirst(detail upstreamItemDetail, fileID int) upstreamItemDetail {
+	for i, version := range detail.Versions {
+		if version.FileID != fileID || i == 0 {
+			continue
+		}
+		// A fresh slice: the detail's own Versions must not be reordered in place.
+		versions := append(detail.Versions[:0:0], version)
+		versions = append(versions, detail.Versions[:i]...)
+		versions = append(versions, detail.Versions[i+1:]...)
+		detail.Versions = versions
+		break
+	}
+	return detail
+}
 
 // playingSourceStreams are the media streams of the version a session plays,
 // or none when the item has no such version.

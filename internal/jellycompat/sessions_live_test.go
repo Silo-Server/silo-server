@@ -152,6 +152,8 @@ func TestSessionsNowPlayingItemMatchesJellyfin(t *testing.T) {
 	other := detail.Versions[0]
 	other.FileID = 78
 	other.SubtitleTracks = nil
+	other.Container = "mp4"
+	other.Duration = detail.Versions[0].Duration + 600
 	detail.Versions = append(detail.Versions, other)
 	h := &PlaybackHandler{
 		playbackStore: store,
@@ -177,6 +179,14 @@ func TestSessionsNowPlayingItemMatchesJellyfin(t *testing.T) {
 		if _, ok := item[key]; ok {
 			t.Errorf("NowPlayingItem has %s", key)
 		}
+	}
+	// Every first-version field describes the version playing, not the
+	// item's first version.
+	if item["Container"] != "mp4" {
+		t.Errorf("Container = %v, want the playing version's mp4", item["Container"])
+	}
+	if want := float64(secondsToTicks(float64(other.Duration))); item["RunTimeTicks"] != want {
+		t.Errorf("RunTimeTicks = %v, want the playing version's %v", item["RunTimeTicks"], want)
 	}
 	if streams, _ := item["MediaStreams"].([]any); len(streams) != 2 {
 		t.Errorf("MediaStreams = %v, want the playing version's video and audio streams", item["MediaStreams"])
