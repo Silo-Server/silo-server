@@ -100,8 +100,10 @@ func TestPairingRedeemAndConfirmDB(t *testing.T) {
 	}
 }
 
-// The address commit is refused when the node's key changed after the check,
-// and takes no URL another row already has.
+// The address commit is refused when the node's key or address changed after
+// the check, and takes no URL another row already has. The server's own move
+// and a URL the node declares keep an automatic node automatic; an
+// administrator's URL pins it, so the address follow can't undo it.
 func TestCommitAddressFencedDB(t *testing.T) {
 	pool := nodeKeyTestPool(t)
 	ctx := t.Context()
@@ -116,6 +118,15 @@ func TestCommitAddressFencedDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	address := func() NodeAddress {
+		t.Helper()
+		mode, nodeURL, _, err := store.NodeAddressMode(ctx, redeemed.NodeID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return NodeAddress{Mode: mode, URL: nodeURL}
+	}
+	seen := address()
 	_, fence, err := store.NodeCheckKey(ctx, redeemed.NodeID)
 	if err != nil {
 		t.Fatal(err)
@@ -124,28 +135,44 @@ func TestCommitAddressFencedDB(t *testing.T) {
 		t.Fatal(err) // rotates the key
 	}
 	target := nodeKeyTestURL("paired")
-	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: target, KeyCiphertext: fence}, now); !errors.Is(err, ErrNodeKeyChanged) {
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: target, KeyCiphertext: fence, Seen: seen}, now); !errors.Is(err, ErrNodeKeyChanged) {
 		t.Fatalf("commit with a stale key = %v, want ErrNodeKeyChanged", err)
 	}
 	holder := createNodeKeyTestNode(t, admin, repo, NodeTypeProxy, target)
 	_, fence, _ = store.NodeCheckKey(ctx, redeemed.NodeID)
-	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: holder.URL + "/", KeyCiphertext: fence}, now); !errors.Is(err, ErrTranscodeNodeURLTaken) {
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: holder.URL + "/", KeyCiphertext: fence, Seen: seen}, now); !errors.Is(err, ErrTranscodeNodeURLTaken) {
 		t.Fatalf("commit onto a proxy's URL = %v, want ErrTranscodeNodeURLTaken", err)
 	}
 
-	// The server's own move keeps an automatic node automatic; an
-	// administrator's URL pins it, so the address follow can't undo it.
-	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: nodeKeyTestURL("paired-free"), KeyCiphertext: fence}, now); err != nil {
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: nodeKeyTestURL("paired-free"), KeyCiphertext: fence, Seen: seen}, now); err != nil {
 		t.Fatal(err)
 	}
-	if mode, _, _, _ := store.NodeAddressMode(ctx, redeemed.NodeID); mode != AddressModeAutomatic {
-		t.Fatalf("after the server's move the address mode is %q, want %q", mode, AddressModeAutomatic)
+	if got := address(); got.Mode != AddressModeAutomatic {
+		t.Fatalf("after the server's move the address mode is %q, want %q", got.Mode, AddressModeAutomatic)
 	}
+
+	// The node declares a URL while a check is in flight: the declaration
+	// leaves it automatic, and the check's commit no longer goes through.
+	seen = address()
+	declared := nodeKeyTestURL("paired-declared")
+	if _, _, err := admin.Declare(ctx, redeemed.NodeID, UpdateNodeInput{URL: &declared}); err != nil {
+		t.Fatal(err)
+	}
+	if got := address(); got != (NodeAddress{Mode: AddressModeAutomatic, URL: declared}) {
+		t.Fatalf("after the node's declaration the address is %+v, want automatic at %s", got, declared)
+	}
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: nodeKeyTestURL("paired-late"), KeyCiphertext: fence, Seen: seen}, now); !errors.Is(err, ErrNodeAddressChanged) {
+		t.Fatalf("commit after the URL changed during the check = %v, want ErrNodeAddressChanged", err)
+	}
+	if _, _, err := admin.Declare(ctx, redeemed.NodeID, UpdateNodeInput{}); err != nil {
+		t.Fatal(err) // the variable is removed: the URL is the administrator's again
+	}
+
 	adminURL := nodeKeyTestURL("paired-admin")
-	if _, err := repo.Update(ctx, redeemed.NodeID, UpdateNodeInput{URL: &adminURL}); err != nil {
+	if _, _, err := admin.Update(ctx, redeemed.NodeID, UpdateNodeInput{URL: &adminURL}, func(int64) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if mode, _, _, _ := store.NodeAddressMode(ctx, redeemed.NodeID); mode != AddressModePinned {
-		t.Fatalf("after an administrator's URL the address mode is %q, want %q", mode, AddressModePinned)
+	if got := address(); got.Mode != AddressModePinned {
+		t.Fatalf("after an administrator's URL the address mode is %q, want %q", got.Mode, AddressModePinned)
 	}
 }

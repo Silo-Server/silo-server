@@ -726,10 +726,6 @@ func (r *Repository) Update(ctx context.Context, id int, input UpdateNodeInput) 
 		`UPDATE stream_nodes SET
 			name = COALESCE($2, name),
 			url = COALESCE($3, url),
-			-- An administrator's URL is pinned: a paired Mac's automatic
-			-- address follow must not replace it. The pairing service moves
-			-- an automatic node through CommitAddress, not here.
-			address_mode = CASE WHEN $3::text IS NOT NULL AND $3::text IS DISTINCT FROM url THEN 'pinned' ELSE address_mode END,
 			enabled = COALESCE($4, enabled),
 			node_group = CASE WHEN $5::boolean THEN $6::text ELSE node_group END,
 			max_jobs = CASE WHEN $7::boolean THEN $8::integer ELSE max_jobs END,

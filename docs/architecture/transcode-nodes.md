@@ -703,8 +703,10 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   boundary: a key holder can already declare any URL. A pinned pairing (custom) checks the
   URL the administrator typed, without the range rule.
 - **Confirm.** On success the URL is committed under `lockTranscodeURLs` with
-  `checkDeclaredURLFree`, fenced on the `node_key_ciphertext` the check's key came from, so a
-  key rotated meanwhile refuses the commit. Another automatic node holding the URL that fails
+  `checkDeclaredURLFree`, fenced on the `node_key_ciphertext` the check's key came from and on
+  the node's `address_mode` and `url` as the report that started the check read them, so a key
+  rotated meanwhile, or a URL an administrator or the node set during the check, refuses the
+  commit; the node's next report checks again. Another automatic node holding the URL that fails
   its own check there is parked on a `.invalid` URL in the same transaction. Then the key registry reloads, `RefreshNodeCapabilities` reads the node,
   and, when they resolve to VideoToolbox, one transaction sets `confirmed_at` only while the
   pairing is still open and enables the node. Otherwise the pairing records a `failure` the
@@ -713,8 +715,11 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   pairing row, so the dialog can still show it as revoked until the sweep removes it.
 - **Keeping the address.** A confirmed node in `automatic` mode that reports another address is
   moved only when its current URL no longer answers `identify` as that node and the reported one
-  does. `pinned` nodes (custom pairings, administrator URLs, and every node set up by hand) never
-  move, and a node whose `url` is `env_managed` stays pinned. The last report and its result are
+  does, under the same fence. `pinned` nodes (custom pairings, administrator URLs, and every node
+  set up by hand) never move. An administrator's URL edit pins the node
+  (`AdminConfigurationStore.Update`); a URL the node declares does not: an `env_managed` URL is
+  not followed while it is declared, and an automatic node follows again once the variable is
+  removed. The last report and its result are
   on the row (`reported_url`, `address_checked_at`, `address_check_ok`).
 - **Mac host settings.** A darwin node uses the cluster's `ffmpeg_path`, `transcode_dir`,
   `artifact_dir` and `hw_device` only when they work on the Mac, and otherwise the Mac's default

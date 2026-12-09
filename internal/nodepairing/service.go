@@ -105,8 +105,11 @@ func (s *Service) ReportAddress(ctx context.Context, nodeID int, reported string
 	if err != nil && !errors.Is(err, nodepool.ErrPairingNotFound) {
 		return AddressState{}, err
 	}
+	// A check this report starts commits only while the node keeps this mode
+	// and URL, so an administrator's URL set during the check stands.
+	seen := nodepool.NodeAddress{Mode: mode, URL: currentURL}
 	if pairing != nil && pairing.ConfirmedAt == nil {
-		return s.reportWhilePairing(ctx, nodeID, pairing, reported), nil
+		return s.reportWhilePairing(ctx, nodeID, pairing, reported, seen), nil
 	}
 	reportedURL, rangeErr := nodepool.ParseReportedAddress(reported)
 	inRange := rangeErr == nil
@@ -117,21 +120,22 @@ func (s *Service) ReportAddress(ctx context.Context, nodeID int, reported string
 		}
 		return AddressState{State: "ok"}, nil
 	}
-	s.startCheck(nodeID, func(ctx context.Context) { s.follow(ctx, nodeID, currentURL, reportedURL) })
+	s.startCheck(nodeID, func(ctx context.Context) { s.follow(ctx, nodeID, seen, reportedURL) })
 	return AddressState{State: "ok", Checked: true}, nil
 }
 
 // reportWhilePairing answers a report from a node whose pairing is not
 // confirmed yet, starting a check of its pinned URL or of the reported
 // address while the pairing can still confirm. A pinned pairing ignores the
-// report, which may be empty.
-func (s *Service) reportWhilePairing(ctx context.Context, nodeID int, pairing *nodepool.Pairing, reported string) AddressState {
+// report, which may be empty. seen is the node's address as the report found
+// it.
+func (s *Service) reportWhilePairing(ctx context.Context, nodeID int, pairing *nodepool.Pairing, reported string, seen nodepool.NodeAddress) AddressState {
 	state := AddressState{State: pairing.State(s.now()), Reason: pairing.Failure}
 	if state.State != nodepool.PairingRedeemed && state.State != nodepool.PairingFailed {
 		return state
 	}
 	if pairing.AddressMode == nodepool.AddressModePinned {
-		s.startCheck(nodeID, func(ctx context.Context) { s.confirm(ctx, nodeID, pairing, pairing.PinnedURL, false) })
+		s.startCheck(nodeID, func(ctx context.Context) { s.confirm(ctx, nodeID, pairing, pairing.PinnedURL, false, seen) })
 		return state
 	}
 	if reported == "" {
@@ -142,7 +146,7 @@ func (s *Service) reportWhilePairing(ctx context.Context, nodeID int, pairing *n
 		_ = s.store.MarkFailed(ctx, pairing.ID, FailureAddressNotAllowed)
 		return AddressState{State: nodepool.PairingFailed, Reason: FailureAddressNotAllowed}
 	}
-	s.startCheck(nodeID, func(ctx context.Context) { s.confirm(ctx, nodeID, pairing, reportedURL, true) })
+	s.startCheck(nodeID, func(ctx context.Context) { s.confirm(ctx, nodeID, pairing, reportedURL, true, seen) })
 	return state
 }
 
@@ -171,9 +175,13 @@ func (s *Service) startCheck(nodeID int, check func(ctx context.Context)) {
 
 // confirm checks a paired node's address, gives it the address, probes its
 // capabilities, and enables it once they show VideoToolbox.
-func (s *Service) confirm(ctx context.Context, nodeID int, pairing *nodepool.Pairing, target string, ranged bool) {
+func (s *Service) confirm(ctx context.Context, nodeID int, pairing *nodepool.Pairing, target string, ranged bool, seen nodepool.NodeAddress) {
 	log := slog.With("component", "nodepairing", "node_id", nodeID, "pairing", pairing.ID)
-	if err := s.moveTo(ctx, nodeID, target, ranged); err != nil {
+	if err := s.moveTo(ctx, nodeID, target, ranged, seen); err != nil {
+		if errors.Is(err, nodepool.ErrNodeAddressChanged) {
+			log.InfoContext(ctx, "paired Mac's address changed during the check; its next report checks it again")
+			return
+		}
 		log.InfoContext(ctx, "paired Mac not reached at its address", "address", target, "error", err)
 		_ = s.store.MarkFailed(ctx, pairing.ID, failureCode(err))
 		return
@@ -210,17 +218,17 @@ func (s *Service) confirm(ctx context.Context, nodeID int, pairing *nodepool.Pai
 }
 
 // follow keeps an automatic node's URL: it moves to reported only when the
-// current URL no longer answers as this node and reported does.
-func (s *Service) follow(ctx context.Context, nodeID int, currentURL, reportedURL string) {
+// URL it was seen at no longer answers as this node and reported does.
+func (s *Service) follow(ctx context.Context, nodeID int, seen nodepool.NodeAddress, reportedURL string) {
 	key, err := s.keys.NodeKey(nodeID)
 	if err != nil {
 		return
 	}
-	if !nodepool.IsPlaceholderURL(currentURL) && s.checker.Check(ctx, currentURL, nodeID, key, false) == nil {
+	if !nodepool.IsPlaceholderURL(seen.URL) && s.checker.Check(ctx, seen.URL, nodeID, key, false) == nil {
 		_ = s.store.RecordAddressCheck(ctx, nodeID, reportedURL, false, s.now())
 		return
 	}
-	if err := s.moveTo(ctx, nodeID, reportedURL, true); err != nil {
+	if err := s.moveTo(ctx, nodeID, reportedURL, true, seen); err != nil {
 		slog.InfoContext(ctx, "node's new address not reached; keeping its URL", "component", "nodepairing",
 			"node_id", nodeID, "address", reportedURL, "error", err)
 		_ = s.store.RecordAddressCheck(ctx, nodeID, reportedURL, false, s.now())
@@ -230,8 +238,9 @@ func (s *Service) follow(ctx context.Context, nodeID int, currentURL, reportedUR
 // moveTo checks node nodeID answers at target and gives it that URL, parking
 // another automatic node that holds target but no longer answers there. The
 // check proves the key on the node's row, not the key registry's copy, and
-// the commit is fenced on that same key.
-func (s *Service) moveTo(ctx context.Context, nodeID int, target string, ranged bool) error {
+// the commit is fenced on that same key and on the address seen before the
+// check (nodepool.ErrNodeAddressChanged).
+func (s *Service) moveTo(ctx context.Context, nodeID int, target string, ranged bool, seen nodepool.NodeAddress) error {
 	key, fence, err := s.store.NodeCheckKey(ctx, nodeID)
 	if err != nil {
 		return err
@@ -253,7 +262,8 @@ func (s *Service) moveTo(ctx context.Context, nodeID int, target string, ranged 
 		}
 		park = append(park, h)
 	}
-	if err := s.store.CommitAddress(ctx, nodepool.AddressCommit{NodeID: nodeID, URL: target, KeyCiphertext: fence, Park: park}, s.now()); err != nil {
+	if err := s.store.CommitAddress(ctx, nodepool.AddressCommit{NodeID: nodeID, URL: target, KeyCiphertext: fence,
+		Seen: seen, Park: park}, s.now()); err != nil {
 		return err
 	}
 	if err := s.keys.Refresh(ctx); err != nil {

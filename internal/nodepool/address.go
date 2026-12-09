@@ -14,6 +14,17 @@ import (
 // holder answers there, not the new one's.
 var ErrNodeKeyChanged = errors.New("the node's key changed while its address was checked")
 
+// ErrNodeAddressChanged refuses an address commit for a node whose URL or
+// address mode changed after the server decided to check it, so a URL an
+// administrator or the node set meanwhile stands.
+var ErrNodeAddressChanged = errors.New("the node's address changed while it was checked")
+
+// NodeAddress is a node's address mode and URL as one read found them.
+type NodeAddress struct {
+	Mode string
+	URL  string
+}
+
 // parkedURL is where a node whose automatic address another node now holds
 // is moved: it never resolves, and its next report brings it back.
 func parkedURL(nodeID int) string {
@@ -29,6 +40,10 @@ type AddressCommit struct {
 	// (NodeCheckKey); the commit is refused when it changed since
 	// (ErrNodeKeyChanged).
 	KeyCiphertext string
+	// Seen is the node's address when the server decided to check it; the
+	// commit is refused when its URL or mode changed since
+	// (ErrNodeAddressChanged).
+	Seen NodeAddress
 	// Park names automatic nodes that held URL and failed their own check
 	// there (two Macs that traded DHCP addresses); each moves to a parked URL
 	// if it still holds the URL it was checked at and its URL is not managed
@@ -75,12 +90,16 @@ func (s *PairingStore) CommitAddress(ctx context.Context, c AddressCommit, now t
 		return err
 	}
 	var ciphertext *string
-	if err := tx.QueryRow(ctx, `SELECT node_key_ciphertext FROM stream_nodes WHERE id = $1 AND type = $2 FOR UPDATE`,
-		c.NodeID, NodeTypeTranscode).Scan(&ciphertext); err != nil {
+	var current NodeAddress
+	if err := tx.QueryRow(ctx, `SELECT node_key_ciphertext, address_mode, url FROM stream_nodes
+		WHERE id = $1 AND type = $2 FOR UPDATE`, c.NodeID, NodeTypeTranscode).Scan(&ciphertext, &current.Mode, &current.URL); err != nil {
 		return ErrNodeNotFound
 	}
 	if ciphertext == nil || *ciphertext != c.KeyCiphertext {
 		return ErrNodeKeyChanged
+	}
+	if current != c.Seen {
+		return ErrNodeAddressChanged
 	}
 	for _, h := range c.Park {
 		if _, err := tx.Exec(ctx, `UPDATE stream_nodes SET url = $2 WHERE id = $1 AND address_mode = $3 AND id <> $4

@@ -232,6 +232,16 @@ func (s *AdminConfigurationStore) Update(ctx context.Context, id int, input Upda
 	if changed := changedEnvManagedFields(previous, node); len(changed) > 0 {
 		return nil, nil, &EnvManagedFieldsError{Fields: changed}
 	}
+	// An administrator's new URL pins the node, so a paired Mac's address
+	// follow cannot replace it. Only here: a URL the node declares is
+	// env_managed, which the follow leaves alone anyway, and pinning it would
+	// stop the follow for good once the variable is removed. The server's own
+	// moves go through CommitAddress.
+	if node.URL != previous.URL {
+		if _, err = tx.Exec(ctx, `UPDATE stream_nodes SET address_mode = $2 WHERE id = $1`, id, AddressModePinned); err != nil {
+			return nil, nil, err
+		}
+	}
 	node.AdminRevision, err = readConfigurationRevision(ctx, tx, id)
 	if err != nil {
 		return nil, nil, err
