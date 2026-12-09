@@ -196,11 +196,12 @@ const (
 
 // FeatureHLSVariableSubstitutionV3 is an hls delivery feature: the client
 // resolves EXT-X-DEFINE variables in media playlists, so a playlist the
-// server rewrites (FFmpeg's real copy playlist, a transcode node's
-// playlist relayed by the API) may carry a credential-sized query once
-// instead of on every segment URI. Long titles otherwise exceed the 4 MiB
-// some players accept. The playlists the server builds itself use the
-// substitution for every client regardless. /api/v2 advertises it in the
+// server builds (the synthetic VOD or keyframe playlist) or rewrites
+// (FFmpeg's real copy playlist, a transcode node's playlist relayed by the
+// API) may carry a credential-sized query once instead of on every segment
+// URI. Long titles otherwise exceed the 4 MiB some players accept. Without
+// it every playlist stays literal, since players such as webOS's and Tizen
+// AVPlay's do not resolve EXT-X-DEFINE. /api/v2 advertises it in the
 // capabilities features list.
 const FeatureHLSVariableSubstitutionV3 = "hls_variable_substitution_v1"
 

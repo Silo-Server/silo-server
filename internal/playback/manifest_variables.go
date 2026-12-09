@@ -33,8 +33,8 @@ const manifestParamVariablePrefix = "silo_"
 const manifestVariableMinVersion = 8
 
 // maxManifestQueryBytes bounds the request query a playlist repeats on its
-// URIs. A client without EXT-X-DEFINE gets the query on every URI of FFmpeg's
-// real playlist, up to maxSyntheticManifestSegments of them, so an unbounded
+// URIs. A client without EXT-X-DEFINE gets the query on every URI of every
+// playlist, up to maxSyntheticManifestSegments of them, so an unbounded
 // query multiplies into gigabytes. The largest real query, a stream token
 // carrying a PATH_MAX media path plus an account token, is about 7 KB.
 const maxManifestQueryBytes = 16 * 1024
