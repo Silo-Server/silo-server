@@ -394,7 +394,8 @@ func isCleanPluginRoutePattern(pattern string) bool {
 		return true
 	}
 	if strings.HasSuffix(pattern, "/*") {
-		return isCleanPluginPath(strings.TrimSuffix(pattern, "/*"))
+		base := strings.TrimSuffix(pattern, "/*")
+		return base != "/" && isCleanPluginPath(base)
 	}
 	return isCleanPluginPath(pattern)
 }

@@ -310,7 +310,7 @@ func TestValidateCatalogManifestRejectsUncleanRoutePatterns(t *testing.T) {
 		return m
 	}
 
-	for _, bad := range []string{"/callback/", "/a//b", "/x/./y", "/public/../admin", "/public/../*", "/public//*", `/public\a`} {
+	for _, bad := range []string{"/callback/", "/a//b", "/x/./y", "/public/../admin", "/public/../*", "/public//*", "//*", `/public\a`} {
 		if err := ValidateCatalogManifest(baseManifest(bad)); err == nil {
 			t.Errorf("ValidateCatalogManifest(%q) = nil, want error", bad)
 		}
