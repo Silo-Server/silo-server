@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -13,6 +14,10 @@ import (
 )
 
 const JobTypeDeleteLibrary = "delete_library"
+
+// libraryRemovedPublishTimeout bounds the scan_complete publish after a
+// deletion.
+const libraryRemovedPublishTimeout = 5 * time.Second
 
 type DeleteLibraryRequest struct {
 	LibraryID   int    `json:"library_id"`
@@ -148,7 +153,11 @@ func (e *LibraryDeleteExecutor) publishLibraryRemoved(ctx context.Context, libra
 	if e.eventBus == nil {
 		return
 	}
-	if err := e.eventBus.Publish(context.WithoutCancel(ctx), cache.ChannelCatalog, cache.Event{
+	// The deletion has already run, so the publish doesn't follow the job's
+	// cancellation, but it must not hold the job open on a stalled bus.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryRemovedPublishTimeout)
+	defer cancel()
+	if err := e.eventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{
 		Type:    cache.EventScanComplete,
 		Payload: strconv.Itoa(libraryID),
 	}); err != nil {
