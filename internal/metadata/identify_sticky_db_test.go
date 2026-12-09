@@ -287,9 +287,9 @@ func TestCuratorRefreshReanchorStaysInScopePostgres(t *testing.T) {
 }
 
 // A correction's localization clear commits with its identity write: a write
-// that fails leaves the rows, and a conflict whose recovery merges the item
-// onto the row holding the new identity doesn't carry the previous title's
-// localized rows over.
+// that fails leaves the rows, a conflict whose recovery refuses the merge
+// leaves them too, and a recovery that merges the item onto the row holding
+// the new identity doesn't carry the previous title's localized rows over.
 func TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := context.Background()
@@ -336,6 +336,25 @@ func TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres(t *testing.T
 	}
 	if got := frLogo(corrected); got == "" {
 		t.Error("a failed identity write cleared the localized logo")
+	}
+
+	// Both items in a library: recovery refuses to merge two editions.
+	var folderID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, "loc-clear-"+suffix).Scan(&folderID); err != nil {
+		t.Fatalf("seed library: %v", err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folderID) })
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, owner, corrected, folderID); err != nil {
+		t.Fatalf("seed library memberships: %v", err)
+	}
+	if _, err := svc.persistItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, false, nil, false, "movie", steps); err == nil {
+		t.Fatal("recovery merged two items that are both in a library")
+	}
+	if got := frLogo(corrected); got == "" {
+		t.Error("a failed conflict recovery cleared the localized logo")
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, folderID); err != nil {
+		t.Fatal(err)
 	}
 
 	reboundTo, err := svc.persistItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, false, nil, false, "movie", steps)

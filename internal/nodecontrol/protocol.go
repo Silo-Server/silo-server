@@ -29,14 +29,19 @@ const (
 	PathRevokeRecipes = "/api/internal/nodes/self/revoke-recipes"
 	PathSourcesOpen   = "/api/internal/nodes/self/sources/open"
 	PathRegistration  = "/api/internal/nodes/self/registration"
+	PathAddress       = "/api/internal/nodes/self/address"
+	PathPairing       = "/api/internal/nodes/self/pairing"
 )
 
-// Request headers of the node routes: the conditional header a node's
-// configuration poll sends, and the range and condition of a source read.
+// Headers of the node routes: the conditional header a node's configuration
+// poll sends, the range and condition of a source read, and the response
+// Accept-Encoding (RFC 7694) by which the core says it takes gzip report and
+// log bodies.
 const (
-	headerIfNoneMatch = "If-None-Match"
-	headerRange       = "Range"
-	headerIfMatch     = "If-Match"
+	headerIfNoneMatch    = "If-None-Match"
+	headerRange          = "Range"
+	headerIfMatch        = "If-Match"
+	headerAcceptEncoding = "Accept-Encoding"
 )
 
 // Report and log batch bounds. A node that has more sends the newest and

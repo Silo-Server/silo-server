@@ -471,6 +471,31 @@ drops the report. Two replicas can pass the fence for reports n and n+1 and
 write them in the opposite order; the view is then one report old until the
 next one.
 
+### Request encoding
+
+Report and log bodies of 256 bytes or more go gzipped (`Content-Encoding:
+gzip`, `httpstream.GzipRequestBody` at `gzip.BestSpeed`) when that makes them
+smaller. The signature's `b` covers the body as sent, so the signature check
+refuses a body over 1 MiB as sent with its `401` before any handler runs.
+`HandleReport` and `HandleLogs` answer `413` when the decompressed body is over
+1 MiB, answer `415` to any other content coding, and answer with
+`Accept-Encoding: gzip` (RFC 7694), as `HandleConfig` does. A node never sends
+either: it bounds the plain body at 1 MiB, and gzip only shrinks it.
+
+The node starts with gzip on and follows each configuration read: an answer
+without that header turns gzip off, one with it turns it back on. A report or
+log batch that gets `400` or `415` without the header is sent again plain at
+once, and the node then sends plain for five minutes whatever configuration
+reads say, since during a rolling upgrade its calls reach upgraded and older
+replicas alike. An older core charges the refused gzip batch to the node's log
+byte budget, so the plain resend can get `429`. The node then resends it after
+each answer's `Retry-After` (one second) until the call's deadline, and a
+quarter second before that deadline when the next wait would pass it. While
+the node runs, that deadline is the call's ten-second bound, and a batch that
+still meets `429` goes back to the shipper's retries (see [Logs](#logs)). At
+shutdown the deadline is the shipper's own, five seconds after it starts to
+stop, so the batch arrives only if the budget refills before then.
+
 ## Logs
 
 The node's slog handler feeds the operational log buffer. `opslog.Ship` sends
@@ -479,6 +504,9 @@ it in batches of up to 100 entries, at least every two seconds, through
 (`nodecontrol.LogBatch`). A body over 1 MiB is split in half, and a single
 oversized entry is dropped. No answer, `429` and `5xx` are retried by the
 shipper (`logstream.Drain`), which drops what it cannot deliver within minutes.
+At shutdown the shipper flushes what is buffered with one attempt per batch,
+all within five seconds (`logDrainStopTimeout`), so delivery then is best
+effort.
 FFmpeg output goes through the same handler, and stderr logging continues. `HandleLogs` files every entry under `<name>#<id>`
 (`nodecontrol.LogNodeID`) whatever node the entries name, clamps timestamps to
 the last 24 hours and the next 30 seconds (`opslog.Consumer.InsertNodeBatch`),
@@ -563,6 +591,7 @@ build compiles.
 | `~/Library/Application Support/Silo/node/silo` | The binary. |
 | `~/Library/Application Support/Silo/node/node.env` | Mode 0600. The installer manages `MODE=transcode`, `SILO_CORE_URL`, `SILO_NODE_KEY_FILE` naming `node-key`, and `PORT` (default 8100, since Docker Desktop often publishes 8080). Any other variable in the file, such as one from [Startup and environment](#startup-and-environment), is kept across reruns, except `SILO_NODE_KEY`, which would clash with the key file. |
 | `~/Library/Application Support/Silo/node/node-key` | Mode 0600: the node key. |
+| `~/Library/Application Support/Silo/node/ffmpeg-<version>/` | Silo FFmpeg for macOS (`internal/siloffmpeg`): `bin/ffmpeg`, `bin/ffprobe`, and the Homebrew libraries it was built with in `lib/`, so it needs no Homebrew. Named for its release, so an upgrade and its rollback each keep their own copy. |
 | `~/Library/LaunchAgents/org.siloserver.node.plist` | Runs the binary with `-env` and `node.env`, `RunAtLoad`, `KeepAlive` with `SuccessfulExit` false (launchd restarts the node after a crash or a non-zero exit, not after the clean exit that ends a drain), and an `ExitTimeOut` of the drain timeout `node.env` sets plus a minute (660 seconds with the default). Current macOS caps `ExitTimeOut` at 60 seconds, so a logout or shutdown stops the node's streams a minute after SIGTERM; the installer's own stop does not depend on it. |
 | `~/Library/Application Support/Silo/node-install.lock` | Mode 0600, in a 0700 folder: the lock every install and uninstall holds. It sits outside the node's folder, which uninstall removes while it holds the lock, and is never removed, so two runs always lock the same file. |
 | `~/Library/Logs/Silo/node.log` | The node's output. Uninstall keeps it. |
@@ -575,14 +604,31 @@ a hidden prompt, or read it from standard input when that isn't a terminal. It c
 flags and key (`--server` must be a plain `http` or `https` URL: no userinfo,
 which would go out as Basic auth, and no query or fragment, which would swallow
 the paths joined onto it), a `SILO_NODE_DRAIN_TIMEOUT` the node would ignore
-(`transcodenode.ParseDrainTimeout`, which the node parses it with), FFmpeg (Homebrew's `ffmpeg-full`, as `playback`'s discovery
-finds it), the server's `GET /api/v1/ready` (joined onto the URL's path, so a
+(`transcodenode.ParseDrainTimeout`, which the node parses it with), the server's `GET /api/v1/ready` (joined onto the URL's path, so a
 server behind a path prefix works; a `200` within five seconds, no redirects,
 so a server that is restarting or migrating stops the run), and the
 port (nothing else may answer on it). It then takes the lock, reads the
-install again under it, stages the new files beside the old ones, stops the
-old job, swaps the files in, bootstraps the job, and waits up to 60 seconds
-for the node's `GET /api/v1/health`.
+install again under it, and sets up FFmpeg. It stages the new files beside the
+old ones, stops the old job, swaps the files in, bootstraps the job, and waits
+up to 60 seconds for the node's `GET /api/v1/health`.
+
+**FFmpeg.** The node binary pins one Silo FFmpeg release
+(`siloffmpeg.MacOSVersion`, its URL on the silo-ffmpeg GitHub release, and the
+tarball's SHA-256). Unless `ffmpeg-<version>/` already runs, the installer
+downloads the tarball, refuses it on a hash mismatch, unpacks only folders and
+regular files under its `silo-ffmpeg/` folder into `ffmpeg-<version>.new/`,
+runs `ffmpeg -filters` there and requires `silo_tonemap_vt`, and only then
+renames it into place. On a Mac, `playback`'s discovery looks for
+`ffmpeg-<version>/bin/ffmpeg` beside the running binary before
+`playback.MacOSFFmpegPaths` (Silo FFmpeg installed by hand under
+`/opt/silo-ffmpeg`, then Homebrew's `ffmpeg-full`). When the download fails, an
+install that finds one of those removes a copy of this release that doesn't run,
+continues with the one it found, and says so; without one it stops before
+changing anything. An install that rolls back removes the copy it
+unpacked, and one that succeeds removes other releases' copies, which only a
+rollback to an older node could have needed. The cluster's
+`playback.ffmpeg_path` still wins when it names a path other than the Silo or
+jellyfin-ffmpeg default.
 
 The stop drains before it boots the job out. `launchctl bootout` returns at
 once and launchd kills the job a minute after it, whatever `ExitTimeOut` asks,
@@ -628,6 +674,101 @@ old node is not left stopped. Only `launchctl print`'s "not found" status
 waits for the job to go as it does after a bootout that timed out. Each
 launchctl call has its own timeout.
 
+## Pairing a Mac
+
+**Add a Mac** in Admin adds a Mac as a transcode node without copying a binary, typing the Mac's
+address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pairing.go`).
+
+- **Pairing.** `POST /api/v2/admin/node-pairings` mints a `node_pairings` row: a public 128-bit
+  hex ID, a 256-bit secret stored as its SHA-256, the address the Mac uses for the server
+  (`core_url`), the server's LAN TLS pin (`spki_sha256`, from `local_route` in
+  `system/connections`) when that address is direct, the address mode, and the SHA-256 of the
+  darwin binary this replica serves. It expires after an hour. The answer, shown once, carries
+  a Terminal command and the same pairing as one line of text
+  (`silo-pair:v1:<base64url JSON {core, id, sha256, spki, secret}>`) for the Silo Node app.
+  `mac_pairing` on the node capabilities is false on a build without the binary.
+- **Command.** In a subshell, it downloads the binary from
+  `GET /api/v2/node-pairings/{id}/binary?sha256=` (public, gated by the pairing's ID until it
+  expires or is revoked and only for the digest it names, `409` from a replica on another
+  build), checks it against the digest in the command, and pipes the pairing text into
+  `silo node install --pair -` from `printf`, a shell builtin. No secret is in any process's
+  arguments, where another account on the Mac could read it and redeem the pairing first; the
+  Silo Node app passes the text on standard input the same way. With a pin, curl downloads
+  over the pinned TLS the installer uses (below) and takes the listener's own certificate by
+  that pin (`--insecure --pinnedpubkey`).
+- **Redeem.** Under the install lock, the installer reads the install, records
+  `(pairing_id, install_id)` beside the lock (one record per pairing it tries, so a failed try
+  with another pairing keeps an earlier one's ID), then
+  `POST /api/v2/node-pairings/{id}/redeem` with the secret. One transaction claims the pairing
+  for that `install_id`, inserts the node **disabled** on `http://pairing-<id>.invalid:<port>`
+  with `source_access=core`, `hw_accel_override=videotoolbox` and the pairing's address mode,
+  and issues its key. A retry from the same install before confirmation rotates the key of the
+  same node, which makes the redeem `non_retryable`: only a rerun of the installer repeats it.
+  Ten wrong secrets revoke the pairing and delete its disabled node; a demo server refuses. The installer then
+  installs as `node install` does, with `SILO_CORE_SPKI_SHA256` in `node.env` when the pairing
+  carries a pin and without it when it carries none, whatever an earlier pairing left there, and
+  waits up to three minutes on `GET /api/internal/nodes/self/pairing`. It stops early when the
+  pairing is gone: revoking it deletes the node, which a server answers with `404` until it
+  reloads its keys and with `401` after (twice in a row, so a server that has not loaded a
+  fresh key yet does not stop it).
+- **Pinned TLS.** With `SILO_CORE_SPKI_SHA256` the node and the installer reach the core over TLS
+  on the core URL's host and port, whatever its scheme (port 80 for an `http` URL that names
+  none), and accept only that key (`lantls.PinnedURL`, `lantls.PinnedClientConfig`,
+  `nodecontrol.Client.PinCoreKey`). The API listener already answers TLS on its port with a key
+  derived from `SECRET_KEY`. Admin sends the pin with a plain `http` address under Local network
+  or Tailscale, and with the configured local address in either scheme; a Custom address, meant
+  for a reverse proxy, gets it only when it is the local address.
+- **Address report.** A darwin node reports one address,
+  `POST /api/internal/nodes/self/address {url}`: the local address of a `udp4` "connection" to
+  the core's host (its LAN address on a LAN, its tailnet address over Tailscale), or
+  `host.docker.internal` when the core URL is loopback. At startup, on a change (checked every
+  minute), every 10 minutes, and every 10 seconds while its pairing is unconfirmed. While an
+  answer says a check of its address is under way (`checked`: the report started one, or one
+  already running held it off), the node asks again after 1, 2, 4 and 8 minutes, so a check
+  that failed for a moment, or never ran, does not wait 10 minutes. A node that
+  cannot find a route to the core's host (an HTTP proxy, a name only the proxy resolves) reports
+  no `url` while its pairing is unconfirmed: a pinned pairing's check needs nothing from it, and
+  an automatic one only answers the state. The route shares the registration budget and answers
+  `202` with the state before any check; checks run detached, one per node per replica.
+- **Check.** The core sends `GET /identify?c=<challenge>` to the address, signed with the node's
+  key as its row holds it now, not the key registry's copy (`PairingStore.NodeCheckKey`,
+  `nodeauth.SignWithKey`), and accepts only the answer
+  `HMAC(HKDF(key, "silo node identify v1"), challenge ‖ id)`. An automatic address must be
+  RFC 1918, IPv6 unique local, `100.64.0.0/10`, or `host.docker.internal`, re-checked on the
+  address dialed; loopback, link-local and unspecified are refused. This is hygiene, not a
+  boundary: a key holder can already declare any URL. A pinned pairing (custom) checks the
+  URL the administrator typed, without the range rule; once the node is pinned at a real URL
+  (an administrator edited it before confirmation, or an earlier check committed the pinned
+  URL) or declares its own (`SILO_NODE_URL`), the check uses that URL instead of the pairing's
+  or the reported one.
+- **Confirm.** On success the URL is committed under `lockTranscodeURLs` with
+  `checkDeclaredURLFree`, fenced on the `node_key_ciphertext` the check's key came from and on
+  the node's `address_mode`, `url`, and whether `env_managed` holds `url`, as the report that
+  started the check read them, so a key rotated meanwhile, or a URL an administrator or the node
+  set (or declared) during the check, refuses the commit; the node's next report checks again. Another automatic node holding the URL that fails
+  its own check there is parked on a `.invalid` URL in the same transaction. Then the key registry reloads, `RefreshNodeCapabilities` reads the node,
+  and, when they resolve to VideoToolbox and its probe passed (`detected_backends` has
+  `videotoolbox` with `verified`; `resolved` alone names the configured backend even when its
+  probe fails), one transaction sets `confirmed_at` only while the
+  pairing is still open and the node still has the URL and key the check proved, and enables
+  the node; a URL an administrator set or a key rotated during the probe refuses it, and the
+  node's next report checks again. Otherwise the pairing records a `failure` the
+  dialog and the installer show. The sweep deletes pairings that expire unconfirmed, with their
+  disabled nodes. Revoking an unconfirmed pairing deletes its disabled node at once and keeps the
+  pairing row, so the dialog can still show it as revoked until the sweep removes it.
+- **Keeping the address.** A confirmed node in `automatic` mode that reports another address is
+  moved only when its current URL no longer answers `identify` as that node and the reported one
+  does, under the same fence. `pinned` nodes (custom pairings, administrator URLs, and every node
+  set up by hand) never move. An administrator's URL edit pins the node
+  (`AdminConfigurationStore.Update`); a URL the node declares does not: an `env_managed` URL is
+  not followed while it is declared, and an automatic node follows again once the variable is
+  removed. The last report and its result are
+  on the row (`reported_url`, `address_checked_at`, `address_check_ok`).
+- **Mac host settings.** A darwin node uses the cluster's `ffmpeg_path`, `transcode_dir`,
+  `artifact_dir` and `hw_device` only when they work on the Mac, and otherwise the Mac's default
+  with one warning (`adaptNodeConfigToHost`). While it has jobs it holds `caffeinate -i` so the
+  Mac does not idle-sleep under a stream.
+
 ## Rate limit
 
 Each API replica gives each node three in-memory token buckets and answers
@@ -644,9 +785,10 @@ Each API replica gives each node three in-memory token buckets and answers
   a restarted node whose 64 sessions all rebuild while their players seek sends
   about 384 calls at once (a resolve, an open and four range requests each).
   Renewals add one call per source every 20 minutes.
-- **Log bytes** (`HandleLogs`): 128 KiB of log batches a second with bursts of
-  4 MiB, on top of the background budget. The request budget alone would
-  admit the 1 MiB body bound twenty times a second into `operational_logs`.
+- **Log bytes** (`HandleLogs`): 128 KiB of log batches a second, counted after
+  decompression, with bursts of 4 MiB, on top of the background budget. The
+  request budget alone would admit the 1 MiB body bound twenty times a second
+  into `operational_logs`.
   A node's log lines come to a few kilobytes a second per session; the burst
   takes the backlog a node ships after the core was unreachable.
 

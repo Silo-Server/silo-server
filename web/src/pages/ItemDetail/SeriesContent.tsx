@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { ItemDetail } from "@/api/types";
 import { buildFieldFilterHref } from "@/pages/catalogSearchParams";
@@ -12,13 +12,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useMissingSeasonsRequestable } from "@/hooks/useCanRequest";
-import { RequestSeasonsDialog } from "@/components/RequestSeasonsDialog";
 import CastCarousel from "@/components/CastCarousel";
 import { buildCrewGroups } from "@/components/castCrewGroups";
-import EpisodeOrderDialog from "@/components/EpisodeOrderDialog";
 import EpisodeOrderSummary from "@/components/EpisodeOrderSummary";
-import MatchItemDialog from "@/components/MatchItemDialog";
-import SplitItemDialog from "@/components/SplitItemDialog";
 import PageBack from "@/components/PageBack";
 import RecommendationGrid from "@/components/RecommendationGrid";
 import ItemCollectionsRow from "@/components/collections/ItemCollectionsRow";
@@ -43,7 +39,17 @@ import { cn } from "@/lib/utils";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useT } from "@/i18n";
+import { useOpenedOnce } from "@/hooks/useOpenedOnce";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
+
+const EpisodeOrderDialog = lazy(() => import("@/components/EpisodeOrderDialog"));
+const MatchItemDialog = lazy(() => import("@/components/MatchItemDialog"));
+const SplitItemDialog = lazy(() => import("@/components/SplitItemDialog"));
+const RequestSeasonsDialog = lazy(() =>
+  import("@/components/RequestSeasonsDialog").then((module) => ({
+    default: module.RequestSeasonsDialog,
+  })),
+);
 
 /** Series lead with their creators; one without Creator credits keeps showing its directors. */
 const SERIES_LEAD_JOBS = ["Creator", "Director"] as const;
@@ -92,6 +98,11 @@ export default function SeriesContent({
   const [splitOpen, setSplitOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
   const [requestSeasonsOpen, setRequestSeasonsOpen] = useState(false);
+  // Lazy dialogs mount on first open and stay mounted (see useOpenedOnce).
+  const matchMounted = useOpenedOnce(matchOpen);
+  const splitMounted = useOpenedOnce(splitOpen);
+  const orderMounted = useOpenedOnce(orderOpen);
+  const requestSeasonsMounted = useOpenedOnce(requestSeasonsOpen);
   const tmdbID = Number(item.tmdb_id) || 0;
   const canRequestSeasons = useMissingSeasonsRequestable(Boolean(currentProfile?.id) && tmdbID > 0);
   const {
@@ -237,13 +248,15 @@ export default function SeriesContent({
               />
             }
           />
-          {canRequestSeasons ? (
-            <RequestSeasonsDialog
-              open={requestSeasonsOpen}
-              onOpenChange={setRequestSeasonsOpen}
-              tmdbID={tmdbID}
-              title={title}
-            />
+          {canRequestSeasons && requestSeasonsMounted ? (
+            <Suspense fallback={null}>
+              <RequestSeasonsDialog
+                open={requestSeasonsOpen}
+                onOpenChange={setRequestSeasonsOpen}
+                tmdbID={tmdbID}
+                title={title}
+              />
+            </Suspense>
           ) : null}
 
           {(seasonsLoading || seasons.length > 0) && (
@@ -304,30 +317,36 @@ export default function SeriesContent({
           {canCurateMetadata && editOpen && (
             <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
           )}
-          {canCurateMetadata && (
-            <MatchItemDialog
-              key={item.content_id}
-              item={scopedItem}
-              open={matchOpen}
-              onOpenChange={setMatchOpen}
-              onReplaced={followReplacedItem}
-            />
+          {canCurateMetadata && matchMounted && (
+            <Suspense fallback={null}>
+              <MatchItemDialog
+                key={item.content_id}
+                item={scopedItem}
+                open={matchOpen}
+                onOpenChange={setMatchOpen}
+                onReplaced={followReplacedItem}
+              />
+            </Suspense>
           )}
-          {canCurateMetadata && (
-            <EpisodeOrderDialog
-              contentId={item.content_id}
-              title={title}
-              open={orderOpen}
-              onOpenChange={setOrderOpen}
-            />
+          {canCurateMetadata && orderMounted && (
+            <Suspense fallback={null}>
+              <EpisodeOrderDialog
+                contentId={item.content_id}
+                title={title}
+                open={orderOpen}
+                onOpenChange={setOrderOpen}
+              />
+            </Suspense>
           )}
-          {canCurateMetadata && (
-            <SplitItemDialog
-              key={`split-${item.content_id}`}
-              item={scopedItem}
-              open={splitOpen}
-              onOpenChange={setSplitOpen}
-            />
+          {canCurateMetadata && splitMounted && (
+            <Suspense fallback={null}>
+              <SplitItemDialog
+                key={`split-${item.content_id}`}
+                item={scopedItem}
+                open={splitOpen}
+                onOpenChange={setSplitOpen}
+              />
+            </Suspense>
           )}
           {watchTogether.sheet}
         </>

@@ -129,6 +129,11 @@ func DefaultConfig() Config {
 			// Public autoscan webhook intake. Generous: arr fires one delivery
 			// per imported file, so season packs are legitimate bursts.
 			"autoscan_webhook": {RequestsPerMinute: 60, Burst: 30},
+			// Pairing a Mac as a transcode node: the binary download and the
+			// redeem. The pairing's 128-bit ID and 256-bit secret are the
+			// guard (and a pairing closes after ten wrong secrets); this is
+			// anti-probe hygiene.
+			"node_pairing": {RequestsPerMinute: 20, Burst: 10},
 			// Session-less Apple push retirement. The 256-bit installation
 			// key is the guard; this is anti-probe hygiene.
 			"apple_push_retire": {RequestsPerMinute: 20, Burst: 10},
