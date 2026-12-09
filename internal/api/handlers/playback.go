@@ -410,6 +410,7 @@ func NewPlaybackHandler(sessionMgr SessionManagerInterface, opts ...FilePathReso
 			FFmpegPath:              c.FFmpegPath,
 			HWAccel:                 c.HWAccel,
 			HWDevice:                c.HWDevice,
+			TranscodePreset:         c.TranscodePreset,
 			SegmentRetentionSeconds: c.SegmentRetentionSeconds,
 		}
 	}
@@ -2648,6 +2649,7 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 	isSegmentRoute := strings.Contains(path, "/segment/")
 	_, segmentParseErr := playback.ParseSegmentNumber(filepath.Base(path))
 	isMediaSegment := segmentParseErr == nil
+	isPlaylist := strings.HasSuffix(path, ".m3u8")
 	// Capture the signed stream token ("st") before stripping it from the URL.
 	// We forward it out-of-band as a header so the node can reconstruct after a
 	// self-restart, while keeping it out of the forwarded/logged URL.
@@ -2709,14 +2711,12 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 			slog.WarnContext(r.Context(), "stream token not forwarded to transcode node", "component", "api", "error", verifyErr, "playback_session_id", sessionID)
 		}
 	}
-	if strings.HasSuffix(path, ".m3u8") {
-		if validToken != "" {
-			// Need plain text here so token re-injection can rewrite segment URIs
-			// before WriteHLSManifest compresses the client-facing response.
-			req.Header.Set("Accept-Encoding", "identity")
-		} else {
-			req.Header.Set("Accept-Encoding", playback.ManifestRelayAcceptEncoding(r))
-		}
+	if isPlaylist && validToken == "" {
+		// The playlist passes through, so ask the node only for codings the
+		// client accepts (an answer the client still refuses is encoded
+		// again below). A playlist this relay rewrites leaves the field to
+		// Go's transport, which asks for gzip and decodes the body.
+		req.Header.Set("Accept-Encoding", playback.ManifestRelayAcceptEncoding(r))
 	}
 
 	resp, err := transcodeproxy.DoNode(transcodeproxy.NodeClient(), req, transcodeNodeURL, "stream")
@@ -2781,6 +2781,20 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 		}
 		playback.WriteHLSManifest(w, r, rewritten)
 		return nil
+	}
+
+	if isPlaylist && resp.StatusCode == http.StatusOK {
+		playlist, recode, err := playback.RecodeRelayedManifest(r, resp)
+		if err != nil {
+			slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "read transcode node manifest", "component", "api", "error", err, "url", logredact.SanitizeURL(targetURL), "playback_session_id", sessionID)
+			writeTranscodeNodeUnavailable(w)
+			return nil
+		}
+		if recode {
+			transcodeproxy.CopyResponseHeaders(w.Header(), resp.Header)
+			playback.WriteHLSManifest(w, r, playlist)
+			return nil
+		}
 	}
 
 	generation := resp.Header.Get(transcodeproxy.GenerationHeader)

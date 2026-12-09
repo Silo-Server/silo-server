@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	contracts "github.com/Silo-Server/silo-server/contracts/api/v2"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
+	"github.com/Silo-Server/silo-server/internal/settingscontract"
 )
 
 // The API listener compresses JSON by Accept-Encoding; a v2 response that
@@ -70,25 +72,27 @@ func TestValidatorBearingResponsesStayIdentityEncodedUnderCompression(t *testing
 func TestIdentityEncoded(t *testing.T) {
 	withETag := http.Header{}
 	withETag.Set("ETag", `"v"`)
+	weakETag := http.Header{}
+	weakETag.Set("ETag", `W/"v"`)
 	for _, tt := range []struct {
 		path string
 		h    http.Header
 		want bool
 	}{
 		{"/api/v2/probe/guarded/a", withETag, true},
-		{"/api/v2/openapi.json", withETag, true},
+		{"/api/v2/openapi.json", weakETag, false},
 		{"/api/v2/probe/list", http.Header{}, false},
 		{"/api/v1/things/1", withETag, false},
 		{"/api/v2x/things/1", withETag, false},
 	} {
 		if got := IdentityEncoded(httptest.NewRequest(http.MethodGet, tt.path, nil), tt.h); got != tt.want {
-			t.Errorf("IdentityEncoded(%s, ETag=%v) = %v, want %v", tt.path, len(tt.h) > 0, got, tt.want)
+			t.Errorf("IdentityEncoded(%s, ETag=%q) = %v, want %v", tt.path, tt.h.Get("ETag"), got, tt.want)
 		}
 	}
 }
 
 // A client that forbids identity cannot be given the identity body a
-// validator-bearing response requires (RFC 9110 12.5.3), so the guard answers
+// strong-validator response requires (RFC 9110 12.5.3), so the guard answers
 // 406 before the operation runs; a client that merely prefers gzip receives
 // the identity body with the same tag it would get without compression.
 func TestValidatorBearingResponsesRefuseAcceptEncodingThatForbidsIdentity(t *testing.T) {
@@ -96,14 +100,12 @@ func TestValidatorBearingResponsesRefuseAcceptEncodingThatForbidsIdentity(t *tes
 		NewHandler(Dependencies{testRegister: registerProbes}))
 	forbid := map[string]string{"Accept-Encoding": "gzip, identity;q=0"}
 
-	for _, path := range []string{"/api/v2/probe/guarded/a", "/api/v2/openapi.json"} {
-		rec := gunzipped(t, do(t, h, http.MethodGet, path, "", forbid))
-		requireProblem(t, rec, TypeNotAcceptable)
-		if rec.Header().Get("ETag") != "" {
-			t.Fatalf("%s: 406 carries ETag %q", path, rec.Header().Get("ETag"))
-		}
+	rec := gunzipped(t, do(t, h, http.MethodGet, "/api/v2/probe/guarded/a", "", forbid))
+	requireProblem(t, rec, TypeNotAcceptable)
+	if rec.Header().Get("ETag") != "" {
+		t.Fatalf("406 carries ETag %q", rec.Header().Get("ETag"))
 	}
-	rec := gunzipped(t, do(t, h, http.MethodPut, "/api/v2/probe/guarded/a", `{"name":"beta"}`, map[string]string{"Accept-Encoding": "gzip, identity;q=0", "If-Match": RenderETag(guardedProbeScope, "a", 1).String()}))
+	rec = gunzipped(t, do(t, h, http.MethodPut, "/api/v2/probe/guarded/a", `{"name":"beta"}`, map[string]string{"Accept-Encoding": "gzip, identity;q=0", "If-Match": RenderETag(guardedProbeScope, "a", 1).String()}))
 	requireProblem(t, rec, TypeNotAcceptable)
 	if got := do(t, h, http.MethodGet, "/api/v2/probe/guarded/a", "", nil); got.Header().Get("ETag") != RenderETag(guardedProbeScope, "a", 1).String() {
 		t.Fatalf("refused guarded write still changed the resource: etag %q", got.Header().Get("ETag"))
@@ -115,10 +117,6 @@ func TestValidatorBearingResponsesRefuseAcceptEncodingThatForbidsIdentity(t *tes
 	if gz.Code != http.StatusOK || gz.Header().Get("Content-Encoding") != "identity" || gz.Header().Get("ETag") != plain.Header().Get("ETag") || gz.Header().Get("ETag") == "" {
 		t.Fatalf("gzip preference: %d enc %q etag %q (identity etag %q)", gz.Code, gz.Header().Get("Content-Encoding"), gz.Header().Get("ETag"), plain.Header().Get("ETag"))
 	}
-	doc := do(t, h, http.MethodGet, "/api/v2/openapi.json", "", map[string]string{"Accept-Encoding": "gzip"})
-	if doc.Code != http.StatusOK || doc.Header().Get("Content-Encoding") != "identity" || doc.Header().Get("ETag") != `"`+contractDigest+`"` {
-		t.Fatalf("openapi.json under gzip: %d enc %q etag %q", doc.Code, doc.Header().Get("Content-Encoding"), doc.Header().Get("ETag"))
-	}
 
 	// An operation without a validator is not identity-only: the client's
 	// exclusion of identity is honored by compressing.
@@ -128,12 +126,75 @@ func TestValidatorBearingResponsesRefuseAcceptEncodingThatForbidsIdentity(t *tes
 	}
 }
 
-// gunzipped decodes a 406 problem, which carries no validator and so goes out
-// in the gzip coding the request accepted, for the envelope checks.
+// A build-immutable document carries a weak tag, so it compresses even for a
+// request that refuses identity rather than drawing the 406 a strong tag
+// would; every answer, identity and 304 included, varies on Accept-Encoding;
+// and the tag's strong spelling, which an older server sent, revalidates it.
+func TestStaticDocumentsCompressAndRevalidate(t *testing.T) {
+	h := httpstream.CompressWithExclusions(nil, IdentityEncoded)(NewHandler(fixtureDeps()))
+	manifest, err := settingscontract.PublicBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifestTag, err := settingscontract.PublicETag()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path   string
+		auth   map[string]string
+		raw    []byte
+		strong string
+	}{
+		{"/api/v2/openapi.json", nil, contracts.OpenAPI, `"` + contractDigest + `"`},
+		{"/api/v2/settings/contract", bearer(memberToken), manifest, manifestTag},
+	} {
+		weak := "W/" + tc.strong
+		varies := func(rec *httptest.ResponseRecorder) bool {
+			vary := rec.Header().Values("Vary")
+			return len(vary) == 1 && vary[0] == "Accept-Encoding"
+		}
+		identity := do(t, h, http.MethodGet, tc.path, "", tc.auth)
+		if identity.Code != http.StatusOK || identity.Header().Get("ETag") != weak || identity.Header().Get("Content-Encoding") != "" || !bytes.Equal(identity.Body.Bytes(), tc.raw) || !varies(identity) {
+			t.Fatalf("%s identity: %d %v", tc.path, identity.Code, identity.Header())
+		}
+		gz := gunzipped(t, do(t, h, http.MethodGet, tc.path, "", with(tc.auth, "Accept-Encoding", "gzip, identity;q=0")))
+		if gz.Code != http.StatusOK || gz.Header().Get("ETag") != weak || !bytes.Equal(gz.Body.Bytes(), tc.raw) || !varies(gz) {
+			t.Fatalf("%s gzip: %d %v", tc.path, gz.Code, gz.Header())
+		}
+		cached := do(t, h, http.MethodGet, tc.path, "", with(tc.auth, "If-None-Match", tc.strong))
+		if cached.Code != http.StatusNotModified || cached.Body.Len() != 0 || cached.Header().Get("ETag") != weak || !varies(cached) {
+			t.Fatalf("%s revalidation: %d %v", tc.path, cached.Code, cached.Header())
+		}
+		requireWeakReadIfMatch(t, h, tc.path, tc.auth, weak)
+	}
+}
+
+// gunzipped decodes a response that went out in the gzip coding the request
+// accepted.
+// requireWeakReadIfMatch checks RFC 9110 13.2.2 order on a weak-tag GET:
+// If-Match is evaluated before If-None-Match, and its strong comparison fails
+// every tag, the current one included, so a request whose If-None-Match would
+// answer 304 gets 412 instead; only If-Match: * reaches the 304.
+func requireWeakReadIfMatch(t *testing.T, h http.Handler, path string, headers map[string]string, tag string) {
+	t.Helper()
+	current := with(headers, "If-None-Match", tag)
+	for _, ifMatch := range []string{`"stale"`, tag, strings.TrimPrefix(tag, "W/")} {
+		rec := do(t, h, http.MethodGet, path, "", with(current, "If-Match", ifMatch))
+		requireProblem(t, rec, TypePreconditionFailed)
+		if rec.Header().Get("ETag") != tag {
+			t.Fatalf("If-Match %s: 412 ETag = %q, want %q", ifMatch, rec.Header().Get("ETag"), tag)
+		}
+	}
+	if rec := do(t, h, http.MethodGet, path, "", with(current, "If-Match", "*")); rec.Code != http.StatusNotModified {
+		t.Fatalf("If-Match: * with a current If-None-Match: %d %s, want 304", rec.Code, rec.Body.String())
+	}
+}
+
 func gunzipped(t *testing.T, rec *httptest.ResponseRecorder) *httptest.ResponseRecorder {
 	t.Helper()
 	if enc := rec.Header().Get("Content-Encoding"); enc != "gzip" {
-		t.Fatalf("406 Content-Encoding = %q, want the gzip coding the request accepted", enc)
+		t.Fatalf("Content-Encoding = %q, want the gzip coding the request accepted", enc)
 	}
 	zr, err := gzip.NewReader(rec.Body)
 	if err != nil {

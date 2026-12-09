@@ -1180,6 +1180,7 @@ func InvalidateHWProbeCache() {
 	videoToolboxProbes.Lock()
 	videoToolboxProbes.byPath = make(map[string]videoToolboxProbeEntry)
 	videoToolboxProbes.Unlock()
+	invalidateSDRCapabilityCaches()
 }
 
 // hwProbeCacheKey separates results per invalidation generation, per backend,

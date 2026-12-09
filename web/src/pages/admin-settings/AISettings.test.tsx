@@ -10,15 +10,21 @@ import AISettings from "./AISettings";
 
 stubRadixDom();
 
-const { settings, capabilitiesFailed, settingsLoad, chatGPTStatus } = vi.hoisted(() => ({
-  settings: { current: {} as Record<string, string> },
-  chatGPTStatus: { current: undefined as unknown },
-  capabilitiesFailed: { current: false },
-  settingsLoad: {
-    state: "loaded" as "loaded" | "failed" | "notStarted",
-    refetch: (() => {}) as () => void,
-  },
-}));
+const { settings, capabilitiesFailed, settingsLoad, providersLoad, chatGPTStatus } = vi.hoisted(
+  () => ({
+    settings: { current: {} as Record<string, string> },
+    chatGPTStatus: { current: undefined as unknown },
+    capabilitiesFailed: { current: false },
+    settingsLoad: {
+      state: "loaded" as "loaded" | "failed" | "notStarted",
+      refetch: (() => {}) as () => void,
+    },
+    providersLoad: {
+      state: "loaded" as "loaded" | "failed" | "paused",
+      refetch: (() => {}) as () => void,
+    },
+  }),
+);
 
 vi.mock("@/hooks/queries/admin/settings", () => ({
   useAdminServerSettings: () => {
@@ -34,16 +40,24 @@ vi.mock("@/hooks/queries/admin/settings", () => ({
   useCheckAdminSettingsConnection: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@/hooks/queries/admin/aiProviders", () => ({
-  useAIProviders: () => ({
-    data: {
-      providers: [
-        { id: "oa", name: "OpenAI", type: "openai", capabilities: ["chat"] },
-        { id: "other", name: "Other", type: "anthropic", capabilities: ["chat"] },
-      ],
-      types: [],
-    },
-    isLoading: false,
-  }),
+  useAIProviders: () => {
+    if (providersLoad.state === "failed")
+      return { data: undefined, isLoading: false, isError: true, refetch: providersLoad.refetch };
+    // A retry with no list yet, paused offline: pending but not loading.
+    if (providersLoad.state === "paused")
+      return { data: undefined, isPending: true, isLoading: false, isError: false };
+    return {
+      data: {
+        providers: [
+          { id: "oa", name: "OpenAI", type: "openai", capabilities: ["chat"] },
+          { id: "other", name: "Other", type: "anthropic", capabilities: ["chat"] },
+        ],
+        types: [],
+      },
+      isPending: false,
+      isLoading: false,
+    };
+  },
   useRefreshAIProviders: () => vi.fn(),
   useAIProviderModels: () => ({ data: { models: [] } }),
   useAIProviderCreatePending: () => false,
@@ -224,9 +238,12 @@ describe("The ChatGPT plan in the provider list", () => {
 describe("AI settings that have not loaded", () => {
   beforeEach(() => {
     settingsLoad.refetch = vi.fn();
+    providersLoad.refetch = vi.fn();
+    settings.current = { "ai.auth_mode": "api_key", "ai.text_provider_id": "oa" };
   });
   afterEach(() => {
     settingsLoad.state = "loaded";
+    providersLoad.state = "loaded";
   });
 
   it("shows a load error with Retry and no form", async () => {
@@ -241,8 +258,24 @@ describe("AI settings that have not loaded", () => {
     expect(settingsLoad.refetch).toHaveBeenCalledOnce();
   });
 
-  it("holds the skeleton, not the form, before the request starts", () => {
-    settingsLoad.state = "notStarted";
+  it("shows a load error with Retry, not a removed provider, when the provider list fails", async () => {
+    providersLoad.state = "failed";
+    render(page);
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Removed provider")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(providersLoad.refetch).toHaveBeenCalledOnce();
+    expect(settingsLoad.refetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the settings request starts", () => (settingsLoad.state = "notStarted")],
+    ["a provider list retry runs offline", () => (providersLoad.state = "paused")],
+  ])("holds the skeleton, not the form, before %s", (_, arrange) => {
+    arrange();
     render(page);
 
     expect(screen.getByRole("status")).toBeInTheDocument();

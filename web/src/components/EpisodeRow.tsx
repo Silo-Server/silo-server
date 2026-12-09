@@ -44,6 +44,7 @@ export default function EpisodeRow({ episode, rating, watched, progress }: Episo
   return (
     <ViewTransitionLink
       to={`/item/${episode.content_id}`}
+      itemType="episode"
       className={`group hover:bg-accent/60 flex items-center gap-4 rounded-lg px-3.5 py-3 transition-colors duration-150 ${
         hasProgress ? "bg-accent/5" : ""
       }`}
