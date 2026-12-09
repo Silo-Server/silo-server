@@ -1,0 +1,123 @@
+package requests
+
+import (
+	"context"
+	"fmt"
+	"testing"
+)
+
+// requestPageAnswer is what a client's series request page offers for one
+// season (web/src/lib/mediaRequests.ts seasonRequestable, gated like
+// useMissingSeasonsRequestable): Requested when the active request covers the
+// season, Request when the title is requestable and the season is neither
+// complete nor requested, nothing otherwise.
+func requestPageAnswer(t *testing.T, svc *Service, viewer Viewer, season int) SeasonRequestStateKind {
+	t.Helper()
+	ctx := context.Background()
+	status, err := svc.GetFeatureStatus(ctx, viewer)
+	if err != nil {
+		t.Fatalf("GetFeatureStatus: %v", err)
+	}
+	allowed, err := svc.RequestCapabilityAllowed(ctx, viewer)
+	if err != nil {
+		t.Fatalf("RequestCapabilityAllowed: %v", err)
+	}
+	if !status.RequestsEnabled || !allowed || !status.MissingSeasonsRequestable {
+		return SeasonRequestNone
+	}
+	detail, err := svc.GetDetail(ctx, viewer, MediaTypeSeries, 95396)
+	if err != nil {
+		return SeasonRequestNone
+	}
+	for _, s := range detail.Seasons {
+		if s.Number != season {
+			continue
+		}
+		if s.Requested {
+			return SeasonRequestRequested
+		}
+		if detail.Request.Requestable && s.Availability != AvailabilityAvailable {
+			return SeasonRequestRequestable
+		}
+	}
+	return SeasonRequestNone
+}
+
+func severanceSeasonTitle(season int) SeasonRequestTitle {
+	year := 2022
+	return SeasonRequestTitle{TMDBID: 95396, Title: "Severance", Year: &year, Season: season}
+}
+
+// The season request state a season page reads answers exactly what the
+// series request page offers for that season, without asking TMDB.
+func TestSeasonRequestStateMatchesTheSeriesRequestPage(t *testing.T) {
+	cases := []struct {
+		name     string
+		setup    func(*fakeStore)
+		presence func() *fakePresence
+	}{
+		{name: "in library, nothing requested", presence: severanceInLibrary},
+		{name: "not in library", presence: func() *fakePresence { return &fakePresence{} }},
+		{name: "season 2 requested", presence: severanceInLibrary, setup: func(s *fakeStore) {
+			s.active[MediaTypeSeries][95396] = &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", Seasons: []int{2}, Status: StatusPending, RequestedByUserID: 2}
+		}},
+		{name: "whole series requested", presence: severanceInLibrary, setup: func(s *fakeStore) {
+			s.active[MediaTypeSeries][95396] = &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", Status: StatusPending, RequestedByUserID: 2}
+		}},
+		{name: "requests disabled", presence: severanceInLibrary, setup: func(s *fakeStore) {
+			s.settings.RequestsEnabled = false
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			if tc.setup != nil {
+				tc.setup(store)
+			}
+			svc := seasonService(store, tc.presence())
+			tmdbClient := svc.tmdb.(*fakeTMDBClient)
+			for _, season := range []int{0, 1, 2, 3} {
+				want := requestPageAnswer(t, svc, testViewer(1), season)
+				tmdbClient.detailCalls, tmdbClient.externalIDCalls = 0, nil
+				got, err := svc.SeasonRequestState(context.Background(), testViewer(1), severanceSeasonTitle(season))
+				if err != nil {
+					t.Fatalf("season %d: SeasonRequestState: %v", season, err)
+				}
+				if got.State != want {
+					t.Errorf("season %d: state = %q, request page offers %q", season, got.State, want)
+				}
+				if tmdbClient.detailCalls != 0 || len(tmdbClient.externalIDCalls) != 0 {
+					t.Errorf("season %d: asked TMDB (%d detail, %d external ID calls)", season, tmdbClient.detailCalls, len(tmdbClient.externalIDCalls))
+				}
+			}
+		})
+	}
+}
+
+// A requestable season carries the create body that requests exactly it.
+func TestSeasonRequestStateCarriesTheSeasonRequest(t *testing.T) {
+	svc := seasonService(newFakeStore(), severanceInLibrary())
+	tvdb := 371980
+	title := severanceSeasonTitle(2)
+	title.TVDBID, title.IMDbID = &tvdb, "tt11280740"
+	got, err := svc.SeasonRequestState(context.Background(), testViewer(1), title)
+	if err != nil {
+		t.Fatalf("SeasonRequestState: %v", err)
+	}
+	if got.State != SeasonRequestRequestable || got.Request == nil {
+		t.Fatalf("state = %q, request = %v; want requestable with a request", got.State, got.Request)
+	}
+	req := got.Request
+	if req.MediaType != MediaTypeSeries || req.TMDBID != 95396 || req.Title != "Severance" ||
+		req.Year == nil || *req.Year != 2022 || req.TVDBID == nil || *req.TVDBID != tvdb ||
+		req.IMDbID != "tt11280740" || fmt.Sprint(req.Seasons) != "[2]" {
+		t.Fatalf("request = %+v", *req)
+	}
+
+	// Without a TMDB ID nothing can be requested.
+	title.TMDBID = 0
+	got, err = svc.SeasonRequestState(context.Background(), testViewer(1), title)
+	if err != nil || got.State != SeasonRequestNone || got.Request != nil {
+		t.Fatalf("no TMDB ID: state = %q, request = %v, err = %v; want none", got.State, got.Request, err)
+	}
+}
