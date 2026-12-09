@@ -295,6 +295,10 @@ func (s *Server) router() chi.Router {
 		},
 		MaxAge: 86400,
 	}))
+	// Compress text, JSON, subtitle, and font routes while leaving bulk binary
+	// media, downloads, themes, and bandwidth probes unwrapped so sendfile and
+	// io.ReaderFrom stay intact through meterEgress.
+	r.Use(httpstream.CompressExcept(skipProxyMediaCompression, proxyCompressibleTypes...))
 	r.Get("/api/v1/health", s.handleHealth)
 	// Unauthenticated, matching the main server's dedicated metrics listener: a
 	// scrape target that needs a credential is a scrape target that goes
@@ -345,6 +349,80 @@ func (s *Server) router() chi.Router {
 		r.Post("/network-access/{provider}/disconnect", s.handleNetworkAccessDisconnect)
 	})
 	return r
+}
+
+var proxyCompressibleTypes = []string{
+	"text/html",
+	"text/css",
+	"text/plain",
+	"text/javascript",
+	"text/markdown",
+	"text/csv",
+	"text/vtt",
+	"text/x-ssa",
+	"text/x-ass",
+	"application/javascript",
+	"application/x-javascript",
+	"application/json",
+	"application/problem+json",
+	"application/manifest+json",
+	"application/wasm",
+	"application/atom+xml",
+	"application/rss+xml",
+	"application/xml",
+	"application/x-subrip",
+	"application/ttml+xml",
+	"text/xml",
+	"image/svg+xml",
+	"font/ttf",
+	"font/otf",
+}
+
+func skipProxyMediaCompression(r *http.Request) bool {
+	if r.Method == http.MethodHead {
+		return true
+	}
+	if r.Method != http.MethodGet {
+		return false
+	}
+	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if len(p) < 3 {
+		return false
+	}
+	switch p[0] {
+	case "stream":
+		return skipProxyStreamCompression(p[1:])
+	case "downloads":
+		return len(p) == 3 && p[1] == "file" && p[2] != ""
+	default:
+		return false
+	}
+}
+
+func skipProxyStreamCompression(rest []string) bool {
+	switch rest[0] {
+	case "bandwidth-probe", "direct", "theme":
+		return len(rest) == 2 && rest[1] != ""
+	case "remux":
+		return (len(rest) == 2 && rest[1] != "") ||
+			(len(rest) == 3 && rest[1] == "audio-v2" && rest[2] != "")
+	case "v3":
+		if len(rest) == 2 && rest[1] != "" {
+			return true
+		}
+		return isNonVTTProxySegment(rest)
+	case "transcode":
+		return isNonVTTProxySegment(rest)
+	case "subtitles":
+		return len(rest) == 3 && rest[1] != "" && strings.HasSuffix(strings.ToLower(rest[2]), ".sup")
+	default:
+		return false
+	}
+}
+
+func isNonVTTProxySegment(rest []string) bool {
+	return len(rest) == 4 && rest[1] != "" && rest[2] == "segment" && rest[3] != "" &&
+		!strings.HasSuffix(strings.ToLower(rest[3]), ".vtt")
 }
 
 // handleHWCapabilities advertises what this proxy's ffmpeg can actually do, in

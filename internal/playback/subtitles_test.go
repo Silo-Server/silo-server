@@ -1,6 +1,11 @@
 package playback
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -59,5 +64,95 @@ func TestConvertToVTTCueText(t *testing.T) {
 				t.Fatalf("got  %q\nwant %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestServeSubtitleRequestWeakETagAnd304(t *testing.T) {
+	body := []byte("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello world\n")
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/subtitles/0.vtt", nil)
+	ServeSubtitleRequest(rec, req, body, "vtt")
+	if rec.Code != http.StatusOK || rec.Body.String() != string(body) {
+		t.Fatalf("cold = %d %q", rec.Code, rec.Body.String())
+	}
+	etag := rec.Header().Get("ETag")
+	if !strings.HasPrefix(etag, `W/"`) || !strings.HasSuffix(etag, `"`) {
+		t.Fatalf("ETag = %q, want weak ETag W/\"...\"", etag)
+	}
+	if rec.Header().Get("Vary") != "Accept-Encoding" {
+		t.Fatalf("Vary = %q, want Accept-Encoding", rec.Header().Get("Vary"))
+	}
+	if rec.Header().Get("Content-Type") != "text/vtt; charset=utf-8" {
+		t.Fatalf("Content-Type = %q", rec.Header().Get("Content-Type"))
+	}
+
+	strongForm := strings.TrimPrefix(etag, "W/")
+	for _, header := range []string{etag, strongForm, `"other", ` + etag, `*`} {
+		t.Run("304/"+header, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/subtitles/0.vtt", nil)
+			r.Header.Set("If-None-Match", header)
+			w := httptest.NewRecorder()
+			ServeSubtitleRequest(w, r, body, "vtt")
+			if w.Code != http.StatusNotModified || w.Body.Len() != 0 {
+				t.Fatalf("If-None-Match %q = %d len=%d, want 304 empty", header, w.Code, w.Body.Len())
+			}
+			if w.Header().Get("ETag") != etag || w.Header().Get("Vary") != "Accept-Encoding" {
+				t.Fatalf("304 headers: ETag=%q Vary=%q", w.Header().Get("ETag"), w.Header().Get("Vary"))
+			}
+		})
+	}
+
+	// Mismatched ETag serves full 200.
+	missReq := httptest.NewRequest(http.MethodGet, "/subtitles/0.vtt", nil)
+	missReq.Header.Set("If-None-Match", `W/"deadbeef"`)
+	missRec := httptest.NewRecorder()
+	ServeSubtitleRequest(missRec, missReq, body, "ass")
+	if missRec.Code != http.StatusOK || missRec.Header().Get("Content-Type") != "text/x-ssa; charset=utf-8" || missRec.Body.String() != string(body) {
+		t.Fatalf("mismatch = %d ct=%q len=%d", missRec.Code, missRec.Header().Get("Content-Type"), missRec.Body.Len())
+	}
+}
+
+func TestServeSubtitleSegmentCacheControl(t *testing.T) {
+	dir := t.TempDir()
+	cueFile := subtitleCueFileName(0)
+	if err := os.WriteFile(filepath.Join(dir, cueFile), []byte("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nCue one\n\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &TranscodeSession{
+		outputDir: dir,
+		opts: TranscodeOpts{
+			TargetCodecVideo:   transcodeCodecH264,
+			SegmentDuration:    6,
+			TotalDuration:      60,
+			SubtitleRendition:  true,
+			SubtitleTrackIndex: 0,
+			SubtitleCodec:      "subrip",
+		},
+		subtitleSpans: []subtitleCueSpan{
+			{file: cueFile, start: 0, end: 2, originKnown: true},
+		},
+	}
+
+	// Segment 0 is covered by the closed finalized span -> cacheable for 1h.
+	rec := httptest.NewRecorder()
+	s.ServeSubtitleSegment(rec, httptest.NewRequest(http.MethodGet, "/segment/sub_00000.vtt", nil), "sub_00000.vtt")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Cue one") {
+		t.Fatalf("finalized segment = %d %q", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "private, max-age=3600" {
+		t.Fatalf("finalized Cache-Control = %q, want private, max-age=3600", got)
+	}
+	if pragma := rec.Header().Get("Pragma"); pragma != "" {
+		t.Fatalf("finalized Pragma = %q, want empty", pragma)
+	}
+
+	// Segment 5 is not produced (empty fallback) -> stays no-store.
+	fallback := httptest.NewRecorder()
+	s.ServeSubtitleSegment(fallback, httptest.NewRequest(http.MethodGet, "/segment/sub_00005.vtt", nil), "sub_00005.vtt")
+	if fallback.Code != http.StatusOK || strings.Contains(fallback.Body.String(), " --> ") {
+		t.Fatalf("fallback segment = %d %q", fallback.Code, fallback.Body.String())
+	}
+	if got := fallback.Header().Get("Cache-Control"); got != "no-store, max-age=0" {
+		t.Fatalf("fallback Cache-Control = %q, want no-store, max-age=0", got)
 	}
 }

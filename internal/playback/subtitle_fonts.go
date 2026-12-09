@@ -94,15 +94,14 @@ func ListAttachedSubtitleFonts(ctx context.Context, inputPath, ffmpegPath string
 
 // ExtractAttachedSubtitleFonts extracts the font attachments of a media file
 // for its embedded ASS/SSA track at subtitleTrack, the track's ordinal among
-// the file's subtitle streams. Matroska ASS releases commonly include the exact
-// fonts needed by the script; loading them into JASSUB is the closest browser
-// equivalent to libass on a native player. The result holds at most 32 fonts
-// and 32 MiB of font data, in container order. When the file attaches more,
-// the attachments whose family the track's script names come first and the
-// rest fill what room is left in container order, so it can be partial or
-// empty with a nil error. The script's styles come from the track header;
-// its \fn overrides count once cache, which may be nil, holds the extracted
-// track.
+// the file's subtitle streams. Matroska ASS releases commonly attach fonts for
+// every subtitle track in the container; when the selected script parses
+// cleanly and matches attached fonts, only those matching attachments are
+// returned (up to 32 fonts and 32 MiB, in container order). If the script
+// cannot be read, names no matching attachments, or reading font names fails,
+// it falls back to the container's bounded attachment list so rendering never
+// breaks. The script's styles come from the track header; its \fn overrides
+// count once cache, which may be nil, holds the extracted track.
 func ExtractAttachedSubtitleFonts(ctx context.Context, inputPath string, ffmpegPath string, subtitleTrack int, cache *SubtitleCache) ([]SubtitleFontAttachment, error) {
 	return extractSubtitleFontBundle(ctx, inputPath, ffmpegPath, func(ctx context.Context) []string {
 		return subtitleScriptFonts(ctx, inputPath, subtitleTrack, cache)
@@ -136,9 +135,12 @@ func ExtractAttachedSubtitleFont(ctx context.Context, inputPath, ffmpegPath stri
 }
 
 // extractSubtitleFontBundle builds a bundle within the attachment count and
-// byte limits. scriptFonts names the font families the subtitle script uses;
-// it is called only when the attachments do not all fit, since reading the
-// script and the fonts' own names costs more than the bundle itself.
+// byte limits. When the file attaches multiple fonts and scriptFonts yields
+// the families the selected ASS/SSA script names, the bundle keeps only the
+// matching attachments in container order in a single attachment-read pass,
+// falling back to the bounded full attachment list only when the script cannot
+// be read, matches zero fonts, or reading attached font names fails or times
+// out.
 func extractSubtitleFontBundle(ctx context.Context, inputPath, ffmpegPath string, scriptFonts func(context.Context) []string) ([]SubtitleFontAttachment, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -148,48 +150,59 @@ func extractSubtitleFontBundle(ctx context.Context, inputPath, ffmpegPath string
 	}
 	bin := resolveFontFFmpeg(ffmpegPath)
 
-	kept, err := chooseBundleFonts(ctx, inputPath, bin, streams, videoStream, scriptFonts)
-	if err != nil {
-		return nil, err
+	if len(streams) > 1 {
+		matched, ok, filterErr := tryFilterSubtitleFontBundle(ctx, inputPath, bin, streams, videoStream, scriptFonts)
+		if filterErr != nil {
+			return nil, filterErr
+		}
+		if ok {
+			return matched, nil
+		}
+	}
+
+	kept := fontStreamsWithinLimits(streams, maxSubtitleFontBytes, maxSubtitleFontAttachments)
+	if len(kept) < len(streams) {
+		slog.InfoContext(ctx, "subtitle font bundle over limit; leaving out fonts that do not fit",
+			"component", "playback", "input", inputPath, "omitted", len(streams)-len(kept), "kept", len(kept),
+			"limit_fonts", maxSubtitleFontAttachments, "limit_bytes", maxSubtitleFontBytes)
 	}
 	return dumpFontAttachments(ctx, inputPath, bin, kept, videoStream, maxSubtitleFontBytes)
 }
 
-// chooseBundleFonts returns the attachments a bundle holds, in container
-// order. It errs only when ctx ends.
-func chooseBundleFonts(ctx context.Context, inputPath, ffmpegPath string, streams []attachmentProbeStream, videoStream int, scriptFonts func(context.Context) []string) ([]attachmentProbeStream, error) {
-	kept := fontStreamsWithinLimits(streams, maxSubtitleFontBytes, maxSubtitleFontAttachments)
-	if len(kept) == len(streams) {
-		return kept, nil
+func tryFilterSubtitleFontBundle(ctx context.Context, inputPath, bin string, streams []attachmentProbeStream, videoStream int, scriptFonts func(context.Context) []string) ([]SubtitleFontAttachment, bool, error) {
+	families := scriptFonts(ctx)
+	if len(families) == 0 {
+		return nil, false, nil
 	}
-	var wanted, wantedKept int
-	if families := scriptFonts(ctx); len(families) > 0 {
-		// Reading the attachments' names gets half of what is left of the
-		// deadline, so storage too slow for it still leaves time to serve the
-		// bundle in container order.
-		namesCtx, cancel := ctx, context.CancelFunc(func() {})
-		if deadline, ok := ctx.Deadline(); ok {
-			namesCtx, cancel = context.WithDeadline(ctx, time.Now().Add(time.Until(deadline)/2))
-		}
-		ordered, n, err := scriptFontStreamsFirst(namesCtx, inputPath, ffmpegPath, streams, videoStream, families)
-		cancel()
-		switch {
-		case ctx.Err() != nil:
-			return nil, ctx.Err()
-		case err != nil:
-			slog.WarnContext(ctx, "subtitle font bundle could not read attached font names; keeping container order",
-				"component", "playback", "input", inputPath, "error", err)
-		default:
-			kept = fontStreamsWithinLimits(ordered, maxSubtitleFontBytes, maxSubtitleFontAttachments)
-			wanted, wantedKept = n, countStreams(kept, ordered[:n])
-			slices.SortFunc(kept, func(a, b attachmentProbeStream) int { return a.Index - b.Index })
-		}
+	// Reading the attachments' names gets half of what is left of the deadline,
+	// so storage too slow for it still leaves time to serve the fallback bundle
+	// in container order.
+	namesCtx, namesCancel := ctx, context.CancelFunc(func() {})
+	if deadline, ok := ctx.Deadline(); ok {
+		namesCtx, namesCancel = context.WithDeadline(ctx, time.Now().Add(time.Until(deadline)/2))
 	}
-	slog.InfoContext(ctx, "subtitle font bundle over limit; leaving out fonts that do not fit",
-		"component", "playback", "input", inputPath, "omitted", len(streams)-len(kept), "kept", len(kept),
-		"script_fonts", wanted, "script_fonts_kept", wantedKept,
-		"limit_fonts", maxSubtitleFontAttachments, "limit_bytes", maxSubtitleFontBytes)
-	return kept, nil
+	matched, matchErr := readMatchingFontAttachments(namesCtx, inputPath, bin, streams, videoStream, families)
+	namesCancel()
+	if ctx.Err() != nil {
+		return nil, false, ctx.Err()
+	}
+	if matchErr != nil {
+		slog.WarnContext(ctx, "subtitle font bundle could not read attached font names; keeping container order",
+			"component", "playback", "input", inputPath, "error", matchErr)
+		return nil, false, nil
+	}
+	if len(matched) == 0 {
+		slog.InfoContext(ctx, "subtitle font bundle matched no attached fonts; keeping container order",
+			"component", "playback", "input", inputPath,
+			"script_fonts", len(families), "attachments", len(streams))
+		return nil, false, nil
+	}
+	if len(matched) < len(streams) {
+		slog.InfoContext(ctx, "subtitle font bundle filtered to script-referenced fonts",
+			"component", "playback", "input", inputPath,
+			"kept", len(matched), "omitted", len(streams)-len(matched))
+	}
+	return matched, true, nil
 }
 
 func probeSubtitleFontStreams(ctx context.Context, inputPath, ffmpegPath string) ([]attachmentProbeStream, int, error) {
@@ -204,16 +217,6 @@ func resolveFontFFmpeg(ffmpegPath string) string {
 		return defaultFFmpegBinary
 	}
 	return ffmpegPath
-}
-
-func countStreams(streams, of []attachmentProbeStream) int {
-	n := 0
-	for _, stream := range streams {
-		if slices.ContainsFunc(of, func(o attachmentProbeStream) bool { return o.Index == stream.Index }) {
-			n++
-		}
-	}
-	return n
 }
 
 // fontStreamsWithinLimits keeps attachments, in the given order, while their

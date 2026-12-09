@@ -332,17 +332,22 @@ func (s *TranscodeSession) SubtitleRenditionTrackCount() int {
 // can't produce in time answers ErrSegmentNotFound, which the player
 // retries, never an empty document it would keep.
 func (s *TranscodeSession) subtitleTrackSegmentVTT(ctx context.Context, number uint64, segNum int) ([]byte, error) {
+	body, _, err := s.subtitleTrackSegment(ctx, number, segNum)
+	return body, err
+}
+
+func (s *TranscodeSession) subtitleTrackSegment(ctx context.Context, number uint64, segNum int) ([]byte, bool, error) {
 	opts := s.Opts()
 	if !subtitleRenditionActive(opts) || !subtitleRenditionsOnDemand(opts) {
-		return nil, ErrSegmentNotFound
+		return nil, false, ErrSegmentNotFound
 	}
 	if _, ok := renditionTrack(opts, number); !ok {
-		return nil, ErrSegmentNotFound
+		return nil, false, ErrSegmentNotFound
 	}
 	// An encode's playlist is the synthetic grid; a segment past it has no
 	// window to read. A copy's segments are those its spans place.
 	if segNum < 0 || !strings.EqualFold(opts.TargetCodecVideo, "copy") && segNum >= syntheticSegmentCount(opts.TotalDuration, opts.SegmentDuration) {
-		return nil, ErrSegmentNotFound
+		return nil, false, ErrSegmentNotFound
 	}
 	started := time.Now()
 	deadline := started.Add(segmentWaitTimeout(opts.SegmentDuration))
@@ -362,21 +367,22 @@ func (s *TranscodeSession) subtitleTrackSegmentVTT(ctx context.Context, number u
 			window := s.subtitleSegmentWindow(ctx, span.file, segNum)
 			window.restartGrid = s.segmentNeedsRestart(opts, span, segNum)
 			if window.observed || !originPending || !time.Now().Before(originDeadline) {
-				return onDemandSegmentDocument(ctx, opts, number, segNum, span, window)
+				body, cuesFinalized, err := onDemandSegmentDocument(ctx, opts, number, segNum, span, window)
+				return body, cuesFinalized && !window.restartGrid && (window.observed || !originPending), err
 			}
 		case waitable && s.copyPlan != nil && expired:
 			// Like its video segment, a planned copy's segment no generation
 			// reached answers 404, which the player retries.
-			return nil, ErrSegmentNotFound
+			return nil, false, ErrSegmentNotFound
 		case !waitable || expired:
-			return subtitleSegmentDocument(opts, segNum, subtitleCueWindow{}, nil), nil
+			return subtitleSegmentDocument(opts, segNum, subtitleCueWindow{}, nil), false, nil
 		}
 		timer := time.NewTimer(poll)
 		poll = min(2*poll, maxSubtitleCuePollInterval)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return nil, ctx.Err()
+			return nil, false, ctx.Err()
 		case <-timer.C:
 		}
 	}
@@ -428,22 +434,24 @@ func (s *TranscodeSession) segmentNeedsRestart(opts TranscodeOpts, span subtitle
 // pipeline's does for a track it can't demux, so the player plays on; a read
 // that failed or ran out of time answers ErrSegmentNotFound, for the player
 // to retry.
-func onDemandSegmentDocument(ctx context.Context, opts TranscodeOpts, number uint64, segNum int, span subtitleCueSpan, window subtitleCueWindow) ([]byte, error) {
+func onDemandSegmentDocument(ctx context.Context, opts TranscodeOpts, number uint64, segNum int, span subtitleCueSpan, window subtitleCueWindow) ([]byte, bool, error) {
 	cues, err := readOnDemandCues(ctx, opts, number, segNum, span, &window)
+	finalized := true
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:
-		return nil, ctx.Err()
+		return nil, false, ctx.Err()
 	case renditionReadPermanent(err):
 		slog.WarnContext(ctx, "on-demand subtitle rendition track unreadable; segment answered empty", "component", "playback",
 			"playback_session_id", opts.LogSessionID(), "track_number", number, "segment", segNum, "error", err)
 		cues = nil
+		finalized = false
 	default:
 		slog.WarnContext(ctx, "on-demand subtitle rendition segment not read in time", "component", "playback",
 			"playback_session_id", opts.LogSessionID(), "track_number", number, "segment", segNum, "error", err)
-		return nil, ErrSegmentNotFound
+		return nil, false, ErrSegmentNotFound
 	}
-	return subtitleSegmentDocument(opts, segNum, window, cues), nil
+	return subtitleSegmentDocument(opts, segNum, window, cues), finalized, nil
 }
 
 // renditionReadPermanent reports whether a failed read says something about

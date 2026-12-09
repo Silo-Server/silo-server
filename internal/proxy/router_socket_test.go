@@ -118,8 +118,8 @@ func socketProxyRequest(t *testing.T, client *http.Client, method, url string, h
 
 // TestMountedProxyRouterServesMediaOverSocket covers the HTTP surface of the
 // proxy's mounted chain: GET/HEAD, ranges, conditional requests, and the fact
-// that no compression middleware is mounted there (so media keeps its
-// io.ReaderFrom path through the egress meter).
+// that bulk media routes bypass compression so media keeps its io.ReaderFrom
+// path through the egress meter.
 func TestMountedProxyRouterServesMediaOverSocket(t *testing.T) {
 	const secret = "socket-proxy-secret"
 	path := writeSocketProxyMedia(t)
@@ -157,8 +157,8 @@ func TestMountedProxyRouterServesMediaOverSocket(t *testing.T) {
 		t.Fatalf("Range = %d %q, want 206 %q", got.status, got.body, "2345")
 	}
 
-	// The proxy mounts no compressor, so an Accept-Encoding request must still
-	// come back identity-encoded and byte-identical.
+	// Bulk media routes skip compression, so an Accept-Encoding request must
+	// still come back identity-encoded and byte-identical.
 	got = socketProxyRequest(t, client, http.MethodGet, mediaURL, map[string]string{"Accept-Encoding": "gzip"})
 	if enc := got.header.Get("Content-Encoding"); enc != "" {
 		t.Fatalf("media Content-Encoding = %q, want empty", enc)

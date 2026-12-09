@@ -160,6 +160,10 @@ func (c *SubtitleCache) serveCached(w http.ResponseWriter, r *http.Request, opts
 		return false
 	}
 	defer func() { _ = cached.Close() }()
+	if info, err := cached.Stat(); err == nil {
+		w.Header().Set("ETag", WeakContentETag([]byte(fmt.Sprintf("%s:%d", filepath.Base(cached.Name()), info.Size()))))
+	}
+	addVaryToken(w.Header(), "Accept-Encoding")
 	w.Header().Set("Cache-Control", "private, no-cache")
 	http.ServeContent(w, r, "", modTime, cached)
 	return true

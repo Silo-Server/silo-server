@@ -290,10 +290,15 @@ func (s *TranscodeSession) subtitleSegmentSource(segNum int) (file string, ready
 // ErrSegmentNotFound rather than answer a final empty document the player
 // would keep.
 func (s *TranscodeSession) SubtitleSegmentVTT(ctx context.Context, segNum int) ([]byte, error) {
+	body, _, err := s.subtitleSegmentVTT(ctx, segNum)
+	return body, err
+}
+
+func (s *TranscodeSession) subtitleSegmentVTT(ctx context.Context, segNum int) ([]byte, bool, error) {
 	opts := s.Opts()
 	if subtitleRenditionsOnDemand(opts) {
 		// Every track has segments of its own (subtitleTrackSegmentVTT).
-		return nil, ErrSegmentNotFound
+		return nil, false, ErrSegmentNotFound
 	}
 	started := time.Now()
 	deadline := started.Add(segmentWaitTimeout(opts.SegmentDuration))
@@ -308,17 +313,17 @@ func (s *TranscodeSession) SubtitleSegmentVTT(ctx context.Context, segNum int) (
 			data, err := s.readOutputFile(file)
 			if err == nil {
 				window := s.subtitleSegmentWindow(ctx, file, segNum)
-				return subtitleSegmentDocument(opts, segNum, window, data), nil
+				return subtitleSegmentDocument(opts, segNum, window, data), window.observed || !copyMuxShiftsVideo(opts), nil
 			}
 			if !os.IsNotExist(err) {
-				return nil, fmt.Errorf("read subtitle cues: %w", err)
+				return nil, false, fmt.Errorf("read subtitle cues: %w", err)
 			}
 		}
 		if waitable && s.copyPlan != nil && !time.Now().Before(deadline) {
-			return nil, ErrSegmentNotFound
+			return nil, false, ErrSegmentNotFound
 		}
 		if !waitable || !time.Now().Before(deadline) {
-			return subtitleSegmentDocument(opts, segNum, subtitleCueWindow{}, nil), nil
+			return subtitleSegmentDocument(opts, segNum, subtitleCueWindow{}, nil), false, nil
 		}
 		if s.copyPlan != nil && segNum >= 0 && segNum < len(s.copyPlan.durations) {
 			// A player may fetch subtitles ahead of video: the wait counts
@@ -334,7 +339,7 @@ func (s *TranscodeSession) SubtitleSegmentVTT(ctx context.Context, segNum int) (
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return nil, ctx.Err()
+			return nil, false, ctx.Err()
 		case <-timer.C:
 		}
 	}
@@ -593,12 +598,13 @@ func (s *TranscodeSession) readOutputFile(name string) ([]byte, error) {
 // (sub_3_00012.vtt).
 func (s *TranscodeSession) ServeSubtitleSegment(w http.ResponseWriter, r *http.Request, name string) {
 	var body []byte
+	var finalized bool
 	err := ErrSegmentNotFound
 	name = filepath.Base(name)
 	if track, segNum, ok := parseSubtitleTrackSegment(name); ok {
-		body, err = s.subtitleTrackSegmentVTT(r.Context(), track, segNum)
+		body, finalized, err = s.subtitleTrackSegment(r.Context(), track, segNum)
 	} else if segNum, ok := ParseSubtitleSegmentNumber(name); ok {
-		body, err = s.SubtitleSegmentVTT(r.Context(), segNum)
+		body, finalized, err = s.subtitleSegmentVTT(r.Context(), segNum)
 	}
 	if err != nil && r.Context().Err() != nil {
 		http.Error(w, "segment not found", http.StatusNotFound)
@@ -613,8 +619,12 @@ func (s *TranscodeSession) ServeSubtitleSegment(w http.ResponseWriter, r *http.R
 		return
 	}
 	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store, max-age=0")
-	w.Header().Set("Pragma", "no-cache")
+	if finalized {
+		w.Header().Set("Cache-Control", "private, max-age=3600")
+	} else {
+		w.Header().Set("Cache-Control", "no-store, max-age=0")
+		w.Header().Set("Pragma", "no-cache")
+	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {

@@ -29,7 +29,15 @@ var (
 
 const containerMP3 = "mp3"
 
-const GrantLifetime = 5 * time.Minute
+const (
+	GrantLifetime = 5 * time.Minute
+	// GrantBucket aligns original theme audio grant issuance so repeated
+	// detail-page loads within a window emit the exact same URL and hit client
+	// HTTP caches instead of busting them with a fresh per-request JWT.
+	// Remaining lifetime stays at least GrantLifetime and extra lifetime is
+	// bounded to GrantBucket (matching artworkurl.SignFor).
+	GrantBucket = GrantLifetime
+)
 
 // OwnerDirectory recognizes local theme filenames without inspecting the disk.
 // It is also used for removal events, after the audio file has disappeared.
@@ -188,16 +196,37 @@ func Expiry(now, accessExpiry time.Time) (time.Time, error) {
 // Mint signs an API-served grant for a file the caller already selected under
 // the viewer's access filter. It does not touch the disk: an API node serving
 // the grant opens the file itself, and a routed theme never reaches it.
+// Original theme grants bucket iat/exp to GrantBucket so repeated detail loads
+// emit a stable URL that hits client caches.
 func (s *Service) Mint(identity Identity, owner string, file File, delivery Delivery, accessExpiry time.Time) (string, time.Time, error) {
+	return s.mintAt(time.Now(), identity, owner, file, delivery, accessExpiry)
+}
+
+func grantWindow(now, accessExpiry time.Time, delivery Delivery) (time.Time, time.Time, error) {
+	if delivery != DeliveryOriginal {
+		expires, err := Expiry(now, accessExpiry)
+		return now, expires, err
+	}
+	issuedAt := now.UTC().Truncate(GrantBucket)
+	expires := issuedAt.Add(GrantBucket + GrantLifetime)
+	if !accessExpiry.IsZero() && accessExpiry.Before(expires) {
+		expires = accessExpiry
+	}
+	if !expires.After(now) {
+		return time.Time{}, time.Time{}, ErrGrant
+	}
+	return issuedAt, expires, nil
+}
+
+func (s *Service) mintAt(now time.Time, identity Identity, owner string, file File, delivery Delivery, accessExpiry time.Time) (string, time.Time, error) {
 	if len(s.key) == 0 || identity.UserID <= 0 || identity.ProfileID == "" || identity.SessionID == "" || file.ID == "" {
 		return "", time.Time{}, ErrGrant
 	}
-	now := time.Now()
-	expires, err := Expiry(now, accessExpiry)
+	issuedAt, expires, err := grantWindow(now, accessExpiry, delivery)
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	grant := Grant{Identity: identity, OwnerID: owner, ThemeID: file.ID, Size: file.Size, Modified: file.Modified.UnixNano(), RegisteredClaims: jwt.RegisteredClaims{Audience: jwt.ClaimStrings{grantAudience(delivery)}, ExpiresAt: jwt.NewNumericDate(expires), IssuedAt: jwt.NewNumericDate(now)}}
+	grant := Grant{Identity: identity, OwnerID: owner, ThemeID: file.ID, Size: file.Size, Modified: file.Modified.UnixNano(), RegisteredClaims: jwt.RegisteredClaims{Audience: jwt.ClaimStrings{grantAudience(delivery)}, ExpiresAt: jwt.NewNumericDate(expires), IssuedAt: jwt.NewNumericDate(issuedAt)}}
 	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, grant).SignedString(s.key)
 	return token, expires, err
 }
@@ -253,7 +282,7 @@ func Serve(w http.ResponseWriter, r *http.Request, file File, f *os.File) {
 }
 
 func serveOriginal(w http.ResponseWriter, r *http.Request, id, container, name string, size int64, modified time.Time, f *os.File) {
-	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", ContentType(container))
 	w.Header().Set("ETag", fmt.Sprintf(`"theme-%s-%d-%d"`, id, size, modified.UnixNano()))

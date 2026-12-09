@@ -3,6 +3,7 @@ package playback
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -205,23 +206,113 @@ func ParseSubtitleTrackParam(param string) (int, string, error) {
 	return index, format, nil
 }
 
-// ServeSubtitle writes subtitle data to the HTTP response with the appropriate
-// content type for the given format. It always states Content-Length: without
-// it net/http sends a body over its 2 KiB buffer chunked, and Infuse drops a
-// chunked external subtitle. The native API and jellycompat both answer
-// through it.
-func ServeSubtitle(w http.ResponseWriter, data []byte, format string) {
+// WeakContentETag returns an RFC 9110 weak entity tag derived from data's
+// SHA-256 digest. Using a weak validator allows HTTP compression middleware
+// to negotiate content codings on the response without violating RFC 9110 §8.8.1.
+func WeakContentETag(data []byte) string {
+	sum := sha256.Sum256(data)
+	return fmt.Sprintf(`W/"%x"`, sum[:16])
+}
+
+func ifNoneMatchMatches(values []string, etag string) bool {
+	target := strings.TrimPrefix(strings.TrimSpace(etag), "W/")
+	if target == "" {
+		return false
+	}
+	for _, header := range values {
+		buf := header
+		for {
+			buf = strings.TrimLeft(buf, " \t,")
+			if buf == "" {
+				break
+			}
+			if buf[0] == '*' {
+				rest := strings.TrimLeft(buf[1:], " \t")
+				if rest == "" || rest[0] == ',' {
+					return true
+				}
+				if _, after, ok := strings.Cut(buf, ","); ok {
+					buf = after
+					continue
+				}
+				break
+			}
+			cand := strings.TrimPrefix(buf, "W/")
+			if len(cand) < 2 || cand[0] != '"' {
+				if _, after, ok := strings.Cut(buf, ","); ok {
+					buf = after
+					continue
+				}
+				break
+			}
+			end := strings.IndexByte(cand[1:], '"')
+			if end < 0 {
+				break
+			}
+			quoted := cand[:end+2]
+			buf = cand[end+2:]
+			if quoted == target {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func addVaryToken(h http.Header, token string) {
+	for _, v := range h.Values("Vary") {
+		for part := range strings.SplitSeq(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), token) {
+				return
+			}
+		}
+	}
+	h.Add("Vary", token)
+}
+
+// ServeSubtitleBytes writes subtitle data with a content-hash weak ETag,
+// RFC 9110 If-None-Match revalidation (304), Vary: Accept-Encoding, and
+// Content-Length. It always states Content-Length on 200: without it net/http
+// sends a body over its 2 KiB buffer chunked, and Infuse drops a chunked
+// external subtitle.
+func ServeSubtitleBytes(w http.ResponseWriter, r *http.Request, contentType string, data []byte) {
+	etag := WeakContentETag(data)
+	h := w.Header()
+	h.Set("ETag", etag)
+	addVaryToken(h, "Accept-Encoding")
+	if r != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+		ifNoneMatchMatches(r.Header.Values("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	h.Set("Content-Type", contentType)
+	h.Set("Content-Length", strconv.Itoa(len(data)))
+	w.WriteHeader(http.StatusOK)
+	if r == nil || r.Method != http.MethodHead {
+		_, _ = w.Write(data)
+	}
+}
+
+// ServeSubtitleRequest writes subtitle data to the HTTP response with the
+// appropriate content type, weak ETag, If-None-Match (304) revalidation,
+// Vary: Accept-Encoding, and Content-Length. The native API and jellycompat
+// both answer through it.
+func ServeSubtitleRequest(w http.ResponseWriter, r *http.Request, data []byte, format string) {
+	contentType := "text/vtt; charset=utf-8"
 	switch strings.ToLower(format) {
 	case "ass", "ssa":
-		w.Header().Set("Content-Type", "text/x-ssa; charset=utf-8")
+		contentType = "text/x-ssa; charset=utf-8"
 	case "srt", "subrip":
-		w.Header().Set("Content-Type", "application/x-subrip; charset=utf-8")
-	default:
-		w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+		contentType = "application/x-subrip; charset=utf-8"
 	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.WriteHeader(http.StatusOK)
-	w.Write(data) //nolint:errcheck
+	ServeSubtitleBytes(w, r, contentType, data)
+}
+
+// ServeSubtitle writes subtitle data to the HTTP response with the appropriate
+// content type for the given format. Callers with an HTTP request should prefer
+// ServeSubtitleRequest so conditional If-None-Match requests answer 304.
+func ServeSubtitle(w http.ResponseWriter, data []byte, format string) {
+	ServeSubtitleRequest(w, nil, data, format)
 }
 
 // LoadExternalSubtitleAsVTT reads a sidecar subtitle file as UTF-8

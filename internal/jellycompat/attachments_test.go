@@ -82,6 +82,23 @@ func TestAttachmentServesActualFontAndRejectsWrongRoute(t *testing.T) {
 	if delivered.Code != 200 || !bytes.Equal(delivered.Body.Bytes(), font) {
 		t.Fatalf("discovered font: %d %d bytes", delivered.Code, delivered.Body.Len())
 	}
+	if cc := delivered.Header().Get("Cache-Control"); cc != "private, max-age=2592000, immutable" {
+		t.Fatalf("attachment Cache-Control = %q, want private, max-age=2592000, immutable", cc)
+	}
+	attachmentETag := delivered.Header().Get("ETag")
+	if attachmentETag == "" || !strings.HasPrefix(attachmentETag, `W/"`) {
+		t.Fatalf("attachment ETag = %q, want weak content-hash ETag", attachmentETag)
+	}
+	revalReq := httptest.NewRequest("GET", attachment["DeliveryUrl"].(string), nil)
+	revalReq.Header.Set("If-None-Match", attachmentETag)
+	reval := httptest.NewRecorder()
+	router.ServeHTTP(reval, revalReq)
+	if reval.Code != 304 || reval.Body.Len() != 0 {
+		t.Fatalf("attachment If-None-Match = %d len=%d, want 304 empty", reval.Code, reval.Body.Len())
+	}
+	if reval.Header().Get("ETag") != attachmentETag || reval.Header().Get("Cache-Control") != "private, max-age=2592000, immutable" {
+		t.Fatalf("attachment 304 headers: ETag=%q Cache-Control=%q", reval.Header().Get("ETag"), reval.Header().Get("Cache-Control"))
+	}
 	second := response.MediaSources[0].MediaAttachments[1]
 	delivered = httptest.NewRecorder()
 	router.ServeHTTP(delivered, httptest.NewRequest("GET", second["DeliveryUrl"].(string), nil))
