@@ -2,8 +2,6 @@ package jellycompat
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
@@ -113,33 +111,9 @@ func (h *PlaybackHandler) HandleTrickplayPlaylist(w http.ResponseWriter, r *http
 	if grant := h.trickplayGrant(r.Context(), session, chiURLParam(r, "id"), sourceID, playSessionID); grant != "" {
 		query.Set("PlaySessionId", grant)
 	}
-	playlist := []byte(trickplayPlaylist(*grid, query.Encode()))
-	sum := sha256.Sum256(playlist)
-	opaqueTag := `"` + hex.EncodeToString(sum[:16]) + `"`
-	header := w.Header()
-	header.Set("ETag", "W/"+opaqueTag)
-	header.Set("Cache-Control", "private, no-cache, no-transform")
-	header.Add("Vary", "Accept-Encoding")
-	if r.Header.Get("If-Match") == "" && ifNoneMatchMatchesWeak(r.Header.Values("If-None-Match"), opaqueTag) {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	header.Set("Content-Type", "application/x-mpegURL")
-	playback.WriteHLSManifest(w, r, playlist)
-}
-
-// ifNoneMatchMatchesWeak reports whether any If-None-Match header value
-// weakly matches opaqueTag (a quoted entity-tag without "W/") or "*".
-func ifNoneMatchMatchesWeak(values []string, opaqueTag string) bool {
-	for _, value := range values {
-		for candidate := range strings.SplitSeq(value, ",") {
-			candidate = strings.TrimSpace(candidate)
-			if candidate == "*" || strings.TrimPrefix(candidate, "W/") == opaqueTag {
-				return true
-			}
-		}
-	}
-	return false
+	w.Header().Set("Content-Type", "application/x-mpegURL")
+	w.Header().Set("Cache-Control", "private, no-cache, no-transform")
+	playback.WriteHLSManifest(w, r, []byte(trickplayPlaylist(*grid, query.Encode())))
 }
 
 // trickplayPlaylist writes the image playlist of grid's sheets.
