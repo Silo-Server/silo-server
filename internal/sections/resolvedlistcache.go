@@ -100,14 +100,19 @@ type resolvedListEntry struct {
 	// resolvedListSet sets it only for generation-independent keys with a
 	// full TTL.
 	serveStale bool
+	// generation is resolvedListGeneration when the entry's load started. A
+	// scan or metadata refresh that changed the catalog advances it, and from
+	// then on the entry is served only until its hard expiry: it may list a
+	// title the scan removed, or show one the refresh renamed.
+	generation uint64
 }
 
 // servableUntil is when the entry stops being served from the cache: its hard
-// expiry, or for a stale-servable entry read with a non-zero maxStale,
-// builtAt+maxStale. A read between the two serves the entry and starts one
-// background rebuild.
+// expiry, or for a stale-servable entry read with a non-zero maxStale and no
+// catalog change since its load started, builtAt+maxStale. A read between the
+// two serves the entry and starts one background rebuild.
 func (e resolvedListEntry) servableUntil(maxStale time.Duration) time.Time {
-	if e.serveStale && maxStale > 0 {
+	if e.serveStale && maxStale > 0 && e.generation == resolvedListGeneration.Load() {
 		if until := e.builtAt.Add(maxStale); until.After(e.expiresAt) {
 			return until
 		}
@@ -346,6 +351,7 @@ type resolvedListBuild struct {
 
 func buildResolvedList(ctx context.Context, key string, now time.Time, emptyTTL time.Duration, loader resolvedListLoader) (resolvedListBuild, error) {
 	epoch := resolvedListEvictionEpoch.Load()
+	generation := resolvedListGeneration.Load()
 	// A concurrent async refresh may have installed a still-usable entry
 	// between the outer read and acquiring the flight; reuse it rather than
 	// hitting the database again. An eviction after this epoch read drops
@@ -374,9 +380,9 @@ func buildResolvedList(ctx context.Context, key string, now time.Time, emptyTTL 
 	// refresh still in flight cannot reinstall the list this build replaced.
 	switch {
 	case len(items) > 0:
-		resolvedListSet(key, items, total, now, resolvedListTTL, epoch)
+		resolvedListSet(key, items, total, now, resolvedListTTL, epoch, generation)
 	default:
-		resolvedListSet(key, items, total, now, emptyTTL, epoch)
+		resolvedListSet(key, items, total, now, emptyTTL, epoch, generation)
 	}
 	return resolvedListBuild{items: items, total: total, epoch: epoch}, nil
 }
@@ -410,6 +416,7 @@ func scheduleResolvedListRefresh(key string, now time.Time, loader resolvedListL
 		defer cancel()
 
 		epoch := resolvedListEvictionEpoch.Load()
+		generation := resolvedListGeneration.Load()
 		items, total, err := loader(ctx)
 		if err != nil {
 			slog.Warn("resolved list cache refresh failed", "key_hash", resolvedListLogKey(key), "error", err)
@@ -428,7 +435,7 @@ func scheduleResolvedListRefresh(key string, now time.Time, loader resolvedListL
 			resolvedListCacheMu.Unlock()
 			return
 		}
-		resolvedListSet(key, items, total, now, resolvedListTTL, epoch)
+		resolvedListSet(key, items, total, now, resolvedListTTL, epoch, generation)
 	}()
 }
 
@@ -469,10 +476,11 @@ func resolvedListGet(key string) (resolvedListEntry, bool) {
 // call skip. An entry kept for less than resolvedListRefreshAfter has no
 // background refresh: the first read after it expires rebuilds it. An entry
 // kept for the full TTL under a generation-independent key may also be served
-// stale past it (see resolvedListServesStale). A load never replaces an entry
+// stale past it (see resolvedListServesStale) while generation, read before the
+// load like epoch, is still current. A load never replaces an entry
 // built after it started: a background refresh and a blocking rebuild of the
 // same key can overlap, and the older one may finish last.
-func resolvedListSet(key string, items []*models.MediaItem, total int, now time.Time, ttl time.Duration, epoch uint64) {
+func resolvedListSet(key string, items []*models.MediaItem, total int, now time.Time, ttl time.Duration, epoch, generation uint64) {
 	resolvedListCacheMu.Lock()
 	if resolvedListEvictionEpoch.Load() != epoch {
 		resolvedListCacheMu.Unlock()
@@ -490,6 +498,7 @@ func resolvedListSet(key string, items []*models.MediaItem, total int, now time.
 		refreshAfter: now.Add(min(resolvedListRefreshAfter, ttl)),
 		expiresAt:    now.Add(ttl),
 		serveStale:   resolvedListServesStale(key, ttl),
+		generation:   generation,
 	}
 	resolvedListCacheMu.Unlock()
 }

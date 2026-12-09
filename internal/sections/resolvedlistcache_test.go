@@ -91,7 +91,7 @@ func TestResolvedListCacheInvalidationReleasesSupersededEntries(t *testing.T) {
 
 	// The new generation caches normally and is itself released by the next bump.
 	newKey := resolvedListCacheKey(recent, nil, []int{1}, catalog.AccessFilter{})
-	resolvedListSet(newKey, mediaItems("refreshed"), 1, clock, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(newKey, mediaItems("refreshed"), 1, clock, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 	clock = clock.Add(resolvedListInvalidationInterval)
 	InvalidateResolvedListCache()
 	if _, ok := resolvedListGet(newKey); ok {
@@ -561,7 +561,7 @@ func TestResolvedListCacheScanRefreshServesBoundedMembership(t *testing.T) {
 	resolvedListNow = func() time.Time { return now }
 	sec := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
 	oldKey := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	resolvedListSet(oldKey, mediaItems("old"), 1, now, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(oldKey, mediaItems("old"), 1, now, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 	InvalidateResolvedListCache()
 	// No readers during this interval: a scan must not make an idle scope cold.
 	now = now.Add(2 * time.Minute)
@@ -620,7 +620,7 @@ func TestResolvedListCacheScanGraceExpiresAfterFailedRefresh(t *testing.T) {
 	resolvedListNow = func() time.Time { return now }
 	sec := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
 	key := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	resolvedListSet(key, mediaItems("old"), 1, now, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(key, mediaItems("old"), 1, now, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 	InvalidateResolvedListCache()
 	key = resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
 	_, _, err := getOrRefresh(t.Context(), key, now, 0, resolvedListMaxStale, func(context.Context) ([]*models.MediaItem, int, error) {
@@ -651,12 +651,12 @@ func TestResolvedListCacheScanPreservesConcurrentNewGenerationLoad(t *testing.T)
 	now := time.Now()
 	sec := ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}
 	oldKey := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	resolvedListSet(oldKey, mediaItems("old"), 1, now, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(oldKey, mediaItems("old"), 1, now, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 	// Reproduce a reader finishing after namespace publication but before the
 	// invalidator has acquired the cache lock to carry fallback entries.
 	generation := resolvedListGeneration.Add(1)
 	current := resolvedListCacheKey(sec, nil, []int{7}, catalog.AccessFilter{})
-	resolvedListSet(current, mediaItems("fresh"), 1, now, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(current, mediaItems("fresh"), 1, now, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 	resolvedListInvalidationMu.Lock()
 	dropSupersededResolvedListEntries(generation)
 	resolvedListInvalidationMu.Unlock()
@@ -848,7 +848,7 @@ func TestResolvedListCacheServesStaleRowDuringRebuild(t *testing.T) {
 
 	base := time.Unix(1_700_000_000, 0)
 	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
-	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 
 	stale := base.Add(resolvedListTTL + 10*time.Minute)
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -898,7 +898,7 @@ func TestResolvedListCacheServesStaleRowDuringRebuild(t *testing.T) {
 
 	// The staleness bound: an entry built resolvedListMaxStale ago is not served.
 	other := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{2}, catalog.AccessFilter{})
-	resolvedListSet(other, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(other, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 	items, _, err := getOrRefresh(t.Context(), other, base.Add(resolvedListMaxStale), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
 	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
 		t.Fatalf("read past the staleness bound = %v, %v; want [fresh]", itemIDs(items), err)
@@ -914,8 +914,8 @@ func TestResolvedListSetKeepsNewerBuild(t *testing.T) {
 
 	base := time.Unix(1_700_000_000, 0)
 	epoch := resolvedListEvictionEpoch.Load()
-	resolvedListSet("key", mediaItems("newer"), 1, base.Add(time.Minute), resolvedListTTL, epoch)
-	resolvedListSet("key", mediaItems("older"), 1, base, resolvedListTTL, epoch)
+	resolvedListSet("key", mediaItems("newer"), 1, base.Add(time.Minute), resolvedListTTL, epoch, resolvedListGeneration.Load())
+	resolvedListSet("key", mediaItems("older"), 1, base, resolvedListTTL, epoch, resolvedListGeneration.Load())
 	if entry, _ := resolvedListGet("key"); !slices.Equal(itemIDs(entry.items), []string{"newer"}) {
 		t.Fatalf("cached = %v, want [newer]", itemIDs(entry.items))
 	}
@@ -923,7 +923,7 @@ func TestResolvedListSetKeepsNewerBuild(t *testing.T) {
 	// The same holds when the newer build was an empty, uncached rebuild: a
 	// background refresh started before it must not bring the old list back.
 	resetResolvedListCacheForTest()
-	resolvedListSet("key", mediaItems("old"), 1, base, resolvedListTTL, epoch)
+	resolvedListSet("key", mediaItems("old"), 1, base, resolvedListTTL, epoch, resolvedListGeneration.Load())
 	release, done := make(chan struct{}), make(chan struct{})
 	older := func(context.Context) ([]*models.MediaItem, int, error) {
 		defer close(done)
@@ -939,7 +939,7 @@ func TestResolvedListSetKeepsNewerBuild(t *testing.T) {
 	}
 	// A sweep triggered through another key while the older refresh still
 	// runs, however long after the rebuild, must keep the rebuild's entry.
-	resolvedListSet("other", mediaItems("x"), 1, base.Add(resolvedListTTL+2*time.Minute), resolvedListTTL, epoch)
+	resolvedListSet("other", mediaItems("x"), 1, base.Add(resolvedListTTL+2*time.Minute), resolvedListTTL, epoch, resolvedListGeneration.Load())
 	close(release)
 	<-done
 	if !waitFor(2*time.Second, func() bool {
@@ -965,7 +965,7 @@ func TestResolvedListCacheEmptyRefreshDropsExpiredRow(t *testing.T) {
 
 	base := time.Unix(1_700_000_000, 0)
 	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
-	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(key, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 
 	stale := base.Add(resolvedListTTL + 10*time.Minute)
 	empty := staticLoader(mediaItems(), nil)
@@ -990,7 +990,7 @@ func TestResolvedListCacheEmptyRefreshDropsExpiredRow(t *testing.T) {
 	// A refresh started before the hard expiry that comes back empty after it
 	// drops the entry too.
 	crossing := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{2}, catalog.AccessFilter{})
-	resolvedListSet(crossing, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(crossing, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 	resolvedListNow = func() time.Time { return base.Add(resolvedListTTL) }
 	if _, _, err := getOrRefresh(t.Context(), crossing, base.Add(resolvedListTTL-time.Second), 0, resolvedListMaxStale, empty); err != nil {
 		t.Fatal(err)
@@ -1014,8 +1014,8 @@ func TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows(t *testing.T)
 	base := time.Unix(1_700_000_000, 0)
 	recent := resolvedListCacheKey(ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
 	seasonal := resolvedListCacheKey(ResolvedSection{SectionType: SectionSeasonalThemed, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
-	resolvedListSet(recent, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
-	resolvedListSet(seasonal, mediaItems(), 0, base, seasonalEmptyRowTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(recent, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
+	resolvedListSet(seasonal, mediaItems(), 0, base, seasonalEmptyRowTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 
 	for key, expired := range map[string]time.Time{
 		recent:   base.Add(resolvedListTTL),
@@ -1031,9 +1031,67 @@ func TestResolvedListCacheBlocksPastExpiryForScanAndShortLivedRows(t *testing.T)
 	// hard expiry: only a rebuild applies a raised rating.
 	limited := catalog.AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}}
 	trending := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{1}, limited)
-	resolvedListSet(trending, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load())
+	resolvedListSet(trending, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListGeneration.Load())
 	items, _, err := getOrRefresh(t.Context(), trending, base.Add(resolvedListTTL), 0, resolvedListStaleBound(limited), staticLoader(mediaItems("fresh"), nil))
 	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
 		t.Fatalf("maturity-limited row past expiry = %v, %v; want [fresh]", itemIDs(items), err)
+	}
+}
+
+// TestResolvedListCacheStopsServingStaleAfterCatalogChange covers a scan or
+// metadata refresh that changed the catalog: a row loaded before it may list a
+// removed title or an old name, so it is served only until its hard expiry,
+// including a background refresh that started before the change and finished
+// after it.
+func TestResolvedListCacheStopsServingStaleAfterCatalogChange(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+
+	base := time.Unix(1_700_000_000, 0)
+	clock := base
+	resolvedListNow = func() time.Time { return clock }
+	trending := func(library int) string {
+		return resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{library}, catalog.AccessFilter{})
+	}
+	stale := base.Add(resolvedListTTL + 10*time.Minute)
+
+	built := trending(1)
+	if _, _, err := getOrRefresh(t.Context(), built, base, 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil)); err != nil {
+		t.Fatal(err)
+	}
+	InvalidateResolvedListCache()
+	items, _, err := getOrRefresh(t.Context(), built, stale, 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
+	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
+		t.Fatalf("read past expiry after a catalog change = %v, %v; want [fresh]", itemIDs(items), err)
+	}
+
+	inflight := trending(2)
+	if _, _, err := getOrRefresh(t.Context(), inflight, base, 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil)); err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	preChange := func(context.Context) ([]*models.MediaItem, int, error) {
+		close(started)
+		<-release
+		return mediaItems("pre-change"), 1, nil
+	}
+	if items, _, err := getOrRefresh(t.Context(), inflight, stale, 0, resolvedListMaxStale, preChange); err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
+		t.Fatalf("stale read = %v, %v; want [old]", itemIDs(items), err)
+	}
+	<-started
+	clock = base.Add(time.Hour) // past the invalidation coalescing window
+	InvalidateResolvedListCache()
+	close(release)
+	if !waitFor(2*time.Second, func() bool {
+		resolvedListRefreshMu.Lock()
+		defer resolvedListRefreshMu.Unlock()
+		_, running := resolvedListRefreshing[inflight]
+		return !running
+	}) {
+		t.Fatal("background refresh did not finish")
+	}
+	items, _, err = getOrRefresh(t.Context(), inflight, stale.Add(resolvedListTTL+time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
+	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
+		t.Fatalf("read past expiry of a refresh that spanned a catalog change = %v, %v; want [fresh]", itemIDs(items), err)
 	}
 }
