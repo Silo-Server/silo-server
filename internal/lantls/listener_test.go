@@ -13,27 +13,16 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/gorilla/websocket"
 )
 
 // serve runs an http.Server on a sniffing listener and returns its address.
 func serve(t *testing.T, identity *Identity, sniffTimeout time.Duration, handler http.Handler) (string, *http.Server, *Listener) {
-	return serveWithProtocols(t, identity, sniffTimeout, handler, nil, 0)
-}
-
-func serveWithProtocols(t *testing.T, identity *Identity, sniffTimeout time.Duration, handler http.Handler, protos *http.Protocols, writeTimeout time.Duration) (string, *http.Server, *Listener) {
 	t.Helper()
 	inner, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	srv := &http.Server{
-		Handler:           handler,
-		Protocols:         protos,
-		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      writeTimeout,
-	}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	listener := NewListener(inner, identity.Config(), sniffTimeout)
 	go func() { _ = srv.Serve(listener) }()
 	t.Cleanup(func() { _ = srv.Close() })
@@ -60,42 +49,28 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 }
 
 // pinnedClient trusts only a certificate whose key matches pin, the way the
-// apps do. It offers h2 first so TLS requests exercise HTTP/2 negotiation over
-// the sniffing listener.
+// apps do. It offers h2 first, so a server that negotiated HTTP/2 over a
+// connection http.Server cannot speak it on would show up as a failure.
 func pinnedClient(pin string) *http.Client {
-	return pinnedClientWithProtos(pin, []string{alpnH2, alpnHTTP1})
-}
-
-func pinnedClientWithProtos(pin string, nextProtos []string) *http.Client {
-	var protos http.Protocols
-	protos.SetHTTP1(true)
-	for _, p := range nextProtos {
-		if p == alpnH2 {
-			protos.SetHTTP2(true)
-		}
-	}
 	return &http.Client{
 		Timeout: 5 * time.Second,
-		Transport: &http.Transport{
-			Protocols: &protos,
-			TLSClientConfig: &tls.Config{
-				NextProtos:         nextProtos,
-				InsecureSkipVerify: true, // VerifyPeerCertificate pins the key instead.
-				VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-					if len(raw) == 0 {
-						return errors.New("no certificate")
-					}
-					leaf, err := x509.ParseCertificate(raw[0])
-					if err != nil {
-						return err
-					}
-					if Pin(leaf) != pin {
-						return errors.New("pin mismatch")
-					}
-					return nil
-				},
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{
+			NextProtos:         []string{"h2", alpnHTTP1},
+			InsecureSkipVerify: true, //nolint:gosec // VerifyPeerCertificate pins the key instead.
+			VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+				if len(raw) == 0 {
+					return errors.New("no certificate")
+				}
+				leaf, err := x509.ParseCertificate(raw[0])
+				if err != nil {
+					return err
+				}
+				if Pin(leaf) != pin {
+					return errors.New("pin mismatch")
+				}
+				return nil
 			},
-		},
+		}},
 	}
 }
 
@@ -139,22 +114,8 @@ func TestListenerServesPlainAndTLSOnOnePort(t *testing.T) {
 	if got := get(t, &http.Client{Timeout: 5 * time.Second}, "http://"+addr+"/"); got != "plain" {
 		t.Fatalf("plain request saw %q", got)
 	}
-	h2Client := pinnedClient(identity.Pin())
-	resp, err := h2Client.Get("https://" + addr + "/")
-	if err != nil {
-		t.Fatalf("TLS h2 GET: %v", err)
-	}
-	body, err := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if err != nil {
-		t.Fatalf("read TLS h2 body: %v", err)
-	}
-	if resp.ProtoMajor != 2 || string(body) != "tls "+alpnH2 {
-		t.Fatalf("TLS h2 request: proto=%s body=%q; want HTTP/2.0 and %q", resp.Proto, body, "tls "+alpnH2)
-	}
-	h1Client := pinnedClientWithProtos(identity.Pin(), []string{alpnHTTP1})
-	if got := get(t, h1Client, "https://"+addr+"/"); got != "tls "+alpnHTTP1 {
-		t.Fatalf("TLS HTTP/1.1 fallback saw %q", got)
+	if got := get(t, pinnedClient(identity.Pin()), "https://"+addr+"/"); got != "tls "+alpnHTTP1 {
+		t.Fatalf("TLS request saw %q", got)
 	}
 }
 
@@ -278,168 +239,12 @@ func TestHijackWorksOnBothKinds(t *testing.T) {
 	defer func() { _ = plain.Close() }()
 	upgrade(plain)
 
-	// HTTP/1.1 Upgrade (including RFC 6455 WebSocket) negotiates http/1.1 ALPN
-	// over TLS.
-	tlsCfg := pinnedClientWithProtos(identity.Pin(), []string{alpnHTTP1}).Transport.(*http.Transport).TLSClientConfig
-	secure, err := tls.Dial("tcp", addr, tlsCfg)
+	secure, err := tls.Dial("tcp", addr, pinnedClient(identity.Pin()).Transport.(*http.Transport).TLSClientConfig)
 	if err != nil {
 		t.Fatalf("tls dial: %v", err)
 	}
 	defer func() { _ = secure.Close() }()
 	upgrade(secure)
-}
-
-func TestListenerServesH2H2CAndWebSocketOnOnePort(t *testing.T) {
-	identity := newIdentity(t)
-	var protos http.Protocols
-	protos.SetHTTP1(true)
-	protos.SetHTTP2(true)
-	protos.SetUnencryptedHTTP2(true)
-
-	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
-	mux := http.NewServeMux()
-	mux.Handle("/proto", schemeHandler())
-	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
-		conn, err := upgrader.Upgrade(w, r, nil)
-		if err != nil {
-			return
-		}
-		defer func() { _ = conn.Close() }()
-		mt, msg, err := conn.ReadMessage()
-		if err != nil {
-			return
-		}
-		_ = conn.WriteMessage(mt, append([]byte("echo:"), msg...))
-	})
-
-	addr, _, _ := serveWithProtocols(t, identity, 0, mux, &protos, 0)
-
-	// 1. TLS HTTP/2 (h2 via ALPN)
-	resp, err := pinnedClient(identity.Pin()).Get("https://" + addr + "/proto")
-	if err != nil {
-		t.Fatalf("h2 GET: %v", err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.ProtoMajor != 2 || string(body) != "tls h2" {
-		t.Fatalf("h2: proto=%s body=%q, want HTTP/2.0 and %q", resp.Proto, body, "tls h2")
-	}
-
-	// 2. Plaintext HTTP/2 prior knowledge (h2c)
-	var h2cProtos http.Protocols
-	h2cProtos.SetUnencryptedHTTP2(true)
-	h2cClient := &http.Client{
-		Timeout:   5 * time.Second,
-		Transport: &http.Transport{Protocols: &h2cProtos},
-	}
-	resp, err = h2cClient.Get("http://" + addr + "/proto")
-	if err != nil {
-		t.Fatalf("h2c GET: %v", err)
-	}
-	body, _ = io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.ProtoMajor != 2 || string(body) != "plain" {
-		t.Fatalf("h2c: proto=%s body=%q, want HTTP/2.0 and %q", resp.Proto, body, "plain")
-	}
-
-	// 3. Plaintext HTTP/1.1
-	resp, err = (&http.Client{Timeout: 5 * time.Second}).Get("http://" + addr + "/proto")
-	if err != nil {
-		t.Fatalf("http/1.1 GET: %v", err)
-	}
-	body, _ = io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.ProtoMajor != 1 || string(body) != "plain" {
-		t.Fatalf("http/1.1: proto=%s body=%q, want HTTP/1.1 and %q", resp.Proto, body, "plain")
-	}
-
-	// 4. WebSocket upgrades over both plain ws:// and LAN TLS wss://
-	wsRoundTrip := func(name, url string, tlsCfg *tls.Config) {
-		t.Helper()
-		dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second, TLSClientConfig: tlsCfg}
-		conn, wsResp, err := dialer.Dial(url, nil)
-		if err != nil {
-			t.Fatalf("%s dial: %v", name, err)
-		}
-		if wsResp != nil && wsResp.Body != nil {
-			_ = wsResp.Body.Close()
-		}
-		defer func() { _ = conn.Close() }()
-		if err := conn.WriteMessage(websocket.TextMessage, []byte("ping")); err != nil {
-			t.Fatalf("%s write: %v", name, err)
-		}
-		_, got, err := conn.ReadMessage()
-		if err != nil || string(got) != "echo:ping" {
-			t.Fatalf("%s read = %q, %v; want echo:ping", name, got, err)
-		}
-	}
-	wsRoundTrip("plain ws", "ws://"+addr+"/ws", nil)
-	wsTLSCfg := pinnedClientWithProtos(identity.Pin(), []string{alpnHTTP1}).Transport.(*http.Transport).TLSClientConfig
-	wsRoundTrip("tls wss", "wss://"+addr+"/ws", wsTLSCfg)
-}
-
-func TestListenerHTTP2ResponseControllerDeadlines(t *testing.T) {
-	identity := newIdentity(t)
-	var protos http.Protocols
-	protos.SetHTTP1(true)
-	protos.SetHTTP2(true)
-	protos.SetUnencryptedHTTP2(true)
-
-	// Server WriteTimeout is intentionally shorter than the streamed response
-	// so the request only succeeds if ResponseController.SetWriteDeadline
-	// extends the HTTP/2 stream deadline on each chunk.
-	const serverWriteTimeout = 100 * time.Millisecond
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rc := http.NewResponseController(w)
-		w.WriteHeader(http.StatusOK)
-		for i := range 4 {
-			if err := rc.SetWriteDeadline(time.Now().Add(500 * time.Millisecond)); err != nil {
-				t.Errorf("SetWriteDeadline failed: %v", err)
-				return
-			}
-			_, _ = fmt.Fprintf(w, "chunk-%d\n", i)
-			if err := rc.Flush(); err != nil {
-				return
-			}
-			if i < 3 {
-				timer := time.NewTimer(50 * time.Millisecond)
-				select {
-				case <-timer.C:
-				case <-r.Context().Done():
-					timer.Stop()
-					return
-				}
-			}
-		}
-	})
-
-	addr, _, _ := serveWithProtocols(t, identity, 0, handler, &protos, serverWriteTimeout)
-
-	var h2cProtos http.Protocols
-	h2cProtos.SetUnencryptedHTTP2(true)
-	clients := []struct {
-		name   string
-		url    string
-		client *http.Client
-	}{
-		{"h2", "https://" + addr + "/", pinnedClient(identity.Pin())},
-		{"h2c", "http://" + addr + "/", &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Protocols: &h2cProtos}}},
-	}
-	const want = "chunk-0\nchunk-1\nchunk-2\nchunk-3\n"
-	for _, tc := range clients {
-		resp, err := tc.client.Get(tc.url)
-		if err != nil {
-			t.Fatalf("%s GET: %v", tc.name, err)
-		}
-		body, err := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		if err != nil {
-			t.Fatalf("%s read: %v", tc.name, err)
-		}
-		if resp.ProtoMajor != 2 || string(body) != want {
-			t.Fatalf("%s: proto=%s body=%q, want HTTP/2.0 and %q", tc.name, resp.Proto, body, want)
-		}
-	}
 }
 
 // The HTTP server finds sendfile and half-close on the connection's type.

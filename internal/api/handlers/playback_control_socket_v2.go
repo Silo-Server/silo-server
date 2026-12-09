@@ -389,7 +389,6 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		slog.ErrorContext(r.Context(), "playback control websocket upgrade failed", "component", "api", "error", err, "session", sessionID, "playback_session_id", sessionID)
 		return
 	}
-	configureWebSocket(conn)
 	closer := newSocketCloser(conn)
 	realtimeConn := &sessionRealtimeConn{conn: conn}
 	registration := h.Playback.RealtimeHub.Register(sessionID, realtimeConn)
@@ -417,6 +416,7 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		closer.close(context.Cause(ctx))
 	}()
 
+	configureWebSocket(conn)
 	readCtx, cancelRead := context.WithCancel(ctx)
 	defer cancelRead()
 	// The read loop takes no context: close the socket when the deadline

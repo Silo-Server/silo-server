@@ -6,11 +6,13 @@
 // thousandfold (DEFLATE's maximum ratio is 1032:1) as ReadMessage or ReadJSON
 // buffers it, so every upgrader that enables compression reads through this
 // package with the same limit it passes to SetReadLimit.
+//
+// WriteMessage and WriteJSON send small messages uncompressed, where
+// permessage-deflate would add bytes rather than save them.
 package wsconn
 
 import (
 	"bytes"
-	"compress/flate"
 	"encoding/json"
 	"errors"
 	"io"
@@ -22,45 +24,32 @@ import (
 // closeWriteWait matches the deadline gorilla gives its own 1009 close.
 const closeWriteWait = time.Second
 
-// CompressionMinBytes is the smallest payload that benefits from RFC 7692
-// permessage-deflate. Smaller frames (heartbeats, acks, keepalives) inflate on
-// the wire once the DEFLATE framing overhead is added, so they are written
-// uncompressed.
-const CompressionMinBytes = 256
+// compressionMinBytes is the smallest message worth compressing. Below it
+// (heartbeats, acks, keepalives) the DEFLATE framing costs more than it saves.
+const compressionMinBytes = 256
 
 // MessageReader, JSONReader, and MessageWriter are the narrow socket interfaces
 // handlers hold so tests can fake a connection. Only a real *websocket.Conn
-// compresses or decompresses, so the helpers below apply compression controls
-// and bounds to *websocket.Conn and forward everything else as it is.
+// compresses or decompresses, so the functions below bound and toggle that and
+// pass anything else through as it is.
 type (
 	MessageReader interface{ ReadMessage() (int, []byte, error) }
 	JSONReader    interface{ ReadJSON(any) error }
 	MessageWriter interface{ WriteMessage(int, []byte) error }
 )
 
-// ConfigureCompression sets gorilla's permessage-deflate level to
-// flate.DefaultCompression (level 6) instead of its level-1 BestSpeed default.
-// Must be called before concurrent writers use conn.
-func ConfigureCompression(conn *websocket.Conn) {
-	if conn == nil {
-		return
-	}
-	_ = conn.SetCompressionLevel(flate.DefaultCompression)
-}
-
-// WriteMessage writes a WebSocket data message, enabling per-message write
-// compression on *websocket.Conn only when len(data) >= CompressionMinBytes.
-// Callers must serialize data writes on conn, matching gorilla/websocket's
-// concurrency rules.
+// WriteMessage is conn.WriteMessage with compression turned off for a message
+// shorter than compressionMinBytes. Compression applies only when the
+// connection negotiated it. Callers serialize writes, as gorilla requires.
 func WriteMessage(conn MessageWriter, messageType int, data []byte) error {
-	if ws, ok := conn.(*websocket.Conn); ok && ws != nil {
-		ws.EnableWriteCompression(len(data) >= CompressionMinBytes)
+	if ws, ok := conn.(*websocket.Conn); ok {
+		ws.EnableWriteCompression(len(data) >= compressionMinBytes)
 	}
 	return conn.WriteMessage(messageType, data)
 }
 
-// WriteJSON marshals v as compact JSON and sends it via WriteMessage so small
-// frames bypass permessage-deflate.
+// WriteJSON sends v through WriteMessage as compact JSON, without the trailing
+// newline (*websocket.Conn).WriteJSON adds.
 func WriteJSON(conn MessageWriter, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {

@@ -4480,7 +4480,6 @@ func main() {
 	srv := &http.Server{
 		Addr:         cfg.Server.Listen,
 		Handler:      rootHandler,
-		Protocols:    apiServerProtocols(),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 120 * time.Second,
 		IdleTimeout:  120 * time.Second,
@@ -4692,7 +4691,6 @@ func main() {
 		compatServer.Store(compat)
 		compatTerminalRecoveryReady = compat.StartBackgroundTasks(context.Background())
 		compatSrv = compat.HTTPServer()
-		compatSrv.Protocols = plaintextServerProtocols()
 		compatSrv.ReadTimeout = 30 * time.Second
 		compatSrv.WriteTimeout = 0
 		compatSrv.IdleTimeout = 120 * time.Second
@@ -5016,7 +5014,6 @@ func startStandaloneServer(mode, addr string, handler http.Handler, appCancel co
 	srv := &http.Server{
 		Addr:         addr,
 		Handler:      handler,
-		Protocols:    plaintextServerProtocols(),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 0, // no timeout for long streams
 		IdleTimeout:  120 * time.Second,

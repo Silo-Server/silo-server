@@ -108,11 +108,9 @@ credentials there. `internal/lantls` does that without a public certificate:
   byte replayed, and a connection that says nothing for five seconds is handed
   on as plain HTTP. Accept never waits on a slow client, a server shutdown
   closes connections still being read, and TLS connections reach the HTTP
-  server as `*tls.Conn`, so `request.TLS` and the request scheme are set. Over
-  TLS it negotiates HTTP/2 (`h2`) or HTTP/1.1 via ALPN, and on plaintext
-  connections it accepts HTTP/1.1 (including WebSocket upgrades) or unencrypted
-  HTTP/2 (`h2c`). Docker port publishing, the network access plugins' plain
-  upstream and every existing client are unchanged.
+  server as `*tls.Conn`, so `request.TLS` and the request scheme are set. HTTP/1.1
+  only. Docker port publishing, the network access plugins' plain upstream and
+  every existing client are unchanged.
 - **A derived key.** The key is ECDSA P-256, derived from `SECRET_KEY` with
   HKDF-SHA256 (`silo/lan-tls/v1`). Nothing is stored, every API process and
   replica presents the same key, and rotating `SECRET_KEY` replaces it. The

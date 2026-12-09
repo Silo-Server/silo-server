@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"compress/flate"
 	"context"
-	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -95,36 +93,29 @@ type countingConn struct {
 
 func (c *countingConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
-	if n > 0 {
-		c.rx.Add(int64(n))
-	}
+	c.rx.Add(int64(n))
 	return n, err
 }
 
-func measureWriteJSONFrames(t *testing.T, useOptimized bool, snapshot, heartbeat any) (snapWire, hbWire int64) {
-	t.Helper()
+// TestWriteJSONCompressesOnlyLargeMessages counts the bytes each message takes
+// on a connection that negotiated permessage-deflate.
+func TestWriteJSONCompressesOnlyLargeMessages(t *testing.T) {
+	large := map[string]string{"type": "snapshot", "body": strings.Repeat("playing ", 200)}
+	small := map[string]any{"type": "sync_tick", "seq": 1, "position_ms": 1845000}
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := (&websocket.Upgrader{EnableCompression: true}).Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		write := func(v any) error {
-			if useOptimized {
-				return WriteJSON(conn, v)
-			}
-			return conn.WriteJSON(v)
-		}
-		if useOptimized {
-			ConfigureCompression(conn)
-		}
-		// Wait for a client trigger before each frame so the client's
-		// buffered reader never coalesces adjacent frames into one Read.
-		for _, msg := range []any{snapshot, heartbeat, snapshot} {
+		// Wait for a client request before each message so the client reads
+		// one message's bytes at a time.
+		for _, msg := range []any{large, small, large} {
 			if _, _, err := conn.ReadMessage(); err != nil {
 				return
 			}
-			if err := write(msg); err != nil {
+			if err := WriteJSON(conn, msg); err != nil {
 				return
 			}
 		}
@@ -135,7 +126,7 @@ func measureWriteJSONFrames(t *testing.T, useOptimized bool, snapshot, heartbeat
 	dialer := websocket.Dialer{
 		EnableCompression: true,
 		NetDialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			c, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, addr)
+			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
 			if err != nil {
 				return nil, err
 			}
@@ -150,71 +141,32 @@ func measureWriteJSONFrames(t *testing.T, useOptimized bool, snapshot, heartbeat
 	_ = resp.Body.Close()
 	_ = client.SetReadDeadline(time.Now().Add(5 * time.Second))
 
-	requestFrame := func() ([]byte, int64) {
+	next := func() (payload []byte, wire int64) {
 		t.Helper()
-		rx0 := rx.Load()
+		before := rx.Load()
 		if err := client.WriteMessage(websocket.TextMessage, []byte("next")); err != nil {
-			t.Fatalf("write trigger: %v", err)
+			t.Fatalf("request message: %v", err)
 		}
 		_, payload, err := client.ReadMessage()
 		if err != nil {
-			t.Fatalf("read frame: %v", err)
+			t.Fatalf("read message: %v", err)
 		}
-		return payload, rx.Load() - rx0
+		return payload, rx.Load() - before
 	}
 
-	rawSnap, snapWire := requestFrame()
-	rawHB, hbWire := requestFrame()
-	rawSnap2, snap2Wire := requestFrame()
+	largePayload, largeWire := next()
+	smallPayload, smallWire := next()
+	_, largeWireAgain := next()
 
-	var gotHB map[string]any
-	if err := json.Unmarshal(rawHB, &gotHB); err != nil || gotHB["type"] != "sync_tick" {
-		t.Fatalf("decoded heartbeat = %v (%v), want sync_tick", gotHB, err)
+	if largeWire >= int64(len(largePayload)) {
+		t.Fatalf("large message took %d wire bytes for a %d-byte payload, want compressed", largeWire, len(largePayload))
 	}
-	if !bytes.Equal(bytes.TrimSpace(rawSnap), bytes.TrimSpace(rawSnap2)) {
-		t.Fatal("second snapshot payload differed from first")
+	// An uncompressed server frame under 126 bytes is the payload plus a
+	// 2-byte header.
+	if want := int64(len(smallPayload) + 2); smallWire != want {
+		t.Fatalf("small message took %d wire bytes, want uncompressed %d", smallWire, want)
 	}
-	if useOptimized {
-		// Tiny heartbeat (< CompressionMinBytes) must be sent uncompressed:
-		// exact payload length + 2-byte unmasked server WS frame header.
-		if wantHB := int64(len(rawHB) + 2); hbWire != wantHB {
-			t.Fatalf("small frame wire bytes = %d, want uncompressed %d (raw=%d)", hbWire, wantHB, len(rawHB))
-		}
-		// Compression must re-enable after a small frame.
-		if snap2Wire != snapWire {
-			t.Fatalf("second snapshot wire bytes = %d, want %d (compression must re-enable)", snap2Wire, snapWire)
-		}
-	}
-	return snapWire, hbWire
-}
-
-func TestWriteJSONSkipsSmallFramesAndUsesDefaultCompression(t *testing.T) {
-	type snapItem struct {
-		ID         string `json:"id"`
-		Title      string `json:"title"`
-		State      string `json:"state"`
-		PositionMs int64  `json:"position_ms"`
-		DeviceName string `json:"device_name"`
-	}
-	items := make([]snapItem, 120)
-	for i := range items {
-		items[i] = snapItem{
-			ID:         "sess-" + strconv.Itoa(1000+i),
-			Title:      "Watch Session Title " + strconv.Itoa(i+1),
-			State:      "playing",
-			PositionMs: int64(i * 15000),
-			DeviceName: "Apple TV 4K Living Room",
-		}
-	}
-	snapshot := map[string]any{"type": "snapshot", "sessions": items}
-	heartbeat := map[string]any{"type": "sync_tick", "seq": 1, "position_ms": 1845000, "state": "playing"}
-
-	baseSnap, baseHB := measureWriteJSONFrames(t, false, snapshot, heartbeat)
-	optSnap, optHB := measureWriteJSONFrames(t, true, snapshot, heartbeat)
-	if optSnap >= baseSnap {
-		t.Fatalf("level-6 snapshot wire bytes = %d, want < level-1 baseline %d", optSnap, baseSnap)
-	}
-	if optHB >= baseHB {
-		t.Fatalf("uncompressed small frame wire bytes = %d, want < deflated baseline %d", optHB, baseHB)
+	if largeWireAgain != largeWire {
+		t.Fatalf("large message after a small one took %d wire bytes, want %d (compressed again)", largeWireAgain, largeWire)
 	}
 }

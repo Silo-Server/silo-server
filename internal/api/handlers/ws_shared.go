@@ -30,7 +30,6 @@ func configureWebSocket(conn *websocket.Conn) {
 		return
 	}
 
-	wsconn.ConfigureCompression(conn)
 	conn.SetReadLimit(wsMaxClientMessageBytes)
 	_ = conn.SetReadDeadline(time.Now().Add(wsPingInterval + wsPongTimeout))
 	conn.SetPongHandler(func(string) error {
@@ -64,7 +63,7 @@ func writeWebSocketError(conn *websocket.Conn, code, message string) {
 	if conn == nil {
 		return
 	}
-	_ = writeWebSocketJSON(conn, map[string]string{
+	_ = wsconn.WriteJSON(conn, map[string]string{
 		"type":    "error",
 		"code":    code,
 		"message": message,

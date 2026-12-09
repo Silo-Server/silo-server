@@ -144,7 +144,6 @@ func serveCompatSocketWithNotices(w http.ResponseWriter, r *http.Request, valida
 	}
 	defer conn.Close()
 	checkCtx := trace.ContextWithSpanContext(r.Context(), trace.SpanContext{})
-	wsconn.ConfigureCompression(conn)
 	conn.SetReadLimit(wsMaxClientMessageBytes)
 	done := make(chan struct{})
 	defer close(done)
