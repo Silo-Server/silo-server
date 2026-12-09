@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { EpisodeListItem, ItemDetail } from "@/api/types";
+import type { EpisodeListItem } from "@/api/types";
 import {
   useCatalogItemDetail,
   useCatalogItemUnavailableEpisodes,
@@ -31,8 +31,16 @@ import type { EpisodeGridExtra } from "./components/SeasonEpisodeGrid";
  * so the request asks for this season, and it is offered exactly when the
  * series page would offer the season.
  */
+/** The season whose episodes the grid lists: a season page's item, or a single-season show's only season. */
+export interface UnavailableEpisodesSeason {
+  content_id: string;
+  season_number?: number | null;
+  poster_url?: string;
+  series_id?: string | null;
+}
+
 export function useUnavailableEpisodeCards(
-  item: ItemDetail & { type: "season" },
+  item: UnavailableEpisodesSeason,
   episodes: EpisodeListItem[],
   episodesLoading: boolean,
   libraryId?: number,

@@ -23,6 +23,7 @@ import DetailLayout, { DetailSection } from "./DetailLayout";
 import { useSeriesDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
 import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import SeasonCarousel from "./SeasonCarousel";
+import { useUnavailableEpisodeCards } from "./useUnavailableEpisodeCards";
 import SeasonEpisodeGrid from "./components/SeasonEpisodeGrid";
 import { useEpisodePlaybackList } from "./useEpisodePlaybackList";
 import MetadataBadges from "./components/MetadataBadges";
@@ -131,6 +132,14 @@ export default function SeriesContent({
   const primaryAction = resolveSeriesPrimaryAction(item);
   const singleSeasonEpisodesQuery = useItemEpisodes(singleSeason?.content_id, libraryId);
   const singleSeasonEpisodes = singleSeasonEpisodesQuery.data?.episodes ?? [];
+  // A single-season show lists its episodes here, so its upcoming and missing
+  // episodes show here too. Without a single season nothing is fetched.
+  const singleSeasonUnavailableCards = useUnavailableEpisodeCards(
+    singleSeason ? { ...singleSeason, series_id: item.content_id } : { content_id: "" },
+    singleSeasonEpisodes,
+    singleSeasonEpisodesQuery.isLoading,
+    libraryId,
+  );
   const { episodes: singleSeasonPlaybackEpisodes } = useEpisodePlaybackList(
     singleSeason?.content_id,
     libraryId,
@@ -297,6 +306,7 @@ export default function SeriesContent({
                     episodeLinkState={singleSeasonEpisodeLinkState}
                     libraryId={libraryId}
                     episodeLabels={item.episode_labels}
+                    extras={singleSeasonUnavailableCards}
                   />
                 </section>
               ) : (
