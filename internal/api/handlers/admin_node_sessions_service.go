@@ -30,10 +30,8 @@ func (s *AdminNodeSessionsService) Read(ctx context.Context, nodeID int) (nodese
 		return empty, &APIError{Status: http.StatusServiceUnavailable, Message: "Node session observations unavailable"}
 	}
 	nodeURL := ""
-	var node *nodepool.Node
 	if nodeID > 0 {
-		var err error
-		node, err = s.Nodes.GetByID(ctx, nodeID)
+		node, err := s.Nodes.GetByID(ctx, nodeID)
 		if errors.Is(err, nodepool.ErrNodeNotFound) {
 			return empty, &APIError{Status: http.StatusNotFound, Message: "Node not found"}
 		}
@@ -45,20 +43,7 @@ func (s *AdminNodeSessionsService) Read(ctx context.Context, nodeID int) (nodese
 		}
 		nodeURL = node.URL
 	}
-	var (
-		result nodesessions.ListResult
-		err    error
-	)
-	if node != nil {
-		ingestNodeID := nodeID
-		if node.Type == nodepool.NodeTypeProxy {
-			// Proxy nodes write only under the URL-hash prefix, never under n<id>:.
-			ingestNodeID = 0
-		}
-		result, err = nodesessions.ListForNode(ctx, s.Redis, ingestNodeID, nodeURL, 50000)
-	} else {
-		result, err = nodesessions.ListAll(ctx, s.Redis, 50000)
-	}
+	result, err := nodesessions.ListAll(ctx, s.Redis, 50000)
 	if err != nil {
 		return empty, err
 	}

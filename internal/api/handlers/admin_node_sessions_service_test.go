@@ -22,7 +22,9 @@ func (m stubNodeLookup) GetByID(_ context.Context, id int) (*nodepool.Node, erro
 	return n, nil
 }
 
-func TestAdminNodeSessionsServiceScopesByNode(t *testing.T) {
+// A read filtered to one node still counts unreadable records on every node,
+// so the same request reports the same diagnostics on every API replica.
+func TestAdminNodeSessionsServiceCountsEveryNodesUndecodableRecords(t *testing.T) {
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
@@ -30,28 +32,22 @@ func TestAdminNodeSessionsServiceScopesByNode(t *testing.T) {
 
 	nodes := stubNodeLookup{
 		1: {ID: 1, Name: "tc-1", Type: nodepool.NodeTypeTranscode, URL: "http://tc-1:8082"},
-		2: {ID: 2, Name: "proxy-2", Type: nodepool.NodeTypeProxy, URL: "http://proxy-2:8080"},
+		2: {ID: 2, Name: "tc-2", Type: nodepool.NodeTypeTranscode, URL: "http://tc-2:8082"},
 	}
-	if err := nodesessions.IngestNodeSessions(ctx, rdb, 1, nodes[1].URL, nodes[1].Name, []nodesessions.SessionInfo{
-		{SessionID: "s-tc-1", Type: "transcode"},
-	}, time.Now().Add(time.Minute)); err != nil {
+	for id, session := range map[int]string{1: "s-tc-1", 2: "s-tc-2"} {
+		if err := nodesessions.IngestNodeSessions(ctx, rdb, id, nodes[id].URL, nodes[id].Name, []nodesessions.SessionInfo{
+			{SessionID: session, Type: "transcode"},
+		}, time.Now().Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := rdb.Set(ctx, "silo:sessions:n2:corrupt", "{not-json", time.Minute).Err(); err != nil {
 		t.Fatal(err)
 	}
-	proxyTracker := nodesessions.NewTracker(rdb, nodes[2].URL, nodes[2].Name, nodepool.NodeTypeProxy)
-	proxyTracker.Track(ctx, nodesessions.SessionInfo{SessionID: "s-proxy-2", NodeURL: nodes[2].URL, NodeName: nodes[2].Name, Type: "direct_play"})
 
 	svc := &AdminNodeSessionsService{Redis: rdb, Nodes: nodes}
-
-	tcRes, err := svc.Read(ctx, 1)
-	if err != nil || len(tcRes.Sessions) != 1 || tcRes.Sessions[0].SessionID != "s-tc-1" {
-		t.Fatalf("Read(1) = %+v, err=%v", tcRes, err)
-	}
-	proxyRes, err := svc.Read(ctx, 2)
-	if err != nil || len(proxyRes.Sessions) != 1 || proxyRes.Sessions[0].SessionID != "s-proxy-2" {
-		t.Fatalf("Read(2) = %+v, err=%v", proxyRes, err)
-	}
-	allRes, err := svc.Read(ctx, 0)
-	if err != nil || len(allRes.Sessions) != 2 {
-		t.Fatalf("Read(0) = %+v, err=%v", allRes, err)
+	got, err := svc.Read(ctx, 1)
+	if err != nil || len(got.Sessions) != 1 || got.Sessions[0].SessionID != "s-tc-1" || got.Undecodable != 1 {
+		t.Fatalf("Read(1) = %+v, err=%v; want s-tc-1 and 1 undecodable", got, err)
 	}
 }

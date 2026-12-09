@@ -2,6 +2,7 @@ package nodesessions
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -78,78 +79,45 @@ func TestListAllUsesBatchedMGetAndPreservesSemantics(t *testing.T) {
 	}
 }
 
-func TestListForNodeScopesScanToTargetNodePrefixes(t *testing.T) {
+// When an MGET fails, ListAll reads that page one GET at a time and still
+// lists every record it can read, skipping only a key whose GET fails.
+func TestListAllFallsBackToGetWhenMGetFails(t *testing.T) {
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
 	ctx := t.Context()
 
-	// Seed 20 sessions on an unrelated proxy and 20 on an unrelated transcode node.
-	otherProxy := NewTracker(rdb, "http://proxy-other:8080", "proxy-other", "proxy")
-	for i := range 20 {
-		otherProxy.Track(ctx, SessionInfo{SessionID: "op-" + strconv.Itoa(i), NodeURL: "http://proxy-other:8080", NodeName: "proxy-other", Type: "direct_play"})
+	tr := NewTracker(rdb, "http://proxy-1:8080", "proxy-1", "proxy")
+	for i := range 5 {
+		tr.Track(ctx, SessionInfo{SessionID: "sess-" + strconv.Itoa(i), NodeURL: "http://proxy-1:8080", NodeName: "proxy-1", Type: "direct_play"})
 	}
-	otherTC := make([]SessionInfo, 20)
-	for i := range otherTC {
-		otherTC[i] = SessionInfo{SessionID: "otc-" + strconv.Itoa(i), Type: "transcode"}
-	}
-	if err := IngestNodeSessions(ctx, rdb, 99, "http://tc-other:8082", "tc-other", otherTC, time.Now().Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
+	unreadable := keyPrefix + tr.NodeHash() + ":sess-0"
+	rdb.AddHook(&failingReadHook{key: unreadable})
 
-	// Seed 2 sessions on target transcode node 7 and 2 on target proxy.
-	if err := IngestNodeSessions(ctx, rdb, 7, "http://tc-7:8082", "tc-7", []SessionInfo{
-		{SessionID: "tc7-a", Type: "transcode"},
-		{SessionID: "tc7-b", Type: "transcode"},
-	}, time.Now().Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	targetProxy := NewTracker(rdb, "http://proxy-target:8080", "proxy-target", "proxy")
-	targetProxy.Track(ctx, SessionInfo{SessionID: "tp-a", NodeURL: "http://proxy-target:8080", NodeName: "proxy-target", Type: "direct_play"})
-	targetProxy.Track(ctx, SessionInfo{SessionID: "tp-b", NodeURL: "http://proxy-target:8080", NodeName: "proxy-target", Type: "direct_play"})
-
-	// Track exact keys passed to MGET to confirm other nodes' keys are never fetched.
-	var fetchedKeys []string
-	rdb.AddHook(&keyCaptureHook{onMGet: func(keys []string) { fetchedKeys = append(fetchedKeys, keys...) }})
-
-	tcRes, err := ListForNode(ctx, rdb, 7, "http://tc-7:8082", 100)
+	res, err := ListAll(ctx, rdb, 100)
 	if err != nil {
-		t.Fatalf("ListForNode transcode: %v", err)
+		t.Fatalf("ListAll: %v", err)
 	}
-	if len(tcRes.Sessions) != 2 || len(fetchedKeys) != 2 {
-		t.Fatalf("transcode ListForNode got %d sessions from %d fetched keys, want 2/2", len(tcRes.Sessions), len(fetchedKeys))
-	}
-
-	fetchedKeys = nil
-	proxyRes, err := ListForNode(ctx, rdb, 0, "http://proxy-target:8080", 100)
-	if err != nil {
-		t.Fatalf("ListForNode proxy: %v", err)
-	}
-	if len(proxyRes.Sessions) != 2 || len(fetchedKeys) != 2 {
-		t.Fatalf("proxy ListForNode got %d sessions from %d fetched keys, want 2/2", len(proxyRes.Sessions), len(fetchedKeys))
+	if len(res.Sessions) != 4 || res.Undecodable != 0 || res.Truncated {
+		t.Fatalf("ListAll = %d sessions, %d undecodable, truncated=%v; want 4/0/false", len(res.Sessions), res.Undecodable, res.Truncated)
 	}
 }
 
-type keyCaptureHook struct {
-	onMGet func(keys []string)
-}
+// failingReadHook fails every MGET, and the GET of key.
+type failingReadHook struct{ key string }
 
-func (h *keyCaptureHook) DialHook(next redis.DialHook) redis.DialHook { return next }
-func (h *keyCaptureHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+func (h *failingReadHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (h *failingReadHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
-		if cmd.Name() == "mget" {
-			args := cmd.Args()
-			keys := make([]string, 0, len(args)-1)
-			for _, a := range args[1:] {
-				if s, ok := a.(string); ok {
-					keys = append(keys, s)
-				}
-			}
-			h.onMGet(keys)
+		args := cmd.Args()
+		if cmd.Name() == "mget" || (cmd.Name() == "get" && len(args) == 2 && args[1] == h.key) {
+			err := errors.New("injected read failure")
+			cmd.SetErr(err)
+			return err
 		}
 		return next(ctx, cmd)
 	}
 }
-func (h *keyCaptureHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+func (h *failingReadHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
 	return next
 }
