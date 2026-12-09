@@ -3123,6 +3123,11 @@ func (s *MetadataService) mergeAndPersist(
 	// a write in the item's own language picks the base row's artwork; a write
 	// in another language picks artwork for its localization row only.
 	handleArtwork := isCanonicalWrite && !req.enrichmentOnly
+	if !handleArtwork {
+		// The fence guards the base row's artwork, which this write leaves
+		// as stored, so it holds the title's lock no longer.
+		fence.close()
+	}
 	// The stored artwork the merge and the artwork pass start from. A
 	// correction drops the previous match's, so only the new match fills it;
 	// a write that doesn't handle artwork leaves it as stored.
@@ -3627,9 +3632,9 @@ func (s *MetadataService) mergeAndPersist(
 	// and no remote row); it is a no-op when every file is linked. An
 	// enrichment write carries no seasons or episodes and leaves them alone.
 	if contentType == "series" && !req.writesFieldsOnly() {
-		var renumberErr error
+		var childErr error
 		if len(seasons) > 0 || len(episodes) > 0 {
-			renumberErr = s.persistSeasonsAndEpisodes(ctx, item, accumulator.ProviderIDs, canonicalLanguage, req.Language, seasons, episodes, mergeMode)
+			childErr = s.persistSeasonsAndEpisodes(ctx, item, accumulator.ProviderIDs, canonicalLanguage, req.Language, seasons, episodes, mergeMode)
 		} else if isCanonicalWrite && seasonBackdropAuthorityOf(ctx) == seasonBackdropsReidentified && !artworkLocked(item) {
 			// The corrected match has no seasons or episodes at all.
 			s.clearOmittedSeasonBackdrops(ctx, contentID, nil, nil)
@@ -3638,10 +3643,11 @@ func (s *MetadataService) mergeAndPersist(
 			slog.WarnContext(ctx, "metadata: failed to synthesize fallback series structure", "component", "metadata",
 				"content_id", contentID, "error", err)
 		}
-		// The episodes kept their old order, so the refresh did not do what
-		// it was for: the caller records the failure (and a job fails).
-		if renumberErr != nil {
-			return nil, fmt.Errorf("metadata: renumber episodes: %w", renumberErr)
+		// The episodes kept their old order, or a shared child's art was not
+		// stored, so the refresh did not do what it was for: the caller
+		// records the failure (and a job fails).
+		if childErr != nil {
+			return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
 		}
 	}
 
@@ -7008,7 +7014,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		case err != nil:
 			slog.WarnContext(ctx, "metadata: renumbering episodes failed; episodes left as stored", "component", "metadata",
 				"series_id", seriesID, "error", err)
-			episodes, renumberErr = nil, err
+			episodes, renumberErr = nil, fmt.Errorf("renumbering episodes: %w", err)
 		default:
 			renumbered = true
 		}
