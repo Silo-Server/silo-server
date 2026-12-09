@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/queries/catalogRead", () => ({
-  useCatalogItemUnavailableEpisodes: () => ({ data: { episodes: missing } }),
+  useCatalogItemUnavailableEpisodes: () => missing,
   useCatalogItemDetail: () => ({ data: { tmdb_id: "1416" } }),
 }));
 vi.mock("@/hooks/queries/useRequests", () => ({

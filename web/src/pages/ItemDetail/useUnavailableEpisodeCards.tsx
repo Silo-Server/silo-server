@@ -39,7 +39,7 @@ export function useUnavailableEpisodeCards(
 ): EpisodeGridExtra[] {
   const t = useT();
   const { profile } = useCurrentProfile();
-  const { data: unavailableData } = useCatalogItemUnavailableEpisodes(item.content_id);
+  const unavailable = useCatalogItemUnavailableEpisodes(item.content_id);
   const { data: seriesDetail } = useCatalogItemDetail(item.series_id ?? undefined, libraryId);
   const spoilerPrefs = useEpisodeSpoilerPrefs();
   // Unfolded stacks, keyed by their first episode.
@@ -50,7 +50,7 @@ export function useUnavailableEpisodeCards(
 
   const split = episodesLoading
     ? { upcoming: [], missing: [] }
-    : splitUnavailableEpisodes(unavailableData?.episodes ?? [], episodes);
+    : splitUnavailableEpisodes(unavailable, episodes);
   const artFor = (episode: EpisodeListItem) =>
     unavailableArtwork(episode, item.poster_url, seriesDetail?.poster_url, {
       hideStills: spoilerPrefs.hideImages,
