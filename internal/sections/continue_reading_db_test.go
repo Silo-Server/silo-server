@@ -187,6 +187,9 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 		{"row set to the first library", nil, nil, []int{library}, catalog.AccessFilter{}, []string{present}},
 		// A row set to both libraries still counts only the ones the viewer may open.
 		{"both libraries, viewer allowed the first", nil, nil, []int{library, other}, catalog.AccessFilter{AllowedLibraryIDs: []int{library}}, []string{present}},
+		// Playback marks a file missing without a scan, so the membership stays
+		// until the next scan; the card still goes at once.
+		{"last file marked missing by playback", func() { exec(`UPDATE media_files SET missing_since = now() WHERE episode_id = $1`, present) }, nil, nil, catalog.AccessFilter{}, []string{deleted}},
 	} {
 		if tc.setup != nil {
 			tc.setup()

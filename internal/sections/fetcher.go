@@ -3251,11 +3251,13 @@ func episodeTargetConditions(contentIDs []string, libraryID *int, libraryIDs []i
 }
 
 // episodeInLibrariesSQL requires episode e to belong to a library filter
-// allows. A scan keeps an episode whose last file is deleted, but drops its
-// library membership once no present file, linked or spanning, serves it there,
-// as the series' episode list already reflects.
+// allows, with a present file, linked or spanning, serving it there. A scan
+// keeps an episode whose last file is deleted but drops that membership; a
+// playback that finds the file gone only marks it missing, so the membership
+// stays until the next scan and the file check covers the gap. The check runs
+// only for memberships in scope, against their own folder.
 func episodeInLibrariesSQL(filter catalog.AccessFilter, bind func(any) int) string {
-	conditions := []string{"el.episode_id = e.content_id"}
+	conditions := []string{"el.episode_id = e.content_id", "NOT (" + catalog.NoServingEpisodeFileSQL + ")"}
 	if filter.AllowedLibraryIDs != nil {
 		conditions = append(conditions, fmt.Sprintf("el.media_folder_id = ANY($%d)", bind(filter.AllowedLibraryIDs)))
 	}
