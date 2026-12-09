@@ -1565,13 +1565,19 @@ func appendSegmentBoundaryArgs(args []string, opts TranscodeOpts) []string {
 		gopSize := fmt.Sprintf("%d", opts.SegmentDuration*30)
 		args = append(args, "-g", gopSize, "-keyint_min", gopSize)
 	}
-	// QSV otherwise encodes force_key_frames requests as non-IDR intra frames.
-	// The HLS muxer cannot split independent segments on those frames, so a
-	// 23.976 fps source with a 60-frame GOP produces 2.5-5 second fragments and
-	// breaks the fixed-duration VOD manifest/restart timeline. Promote requested
-	// keyframes to IDRs so the muxer cuts at the requested boundaries.
-	if opts.HWAccel == transcodeHWQSV {
+	// QSV and NVENC otherwise encode force_key_frames requests as non-IDR intra
+	// frames, which FFmpeg does not flag as key packets. The HLS muxer cannot
+	// split independent segments on those frames, so a 23.976 fps source with a
+	// 60-frame GOP produces 2.5-5 second fragments and breaks the
+	// fixed-duration VOD manifest/restart timeline. Promote requested keyframes
+	// to IDRs so the muxer cuts at the requested boundaries. VAAPI and
+	// VideoToolbox already encode forced keyframes as IDRs.
+	switch opts.HWAccel {
+	case transcodeHWQSV:
 		args = append(args, "-forced_idr", "1")
+	case transcodeHWNVENC:
+		// NVENC spells the same option with a hyphen.
+		args = append(args, "-forced-idr", "1")
 	}
 
 	return args
