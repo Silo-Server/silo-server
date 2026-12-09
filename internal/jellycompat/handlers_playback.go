@@ -4652,8 +4652,9 @@ func applyCompatSubtitleDelivery(source *PlaybackMediaSource, profile DeviceProf
 			source.SupportsDirectPlay = false
 		}
 		if !text || !external || alwaysBurn {
-			// A remux or HLS copy can't carry this track, but the original
-			// file can, so direct stream stays with direct play (#5871).
+			// This selection rules out a remux or HLS copy, but direct play
+			// still delivers the track, in the original file or alongside it,
+			// so direct stream stays with direct play (#5871).
 			source.SupportsDirectStream = source.SupportsDirectStream && source.SupportsDirectPlay
 			source.progressiveRemuxFallback = false
 			source.SupportsTranscoding = source.CanBurnSubtitle && !track.External && !track.IndexOnly
