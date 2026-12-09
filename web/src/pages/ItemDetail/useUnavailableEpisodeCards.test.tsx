@@ -55,8 +55,8 @@ const season = {
   series_id: "series-1",
 } as unknown as ItemDetail & { type: "season" };
 
-function Grid() {
-  const cards = useUnavailableEpisodeCards(season, [episode(1), episode(8)], false);
+function Grid({ item = season }: { item?: ItemDetail & { type: "season" } }) {
+  const cards = useUnavailableEpisodeCards(item, [episode(1), episode(8)], false);
   return (
     <>
       {cards.map((card) => (
@@ -80,6 +80,16 @@ describe("useUnavailableEpisodeCards", () => {
     fold.focus();
     fireEvent.click(fold);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /4 missing episodes/ }));
+  });
+
+  it("folds stacks back when the page moves to another season", () => {
+    const { rerender } = render(<Grid />);
+    fireEvent.click(screen.getByRole("button", { name: /4 missing episodes/ }));
+    expect(screen.getAllByRole("button", { name: /^Fold 4 missing/ })).toHaveLength(2);
+    rerender(<Grid item={{ ...season, content_id: "season-2" }} />);
+    rerender(<Grid />);
+    expect(screen.queryAllByRole("button", { name: /^Fold 4 missing/ })).toHaveLength(0);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("sends one season request for a double click", () => {
