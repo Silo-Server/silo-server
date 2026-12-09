@@ -138,6 +138,7 @@ func (p *Provider) SeasonArtworkViews(ctx context.Context, req metadata.SeasonsR
 		var origin string
 		tier := len(seasonPosterNames(number))
 		poster := finder.findSeasonPoster(dirs, seriesRoots, number)
+		walked := finder.faultedSince(mark)
 		switch {
 		case poster != "":
 			tier = seasonPosterTier(poster, number)
@@ -148,7 +149,10 @@ func (p *Provider) SeasonArtworkViews(ctx context.Context, req metadata.SeasonsR
 				origin = showPath
 			}
 		}
-		slot.Known = !finder.faultedSince(mark) && (poster != "" || (showErr == nil && seasonErr == nil))
+		// A fault in the sidecar walk leaves the slot unknown, since a name it
+		// could not reach may outrank the poster. A fault in an NFO reference
+		// does so only when no reference resolved, as for an item.
+		slot.Known = !walked && (poster != "" || (!finder.faultedSince(mark) && showErr == nil && seasonErr == nil))
 		if poster != "" {
 			slot.Candidates = []metadata.LocalArtworkCandidate{{Source: poster, Tier: tier, Origin: origin}}
 		}
@@ -183,6 +187,7 @@ func (p *Provider) EpisodeArtworkViews(ctx context.Context, req metadata.Episode
 		mediaPaths = compactNFOPaths(mediaPaths)
 		mark := finder.faultMark()
 		nfoPath, parsed, thumb, err := findEpisodeSidecars(ctx, lookup, finder, mediaPaths, showFiles, req.SeasonNumber, number)
+		walked := finder.faultedSince(mark)
 		tier := 1
 		origin := ""
 		if thumb != "" {
@@ -198,7 +203,9 @@ func (p *Provider) EpisodeArtworkViews(ctx context.Context, req metadata.Episode
 				tier, origin = 2, nfoPath
 			}
 		}
-		slot := metadata.LocalArtworkSlot{Known: !finder.faultedSince(mark) && (thumb != "" || err == nil)}
+		// As for a season: a fault in an NFO reference leaves the slot unknown
+		// only when no reference resolved.
+		slot := metadata.LocalArtworkSlot{Known: !walked && (thumb != "" || (!finder.faultedSince(mark) && err == nil))}
 		if thumb != "" {
 			slot.Candidates = []metadata.LocalArtworkCandidate{{Source: thumb, Tier: tier, Origin: origin}}
 		}

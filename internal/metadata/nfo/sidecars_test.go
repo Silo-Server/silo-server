@@ -457,3 +457,71 @@ func TestArtworkViewTierAndAuthority(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) { tc.run(t, provider, root) })
 	}
 }
+
+// A season poster or episode still whose NFO names a first image that cannot be
+// examined (a path under a regular file fails with ENOTDIR) and then one that
+// resolves takes the second, as an item does: the slot is known and the second
+// is its candidate. When nothing resolves, the slot is unknown.
+func TestChildArtworkViewsTakeALaterNFOReferenceAfterAFault(t *testing.T) {
+	provider := NewProvider()
+	ctx := context.Background()
+	assertCandidate := func(t *testing.T, slot metadata.LocalArtworkSlot, want string) {
+		t.Helper()
+		if !slot.Known || len(slot.Candidates) != 1 {
+			t.Fatalf("slot = %+v, want known with the later reference as its one candidate", slot)
+		}
+		if got, _ := artworkFile(slot.Candidates[0].Source); got != want {
+			t.Errorf("candidate = %q, want %q", got, want)
+		}
+	}
+	assertUnknown := func(t *testing.T, slot metadata.LocalArtworkSlot) {
+		t.Helper()
+		if slot.Known || len(slot.Candidates) != 0 {
+			t.Errorf("slot = %+v, want unknown with no candidate: no reference resolved and one could not be examined", slot)
+		}
+	}
+
+	t.Run("season", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "Show")
+		season := filepath.Join(root, "Season 01")
+		episode := filepath.Join(season, "Show S01E01.mkv")
+		writeFile(t, episode, "video")
+		writeFile(t, filepath.Join(root, "Season 02", "Show S02E01.mkv"), "video")
+		writeFile(t, filepath.Join(root, "blocked"), "a file where a folder would be")
+		writeFile(t, filepath.Join(root, "custom.jpg"), "poster")
+		writeFile(t, filepath.Join(root, "tvshow.nfo"), `<tvshow><title>Show</title>
+			<thumb aspect="poster" type="season" season="1">blocked/poster.jpg</thumb>
+			<thumb aspect="poster" type="season" season="1">custom.jpg</thumb>
+			<thumb aspect="poster" type="season" season="2">blocked/poster.jpg</thumb></tvshow>`)
+		views := provider.SeasonArtworkViews(ctx, metadata.SeasonsRequest{
+			ContentType:          typeSeries,
+			SeriesRootPaths:      []string{root},
+			ShowFilePaths:        []string{episode},
+			SeasonDirectoryPaths: map[int][]string{1: {season}, 2: {filepath.Join(root, "Season 02")}},
+		})
+		assertCandidate(t, views[1][metadata.ArtworkSlotPoster], filepath.Join(root, "custom.jpg"))
+		assertUnknown(t, views[2][metadata.ArtworkSlotPoster])
+	})
+
+	t.Run("episode", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "Show")
+		season := filepath.Join(root, "Season 01")
+		e1 := filepath.Join(season, "Show S01E01.mkv")
+		e2 := filepath.Join(season, "Show S01E02.mkv")
+		writeFile(t, e1, "video")
+		writeFile(t, e2, "video")
+		writeFile(t, filepath.Join(season, "blocked"), "a file where a folder would be")
+		writeFile(t, filepath.Join(season, "custom.jpg"), "still")
+		writeFile(t, filepath.Join(season, "Show S01E01.nfo"), `<episodedetails><title>One</title>
+			<thumb>blocked/still.jpg</thumb><thumb>custom.jpg</thumb></episodedetails>`)
+		writeFile(t, filepath.Join(season, "Show S01E02.nfo"), `<episodedetails><title>Two</title>
+			<thumb>blocked/still.jpg</thumb></episodedetails>`)
+		views := provider.EpisodeArtworkViews(ctx, metadata.EpisodesRequest{
+			SeasonNumber:     1,
+			SeriesRootPaths:  []string{root},
+			EpisodeFilePaths: map[int][]string{1: {e1}, 2: {e2}},
+		})
+		assertCandidate(t, views[1][metadata.ArtworkSlotStill], filepath.Join(season, "custom.jpg"))
+		assertUnknown(t, views[2][metadata.ArtworkSlotStill])
+	})
+}
