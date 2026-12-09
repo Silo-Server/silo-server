@@ -300,3 +300,25 @@ func TestHTTPProxyPublicGETRouteRejectsNonCanonicalPaths(t *testing.T) {
 		t.Fatalf("PublicGETRoute(/public/ok) = (%v, %v), want (true, nil)", public, err)
 	}
 }
+
+func TestValidateCatalogManifestRejectsUncleanRoutePatterns(t *testing.T) {
+	baseManifest := func(routePath string) *pluginv1.PluginManifest {
+		m := testPluginManifest(t, "example.plugin", "1.0.0")
+		m.HttpRoutes = []*pluginv1.HttpRouteDescriptor{
+			{Method: http.MethodGet, Path: routePath, Access: "public"},
+		}
+		return m
+	}
+
+	for _, bad := range []string{"/callback/", "/a//b", "/x/./y", "/public/../admin", "/public/../*", "/public//*", `/public\a`} {
+		if err := ValidateCatalogManifest(baseManifest(bad)); err == nil {
+			t.Errorf("ValidateCatalogManifest(%q) = nil, want error", bad)
+		}
+	}
+
+	for _, good := range []string{"/", "/*", "/admin", "/public/*", "/assets/icons/*"} {
+		if err := ValidateCatalogManifest(baseManifest(good)); err != nil {
+			t.Errorf("ValidateCatalogManifest(%q) = %v, want nil", good, err)
+		}
+	}
+}

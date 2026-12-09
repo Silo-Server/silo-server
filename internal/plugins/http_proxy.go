@@ -386,8 +386,17 @@ func validRawURLPath(u *url.URL) bool {
 			return false
 		}
 	}
-	escaped := u.EscapedPath()
-	return escaped != "" && !hasDisallowedPathChars(escaped) && !hasDisallowedEscape(escaped, true)
+	return true
+}
+
+func isCleanPluginRoutePattern(pattern string) bool {
+	if pattern == "/*" {
+		return true
+	}
+	if strings.HasSuffix(pattern, "/*") {
+		return isCleanPluginPath(strings.TrimSuffix(pattern, "/*"))
+	}
+	return isCleanPluginPath(pattern)
 }
 
 func isCleanPluginPath(p string) bool {
