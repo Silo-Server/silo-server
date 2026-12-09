@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -430,23 +432,19 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 	at, title, contentID := "2026-01-02T03:04:05Z", "pilot", "episode-1"
 	continuation := &QueryCursor{Keys: []QueryCursorValue{{Kind: cursorKindTimestamp, Value: &at}, {Kind: cursorKindText, Value: &title}, {Kind: cursorKindText, Value: &contentID}}}
 	// A connection's cached statement switches to a generic plan after five
-	// calls, so both plans must keep the shape.
+	// calls, so both plans must keep the shape. Bound arguments plan as
+	// constants whatever plan_cache_mode says, so the generic pass asks for
+	// the generic plan by name.
 	for _, pass := range []struct {
 		mode  string
 		after *QueryCursor
-	}{{"force_custom_plan", nil}, {"force_custom_plan", continuation}, {"force_generic_plan", nil}, {"force_generic_plan", continuation}} {
+	}{{"custom", nil}, {"custom", continuation}, {"generic", nil}, {"generic", continuation}} {
 		after := pass.after
-		if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode = "+pass.mode); err != nil {
-			t.Fatal(err)
-		}
 		query, args, err := plan.cursorSQL(after)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var raw []byte
-		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
-			t.Fatal(err)
-		}
+		raw := explainStreamPlan(t, tx, pass.mode == "generic", query, args)
 		var explained []struct {
 			Plan explainNode `json:"Plan"`
 		}
@@ -454,7 +452,7 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 			t.Fatalf("decode plan: %v: %s", err, raw)
 		}
 		var merged []string
-		fenced := false
+		fenced, probed := false, false
 		var walk func(node explainNode, inSubPlan bool)
 		walk = func(node explainNode, inSubPlan bool) {
 			inSubPlan = inSubPlan || node.Parent == "SubPlan"
@@ -472,14 +470,20 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 				t.Errorf("continuation %v: %s read outside the merge and its probes: %s", after != nil, node.Relation, raw)
 			case inSubPlan && node.Index == "idx_uwp_profile_completed_cursor":
 				// Keyed by profile alone, that index reads the profile's
-				// whole finished progress for every play.
-				t.Errorf("%s, continuation %v: the newer-progress probe reads the completed-progress cursor index: %s", pass.mode, after != nil, raw)
+				// whole finished progress for every play or row probed.
+				t.Errorf("%s plan, continuation %v: %s probes the completed-progress cursor index: %s", pass.mode, after != nil, node.Alias, raw)
+			}
+			if node.Alias == "newer_uwp" {
+				probed = true
 			}
 			for _, child := range node.Plans {
 				walk(child, inSubPlan)
 			}
 		}
 		walk(explained[0].Plan, false)
+		if !probed {
+			t.Errorf("%s plan, continuation %v: no newer-progress probe: %s", pass.mode, after != nil, raw)
+		}
 		if !fenced {
 			t.Errorf("continuation %v: the catalog relation is planned with the plays, not per play: %s", after != nil, raw)
 		}
@@ -488,4 +492,27 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 			t.Fatalf("continuation %v: merged = %v, want %v: %s", after != nil, merged, want, raw)
 		}
 	}
+}
+
+// explainStreamPlan returns the JSON plan of query: the custom plan for its
+// arguments, or the generic plan a connection's cached statement switches to.
+func explainStreamPlan(t *testing.T, tx pgx.Tx, generic bool, query string, args []any) []byte {
+	t.Helper()
+	ctx := t.Context()
+	if !generic {
+		var raw []byte
+		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	results, err := tx.Conn().PgConn().Exec(ctx, "EXPLAIN (GENERIC_PLAN, FORMAT JSON) "+query).ReadAll()
+	if err != nil || len(results) != 1 || len(results[0].Rows) != 1 {
+		t.Fatalf("explain generic plan: %v", err)
+	}
+	raw := results[0].Rows[0][0]
+	if !bytes.Contains(raw, []byte("$1")) {
+		t.Fatalf("the generic plan binds no parameters: %s", raw)
+	}
+	return raw
 }
