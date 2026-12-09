@@ -247,6 +247,25 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 			t.Fatalf("page %+v, total %d", page, total)
 		}
 	})
+	t.Run("a two-character Chinese term still matches inside a name", func(t *testing.T) {
+		// A Chinese name runs together, so the given name follows the family
+		// name with no space before it.
+		personID := baseID + 500
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM item_people WHERE person_id = $1`, personID)
+			_, _ = pool.Exec(context.Background(), `DELETE FROM people WHERE id = $1`, personID)
+		})
+		exec(`INSERT INTO people(id,name) VALUES($1,'王小明')`, personID)
+		exec(`INSERT INTO item_people(id,content_id,person_id,kind) VALUES($1,$2,$1,1)`, personID, movie)
+		filter := AccessFilter{AllowedLibraryIDs: []int{movies, tv}}
+		page, _, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: "小明", Limit: 20, Filter: filter})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page) != 1 || page[0].ID != personID {
+			t.Fatalf("page %+v", page)
+		}
+	})
 }
 
 // TestPersonSearchRanksExactNamesFirstWithCustomPlansPostgres pins v2 people

@@ -1911,21 +1911,26 @@ type PersonSearchOptions struct {
 // credit counts when the viewer can see the parent series.
 //
 // A search term matches anywhere in the name, except that a one- or
-// two-character term matches only the start of the name or of a word after a
-// space. Search pages page through the visible matches in the order the
-// database finds them, each page sorted by name, rather than through all
-// matches in name order: putting every match in name order before the limit
-// reads thousands of people for a common term. The walk has no defined order,
-// so a plan change between requests can make a later page repeat or skip a
-// person; ordering it by ID costs a common term up to 0.3 s. A search never
-// counts its matches: with IncludeTotal the total is Offset plus the page
-// length, plus one more when the page is full so a client asks for the next
-// page.
+// two-character term in a script that separates words with spaces matches
+// only the start of the name or of a word after a space. Search pages page
+// through the visible matches in the order the database finds them, each page
+// sorted by name, rather than through all matches in name order: putting
+// every match in name order before the limit reads thousands of people for a
+// common term. The walk has no defined order, so a plan change, a concurrent
+// scan of people or an updated row between requests can make a later page
+// repeat or skip a person; ordering it by ID costs a common term up to 0.3 s.
+// A search never counts its matches: with IncludeTotal the total is Offset
+// plus the page length, plus one more when the page is full so a client asks
+// for the next page. A search inside one item (ContentID) is the exception:
+// it pages in name order with an exact total.
 func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts PersonSearchOptions) ([]models.Person, int, error) {
 	args := []any{}
 	argIdx := 1
 	scope := personCreditScope{LibraryID: opts.LibraryID, ContentID: opts.ContentID, Listed: true}
-	searchPage := opts.Term != "" && !opts.Exact
+	// A search inside one item stays on the EXISTS form, name order and exact
+	// count below: the item's few credits are the cheap place to start, and
+	// the walk would check the credits of every name match instead.
+	searchPage := opts.Term != "" && !opts.Exact && opts.ContentID == ""
 	from := "people p"
 	personConditions := []string{}
 	if searchPage {
@@ -1943,7 +1948,7 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	switch {
 	case opts.Exact:
 		addName("LOWER(p.name) = LOWER($%d)", opts.Term)
-	case opts.Term != "" && utf8.RuneCountInString(opts.Term) <= 2:
+	case opts.Term != "" && utf8.RuneCountInString(opts.Term) <= 2 && spaceSeparatedTerm(opts.Term):
 		// A substring this short matches most names and gives the trigram
 		// index nothing to narrow; the start of the name or of a word after
 		// a space does.
@@ -1965,7 +1970,7 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	where := strings.Join(personConditions, " AND ")
 	limit, offset := max(opts.Limit, 0), max(opts.Offset, 0)
 	var total int
-	if opts.IncludeTotal && opts.Term == "" {
+	if opts.IncludeTotal && !searchPage {
 		if err := r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM "+from+" WHERE "+where, args...).Scan(&total); err != nil {
 			return nil, 0, err
 		}
@@ -2001,13 +2006,26 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
-	if opts.IncludeTotal && opts.Term != "" {
+	if opts.IncludeTotal && searchPage {
 		total = offset + len(people)
 		if limit > 0 && len(people) == limit {
 			total++
 		}
 	}
 	return people, total, nil
+}
+
+// spaceSeparatedTerm reports whether term has no letter from a script that
+// writes a name without spaces between its parts. A two-character Chinese or
+// Japanese given name sits in the middle of the name, so such a term keeps
+// matching anywhere.
+func spaceSeparatedTerm(term string) bool {
+	for _, r := range term {
+		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar) {
+			return false
+		}
+	}
+	return true
 }
 
 // EnsureAccessible requires a credit on a visible video item before serving
