@@ -1370,6 +1370,7 @@ func NewPlaybackHandler(
 			FFmpegPath:              h.FFmpegPath,
 			HWAccel:                 h.HWAccel,
 			HWDevice:                h.localHWDevice(),
+			TranscodePreset:         h.transcodePreset(context.Background()),
 			SegmentRetentionSeconds: h.segmentRetentionSeconds(),
 		}
 	}
@@ -1505,6 +1506,23 @@ func (h *PlaybackHandler) localHWDevice() string {
 		return ""
 	}
 	return h.cfg.Playback.HWDevice
+}
+
+func (h *PlaybackHandler) transcodePreset(ctx context.Context) string {
+	if h.SettingsRepo != nil {
+		if v, err := h.SettingsRepo.Get(ctx, config.PlaybackTranscodePresetSettingKey); err == nil && strings.TrimSpace(v) != "" {
+			return config.PlaybackTranscodePreset(v)
+		}
+	}
+	if h.PlaybackConfig != nil {
+		if preset := strings.TrimSpace(h.PlaybackConfig().TranscodePreset); preset != "" {
+			return config.PlaybackTranscodePreset(preset)
+		}
+	}
+	if h.cfg != nil && strings.TrimSpace(h.cfg.Playback.TranscodePreset) != "" {
+		return config.PlaybackTranscodePreset(h.cfg.Playback.TranscodePreset)
+	}
+	return config.DefaultPlaybackTranscodePreset
 }
 
 func (h *PlaybackHandler) segmentRetentionSeconds() int {
@@ -1925,6 +1943,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		SourceVideoProgressive: playback.SourceVideoProgressive(file),
 		SourceVideoWidth:       sourceVideoWidth,
 		SourceVideoHeight:      sourceVideoHeight,
+		SourceFrameRate:        playback.FileFrameRate(file),
 		SeekSeconds:            initialSeekSeconds,
 		StreamOriginSeconds:    streamOriginSeconds,
 		CopySeekAnchorResolved: copySeekAnchorResolved,
@@ -1940,6 +1959,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		VideoSampleEntry:       compatSourceVideoSampleEntry(source),
 		SegmentDuration:        segmentDuration,
 		HWAccel:                h.remoteDispatchHWAccel(transcodeNodeURL),
+		TranscodePreset:        h.transcodePreset(ctx),
 		AudioTrackIndex:        compatAudioTrackIndexOrDefault(source),
 		RequireAudioTrack:      compatRequiresAudioTrack(source),
 		SourceAudioChannels:    compatHLSRecipeSourceAudioChannels(source),
@@ -2234,6 +2254,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		SourceVideoProgressive: reqBody.SourceVideoProgressive,
 		SourceVideoWidth:       reqBody.SourceVideoWidth,
 		SourceVideoHeight:      reqBody.SourceVideoHeight,
+		SourceFrameRate:        reqBody.SourceFrameRate,
 		SeekSeconds:            reqBody.SeekSeconds,
 		StreamOriginSeconds:    reqBody.StreamOriginSeconds,
 		CopySeekAnchorResolved: reqBody.CopySeekAnchorResolved,
@@ -2253,6 +2274,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		KeyframePlanned:        nodeResponse.KeyframePlanned,
 		KeyframePlanResume:     nodeResponse.KeyframePlanResume,
 		SegmentDuration:        reqBody.SegmentDuration,
+		TranscodePreset:        reqBody.TranscodePreset,
 		AudioTrackIndex:        reqBody.AudioTrackIndex,
 		RequireAudioTrack:      reqBody.RequireAudioTrack,
 		SourceAudioChannels:    reqBody.SourceAudioChannels,

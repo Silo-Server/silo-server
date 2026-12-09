@@ -231,3 +231,30 @@ func TestValidateAdminSettingsRequiresDurableRedisTransport(t *testing.T) {
 		t.Fatal("ValidateAdminSettings() accepted a malformed Redis URL")
 	}
 }
+
+func TestNormalizeAdminSettingTranscodePreset(t *testing.T) {
+	if got := adminSettingDefaults[PlaybackTranscodePresetSettingKey]; got != DefaultPlaybackTranscodePreset {
+		t.Fatalf("adminSettingDefaults[%q] = %q, want %q", PlaybackTranscodePresetSettingKey, got, DefaultPlaybackTranscodePreset)
+	}
+	if got := PlaybackTranscodePreset(""); got != DefaultPlaybackTranscodePreset {
+		t.Fatalf("PlaybackTranscodePreset(\"\") = %q, want %q", got, DefaultPlaybackTranscodePreset)
+	}
+	for input, want := range map[string]string{
+		"speed":      "speed",
+		"  QUALITY ": "quality",
+		"Balanced":   "balanced",
+	} {
+		got, err := NormalizeAdminSetting(PlaybackTranscodePresetSettingKey, input)
+		if err != nil {
+			t.Fatalf("NormalizeAdminSetting(%q) error = %v", input, err)
+		}
+		if got != want {
+			t.Fatalf("NormalizeAdminSetting(%q) = %q, want %q", input, got, want)
+		}
+	}
+	for _, invalid := range []string{"", "ultra"} {
+		if _, err := NormalizeAdminSetting(PlaybackTranscodePresetSettingKey, invalid); err == nil {
+			t.Fatalf("NormalizeAdminSetting(%q) accepted invalid transcode preset", invalid)
+		}
+	}
+}

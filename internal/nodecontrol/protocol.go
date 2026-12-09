@@ -119,6 +119,9 @@ type PlaybackConfig struct {
 	// TrickplayNodeCapacity is how many seek-preview runs the node admits at
 	// once (playback.trickplay_node_capacity).
 	TrickplayNodeCapacity int `json:"trickplay_node_capacity"`
+	// TranscodePreset is the cluster-wide SDR transcode preset
+	// (playback.transcode_preset): speed, balanced, or quality.
+	TranscodePreset string `json:"transcode_preset,omitempty"`
 }
 
 // DownloadConfig carries the node's prepared-download storage, its own
@@ -165,6 +168,7 @@ func (b *NodeConfigBody) ApplyTo(cfg *config.Config) {
 	cfg.Playback.TranscodeDir = b.Playback.TranscodeDir
 	cfg.Playback.SegmentRetentionSeconds = b.Playback.SegmentRetentionSeconds
 	cfg.Playback.TrickplayNodeCapacity = b.Playback.TrickplayNodeCapacity
+	cfg.Playback.TranscodePreset = b.Playback.TranscodePreset
 	cfg.Playback.SubtitleSyncNodeCapacity = b.Subtitles.SyncNodeCapacity
 	cfg.Download.ArtifactDir = b.Download.ArtifactDir
 	cfg.Download.ArtifactMaxBytes = b.Download.ArtifactMaxBytes

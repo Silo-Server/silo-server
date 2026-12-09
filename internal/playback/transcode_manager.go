@@ -36,6 +36,7 @@ type TranscodeRuntimeConfig struct {
 	HWAccel                 string
 	HWDevice                string
 	SegmentRetentionSeconds int
+	TranscodePreset         string
 }
 
 // sessionReconstructor is the SessionManager capability used to re-register a
@@ -1099,6 +1100,9 @@ func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID
 	opts.HWAccel = cfg.HWAccel
 	opts.HWDevice = cfg.HWDevice
 	opts.SegmentRetentionSeconds = cfg.SegmentRetentionSeconds
+	if opts.TranscodePreset == "" && cfg.TranscodePreset != "" {
+		opts.TranscodePreset = cfg.TranscodePreset
+	}
 
 	// Serialize before taking a global pacing slot. A reconstruct stalled behind
 	// another start for this session must not consume capacity needed by unrelated
