@@ -605,8 +605,10 @@ the prefix of a deleted account. A server with no avatar store takes no lock and
 removes nothing.
 
 A library poster upload that is a still JPEG, PNG or WebP within 1920×1080,
-after EXIF rotation, is stored as uploaded. Anything else is re-encoded to a
-WebP within that box, converted to sRGB and without metadata. The key is
+after EXIF rotation, is stored as uploaded once its pixel data decodes. A
+larger or animated one, or a GIF, is re-encoded to a WebP within that box,
+turned upright, converted to sRGB and without metadata; other formats are
+refused. The key is
 `library-posters/{id}/poster/original.{sha256}{ext}`, where `sha256` is the
 digest of the stored bytes and `ext` is `.jpg`, `.png` or `.webp` for their
 format, so the same upload always gives the same key.

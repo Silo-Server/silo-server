@@ -55,7 +55,8 @@ const outputProfile = "srgb"
 // another profile (Adobe RGB, Display P3) is converted from it first or it
 // would be read as sRGB and look washed out. libvips converts only a source
 // with a profile, and ignores a corrupt profile or one that does not match
-// the image's bands.
+// the image's bands. A source with a grey profile has been converted already
+// (prepareSource).
 func process(data []byte, opts bimg.Options) ([]byte, error) {
 	opts.OutputICC = outputProfile
 	return bimg.NewImage(data).Process(opts)
@@ -106,7 +107,7 @@ func SourceUnusable(err error, data []byte) bool {
 // than a target width are re-encoded without upscaling. All resizes operate on
 // the original bytes to avoid compounding quality loss.
 func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
-	size, release, err := reserveSource(data)
+	src, size, release, err := openSource(data)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +123,7 @@ func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
 		StripMetadata: true,
 	}
 	fitWithin(&originalOptions, size, MaxCachedOriginalDimension)
-	original, err := process(data, originalOptions)
+	original, err := process(src, originalOptions)
 	if err != nil {
 		return nil, fmt.Errorf("imageutil: encode original: %w", err)
 	}
@@ -150,7 +151,7 @@ func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
 			// own buffer. Compare both dimensions: tall originals may be capped.
 			out = bytes.Clone(previousOutput)
 		} else {
-			out, err = process(data, opts)
+			out, err = process(src, opts)
 			if err != nil {
 				return nil, fmt.Errorf("imageutil: resize to w%d: %w", w, err)
 			}
@@ -188,7 +189,7 @@ func CheckImage(data []byte) error {
 // for callers that store that one variant and no original. Narrower sources
 // keep their width.
 func EncodeWebPWidth(data []byte, width int) ([]byte, error) {
-	size, release, err := reserveSource(data)
+	src, size, release, err := openSource(data)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +202,7 @@ func EncodeWebPWidth(data []byte, width int) ([]byte, error) {
 	if size.Width > width {
 		opts.Width = width
 	}
-	out, err := process(data, opts)
+	out, err := process(src, opts)
 	if err != nil {
 		return nil, fmt.Errorf("imageutil: resize to w%d: %w", width, err)
 	}
@@ -260,26 +261,35 @@ func EncodeWebPWithin(data []byte, maxWidth, maxHeight int) (out []byte, width, 
 
 // KeepOrEncodeWebPWithin returns the bytes an upload is stored as and their
 // media type. A still JPEG, PNG or WebP that fits within maxWidth×maxHeight
-// as drawn is kept byte for byte, metadata included, once it passes
-// CheckImage. Anything else is re-encoded by EncodeWebPWithin and is
-// image/webp.
+// as drawn is kept byte for byte, metadata included, once its pixel data
+// decodes (checkKept). Anything else is re-encoded as EncodeWebPWithin does
+// and is image/webp.
 func KeepOrEncodeWebPWithin(data []byte, maxWidth, maxHeight int) (out []byte, mediaType string, err error) {
-	if mediaType, ok := keepableType(data, maxWidth, maxHeight); ok {
-		if err := CheckImage(data); err != nil {
+	meta, err := readHeader(data)
+	if err != nil {
+		return nil, "", err
+	}
+	if mediaType, ok := keepableType(data, meta, maxWidth, maxHeight); ok {
+		if err := checkKept(data, meta.Size); err != nil {
 			return nil, "", err
 		}
 		return data, mediaType, nil
 	}
-	out, _, _, err = EncodeWebPWithin(data, maxWidth, maxHeight)
+	src, size, release, err := prepareSource(data, meta)
+	if err != nil {
+		return nil, "", err
+	}
+	defer release()
+	out, _, _, err = encodeSourceWithin(src, size, bimg.Options{Type: bimg.WEBP, Quality: webpQuality, StripMetadata: true}, "webp", maxWidth, maxHeight)
 	return out, "image/webp", err
 }
 
-// keepableType returns data's media type when data is a still JPEG, PNG or
-// WebP that fits within maxWidth×maxHeight after EXIF auto-rotation.
-func keepableType(data []byte, maxWidth, maxHeight int) (string, bool) {
-	format := bimg.DetermineImageType(data)
+// keepableType returns the media type of data, whose header is meta, when
+// data is a still JPEG, PNG or WebP that fits within maxWidth×maxHeight after
+// EXIF auto-rotation.
+func keepableType(data []byte, meta bimg.ImageMetadata, maxWidth, maxHeight int) (string, bool) {
 	var still bool
-	switch format {
+	switch bimg.DetermineImageType(data) {
 	case bimg.JPEG:
 		still = true
 	case bimg.PNG:
@@ -287,18 +297,30 @@ func keepableType(data []byte, maxWidth, maxHeight int) (string, bool) {
 	case bimg.WEBP:
 		still = !animatedWebP(data)
 	}
-	if !still {
+	size := drawnSize(meta)
+	if !still || size.Width > maxWidth || size.Height > maxHeight {
 		return "", false
 	}
-	size, err := bimg.NewImage(data).Size()
+	return "image/" + meta.Type, true
+}
+
+// checkKept checks an upload stored as uploaded, inside a reservation in the
+// decode budget for its stored size: libvips decodes all its pixel data,
+// and a JPEG or PNG also passes PixelDataUndecodable, which is stricter about
+// damaged data. A failure wraps ErrInvalidImage, or is ErrBusy.
+func checkKept(data []byte, size bimg.ImageSize) error {
+	release, err := decodes().reserve(size)
 	if err != nil {
-		return "", false
+		return err
 	}
-	size = orientedSize(data, size)
-	if size.Width > maxWidth || size.Height > maxHeight {
-		return "", false
+	defer release()
+	if err := decodeAll(data); err != nil {
+		return err
 	}
-	return "image/" + bimg.ImageTypeName(format), true
+	if PixelDataUndecodable(data) {
+		return fmt.Errorf("%w: its pixel data does not decode", ErrInvalidImage)
+	}
+	return nil
 }
 
 // animatedWebP reports whether data is a WebP whose VP8X header, which must
@@ -331,12 +353,17 @@ func animatedPNG(data []byte) bool {
 // source libvips cannot read, or of a size the node does not accept, wraps
 // ErrInvalidImage.
 func encodeWithin(data []byte, opts bimg.Options, format string, maxWidth, maxHeight int) (out []byte, width, height int, err error) {
-	size, release, err := reserveSource(data)
+	src, size, release, err := openSource(data)
 	if err != nil {
 		return nil, 0, 0, err
 	}
 	defer release()
-	size = orientedSize(data, size)
+	return encodeSourceWithin(src, size, opts, format, maxWidth, maxHeight)
+}
+
+// encodeSourceWithin is encodeWithin for src, from prepareSource, whose size
+// as drawn is size.
+func encodeSourceWithin(src []byte, size bimg.ImageSize, opts bimg.Options, format string, maxWidth, maxHeight int) (out []byte, width, height int, err error) {
 	// Constrain only the binding edge so libvips keeps the aspect ratio.
 	if size.Width*maxHeight >= size.Height*maxWidth {
 		if size.Width > maxWidth {
@@ -345,7 +372,7 @@ func encodeWithin(data []byte, opts bimg.Options, format string, maxWidth, maxHe
 	} else if size.Height > maxHeight {
 		opts.Height = maxHeight
 	}
-	out, err = process(data, opts)
+	out, err = process(src, opts)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("imageutil: encode %s: %w", format, err)
 	}
@@ -356,22 +383,12 @@ func encodeWithin(data []byte, opts bimg.Options, format string, maxWidth, maxHe
 	return out, outSize.Width, outSize.Height, nil
 }
 
-// orientedSize is size, the stored dimensions Size reports, as libvips draws
-// data after EXIF auto-rotation: orientations 5 to 8 turn the image a quarter
-// turn, which swaps its width and height.
-func orientedSize(data []byte, size bimg.ImageSize) bimg.ImageSize {
-	if meta, err := bimg.NewImage(data).Metadata(); err == nil && meta.Orientation >= 5 && meta.Orientation <= 8 {
-		size.Width, size.Height = size.Height, size.Width
-	}
-	return size
-}
-
 // GenerateSquareVariants center-crops the source image to a square and returns
 // a square original plus resized square variants, all encoded as WebP. The
 // original is capped at MaxCachedOriginalDimension, because libwebp holds the
 // whole picture while it encodes.
 func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
-	size, release, err := reserveSource(data)
+	src, size, release, err := openSource(data)
 	if err != nil {
 		return nil, err
 	}
@@ -380,7 +397,7 @@ func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
 	squareSize := min(size.Width, size.Height)
 
 	variants := make([]Variant, 0, len(sizes)+1)
-	original, err := encodeSquare(data, min(squareSize, MaxCachedOriginalDimension), squareSize)
+	original, err := encodeSquare(src, min(squareSize, MaxCachedOriginalDimension), squareSize)
 	if err != nil {
 		return nil, fmt.Errorf("imageutil: encode square original: %w", err)
 	}
@@ -394,7 +411,7 @@ func GenerateSquareVariants(data []byte, sizes []int) (*VariantResult, error) {
 		if square <= 0 {
 			continue
 		}
-		out, err := encodeSquare(data, square, squareSize)
+		out, err := encodeSquare(src, square, squareSize)
 		if err != nil {
 			return nil, fmt.Errorf("imageutil: resize square to %d: %w", square, err)
 		}
@@ -521,7 +538,7 @@ func decodeWithinBudget(data []byte) (image.Image, error) {
 }
 
 func normalizeThumbhashSource(data []byte) ([]byte, error) {
-	size, release, err := reserveSource(data)
+	src, size, release, err := openSource(data)
 	if err != nil {
 		return nil, err
 	}
@@ -531,7 +548,7 @@ func normalizeThumbhashSource(data []byte) ([]byte, error) {
 		StripMetadata: true,
 	}
 	fitWithin(&opts, size, thumbhashSourceDimension)
-	out, err := process(data, opts)
+	out, err := process(src, opts)
 	if err != nil {
 		return nil, fmt.Errorf("imageutil: normalize thumbhash source: %w", err)
 	}
