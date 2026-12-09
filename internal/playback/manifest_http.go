@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"io"
 	"net/http"
 	"strconv"
 
@@ -15,10 +16,11 @@ const hlsManifestMinEncodedBytes = 256
 
 // ManifestRelayAcceptEncoding returns the Accept-Encoding a pass-through relay
 // sends upstream for an HLS playlist: the client's own weights for the codings
-// httpstream produces (httpstream.RelayAcceptEncoding). The node then picks a
-// coding the client accepts, or identity, and the relay passes the body on
-// unchanged. Setting the field also keeps Go's http.Transport from asking for
-// gzip itself and decoding the body, which drops Content-Length.
+// httpstream produces (httpstream.RelayAcceptEncoding). A node then answers
+// in a coding the client accepts, and the relay passes the body on unchanged;
+// RecodeRelayedManifest catches the answers a node from before zstd and br
+// gives. Setting the field also keeps Go's http.Transport from asking for gzip
+// itself and decoding the body, which drops Content-Length.
 func ManifestRelayAcceptEncoding(r *http.Request) string {
 	if r == nil {
 		return "identity"
@@ -26,11 +28,34 @@ func ManifestRelayAcceptEncoding(r *http.Request) string {
 	return httpstream.RelayAcceptEncoding(r.Header.Values("Accept-Encoding"))
 }
 
+// RecodeRelayedManifest checks a node's 200 playlist answer to a pass-through
+// relay that asked with ManifestRelayAcceptEncoding. When the node's coding is
+// one the client of r accepts, it reads nothing and reports recode false: the
+// relay forwards resp unchanged. Otherwise it returns the decoded playlist,
+// which the relay writes with WriteHLSManifest after copying the node's
+// headers; WriteHLSManifest encodes it for the client, or sends identity when
+// the client accepts no coding it produces. A node from before zstd and br
+// needs this: it answers a client that refuses identity with identity unless
+// the client takes gzip and the playlist is 1 KiB or more.
+func RecodeRelayedManifest(r *http.Request, resp *http.Response) (playlist []byte, recode bool, err error) {
+	coding := resp.Header.Get("Content-Encoding")
+	if httpstream.CodingAcceptable(r.Header.Values("Accept-Encoding"), coding) {
+		return nil, false, nil
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, true, err
+	}
+	playlist, err = httpstream.DecodeBody(coding, body)
+	return playlist, true, err
+}
+
 // WriteHLSManifest writes an in-memory HLS playlist with an explicit
 // Content-Length, encoded in the coding the request's Accept-Encoding weights
 // highest (zstd, br or gzip, negotiated as the API compressor negotiates).
 // A playlist shorter than 256 bytes, or one the coding does not shrink, goes
-// out as identity unless the request refuses identity.
+// out as identity unless the request refuses identity. It replaces any
+// Content-Encoding the caller copied from an upstream answer.
 //
 // A caller may set Content-Type first (the default is
 // application/vnd.apple.mpegurl). A caller that sets its own Cache-Control
@@ -48,6 +73,7 @@ func WriteHLSManifest(w http.ResponseWriter, r *http.Request, manifest []byte) {
 		h.Set("Pragma", "no-cache")
 	}
 	httpstream.AddVary(h, "Accept-Encoding")
+	h.Del("Content-Encoding")
 
 	var acceptEncoding []string
 	if r != nil {

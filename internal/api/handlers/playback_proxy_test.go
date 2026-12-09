@@ -16,8 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/klauspost/compress/zstd"
-
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -436,35 +435,11 @@ func TestRelayToTranscodeNodeRefusesNodeRedirectsOnNativeV2(t *testing.T) {
 
 func decodeRelayManifestBody(t *testing.T, encoding string, body []byte) []byte {
 	t.Helper()
-	switch encoding {
-	case "":
-		return body
-	case "gzip":
-		zr, err := gzip.NewReader(bytes.NewReader(body))
-		if err != nil {
-			t.Fatalf("gzip.NewReader: %v", err)
-		}
-		plain, err := io.ReadAll(zr)
-		_ = zr.Close()
-		if err != nil {
-			t.Fatalf("gunzip: %v", err)
-		}
-		return plain
-	case "zstd":
-		zr, err := zstd.NewReader(bytes.NewReader(body))
-		if err != nil {
-			t.Fatalf("zstd.NewReader: %v", err)
-		}
-		plain, err := io.ReadAll(zr)
-		zr.Close()
-		if err != nil {
-			t.Fatalf("unzstd: %v", err)
-		}
-		return plain
-	default:
-		t.Fatalf("unexpected Content-Encoding %q", encoding)
-		return nil
+	plain, err := httpstream.DecodeBody(encoding, body)
+	if err != nil {
+		t.Fatalf("decode %q body: %v", encoding, err)
 	}
+	return plain
 }
 
 func writeGzippedRelayError(w http.ResponseWriter, status int, msg string) {
@@ -479,9 +454,9 @@ func writeGzippedRelayError(w http.ResponseWriter, status int, msg string) {
 	_, _ = w.Write(buf.Bytes())
 }
 
-// manifestRelayNode is a fake transcode node that serves a long VOD playlist
-// through playback.WriteHLSManifest, or a gzipped 503 once failing is set, and
-// records what the last manifest request asked for and what it sent.
+// manifestRelayNode is a fake transcode node that serves its playlist with
+// write, or a gzipped 503 once failing is set, and records what the last
+// manifest request asked for and what it sent.
 type manifestRelayNode struct {
 	*httptest.Server
 	playlist []byte
@@ -493,15 +468,21 @@ type manifestRelayNode struct {
 	failing   bool
 }
 
-func newManifestRelayNode(t *testing.T) *manifestRelayNode {
-	t.Helper()
+// longRelayPlaylist is a 120-segment VOD playlist, over the 1 KiB a node from
+// before zstd and br needed before it gzipped.
+func longRelayPlaylist() []byte {
 	var b strings.Builder
 	b.WriteString("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"segment/init.mp4\"\n")
 	for i := range 120 {
 		fmt.Fprintf(&b, "#EXTINF:2.002000,\nsegment/seg_%05d.m4s\n", i)
 	}
 	b.WriteString("#EXT-X-ENDLIST\n")
-	n := &manifestRelayNode{playlist: []byte(b.String())}
+	return []byte(b.String())
+}
+
+func newManifestRelayNode(t *testing.T, write func(http.ResponseWriter, *http.Request, []byte), playlist []byte) *manifestRelayNode {
+	t.Helper()
+	n := &manifestRelayNode{playlist: playlist}
 	n.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n.mu.Lock()
 		n.accept = r.Header.Get("Accept-Encoding")
@@ -512,7 +493,7 @@ func newManifestRelayNode(t *testing.T) *manifestRelayNode {
 			return
 		}
 		rec := httptest.NewRecorder()
-		playback.WriteHLSManifest(rec, r, n.playlist)
+		write(rec, r, n.playlist)
 		n.mu.Lock()
 		n.sentEnc, n.sentBytes = rec.Header().Get("Content-Encoding"), rec.Body.Len()
 		n.mu.Unlock()
@@ -528,6 +509,29 @@ func newManifestRelayNode(t *testing.T) *manifestRelayNode {
 	return n
 }
 
+// writeOldNodeManifest is WriteHLSManifest as a node from before zstd and br
+// ran it: gzip at level 1 for a playlist of 1 KiB or more when the request
+// negotiates gzip, and identity otherwise.
+func writeOldNodeManifest(w http.ResponseWriter, r *http.Request, playlist []byte) {
+	h := w.Header()
+	h.Set("Content-Type", "application/vnd.apple.mpegurl")
+	h.Set("Cache-Control", "no-store, no-transform, max-age=0")
+	h.Set("Pragma", "no-cache")
+	h.Add("Vary", "Accept-Encoding")
+	body := playlist
+	if len(playlist) >= 1024 && httpstream.AcceptsGzip(r.Header.Values("Accept-Encoding")) {
+		var buf bytes.Buffer
+		gz, _ := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+		_, _ = gz.Write(playlist)
+		_ = gz.Close()
+		h.Set("Content-Encoding", "gzip")
+		body = buf.Bytes()
+	}
+	h.Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+}
+
 func (n *manifestRelayNode) last() (accept, sentEnc string, sentBytes int) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -539,7 +543,7 @@ func (n *manifestRelayNode) last() (accept, sentEnc string, sentBytes int) {
 // leaking the node's Content-Encoding, on a 200 or an error.
 func TestRelayToTranscodeNodeRewrittenManifestCodings(t *testing.T) {
 	const secret = "proxy-test-secret"
-	node := newManifestRelayNode(t)
+	node := newManifestRelayNode(t, playback.WriteHLSManifest, longRelayPlaylist())
 	token, err := streamtoken.Sign(streamtoken.Claims{SessionID: "public", HLSVariableSubstitution: true}, secret, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -593,7 +597,7 @@ func TestRelayToTranscodeNodeRewrittenManifestCodings(t *testing.T) {
 // and forwards the node's bytes and length unchanged.
 func TestRelayToTranscodeNodePassThroughManifestCodings(t *testing.T) {
 	const secret = "proxy-test-secret"
-	node := newManifestRelayNode(t)
+	node := newManifestRelayNode(t, playback.WriteHLSManifest, longRelayPlaylist())
 	handler := &PlaybackHandler{JWTSecret: secret, NodeKeys: nodeauthtest.SameKey(secret)}
 
 	for _, tc := range []struct {
@@ -619,6 +623,57 @@ func TestRelayToTranscodeNodePassThroughManifestCodings(t *testing.T) {
 			}
 			if rr.Body.Len() != gotNodeBytes || rr.Header().Get("Content-Length") != strconv.Itoa(gotNodeBytes) {
 				t.Fatalf("downstream body %d bytes, Content-Length %q; node sent %d", rr.Body.Len(), rr.Header().Get("Content-Length"), gotNodeBytes)
+			}
+		})
+	}
+}
+
+// Behind a node from before zstd and br, both relay paths answer in a coding
+// the client accepts. The pass-through relay encodes the node's identity
+// answer again for a client that refuses identity, sends identity when the
+// client accepts nothing it produces, and forwards a gzip answer the client
+// accepts unchanged; the rewriting relay always encodes for the client.
+func TestRelayToTranscodeNodeManifestFromOldNode(t *testing.T) {
+	const secret = "proxy-test-secret"
+	long := newManifestRelayNode(t, writeOldNodeManifest, longRelayPlaylist())
+	short := newManifestRelayNode(t, writeOldNodeManifest, []byte("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-STREAM-INF:BANDWIDTH=5000000,CODECS=\"avc1.640028,mp4a.40.2\"\nstream.m3u8\n"))
+	token, err := streamtoken.Sign(streamtoken.Claims{SessionID: "public"}, secret, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := &PlaybackHandler{JWTSecret: secret, NodeKeys: nodeauthtest.SameKey(secret)}
+
+	for _, tc := range []struct {
+		name                 string
+		node                 *manifestRelayNode
+		query, clientAccept  string
+		wantNodeEnc, wantEnc string
+	}{
+		{name: "pass-through, br without identity", node: long, clientAccept: "br, identity;q=0", wantNodeEnc: "", wantEnc: "br"},
+		{name: "pass-through, short playlist, gzip without identity", node: short, clientAccept: "gzip, identity;q=0", wantNodeEnc: "", wantEnc: "gzip"},
+		{name: "pass-through, gzip client", node: long, clientAccept: "gzip, identity;q=0", wantNodeEnc: "gzip", wantEnc: "gzip"},
+		{name: "pass-through, nothing offered", node: long, clientAccept: "deflate, identity;q=0", wantNodeEnc: "", wantEnc: ""},
+		{name: "rewritten, br without identity", node: long, query: "?st=" + token, clientAccept: "br, identity;q=0", wantNodeEnc: "gzip", wantEnc: "br"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := withPlaybackRouteParam(httptest.NewRequest(http.MethodGet, "/playback/transcode/public/master.m3u8"+tc.query, nil), "session_id", "public")
+			req.Header.Set("Accept-Encoding", tc.clientAccept)
+			rr := httptest.NewRecorder()
+			if err := handler.relayToTranscodeNode(rr, req, tc.node.URL, "/transcode/remote/master.m3u8"); err != nil {
+				t.Fatalf("relay error = %v", err)
+			}
+			if _, gotNodeEnc, _ := tc.node.last(); gotNodeEnc != tc.wantNodeEnc {
+				t.Fatalf("node sent Content-Encoding %q, want %q", gotNodeEnc, tc.wantNodeEnc)
+			}
+			if rr.Code != http.StatusOK || rr.Header().Get("Content-Encoding") != tc.wantEnc || rr.Header().Get("Content-Length") != strconv.Itoa(rr.Body.Len()) {
+				t.Fatalf("downstream = (%d, enc=%q, cl=%q len=%d), want (200, %q)", rr.Code, rr.Header().Get("Content-Encoding"), rr.Header().Get("Content-Length"), rr.Body.Len(), tc.wantEnc)
+			}
+			plain := decodeRelayManifestBody(t, tc.wantEnc, rr.Body.Bytes())
+			if tc.query == "" && !bytes.Equal(plain, tc.node.playlist) {
+				t.Fatalf("relayed playlist differs from the node's:\n%s", plain[:min(len(plain), 400)])
+			}
+			if tc.query != "" && !strings.Contains(string(plain), "segment/seg_00119.m4s?st="+token) {
+				t.Fatalf("rewritten playlist missing the stream token:\n%s", plain[:min(len(plain), 400)])
 			}
 		})
 	}
