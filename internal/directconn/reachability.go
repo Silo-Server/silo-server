@@ -33,11 +33,27 @@ type outsideRecord struct {
 	stun []netip.AddrPort
 	// at is the latest outside last-pong time. It never decreases.
 	at time.Time
+	// endpoints is the last list the engine reported, and haveEndpoints is set
+	// once one has been stored.
+	endpoints     []engine.Endpoint
+	haveEndpoints bool
 }
 
 func (r *outsideRecord) setSTUN(endpoints []netip.AddrPort) {
 	r.mu.Lock()
 	r.stun = endpoints
+	r.mu.Unlock()
+}
+
+// setEndpoints stores the engine's registered endpoint list. A failed read keeps
+// the previous list.
+func (r *outsideRecord) setEndpoints(e engineHandle) {
+	endpoints, err := e.Endpoints()
+	if err != nil {
+		return
+	}
+	r.mu.Lock()
+	r.endpoints, r.haveEndpoints = endpoints, true
 	r.mu.Unlock()
 }
 
@@ -48,6 +64,13 @@ func (r *outsideRecord) raise(t time.Time) {
 		r.at = t
 	}
 	r.mu.Unlock()
+}
+
+// readEndpoints returns the stored endpoint list and whether one has been stored.
+func (r *outsideRecord) readEndpoints() ([]engine.Endpoint, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.endpoints, r.haveEndpoints
 }
 
 func (r *outsideRecord) read() (stun []netip.AddrPort, at time.Time) {

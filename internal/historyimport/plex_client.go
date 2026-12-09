@@ -239,6 +239,10 @@ type PlexItem struct {
 	ViewCount            int       `json:"viewCount"`
 	LastViewedAt         int64     `json:"lastViewedAt"`
 	Guid                 PlexGuids `json:"Guid"`
+	// UserRating is the token's account's own rating, from 0 to 10, and
+	// LastRatedAt when it was made. Plex reports them only for that account.
+	UserRating  float64 `json:"userRating"`
+	LastRatedAt int64   `json:"lastRatedAt"`
 }
 
 func (item PlexItem) retainedSize() int64 {
@@ -321,11 +325,14 @@ const (
 
 	plexFilterWatched    = "unwatched"
 	plexFilterInProgress = "inProgress"
+	// plexFilterRated keeps items the account rated: Plex reads
+	// "userRating>>=0" as a rating greater than zero.
+	plexFilterRated = "userRating>>"
 )
 
 func plexFilterValue(filterKey string) string {
 	switch filterKey {
-	case plexFilterWatched:
+	case plexFilterWatched, plexFilterRated:
 		return "0"
 	case plexFilterInProgress:
 		return "1"

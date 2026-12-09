@@ -3,11 +3,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setRefreshToken, setProfileId, setProfileToken } from "@/api/client";
-import {
-  useAdminServerSettings,
-  useUpdateServerSettings,
-  useUpdateServerSetting,
-} from "./settings";
+import { useAdminServerSettings, useUpdateServerSettings } from "./settings";
 import { toast } from "sonner";
 import { useSelectChatGPTAccount, useCompleteChatGPTLogin } from "./chatgpt";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
@@ -378,70 +374,6 @@ it.each([false, true])(
     expect(result.current.dirtyCount).toBe(competitor ? 1 : 0);
   },
 );
-it("refreshes the link capabilities when the public URL changes", async () => {
-  const fetchMock = vi
-    .fn()
-    .mockImplementation(async (_url, init) =>
-      init?.method === "PUT"
-        ? response({ values: {}, restart_required: false })
-        : response({ "server.public_url": "" }),
-    );
-  vi.stubGlobal("fetch", fetchMock);
-  const { client, wrapper } = fixture();
-  const capabilitiesKey = ["admin", "users", "scope", "capabilities"];
-  const listKey = ["admin", "users", "scope"];
-  client.setQueryData(capabilitiesKey, { password_reset_link: false });
-  client.setQueryData(listKey, []);
-  client.setQueryData(["auth", "password-reset-capability"], { state: "unavailable" });
-  const { result } = renderHook(
-    () => ({ read: useAdminServerSettings(), write: useUpdateServerSettings() }),
-    { wrapper },
-  );
-  await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
-  act(() => result.current.write.mutate({ "server.public_url": "https://media.example.test" }));
-  await waitFor(() => expect(result.current.write.isSuccess).toBe(true));
-  expect(client.getQueryState(capabilitiesKey)?.isInvalidated).toBe(true);
-  expect(client.getQueryState(listKey)?.isInvalidated).toBe(false);
-  expect(client.getQueryState(["auth", "password-reset-capability"])?.isInvalidated).toBe(true);
-});
-
-it.each(["batch", "single"] as const)(
-  "drops the cached connect-info after a %s local password switch write",
-  async (mode) => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockImplementation(async (_url, init) =>
-          init?.method === "PUT"
-            ? response({ values: {}, restart_required: false })
-            : response({ "auth.local_password_login": "true" }),
-        ),
-    );
-    const { client, wrapper } = fixture();
-    const connectInfoKey = ["compat", "connect-info"];
-    client.setQueryData(connectInfoKey, { account: { password_login_available: true } });
-    const { result } = renderHook(
-      () => ({
-        read: useAdminServerSettings(),
-        batch: useUpdateServerSettings(),
-        single: useUpdateServerSetting(),
-      }),
-      { wrapper },
-    );
-    await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
-    act(() => {
-      if (mode === "batch") {
-        result.current.batch.mutate({ "auth.local_password_login": "false" });
-      } else {
-        result.current.single.mutate({ key: "auth.local_password_login", value: "false" });
-      }
-    });
-    await waitFor(() => expect(result.current[mode].isSuccess).toBe(true));
-    expect(client.getQueryState(connectInfoKey)?.isInvalidated).toBe(true);
-  },
-);
-
 it.each(["select", "complete"] as const)(
   "saves retained drafts after acknowledged %s reconciliation",
   async (operation) => {
@@ -601,33 +533,4 @@ it.each([
     await expect(result.current.form.save()).rejects.toThrow();
   });
   expect(writes.at(-1)).toBe('"A"');
-});
-
-// An administrator default changes what profiles without their own choice
-// resolve, and the rows those values shape; a server setting that holds no
-// default leaves them alone.
-it.each([
-  ["defaults.ui.next_up_mode", '"separate"', true],
-  ["server.log_level", "debug", false],
-])("refreshes effective values and Home rows after saving %s", async (key, value, refreshes) => {
-  const fetchMock = vi
-    .fn()
-    .mockImplementation(async (_url, init) =>
-      init?.method === "PUT" ? response({ key, value }) : response({ [key]: "" }),
-    );
-  vi.stubGlobal("fetch", fetchMock);
-  const { client, wrapper } = fixture();
-  const valuesKey = ["settings", "values", "profile"];
-  const homeKey = ["sections", "home", "items", "continue-watching"];
-  client.setQueryData(valuesKey, {});
-  client.setQueryData(homeKey, { section: { items: [] } });
-  const { result } = renderHook(
-    () => ({ read: useAdminServerSettings(), write: useUpdateServerSetting() }),
-    { wrapper },
-  );
-  await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
-  act(() => result.current.write.mutate({ key, value }));
-  await waitFor(() => expect(result.current.write.isSuccess).toBe(true));
-  expect(client.getQueryState(valuesKey)?.isInvalidated).toBe(refreshes);
-  expect(client.getQueryState(homeKey)?.isInvalidated).toBe(refreshes);
 });

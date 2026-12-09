@@ -24,6 +24,7 @@ const controls = vi.hoisted(() => ({
     duration: number;
     onSeek: (seconds: number) => void;
     activeSubtitleIndex: number | null;
+    activeDynamicRange: string;
     subtitleTracks: PlayerSubtitleInfo[];
     visible: boolean;
     onSkip?: { back: () => void; forward: () => void };
@@ -51,6 +52,8 @@ const subtitleTimeline = vi.hoisted(() => ({
   streamGeneration: 0,
   cueRevision: 0,
   assCueRevision: 0,
+  assBrightness: 100,
+  renderedCues: [] as string[],
   setLoadState: null as null | ((state: string) => void),
 }));
 const toastError = vi.hoisted(() => vi.fn());
@@ -134,13 +137,14 @@ vi.mock("../hooks/useSubtitleTracks", () => ({
     subtitleTimeline.streamGeneration = args[9] as number;
     subtitleTimeline.setLoadState = args[10] as (state: string) => void;
     subtitleTimeline.cueRevision = args[11] as number;
-    return [];
+    return subtitleTimeline.renderedCues;
   },
 }));
 vi.mock("../hooks/useASSSubtitles", () => ({
   useASSSubtitles: (...args: unknown[]) => {
     subtitleTimeline.assOffsetSeconds = args[4] as number;
     subtitleTimeline.assCueRevision = args[9] as number;
+    subtitleTimeline.assBrightness = args[11] as number;
     return { isActive: false };
   },
 }));
@@ -149,6 +153,12 @@ vi.mock("../hooks/useSubtitleDelay", async () => {
   const { useState } = await import("react");
   return { useSubtitleDelay: () => useState(0) };
 });
+const subtitleBrightness = vi.hoisted(() => ({
+  value: { sdr: 100, hdr: 100, dolbyVision: 100 },
+}));
+vi.mock("@/hooks/queries/subtitleBrightness", () => ({
+  useSubtitleBrightnessSetting: () => ({ brightness: subtitleBrightness.value }),
+}));
 vi.mock("../hooks/useSubtitleAppearance", () => ({
   useSubtitleAppearance: () => ({
     settings: { position: "bottom", fontSize: "large" },
@@ -216,6 +226,7 @@ vi.mock("./PlayerControls", () => ({
       duration: number;
       onSeek: (seconds: number) => void;
       activeSubtitleIndex: number | null;
+      activeDynamicRange: string;
       subtitleTracks: PlayerSubtitleInfo[];
       visible: boolean;
       onSurfaceTap?: (event: React.MouseEvent<HTMLElement>) => void;
@@ -697,6 +708,47 @@ describe("VideoPlayer source timeline", () => {
     cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("updates subtitle brightness when the display changes during playback", () => {
+    const mediaChange = new EventTarget();
+    let hdrOutput = true;
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("AppleWebKit/537.36 Chrome/142.0");
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      get matches() {
+        return query === "(dynamic-range: high)" && hdrOutput;
+      },
+      addEventListener: mediaChange.addEventListener.bind(mediaChange),
+      removeEventListener: mediaChange.removeEventListener.bind(mediaChange),
+    }));
+    subtitleBrightness.value = { sdr: 100, hdr: 40, dolbyVision: 70 };
+    subtitleTimeline.renderedCues = ["A subtitle cue"];
+    const plan = {
+      ...directPlan,
+      claims: { ...directPlan.claims, video: { ...directPlan.claims.video, hdr10: true } },
+    };
+
+    try {
+      const player = renderPlayer({ plan });
+      const overlay = player.getByText("A subtitle cue").parentElement!;
+      const pgs = player.container.querySelector<HTMLCanvasElement>("canvas[aria-hidden]")!;
+      expect(overlay.style.filter).toBe("brightness(0.4)");
+      expect(pgs.style.filter).toBe("brightness(0.4)");
+      expect(pgs.style.display).toBe("none");
+      expect(subtitleTimeline.assBrightness).toBe(40);
+      expect(controls.current?.activeDynamicRange).toBe("hdr");
+
+      hdrOutput = false;
+      act(() => mediaChange.dispatchEvent(new Event("change")));
+
+      expect(overlay.style.filter).toBe("");
+      expect(pgs.style.filter).toBe("");
+      expect(subtitleTimeline.assBrightness).toBe(100);
+      expect(controls.current?.activeDynamicRange).toBe("sdr");
+    } finally {
+      subtitleBrightness.value = { sdr: 100, hdr: 100, dolbyVision: 100 };
+      subtitleTimeline.renderedCues = [];
+    }
   });
 
   describe("a seek made while a quality change is fetched", () => {

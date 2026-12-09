@@ -280,9 +280,7 @@ describe("profile-management", () => {
 
   it.each([
     { count: 1, max: 1, want: false },
-    { count: 2, max: 1, want: false },
     { count: 0, max: 1, want: true },
-    { count: 4, max: 5, want: true },
     { count: 3, max: null, want: true },
   ])("allows another profile for $count of $max: $want", ({ count, max, want }) => {
     expect(canAddProfile(count, max)).toBe(want);

@@ -68,6 +68,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
+	"github.com/Silo-Server/silo-server/internal/nodepairing"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderecipe"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
@@ -81,6 +82,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/policy"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/progresssync"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
@@ -874,6 +876,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if deps.SessionMgr != nil && userRepo != nil {
 		deps.SessionMgr.SetLimitProvider(func(ctx context.Context, userID int) (playback.SessionLimits, error) {
+			if effective, ok := access.GetResolvedUserPolicy(ctx, userID); ok {
+				return playback.SessionLimits{
+					MaxStreams:               effective.MaxStreams,
+					MaxTranscodes:            effective.MaxTranscodes,
+					TranscodingDisabled:      !effective.TranscodeAllowed,
+					AudioTranscodingDisabled: !effective.AudioTranscodeAllowed,
+				}, nil
+			}
 			user, err := userRepo.GetByID(ctx, userID)
 			if err != nil {
 				return playback.SessionLimits{}, err
@@ -1350,8 +1360,24 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		// Private S3 preserves existing avatar keys and presigned delivery. Local
 		// avatars use the signed artwork endpoint. Never use public S3 here.
-		profileHandler.AvatarStore = handlers.NewProfileAvatarStore(deps.Blobs)
-		profileHandler.AvatarResolver = deps.ArtworkResolver
+		avatarStore := handlers.NewProfileAvatarStore(deps.Blobs)
+		avatarResolver := deps.ArtworkResolver
+		if direct, ok := avatarStore.(blobstore.DirectURLer); ok {
+			// A private bucket signs its own links, in the same windows as the
+			// artwork bucket's.
+			var grace time.Duration
+			if cfg := deps.CurrentConfig(); cfg != nil {
+				grace = cfg.S3.MetadataPresignExpiry
+			}
+			avatarResolver = artworkurl.NewDirectResolver(direct, grace)
+		}
+		profileHandler.Avatars = profileavatar.New(profileavatar.Config{
+			Store:     avatarStore,
+			DB:        deps.DB,
+			Users:     deps.UserStoreProvider,
+			Resolver:  avatarResolver,
+			LegacyTTL: 15 * time.Minute,
+		})
 		profileHandler.ArtworkStore = deps.Blobs.Assets
 		profileHandler.SessionsReader = playbackSessionsLoader
 		personalDataHandler = handlers.NewPersonalDataHandler(deps.UserStoreProvider, itemRepo)
@@ -1389,8 +1415,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 			progressHandler.EpisodeLookup = episodeRepo
 		}
 		collectionHandler = handlers.NewCollectionHandler(deps.UserStoreProvider)
+		// Without a database the reservation stays nil and poster uploads are
+		// refused rather than written unreserved.
+		var artworkReservations *catalog.ArtworkReservations
 		if deps.DB != nil {
 			collectionHandler.Executor = &catalog.QueryExecutor{Pool: deps.DB}
+			artworkReservations = catalog.NewArtworkReservations(deps.DB)
+			collectionHandler.ArtworkReservations = artworkReservations
 		}
 		collectionHandler.ArtworkStore = deps.Blobs.Assets
 		collectionHandler.ArtworkResolver = deps.ArtworkResolver
@@ -1413,6 +1444,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 				deps.FrontendFS,
 			)
 			userImportHandler.ArtworkStore = deps.Blobs.Assets
+			if artworkReservations != nil {
+				userImportHandler.ArtworkReservations = artworkReservations
+			}
 			userImportHandler.ArtworkResolver = deps.ArtworkResolver
 			if lists, ok := deps.WatchProviderService.(interface {
 				MDBListProfileLists() *watchsync.MDBListProfileLists
@@ -2425,6 +2459,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nil,
 		)
 		libraryCollectionHandler.ArtworkStore = deps.Blobs.Assets
+		libraryCollectionHandler.ArtworkReservations = catalog.NewArtworkReservations(deps.DB)
 		libraryCollectionHandler.ArtworkResolver = deps.ArtworkResolver
 		libraryCollectionHandler.ArtworkSigner = deps.ArtworkSigner
 		libraryCollectionHandler.FrontendFS = deps.FrontendFS
@@ -2678,6 +2713,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		historyImportSvc.SetLocalNetworkAccess(localNetworkAccess)
 		historyIdentity := watchstate.NewStableIdentityResolver(itemRepo, episodeRepo, providerIDRepo)
 		historyImportSvc.SetStableIdentityResolver(historyIdentity)
+		historyImportSvc.SetRatingsWriter(ratingsRepo)
 		// Shows hidden from the source's Continue Watching are dropped through
 		// the same tracker as Home dismissals, so interest recomputes.
 		historyImportSvc.SetContinueWatchingStores(
@@ -3264,6 +3300,25 @@ func newChiRouter(deps Dependencies) chi.Router {
 			v2deps.AdminNodeKeys = nodeHandler
 		}
 	}
+	// Pairing a Mac issues node keys (the data cipher), checks the address the
+	// Mac reports with its key (the key registry), and reads its capabilities
+	// through the health checker's refresh.
+	var nodePairings *nodepairing.Service
+	if nodeHandler != nil && deps.DB != nil && deps.SecretCipher != nil && deps.NodeKeyRegistry != nil && deps.NodeHealthChecker != nil {
+		nodePairings = nodepairing.New(nodepairing.Options{
+			Store:        nodepool.NewPairingStore(deps.DB, deps.SecretCipher),
+			Checker:      nodepool.NewAddressChecker(),
+			Keys:         deps.NodeKeyRegistry,
+			Capabilities: deps.NodeHealthChecker,
+			Nodes:        deps.NodeRepo,
+			Changed:      nodeHandler.NodePaired,
+			AppContext:   deps.AppContext,
+		})
+		v2deps.NodePairings = nodePairings
+		if deps.AppContext != nil {
+			nodePairings.StartSweep(deps.AppContext)
+		}
+	}
 	var rateLimitHandler *handlers.RateLimitHandler
 	if settingsRepo != nil {
 		rateLimitHandler = handlers.NewRateLimitHandler(settingsRepo, deps.RateLimitMW, deps.EventBus, restartStatus, deps.RedisBootstrapAvailable)
@@ -3457,9 +3512,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// the user store is PostgreSQL in the same database.
 		if viewerResolver != nil && deps.DB != nil {
 			if shared, ok := deps.UserStoreProvider.(interface{ StoresAccountsIn(*pgxpool.Pool) bool }); ok && shared.StoresAccountsIn(deps.DB) {
+				smartQuery := &catalog.QueryExecutor{Pool: deps.DB}
 				v2deps.TitleAllowances = handlers.NewTitleAllowanceHandler(personalDataHandler, viewerResolver, pgstore.NewTitleAllowances(deps.DB)).
-					WithSmartCollections(&catalog.QueryExecutor{Pool: deps.DB}).
-					WithCollectionOwners(collectionOwners)
+					WithSmartCollections(smartQuery).
+					WithCollectionOwners(collectionOwners).
+					WithServerCollections(catalog.NewLibraryCollectionRepository(deps.DB)).
+					WithSmartMemberRefresher(&catalog.SmartCountRefresher{Pool: deps.DB, Executor: smartQuery})
 			}
 		}
 	}
@@ -3617,6 +3675,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nodeControlOptions.Transcodes = deps.SessionMgr
 		}
 		deps.wireNodeSources(&nodeControlOptions)
+		if nodePairings != nil {
+			nodeControlOptions.Pairing = nodePairings
+		}
 		if nodeHandler != nil {
 			// A node's declaration goes through the admin node service, so
 			// every API server and proxy follows it as it follows an
@@ -3639,9 +3700,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 			// A changed registration makes every API server reload its node
 			// pools, so it has a much smaller budget of its own.
 			r.With(nodeControl.LimitNodeRegistration).Put("/registration", nodeControl.HandleRegistration)
+			// An address report can start a check that dials the node and
+			// probes its capabilities, so it shares the small registration
+			// budget rather than the background one.
+			r.With(nodeControl.LimitNodeRegistration).Post("/address", nodeControl.HandleAddress)
 			r.Group(func(r chi.Router) {
 				r.Use(nodeControl.LimitNode)
 				r.Get("/config", nodeControl.HandleConfig)
+				r.Get("/pairing", nodeControl.HandlePairing)
 				r.Post("/report", nodeControl.HandleReport)
 				r.Post("/logs", nodeControl.HandleLogs)
 				r.Post("/health-changed", nodeControl.HandleHealthChanged)
@@ -3777,6 +3843,8 @@ func skipNativeMediaCompression(r *http.Request) bool {
 	case len(p) == 5 && p[2] == "downloads" && p[3] != "" && (p[4] == "file" || p[4] == "file-proxy"):
 		return true
 	case len(p) == 3 && (p[2] == "direct-download" || p[2] == "direct-download-proxy"):
+		return true
+	case len(p) == 5 && p[2] == "node-pairings" && p[3] != "" && p[4] == "binary":
 		return true
 	case len(p) == 7 && p[2] == "ebooks" && p[3] != "" && p[4] == "files" && p[5] != "" && p[6] == "read":
 		return true

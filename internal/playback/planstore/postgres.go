@@ -96,6 +96,30 @@ func (s *Postgres) SaveAttempt(ctx context.Context, record playback.AttemptRecor
 	if err != nil {
 		return err
 	}
+	const insertAttemptSQL = `
+		INSERT INTO playback_v3_attempts (
+			playback_attempt_id, session_id, user_id, profile_id,
+			requested_media_file_id, effective_media_file_id,
+			current_plan_id, current_replan_request_id, current_plan, frozen_recipe,
+			normalized_request, start_response, request_digest, expires_at, server_bitrate_cap_kbps,
+			desired_tracks, login_session_id, plan_attribution
+		) VALUES ($1, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+		ON CONFLICT DO NOTHING`
+	// Fast path: brand-new attempt/session UUIDs have no conflict, so a single
+	// autocommit INSERT avoids three extra BEGIN/DELETE/COMMIT round trips.
+	fastResult, err := s.db.Exec(ctx, insertAttemptSQL,
+		record.PlaybackAttemptID, record.SessionID, record.UserID, record.ProfileID,
+		record.RequestedMediaFileID, record.EffectiveMediaFileID,
+		record.CurrentPlanID, record.CurrentReplanRequestID, planJSON, recipeJSON,
+		requestJSON, responseJSON, record.RequestDigest, record.ExpiresAt, record.ServerBitrateCapKbps,
+		desiredJSON, record.LoginSessionID, attributionJSON)
+	if err != nil {
+		return err
+	}
+	if fastResult.RowsAffected() > 0 {
+		return nil
+	}
+
 	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return err
@@ -111,15 +135,7 @@ func (s *Postgres) SaveAttempt(ctx context.Context, record playback.AttemptRecor
 		record.PlaybackAttemptID, record.SessionID); err != nil {
 		return err
 	}
-	result, err := tx.Exec(ctx, `
-		INSERT INTO playback_v3_attempts (
-			playback_attempt_id, session_id, user_id, profile_id,
-			requested_media_file_id, effective_media_file_id,
-			current_plan_id, current_replan_request_id, current_plan, frozen_recipe,
-			normalized_request, start_response, request_digest, expires_at, server_bitrate_cap_kbps,
-			desired_tracks, login_session_id, plan_attribution
-		) VALUES ($1, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
-		ON CONFLICT DO NOTHING`,
+	result, err := tx.Exec(ctx, insertAttemptSQL,
 		record.PlaybackAttemptID, record.SessionID, record.UserID, record.ProfileID,
 		record.RequestedMediaFileID, record.EffectiveMediaFileID,
 		record.CurrentPlanID, record.CurrentReplanRequestID, planJSON, recipeJSON,

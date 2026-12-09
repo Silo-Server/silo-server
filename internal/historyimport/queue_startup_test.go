@@ -2,24 +2,9 @@ package historyimport
 
 import (
 	"context"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/userstore"
 )
-
-type startupHistoryStore struct {
-	userstore.UserStore
-	entries chan userstore.WatchHistoryEntry
-}
-
-func (s startupHistoryStore) SetProgressIfNewer(context.Context, string, string, float64, float64, bool, time.Time) (bool, error) {
-	return true, nil
-}
-func (s startupHistoryStore) AddHistoryIfMissing(_ context.Context, entry userstore.WatchHistoryEntry) (bool, error) {
-	s.entries <- entry
-	return true, nil
-}
 
 type startupIdentityItems struct{}
 

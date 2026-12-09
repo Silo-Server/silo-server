@@ -15,11 +15,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 const (
 	artworkRevisionGCBatchSize = 10000
-	artworkRevisionGCLease     = 15 * time.Minute
+	artworkRevisionGCLease     = catalog.ArtworkRevisionLease
 	// artworkRevisionDormantRecheck is how often the sweep starts another pass
 	// over the parked (referenced) revisions. Displacement triggers are the fast
 	// path; the sweep guarantees a reference that disappears through an

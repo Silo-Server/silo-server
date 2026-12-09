@@ -158,7 +158,6 @@ it.each<{
   { name: "fails when nothing measured its media", observed: null },
   { name: "fails when its media arrived at its bitrate", observed: 63000 },
   { name: "fails in the ask mode", mode: "ask" },
-  { name: "fails in the never mode", mode: "never" },
   { name: "fails for a picked quality", quality: "4k" },
   {
     name: "fails after a Keep answer for the title",

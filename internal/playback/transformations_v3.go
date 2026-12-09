@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/procgroup"
@@ -52,20 +53,71 @@ func ProbeTransformationRegistryWithToneMapV3Result(ctx context.Context, ffmpegP
 	// Resolve exactly like the execution paths (remux and transcode) so every
 	// capability advertised here holds for the binary that later runs.
 	ffmpegPath = ResolveFFmpegPath(ffmpegPath)
-	bsfCtx, cancelBSF := context.WithTimeout(ctx, 3*time.Second)
-	bsfs, bsfErr := procgroup.CommandContext(bsfCtx, ffmpegPath, "-hide_banner", "-bsfs").Output()
-	bsfContextErr := bsfCtx.Err()
-	cancelBSF()
-	encoderCtx, cancelEncoders := context.WithTimeout(ctx, 3*time.Second)
-	encoders, encoderErr := procgroup.CommandContext(encoderCtx, ffmpegPath, "-hide_banner", "-encoders").Output()
-	encoderContextErr := encoderCtx.Err()
-	cancelEncoders()
-	normalizeRecipeErr, normalizeRecipeContextErr := probeAudioRecipeFilterV3(ctx, ffmpegPath, "stereo", aacTimestampNormalizeFilterV3)
-	downmixRecipeErr, downmixRecipeContextErr := probeAudioRecipeFilterV3(ctx, ffmpegPath, "5.1", stereoDownmixBoostFilterV3)
-	hevcRecipeErr, hevcRecipeContextErr := probeHEVCRecipeV3(ctx, ffmpegPath, encoders)
-	eac3RecipeErr, eac3RecipeContextErr := probeSurroundBitstreamRecipeV3(ctx, ffmpegPath, encoders, surroundBitstreamCodecEAC3V3)
-	ac3RecipeErr, ac3RecipeContextErr := probeSurroundBitstreamRecipeV3(ctx, ffmpegPath, encoders, surroundBitstreamCodecAC3V3)
-	_, ffmpegErr := exec.LookPath(ffmpegPath)
+	// Phase 1: run independent listing and audio-filter smoke probes in parallel.
+	var (
+		bsfs                      []byte
+		bsfErr, bsfContextErr     error
+		encoders                  []byte
+		encoderErr                error
+		encoderContextErr         error
+		normalizeRecipeErr        error
+		normalizeRecipeContextErr error
+		downmixRecipeErr          error
+		downmixRecipeContextErr   error
+		ffmpegErr                 error
+		phase1                    sync.WaitGroup
+	)
+	phase1.Add(5)
+	go func() {
+		defer phase1.Done()
+		bsfCtx, cancelBSF := context.WithTimeout(ctx, 3*time.Second)
+		defer cancelBSF()
+		bsfs, bsfErr = procgroup.CommandContext(bsfCtx, ffmpegPath, "-hide_banner", "-bsfs").Output()
+		bsfContextErr = bsfCtx.Err()
+	}()
+	go func() {
+		defer phase1.Done()
+		encoderCtx, cancelEncoders := context.WithTimeout(ctx, 3*time.Second)
+		defer cancelEncoders()
+		encoders, encoderErr = procgroup.CommandContext(encoderCtx, ffmpegPath, "-hide_banner", "-encoders").Output()
+		encoderContextErr = encoderCtx.Err()
+	}()
+	go func() {
+		defer phase1.Done()
+		normalizeRecipeErr, normalizeRecipeContextErr = probeAudioRecipeFilterV3(ctx, ffmpegPath, "stereo", aacTimestampNormalizeFilterV3)
+	}()
+	go func() {
+		defer phase1.Done()
+		downmixRecipeErr, downmixRecipeContextErr = probeAudioRecipeFilterV3(ctx, ffmpegPath, "5.1", stereoDownmixBoostFilterV3)
+	}()
+	go func() {
+		defer phase1.Done()
+		_, ffmpegErr = exec.LookPath(ffmpegPath)
+	}()
+	phase1.Wait()
+
+	// Phase 2: run encoder-dependent smoke probes in parallel using the
+	// encoder listing collected above.
+	var (
+		hevcRecipeErr, hevcRecipeContextErr error
+		eac3RecipeErr, eac3RecipeContextErr error
+		ac3RecipeErr, ac3RecipeContextErr   error
+		phase2                              sync.WaitGroup
+	)
+	phase2.Add(3)
+	go func() {
+		defer phase2.Done()
+		hevcRecipeErr, hevcRecipeContextErr = probeHEVCRecipeV3(ctx, ffmpegPath, encoders)
+	}()
+	go func() {
+		defer phase2.Done()
+		eac3RecipeErr, eac3RecipeContextErr = probeSurroundBitstreamRecipeV3(ctx, ffmpegPath, encoders, surroundBitstreamCodecEAC3V3)
+	}()
+	go func() {
+		defer phase2.Done()
+		ac3RecipeErr, ac3RecipeContextErr = probeSurroundBitstreamRecipeV3(ctx, ffmpegPath, encoders, surroundBitstreamCodecAC3V3)
+	}()
+	phase2.Wait()
 	registry := NewTransformationRegistryV3([]TransformationSpecV3{
 		{Name: TransformationServerDV7HDR10V3, RecipeVersion: TransformationServerDV7HDR10RecipeVersionV3, Available: bytes.Contains(bsfs, []byte("dovi_rpu")) && bytes.Contains(bsfs, []byte("filter_units")), RequiredCapability: "ffmpeg_bsf:dovi_rpu+filter_units", PromisedDynamicRange: DynamicRangeHDR10V3, ValidatedClaims: DV7ToHDR10ClaimsV3(), TerminalReason: TerminalDVConversionUnsupportedV3},
 		{Name: TransformationServerDV7DV81V3, RecipeVersion: TransformationServerDV7DV81RecipeVersionV3, Available: bytes.Contains(bsfs, []byte("filter_units")), RequiredCapability: "ffmpeg_bsf:filter_units", PromisedDynamicRange: DynamicRangeDolbyVisionV3, ValidatedClaims: DV7ToDV81ClaimsV3(), TerminalReason: TerminalDVConversionUnsupportedV3},

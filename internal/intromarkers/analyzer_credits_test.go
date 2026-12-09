@@ -132,16 +132,3 @@ func TestRunWritesAudioCreditsAndSeasonState(t *testing.T) {
 		t.Fatalf("season states %+v, want one complete credits state", repo.upsertedStates)
 	}
 }
-
-// creditsFailingExtractor fails every credits extraction and counts them.
-type creditsFailingExtractor struct {
-	fakeFingerprintExtractor
-	err error
-}
-
-func (e *creditsFailingExtractor) ExtractCredits(context.Context, Candidate) (Fingerprint, bool, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.creditsExtractCalls++
-	return Fingerprint{}, false, e.err
-}

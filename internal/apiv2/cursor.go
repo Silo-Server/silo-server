@@ -2,7 +2,10 @@ package apiv2
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -185,6 +188,49 @@ func (c *Cursors) Decode(scope CursorScope, cursor string, position any) *Proble
 		return invalid
 	}
 	return nil
+}
+
+// seal encrypts a value a cursor carries but its holder must not read, such as
+// the id of a collection member the viewer can't open. The cursor's
+// signature still covers the sealed value; only a server holding the secret
+// can open it.
+func (c *Cursors) seal(value string) (string, error) {
+	aead, err := c.sealer()
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, aead.NonceSize())
+	_, _ = rand.Read(nonce)
+	return base64.RawURLEncoding.EncodeToString(aead.Seal(nonce, nonce, []byte(value), nil)), nil
+}
+
+// open is seal's inverse; false when sealed is not a value this server sealed.
+func (c *Cursors) open(sealed string) (string, bool) {
+	aead, err := c.sealer()
+	if err != nil {
+		return "", false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(sealed)
+	if err != nil || len(raw) < aead.NonceSize() {
+		return "", false
+	}
+	value, err := aead.Open(nil, raw[:aead.NonceSize()], raw[aead.NonceSize():], nil)
+	if err != nil {
+		return "", false
+	}
+	return string(value), true
+}
+
+// sealer is the AEAD seal and open use, keyed from the cursor secret apart
+// from the signing key.
+func (c *Cursors) sealer() (cipher.AEAD, error) {
+	h := hmac.New(sha256.New, c.secret)
+	h.Write([]byte("silo cursor seal v1"))
+	block, err := aes.NewCipher(h.Sum(nil))
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
 }
 
 func (c *Cursors) sign(scope CursorScope, body []byte) []byte {

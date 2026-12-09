@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
 	"strconv"
@@ -509,12 +510,17 @@ func baselineSectionToken(secret []byte, profileID, scope, libraryID, sectionID 
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
 }
 
-// sectionProblem maps the v1 decision onto problem types: a rejected recipe
-// or config is a validation failure at the override set, a scoped save the
+// sectionProblem maps the v1 decision onto problem types: a row naming a
+// collection the profile cannot see, or a collection reference that is not a
+// string, is a validation failure at that reference, a rejected recipe or
+// config is a validation failure at the override set, a scoped save the
 // merge refused reports its own code there, a listed id that names both an
 // admin section and a profile-built row is a duplicate at listed_ids, and the
 // custom-sections refusal keeps its 403. The messages name no rejected value.
 func sectionProblem(err error) *Problem {
+	if refErr, ok := errors.AsType[*handlers.SectionCollectionRefError](err); ok {
+		return sectionCollectionRefProblem(locationOverrides+"["+strconv.Itoa(refErr.Index)+"].", refErr)
+	}
 	apiErr, ok := err.(*handlers.APIError) //nolint:errorlint // SaveProfileOverrides returns the value directly
 	if !ok {
 		return serviceProblem(err)
@@ -532,11 +538,32 @@ func sectionProblem(err error) *Problem {
 	case apiErr.Status == http.StatusBadRequest:
 		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 			WithErrors(ProblemError{Location: locationOverrides, Code: codeInvalid, Detail: apiErr.Message})
-	case apiErr.Code == "custom_disabled":
-		// v1 keeps the message from when a server setting decided this.
-		return NewProblem(TypePermissionDenied, "Only an admin can add an Editor's picks row.")
+	case apiErr.Code == customSectionsDisabledCode:
+		return adminOnlySectionProblem()
 	}
 	return serviceProblem(err)
+}
+
+// customSectionsDisabledCode is the handlers code of the refusal of a new
+// row of an admin-only recipe on an account that is not an admin.
+const customSectionsDisabledCode = "custom_disabled"
+
+// adminOnlySectionProblem refuses a new row of an admin-only recipe on an
+// account that is not an admin. v1 keeps the message from when a server
+// setting decided this.
+func adminOnlySectionProblem() *Problem {
+	return NewProblem(TypePermissionDenied, "Only an admin can add an Editor's picks row.")
+}
+
+// sectionCollectionRefProblem is the validation failure for a collection
+// reference a section row may not hold, at prefix followed by the reference's
+// member path.
+func sectionCollectionRefProblem(prefix string, refErr *handlers.SectionCollectionRefError) *Problem {
+	field := ProblemError{Location: prefix + refErr.Member, Code: codeInvalid, Detail: "no collection the profile can see has this id"}
+	if refErr.WrongType {
+		field.Code, field.Detail = codeInvalidType, "a collection id is a string"
+	}
+	return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(field)
 }
 
 // rejectOverrideNulls is the omitted-versus-null rule for the members of

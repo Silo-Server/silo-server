@@ -39,7 +39,7 @@ func (h *PlaybackHandler) desiredSubtitleFromFileV3(ctx context.Context, file *m
 	if h.SubtitleRepo == nil {
 		return nil, nil
 	}
-	downloaded, err := h.SubtitleRepo.ListDownloadedSubtitles(ctx, file.ID)
+	downloaded, err := h.listDownloadedSubtitlesRawV3(ctx, file.ID)
 	if err != nil {
 		return nil, fmt.Errorf("load downloaded subtitles: %w", wrapSubtitleStoreErrorV3(err))
 	}
@@ -70,7 +70,7 @@ func (h *PlaybackHandler) resolveDesiredSubtitleV3(ctx context.Context, want pla
 	var downloaded []subtitles.DownloadedSubtitle
 	if want.Source == playback.SubtitleSourceDownloadedV3 && h.SubtitleRepo != nil {
 		var err error
-		downloaded, err = h.SubtitleRepo.ListDownloadedSubtitles(ctx, target.ID)
+		downloaded, err = h.listDownloadedSubtitlesRawV3(ctx, target.ID)
 		if err != nil {
 			// A failed lookup says nothing about whether the track exists;
 			// dropping the selection over it would turn subtitles off.

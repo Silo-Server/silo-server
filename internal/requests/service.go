@@ -1761,8 +1761,10 @@ func withPolicyCache(ctx context.Context) context.Context {
 // LayeredPolicy is the request policy an account gets, without its usage:
 // the server's settings, then its access group's limits, then its own, a
 // layer set to inherit deferring to the next; allowed is the account's
-// requests switch. Every reader of an account's request authority uses it.
-func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *UserLimit) EffectivePolicy {
+// requests switch. A server admin is never capped by a quota from any layer,
+// though a block still applies. Every reader of an account's request
+// authority uses it.
+func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *UserLimit, admin bool) EffectivePolicy {
 	policy := EffectivePolicy{
 		RequestsEnabled: settings.RequestsEnabled,
 		MaxRequests:     settings.GlobalMaxRequests,
@@ -1813,6 +1815,9 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	case ApprovalModeAuto:
 		policy.AutoApprove = true
 	}
+	if admin {
+		policy.Unlimited = true
+	}
 
 	return policy
 }
@@ -1835,7 +1840,7 @@ func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolic
 	if viewerAccess.group != nil {
 		group = viewerAccess.group
 	}
-	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit)
+	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit, viewerAccess.admin)
 	policy.WindowStart = s.now().AddDate(0, 0, -policy.WindowDays)
 	if !policy.Unlimited {
 		used, err := s.store.CountUserRequestsSince(ctx, userID, policy.WindowStart)

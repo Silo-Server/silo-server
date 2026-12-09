@@ -356,19 +356,35 @@ func (r *Remote) CaptureLevel() string {
 // SourceAccess is how the node reads its job sources: the mode it declares
 // (SILO_NODE_SOURCE_ACCESS) when it declares one, otherwise the document's as
 // of the last read: nodesource.ModeCore through the core, otherwise
-// nodesource.ModeLocal. The
-// source opener reads it at each open, so a change applies to jobs started
-// after it while running jobs keep theirs. It is not part of the Config, so
-// a change alone keeps the Config pointer and refuses no work.
+// nodesource.ModeLocal. It is not part of the Config, so a change alone keeps
+// the Config pointer and refuses no work.
 func (r *Remote) SourceAccess() string {
+	return r.sourceAccess(r.document())
+}
+
+func (r *Remote) sourceAccess(doc *nodecontrol.NodeConfig) string {
 	if declared := r.declared.SourceAccess; declared != nil {
 		if *declared == nodesource.ModeCore {
 			return nodesource.ModeCore
 		}
 		return nodesource.ModeLocal
 	}
-	if doc := r.document(); doc != nil && doc.SourceAccess == nodesource.ModeCore {
+	if doc != nil && doc.SourceAccess == nodesource.ModeCore {
 		return nodesource.ModeCore
 	}
 	return nodesource.ModeLocal
+}
+
+// Access is SourceAccess and, with local access, the document's path
+// mappings, both from one read of the document, so a reload between them
+// cannot pair one version's mode with another's mappings. The source opener
+// reads it at each open, so a change applies to jobs started after it while
+// running jobs keep theirs.
+func (r *Remote) Access() nodesource.Access {
+	doc := r.document()
+	access := nodesource.Access{Mode: r.sourceAccess(doc)}
+	if access.Mode == nodesource.ModeLocal && doc != nil {
+		access.PathMappings = doc.PathMappings
+	}
+	return access
 }

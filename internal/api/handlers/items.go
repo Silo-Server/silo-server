@@ -442,6 +442,16 @@ type episodeFileResponse struct {
 	Unreadable bool `json:"-"`
 }
 
+// spannedEpisodeResponse is an episode listed as a part of the multi-episode
+// row that plays it instead of under a row of its own.
+type spannedEpisodeResponse struct {
+	ContentID               string
+	EpisodeNumber           int
+	Title                   string
+	Overview                string
+	MachineTranslatedFields []string
+}
+
 // episodeResponse is the shape of an episode in API responses.
 type episodeResponse struct {
 	StillIsEpisodeStill *bool                   `json:"-"`
@@ -468,6 +478,11 @@ type episodeResponse struct {
 	MachineTranslatedFields []string `json:"-"`
 	// PendingTranslationLanguage reaches the v2 episode row only; v1 is frozen.
 	PendingTranslationLanguage string `json:"-"`
+	// EpisodeNumberEnd and SpannedEpisodes describe a multi-episode row: the
+	// last episode number its video plays and the later episodes folded into
+	// it. They reach the v2 episode row only; v1 is frozen.
+	EpisodeNumberEnd int                      `json:"-"`
+	SpannedEpisodes  []spannedEpisodeResponse `json:"-"`
 }
 
 type episodeImageFallback struct {
@@ -1074,8 +1089,12 @@ func (h *ItemsHandler) buildEpisodeResponses(ctx context.Context, v ItemViewer, 
 		stillURLs = h.detailSvc.PresignURLsWithExpiry(ctx, stillPaths, requestVariantHint("card", size))
 	}
 	hasCeiling := access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) != ""
+	parts, folded := catalog.FoldSpannedEpisodes(episodes, filesByEpisode, filter)
 	kept := resp[:0]
 	for i := range resp {
+		if folded[resp[i].ContentID] {
+			continue
+		}
 		served := filesByEpisode[resp[i].ContentID]
 		if hasCeiling && len(served) > 0 && !anyFileAllowed(served, filter) {
 			// Every version exceeds the viewer's quality ceiling, so there is
@@ -1088,6 +1107,15 @@ func (h *ItemsHandler) buildEpisodeResponses(ctx context.Context, v ItemViewer, 
 		ep.Files = episodeFileResponses(files, filter)
 		ep.UserData = userData[ep.ContentID]
 		ep.OverlaySummary = overlays.BuildSummary(files)
+		for _, part := range parts[ep.ContentID] {
+			ep.SpannedEpisodes = append(ep.SpannedEpisodes, spannedEpisodeResponse{
+				ContentID: part.ContentID, EpisodeNumber: part.EpisodeNumber, Title: part.Title, Overview: part.Overview,
+				MachineTranslatedFields: part.MachineTranslatedFields,
+			})
+		}
+		if n := len(ep.SpannedEpisodes); n > 0 {
+			ep.EpisodeNumberEnd = ep.SpannedEpisodes[n-1].EpisodeNumber
+		}
 		kept = append(kept, ep)
 	}
 	return kept
@@ -1111,8 +1139,8 @@ func (h *ItemsHandler) listEpisodeFiles(ctx context.Context, episodeIDs []string
 	if h.fileRepo == nil || len(episodeIDs) == 0 {
 		return nil
 	}
-	if batchProvider, ok := h.fileRepo.(batchEpisodeFileProvider); ok {
-		files, err := batchProvider.ListByEpisodeIDs(ctx, episodeIDs)
+	if _, ok := h.fileRepo.(batchEpisodeFileProvider); ok {
+		files, err := h.listEpisodeFilesStrict(ctx, episodeIDs)
 		if err != nil {
 			return nil
 		}
@@ -1125,6 +1153,26 @@ func (h *ItemsHandler) listEpisodeFiles(ctx context.Context, episodeIDs []string
 		}
 	}
 	return files
+}
+
+// listEpisodeFilesStrict is listEpisodeFiles for callers that must not act on
+// a partial answer: any failed lookup is returned.
+func (h *ItemsHandler) listEpisodeFilesStrict(ctx context.Context, episodeIDs []string) (map[string][]*models.MediaFile, error) {
+	if h.fileRepo == nil || len(episodeIDs) == 0 {
+		return nil, nil
+	}
+	if batchProvider, ok := h.fileRepo.(batchEpisodeFileProvider); ok {
+		return batchProvider.ListByEpisodeIDs(ctx, episodeIDs)
+	}
+	files := make(map[string][]*models.MediaFile, len(episodeIDs))
+	for _, id := range episodeIDs {
+		list, err := h.fileRepo.GetByEpisodeID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		files[id] = list
+	}
+	return files, nil
 }
 
 // listEpisodeListFiles fetches the file fields the episode list renders,
@@ -2391,11 +2439,73 @@ func (h *ItemsHandler) resolveWatchedTargets(ctx context.Context, contentID stri
 		}
 		return "season", seriesID, h.episodeTargets(ctx, episodes), nil
 	default:
-		return itemTypeEpisode, seriesID, []watchedLeafTarget{{
+		var files []*models.MediaFile
+		if h.fileRepo != nil {
+			// These files also decide whether the episode's row plays later
+			// episodes, so a failed lookup fails the update.
+			var err error
+			if files, err = h.fileRepo.GetByEpisodeID(ctx, target.Episode.ContentID); err != nil {
+				return "", "", nil, err
+			}
+		}
+		targets := []watchedLeafTarget{{
 			ContentID:       target.Episode.ContentID,
-			DurationSeconds: h.contentDurationSeconds(ctx, "", target.Episode.ContentID, target.Episode.Runtime),
-		}}, nil
+			DurationSeconds: mediaFileDurationSeconds(files, target.Episode.ContentID, target.Episode.Runtime),
+		}}
+		folded, err := h.foldedEpisodeTargets(ctx, target.Episode, files, filter)
+		if err != nil {
+			return "", "", nil, err
+		}
+		return itemTypeEpisode, seriesID, append(targets, folded...), nil
 	}
+}
+
+// foldedEpisodeTargets returns the watched targets of the episodes a season
+// list folds into episode's row (catalog.FoldSpannedEpisodes): marking a
+// multi-episode row covers every episode its video plays. files are the
+// episode's own files; an episode with no multi-episode file among them folds
+// nothing, so only such a row costs further lookups.
+func (h *ItemsHandler) foldedEpisodeTargets(ctx context.Context, episode *models.Episode, files []*models.MediaFile, filter catalog.AccessFilter) ([]watchedLeafTarget, error) {
+	hasMulti := false
+	for _, f := range files {
+		if f != nil && f.EpisodeID == episode.ContentID && f.MultiEpisodeEnd > f.MultiEpisodeStart {
+			hasMulti = true
+			break
+		}
+	}
+	if !hasMulti || h.episodeRepo == nil {
+		return nil, nil
+	}
+	season, err := h.episodeRepo.ListBySeason(ctx, episode.SeriesID, episode.SeasonNumber)
+	if err != nil {
+		return nil, err
+	}
+	// A multi-episode file covers at most catalog.MaxEpisodeSpan episodes past
+	// its anchor, and folding advances consecutively in display order; bounding
+	// by display episode number also handles renumbered orders where
+	// MultiEpisodeEnd is in file numbers rather than display numbers.
+	last := episode.EpisodeNumber + catalog.MaxEpisodeSpan
+	var candidates []*models.Episode
+	for _, ep := range season {
+		if ep.ContentID == episode.ContentID || (ep.EpisodeNumber > episode.EpisodeNumber && ep.EpisodeNumber <= last) {
+			candidates = append(candidates, ep)
+		}
+	}
+	// A failed lookup fails the update: treating it as "no files" would mark
+	// the row's first episode and silently skip the episodes it plays.
+	served, err := h.listEpisodeFilesStrict(ctx, episodeContentIDs(candidates))
+	if err != nil {
+		return nil, err
+	}
+	parts, _ := catalog.FoldSpannedEpisodes(candidates, served, filter)
+	targets := make([]watchedLeafTarget, 0, len(parts[episode.ContentID]))
+	for _, part := range parts[episode.ContentID] {
+		targets = append(targets, watchedLeafTarget{
+			ContentID:       part.ContentID,
+			DurationSeconds: mediaFileDurationSeconds(served[part.ContentID], part.ContentID, part.Runtime),
+		})
+	}
+	return targets, nil
 }
 
 // episodeTargets resolves the watched leaf targets for a season or series.
