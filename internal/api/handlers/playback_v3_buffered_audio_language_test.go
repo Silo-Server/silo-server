@@ -258,10 +258,59 @@ func TestSameAudioLanguageV3(t *testing.T) {
 		{"en", "und", true},
 		{"en", "qaa", true},
 		{"en", "", true},
+		{"en", "jp", false},
+		{"en", "cz", false},
+		{"jp", "jp", true},
 	}
 	for _, tc := range cases {
 		if got := sameAudioLanguageV3(tc.a, tc.b); got != tc.want {
 			t.Errorf("sameAudioLanguageV3(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
 		}
+	}
+}
+
+// A replan judges another version against the language the viewer chose, not
+// the file being replaced: a session that fell back to a French dub and is
+// refused there goes back to English when an English version plays.
+func TestAlternateVersionUsesViewersChosenLanguage(t *testing.T) {
+	f := dubFallbackFixtureV3(t, "fr", map[string]string{"allow_4k_transcode": "true"}, func(f *versionChangeFixtureV3) {
+		f.startRequest.QualityPreference = playback.QualityOriginalV3
+	})
+	english := *f.alternate
+	english.ID = 126
+	english.AudioTracks = []models.AudioTrack{{Language: "en", Codec: "aac", Channels: 2, Layout: "stereo", Default: true}}
+	otherDub := *f.alternate
+	otherDub.ID = 127
+
+	ctx := newAuthorizedPlaybackContext()
+	settings, err := f.handler.plannerSettingsV3Result(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planning := planningV3{plannerRequestedFile: f.source, settings: settings}
+	refused := alternateCandidateV3{
+		file: f.alternate, request: f.startRequest, audioIndex: 0,
+		result: playback.PlannerResultV3{Terminal: &playback.TerminalV3{Reason: playback.TerminalNoAlternateVersionV3}},
+	}
+	for _, tc := range []struct {
+		name     string
+		language string
+		want     int
+	}{
+		{name: "desired English", language: "en", want: english.ID},
+		{name: "no desired track falls back to the refused file's language", language: "", want: otherDub.ID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chosen, _, _ := f.handler.planAlternateVersionV3(ctx, alternateFallbackV3{
+				planning: planning, alternates: []*models.MediaFile{&otherDub, &english},
+				mapTracks: func(*models.MediaFile, *playback.StartRequestV3) (int, bool, error) {
+					return 0, false, nil
+				},
+				audioLanguage: tc.language,
+			}, refused)
+			if chosen.file == nil || chosen.file.ID != tc.want {
+				t.Fatalf("chose %+v, want file %d", chosen.file, tc.want)
+			}
+		})
 	}
 }

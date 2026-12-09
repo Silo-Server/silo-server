@@ -434,11 +434,16 @@ func comparableAudioLanguageV3(value string) string {
 	case len(primary) == 3 && primary >= "qaa" && primary <= "qtz":
 		return ""
 	}
+	// Only a code x/text knows: it reads an unknown one ("jp", "cz") as "und"
+	// and then guesses English for it.
+	if _, err := language.ParseBase(primary); err != nil {
+		return primary
+	}
 	tag, err := language.Macro.Canonicalize(language.Make(primary))
 	if err != nil {
 		return primary
 	}
-	if base, confidence := tag.Base(); confidence != language.No {
+	if base, confidence := tag.Base(); confidence == language.Exact {
 		return base.String()
 	}
 	return primary
