@@ -69,10 +69,6 @@ const defaultNodeInstallPort = 8100
 // nodeKeyPrompt marks a run that asks for a new key (--new-key).
 const nodeKeyPrompt = "-"
 
-// pairFromStdin is the --pair value that reads the pairing text from
-// standard input, so it is in no process's arguments.
-const pairFromStdin = "-"
-
 // nodeExitTimeout is how long launchd should wait after SIGTERM before it kills
 // a node that drains for drain: the drain and a minute to shut down. Current
 // macOS caps ExitTimeOut at 60 seconds, so the installer sends SIGTERM itself

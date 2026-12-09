@@ -869,6 +869,10 @@ func readNodeKeyLine(in io.Reader) (string, error) {
 	return strings.TrimSpace(line), nil
 }
 
+// pairFromStdin is the --pair value that reads the pairing text from
+// standard input, so it is in no process's arguments.
+const pairFromStdin = "-"
+
 // readPairingText reads the pairing text "--pair -" takes: the first line of
 // in, trimmed. A person running it by hand at a terminal is asked for it.
 func readPairingText(in io.Reader, out io.Writer, jsonProgress bool) (string, error) {
