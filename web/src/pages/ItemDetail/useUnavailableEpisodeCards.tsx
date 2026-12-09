@@ -48,11 +48,15 @@ export function useUnavailableEpisodeCards(
   // that had it is gone.
   const [refocus, setRefocus] = useState<string | null>(null);
   // The page can move to another season without remounting: start it folded.
+  // A request this page sent succeeded: the season reads Requested from then
+  // on, even before (or if never) the request detail catches up.
+  const [requestSent, setRequestSent] = useState(false);
   const [stateSeason, setStateSeason] = useState(item.content_id);
   if (stateSeason !== item.content_id) {
     setStateSeason(item.content_id);
     setUnfolded(new Set());
     setRefocus(null);
+    setRequestSent(false);
   }
 
   const split = episodesLoading
@@ -80,7 +84,7 @@ export function useUnavailableEpisodeCards(
   const request: MissingRequestState =
     !requestable || !requestDetail
       ? { kind: "none" }
-      : requestSeason?.requested
+      : requestSent || requestSeason?.requested
         ? { kind: "requested" }
         : requestDetail.request.requestable && requestSeason && seasonRequestable(requestSeason)
           ? {
@@ -97,7 +101,10 @@ export function useUnavailableEpisodeCards(
                     ...requestInputFromMediaResult(requestDetail),
                     seasons: [requestSeason.season_number],
                   },
-                  { onSettled: () => (sending.current = false) },
+                  {
+                    onSuccess: () => setRequestSent(true),
+                    onSettled: () => (sending.current = false),
+                  },
                 );
               },
             }
