@@ -803,10 +803,13 @@ Each server caches every card's badge summary for up to 6 hours per access
 scope. A file insert, update, removal, or library move evicts the card, its
 series, and the series' cached episode cards on every server, usually within a
 second or two of the change (longer while a large scan drains). A subsequent
-request then reads current committed file metadata. A change to subtitle tracks
-alone or an episode renumbering is not evicted and shows once the entry expires,
-as does any change whose eviction was lost. Clients must fetch again to update
-their existing cards.
+request then reads current committed file metadata. The eviction reaches other
+API servers only through Redis. With several API servers and no Redis, only the
+server that drained the change evicts it; the others keep serving the old badge
+until their entry expires, so run such a deployment with Redis. A change to
+subtitle tracks alone or an episode renumbering is not evicted and shows once
+the entry expires, as does any change whose eviction was lost. Clients must
+fetch again to update their existing cards.
 
 Recently added TV groups a show's new episodes by arrival time. An episode
 first seen within 2 hours of the show's previous arrival joins that arrival's

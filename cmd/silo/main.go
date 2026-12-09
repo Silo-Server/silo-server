@@ -1318,8 +1318,9 @@ func main() {
 	if err := realtimeHub.Start(appCtx); err != nil {
 		log.Fatalf("realtime hub start: %v", err)
 	}
-	// Every server evicts cached badges on each item change from any server,
-	// so the cache turns on only once that watch is subscribed.
+	// Every server evicts cached badges on each item change from any server
+	// (other servers' changes arrive only through Redis), so the cache turns
+	// on only once that watch is subscribed.
 	realtimeHub.WatchCatalogItemChanges(appCtx, func(contentID string) { catalog.EvictOverlaySummaries(contentID) })
 	catalog.EnableOverlaySummaryCache()
 	eventsHub := realtimeHub.EventsHub()
