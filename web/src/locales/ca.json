@@ -2250,6 +2250,12 @@
       "value": "Desactivat"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "La brillantor només es desa en aquest dispositiu. Els altres dispositius utilitzen la configuració del perfil."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2770,6 +2776,18 @@
     {
       "type": 0,
       "value": "Aparença dels subtítols"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Defineix una brillantor dels subtítols diferent per a la reproducció SDR, HDR i Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Brillantor dels subtítols"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -40330,6 +40348,12 @@
     {
       "type": 0,
       "value": " per anar a una altra pàgina d’administració."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Brillantor dels subtítols"
     }
   ],
   "web.admin.devices.title": [
@@ -156803,6 +156827,12 @@
       "value": "No s’ha pogut comprovar la compatibilitat de la configuració"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Canvia la brillantor"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -164690,6 +164720,60 @@
       "value": "Fons i posició"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Defineix una brillantor dels subtítols diferent per a la reproducció SDR, HDR i Dolby Vision. Enfosqueix els subtítols de text, ASS i PGS sense transparència."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Brillantor per a la reproducció Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Brillantor Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Brillantor per a la reproducció HDR10, HDR10+ i HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Brillantor HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Rang de previsualització"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Brillantor per a la reproducció en rang dinàmic estàndard."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Brillantor SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Brillantor"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -165170,6 +165254,46 @@
     {
       "type": 0,
       "value": "Opacitat del fons"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Brillantor"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Reproducció en "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Enfosqueix els subtítols de text, ASS i PGS sense fer-los transparents."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

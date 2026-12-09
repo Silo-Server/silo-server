@@ -2217,6 +2217,12 @@
       "value": "Ανενεργό"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Η φωτεινότητα αποθηκεύεται μόνο σε αυτή τη συσκευή. Οι άλλες συσκευές χρησιμοποιούν τις ρυθμίσεις του προφίλ."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2743,18 @@
     {
       "type": 0,
       "value": "Εμφάνιση υποτίτλων"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Ορίστε ξεχωριστή φωτεινότητα υποτίτλων για την αναπαραγωγή SDR, HDR και Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα υποτίτλων"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36582,6 +36600,12 @@
     {
       "type": 0,
       "value": " για να μεταβείτε σε άλλη σελίδα διαχείρισης."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα υποτίτλων"
     }
   ],
   "web.admin.devices.title": [
@@ -144961,6 +144985,12 @@
       "value": "Δεν ήταν δυνατός ο έλεγχος συμβατότητας των ρυθμίσεων"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Αλλαγή φωτεινότητας"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -152419,6 +152449,60 @@
       "value": "Φόντο και θέση"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Ορίστε ξεχωριστή φωτεινότητα υποτίτλων για την αναπαραγωγή SDR, HDR και Dolby Vision. Μειώνει τη φωτεινότητα των υποτίτλων κειμένου, ASS και PGS χωρίς διαφάνεια."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα για την αναπαραγωγή Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα για την αναπαραγωγή HDR10, HDR10+ και HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Εύρος προεπισκόπησης"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα για την αναπαραγωγή τυπικού δυναμικού εύρους."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -152899,6 +152983,46 @@
     {
       "type": 0,
       "value": "Αδιαφάνεια φόντου"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή σε "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Μειώνει τη φωτεινότητα των υποτίτλων κειμένου, ASS και PGS χωρίς να τους κάνει διαφανείς."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

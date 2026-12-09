@@ -161,7 +161,7 @@ func TestParentEpisodesComposeFiltersBeforePage(t *testing.T) {
 				codec := NewResourceIDCodec()
 				repo := &boundedEpisodeContractRepo{}
 				svc := &countingContentService{seasons: []upstreamSeason{{ContentID: "season2", SeasonNumber: 2, EpisodeCount: 20}}}
-				h := &ItemsHandler{catalogUserState: true, content: svc, episodeRepo: repo, codec: codec, mapper: newMapper(codec, &config.Config{}), userData: &mockUserDataService{}, images: NewImageCache(time.Hour, time.Now), accessFilter: func(context.Context, int, string) catalog.AccessFilter {
+				h := &ItemsHandler{catalogUserState: true, content: svc, episodeRepo: repo, codec: codec, mapper: newMapper(codec, &config.Config{}), userData: &mockUserDataService{}, accessFilter: func(context.Context, int, string) catalog.AccessFilter {
 					return catalog.AccessFilter{AllowedLibraryIDs: []int{3}, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}}
 				}}
 				seriesID := codec.EncodeStringID(EncodedIDItem, "series")
@@ -204,7 +204,7 @@ func TestParentEpisodesSortNameKeepsEpisodeOrder(t *testing.T) {
 				codec := NewResourceIDCodec()
 				repo := &boundedEpisodeContractRepo{}
 				svc := &countingContentService{seasons: []upstreamSeason{{ContentID: "season2", SeasonNumber: 2, EpisodeCount: 20}}}
-				h := &ItemsHandler{catalogUserState: true, content: svc, episodeRepo: repo, codec: codec, mapper: newMapper(codec, &config.Config{}), userData: &mockUserDataService{}, images: NewImageCache(time.Hour, time.Now)}
+				h := &ItemsHandler{catalogUserState: true, content: svc, episodeRepo: repo, codec: codec, mapper: newMapper(codec, &config.Config{}), userData: &mockUserDataService{}}
 				seriesID := codec.EncodeStringID(EncodedIDItem, "series")
 				if route == "shows" {
 					performEpisodesRequest(t, h, "/Shows/"+seriesID+"/Episodes?isMissing=false"+tc.params, seriesID)
@@ -245,7 +245,7 @@ func TestHandleEpisodesSortNameKeepsEpisodeOrderInMemory(t *testing.T) {
 					{ContentID: "ep-3", SeriesID: "series", SeasonID: "season-2", SeasonNumber: 2, EpisodeNumber: 3, Title: "Alibi"},
 				},
 			}}
-			h := &ItemsHandler{content: svc, episodeRepo: repo, codec: codec, mapper: newMapper(codec, &config.Config{}), userData: &mockUserDataService{}, images: NewImageCache(time.Hour, time.Now)}
+			h := &ItemsHandler{content: svc, episodeRepo: repo, codec: codec, mapper: newMapper(codec, &config.Config{}), userData: &mockUserDataService{}}
 			seriesID := codec.EncodeStringID(EncodedIDItem, "series")
 			result := performEpisodesRequest(t, h, "/Shows/"+seriesID+"/Episodes"+tc.params, seriesID)
 			got := make([]string, 0, len(result.Items))
@@ -275,7 +275,7 @@ func TestParentEpisodesWithoutLimitReturnWholeSeries(t *testing.T) {
 				codec := NewResourceIDCodec()
 				repo := &boundedEpisodeContractRepo{}
 				svc := &countingContentService{seasons: []upstreamSeason{{ContentID: "season2", SeasonNumber: 2, EpisodeCount: 20}}}
-				h := &ItemsHandler{catalogUserState: true, content: svc, episodeRepo: repo, codec: codec, mapper: newMapper(codec, &config.Config{}), userData: &mockUserDataService{}, images: NewImageCache(time.Hour, time.Now)}
+				h := &ItemsHandler{catalogUserState: true, content: svc, episodeRepo: repo, codec: codec, mapper: newMapper(codec, &config.Config{}), userData: &mockUserDataService{}}
 				seriesID := codec.EncodeStringID(EncodedIDItem, "series")
 				if route == "shows" {
 					performEpisodesRequest(t, h, "/Shows/"+seriesID+"/Episodes?excludeLocationTypes=Virtual"+tc.params, seriesID)

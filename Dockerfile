@@ -35,7 +35,6 @@ ENV GONOSUMDB=github.com/Silo-Server/*
 RUN apt-get update && apt-get install -y --no-install-recommends libvips-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY go.mod go.sum ./
-COPY internal/compat/zishang520-webtransport-go/ internal/compat/zishang520-webtransport-go/
 RUN go mod download
 COPY internal/ internal/
 COPY migrations/ migrations/
@@ -66,7 +65,6 @@ ENV GOPRIVATE=github.com/Silo-Server/*
 ENV GONOSUMDB=github.com/Silo-Server/*
 WORKDIR /app
 COPY go.mod go.sum ./
-COPY internal/compat/zishang520-webtransport-go/ internal/compat/zishang520-webtransport-go/
 RUN go mod download
 COPY internal/ internal/
 COPY migrations/ migrations/
@@ -98,9 +96,9 @@ ARG INTEL_NEO_VERSION=26.18.38308.1
 # IGC 1.x compiler, which install alongside the current ones.
 ARG INTEL_IGC_LEGACY_VERSION=1.0.17537.24
 ARG INTEL_NEO_LEGACY_VERSION=24.35.30872.36
-ARG SILO_FFMPEG_VERSION=8.1.3-silo3
-ARG SILO_FFMPEG_SHA256_AMD64=ecc6556fb91327505f0df8ce7ec18f830d2444299c7aa7d6bfd7952fe5f86217
-ARG SILO_FFMPEG_SHA256_ARM64=2e6b8725b68cb2f7986d2765096d79aa0b7ede601ecd7323000dc2789a8029b1
+ARG SILO_FFMPEG_VERSION=8.1.3-silo4
+ARG SILO_FFMPEG_SHA256_AMD64=4430c126b158003d8b38238458e267d8ef86c7c1ac63d0afa8abf4d03f1041e9
+ARG SILO_FFMPEG_SHA256_ARM64=3b323c5bfea7aadc053afe8cbc3958b4711234bf3f7a5c39348686486acdab7d
 # SHA-256 of the PGDG signing key file (primary key B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8).
 # The key comes from the same host as the packages, so pin it here.
 ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76

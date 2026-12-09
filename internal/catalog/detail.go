@@ -117,8 +117,20 @@ type ImageResolver interface {
 // A nil ExpiresAt states no expiry: the URL is treated as stable (PluginImageResolver
 // reuses it for a few minutes). Sources with short-lived URLs must report ExpiresAt.
 type ResolvedImageURL struct {
-	URL       string
+	URL string
+	// ExpiresAt is how long a resolver cache may reuse this result: the issuer's
+	// expiry capped at the cache's own bound.
 	ExpiresAt *time.Time
+	// Key is the artwork-store key the URL reads. It is empty for provider
+	// HTTP URLs, plugin URLs and app-relative assets.
+	Key string
+	// Exact reports that Key is the rung the request mapped to. It is false
+	// after a fallback to another published rung, and for a URL that is not an
+	// artwork-store object.
+	Exact bool
+	// LinkExpiresAt is when the issued link stops working, as the issuer gave
+	// it, whatever bound ExpiresAt carries. The zero time means unknown.
+	LinkExpiresAt time.Time
 }
 
 type expiringImageResolver interface {
@@ -279,11 +291,12 @@ type ItemDetail struct {
 
 	// The stored poster, backdrop and logo paths (localized, when a
 	// localization supplies the artwork) and the item's last modification,
-	// kept out of the JSON contract like the paths above. With the thumbhashes
-	// they seed the Jellyfin-compatible image tags the way list rows do, so an
-	// image keeps one tag across list and detail responses, and the tag still
-	// changes with the artwork and the viewer's language. Set for movies and
-	// series.
+	// kept out of the JSON contract like the paths above. The paths seed the
+	// Jellyfin-compatible image tags the way list rows do, so an image keeps
+	// one tag across list and detail responses, and the tag changes with the
+	// artwork and the viewer's language. Set for movies, series, seasons and
+	// episodes; a season's and an episode's carry the images their detail
+	// shows (an episode's poster is its still).
 	PosterPath   string    `json:"-"`
 	BackdropPath string    `json:"-"`
 	LogoPath     string    `json:"-"`
@@ -3766,6 +3779,9 @@ func (s *DetailService) buildSeasonDetail(ctx context.Context, season *models.Se
 	}
 	detail.PosterURL = s.PresignImageURL(ctx, season.PosterPath, "poster", string(filter.ImageSizeFor(imagesize.SlotPoster)))
 	detail.BackdropURL = s.PresignImageURL(ctx, backdropPath, "backdrop", string(filter.ImageSizeFor(imagesize.SlotBackdrop)))
+	// The stored paths of the images shown, which seed the Jellyfin-compatible
+	// image tags: the season's own poster, and the backdrop above.
+	detail.PosterPath, detail.BackdropPath = season.PosterPath, backdropPath
 	return detail, nil
 }
 
@@ -3901,6 +3917,10 @@ func (s *DetailService) buildEpisodeDetail(ctx context.Context, episode *models.
 
 	detail.PosterURL = s.PresignImageURL(ctx, episode.StillPath, "still", string(filter.ImageSizeFor(imagesize.SlotPoster)))
 	detail.BackdropURL = seriesCtx.backdropURL
+	// The stored paths of the images shown (the episode's still, as its
+	// poster, and the localized series' backdrop), which seed the
+	// Jellyfin-compatible image tags.
+	detail.PosterPath, detail.BackdropPath = episode.StillPath, series.BackdropPath
 	detail.SeriesPosterURL, detail.SeriesPosterThumbhash = seriesCtx.posterURL, series.PosterThumbhash
 	detail.SeriesBackdropURL, detail.SeriesBackdropThumbhash = seriesCtx.backdropURL, series.BackdropThumbhash
 	seasonArt := s.episodeSeasonPoster(ctx, seriesCtx, episode.SeasonID, filter)
