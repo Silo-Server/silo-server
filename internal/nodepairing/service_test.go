@@ -43,6 +43,7 @@ func TestPinnedCheckTarget(t *testing.T) {
 		{"automatic pairing an administrator pinned", automatic, nodepool.NodeAddress{Mode: nodepool.AddressModePinned, URL: "http://192.0.2.30:8100"}, "http://192.0.2.30:8100"},
 		{"automatic pairing on its placeholder", automatic, nodepool.NodeAddress{Mode: nodepool.AddressModeAutomatic, URL: placeholder}, ""},
 		{"automatic pairing at an address it reported", automatic, nodepool.NodeAddress{Mode: nodepool.AddressModeAutomatic, URL: "http://192.0.2.40:8100"}, ""},
+		{"automatic pairing whose node declares its URL", automatic, nodepool.NodeAddress{Mode: nodepool.AddressModeAutomatic, URL: "http://192.0.2.50:8100", EnvManagedURL: true}, "http://192.0.2.50:8100"},
 	} {
 		if got := pinnedCheckTarget(tc.pairing, tc.seen); got != tc.want {
 			t.Errorf("%s: pinnedCheckTarget = %q, want %q", tc.name, got, tc.want)

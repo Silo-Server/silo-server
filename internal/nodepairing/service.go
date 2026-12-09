@@ -153,10 +153,11 @@ func (s *Service) reportWhilePairing(ctx context.Context, nodeID int, pairing *n
 // pinnedCheckTarget is the URL an unconfirmed pairing's check confirms the
 // node at without looking at its report: the node's own URL once it is pinned
 // there (an administrator's URL, or the pinned URL an earlier check
-// committed), otherwise a pinned pairing's URL; "" for an automatic pairing,
-// which checks the address the node reports.
+// committed) or its environment declares it (SILO_NODE_URL), otherwise a
+// pinned pairing's URL; "" for an automatic pairing, which checks the address
+// the node reports.
 func pinnedCheckTarget(pairing *nodepool.Pairing, seen nodepool.NodeAddress) string {
-	if seen.Mode == nodepool.AddressModePinned && !nodepool.IsPlaceholderURL(seen.URL) {
+	if (seen.Mode == nodepool.AddressModePinned || seen.EnvManagedURL) && !nodepool.IsPlaceholderURL(seen.URL) {
 		return seen.URL
 	}
 	if pairing.AddressMode == nodepool.AddressModePinned {

@@ -703,7 +703,8 @@ address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pa
   boundary: a key holder can already declare any URL. A pinned pairing (custom) checks the
   URL the administrator typed, without the range rule; once the node is pinned at a real URL
   (an administrator edited it before confirmation, or an earlier check committed the pinned
-  URL), the check uses that URL instead of the pairing's.
+  URL) or declares its own (`SILO_NODE_URL`), the check uses that URL instead of the pairing's
+  or the reported one.
 - **Confirm.** On success the URL is committed under `lockTranscodeURLs` with
   `checkDeclaredURLFree`, fenced on the `node_key_ciphertext` the check's key came from and on
   the node's `address_mode`, `url`, and whether `env_managed` holds `url`, as the report that
