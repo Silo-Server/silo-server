@@ -54,6 +54,9 @@ func TestExecutableRecipeV3RejectsToneMapFieldsOnLegacyVersion(t *testing.T) {
 	if !recipe.Valid() {
 		t.Fatal("non-tone-mapped version 1 recipe should remain valid")
 	}
+	if got := recipe.PlannerResult(&PlanV3{PlanID: "plan:legacy"}).TranscodePreset; got != TranscodePresetBalanced {
+		t.Fatalf("legacy recipe PlannerResult().TranscodePreset = %q, want %q", got, TranscodePresetBalanced)
+	}
 	recipe.ToneMapMode = tonemap.ModeSoftware
 	if recipe.Valid() {
 		t.Fatal("version 1 recipe accepted tone-map execution fields")

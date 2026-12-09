@@ -305,7 +305,7 @@ func (r ExecutableRecipeV3) PlannerResult(plan *PlanV3) PlannerResultV3 {
 		TargetAudioBitrateKbps:        r.TargetAudioBitrateKbps,
 		TargetResolution:              r.TargetResolution,
 		TargetBitrateKbps:             r.TargetBitrateKbps,
-		TranscodePreset:               r.TranscodePreset,
+		TranscodePreset:               NormalizeTranscodePreset(r.TranscodePreset),
 		ToneMapPolicy:                 r.ToneMapPolicy,
 		ToneMapMode:                   r.ToneMapMode,
 		ToneMapSourceKind:             r.ToneMapSourceKind,

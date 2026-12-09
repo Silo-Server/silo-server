@@ -37,6 +37,9 @@ type sdrCapabilityState struct {
 	siloScaleVT        uint8
 	vtVBR              uint8
 	qsvVME             uint8
+	qsvNativeDec       uint8
+	qsvVPP             uint8
+	qsvVPPVE           uint8
 	nvencH264TF        uint8
 	nvencHEVCQualityTF uint8
 	nvencHEVCSplitEnc  uint8
@@ -54,34 +57,64 @@ type sdrBoolCacheEntry struct {
 	expiresAt time.Time
 }
 
+type sdrQSVVPPCacheEntry struct {
+	hasVPP    bool
+	hasVE     bool
+	definite  bool
+	expiresAt time.Time
+}
+
 var (
-	sdrCapCacheMu      sync.Mutex
-	sdrFilterListCache = make(map[string]sdrFilterCacheEntry)
-	sdrVTVBRCache      = make(map[string]sdrBoolCacheEntry)
-	sdrQSVVMECache     = make(map[string]sdrBoolCacheEntry)
-	sdrCapProbeFlight  singleflight.Group
+	sdrCapCacheMu       sync.Mutex
+	sdrFilterListCache  = make(map[string]sdrFilterCacheEntry)
+	sdrDecoderListCache = make(map[string]sdrFilterCacheEntry)
+	sdrQSVVPPCache      = make(map[string]sdrQSVVPPCacheEntry)
+	sdrVTVBRCache       = make(map[string]sdrBoolCacheEntry)
+	sdrQSVVMECache      = make(map[string]sdrBoolCacheEntry)
+	sdrCapProbeFlight   singleflight.Group
 
 	// Runtime capability probe seams; tests replace these for fake FFmpeg paths
-	// or to exercise silo4/5 vs silo6 / iGPU vs dGPU / pre-Blackwell fallbacks.
+	// or to exercise silo4/5 vs silo6 / iGPU vs dGPU / pre-Blackwell / libmfx
+	// fallbacks.
 	siloScaleSupported            = supportsSiloScale
 	siloScaleCUDASupported        = supportsSiloScaleCUDA
 	siloScaleVTSupported          = supportsSiloScaleVT
 	vtVBRSupported                = supportsVideoToolboxVBR
 	qsvSupportsVME                = probeQSVSupportsVME
+	qsvNativeDecoderSupported     = supportsQSVNativeDecoder
+	qsvVPPCapabilities            = probeQSVVPPCapabilities
 	nvencH264TFSupported          = probeNVENCH264TF
 	nvencHEVCQualityTFSupported   = probeNVENCHEVCQualityTF
 	nvencHEVCSplitEncodeSupported = probeNVENCHEVCSplitEncode
 )
 
-// invalidateSDRCapabilityCaches drops cached filter listings, VideoToolbox VBR
-// encoder-help results, and QSV VME/VDENC verdicts. Called by
-// InvalidateHWProbeCache.
+// invalidateSDRCapabilityCaches drops cached filter/decoder listings, vpp_qsv
+// capability results, VideoToolbox VBR encoder-help results, and QSV VME/VDENC
+// verdicts. Called by InvalidateHWProbeCache while holding hwProbeCache.
 func invalidateSDRCapabilityCaches() {
 	sdrCapCacheMu.Lock()
 	sdrFilterListCache = make(map[string]sdrFilterCacheEntry)
+	sdrDecoderListCache = make(map[string]sdrFilterCacheEntry)
+	sdrQSVVPPCache = make(map[string]sdrQSVVPPCacheEntry)
 	sdrVTVBRCache = make(map[string]sdrBoolCacheEntry)
 	sdrQSVVMECache = make(map[string]sdrBoolCacheEntry)
 	sdrCapCacheMu.Unlock()
+}
+
+// publishSDRCacheEntry stores an SDR capability cache entry only when the
+// hardware probe generation has not advanced since the probe started. It
+// acquires hwProbeCache before sdrCapCacheMu — the exact lock order used by
+// InvalidateHWProbeCache — so concurrent invalidations can neither deadlock
+// nor slip between the generation check and map write.
+func publishSDRCacheEntry(gen uint64, store func()) {
+	hwProbeCache.Lock()
+	defer hwProbeCache.Unlock()
+	if hwProbeCache.generation != gen {
+		return
+	}
+	sdrCapCacheMu.Lock()
+	defer sdrCapCacheMu.Unlock()
+	store()
 }
 
 func sdrCapFlag(supported bool) uint8 {
@@ -107,6 +140,11 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	// HDR tone-mapping retains its dedicated encoder/filter recipes untouched,
+	// so skip all SDR capability probes when ToneMapMode is active.
+	if opts.ToneMapMode != "" {
+		return opts, nil
+	}
 	codec := effectiveTargetVideoCodec(opts)
 	if codec == codecCopyV3 {
 		return opts, nil
@@ -116,7 +154,7 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 	if opts.softwareEncode {
 		effHW = transcodeHWNone
 	}
-	if opts.ToneMapMode == "" && opts.sdrCaps.siloScale == sdrCapUnset &&
+	if opts.sdrCaps.siloScale == sdrCapUnset &&
 		(effHW == transcodeHWNone || opts.SoftwareVideoDecode || opts.HWAccel == transcodeHWVideoToolbox) &&
 		sourceNeedsScale(opts) {
 		opts.sdrCaps.siloScale = sdrCapFlag(siloScaleSupported(ctx, bin))
@@ -127,7 +165,9 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 	switch opts.HWAccel {
 	case transcodeHWNVENC:
 		return resolveNVENCSDRCapabilities(ctx, opts, bin, codec)
-	case transcodeHWQSV, transcodeHWVAAPI:
+	case transcodeHWQSV:
+		return resolveQSVSDRCapabilities(ctx, opts, bin)
+	case transcodeHWVAAPI:
 		if opts.sdrCaps.qsvVME == sdrCapUnset {
 			opts.sdrCaps.qsvVME = sdrCapFlag(qsvSupportsVME(ctx, bin, opts.HWDevice))
 		}
@@ -137,6 +177,32 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 	default:
 		return opts, nil
 	}
+}
+
+func resolveQSVSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin string) (TranscodeOpts, error) {
+	if opts.sdrCaps.qsvVME == sdrCapUnset {
+		opts.sdrCaps.qsvVME = sdrCapFlag(qsvSupportsVME(ctx, bin, opts.HWDevice))
+		if err := ctx.Err(); err != nil {
+			return opts, err
+		}
+	}
+	if opts.SoftwareVideoDecode || !opts.SourceVideoProgressive ||
+		(opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0) ||
+		!isQSVNativeSourceCodec(opts.SourceVideoCodec) {
+		return opts, ctx.Err()
+	}
+	if opts.sdrCaps.qsvNativeDec == sdrCapUnset {
+		opts.sdrCaps.qsvNativeDec = sdrCapFlag(qsvNativeDecoderSupported(ctx, bin, qsvNativeInputDecoder(opts.SourceVideoCodec)))
+		if err := ctx.Err(); err != nil {
+			return opts, err
+		}
+	}
+	if opts.sdrCaps.qsvVPP == sdrCapUnset || opts.sdrCaps.qsvVPPVE == sdrCapUnset {
+		hasVPP, hasVE := qsvVPPCapabilities(ctx, bin)
+		opts.sdrCaps.qsvVPP = sdrCapFlag(hasVPP)
+		opts.sdrCaps.qsvVPPVE = sdrCapFlag(hasVE)
+	}
+	return opts, ctx.Err()
 }
 
 func resolveNVENCSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin, codec string) (TranscodeOpts, error) {
@@ -241,6 +307,41 @@ func qsvVMEActive(opts TranscodeOpts) bool {
 	}
 }
 
+func qsvNativeDecoderActive(opts TranscodeOpts) bool {
+	switch opts.sdrCaps.qsvNativeDec {
+	case sdrCapYes:
+		return true
+	case sdrCapNo:
+		return false
+	default:
+		return qsvNativeDecoderSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), qsvNativeInputDecoder(opts.SourceVideoCodec))
+	}
+}
+
+func qsvVPPActive(opts TranscodeOpts) bool {
+	switch opts.sdrCaps.qsvVPP {
+	case sdrCapYes:
+		return true
+	case sdrCapNo:
+		return false
+	default:
+		hasVPP, _ := qsvVPPCapabilities(context.Background(), ResolveFFmpegPath(opts.FFmpegPath))
+		return hasVPP
+	}
+}
+
+func qsvVPPVEActive(opts TranscodeOpts) bool {
+	switch opts.sdrCaps.qsvVPPVE {
+	case sdrCapYes:
+		return true
+	case sdrCapNo:
+		return false
+	default:
+		_, hasVE := qsvVPPCapabilities(context.Background(), ResolveFFmpegPath(opts.FFmpegPath))
+		return hasVE
+	}
+}
+
 func nvencH264TFActive(opts TranscodeOpts) bool {
 	switch opts.sdrCaps.nvencH264TF {
 	case sdrCapYes:
@@ -317,11 +418,9 @@ func ffmpegHasCachedFilter(ctx context.Context, bin, filterName string) bool {
 			entry.output = nil
 			entry.expiresAt = hwProbeNow().Add(hwProbeNegativeTTL)
 		}
-		sdrCapCacheMu.Lock()
-		if hwProbeGeneration() == gen {
+		publishSDRCacheEntry(gen, func() {
 			sdrFilterListCache[key] = entry
-		}
-		sdrCapCacheMu.Unlock()
+		})
 		return entry.output, nil
 	})
 	select {
@@ -330,6 +429,147 @@ func ffmpegHasCachedFilter(ctx context.Context, bin, filterName string) bool {
 		return len(output) > 0 && tonemap.FilterListingHas(output, filterName)
 	case <-ctx.Done():
 		return false
+	}
+}
+
+func decoderListingHas(output []byte, decoderName string) bool {
+	for _, line := range strings.Split(string(output), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && strings.HasPrefix(fields[0], "V") && fields[1] == decoderName {
+			return true
+		}
+	}
+	return false
+}
+
+func supportsQSVNativeDecoder(ctx context.Context, bin, decoderName string) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	gen := hwProbeGeneration()
+	key := hwProbeCacheKey(gen, bin, "sdr_decoders", "")
+	now := hwProbeNow()
+
+	sdrCapCacheMu.Lock()
+	if entry, ok := sdrDecoderListCache[key]; ok && (entry.definite || now.Before(entry.expiresAt)) {
+		sdrCapCacheMu.Unlock()
+		return len(entry.output) > 0 && decoderListingHas(entry.output, decoderName)
+	}
+	sdrCapCacheMu.Unlock()
+
+	if ctx.Err() != nil {
+		return false
+	}
+
+	ch := sdrCapProbeFlight.DoChan("decoders\x00"+key, func() (any, error) {
+		probeCtx, cancel := context.WithTimeout(context.Background(), hwProbeCommandTimeout)
+		defer cancel()
+		out, err := runFFmpegProbe(probeCtx, hwProbeCommandTimeout, bin, ffmpegFlagHideBanner, "-decoders")
+		entry := sdrFilterCacheEntry{
+			output:   out,
+			definite: err == nil,
+		}
+		if !entry.definite {
+			entry.output = nil
+			entry.expiresAt = hwProbeNow().Add(hwProbeNegativeTTL)
+		}
+		publishSDRCacheEntry(gen, func() {
+			sdrDecoderListCache[key] = entry
+		})
+		return entry.output, nil
+	})
+	select {
+	case res := <-ch:
+		output, _ := res.Val.([]byte)
+		return len(output) > 0 && decoderListingHas(output, decoderName)
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// parseQSVVPPCapabilities inspects `ffmpeg -hide_banner -h filter=vpp_qsv`
+// output and reports whether vpp_qsv is compiled in and whether its
+// `scale_mode` option registers the oneVPL `ve` mode.
+func parseQSVVPPCapabilities(output []byte) (hasVPP, hasVE bool) {
+	text := string(output)
+	if !strings.Contains(text, "Filter vpp_qsv") {
+		return false, false
+	}
+	hasVPP = true
+	inScaleMode := false
+	scaleModeIndent := 0
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimLeft(line, " \t")
+		indent := len(line) - len(trimmed)
+		fields := strings.Fields(trimmed)
+		if len(fields) == 0 {
+			inScaleMode = false
+			continue
+		}
+		if fields[0] == "scale_mode" {
+			inScaleMode = true
+			scaleModeIndent = indent
+			continue
+		}
+		if inScaleMode {
+			if indent <= scaleModeIndent {
+				inScaleMode = false
+				continue
+			}
+			if fields[0] == "ve" {
+				hasVE = true
+				break
+			}
+		}
+	}
+	return hasVPP, hasVE
+}
+
+func probeQSVVPPCapabilities(ctx context.Context, bin string) (hasVPP, hasVE bool) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	gen := hwProbeGeneration()
+	key := hwProbeCacheKey(gen, bin, "sdr_qsv_vpp", "")
+	now := hwProbeNow()
+
+	sdrCapCacheMu.Lock()
+	if entry, ok := sdrQSVVPPCache[key]; ok && (entry.definite || now.Before(entry.expiresAt)) {
+		sdrCapCacheMu.Unlock()
+		return entry.hasVPP, entry.hasVE
+	}
+	sdrCapCacheMu.Unlock()
+
+	if ctx.Err() != nil {
+		return false, false
+	}
+
+	ch := sdrCapProbeFlight.DoChan("qsv_vpp\x00"+key, func() (any, error) {
+		probeCtx, cancel := context.WithTimeout(context.Background(), hwProbeCommandTimeout)
+		defer cancel()
+		out, err := runFFmpegProbe(probeCtx, hwProbeCommandTimeout, bin, ffmpegFlagHideBanner, "-h", "filter=vpp_qsv")
+		vpp, ve := parseQSVVPPCapabilities(out)
+		entry := sdrQSVVPPCacheEntry{
+			hasVPP:   vpp,
+			hasVE:    ve,
+			definite: err == nil,
+		}
+		if !entry.definite {
+			entry.hasVPP = false
+			entry.hasVE = false
+			entry.expiresAt = hwProbeNow().Add(hwProbeNegativeTTL)
+		}
+		publishSDRCacheEntry(gen, func() {
+			sdrQSVVPPCache[key] = entry
+		})
+		return entry, nil
+	})
+	select {
+	case res := <-ch:
+		entry, _ := res.Val.(sdrQSVVPPCacheEntry)
+		return entry.hasVPP, entry.hasVE
+	case <-ctx.Done():
+		return false, false
 	}
 }
 
@@ -372,11 +612,9 @@ func supportsVideoToolboxVBR(ctx context.Context, bin string) bool {
 		if !entry.definite {
 			entry.expiresAt = hwProbeNow().Add(hwProbeNegativeTTL)
 		}
-		sdrCapCacheMu.Lock()
-		if hwProbeGeneration() == gen {
+		publishSDRCacheEntry(gen, func() {
 			sdrVTVBRCache[key] = entry
-		}
-		sdrCapCacheMu.Unlock()
+		})
 		return supported, nil
 	})
 	select {
@@ -413,7 +651,22 @@ func probeQSVSupportsVME(ctx context.Context, bin, hwDevice string) bool {
 	}
 	sdrCapCacheMu.Unlock()
 
+	if ctx.Err() != nil {
+		return false
+	}
+
+	// Count the QSV smoke encode as an in-flight hardware probe before
+	// dispatching DoChan, matching cachedHardwareProbeContext so a canceled
+	// caller cannot release its GPU claim and allow a concurrent re-probe to
+	// collide with the still-running QSV encode.
+	hwProbesInFlight.Add(1)
 	ch := sdrCapProbeFlight.DoChan("qsv_vme\x00"+key, func() (any, error) {
+		sdrCapCacheMu.Lock()
+		cached, ok := sdrQSVVMECache[key]
+		sdrCapCacheMu.Unlock()
+		if ok && (cached.definite || hwProbeNow().Before(cached.expiresAt)) {
+			return cached.value, nil
+		}
 		probeCtx, cancel := context.WithTimeout(context.Background(), hwProbeCommandTimeout)
 		defer cancel()
 		out, err := runFFmpegProbe(probeCtx, hwProbeCommandTimeout, bin, qsvVMESmokeArgs(device)...)
@@ -429,19 +682,22 @@ func probeQSVSupportsVME(ctx context.Context, bin, hwDevice string) bool {
 		if !entry.definite {
 			entry.expiresAt = hwProbeNow().Add(hwProbeNegativeTTL)
 		}
-		sdrCapCacheMu.Lock()
-		if hwProbeGeneration() == gen {
+		publishSDRCacheEntry(gen, func() {
 			sdrQSVVMECache[key] = entry
-		}
-		sdrCapCacheMu.Unlock()
+		})
 		return hasVME, nil
 	})
 
 	select {
 	case res := <-ch:
+		hwProbesInFlight.Add(-1)
 		hasVME, _ := res.Val.(bool)
 		return hasVME
 	case <-ctx.Done():
+		go func() {
+			<-ch
+			hwProbesInFlight.Add(-1)
+		}()
 		return false
 	}
 }
@@ -461,7 +717,7 @@ func qsvVMESmokeArgs(device string) []string {
 }
 
 func probeNVENCH264TF(ctx context.Context, bin, hwDevice string) bool {
-	return probeNVENCFeature(ctx, nvencH264TFProbeBackend, bin, hwDevice, "h264_nvenc",
+	return probeNVENCFeature(ctx, nvencH264TFProbeBackend, bin, hwDevice, encoderH264NVENC,
 		"-preset", "p7", "-profile:v", "high", "-bf", "4", "-tf_level", "4")
 }
 
@@ -521,7 +777,7 @@ func nvencFeatureSmokeArgs(device, encoder string, extraArgs ...string) []string
 		if i+1 < len(args) && args[i] == ffmpegLogLevelArg {
 			args[i+1] = "warning"
 		}
-		if args[i] == "h264_nvenc" {
+		if args[i] == encoderH264NVENC {
 			args[i] = encoder
 		}
 	}

@@ -257,4 +257,10 @@ func TestNormalizeAdminSettingTranscodePreset(t *testing.T) {
 			t.Fatalf("NormalizeAdminSetting(%q) accepted invalid transcode preset", invalid)
 		}
 	}
+	effective := EffectiveAdminSettings(map[string]string{
+		PlaybackTranscodePresetSettingKey: " Quality ",
+	})
+	if got := effective[PlaybackTranscodePresetSettingKey]; got != "quality" {
+		t.Fatalf("EffectiveAdminSettings(Quality) = %q, want %q", got, "quality")
+	}
 }

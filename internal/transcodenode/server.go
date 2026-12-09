@@ -2606,9 +2606,7 @@ func (s *Server) reconstructOpts(sessionID string, card playback.RecipeCard, cfg
 	// rebuild. Run as a transcode node, not integrated (card.TranscodeOpts defaults).
 	opts.HWAccel = cfg.Playback.HWAccel
 	opts.HWDevice = cfg.Playback.HWDevice
-	if strings.TrimSpace(opts.TranscodePreset) == "" {
-		opts.TranscodePreset = cfg.Playback.TranscodePreset
-	}
+	opts.TranscodePreset = playback.NormalizeTranscodePreset(opts.TranscodePreset)
 	opts.SegmentRetentionSeconds = cfg.Playback.SegmentRetentionSeconds
 	opts.NodeType = "transcode"
 	opts.ExecutionMode = "transcode_node"

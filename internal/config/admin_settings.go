@@ -736,6 +736,9 @@ func EffectiveAdminSettings(stored map[string]string) map[string]string {
 				continue
 			}
 		}
+		if key == PlaybackTranscodePresetSettingKey {
+			value = PlaybackTranscodePreset(value)
+		}
 		effective[key] = value
 	}
 	// Preserve the canonical-then-legacy precedence used by LoadFromDB. Apply

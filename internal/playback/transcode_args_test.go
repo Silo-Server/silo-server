@@ -1142,9 +1142,9 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		videoToolbox: true,
 		want: []string{
 			"-hwaccel videotoolbox", "-c:v h264_videotoolbox", "-pix_fmt yuv420p", "-vf bwdif=mode=send_frame:deint=interlaced,scale=-2:720:flags=lanczos",
-			"-b:v 2000k -qmin -1 -qmax -1 -bf 2 -spatial_aq 0", "-g 72 -keyint_min 72",
+			"-b:v 2000k -maxrate 2000k -bufsize 4000k -bf 2", "-g 72 -keyint_min 72",
 		},
-		forbid: []string{"-hwaccel_output_format", "-preset", "-maxrate"},
+		forbid: []string{"-hwaccel_output_format", "-preset", "-spatial_aq"},
 	},
 	{
 		name: "VideoToolbox Hi10P decodes in software",
@@ -1164,7 +1164,8 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			SourceVideoBitDepth: 10, TargetCodecVideo: "hevc", TargetCodecAudio: "copy", SegmentDuration: 2, HWAccel: "videotoolbox", TargetResolution: "1080p",
 		},
 		videoToolbox: true,
-		want:         []string{"-c:v hevc_videotoolbox", "-pix_fmt yuv420p -profile:v main", "-b:v 6000k -qmin -1 -qmax -1 -bf 2 -spatial_aq 0"},
+		want:         []string{"-c:v hevc_videotoolbox", "-pix_fmt yuv420p -profile:v main", "-b:v 6000k -qmin -1 -qmax -1 -bf 2"},
+		forbid:       []string{"-maxrate", "-spatial_aq"},
 	},
 	{
 		name: "VideoToolbox HEVC hardware tone map keeps NV12",
