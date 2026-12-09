@@ -4820,6 +4820,11 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 		reasonMask |= RefreshDebtReasonRefreshFailure
 	}
 	if reasonMask == 0 {
+		if keepLiveClaim {
+			// The row may hold another worker's live claim, which deleting
+			// it would end; that worker settles the row.
+			return nil
+		}
 		return s.refreshDebtRepo.DeleteDebt(ctx, contentID)
 	}
 

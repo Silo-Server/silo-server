@@ -18,17 +18,22 @@ func TestMovedRefreshFailureKeepsAnotherWorkersClaim(t *testing.T) {
 	const from, to = "movie-tmdb-100", "movie-tmdb-200"
 	for _, tc := range []struct {
 		name      string
+		status    string
 		lease     time.Duration
 		wantClaim bool
+		noDebt    bool // no debt reason survives the failure
 	}{
-		{name: "live claim stays", lease: time.Hour, wantClaim: true},
-		{name: "expired claim is settled", lease: -time.Hour},
+		{name: "live claim stays", status: "matched", lease: time.Hour, wantClaim: true},
+		{name: "expired claim is settled", status: "matched", lease: -time.Hour},
+		// A provisional destination isn't matched yet, so the failure leaves
+		// it no debt reason; the claimed row still isn't deleted.
+		{name: "live claim on a row with no reason left stays", status: "unmatched", lease: time.Hour, wantClaim: true, noDebt: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newTestHarness()
 			debts := newFakeRefreshDebtRepo()
 			h.service.refreshDebtRepo = debts
-			h.itemRepo.items[to] = &models.MediaItem{ContentID: to, Type: "movie", Title: "Film", Status: "matched", TmdbID: "200"}
+			h.itemRepo.items[to] = &models.MediaItem{ContentID: to, Type: "movie", Title: "Film", Status: tc.status, TmdbID: "200", ImdbID: "tt0000200", TvdbID: "300"}
 			claimed, lease := time.Now().Add(-time.Minute), time.Now().Add(tc.lease)
 			debts.debts[fakeRefreshDebtKey(RefreshTargetItem, to)] = &models.MetadataRefreshDebt{
 				TargetType: RefreshTargetItem, ContentID: to, ReasonMask: RefreshDebtReasonRefreshFailure,
@@ -48,7 +53,7 @@ func TestMovedRefreshFailureKeepsAnotherWorkersClaim(t *testing.T) {
 			if held := debt != nil && debt.ClaimedAt != nil; held != tc.wantClaim {
 				t.Errorf("claim on %s held = %v, want %v", to, held, tc.wantClaim)
 			}
-			if debt == nil || debt.AttemptCount != 1 || debt.LastAttemptAt == nil {
+			if !tc.noDebt && (debt == nil || debt.AttemptCount != 1 || debt.LastAttemptAt == nil) {
 				t.Errorf("debt on %s = %+v, want the failed attempt recorded", to, debt)
 			}
 		})
