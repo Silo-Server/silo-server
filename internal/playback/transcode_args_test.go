@@ -521,13 +521,13 @@ func withSubtitle(opts TranscodeOpts, codec string) TranscodeOpts {
 	return opts
 }
 
-var mixedStageWant = []string{"-vf bwdif=mode=send_frame:deint=interlaced,format=nv12,hwupload,scale_cuda=w=-2:h=720:format=nv12", "-c:v h264_nvenc"}
+var mixedStageWant = []string{"-vf bwdif=mode=send_frame:deint=interlaced,format=nv12,hwupload,scale_cuda=w=-2:h=720:interp_algo=lanczos:format=nv12", "-c:v h264_nvenc"}
 
 // Mixed stages decode on the CPU, upload with the device-aware hwupload
 // (hwupload_cuda ignores -filter_hw_device), and let FFmpeg autorotate.
 var mixedStageForbid = []string{"-hwaccel cuda", "-hwaccel_device", "hwupload_cuda", "-noautorotate"}
 
-var fullHardwareNVENC = []string{"-c:v h264_nvenc", "-hwaccel cuda -hwaccel_output_format cuda -noautorotate -hwaccel_device 1 ", "-vf bwdif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:format=nv12"}
+var fullHardwareNVENC = []string{"-c:v h264_nvenc", "-hwaccel cuda -hwaccel_output_format cuda -noautorotate -hwaccel_device 1 -threads 1 ", "-vf bwdif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:interp_algo=lanczos:format=nv12"}
 
 func textBurnInDepth(name, hwAccel string, bitDepth int, wantVF string) ffmpegArgsTokenCase {
 	return ffmpegArgsTokenCase{
@@ -583,27 +583,25 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-1", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: "qsv", FastStart: true, TargetResolution: "1080p", TargetBitrateKbps: 2000,
 		},
-		want:   []string{"-preset veryfast"},
+		want:   []string{"-preset medium"},
 		forbid: []string{"-preset superfast"},
 	},
 	{
-		name: "software H.264 fresh start skips the restart tuning",
+		name: "software H.264 fresh start uses balanced preset without sliced-threads penalty",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-start", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: HWAccelNone, FastStart: true, TargetResolution: "1080p", TargetBitrateKbps: 6000,
 		},
-		want:   []string{"-c:v libx264 -preset superfast -crf 23", "-level 4.1 -x264-params sync-lookahead=0:rc-lookahead=0:sliced-threads=1 -maxrate 6000k"},
-		forbid: []string{"mbtree=1:rc-lookahead=10"},
+		want:   []string{"-c:v libx264 -preset faster -crf 22", "-level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
+		forbid: []string{"sliced-threads=1", "rc-lookahead=0"},
 	},
 	{
-		// The player waits on a seek restart as on a fresh start, so software
-		// H.264 stays fast, with the macroblock tree for bit efficiency.
-		name: "software H.264 seek restart uses the restart x264 tuning",
+		name: "software H.264 seek restart keeps balanced x264 tuning",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-seek", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: HWAccelNone, SeekSeconds: 300, StartSegmentNumber: 150, TargetResolution: "1080p", TargetBitrateKbps: 6000,
 		},
-		want:   []string{"-c:v libx264 -preset superfast -crf 23", "-level 4.1 -x264-params mbtree=1:rc-lookahead=10 -maxrate 6000k"},
+		want:   []string{"-c:v libx264 -preset faster -crf 22", "-level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
 		forbid: []string{"-preset veryfast"},
 	},
 	{
@@ -1134,8 +1132,8 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		forbid: []string{"scale=-2:720"},
 	},
 	{
-		// VideoToolbox SDR decode outputs software frames, so CPU bwdif and
-		// scale apply directly without a roundtrip, and no x264 preset is used.
+		// Interlaced/unprobed VideoToolbox SDR decode outputs software frames, so
+		// CPU bwdif and scale apply directly without a roundtrip, and no x264 preset is used.
 		name: "VideoToolbox H.264 uses software filters",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-vt", SourceVideoCodec: "h264",
@@ -1143,10 +1141,10 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		},
 		videoToolbox: true,
 		want: []string{
-			"-hwaccel videotoolbox", "-c:v h264_videotoolbox", "-pix_fmt yuv420p", "-vf bwdif=mode=send_frame:deint=interlaced,scale=-2:720",
-			"-b:v 2000k -maxrate 2000k -bufsize 4000k", "-g 60 -keyint_min 60",
+			"-hwaccel videotoolbox", "-c:v h264_videotoolbox", "-pix_fmt yuv420p", "-vf bwdif=mode=send_frame:deint=interlaced,scale=-2:720:flags=lanczos",
+			"-b:v 2000k -maxrate 2000k -bufsize 4000k -bf 2", "-g 72 -keyint_min 72",
 		},
-		forbid: []string{"-hwaccel_output_format", "-preset"},
+		forbid: []string{"-hwaccel_output_format", "-preset", "-spatial_aq"},
 	},
 	{
 		name: "VideoToolbox Hi10P decodes in software",
@@ -1166,7 +1164,8 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			SourceVideoBitDepth: 10, TargetCodecVideo: "hevc", TargetCodecAudio: "copy", SegmentDuration: 2, HWAccel: "videotoolbox", TargetResolution: "1080p",
 		},
 		videoToolbox: true,
-		want:         []string{"-c:v hevc_videotoolbox", "-pix_fmt yuv420p -profile:v main", "-b:v 6000k -maxrate 6000k -bufsize 12000k"},
+		want:         []string{"-c:v hevc_videotoolbox", "-pix_fmt yuv420p -profile:v main", "-b:v 6000k -qmin -1 -qmax -1 -bf 2"},
+		forbid:       []string{"-maxrate", "-spatial_aq"},
 	},
 	{
 		name: "VideoToolbox HEVC hardware tone map keeps NV12",
@@ -1551,8 +1550,8 @@ func TestQSVLiveStartupFlagsOmittedForPreparedEncode(t *testing.T) {
 		codec string
 		want  []string
 	}{
-		{codec: transcodeCodecH264, want: []string{"-c:v h264_qsv", "-async_depth 1", "-bf 0", "-look_ahead 0"}},
-		{codec: transcodeCodecHEVC, want: []string{"-c:v hevc_qsv", "-async_depth 1", "-bf 0"}},
+		{codec: transcodeCodecH264, want: []string{"-c:v h264_qsv", "-async_depth 2", "-bf 3", "-mbbrc 1"}},
+		{codec: transcodeCodecHEVC, want: []string{"-c:v hevc_qsv", "-low_power 1", "-async_depth 2", "-mbbrc 1", "-extbrc 1", "-gpb 0"}},
 	} {
 		t.Run(tc.codec, func(t *testing.T) {
 			live := strings.Join(buildFFmpegArgs(TranscodeOpts{
@@ -1565,14 +1564,16 @@ func TestQSVLiveStartupFlagsOmittedForPreparedEncode(t *testing.T) {
 					t.Fatalf("live QSV args missing %q:\n%s", token, live)
 				}
 			}
-			if tc.codec == transcodeCodecHEVC && strings.Contains(live, "-look_ahead") {
-				t.Fatalf("hevc_qsv does not accept -look_ahead:\n%s", live)
+			for _, forbid := range []string{"-async_depth 1", "-bf 0", "-look_ahead 0"} {
+				if strings.Contains(live, forbid) {
+					t.Fatalf("live QSV args must not emit legacy %q:\n%s", forbid, live)
+				}
 			}
 
 			prepared := strings.Join(appendVideoArgs(nil, TranscodeOpts{
 				TargetCodecVideo: tc.codec, HWAccel: transcodeHWQSV, preparedFileEncode: true,
 			}), " ")
-			for _, forbid := range []string{"-async_depth", "-bf 0", "-look_ahead"} {
+			for _, forbid := range []string{"-async_depth", "-bf 0", "-look_ahead", "-mbbrc"} {
 				if strings.Contains(prepared, forbid) {
 					t.Fatalf("prepared-file QSV encode unexpectedly included %q:\n%s", forbid, prepared)
 				}

@@ -410,6 +410,7 @@ func NewPlaybackHandler(sessionMgr SessionManagerInterface, opts ...FilePathReso
 			FFmpegPath:              c.FFmpegPath,
 			HWAccel:                 c.HWAccel,
 			HWDevice:                c.HWDevice,
+			TranscodePreset:         c.TranscodePreset,
 			SegmentRetentionSeconds: c.SegmentRetentionSeconds,
 		}
 	}

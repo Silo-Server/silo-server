@@ -73,6 +73,7 @@ type TranscodeStartRequest struct {
 	SourceVideoProgressive     bool                   `json:"source_video_progressive,omitempty"`
 	SourceVideoWidth           int                    `json:"source_video_width,omitempty"`
 	SourceVideoHeight          int                    `json:"source_video_height,omitempty"`
+	SourceFrameRate            float64                `json:"source_frame_rate,omitempty"`
 	SourceAudioChannels        int                    `json:"source_audio_channels,omitempty"`
 	AudioRecipeVersion         string                 `json:"audio_recipe_version,omitempty"`
 	CopyFMP4RecipeVersion      string                 `json:"copy_fmp4_recipe_version,omitempty"`
@@ -108,6 +109,7 @@ type TranscodeStartRequest struct {
 	TargetBitrateKbps      int     `json:"target_bitrate_kbps"`
 	SegmentDuration        int     `json:"segment_duration"`
 	HWAccel                string  `json:"hw_accel"`
+	TranscodePreset        string  `json:"transcode_preset,omitempty"`
 	AudioTrackIndex        int     `json:"audio_track_index"`
 	RequireAudioTrack      bool    `json:"require_audio_track,omitempty"`
 	SubtitleTrackIndex     int     `json:"subtitle_track_index"`
@@ -2121,6 +2123,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		SourceVideoProgressive:     req.SourceVideoProgressive,
 		SourceVideoWidth:           req.SourceVideoWidth,
 		SourceVideoHeight:          req.SourceVideoHeight,
+		SourceFrameRate:            req.SourceFrameRate,
 		SourceAudioChannels:        req.SourceAudioChannels,
 		SoftwareVideoDecode:        req.SoftwareVideoDecode,
 		ToneMapPolicy:              req.ToneMapPolicy,
@@ -2158,6 +2161,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		// resolves it to one GPU), matching what reconstruction uses so fresh
 		// and reconstructed sessions balance identically.
 		HWDevice:           cfg.Playback.HWDevice,
+		TranscodePreset:    req.TranscodePreset,
 		AudioTrackIndex:    req.AudioTrackIndex,
 		RequireAudioTrack:  req.RequireAudioTrack,
 		SubtitleTrackIndex: req.SubtitleTrackIndex,
@@ -2174,6 +2178,9 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 
 	if opts.HWAccel == "" && cfg.Playback.HWAccel != "" {
 		opts.HWAccel = cfg.Playback.HWAccel
+	}
+	if strings.TrimSpace(opts.TranscodePreset) == "" {
+		opts.TranscodePreset = cfg.Playback.TranscodePreset
 	}
 	opts.AudiobookFiles = startAudiobookFiles(req)
 	if err := runAudiobook(&opts, source); err != nil {
@@ -2599,6 +2606,7 @@ func (s *Server) reconstructOpts(sessionID string, card playback.RecipeCard, cfg
 	// rebuild. Run as a transcode node, not integrated (card.TranscodeOpts defaults).
 	opts.HWAccel = cfg.Playback.HWAccel
 	opts.HWDevice = cfg.Playback.HWDevice
+	opts.TranscodePreset = playback.NormalizeTranscodePreset(opts.TranscodePreset)
 	opts.SegmentRetentionSeconds = cfg.Playback.SegmentRetentionSeconds
 	opts.NodeType = "transcode"
 	opts.ExecutionMode = "transcode_node"

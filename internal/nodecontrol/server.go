@@ -277,6 +277,7 @@ func buildNodeConfig(node *nodepool.Node, cfg *config.Config, settings map[strin
 			TranscodeDir:            cfg.Playback.TranscodeDir,
 			SegmentRetentionSeconds: cfg.Playback.SegmentRetentionSeconds,
 			TrickplayNodeCapacity:   cfg.Playback.TrickplayNodeCapacity,
+			TranscodePreset:         cfg.Playback.TranscodePreset,
 		},
 		Download:  DownloadConfig{ArtifactDir: artifactDir, ArtifactMaxBytes: artifactMaxBytes},
 		Subtitles: SubtitlesConfig{SyncNodeCapacity: cfg.Playback.SubtitleSyncNodeCapacity},
