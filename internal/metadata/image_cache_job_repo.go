@@ -700,6 +700,9 @@ func claimDueQuery(targeted bool) string {
 		SET status = 'running',
 			locked_at = NOW(),
 			locked_by = $2,
+			-- A copy claimed now reads the file after any re-read asked
+			-- for while an earlier copy ran, so it answers that request.
+			rerun_requested = false,
 			updated_at = NOW()
 		FROM due
 		WHERE j.id = due.id
@@ -798,8 +801,11 @@ func (r *ImageCacheJobRepository) MarkFailed(ctx context.Context, id int64, atte
 }
 
 // localArtworkReplayHeartbeatWindow is how recent a heartbeat must be to count
-// as a live node (the storage transition's window).
-const localArtworkReplayHeartbeatWindow = "2 minutes"
+// as a live node. A node beats every 15 s and only logs a failed beat, so an
+// older node whose beats fail for a while (pool contention during a rollout)
+// may still be draining; the window is far past that, and a later replay costs
+// only the wait.
+const localArtworkReplayHeartbeatWindow = "15 minutes"
 
 // ReplayRefusedLocalArtwork requeues, once, the local artwork jobs that
 // builds before the leaf and folder checks compared sizes and times refused
@@ -807,8 +813,8 @@ const localArtworkReplayHeartbeatWindow = "2 minutes"
 // parked the job for good under one of two texts (see
 // isStableProviderImageFailure), and an older worker that is still running
 // would park a requeued job again, so the replay waits until no node that
-// heartbeated in the last two minutes left build_revision empty, as every
-// build before it did.
+// heartbeated within localArtworkReplayHeartbeatWindow left build_revision
+// empty, as every build before it did.
 //
 // It reports done once the one-time requeue has run, here or on another node;
 // false means an older build is still live and the caller asks again later.

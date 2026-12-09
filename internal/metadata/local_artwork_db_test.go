@@ -379,6 +379,27 @@ func TestExplicitRereadStartsFreshCopyDB(t *testing.T) {
 		h.wantCopies(t, f, "old bytes", "new bytes, longer")
 	})
 
+	// A copy returned to the queue unfinished (a canceled run, a lost lease)
+	// keeps the request; the copy claimed next reads the file after it, so it
+	// answers the request and no third copy follows.
+	t.Run("a copy claimed after the request answers it", func(t *testing.T) {
+		f := h.start(t, "requeued")
+		h.enqueue(t, f, false, true)
+		if err := os.WriteFile(f.path, []byte("new bytes, longer"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.repo.RequeueClaimed(ctx, []int64{f.job.ID}, "worker-1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.processor.CacheTargetArtwork(ctx, f.contentID); err != nil {
+			t.Fatalf("drain: %v", err)
+		}
+		h.wantCopies(t, f, "new bytes, longer")
+		if status, _, rerun, _, _ := h.jobRow(t, f); status != ImageCacheStatusSucceeded || rerun {
+			t.Fatalf("the job is %s with rerun_requested %v, want succeeded and not requested", status, rerun)
+		}
+	})
+
 	t.Run("a scan's enqueue leaves the running copy to finish", func(t *testing.T) {
 		f := h.start(t, "scan")
 		h.request(t, f, true)

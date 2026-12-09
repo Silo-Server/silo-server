@@ -284,8 +284,15 @@ func TestLocalArtworkReplayAfterDrainDB(t *testing.T) {
 	}
 	f.wantJobs(false)
 
-	// The older node's last heartbeat leaves the window.
+	// An older node that missed a few minutes of beats may still be draining.
 	f.heartbeat("old", nil, "3 minutes")
+	if done, err := f.repo.ReplayRefusedLocalArtwork(ctx); err != nil || done {
+		t.Fatalf("replay with an older node silent for 3 minutes = (%v, %v), want (false, nil)", done, err)
+	}
+	f.wantJobs(false)
+
+	// The older node's last heartbeat leaves the window.
+	f.heartbeat("old", nil, "16 minutes")
 	done, err = f.repo.ReplayRefusedLocalArtwork(ctx)
 	if err != nil || !done {
 		t.Fatalf("replay with no live older node = (%v, %v), want (true, nil)", done, err)
