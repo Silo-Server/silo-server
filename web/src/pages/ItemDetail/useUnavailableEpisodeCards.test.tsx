@@ -10,6 +10,8 @@ function episode(n: number, airDate = "2005-04-01"): EpisodeListItem {
     episode_number: n,
     title: `Episode ${n}`,
     air_date: airDate,
+    still_url: `/still-${n}.webp`,
+    still_is_episode_still: true,
   } as EpisodeListItem;
 }
 
@@ -20,6 +22,11 @@ const mocks = vi.hoisted(() => ({
   pending: false,
   request: vi.fn(),
   enabled: [] as boolean[],
+  spoilers: { hideImages: false, hideOverviews: false } as {
+    hideImages: boolean;
+    hideOverviews: boolean;
+    loading?: boolean;
+  },
 }));
 
 vi.mock("@/hooks/queries/catalogRead", () => ({
@@ -35,7 +42,7 @@ vi.mock("@/hooks/queries/useRequests", () => ({
   },
 }));
 vi.mock("@/hooks/useEpisodeSpoilerPrefs", () => ({
-  useEpisodeSpoilerPrefs: () => ({ hideImages: false, hideOverviews: false }),
+  useEpisodeSpoilerPrefs: () => mocks.spoilers,
 }));
 vi.mock("@/hooks/useCurrentProfile", () => ({
   useCurrentProfile: () => ({ profile: { id: "profile-1" } }),
@@ -65,6 +72,7 @@ afterEach(() => {
   mocks.pending = false;
   mocks.request.mockReset();
   mocks.enabled = [];
+  mocks.spoilers = { hideImages: false, hideOverviews: false };
 });
 
 describe("useUnavailableEpisodeCards", () => {
@@ -138,5 +146,15 @@ describe("useUnavailableEpisodeCards", () => {
     expect(screen.getByRole("button", { name: "Request" }).getAttribute("title")).toContain(
       "Specials",
     );
+  });
+
+  it("shows no episode still until the profile's spoiler settings have loaded", () => {
+    mocks.spoilers = { hideImages: false, hideOverviews: false, loading: true };
+    const { container, unmount } = render(<Grid />);
+    expect(container.querySelector('img[src*="/still-4"]')).toBeNull();
+    unmount();
+    mocks.spoilers = { hideImages: false, hideOverviews: false, loading: false };
+    const loaded = render(<Grid />);
+    expect(loaded.container.querySelector('img[src*="/still-4"]')).not.toBeNull();
   });
 });
