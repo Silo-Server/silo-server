@@ -1,12 +1,14 @@
 package playback
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestConvertToVTTCueText converts whole SRT documents. Real SRT files break
@@ -79,11 +81,18 @@ func TestServeSubtitleRequestWeakETagAnd304(t *testing.T) {
 	if !strings.HasPrefix(etag, `W/"`) || !strings.HasSuffix(etag, `"`) {
 		t.Fatalf("ETag = %q, want weak ETag W/\"...\"", etag)
 	}
-	if rec.Header().Get("Vary") != "Accept-Encoding" {
-		t.Fatalf("Vary = %q, want Accept-Encoding", rec.Header().Get("Vary"))
+	// 200 GET leaves Vary: Accept-Encoding to compression middleware so it is never duplicated.
+	if got := rec.Header().Values("Vary"); len(got) != 0 {
+		t.Fatalf("200 GET Vary = %q, want empty (set by compression middleware)", got)
 	}
 	if rec.Header().Get("Content-Type") != "text/vtt; charset=utf-8" {
 		t.Fatalf("Content-Type = %q", rec.Header().Get("Content-Type"))
+	}
+
+	headRec := httptest.NewRecorder()
+	ServeSubtitleRequest(headRec, httptest.NewRequest(http.MethodHead, "/subtitles/0.vtt", nil), body, "vtt")
+	if headRec.Code != http.StatusOK || headRec.Body.Len() != 0 || headRec.Header().Get("Vary") != "Accept-Encoding" {
+		t.Fatalf("HEAD = %d len=%d Vary=%q", headRec.Code, headRec.Body.Len(), headRec.Header().Get("Vary"))
 	}
 
 	strongForm := strings.TrimPrefix(etag, "W/")
@@ -109,6 +118,34 @@ func TestServeSubtitleRequestWeakETagAnd304(t *testing.T) {
 	ServeSubtitleRequest(missRec, missReq, body, "ass")
 	if missRec.Code != http.StatusOK || missRec.Header().Get("Content-Type") != "text/x-ssa; charset=utf-8" || missRec.Body.String() != string(body) {
 		t.Fatalf("mismatch = %d ct=%q len=%d", missRec.Code, missRec.Header().Get("Content-Type"), missRec.Body.Len())
+	}
+}
+
+func TestServeNegotiatedContentVary(t *testing.T) {
+	body := []byte("0123456789abcdef0123456789abcdef")
+	etag := WeakContentETag(body)
+	serve := func(method string, headers map[string]string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/asset", nil)
+		for k, v := range headers {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+		w.Header().Set("ETag", etag)
+		ServeNegotiatedContent(w, r, "asset.vtt", time.Time{}, bytes.NewReader(body))
+		return w
+	}
+	if w := serve(http.MethodGet, nil); w.Code != http.StatusOK || len(w.Header().Values("Vary")) != 0 {
+		t.Fatalf("GET 200 = %d Vary=%q, want empty", w.Code, w.Header().Values("Vary"))
+	}
+	if w := serve(http.MethodGet, map[string]string{"Range": "bytes=0-3"}); w.Code != http.StatusPartialContent || len(w.Header().Values("Vary")) != 0 {
+		t.Fatalf("GET 206 = %d Vary=%q, want empty", w.Code, w.Header().Values("Vary"))
+	}
+	if w := serve(http.MethodGet, map[string]string{"If-None-Match": etag}); w.Code != http.StatusNotModified || w.Header().Get("Vary") != "Accept-Encoding" {
+		t.Fatalf("GET 304 = %d Vary=%q, want Accept-Encoding", w.Code, w.Header().Values("Vary"))
+	}
+	if w := serve(http.MethodHead, nil); w.Code != http.StatusOK || w.Header().Get("Vary") != "Accept-Encoding" {
+		t.Fatalf("HEAD 200 = %d Vary=%q, want Accept-Encoding", w.Code, w.Header().Values("Vary"))
 	}
 }
 

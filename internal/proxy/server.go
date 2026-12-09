@@ -295,18 +295,21 @@ func (s *Server) router() chi.Router {
 		},
 		MaxAge: 86400,
 	}))
-	// Compress text, JSON, subtitle, and font routes while leaving bulk binary
-	// media, downloads, themes, and bandwidth probes unwrapped so sendfile and
-	// io.ReaderFrom stay intact through meterEgress.
-	r.Use(httpstream.CompressExcept(skipProxyMediaCompression, proxyCompressibleTypes...))
-	r.Get("/api/v1/health", s.handleHealth)
-	// Unauthenticated, matching the main server's dedicated metrics listener: a
-	// scrape target that needs a credential is a scrape target that goes
-	// unmonitored, and the exposure is host resource counters, not media.
-	r.Method(http.MethodGet, "/metrics", promhttp.Handler())
+	r.Group(func(r chi.Router) {
+		r.Use(httpstream.CompressExcept(skipProxyMediaCompression, proxyCompressibleTypes...))
+		r.Get("/api/v1/health", s.handleHealth)
+		// Unauthenticated, matching the main server's dedicated metrics listener: a
+		// scrape target that needs a credential is a scrape target that goes
+		// unmonitored, and the exposure is host resource counters, not media.
+		r.Method(http.MethodGet, "/metrics", promhttp.Handler())
+	})
 	r.Group(func(r chi.Router) {
 		// Streaming and download bytes count toward the node's measured egress.
+		// Mount compression inside meterEgress so metered bytes reflect
+		// compressed wire bytes on text, subtitle, and font routes while
+		// skipped bulk media routes keep raw io.ReaderFrom (sendfile).
 		r.Use(s.meterEgress)
+		r.Use(httpstream.CompressExcept(skipProxyMediaCompression, proxyCompressibleTypes...))
 		r.Get("/stream/bandwidth-probe/{token}", observeProxy(s.telemetry, http.MethodGet, "/stream/bandwidth-probe/{token}", s.handleBandwidthProbe))
 		r.Head("/stream/direct/{token}", observeProxy(s.telemetry, http.MethodHead, "/stream/direct/{token}", s.handleDirectPlay))
 		r.Get("/stream/direct/{token}", observeProxy(s.telemetry, http.MethodGet, "/stream/direct/{token}", s.handleDirectPlay))
@@ -336,6 +339,7 @@ func (s *Server) router() chi.Router {
 	// Admin routes — callers must sign each request (nodeauth).
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireBearer)
+		r.Use(httpstream.CompressExcept(skipProxyMediaCompression, proxyCompressibleTypes...))
 		r.Get("/hw-capabilities", s.handleHWCapabilities)
 		r.Post("/admin/force-reload", s.handleForceReload)
 		r.Post("/admin/reload-config", s.handleReloadConfig)
@@ -376,6 +380,7 @@ var proxyCompressibleTypes = []string{
 	"image/svg+xml",
 	"font/ttf",
 	"font/otf",
+	"font/collection",
 }
 
 func skipProxyMediaCompression(r *http.Request) bool {

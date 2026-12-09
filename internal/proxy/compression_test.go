@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -104,8 +105,8 @@ func TestProxyCompressesHealthAndCapabilities(t *testing.T) {
 	t.Cleanup(client.CloseIdleConnections)
 
 	health := socketProxyRequest(t, client, http.MethodGet, server.URL+"/api/v1/health", map[string]string{"Accept-Encoding": "gzip"})
-	if health.status != http.StatusOK || health.header.Get("Content-Encoding") != "gzip" {
-		t.Fatalf("/api/v1/health = %d enc=%q", health.status, health.header.Get("Content-Encoding"))
+	if health.status != http.StatusOK || health.header.Get("Content-Encoding") != "gzip" || countProxyVaryToken(health.header.Values("Vary"), "Accept-Encoding") != 1 {
+		t.Fatalf("/api/v1/health = %d enc=%q Vary=%q", health.status, health.header.Get("Content-Encoding"), health.header.Values("Vary"))
 	}
 	rawHealth := gunzipProxyBody(t, []byte(health.body))
 	var parsedHealth healthResponse
@@ -128,8 +129,8 @@ func TestProxyCompressesHealthAndCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Encoding") != "gzip" {
-		t.Fatalf("/hw-capabilities = %d enc=%q", resp.StatusCode, resp.Header.Get("Content-Encoding"))
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Encoding") != "gzip" || countProxyVaryToken(resp.Header.Values("Vary"), "Accept-Encoding") != 1 {
+		t.Fatalf("/hw-capabilities = %d enc=%q Vary=%q", resp.StatusCode, resp.Header.Get("Content-Encoding"), resp.Header.Values("Vary"))
 	}
 	rawHW := gunzipProxyBody(t, hwWire)
 	if len(hwWire) >= len(rawHW) {
@@ -137,13 +138,30 @@ func TestProxyCompressesHealthAndCapabilities(t *testing.T) {
 	}
 }
 
-func TestProxyCompressesSubtitlesAndFonts(t *testing.T) {
-	ffmpeg, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		t.Skip("ffmpeg is required to build the Matroska fixture")
+func countProxyVaryToken(values []string, token string) int {
+	n := 0
+	for _, v := range values {
+		for part := range strings.SplitSeq(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), token) {
+				n++
+			}
+		}
 	}
-	const secret = "proxy-compress-secret"
-	srv := newSocketProxyServer(t, secret, nil)
+	return n
+}
+
+func sumProxyEgressBytes(m *egressMeter) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var total int64
+	for _, b := range m.buckets {
+		total += b
+	}
+	return total
+}
+
+func writeProxySubtitleMKVFixture(t *testing.T, ffmpeg string) (string, string) {
+	t.Helper()
 	dir := t.TempDir()
 	fontPath := filepath.Join(dir, "GoMono.ttf")
 	if err := os.WriteFile(fontPath, gomono.TTF, 0o600); err != nil {
@@ -167,6 +185,17 @@ func TestProxyCompressesSubtitlesAndFonts(t *testing.T) {
 	).CombinedOutput(); err != nil {
 		t.Fatalf("ffmpeg fixture: %v %s", err, out)
 	}
+	return dir, media
+}
+
+func TestProxyCompressesSubtitlesAndFonts(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is required to build the Matroska fixture")
+	}
+	const secret = "proxy-compress-secret"
+	srv := newSocketProxyServer(t, secret, nil)
+	dir, media := writeProxySubtitleMKVFixture(t, ffmpeg)
 	srv.watcher.Config().Playback.FFmpegPath = ffmpeg
 	srv.watcher.Config().Playback.TranscodeDir = filepath.Join(dir, "transcode")
 
@@ -184,21 +213,48 @@ func TestProxyCompressesSubtitlesAndFonts(t *testing.T) {
 	if fontsRes.status != http.StatusOK || fontsRes.header.Get("Content-Encoding") != "gzip" {
 		t.Fatalf("/fonts = %d enc=%q", fontsRes.status, fontsRes.header.Get("Content-Encoding"))
 	}
+	if got := countProxyVaryToken(fontsRes.header.Values("Vary"), "Accept-Encoding"); got != 1 {
+		t.Fatalf("/fonts Vary = %q, want 1 Accept-Encoding token", fontsRes.header.Values("Vary"))
+	}
 	rawFonts := gunzipProxyBody(t, []byte(fontsRes.body))
 	if len(fontsRes.body) >= len(rawFonts) {
 		t.Fatalf("/fonts did not shrink: wire=%d raw=%d", len(fontsRes.body), len(rawFonts))
+	}
+	// meterEgress wraps compression, so metered bytes must match compressed wire bytes.
+	if metered := sumProxyEgressBytes(srv.egress); metered != int64(len(fontsRes.body)) {
+		t.Fatalf("metered egress = %d, want compressed wire bytes %d (raw=%d)", metered, len(fontsRes.body), len(rawFonts))
 	}
 	var items []playback.SubtitleFontBundleItem
 	if err := json.Unmarshal(rawFonts, &items); err != nil || len(items) != 1 {
 		t.Fatalf("decoded fonts = %d err=%v", len(items), err)
 	}
 
-	subRes := socketProxyRequest(t, client, http.MethodGet, server.URL+"/stream/subtitles/"+token+"/0.ass", map[string]string{"Accept-Encoding": "gzip"})
+	subURL := server.URL + "/stream/subtitles/" + token + "/0.ass"
+	subRes := socketProxyRequest(t, client, http.MethodGet, subURL, map[string]string{"Accept-Encoding": "gzip"})
 	if subRes.status != http.StatusOK || subRes.header.Get("Content-Encoding") != "gzip" {
 		t.Fatalf("/subtitles/0.ass = %d enc=%q", subRes.status, subRes.header.Get("Content-Encoding"))
 	}
-	rawSub := gunzipProxyBody(t, []byte(subRes.body))
-	if !bytes.Contains(rawSub, []byte("Hello")) {
-		t.Fatalf("decoded ASS missing cue text: %q", rawSub)
+	if got := countProxyVaryToken(subRes.header.Values("Vary"), "Accept-Encoding"); got != 1 {
+		t.Fatalf("/subtitles/0.ass Vary = %q, want 1 Accept-Encoding token", subRes.header.Values("Vary"))
+	}
+	if !bytes.Contains(gunzipProxyBody(t, []byte(subRes.body)), []byte("Hello")) {
+		t.Fatalf("decoded ASS missing cue text")
+	}
+
+	// Second request hits SubtitleCache.serveCached -> weak ETag + single Vary; third revalidates -> 304 + single Vary.
+	cachedRes := socketProxyRequest(t, client, http.MethodGet, subURL, map[string]string{"Accept-Encoding": "gzip"})
+	etag := cachedRes.header.Get("ETag")
+	if cachedRes.status != http.StatusOK || !strings.HasPrefix(etag, `W/"`) {
+		t.Fatalf("cached /subtitles/0.ass = %d etag=%q", cachedRes.status, etag)
+	}
+	if got := countProxyVaryToken(cachedRes.header.Values("Vary"), "Accept-Encoding"); got != 1 {
+		t.Fatalf("cached 200 Vary = %q, want 1 Accept-Encoding token", cachedRes.header.Values("Vary"))
+	}
+	revalRes := socketProxyRequest(t, client, http.MethodGet, subURL, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": etag})
+	if revalRes.status != http.StatusNotModified || len(revalRes.body) != 0 {
+		t.Fatalf("revalidated /subtitles/0.ass = %d len=%d", revalRes.status, len(revalRes.body))
+	}
+	if got := countProxyVaryToken(revalRes.header.Values("Vary"), "Accept-Encoding"); got != 1 {
+		t.Fatalf("cached 304 Vary = %q, want 1 Accept-Encoding token", revalRes.header.Values("Vary"))
 	}
 }

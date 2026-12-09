@@ -103,8 +103,7 @@ func (h *PlaybackHandler) HandleAttachment(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": font.Name}))
 		w.Header().Set("Cache-Control", "private, max-age=2592000, immutable")
 		w.Header().Set("ETag", playback.WeakContentETag(font.Data))
-		w.Header().Add("Vary", "Accept-Encoding")
-		http.ServeContent(w, r, font.Name, time.Time{}, bytes.NewReader(font.Data))
+		playback.ServeNegotiatedContent(w, r, font.Name, time.Time{}, bytes.NewReader(font.Data))
 		return
 	}
 	writeError(w, 404, "NotFound", "Font attachment not found")

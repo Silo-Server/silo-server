@@ -3821,6 +3821,7 @@ var nativeCompressibleTypes = []string{
 	"image/svg+xml",
 	"font/ttf",
 	"font/otf",
+	"font/collection",
 }
 
 // skipNativeResponseCompression skips HEAD responses (which carry no body and

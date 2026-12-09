@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -271,25 +273,68 @@ func addVaryToken(h http.Header, token string) {
 }
 
 // ServeSubtitleBytes writes subtitle data with a content-hash weak ETag,
-// RFC 9110 If-None-Match revalidation (304), Vary: Accept-Encoding, and
-// Content-Length. It always states Content-Length on 200: without it net/http
-// sends a body over its 2 KiB buffer chunked, and Infuse drops a chunked
-// external subtitle.
+// RFC 9110 If-None-Match revalidation (304), and Content-Length. It emits
+// Vary: Accept-Encoding on 304 and HEAD responses where HTTP compression
+// middleware does not negotiate, leaving 200 GET responses to the middleware
+// so Vary is never duplicated. It always states Content-Length on 200: without
+// it net/http sends a body over its 2 KiB buffer chunked, and Infuse drops a
+// chunked external subtitle.
 func ServeSubtitleBytes(w http.ResponseWriter, r *http.Request, contentType string, data []byte) {
 	etag := WeakContentETag(data)
 	h := w.Header()
 	h.Set("ETag", etag)
-	addVaryToken(h, "Accept-Encoding")
 	if r != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
 		ifNoneMatchMatches(r.Header.Values("If-None-Match"), etag) {
+		addVaryToken(h, "Accept-Encoding")
 		w.WriteHeader(http.StatusNotModified)
 		return
+	}
+	if r != nil && r.Method == http.MethodHead {
+		addVaryToken(h, "Accept-Encoding")
 	}
 	h.Set("Content-Type", contentType)
 	h.Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
 	if r == nil || r.Method != http.MethodHead {
 		_, _ = w.Write(data)
+	}
+}
+
+type conditionalVaryWriter struct {
+	http.ResponseWriter
+	method string
+	wrote  bool
+}
+
+func (w *conditionalVaryWriter) WriteHeader(status int) {
+	if !w.wrote {
+		w.wrote = true
+		if status == http.StatusNotModified || (status == http.StatusOK && w.method == http.MethodHead) {
+			addVaryToken(w.Header(), "Accept-Encoding")
+		}
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *conditionalVaryWriter) Write(p []byte) (int, error) {
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *conditionalVaryWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// ServeNegotiatedContent serves content via http.ServeContent while emitting
+// Vary: Accept-Encoding only on 304 Not Modified and 200 HEAD responses where
+// HTTP compression middleware does not negotiate. It leaves negotiated 200 GET
+// responses to the compression middleware (avoiding duplicate Vary headers)
+// and avoids adding Vary to 206 Partial Content range responses.
+func ServeNegotiatedContent(w http.ResponseWriter, r *http.Request, name string, modtime time.Time, content io.ReadSeeker) {
+	cw := &conditionalVaryWriter{ResponseWriter: w, method: r.Method}
+	http.ServeContent(cw, r, name, modtime, content)
+	if !cw.wrote && r.Method == http.MethodHead {
+		addVaryToken(w.Header(), "Accept-Encoding")
 	}
 }
 

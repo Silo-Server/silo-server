@@ -572,16 +572,16 @@ func TestHandleSubtitleAppliesSidecarTiming(t *testing.T) {
 		t.Fatalf("Cache-Control = %q", got)
 	}
 	vttETag := rr.Header().Get("ETag")
-	if !strings.HasPrefix(vttETag, `W/"`) || rr.Header().Get("Vary") != "Accept-Encoding" {
-		t.Fatalf("vtt caching headers: ETag=%q Vary=%q", vttETag, rr.Header().Get("Vary"))
+	if !strings.HasPrefix(vttETag, `W/"`) {
+		t.Fatalf("vtt caching headers: ETag=%q", vttETag)
 	}
 	rr = serve("/api/v2/stream/", "0.srt", "file_id=42&original=1", true)
 	if want := "1\n00:00:03,500 --> 00:00:04,500\nHello\n"; rr.Code != http.StatusOK || rr.Body.String() != want {
 		t.Fatalf("original SRT = %d %q, want %q", rr.Code, rr.Body.String(), want)
 	}
 	srtETag := rr.Header().Get("ETag")
-	if !strings.HasPrefix(srtETag, `W/"`) || rr.Header().Get("Vary") != "Accept-Encoding" {
-		t.Fatalf("srt caching headers: ETag=%q Vary=%q", srtETag, rr.Header().Get("Vary"))
+	if !strings.HasPrefix(srtETag, `W/"`) {
+		t.Fatalf("srt caching headers: ETag=%q", srtETag)
 	}
 	// Each delivery tells the sync service the sidecar is being played; a
 	// HEAD request only asks about it.

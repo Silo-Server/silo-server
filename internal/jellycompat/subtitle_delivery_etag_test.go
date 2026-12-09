@@ -74,8 +74,8 @@ func TestDeliverSubtitleWeakETag304AndVary(t *testing.T) {
 			if !strings.HasPrefix(etag, `W/"`) {
 				t.Fatalf("ETag = %q, want weak ETag", etag)
 			}
-			if cold.Header().Get("Vary") != "Accept-Encoding" {
-				t.Fatalf("Vary = %q, want Accept-Encoding", cold.Header().Get("Vary"))
+			if got := cold.Header().Values("Vary"); len(got) != 0 {
+				t.Fatalf("200 GET Vary = %q, want empty (set by compression middleware)", got)
 			}
 			if cold.Header().Get("Cache-Control") != "private, no-cache" {
 				t.Fatalf("Cache-Control = %q, want private, no-cache", cold.Header().Get("Cache-Control"))
