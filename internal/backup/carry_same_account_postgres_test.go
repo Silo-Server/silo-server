@@ -72,7 +72,10 @@ func (s sameAccountServer) backupOf(t *testing.T, dbURL, serverID string) *Sourc
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	defer func() {
+		pool.Close()
+		s.waitIdle(t, dbURL)
+	}()
 	svc := New(Options{
 		Pool: pool, DatabaseURL: dbURL, Destination: NewStoreDestination(s.store),
 		Locker: PostgresLocker{Pool: pool}, KeyCheck: s.validate.KeyCheck, ManifestKey: s.validate.ManifestKey,
@@ -126,8 +129,42 @@ func (s sameAccountServer) with(t *testing.T, fn func(*pgxpool.Pool)) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
 	fn(pool)
+	pool.Close()
+	s.waitIdle(t, s.url)
+}
+
+// waitIdle waits until the database at dbURL shows no other clients, as the
+// next backup or restore requires. Closing a pool returns before Postgres
+// forgets its backends, so a restore that runs right after a close can race
+// the server still listing them in pg_stat_activity and refuse a database
+// nothing is really using (#6061).
+func (s sameAccountServer) waitIdle(t *testing.T, dbURL string) {
+	t.Helper()
+	ctx := t.Context()
+	ctl, err := ConnectControl(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ctl.Close(ctx) }()
+	name, err := databaseName(dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		others, err := ctl.OtherConnections(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if others == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s still has %d other clients 30s after its pool closed", name, others)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func createAccount(t *testing.T, pool *pgxpool.Pool, username string) int {
