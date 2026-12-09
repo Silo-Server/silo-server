@@ -2087,11 +2087,18 @@ export function VideoPlayer({
     (reason: PlaybackSessionEndReason) => setProgressSessionEnded(reason),
     [],
   );
+  // A report the server answered 404: it no longer has the session, as after
+  // it expired while this player could not reach it. The session's reconnect
+  // starts a new one at the same position, playing only if the viewer was.
+  const restartLostSession = useCallback(() => {
+    reportConnectionLostRef.current();
+  }, []);
   const flushWatchProgress = useWatchProgress(
     sessionId,
     videoRef,
     timelineOffsetRef,
     markSessionEnded,
+    restartLostSession,
   );
 
   const buildExitState = useCallback((): PlaybackExitState => {
