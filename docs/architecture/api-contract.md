@@ -1841,7 +1841,9 @@ browse), `getCatalogItem`, `listCatalogItemEpisodes`, `listCatalogItemMangaFiles
 the seams the v1 handlers shared on `handlers.CatalogHandler` and `handlers.CatalogResourceHandler`
 (`internal/api/handlers/catalog_items_service.go`), each taking an `ItemViewer` (resolved access
 filter plus declared profile); v2 resolves the viewer through `ItemsHandler.ContextAccessFilter` with
-no device id. Cards are the shared `CatalogItem`; `CatalogItemDetail` composes it. Deliberate
+no device id. Cards are the shared `CatalogItem`; `CatalogItemDetail` composes it. Neither carries
+an item's TMDB keywords: no client read them, and search, recommendation ranking and embedding text
+read `media_items.keywords` from the catalog, so the browse query does not select them. Deliberate
 differences from v1, each reviewed in the migration ledger: the browse and the audiobook groups page by
 `limit` plus an opaque cursor. SQL query paths retain typed ordering tuples and an insertion
 cutoff where supported; later pages observe live mutable values. Recent-TV events, work
@@ -1856,8 +1858,8 @@ executor's field set; `content_rating` repeats the key; the technical facets sit
 is `422` at the query parameter it names, and a search deadline is `503` `dependency_unavailable`
 with `Retry-After`; `queryCatalogItems` rejects unknown body members and answers `422` for a limit
 over 100 rather than clamping; the episode, season, version, and manga-file lists are `{items}`
-envelopes, `getSeriesSeason` answers the season itself, and `getCatalogItem` leaves `keywords`,
-`original_language`, and `status` empty because the detail service does not load them.
+envelopes, `getSeriesSeason` answers the season itself, and `getCatalogItem` leaves
+`original_language` and `status` empty because the detail service does not load them.
 
 **Section catalog-items (Phase 4), stage B.** Nine more profile-scoped operations under the
 `catalog` tag complete the section: `listSeasonEpisodes`, the capability documents
