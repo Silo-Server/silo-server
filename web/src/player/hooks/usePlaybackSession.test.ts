@@ -4004,9 +4004,10 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     unmount();
   });
 
-  // A progress report about a session the player already replaced can answer
-  // 404 after the hook adopted the new one; it must not reconnect that one.
-  it("ignores a lost connection reported for a session it already replaced", async () => {
+  // A progress report can find the session gone after the hook adopted another
+  // one, or while a version switch that retired it is still starting. Neither
+  // may start a reconnect of its own.
+  it("ignores a lost session reported for a session already replaced", async () => {
     const harness = reconnectHarness({
       replan: () =>
         jsonResponse(
@@ -4023,6 +4024,32 @@ describe("usePlaybackSession mid-stream reconnect", () => {
     expect(harness.startBodies).toHaveLength(1);
     expect(result.current.connectionStatus).toBe("connected");
 
+    unmount();
+  });
+
+  it("leaves a lost session to the replan already in flight for it", async () => {
+    let answerReplan: (response: Response) => void = () => {};
+    const harness = reconnectHarness({
+      replan: () =>
+        new Promise<Response>((resolve) => {
+          answerReplan = resolve;
+        }),
+    });
+    const { result, unmount } = await startPlaying();
+
+    act(() => {
+      result.current.changeQuality("720p", 100);
+    });
+    act(() => result.current.recoverConnection(240, false, result.current.sessionId ?? ""));
+    await advance(RECONNECT_BASE_DELAY_MS * 4);
+
+    expect(harness.replanBodies).toHaveLength(1);
+    expect(harness.startBodies).toHaveLength(1);
+    expect(result.current.connectionStatus).toBe("connected");
+
+    answerReplan(
+      jsonResponse({ error: "not_found", message: "Playback session not found" }, { status: 404 }),
+    );
     unmount();
   });
 
