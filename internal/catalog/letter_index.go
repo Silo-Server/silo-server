@@ -89,7 +89,11 @@ func letterOf(key string) string {
 // episode's episodeTitleKey, has no initial and matches neither.
 func namePrefixCondition(titleKey, prefix string, argIdx int) (string, any) {
 	if strings.TrimSpace(prefix) == LetterOther {
-		return fmt.Sprintf("(%s IS NOT NULL AND %s = $%d)", titleKey, letterBucketSQL("left("+titleKey+", 1)"), argIdx), LetterOther
+		// A key that starts with a to z files under that letter, so the
+		// ascii() test rules out most rows before the fold has to run. It is
+		// NULL for a NULL key, which therefore matches nothing.
+		return fmt.Sprintf("(ascii(%[1]s) NOT BETWEEN 97 AND 122 AND %[2]s = $%[3]d)",
+			titleKey, letterBucketSQL("left("+titleKey+", 1)"), argIdx), LetterOther
 	}
 	return fmt.Sprintf("%s LIKE $%d ESCAPE '\\'", titleKey, argIdx), likePrefixPattern(prefix)
 }
