@@ -55868,7 +55868,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac ще продължи да опитва през следващия час."
+      "value": "Mac продължава да опитва, докато това сдвояване не изтече."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

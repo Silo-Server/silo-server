@@ -55792,7 +55792,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Din Mac bliver ved med at prøve i den næste time."
+      "value": "Din Mac bliver ved med at prøve, indtil denne parring udløber."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

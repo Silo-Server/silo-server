@@ -62091,7 +62091,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac nastavlja pokušavati sljedećih sat vremena."
+      "value": "Mac nastavlja pokušavati dok ovo uparivanje ne istekne."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

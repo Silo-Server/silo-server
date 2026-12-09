@@ -49668,7 +49668,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac akan terus mencuba sepanjang satu jam berikutnya."
+      "value": "Mac akan terus mencuba sehingga penggandingan ini tamat tempoh."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

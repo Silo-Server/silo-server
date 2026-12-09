@@ -62087,7 +62087,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "El Mac seguirá intentándolo durante la próxima hora."
+      "value": "El Mac seguirá intentándolo hasta que caduque esta vinculación."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

@@ -55816,7 +55816,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac yrittää uudelleen seuraavan tunnin ajan."
+      "value": "Mac yrittää uudelleen, kunnes tämä laitepariliitos vanhenee."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

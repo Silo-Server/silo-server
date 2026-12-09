@@ -55244,7 +55244,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac, önümüzdeki bir saat boyunca denemeye devam eder."
+      "value": "Mac, bu eşlemenin süresi dolana kadar denemeye devam eder."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

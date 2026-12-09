@@ -69159,7 +69159,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac будет повторять попытки в течение следующего часа."
+      "value": "Mac будет повторять попытки, пока не истечёт срок действия привязки."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

@@ -79254,7 +79254,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "يواصل جهاز Mac المحاولة خلال الساعة القادمة."
+      "value": "يواصل جهاز Mac المحاولة إلى أن تنتهي صلاحية هذا الإقران."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

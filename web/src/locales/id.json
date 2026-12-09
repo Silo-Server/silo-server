@@ -49680,7 +49680,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac akan terus mencoba selama satu jam ke depan."
+      "value": "Mac akan terus mencoba sampai penyandingan ini kedaluwarsa."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

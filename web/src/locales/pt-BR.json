@@ -62163,7 +62163,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "O Mac continua tentando durante a próxima hora."
+      "value": "O Mac continua tentando até este pareamento expirar."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

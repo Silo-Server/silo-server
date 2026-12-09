@@ -56264,7 +56264,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac proovib järgmise tunni jooksul edasi."
+      "value": "Mac proovib edasi, kuni see sidumine aegub."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

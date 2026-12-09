@@ -50202,7 +50202,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac 會在接下來一小時內持續重試。"
+      "value": "Mac 會持續重試，直到此配對過期為止。"
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

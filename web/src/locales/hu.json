@@ -55600,7 +55600,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "A Mac a következő órában tovább próbálkozik."
+      "value": "A Mac addig próbálkozik, amíg ez a párosítás le nem jár."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

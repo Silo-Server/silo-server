@@ -68977,7 +68977,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "„Mac“ kompiuteris bandys toliau dar valandą."
+      "value": "„Mac“ kompiuteris bandys toliau, kol baigsis šio susiejimo galiojimas."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

@@ -68410,7 +68410,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac to bude počas nasledujúcej hodiny skúšať znova."
+      "value": "Mac to bude skúšať znova, kým platnosť tohto párovania nevyprší."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

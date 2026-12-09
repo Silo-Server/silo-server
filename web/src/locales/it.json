@@ -61871,7 +61871,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Il Mac continuerà a riprovare per la prossima ora."
+      "value": "Il Mac continuerà a riprovare finché questo abbinamento non scade."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

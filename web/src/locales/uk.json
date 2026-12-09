@@ -68249,7 +68249,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac повторюватиме спроби протягом наступної години."
+      "value": "Mac повторюватиме спроби, доки не мине термін дії цього під’єднання."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

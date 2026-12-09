@@ -59040,7 +59040,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe Mac keeps trying for the next hour.\u202C"
+      "value": "\u200F\u202EThe Mac keeps trying until this pairing expires.\u202C"
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

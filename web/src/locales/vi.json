@@ -55932,7 +55932,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Máy Mac sẽ tiếp tục thử lại trong một giờ tới."
+      "value": "Máy Mac sẽ tiếp tục thử lại cho đến khi lượt ghép nối này hết hạn."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

@@ -62231,7 +62231,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "O Mac continua a tentar durante a próxima hora."
+      "value": "O Mac continua a tentar até este emparelhamento expirar."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

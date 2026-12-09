@@ -68261,7 +68261,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac bo poskuse ponavljal še naslednjo uro."
+      "value": "Mac bo poskušal znova, dokler to seznanjanje ne poteče."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

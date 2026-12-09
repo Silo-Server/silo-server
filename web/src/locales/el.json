@@ -56004,7 +56004,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Το Mac συνεχίζει να προσπαθεί για την επόμενη ώρα."
+      "value": "Το Mac συνεχίζει να προσπαθεί μέχρι να λήξει αυτή η σύζευξη."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

@@ -55608,7 +55608,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Der Mac versucht es in der nächsten Stunde weiter."
+      "value": "Der Mac versucht es weiter, bis diese Kopplung abläuft."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [
