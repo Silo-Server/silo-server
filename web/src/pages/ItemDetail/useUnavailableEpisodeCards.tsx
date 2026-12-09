@@ -89,9 +89,10 @@ export function useUnavailableEpisodeCards(
         : requestDetail.request.requestable && requestSeason && seasonRequestable(requestSeason)
           ? {
               kind: "requestable",
-              seasonLabel: t("web.detail.seasons.numbered", {
-                season: requestSeason.season_number,
-              }),
+              seasonLabel:
+                requestSeason.season_number === 0
+                  ? t("web.detail.seasons.specials")
+                  : t("web.detail.seasons.numbered", { season: requestSeason.season_number }),
               pending: createRequest.isPending,
               onRequest: () => {
                 if (sending.current) return;
