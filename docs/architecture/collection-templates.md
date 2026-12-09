@@ -141,7 +141,7 @@ Every built-in template ships three files named after its ID:
 | File | Size | Existence checked by |
 | --- | --- | --- |
 | `web/assets-source/collection-templates/raw/{id}.png` | 1024×1536, generated plate without text | `TestBuiltinTemplateSourcePlatesStayOutOfPublicAssets` |
-| `web/public/images/collection-templates/{id}.jpg` | 500×750, final progressive JPEG poster with text | `TestBuiltinTemplatePosterAssetsExist` |
+| `web/public/images/collection-templates/{id}.jpg` | 1000×1500, final progressive JPEG poster with text | `TestBuiltinTemplatePosterAssetsExist` |
 | `web/public/images/collection-templates/thumbs/{id}.webp` | 120×180, WebP thumbnail for the template picker rows | `TestBuiltinTemplatePosterAssetsExist` |
 
 The raw plate keeps typography reproducible without generating the image again. Raw plates must
@@ -171,11 +171,15 @@ Workflow:
    logos, watermarks, real posters, recognizable actors, franchise characters, or provider
    branding.
 2. Resize and center-crop it to 1024×1536 and save it as the raw PNG.
-3. Resize and center-crop to 500×750 for the final progressive JPEG (Q78), and add typography
-   locally, not in the generator: the media type in gold at top left, the collection title at
-   bottom left, and optionally a short label under the title. Use a subtle dark vignette and a text
-   shadow or stroke for contrast, not a solid black box.
-4. Generate the 120×180 WebP gallery thumbnail (`thumbs/{id}.webp`, Q75) from the titled poster.
+3. Resize and center-crop to 1000×1500 for the final JPG, and add typography locally, not in the
+   generator: the media type in gold at top left, the collection title at bottom left, and
+   optionally a short label under the title. Use a subtle dark vignette and a text shadow or
+   stroke for contrast, not a solid black box.
+4. Encode the final JPG with jpegli: `cjpegli poster.png {id}.jpg -d 1.0 --chroma_subsampling=444`
+   (progressive by default). Keep 4:4:4: chroma subsampling softens the edges of colored title
+   text past butteraugli's just-noticeable threshold, even at phone size. Clients show this file,
+   and S3-backed installs copy it into artwork storage as the original.
+5. Generate the 120×180 WebP gallery thumbnail (`thumbs/{id}.webp`, Q75) from the titled poster.
 
 ## Tests
 
