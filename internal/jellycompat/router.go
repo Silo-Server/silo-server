@@ -495,10 +495,14 @@ func skipCompatActivityLog(pattern string) bool {
 }
 
 // compatCompressor encodes the shared compressor's default media types except
-// WebVTT. Infuse drops a subtitle sent without Content-Length (#4486), and the
-// compressor sends an encoded body over 8 MiB without one.
+// WebVTT and SVG. Infuse drops a subtitle sent without Content-Length (#4486),
+// and the compressor sends an encoded body over 8 MiB without one. Stored SVG
+// artwork carries its storage object's strong ETag, which an encoded body would
+// share with the identity one.
 func compatCompressor() func(http.Handler) http.Handler {
-	types := slices.DeleteFunc(httpstream.DefaultCompressibleTypes(), func(t string) bool { return t == "text/vtt" })
+	types := slices.DeleteFunc(httpstream.DefaultCompressibleTypes(), func(t string) bool {
+		return t == "text/vtt" || t == "image/svg+xml"
+	})
 	return httpstream.CompressExcept(skipCompatMediaCompression, types...)
 }
 

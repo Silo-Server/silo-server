@@ -3,10 +3,13 @@ package jellycompat
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 )
 
 // TestWriteJSONWithETag: a reply up to maxETagBody gets a weak ETag and a
@@ -47,5 +50,54 @@ func TestWriteJSONWithETag(t *testing.T) {
 	body := &etagBody{w: httptest.NewRecorder(), buf: make([]byte, 0, maxETagBody*3/4)}
 	if _, err := body.Write(make([]byte, maxETagBody*7/8)); err != nil || body.streaming || cap(body.buf) > maxETagBody {
 		t.Errorf("held %d bytes in a buffer of %d (streaming=%v, err=%v), want at most %d", len(body.buf), cap(body.buf), body.streaming, err, maxETagBody)
+	}
+}
+
+// TestCompatRewriteKeepsStatedLength: the Infuse image-tag rewrite lengthens
+// a JSON reply after writeJSONWithETag stated its length, so the length it
+// sends must be the rewritten body's. Stored SVG artwork keeps its storage
+// ETag, so the compat compressor leaves it identity.
+func TestCompatRewriteKeepsStatedLength(t *testing.T) {
+	r := chi.NewRouter()
+	r.Use(compatCompressor())
+	r.Use(compatImageProxyTagVariantMiddleware(nil))
+	r.Get("/Items/item", func(w http.ResponseWriter, r *http.Request) {
+		writeJSONWithETag(w, r, map[string]any{"Id": "item", "ImageTags": map[string]string{"Primary": "tag"}})
+	})
+	svg := `<svg xmlns="http://www.w3.org/2000/svg">` + strings.Repeat(`<rect width="1" height="1"/>`, 40) + `</svg>`
+	r.Get("/Items/item/Images/Logo", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Header().Set("ETag", `"stored"`)
+		_, _ = io.WriteString(w, svg)
+	})
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	get := func(path, acceptEncoding string) (http.Header, int64, []byte) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("User-Agent", "Infuse-Direct/7.1")
+		req.Header.Set("Accept-Encoding", acceptEncoding)
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("%s: reading body: %v", path, err)
+		}
+		return resp.Header, resp.ContentLength, body
+	}
+
+	_, length, body := get("/Items/item", "identity")
+	if length != int64(len(body)) || !bytes.Contains(body, []byte(`"tag-p"`)) {
+		t.Errorf("rewritten JSON: Content-Length=%d, read %d bytes %q", length, len(body), body)
+	}
+	header, _, body := get("/Items/item/Images/Logo", "gzip")
+	if header.Get("Content-Encoding") != "" || header.Get("ETag") != `"stored"` || string(body) != svg {
+		t.Errorf("SVG artwork: Content-Encoding=%q ETag=%q, want identity with the stored tag", header.Get("Content-Encoding"), header.Get("ETag"))
 	}
 }

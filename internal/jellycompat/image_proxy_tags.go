@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/httpstream"
@@ -132,6 +133,11 @@ func (w *compatImageProxyTagResponseWriter) finish() {
 	body := w.body.Bytes()
 	if isJSONResponse(w.Header().Get("Content-Type")) && len(body) > 0 {
 		body = rewriteCompatImageProxyTags(w.codec, body)
+		// A Content-Length the handler stated counts the body before the
+		// rewrite.
+		if w.Header().Get("Content-Length") != "" {
+			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		}
 	}
 	w.ResponseWriter.WriteHeader(status)
 	if len(body) > 0 {
