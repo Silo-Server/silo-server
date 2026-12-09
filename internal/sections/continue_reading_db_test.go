@@ -2,6 +2,7 @@ package sections
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"slices"
 	"testing"
@@ -171,12 +172,12 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 	fetcher := NewFetcher(pool)
 	fetcher.StoreProvider = pgstore.NewPostgresProvider(pool)
 	for _, tc := range []struct {
-		name       string
-		setup      func()
-		libraryID  *int
-		libraryIDs []int
-		filter     catalog.AccessFilter
-		want       []string
+		name         string
+		setup        func()
+		libraryID    *int
+		rowLibraries []int
+		filter       catalog.AccessFilter
+		want         []string
 	}{
 		{"home", nil, nil, nil, catalog.AccessFilter{}, []string{present}},
 		{"home, file kept in second library", keepInOther, nil, nil, catalog.AccessFilter{}, []string{deleted, present}},
@@ -189,11 +190,9 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 			tc.setup()
 		}
 		got, err := fetcher.FetchOne(ctx, ResolvedSection{
-			ID:          "continue-watching",
-			SectionType: SectionContinueWatching,
-			Title:       "Continue Watching",
-			ItemLimit:   10,
-		}, tc.libraryID, tc.libraryIDs, userID, "p1", tc.filter)
+			ID: "continue-watching", SectionType: SectionContinueWatching, Title: "Continue Watching", ItemLimit: 10,
+			Config: continueWatchingRowConfig(t, tc.rowLibraries),
+		}, tc.libraryID, tc.filter.AllowedLibraryIDs, userID, "p1", tc.filter)
 		if err != nil {
 			t.Fatalf("%s: FetchOne: %v", tc.name, err)
 		}
@@ -201,4 +200,19 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 			t.Fatalf("%s row = %v, want %v", tc.name, ids, tc.want)
 		}
 	}
+}
+
+// continueWatchingRowConfig is a Continue Watching row's saved config, with a
+// library filter when libraryIDs is set. As on Home, the filter replaces the
+// viewer's library scope that the fetch is given.
+func continueWatchingRowConfig(t *testing.T, libraryIDs []int) json.RawMessage {
+	t.Helper()
+	if libraryIDs == nil {
+		return ContinueTypeConfig(ContinueTypeWatching)
+	}
+	config, err := json.Marshal(map[string]any{"continue_type": ContinueTypeWatching, "filter_library_ids": libraryIDs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return config
 }
