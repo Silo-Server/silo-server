@@ -221,6 +221,20 @@ export async function fetchUnavailableEpisodesAvailable(options?: ReadOptions): 
   return capability.state === "available";
 }
 
+/**
+ * Whether the server lists unavailable episodes and answers season request
+ * states. Reads the capability only while enabled.
+ */
+export function useUnavailableEpisodesAvailable(enabled: boolean): boolean {
+  const capability = useQuery({
+    queryKey: catalogKeys.unavailableEpisodesCapability(),
+    queryFn: ({ signal }) => fetchUnavailableEpisodesAvailable({ signal }),
+    staleTime: 60 * 1000,
+    enabled,
+  });
+  return enabled && capability.data === true;
+}
+
 const NO_UNAVAILABLE_EPISODES: EpisodeListItem[] = [];
 
 /**
@@ -230,17 +244,13 @@ const NO_UNAVAILABLE_EPISODES: EpisodeListItem[] = [];
  * stale one would offer a request the season may no longer need.
  */
 export function useCatalogItemUnavailableEpisodes(id: string | undefined): EpisodeListItem[] {
-  const capability = useQuery({
-    queryKey: catalogKeys.unavailableEpisodesCapability(),
-    queryFn: ({ signal }) => fetchUnavailableEpisodesAvailable({ signal }),
-    staleTime: 60 * 1000,
-  });
+  const available = useUnavailableEpisodesAvailable(!!id);
   const list = useQuery({
     queryKey: catalogKeys.itemUnavailableEpisodes(id!),
     queryFn: ({ signal }) => fetchCatalogItemUnavailableEpisodes(id!, { signal }),
-    enabled: !!id && capability.data === true,
+    enabled: !!id && available,
   });
-  if (capability.data !== true || list.isError) return NO_UNAVAILABLE_EPISODES;
+  if (!available || list.isError) return NO_UNAVAILABLE_EPISODES;
   return list.data?.episodes ?? NO_UNAVAILABLE_EPISODES;
 }
 

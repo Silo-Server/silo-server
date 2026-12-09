@@ -42,8 +42,8 @@ import type {
   RequestMediaType,
 } from "@/api/types";
 import { tmdbPageCount } from "@/lib/mediaRequests";
-import { fetchUnavailableEpisodesAvailable } from "./catalogRead";
-import { adminKeys, catalogKeys, requestKeys, watchlistKeys } from "./keys";
+import { useUnavailableEpisodesAvailable } from "./catalogRead";
+import { adminKeys, requestKeys, watchlistKeys } from "./keys";
 
 export const REQUESTS_STALE_TIME = 30_000;
 const DISCOVER_BRAND_STALE_TIME = 24 * 60 * 60 * 1000;
@@ -430,12 +430,7 @@ export function useSeasonRequest(
   const queryClient = useQueryClient();
   const seriesId = season.series_id ?? "";
   const titleKey = requestKeys.seasonStateTitle(seriesId);
-  const capability = useQuery({
-    queryKey: catalogKeys.unavailableEpisodesCapability(),
-    queryFn: ({ signal }) => fetchUnavailableEpisodesAvailable({ signal }),
-    staleTime: 60 * 1000,
-    enabled,
-  });
+  const available = useUnavailableEpisodesAvailable(enabled && !!season.content_id);
   const state = useQuery({
     queryKey: requestKeys.seasonState(seriesId, season.content_id, libraryId),
     queryFn: ({ signal }) =>
@@ -444,7 +439,7 @@ export function useSeasonRequest(
         query: libraryId ? { library_id: String(libraryId) } : {},
         signal,
       }),
-    enabled: enabled && capability.data === true && !!seriesId && !!season.content_id,
+    enabled: available && !!seriesId,
   });
   const createKey = [...titleKey, "create"] as const;
   const create = useCreateMediaRequest({
@@ -462,7 +457,7 @@ export function useSeasonRequest(
   // season is not offered again on this page.
   const [failedFor, setFailedFor] = useState<string | null>(null);
 
-  if (!enabled || capability.data !== true) return NO_SEASON_REQUEST;
+  if (!available) return NO_SEASON_REQUEST;
   if (sentFor === season.content_id) return SEASON_REQUESTED;
   if (create.isPending) return { kind: "requestable", pending: true, request: () => {} };
   if (titleHeld || state.isError || !state.data) return NO_SEASON_REQUEST;
