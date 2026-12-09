@@ -67,8 +67,8 @@ export function useUnavailableEpisodeCards(
     : splitUnavailableEpisodes(unavailable, episodes);
   const artFor = (episode: EpisodeListItem) =>
     unavailableArtwork(episode, item.poster_url, seriesDetail?.poster_url, {
-      // Until the settings load, a still could be a spoiler the profile hides.
-      hideStills: spoilerPrefs.hideImages || spoilerPrefs.loading === true,
+      // Until the settings are known, a still could be a spoiler the profile hides.
+      hideStills: spoilerPrefs.hideImages || spoilerPrefs.unresolved === true,
     });
 
   const seasonRequest = useSeasonRequest(
