@@ -854,14 +854,20 @@ const episodeDetailsConcurrency = 4
 // most episodeDetailsConcurrency at a time, and returns the details of the
 // series that built. A series that fails (inaccessible, or a transient error)
 // is left out so the caller renders its episodes from list data, matching
-// per-item GetItemDetail erroring for each. The caller merges the results
-// into a map, so their order does not matter.
+// per-item GetItemDetail erroring for each; so is every series not yet
+// started when the request is canceled. The caller merges the results into
+// a map, so their order does not matter.
 func (s *directContentService) episodeDetailsBySeries(ctx context.Context, episodeIDsBySeries map[string][]string, filter catalog.AccessFilter) []map[string]*catalog.ItemDetail {
 	results := make([]map[string]*catalog.ItemDetail, len(episodeIDsBySeries))
 	var group errgroup.Group
 	group.SetLimit(episodeDetailsConcurrency)
 	i := 0
 	for seriesID, epIDs := range episodeIDsBySeries {
+		// Once the request is gone, start no more builds: group.Go waits for
+		// a free slot, and each build left would only fail its first query.
+		if ctx.Err() != nil {
+			break
+		}
 		slot := i
 		i++
 		group.Go(func() error {
@@ -873,7 +879,6 @@ func (s *directContentService) episodeDetailsBySeries(ctx context.Context, episo
 				if rv := recover(); rv != nil {
 					slog.ErrorContext(ctx, "jellycompat: episode detail build panicked", "component", "jellycompat",
 						"series_id", seriesID, "panic", logredact.SanitizeText(fmt.Sprint(rv)), "stack", string(debug.Stack()))
-					results[slot] = nil
 				}
 			}()
 			epDetails, err := s.detailSvc.GetEpisodeDetailsForSeries(ctx, seriesID, epIDs, filter)
