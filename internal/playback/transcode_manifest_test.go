@@ -52,19 +52,6 @@ func TestStartupSegmentRequirementScopesFastHardwareWindowsToFreshGenerations(t 
 	}
 }
 
-// copyFragmentManifest is a copy-mode fMP4 playlist whose variable-length
-// fragments start at media sequence 9.
-const copyFragmentManifest = "#EXTM3U\n" +
-	"#EXT-X-VERSION:7\n" +
-	"#EXT-X-TARGETDURATION:3\n" +
-	"#EXT-X-MEDIA-SEQUENCE:9\n" +
-	"#EXT-X-INDEPENDENT-SEGMENTS\n" +
-	"#EXT-X-MAP:URI=\"init.mp4\"\n" +
-	"#EXTINF:2.669000,\n" +
-	"seg_00009.m4s\n" +
-	"#EXTINF:1.669000,\n" +
-	"seg_00010.m4s\n"
-
 // copyFragmentTimelineManifest has three variable-length copy fragments from
 // media sequence 9.
 const copyFragmentTimelineManifest = "#EXTM3U\n" +
@@ -1246,30 +1233,6 @@ func writeSegmentFile(t *testing.T, dir string, name string, data []byte, modTim
 	}
 	if err := os.Chtimes(filepath.Join(dir, name), modTime, modTime); err != nil {
 		t.Fatalf("chtimes segment %s: %v", name, err)
-	}
-}
-
-// BenchmarkSegmentProgress reads progress from a playlist whose segments are
-// all still on disk: 3,600 entries is a two-hour title at the default segment
-// length, and 50,000 is the playlist cap FFmpeg is started with.
-func BenchmarkSegmentProgress(b *testing.B) {
-	for _, entries := range []int{3_600, maxSyntheticManifestSegments} {
-		b.Run(strconv.Itoa(entries), func(b *testing.B) {
-			dir := b.TempDir()
-			writeManifestRange(b, dir, 0, entries-1, ".ts")
-			for n := range entries {
-				if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("seg_%05d.ts", n)), []byte("x"), 0o644); err != nil {
-					b.Fatal(err)
-				}
-			}
-			session := &TranscodeSession{outputDir: dir, running: true, opts: TranscodeOpts{TargetCodecVideo: "h264", SegmentDuration: 2}}
-			b.ReportAllocs()
-			for b.Loop() {
-				if progress := session.SegmentProgress(time.Now()); progress.ProducedHead != entries-1 {
-					b.Fatalf("ProducedHead = %d, want %d", progress.ProducedHead, entries-1)
-				}
-			}
-		})
 	}
 }
 

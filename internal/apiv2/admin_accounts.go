@@ -334,7 +334,7 @@ func registerAdminAccounts(reg *Registry) {
 	Register(reg, update, reg.updateAdminAccount)
 	del := adminAccountOperation(http.MethodDelete, "/{id}", "deleteAdminUser", true)
 	del.DefaultStatus = 204
-	del.Description = "Deleting the last usable break-glass admin while local password sign-in is off (auth.local_password_login) is 409 break_glass_required."
+	del.Description = "Deleting the last usable break-glass admin while local password sign-in is off (auth.local_password_login) is 409 break_glass_required. On a server with an avatar store, the delete first takes the account's avatar lock: while an avatar write on the account holds it for 30 seconds, the account is not deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. Deleting the account also removes its uploaded avatar files, on a best-effort basis."
 	del.Errors = append(del.Errors, http.StatusConflict)
 	Register(reg, del, func(ctx context.Context, in *AdminAccountInput) (*struct{}, error) {
 		id, rev, groupRev, p := reg.adminAccountGuard(ctx, *in)

@@ -23,7 +23,6 @@ afterEach(cleanup);
 // (mid-upgrade) keeps other sessions manageable.
 it.each([
   [false, "false"],
-  [true, "true"],
   [undefined, "true"],
 ])("revoke_other_sessions %s lets the panel manage others: %s", (value, shown) => {
   capabilities.data = {

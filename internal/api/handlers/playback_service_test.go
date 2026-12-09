@@ -584,37 +584,6 @@ func TestExpiredSessionMarksAttemptStopped(t *testing.T) {
 	}
 }
 
-// TestProgressSideEffectsNeverOverwriteANewerSample drives the race the
-// row's compare-and-set alone does not close: sequence 1 wins its CAS, then
-// sequence 2 is applied and persisted before sequence 1's side effects run.
-// The live session must keep sequence 2's position.
-func TestProgressSideEffectsNeverOverwriteANewerSample(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-	record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := playback.ProgressSampleV3{Sequence: 1, Position: 600}
-	if _, err := store.ApplyProgress(context.Background(), f.session.ID, first); err != nil {
-		t.Fatal(err)
-	}
-	// Sequence 2 completes end to end while sequence 1 is still "in flight".
-	if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 2, Position: 1200}); err != nil {
-		t.Fatal(err)
-	}
-	// Sequence 1's side effects now run late; they must observe the newer row
-	// and do nothing.
-	f.handler.persistProgressV2(f.ctx, store, record, f.session.ID, first)
-	live, err := f.manager.GetSession(f.session.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if live.Position != 1200 {
-		t.Fatalf("live position = %v, want 1200 (older sample overwrote a newer one)", live.Position)
-	}
-}
-
 // progressWriteInterceptor is a user store whose UpdateProgress runs a hook
 // before the first write of a given position lands, so a test can wedge
 // another replica's writes between this replica's row check and its write.

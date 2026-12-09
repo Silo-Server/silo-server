@@ -9,6 +9,7 @@ import {
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
 import { v2 } from "@/api/v2/request";
+import { artworkQuery } from "@/lib/artworkWidths";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 import { notInterestedKeys } from "./keys";
 import {
@@ -72,7 +73,11 @@ export function useNotInterestedList() {
       signal: AbortSignal;
     }): Promise<NotInterestedPage> => {
       const page = await v2("GET /api/v2/not-interested", {
-        query: { limit: NOT_INTERESTED_PAGE_SIZE, cursor: pageParam || undefined },
+        query: {
+          limit: NOT_INTERESTED_PAGE_SIZE,
+          cursor: pageParam || undefined,
+          ...artworkQuery("searchThumb"),
+        },
         signal,
       });
       return {

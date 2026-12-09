@@ -7,67 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
-
-// fakeNetworkAccessNodes stands in for the API's node handler: two proxies,
-// one answering, one whose plugin is not installed yet, plus an unreachable
-// one when set.
-type fakeNetworkAccessNodes struct {
-	mu          sync.Mutex
-	listErr     error
-	unreachable bool
-	connected   map[int]bool
-	calls       []string
-}
-
-func (f *fakeNetworkAccessNodes) ListNetworkAccessNodes(context.Context) ([]NetworkAccessNode, error) {
-	if f.listErr != nil {
-		return nil, f.listErr
-	}
-	return []NetworkAccessNode{{ID: 7, Name: "proxy-b", URL: "http://proxy-b"}, {ID: 3, Name: "proxy-a", URL: "http://proxy-a"}, {ID: 9, Name: "proxy-new", URL: "http://proxy-new"}}, nil
-}
-
-func (f *fakeNetworkAccessNodes) answer(node NetworkAccessNode, provider, verb string) (netaccess.Status, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, verb+":"+node.Host().ID)
-	if f.unreachable {
-		return netaccess.Status{}, errors.New("proxy node unreachable: dial tcp: connection refused")
-	}
-	if node.ID == 9 {
-		return netaccess.Status{}, ErrNetworkAccessProviderNotFound
-	}
-	if f.connected == nil {
-		f.connected = map[int]bool{}
-	}
-	switch verb {
-	case "connect":
-		f.connected[node.ID] = true
-	case "disconnect":
-		f.connected[node.ID] = false
-	}
-	status := netaccess.Status{InstallationID: 5, Provider: provider, State: netaccess.StateDisconnected, UpdatedAt: time.Now()}
-	if f.connected[node.ID] {
-		status.State = netaccess.StateConnected
-		status.Origin = "https://" + node.Name + ".stub.test"
-	}
-	return status, nil
-}
-
-func (f *fakeNetworkAccessNodes) NodeNetworkAccessStatus(_ context.Context, node NetworkAccessNode, provider string) (netaccess.Status, error) {
-	return f.answer(node, provider, "status")
-}
-
-func (f *fakeNetworkAccessNodes) NodeNetworkAccessConnect(_ context.Context, node NetworkAccessNode, provider string) (netaccess.Status, error) {
-	return f.answer(node, provider, "connect")
-}
-
-func (f *fakeNetworkAccessNodes) NodeNetworkAccessDisconnect(_ context.Context, node NetworkAccessNode, provider string) (netaccess.Status, error) {
-	return f.answer(node, provider, "disconnect")
-}
 
 // A closed resident gate keeps every resident stopped and names the reason
 // in the admin status; opening it lets the next reconcile start them.
@@ -124,12 +66,4 @@ func TestResidentGateHoldsResidentsUntilItOpens(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-}
-
-// failingSubscribeBus is a bus whose subscription cannot be established, as
-// when Redis is down while a proxy boots.
-type failingSubscribeBus struct{ fakeBus }
-
-func (b *failingSubscribeBus) Subscribe(context.Context, string, cache.EventHandler) error {
-	return errors.New("redis unavailable")
 }

@@ -168,7 +168,6 @@ func adminRequestsHandler(f *fakeAdminRequests) http.Handler {
 
 var actingRequestAdmin = with(bearer(adminToken), "X-Profile-Id", "p-primary")
 
-const requestSettingsBody = `{"requests_enabled":true,"global_max_requests":6,"global_window_days":7,"global_auto_approval_enabled":false,"force_dual_quality":false}`
 const requestIntegrationBody = `{"name":"Router","capability_id":"arr","installation_id":"7","supported_media_types":["movie"],"plugin_config":{},"enabled":true,"base_url":"https://router.example.test","api_key_ref":"private-key"}`
 
 func TestAdminRequestIntegrationSecretsAndGuard(t *testing.T) {

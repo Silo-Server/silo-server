@@ -10,12 +10,16 @@ import (
 )
 
 const (
-	SoftwareFilterBT2390       = "tonemapx"
-	SoftwareFilterHable        = "tonemap"
-	HardwareFilterOpenCL       = "tonemap_opencl"
-	HardwareFilterVAAPI        = "tonemap_vaapi"
-	HardwareFilterCUDA         = "tonemap_cuda"
-	HardwareFilterVideoToolbox = "scale_vt"
+	SoftwareFilterSilo             = "silo_tonemap"
+	SoftwareFilterBT2390           = "tonemapx"
+	SoftwareFilterHable            = "tonemap"
+	HardwareFilterSiloOpenCL       = "silo_tonemap_opencl"
+	HardwareFilterOpenCL           = "tonemap_opencl"
+	HardwareFilterVAAPI            = "tonemap_vaapi"
+	HardwareFilterSiloCUDA         = "silo_tonemap_cuda"
+	HardwareFilterCUDA             = "tonemap_cuda"
+	HardwareFilterSiloVideoToolbox = "silo_tonemap_vt"
+	HardwareFilterVideoToolbox     = "scale_vt"
 
 	BackendSoftware     = "software"
 	BackendQSV          = "qsv"
@@ -587,13 +591,52 @@ func StandardSourceKinds() []SourceKind {
 	return []SourceKind{SourcePQ, SourceHLG, SourceHLGBT709, SourceSDRBT709, SourceSDRBT2020}
 }
 
+// IsSoftwareFilter reports whether filter is a supported software tone-map
+// filter.
+func IsSoftwareFilter(filter string) bool {
+	return filter == SoftwareFilterSilo || filter == SoftwareFilterBT2390 || filter == SoftwareFilterHable
+}
+
+// IsOpenCLFilter reports whether filter is an OpenCL GPU tone-map filter.
+func IsOpenCLFilter(filter string) bool {
+	return filter == HardwareFilterSiloOpenCL || filter == HardwareFilterOpenCL
+}
+
+// IsCUDAFilter reports whether filter is a CUDA GPU tone-map filter.
+func IsCUDAFilter(filter string) bool {
+	return filter == HardwareFilterSiloCUDA || filter == HardwareFilterCUDA
+}
+
+// IsVideoToolboxFilter reports whether filter is a VideoToolbox tone-map
+// filter.
+func IsVideoToolboxFilter(filter string) bool {
+	return filter == HardwareFilterSiloVideoToolbox || filter == HardwareFilterVideoToolbox
+}
+
+// VideoToolboxOutputsHardwareNV12 reports whether a VideoToolbox tone-map
+// filter emits hardware NV12 IOSurfaces directly (silo_tonemap_vt) instead of
+// retaining the decoded bit depth for CPU download (scale_vt).
+func VideoToolboxOutputsHardwareNV12(filter string) bool {
+	return filter == HardwareFilterSiloVideoToolbox
+}
+
+// CUDASupportsSDR reports whether a CUDA tone-map filter converts SDR Dolby
+// Vision base layers directly on CUDA without a CPU download roundtrip.
+func CUDASupportsSDR(filter string) bool {
+	return filter == HardwareFilterSiloCUDA
+}
+
 // FilterAppliesDolbyVision reports whether a probed tone-map filter can apply
-// a Dolby Vision RPU, the only safe way to convert SourceDolbyVision. Jellyfin
-// FFmpeg's tonemapx, tonemap_opencl and tonemap_cuda take apply_dovi;
-// tonemap_vaapi, scale_vt and the Hable fallback do not.
+// a Dolby Vision RPU, the only safe way to convert SourceDolbyVision. Silo
+// FFmpeg's silo_tonemap* filters and Jellyfin FFmpeg's tonemapx,
+// tonemap_opencl, and tonemap_cuda take apply_dovi; tonemap_vaapi, scale_vt,
+// and the Hable fallback do not.
 func FilterAppliesDolbyVision(filter string) bool {
 	switch filter {
-	case SoftwareFilterBT2390, HardwareFilterOpenCL, HardwareFilterCUDA:
+	case SoftwareFilterSilo, SoftwareFilterBT2390,
+		HardwareFilterSiloOpenCL, HardwareFilterOpenCL,
+		HardwareFilterSiloCUDA, HardwareFilterCUDA,
+		HardwareFilterSiloVideoToolbox:
 		return true
 	}
 	return false
@@ -601,11 +644,16 @@ func FilterAppliesDolbyVision(filter string) bool {
 
 // FilterConvertsFullRange reports whether a probed tone-map filter reads each
 // frame's range, the only safe way to convert SourcePQFullRange. The software
-// graphs' zscale and Jellyfin FFmpeg's tonemapx do. The hardware filters stay
-// off until each is shown to convert a full-range source to the same picture
-// as its limited-range copy.
+// graphs' zscale, Jellyfin FFmpeg's tonemapx, and Silo FFmpeg's silo_tonemap*
+// filters do. Legacy hardware filters stay off until shown to convert a
+// full-range source to the same picture as its limited-range copy.
 func FilterConvertsFullRange(filter string) bool {
-	return filter == SoftwareFilterBT2390 || filter == SoftwareFilterHable
+	switch filter {
+	case SoftwareFilterSilo, SoftwareFilterBT2390, SoftwareFilterHable,
+		HardwareFilterSiloOpenCL, HardwareFilterSiloCUDA, HardwareFilterSiloVideoToolbox:
+		return true
+	}
+	return false
 }
 
 // softwareDolbyVisionOption makes RPU application explicit on tonemapx's

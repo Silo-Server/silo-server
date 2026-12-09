@@ -63,8 +63,15 @@ func TestMasterManifestHeadStartsNothing(t *testing.T) {
 			if recorder.Code != tt.wantCode {
 				t.Fatalf("status = %d, body = %s; want %d", recorder.Code, recorder.Body.String(), tt.wantCode)
 			}
-			if tt.wantCode == http.StatusOK && recorder.Header().Get("Content-Type") != "application/vnd.apple.mpegurl" {
-				t.Fatalf("Content-Type = %q, want the playlist type", recorder.Header().Get("Content-Type"))
+			if tt.wantCode == http.StatusOK {
+				// The probe's headers are the GET playlist's, coding and length aside.
+				get := httptest.NewRecorder()
+				playback.WriteHLSManifest(get, httptest.NewRequest(http.MethodGet, "/Videos/item-1/master.m3u8", nil), []byte("#EXTM3U\n"))
+				for _, name := range []string{"Content-Type", "Cache-Control", "Pragma", "Vary"} {
+					if got, want := recorder.Header().Get(name), get.Header().Get(name); got != want {
+						t.Fatalf("HEAD %s = %q, want the GET playlist's %q", name, got, want)
+					}
+				}
 			}
 		})
 	}

@@ -55,7 +55,10 @@ import {
   CirclePause,
   CirclePlay,
   Copy,
+  FolderLock,
+  FolderX,
   KeyRound,
+  type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { LoadMeter } from "@/components/admin/LoadMeter";
@@ -88,6 +91,8 @@ import {
   describeSharedGPU,
   filterNodesByGroup,
   hwAccelOverrideOptions,
+  deniedNodePathMappingFolders,
+  missingNodePathMappingFolders,
   nodeHWDevicePaths,
   nodeHasHWDeviceInventory,
   NODE_STATE_LABEL,
@@ -101,6 +106,15 @@ import {
   nodeUsesVideoToolbox,
 } from "./adminNodesPresentation";
 import { NodeRoutingSettings } from "@/pages/admin-settings/NodeRoutingSettings";
+import { AddMacDialog } from "@/components/admin/nodes/AddMacDialog";
+import { NodePathMappings } from "@/components/admin/nodes/NodePathMappings";
+import {
+  isIncompleteNodePathMapping,
+  newNodePathMappingDraft,
+  nodePathMappingsToSend,
+  type NodePathMappingDraft,
+} from "@/components/admin/nodes/nodePathMappingDrafts";
+import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
 
 type NodeType = "proxy" | "transcode";
 
@@ -554,6 +568,62 @@ function NodeKeyLine({ node, onKey }: { node: StreamNode; onKey?: (node: StreamN
   );
 }
 
+/**
+ * A transcode node that cannot read folders its path mappings name: missing
+ * ones, usually a share its host has not mounted, and denied ones it sees but
+ * may not read. Jobs for files in them run elsewhere, which no other column
+ * shows.
+ */
+function NodeUnreadableFoldersLines({ node }: { node: StreamNode }) {
+  const t = useT();
+  const missing = missingNodePathMappingFolders(node);
+  const denied = deniedNodePathMappingFolders(node);
+  return (
+    <>
+      {missing.length > 0 && (
+        <NodeFoldersLine
+          icon={FolderX}
+          label={t("web.admin.nodes.missingFolders.line", { count: missing.length })}
+          meaning={t("web.admin.nodes.missingFolders.meaning")}
+          folders={missing}
+        />
+      )}
+      {denied.length > 0 && (
+        <NodeFoldersLine
+          icon={FolderLock}
+          label={t("web.admin.nodes.deniedFolders.line", { count: denied.length })}
+          meaning={t("web.admin.nodes.deniedFolders.meaning")}
+          folders={denied}
+        />
+      )}
+    </>
+  );
+}
+
+function NodeFoldersLine({
+  icon: Icon,
+  label,
+  meaning,
+  folders,
+}: {
+  icon: LucideIcon;
+  label: string;
+  meaning: string;
+  folders: string[];
+}) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" title={meaning}>
+      <Icon className="text-warning h-3 w-3 shrink-0" aria-hidden="true" />
+      <span className="text-warning font-medium">{label}</span>
+      {folders.map((folder) => (
+        <span key={folder} dir="ltr" className="text-muted-foreground font-mono">
+          <PathText path={folder} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 interface NodeUnitProps {
   node: StreamNode;
   /**
@@ -662,6 +732,7 @@ function NodeUnit({
             </p>
           )}
           {node.type === "transcode" && <NodeKeyLine node={node} onKey={onKey} />}
+          {node.type === "transcode" && <NodeUnreadableFoldersLines node={node} />}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -832,6 +903,8 @@ interface NodeSectionProps {
   onSetDrain: (node: StreamNode, requested: boolean) => void;
   settingDrainId: StreamNode["id"] | null;
   onKey?: (node: StreamNode) => void;
+  /** Opens Add a Mac; only against a server that can pair a Mac. */
+  onAddMac?: () => void;
 }
 
 function NodeSection({
@@ -852,6 +925,7 @@ function NodeSection({
   onSetDrain,
   settingDrainId,
   onKey,
+  onAddMac,
 }: NodeSectionProps) {
   const t = useT();
   const addLabel =
@@ -870,9 +944,16 @@ function NodeSection({
           </h2>
           <Badge variant="secondary">{nodes.length}</Badge>
         </div>
-        <Button size="sm" onClick={onAdd}>
-          <Plus className="me-1 h-4 w-4" /> {addLabel}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onAddMac ? (
+            <Button size="sm" variant="outline" onClick={onAddMac}>
+              <Plus className="me-1 h-4 w-4" /> {t("web.admin.nodes.addMac.button")}
+            </Button>
+          ) : null}
+          <Button size="sm" onClick={onAdd}>
+            <Plus className="me-1 h-4 w-4" /> {addLabel}
+          </Button>
+        </div>
       </div>
 
       {infoBanner}
@@ -1009,6 +1090,7 @@ function NodeForm({
   nodeType,
   defaultGroup,
   canSetSourceAccess,
+  canSetPathMappings,
   onClose,
   onCreated,
 }: {
@@ -1016,6 +1098,8 @@ function NodeForm({
   nodeType: NodeType;
   /** The server stores a transcode node's source access (the source_access capability). */
   canSetSourceAccess: boolean;
+  /** The server stores a transcode node's path mappings (the path_mappings capability). */
+  canSetPathMappings: boolean;
   /**
    * Group to start a new node in: the one the list is filtered to, so a node
    * added from a filtered view lands in the group being looked at rather than
@@ -1054,6 +1138,25 @@ function NodeForm({
   // Only a transcode node reads sources, and only a server that stores the
   // setting takes it; anything else leaves the field out of the request.
   const showSourceAccess = nodeType === "transcode" && canSetSourceAccess;
+  // Path mappings apply to a node reading its own mount. Rows stay in state
+  // while the node reads through the API servers, and complete ones are saved
+  // as they are. A half-typed row is then out of sight: it neither blocks Save
+  // nor goes to the server, which would refuse it.
+  const sendPathMappings = nodeType === "transcode" && canSetPathMappings;
+  const showPathMappings = sendPathMappings && sourceAccess === "local";
+  const [pathMappings, setPathMappings] = useState<NodePathMappingDraft[]>(() =>
+    (node?.path_mappings ?? []).map(newNodePathMappingDraft),
+  );
+  const pathMappingsIncomplete = showPathMappings && pathMappings.some(isIncompleteNodePathMapping);
+  const pathMappingsToSave = nodePathMappingsToSend(
+    showPathMappings
+      ? pathMappings
+      : pathMappings.filter((row) => !isIncompleteNodePathMapping(row)),
+  );
+  const { data: libraries } = useAdminLibraries({ enabled: showPathMappings });
+  const libraryPaths = (libraries ?? []).flatMap((library) => library.paths ?? []);
+  const missingFolders = new Set(missingNodePathMappingFolders(node));
+  const deniedFolders = new Set(deniedNodePathMappingFolders(node));
   // The picker is driven by the node's own reported inventory; a node that has
   // never reported one keeps the free-text field, since the override still has
   // to be settable on a node this server has not heard from yet.
@@ -1099,6 +1202,7 @@ function NodeForm({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (pathMappingsIncomplete) return;
     // The backend treats an empty group as "ungrouped" and caps <= 0 as
     // "unlimited", so cleared inputs reset those fields.
     const parsedMaxJobs = parseInt(maxJobs, 10);
@@ -1133,6 +1237,9 @@ function NodeForm({
       if (showSourceAccess) {
         body.source_access = sourceAccess;
       }
+      if (sendPathMappings) {
+        body.path_mappings = pathMappingsToSave;
+      }
       updateMutation.mutate(
         { node, body: restoreEnvManagedFields(body, node) },
         { onSuccess: onClose },
@@ -1144,6 +1251,9 @@ function NodeForm({
       }
       if (showSourceAccess && sourceAccess !== "local") {
         body.source_access = sourceAccess;
+      }
+      if (sendPathMappings && pathMappingsToSave.length > 0) {
+        body.path_mappings = pathMappingsToSave;
       }
       createMutation.mutate(body, {
         onSuccess: (saved) => {
@@ -1294,6 +1404,16 @@ function NodeForm({
           </div>
         )}
 
+        {showPathMappings && (
+          <NodePathMappings
+            rows={pathMappings}
+            onChange={setPathMappings}
+            libraryPaths={libraryPaths}
+            missingNodePaths={missingFolders}
+            deniedNodePaths={deniedFolders}
+          />
+        )}
+
         {/* Overrides are edit-only: the create endpoint takes no acceleration
           fields, so offering them here would silently drop what was typed.
           They are also transcode-only: a proxy node only remuxes/strips
@@ -1391,7 +1511,7 @@ function NodeForm({
           </>
         )}
 
-        <Button type="submit" className="w-full" disabled={isPending}>
+        <Button type="submit" className="w-full" disabled={isPending || pathMappingsIncomplete}>
           {isPending ? t("web.admin.nodes.form.saving") : t("common.save")}
         </Button>
       </fieldset>
@@ -1631,6 +1751,8 @@ export default function AdminNodes() {
   const toggleMutation = useToggleNode();
   const { data: nodeCapabilities } = useAdminNodeCapabilities();
   const [keyTarget, setKeyTarget] = useState<NodeKeyTarget | null>(null);
+  const [addMacOpen, setAddMacOpen] = useState(false);
+  const canPairMac = nodeCapabilities?.mac_pairing === true;
   // Key controls appear only against a server that can issue keys.
   const canIssueKeys = nodeCapabilities?.node_keys === true;
   const handleKey = canIssueKeys
@@ -1760,6 +1882,7 @@ export default function AdminNodes() {
         activeGroup={activeGroup}
         onClearGroup={() => setGroupFilter(null)}
         onAdd={() => handleAdd("transcode")}
+        onAddMac={canPairMac ? () => setAddMacOpen(true) : undefined}
         onEdit={handleEdit}
         onDelete={handleDelete}
         onToggle={(node) => toggleMutation.mutate(node)}
@@ -1806,6 +1929,7 @@ export default function AdminNodes() {
             nodeType={resolvedNodeType}
             defaultGroup={activeGroup ?? ""}
             canSetSourceAccess={nodeCapabilities?.source_access === true}
+            canSetPathMappings={nodeCapabilities?.path_mappings === true}
             onClose={() => handleDialogChange(false)}
             // A new transcode node takes no work until it has a key, so offer
             // one straight away.
@@ -1819,6 +1943,13 @@ export default function AdminNodes() {
       </Dialog>
 
       {keyTarget && <NodeKeyDialog target={keyTarget} onClose={() => setKeyTarget(null)} />}
+      {canPairMac && (
+        <AddMacDialog
+          open={addMacOpen}
+          onOpenChange={setAddMacOpen}
+          defaultGroup={activeGroup ?? ""}
+        />
+      )}
     </div>
   );
 }

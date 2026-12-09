@@ -97,23 +97,11 @@ func (e episodeIndex) GetByIDs(_ context.Context, ids []string) ([]*models.Episo
 	return out, nil
 }
 
-type nextUpIndex map[string]catalog.NextUpResult // "user:profile:series" → result
-
-func (n nextUpIndex) ListNextUp(_ context.Context, q catalog.NextUpQuery) ([]catalog.NextUpResult, error) {
-	if res, ok := n[buildMemberKey(q.UserID, q.ProfileID)+":"+q.SeriesID]; ok {
-		return []catalog.NextUpResult{res}, nil
-	}
-	return nil, nil
-}
-
-func inProgress(id string, position, duration float64, updatedAt string) userstore.WatchProgress {
-	return userstore.WatchProgress{MediaItemID: id, PositionSeconds: position, DurationSeconds: duration, UpdatedAt: updatedAt}
-}
+// "user:profile:series" → result
 
 var (
 	severanceE3 = &models.Episode{ContentID: "sev-s2e3", SeriesID: "severance", SeasonNumber: 2, EpisodeNumber: 3, Title: "Who Is Alive?"}
 	severanceE4 = &models.Episode{ContentID: "sev-s2e4", SeriesID: "severance", SeasonNumber: 2, EpisodeNumber: 4, Title: "Woe's Hollow"}
-	bearS3E1    = &models.Episode{ContentID: "bear-s3e1", SeriesID: "the-bear", SeasonNumber: 3, EpisodeNumber: 1, Title: "Tomorrow"}
 )
 
 func pickerMembers() []MemberSummary {

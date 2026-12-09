@@ -23,7 +23,6 @@ import (
 	"context"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 	"github.com/go-chi/chi/v5"
@@ -430,11 +429,14 @@ func TestSubtitleResponsesStateContentLength(t *testing.T) {
 		fmt.Fprintf(&vtt, "00:%02d:%02d.000 --> 00:%02d:%02d.500\nLine %d of a subtitle long enough to outgrow the buffer\n\n", m, s, m, s, i)
 		fmt.Fprintf(&ass, "Dialogue: 0,0:%02d:%02d.00,0:%02d:%02d.50,Default,,0,0,0,,Line %d of a subtitle long enough to outgrow the buffer\n", m, s, m, s, i) //nolint:misspell // ASS event keyword
 	}
+	// Past the 8 MiB the compressor holds to state an encoded length.
+	longVTT := "WEBVTT\n\n" + strings.Repeat("00:00:01.000 --> 00:00:02.000\nA line of a long subtitle track\n\n", 160_000)
 	r := chi.NewRouter()
-	r.Use(httpstream.CompressExcept(skipCompatMediaCompression, "application/json"))
+	r.Use(compatCompressor())
 	r.Get("/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/stream.{routeFormat}", func(w http.ResponseWriter, r *http.Request) {
-		data := map[string]string{"srt": srt.String(), "vtt": vtt.String(), "ass": ass.String()}[r.URL.Query().Get("source")]
-		(&PlaybackHandler{}).deliverSubtitle(w, r, r.URL.Query().Get("source"), []byte(data), 0)
+		source := r.URL.Query().Get("source")
+		data := map[string]string{"srt": srt.String(), "vtt": vtt.String(), "ass": ass.String(), "longvtt": longVTT}[source]
+		(&PlaybackHandler{}).deliverSubtitle(w, r, strings.TrimPrefix(source, "long"), []byte(data), 0)
 	})
 	srv := httptest.NewServer(r)
 	defer srv.Close()
@@ -443,6 +445,7 @@ func TestSubtitleResponsesStateContentLength(t *testing.T) {
 		{"vtt as stored", "stream.vtt", "source=vtt"},
 		{"ass as stored", "stream.ass", "source=ass"},
 		{"vtt windowed", "stream.vtt", "source=vtt&EndPositionTicks=6000000000"},
+		{"vtt over 8 MiB", "stream.vtt", "source=longvtt"},
 		{"json events", "stream.js", "source=vtt"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -21,10 +21,10 @@ import (
 const listingTimeout = 3 * time.Second
 
 // CapabilitiesTimeout bounds an uncached LoadCapabilities, which runs up to
-// eight listings (filters, muxers, Chromaprint's options, optional
-// OpenCL/CUDA/tonemapx tone-map filter options, and the two concat checks),
-// each on listingTimeout.
-const CapabilitiesTimeout = 8 * listingTimeout
+// twelve listings (filters, muxers, Chromaprint's options, optional Silo and
+// Jellyfin tone-map filter options, and the two concat checks), each on
+// listingTimeout.
+const CapabilitiesTimeout = 12 * listingTimeout
 
 // Capabilities is what an ffmpeg binary offers sampling runs. The zero value
 // offers nothing.
@@ -33,6 +33,18 @@ type Capabilities struct {
 	muxers  map[string]struct{}
 	// chromaprintRaw records that the chromaprint muxer offers fp_format raw.
 	chromaprintRaw bool
+	// siloOpenCLToneMap records that silo_tonemap_opencl advertises bt2390,
+	// apply_dovi, and format.
+	siloOpenCLToneMap bool
+	// siloCUDAToneMap records that silo_tonemap_cuda advertises bt2390,
+	// apply_dovi, and format.
+	siloCUDAToneMap bool
+	// siloVTToneMap records that silo_tonemap_vt advertises bt2390,
+	// apply_dovi, and format.
+	siloVTToneMap bool
+	// siloSoftwareToneMap records that silo_tonemap advertises direct BT.709
+	// limited-range output options.
+	siloSoftwareToneMap bool
 	// openCLToneMap records that tonemap_opencl advertises bt2390, apply_dovi,
 	// and peak.
 	openCLToneMap bool
@@ -236,6 +248,35 @@ func loadCapabilities(ffmpegPath string, list listFunc) (Capabilities, error) {
 		lower := bytes.ToLower(help)
 		caps.chromaprintRaw = bytes.Contains(lower, []byte("fp_format")) && bytes.Contains(lower, []byte("raw"))
 	}
+	if caps.HasFilter(tonemap.HardwareFilterSiloOpenCL) {
+		ok, err := checkFilterOptions(run, tonemap.HardwareFilterSiloOpenCL, "bt2390", "apply_dovi", "format")
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.siloOpenCLToneMap = ok
+	}
+	if caps.HasFilter(tonemap.HardwareFilterSiloCUDA) {
+		ok, err := checkFilterOptions(run, tonemap.HardwareFilterSiloCUDA, "bt2390", "apply_dovi", "format")
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.siloCUDAToneMap = ok
+	}
+	if caps.HasFilter(tonemap.HardwareFilterSiloVideoToolbox) {
+		ok, err := checkFilterOptions(run, tonemap.HardwareFilterSiloVideoToolbox, "bt2390", "apply_dovi", "format")
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.siloVTToneMap = ok
+	}
+	if caps.HasFilter(tonemap.SoftwareFilterSilo) {
+		ok, err := checkFilterOptions(run, tonemap.SoftwareFilterSilo,
+			"bt2390", "apply_dovi", "p", "t", "m", "r", "bt709", "tv", "format")
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.siloSoftwareToneMap = ok
+	}
 	if caps.HasFilter(tonemap.HardwareFilterOpenCL) {
 		ok, err := checkFilterOptions(run, tonemap.HardwareFilterOpenCL, "bt2390", "apply_dovi", "peak")
 		if err != nil {
@@ -363,14 +404,22 @@ func checkConcatSamples(run func(stdin []byte, args ...string) ([]byte, error)) 
 // and tonemapx filters include the Jellyfin options.
 func FilterCapabilities(listing []byte) Capabilities {
 	filters := parseFilterList(listing)
+	_, siloOpenCL := filters[tonemap.HardwareFilterSiloOpenCL]
+	_, siloCUDA := filters[tonemap.HardwareFilterSiloCUDA]
+	_, siloVT := filters[tonemap.HardwareFilterSiloVideoToolbox]
+	_, siloSW := filters[tonemap.SoftwareFilterSilo]
 	_, openCL := filters[tonemap.HardwareFilterOpenCL]
 	_, cuda := filters[tonemap.HardwareFilterCUDA]
 	_, bt2390 := filters[tonemap.SoftwareFilterBT2390]
 	return Capabilities{
-		filters:        filters,
-		openCLToneMap:  openCL,
-		cudaToneMap:    cuda,
-		softwareBT2390: bt2390,
+		filters:             filters,
+		siloOpenCLToneMap:   siloOpenCL,
+		siloCUDAToneMap:     siloCUDA,
+		siloVTToneMap:       siloVT,
+		siloSoftwareToneMap: siloSW,
+		openCLToneMap:       openCL,
+		cudaToneMap:         cuda,
+		softwareBT2390:      bt2390,
 	}
 }
 

@@ -2,7 +2,6 @@ package apiv2
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -158,14 +157,6 @@ func (f *fakeRecommendations) WatchTonightCards(_ context.Context, _ int, _ stri
 		return handlers.WatchTonightCardsView{Cards: cards, HasMore: more}, nil
 	}
 	return handlers.WatchTonightCardsView{Cards: []handlers.WatchTonightCardView{fakeWatchTonightCard()}, HasMore: f.cardsHasMore}, nil
-}
-
-type recommendationRowDoc struct {
-	Type  string                       `json:"type"`
-	Title string                       `json:"title"`
-	Kind  string                       `json:"kind"`
-	Key   string                       `json:"key"`
-	Items []map[string]json.RawMessage `json:"items"`
 }
 
 func fakeWatchTonightItem() handlers.WatchTonightItemView {

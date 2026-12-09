@@ -16,6 +16,7 @@
       "history_created": 0,
       "watchlist_added": 0,
       "favorites_imported": 0,
+      "ratings_imported": 0,
       "skipped": 0,
       "warnings": [],
       "unmatched_samples": [],
@@ -39,6 +40,7 @@
       "history_created": 0,
       "watchlist_added": 0,
       "favorites_imported": 0,
+      "ratings_imported": 0,
       "skipped": 0,
       "warnings": [
         "An import item could not be processed."
@@ -71,6 +73,7 @@
       "history_created": 0,
       "watchlist_added": 0,
       "favorites_imported": 0,
+      "ratings_imported": 0,
       "skipped": 0,
       "warnings": [],
       "unmatched_samples": [],
