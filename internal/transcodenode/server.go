@@ -1962,9 +1962,10 @@ func (s *Server) handleChapterThumbnailExtract(w http.ResponseWriter, r *http.Re
 const chapterNodeUnavailable = chapterthumbs.RemoteNodeUnavailableReason
 
 // chapterSourceReason is the reason a chapter extraction's source failure
-// carries, by its status: a mount mismatch (409) or a core this node could not
-// ask (503) is this node unavailable, which the core answers by extracting
-// locally; a missing or refused grant (400) is an invalid request, which it
+// carries, by its status: a mount mismatch (409), or a core this node could
+// not ask or a mount that is not answering (503), is this node unavailable,
+// which the core answers by extracting locally, remembering only a 409 for
+// the file; a missing or refused grant (400) is an invalid request, which it
 // records against the chapter.
 func chapterSourceReason(status int) string {
 	if status == http.StatusServiceUnavailable || status == http.StatusConflict {
@@ -2544,12 +2545,13 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 }
 
 // reconstructSourceError is a rebuild's failure to open the source the core
-// granted: a refused grant or a mount that does not show the source is a
-// session this node cannot rebuild (nil, answered as not found), anything
-// else a core it could not ask.
+// granted: a refused grant, or a mount that does not show the source or is
+// not answering, is a session this node cannot rebuild (nil, answered as not
+// found, so the player plans the stream again rather than waiting on this
+// node's mount), anything else a core it could not ask.
 func reconstructSourceError(ctx context.Context, sessionID, playbackSessionID string, err error) error {
 	slog.WarnContext(ctx, "transcode node reconstruct input unavailable", "component", "transcodenode", "session", sessionID, "playback_session_id", playbackSessionID, "error", err)
-	if sourceRefused(err) || errors.Is(err, nodesource.ErrMountMismatch) {
+	if sourceRefused(err) || errors.Is(err, nodesource.ErrMountMismatch) || errors.Is(err, nodesource.ErrMountUnresponsive) {
 		return nil
 	}
 	return fmt.Errorf("%w: %w", errReconstructUnavailable, err)

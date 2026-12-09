@@ -34,6 +34,15 @@ var (
 	// missing, not a regular file, or not the size the core approved: the node
 	// does not see the library as the core does. See MountMismatchError.
 	ErrMountMismatch = errors.New("nodesource: this node's mount does not show the source the core approved")
+	// ErrMountUnresponsive is a source this node could not check because its
+	// mount is not answering: the open did not return within
+	// localCheckTimeout, or earlier opens that have not returned leave no
+	// room for another (fspath.ErrOpensBusy). A hung network mount does this,
+	// and so does macOS while it asks someone whether the node may read a
+	// network volume. It says nothing about the file, and it is not an
+	// ErrMountMismatch: the job runs elsewhere for now, and the node takes the
+	// file again once its mount answers.
+	ErrMountUnresponsive = errors.New("nodesource: this node's mount is not answering")
 	// ErrClosed is a source its holder closed.
 	ErrClosed = errors.New("nodesource: source closed")
 	// ErrOpenerClosed is an opener that has shut down.
@@ -266,9 +275,10 @@ func (o *Opener) SetRenewInterval(interval time.Duration) {
 // Open exchanges a job's grant at the core and returns its source, renewed
 // until it is closed. With local access the core's approved path must be a
 // regular file of the approved size that this node can open on its mount
-// (*MountMismatchError otherwise); with core access the source is served on
-// the loopback relay. A refusal from the core is a *StatusError; any other
-// error is transient. The caller closes the source when the job ends.
+// (*MountMismatchError otherwise, or ErrMountUnresponsive while the mount
+// does not answer); with core access the source is served on the loopback
+// relay. A refusal from the core is a *StatusError; any other error is
+// transient. The caller closes the source when the job ends.
 func (o *Opener) Open(ctx context.Context, grant string) (Source, error) {
 	grant = strings.TrimSpace(grant)
 	if grant == "" {
@@ -360,7 +370,7 @@ var errLocalCheckTimeout = fmt.Errorf("no answer within %s: the mount may be hun
 // different files count, however many jobs ask for one. Without a bound every
 // job for another file sent to the node meanwhile would leave one more open
 // behind. At the bound the node refuses jobs for other files at once
-// (fspath.ErrOpensBusy, answered as a mount mismatch), and they run
+// (fspath.ErrOpensBusy, answered as ErrMountUnresponsive), and they run
 // elsewhere, until an open returns.
 const maxLocalChecks = 8
 
@@ -368,7 +378,8 @@ const maxLocalChecks = 8
 // where the node's path mappings place it, as a regular file of the size the
 // core approved, and returns the modification time the mount gives it.
 // Opening, not only stating, finds a file the node may see but not read
-// before FFmpeg does. A mismatch is logged here with what each side saw.
+// before FFmpeg does. A mismatch is logged here with what each side saw, and
+// so is a mount that is not answering (ErrMountUnresponsive).
 //
 // The modification time is not compared. Hosts that mount storage keeping no
 // modification times each report a placeholder of their own, and network
@@ -391,8 +402,14 @@ func (o *Opener) checkLocal(ctx context.Context, l *lease, input string) (time.T
 		// about the mount.
 		return time.Time{}, err
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		err = errLocalCheckTimeout
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, fspath.ErrOpensBusy) {
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = errLocalCheckTimeout
+		}
+		unresponsive := fmt.Errorf("%w: %q: %w", ErrMountUnresponsive, fspath.Display(input), err)
+		o.logger.WarnContext(ctx, "this node's mount is not answering; its jobs run elsewhere until it does",
+			"source", l.etag, "error", unresponsive)
+		return time.Time{}, unresponsive
 	}
 	mismatch := &MountMismatchError{Path: l.path, CoreSize: l.size, CoreModTime: l.modTime, NodeErr: err}
 	if input != l.path {

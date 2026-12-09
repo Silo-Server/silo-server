@@ -1113,12 +1113,14 @@ file share its open while it waits, so a file asked for again and again holds
 one open however many jobs give up on it, and each other file holds its own.
 So the opener's own `fspath.OpenLimit` lets at most eight such opens wait at
 once (`maxLocalChecks`) and, while eight have not returned, refuses each new
-job for another file at once as a mount mismatch (`fspath.ErrOpensBusy`),
-instead of leaving one more open behind for every job sent to the node until
-the mount returns or someone answers macOS. These eight slots are the jobs'
-own: the folder check of path mappings (see [Path mappings](#path-mappings))
-bounds its opens separately, so opens it leaves on a hung mount never refuse a
-job. With core access it serves the
+job for another file at once (`fspath.ErrOpensBusy`), instead of leaving one
+more open behind for every job sent to the node until the mount returns or
+someone answers macOS. These eight slots are the jobs' own: the folder check of
+path mappings (see [Path mappings](#path-mappings)) bounds its opens
+separately, so opens it leaves on a hung mount never refuse a job. An open
+that runs out its 15 seconds and a job the full limit refuses are both
+`nodesource.ErrMountUnresponsive`, not a mount mismatch: they say the mount is
+not answering now, not that it lacks the file. With core access it serves the
 source on the loopback relay instead (see
 [Core source access](#core-source-access)). A mismatch is a
 `nodesource.MountMismatchError` naming both sides. The node does not compare
@@ -1136,15 +1138,23 @@ catalog revision is restated (`transcodenode.toneMapRevisionOnNode`), so its
 recheck (`tonemap.SourceRevision.ValidatePath`) passes on the node's file; its
 size and content hash are checked either way, and a catalog revision the core
 did not grant is refused. A job route answers a missing or refused grant with `400`, a mismatch with
-`409`, and a core it cannot reach with `503` (`transcodenode.sourceFailure`);
-the caller runs the job elsewhere. A chapter thumbnail job refused for those
-two reasons, or because the node is draining or re-probing its hardware,
+`409`, and a core it cannot reach or a mount that is not answering with `503`
+(`transcodenode.sourceFailure`); the caller runs the job elsewhere, a
+transcode start on another node or the API server at once. A progressive remux
+has no caller to move it: the node's answer reaches the player. A lost HLS
+session the node cannot rebuild because its mount mismatches or is not
+answering answers `404`, so the player plans the stream again
+(`reconstructSourceError`). A chapter thumbnail job refused for a mismatch, a
+core the node cannot reach or a mount that is not answering, or because the
+node is draining or re-probing its hardware,
 carries reason `transcode_node_unavailable`, which the core's chapter client
 answers by extracting the frame itself under `prefer_transcode_nodes`
 (`chapterthumbs.IsInfrastructureRemoteFailure`). Under that setting, after a
 `409` the core process that saw it sends no more of that file's frames to that
 node for an hour (`chapterthumbs.mountRefusals`, in memory, so each replica
-learns it once): a mismatch holds for the node's mount, not for one frame. Under `transcode_nodes_only` the node is still asked, so each frame
+learns it once): a mismatch holds for the node's mount, not for one frame. A
+`503` is not remembered, so a node whose mount answers again, after a hang or
+once someone answers macOS, gets the file's next frame. Under `transcode_nodes_only` the node is still asked, so each frame
 fails with its answer for that file alone. Each job holds its source for its life (a
 transcode session across FFmpeg restarts and seeks, one remux request, one
 preparation, one trickplay, chapter or sample run) and derives its context from
@@ -1530,6 +1540,7 @@ API servers, since a rebuild's resolve answer would outgrow what a node reads.
 | Node clock more than 30 seconds off | Every signed request in either direction falls outside the signature window and gets `401`. The node reports `key_rejected` as for a rotated key; the logs name both causes. Fixing the clock heals it without a restart. |
 | Node deleted | Its key stops working at once, as a rotated key does: the API server that takes the delete drops the node from its registry before it answers, and every other API server and proxy drops it when `node_pool_changed` reaches it. Relays for its sessions cannot sign and answer "node unavailable" (`502`, or `503` through `/api/v2`) without moving them; clients recover by starting playback again. Its calls get `401`, so it reports `key_rejected` and SIGTERM stops it at once. |
 | Mount mismatch (the node's mount lacks the file, or shows another size) | The node refuses the job with `409` instead of reading other bytes, and the caller runs it elsewhere. A file that changed on the API server between minting and opening gets `412` from the core. |
+| Node mount not answering (hung, or macOS waiting for someone to allow the node) | The open check gives up after 15 seconds, and while eight opens of other files wait the node refuses jobs for another file at once. Either answers `503`, and the caller runs the job elsewhere; nothing holds it against the file once the mount answers. |
 | Node mount dates a file differently from the API server's | The job runs on the node's file, matched by path and size. The node logs both times. |
 | Core unreachable under 30 seconds, core access | Source reads retry and resume; FFmpeg waits. Renewal retries. |
 | Core unreachable 30 seconds or more, core access | The active read fails and FFmpeg exits, as with a lost network mount; the source stays open, and a local-access job keeps reading its mount. A viewer's next request for a segment FFmpeg did not write waits, then restarts FFmpeg at that segment on the same source (`restartSegmentLocked`): once the core answers again, the player's retry recovers; until then the request answers `404`. Renewal still survives about 40 minutes. |
