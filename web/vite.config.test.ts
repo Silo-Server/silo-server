@@ -142,13 +142,15 @@ describe("catalogParts", () => {
 });
 
 describe("extraMessageIdsIn", () => {
+  const keys = [
+    "common.save",
+    "error.field.required",
+    "web.settings.playback.title",
+    "web.settings.overlays.position.topLeft",
+    "web.watchTogether.lobby.title",
+  ];
+
   it("finds quoted ?part=extra ids and template prefixes that build them", () => {
-    const keys = [
-      "common.save",
-      "web.settings.playback.title",
-      "web.settings.overlays.position.topLeft",
-      "web.watchTogether.lobby.title",
-    ];
     const code = [
       't("common.save")',
       "t('web.settings.playback.title')",
@@ -160,5 +162,18 @@ describe("extraMessageIdsIn", () => {
       "web.settings.playback.title",
       "web.watchTogether.${…}",
     ]);
+  });
+
+  it("fails a computed id that could resolve to the extra part unless it is allowed", () => {
+    const code = [
+      // scope = "settings" makes this web.settings.playback.title.
+      "t(`web.${scope}.playback.title`)",
+      't("web.settings." + field)',
+      // Every id these can build is in the app part.
+      "t(`error.field.${code}`)",
+      "t(`web.settings.overlays.${corner}`)",
+    ].join(";");
+    expect(extraMessageIdsIn(code, keys)).toEqual(["web.${…}", "web.settings.${…}"]);
+    expect(extraMessageIdsIn(code, keys, ["web.", "web.settings."])).toEqual([]);
   });
 });

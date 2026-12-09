@@ -309,21 +309,41 @@ export function catalogParts(): Plugin {
 }
 
 const EN_CATALOG = path.resolve(__dirname, "src/locales/en.json");
-// A quoted message id, or the start of one in a template literal (`web.x.${…}`).
+// A quoted message id, or the static start of a computed one: a template
+// literal's head (`web.x.${…}`) or a quoted prefix ending in "." ("web.x." + …).
 const MESSAGE_ID_IN_CODE = /["'`]([A-Za-z][\w-]*(?:\.[\w-]*)+)(\$\{|["'`])/g;
 
 /**
- * The `?part=extra` message ids `code` names: quoted ids, and template-literal
- * prefixes whose ids fall in that part. `keys` is every id in the catalog.
+ * Static starts of computed ids that launch code may build although some
+ * `?part=extra` id also begins with them, as they appear in the minified
+ * bundle. Each entry says why its text never needs the extra part (it is
+ * formatted only after `ensureExtraMessages()`, or shown through `serverText`,
+ * which falls back to the server's English). Prefer literal ids, or a map of
+ * them, over adding one.
+ */
+const LAUNCH_COMPUTED_ID_ALLOWLIST: readonly string[] = [];
+
+/**
+ * The `?part=extra` message ids `code` may name: quoted ids in that part, and
+ * computed ids whose static start also begins one of them, shown as
+ * `<start>${…}`. A computed id resolves only when every id it can produce is
+ * outside that part; `allowed` lists starts to accept anyway. `keys` is every
+ * id in the catalog. An id built with no literal start (`${ns}.title`) is not
+ * seen, so launch code names its ids literally.
  */
 // Exported for vite.config.test.ts.
-export function extraMessageIdsIn(code: string, keys: Iterable<string>): string[] {
-  const extra = new Set([...keys].filter((key) => catalogPartForKey(key) === "extra"));
+export function extraMessageIdsIn(
+  code: string,
+  keys: Iterable<string>,
+  allowed: readonly string[] = LAUNCH_COMPUTED_ID_ALLOWLIST,
+): string[] {
+  const extra = [...keys].filter((key) => catalogPartForKey(key) === "extra");
+  const extraIds = new Set(extra);
   const found = new Set<string>();
   for (const [, id = "", end] of code.matchAll(MESSAGE_ID_IN_CODE)) {
-    if (end !== "${") {
-      if (extra.has(id)) found.add(id);
-    } else if (catalogPartForKey(`${id}\0`) === "extra") {
+    if (end !== "${" && !id.endsWith(".")) {
+      if (extraIds.has(id)) found.add(id);
+    } else if (!allowed.includes(id) && extra.some((key) => key.startsWith(id))) {
       found.add(`${id}\${…}`);
     }
   }
@@ -332,9 +352,10 @@ export function extraMessageIdsIn(code: string, keys: Iterable<string>): string[
 
 /**
  * Fails the build when the launch bundle (the entry chunk and the chunks it
- * imports statically) names a `?part=extra` message. Only lazy routes and
- * dialogs wait for that part (`lazyWithExtraMessages`), so its text would
- * render empty on the first screen.
+ * imports statically) names a `?part=extra` message, or computes an id that
+ * could be one (`extraMessageIdsIn`). Only lazy routes and dialogs wait for
+ * that part (`lazyWithExtraMessages`), so its text would render empty on the
+ * first screen.
  */
 function extraTextOutOfLaunchBundle(): Plugin {
   return {
@@ -360,7 +381,8 @@ function extraTextOutOfLaunchBundle(): Plugin {
       if (found.length > 0) {
         this.error(
           `The launch bundle uses ?part=extra messages, which render empty there: ${found.join(", ")}. ` +
-            "Add their namespace to EAGER_EXTRA_EXCEPTIONS, or show them from a lazy chunk.",
+            "Add their namespace to EAGER_EXTRA_EXCEPTIONS, show them from a lazy chunk, or name " +
+            "computed ids literally (LAUNCH_COMPUTED_ID_ALLOWLIST lists the exceptions).",
         );
       }
     },
