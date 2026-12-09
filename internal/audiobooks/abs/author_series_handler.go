@@ -490,7 +490,7 @@ func (h *Handler) handleLibrarySeries(w http.ResponseWriter, r *http.Request) {
 		obj.Books = &books
 		results = append(results, obj)
 	}
-	writeJSONTagged(w, r, libraryListEnvelope(results, total, limit, page, q, include))
+	writeSortedJSON(w, r, query.Sort, libraryListEnvelope(results, total, limit, page, q, include))
 }
 
 // handleAuthorImage — GET /authors/{id}/image. Public unauthenticated

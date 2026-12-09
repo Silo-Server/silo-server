@@ -175,7 +175,7 @@ func (h *Handler) handleLibraryItems(w http.ResponseWriter, r *http.Request) {
 	}
 	h.annotateListedItems(r.Context(), a, q.Get("include"), results)
 	envelope.Results, envelope.Total = results, total
-	writeJSONTagged(w, r, envelope)
+	writeSortedJSON(w, r, query.Sort, envelope)
 }
 
 func (h *Handler) fetchLibraryItemsPage(ctx context.Context, lib AudiobookLibrary, limit, page int, collapse, inSeries bool, access catalog.AccessFilter, query ItemsQuery, baseURL string) ([]MinifiedLibraryItem, int, error) {

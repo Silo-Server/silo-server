@@ -57,10 +57,11 @@ clean against the new release.
 - **Conditional requests.** Item, library, library item page, series, author, narrator, stats
   and items-in-progress JSON carries a weak `ETag` over its body with
   `Cache-Control: private, no-cache`, and a matching `If-None-Match` is answered `304` after the
-  request's access checks. A body over 512 KiB goes out untagged, and so does the streamed
-  `limit=0` item list. Filter data and the personalized shelves carry no `ETag`: filter data stamps
-  `loadedAt` from each node's five-minute cache, and the Discover shelf is random, so neither
-  would match often enough to pay for hashing the body.
+  request's access checks. A body over 512 KiB streams out untagged, and so does the streamed
+  `limit=0` item list. Filter data, the personalized shelves and item or series pages with
+  `sort=random` carry no `ETag`: filter data stamps `loadedAt` from each node's five-minute cache,
+  and the Discover shelf and random sorts change on every request, so none of them would match
+  often enough to pay for hashing the body.
 - **Transcoding.** HLS runs on Silo's transcode nodes when they exist; a segment request past
   what the transcode has written waits for it instead of Audiobookshelf's 404-and-restart.
 - **Server administration.** Server settings accept only what Silo can honor (the library

@@ -1,6 +1,7 @@
 package abs
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -57,8 +58,59 @@ func TestWriteJSONTaggedRevalidates(t *testing.T) {
 		t.Errorf("stale If-None-Match = %d, want 200", rec.Code)
 	}
 
-	payload = large
-	if rec := get(""); rec.Code != http.StatusOK || rec.Header().Get("ETag") != "" {
-		t.Errorf("large body = %d with ETag %q, want 200 untagged", rec.Code, rec.Header().Get("ETag"))
+	// Past the cap the body streams out untagged and whole.
+	rec := httptest.NewRecorder()
+	writeJSONTagged(rec, httptest.NewRequest(http.MethodGet, "/api/libraries/7/authors", nil), large)
+	want, _ := json.Marshal(large)
+	if rec.Code != http.StatusOK || rec.Header().Get("ETag") != "" || rec.Body.String() != string(want)+"\n" {
+		t.Errorf("large body = %d with ETag %q and %d body bytes, want 200 untagged with %d", rec.Code, rec.Header().Get("ETag"), rec.Body.Len(), len(want)+1)
+	}
+}
+
+// TestTaggedRoutesThroughRouter drives the mounted router: a request without
+// a token gets 401 even with a current tag, HEAD gets the tag and no body, a
+// progress write changes the next response and its tag, and a page sorted at
+// random goes out untagged.
+func TestTaggedRoutesThroughRouter(t *testing.T) {
+	c := newABSRouterClient(t)
+	send := func(method, path, token, ifNoneMatch string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if ifNoneMatch != "" {
+			req.Header.Set("If-None-Match", ifNoneMatch)
+		}
+		rec := httptest.NewRecorder()
+		c.router.ServeHTTP(rec, req)
+		return rec
+	}
+	const inProgress = "/api/me/items-in-progress"
+
+	first := send(http.MethodGet, inProgress, c.token, "")
+	tag := first.Header().Get("ETag")
+	if first.Code != http.StatusOK || tag == "" {
+		t.Fatalf("GET = %d with ETag %q, want 200 tagged", first.Code, tag)
+	}
+	if rec := send(http.MethodGet, inProgress, c.token, tag); rec.Code != http.StatusNotModified {
+		t.Errorf("GET with its tag = %d, want 304", rec.Code)
+	}
+	if rec := send(http.MethodGet, inProgress, "", tag); rec.Code != http.StatusUnauthorized || rec.Header().Get("ETag") != "" {
+		t.Errorf("GET without a token = %d with ETag %q, want 401 untagged", rec.Code, rec.Header().Get("ETag"))
+	}
+	if rec := send(http.MethodHead, inProgress, c.token, ""); rec.Code != http.StatusOK || rec.Body.Len() != 0 || rec.Header().Get("ETag") != tag {
+		t.Errorf("HEAD = %d with %d body bytes and ETag %q, want 200, none and %q", rec.Code, rec.Body.Len(), rec.Header().Get("ETag"), tag)
+	}
+
+	c.expect(http.MethodPatch, "/api/me/progress/book", `{"currentTime":100,"duration":300}`, http.StatusOK, "OK")
+	after := send(http.MethodGet, inProgress, c.token, tag)
+	if newTag := after.Header().Get("ETag"); after.Code != http.StatusOK || newTag == "" || newTag == tag || !strings.Contains(after.Body.String(), `"id":"book"`) {
+		t.Errorf("GET after a progress write = %d with ETag %q and body %s, want 200 listing the book under a new tag", after.Code, newTag, after.Body.String())
+	}
+
+	for _, path := range []string{"/api/libraries/7/items?limit=10&sort=random", "/api/libraries/7/series?limit=10&sort=random"} {
+		if rec := send(http.MethodGet, path, c.token, ""); rec.Code != http.StatusOK || rec.Header().Get("ETag") != "" {
+			t.Errorf("GET %s = %d with ETag %q, want 200 untagged", path, rec.Code, rec.Header().Get("ETag"))
+		}
 	}
 }

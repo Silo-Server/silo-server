@@ -12,12 +12,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
-// maxTaggedJSON is the largest body writeJSONTagged hashes for an ETag and
-// keeps a pooled buffer for. A 100-book page is far below it; a larger body,
-// such as the unpaged author list of a big library, goes out untagged.
+// maxTaggedJSON is the largest body writeJSONTagged buffers and hashes for an
+// ETag. A 100-book page is far below it; a larger body, such as the unpaged
+// author list of a big library, streams out untagged.
 const maxTaggedJSON = 512 << 10
 
-var taggedJSONBuffers = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+var taggedJSONWriters = sync.Pool{New: func() any { return new(cappedJSONWriter) }}
 
 // writeJSONTagged sends v as a 200 with the bytes writeJSON would, plus a
 // weak ETag over them and Cache-Control: private, no-cache, and answers a
@@ -26,36 +26,78 @@ var taggedJSONBuffers = sync.Pool{New: func() any { return new(bytes.Buffer) }}
 // unchanged: one that differs on every request, such as a random shelf, never
 // revalidates and only pays for the hash.
 func writeJSONTagged(w http.ResponseWriter, r *http.Request, v any) {
-	buf, _ := taggedJSONBuffers.Get().(*bytes.Buffer)
-	buf.Reset()
+	out, _ := taggedJSONWriters.Get().(*cappedJSONWriter)
+	out.w, out.spilled = w, false
+	out.buf.Reset()
 	defer func() {
-		if buf.Cap() <= maxTaggedJSON {
-			taggedJSONBuffers.Put(buf)
+		out.w = nil
+		if out.buf.Cap() <= maxTaggedJSON {
+			taggedJSONWriters.Put(out)
 		}
 	}()
-	if err := json.NewEncoder(buf).Encode(v); err != nil {
+	err := json.NewEncoder(out).Encode(v)
+	if out.spilled {
+		// The untagged 200 has gone out; any err is the client's write.
+		return
+	}
+	if err != nil {
 		absError(w, r, http.StatusInternalServerError, "encode response", err)
 		return
 	}
-	body := buf.Bytes()
+	body := out.buf.Bytes()
 
 	h := w.Header()
-	if len(body) <= maxTaggedJSON {
-		tag := httpetag.WeakContentTag(body)
-		h.Set("ETag", tag.String())
-		h.Set("Cache-Control", "private, no-cache")
-		// A malformed If-None-Match counts as no match: the client gets the body.
-		field := strings.Join(r.Header.Values("If-None-Match"), ", ")
-		if matched, _ := httpetag.IfNoneMatch(field, tag); matched {
-			// The compressor varies the 200 on Accept-Encoding but leaves a
-			// 304 alone, and the 304 must carry the 200's Vary.
-			httpstream.AddVary(h, "Accept-Encoding")
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
+	tag := httpetag.WeakContentTag(body)
+	h.Set("ETag", tag.String())
+	h.Set("Cache-Control", "private, no-cache")
+	// A malformed If-None-Match counts as no match: the client gets the body.
+	field := strings.Join(r.Header.Values("If-None-Match"), ", ")
+	if matched, _ := httpetag.IfNoneMatch(field, tag); matched {
+		// The compressor varies the 200 on Accept-Encoding but leaves a
+		// 304 alone, and the 304 must carry the 200's Vary.
+		httpstream.AddVary(h, "Accept-Encoding")
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 	h.Set("Content-Type", "application/json")
 	h.Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
+}
+
+// cappedJSONWriter buffers an encoded body up to maxTaggedJSON. The write
+// that would pass the cap spills: it sends writeJSON's untagged 200, then the
+// buffered bytes, and from then on writes go straight to the response, so a
+// large body is never copied.
+type cappedJSONWriter struct {
+	w       http.ResponseWriter
+	buf     bytes.Buffer
+	spilled bool
+}
+
+func (c *cappedJSONWriter) Write(p []byte) (int, error) {
+	if c.spilled {
+		return c.w.Write(p)
+	}
+	if c.buf.Len()+len(p) <= maxTaggedJSON {
+		return c.buf.Write(p)
+	}
+	c.spilled = true
+	c.w.Header().Set("Content-Type", "application/json")
+	c.w.WriteHeader(http.StatusOK)
+	if _, err := c.w.Write(c.buf.Bytes()); err != nil {
+		return 0, err
+	}
+	return c.w.Write(p)
+}
+
+// writeSortedJSON is writeJSONTagged for a list in the given sort order,
+// except that a random order goes out untagged: SQL random() makes every
+// response differ, so its tag would never match.
+func writeSortedJSON(w http.ResponseWriter, r *http.Request, sort string, v any) {
+	if sort == SortRandom {
+		writeJSON(w, http.StatusOK, v)
+		return
+	}
+	writeJSONTagged(w, r, v)
 }
