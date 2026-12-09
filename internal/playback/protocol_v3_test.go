@@ -1818,8 +1818,8 @@ func TestPlanPlaybackV3AudioOnlyRemuxesForeignContainerAndTerminals(t *testing.T
 
 // An HEVC level 6 tag allows a 4K picture 16 buffered pictures where level 5
 // allows 6, so an exact hardware 5.1 decoder takes a 6.x-tagged source only
-// when the picture buffer its SPS declares fits level 5.1 at its picture size
-// (a 1080p picture may buffer 16) and the rest of the stream fits 5.1 too.
+// when the picture buffer its SPS declares fits level 5.1 at its coded picture
+// size (a 1080p picture may buffer 16) and the rest of the stream fits 5.1 too.
 func TestVideoEligibleV3HEVCLevel6TagByDeclaredPictureBuffer(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -1831,6 +1831,9 @@ func TestVideoEligibleV3HEVCLevel6TagByDeclaredPictureBuffer(t *testing.T) {
 		{name: "4K declaring 7 pictures", width: 3840, height: 2160, buffer: 7},
 		{name: "4K with an unknown buffer", width: 3840, height: 2160},
 		{name: "1080p declaring 12 pictures", width: 1920, height: 1080, buffer: 12, want: true},
+		// 3840x1740 would buffer 8, but the coded 1744-high picture is
+		// over three quarters of level 5.1's picture size, so 6.
+		{name: "cropped 4K declaring 7 pictures", width: 3840, height: 1740, buffer: 7},
 	} {
 		source := SourceDescriptorV3{
 			VideoCodec: "hevc", VideoProfile: "main 10", VideoLevel: 186, BitDepth: 10,
