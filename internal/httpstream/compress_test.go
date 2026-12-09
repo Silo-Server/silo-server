@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -109,10 +110,10 @@ func TestCompressWithExclusionsWriterSupportsFlush(t *testing.T) {
 }
 
 // The compressor applies the coding the client weights highest, ties going to
-// br for held bodies at or below 64 KiB and to zstd for larger or streaming
-// bodies (then br, then gzip), marks every negotiated response Vary, and leaves
+// zstd, then br, then gzip, marks every negotiated response Vary, and leaves
 // excluded responses identity-encoded without it. An encoded body the handler
-// declared a length for goes out with its encoded length.
+// declared a length for goes out with its encoded length, and a request that
+// accepts neither a coding the server has nor identity is answered 406.
 func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 	var large strings.Builder
 	for i := range 2000 {
@@ -123,13 +124,11 @@ func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 	for _, tc := range []struct {
 		name, accept, path, contentType string
 		status                          int
-		etag, noVary                    bool
+		etag, noVary, notAcceptable     bool
 		body                            string
 		want                            string
 	}{
-		{name: "browser over HTTPS large body", accept: "gzip, deflate, br, zstd", want: "zstd"},
-		{name: "browser over HTTPS small held body", accept: "gzip, deflate, br, zstd", body: problem, want: "br"},
-		{name: "client weight beats small-body br tie-break", accept: "zstd;q=1, br;q=0.5, gzip", body: problem, want: "zstd"},
+		{name: "browser over HTTPS", accept: "gzip, deflate, br, zstd", want: "zstd"},
 		{name: "URLSession", accept: "gzip, deflate, br", want: "br"},
 		{name: "brotli body under one block", accept: "br", body: problem, want: "br"},
 		{name: "body under the minimum length", accept: "gzip, br, zstd", body: small},
@@ -139,12 +138,13 @@ func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 		{name: "x-gzip alias in any case", accept: "X-GZIP", want: "gzip"},
 		{name: "weights beat server preference", accept: "zstd;q=0.5, br;q=0.8, gzip", want: "gzip"},
 		{name: "q=0 refuses a coding", accept: "zstd;q=0, br, gzip", want: "br"},
-		{name: "wildcard large body", accept: "*", want: "zstd"},
-		{name: "wildcard small held body", accept: "*", body: problem, want: "br"},
+		{name: "wildcard", accept: "*", want: "zstd"},
 		{name: "wildcard covers only unnamed codings", accept: "zstd;q=0, *;q=0.5", want: "br"},
 		{name: "wildcard below a named coding", accept: "*;q=0.2, gzip;q=0.5", want: "gzip"},
 		{name: "malformed weights are ignored", accept: "br;q=2, gzip;q=x, zstd;q=0.1", want: "zstd"},
-		{name: "everything refused", accept: "*;q=0"},
+		{name: "everything refused", accept: "*;q=0", notAcceptable: true},
+		{name: "identity refused and no coding offered", accept: "deflate, identity;q=0", notAcceptable: true},
+		{name: "the handler's own 406", accept: "*;q=0", contentType: "application/problem+json", status: http.StatusNotAcceptable, body: problem},
 		{name: "identity only", accept: "identity"},
 		{name: "identity weighted above every coding", accept: "identity;q=1, gzip;q=0.1"},
 		{name: "identity tied with a coding", accept: "gzip, identity", want: "gzip"},
@@ -180,6 +180,13 @@ func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, r)
 
+			if tc.notAcceptable {
+				if rec.Code != http.StatusNotAcceptable || rec.Body.Len() != 0 || rec.Header().Get("Content-Type") != "" ||
+					rec.Header().Get("Vary") != "Accept-Encoding" {
+					t.Fatalf("status %d, %d body bytes, header %v; want an empty 406 that varies on Accept-Encoding", rec.Code, rec.Body.Len(), rec.Header())
+				}
+				return
+			}
 			got := rec.Header().Get("Content-Encoding")
 			if got != tc.want {
 				t.Fatalf("Content-Encoding = %q, want %q", got, tc.want)
@@ -199,6 +206,193 @@ func TestCompressWithExclusionsNegotiatesCoding(t *testing.T) {
 				t.Fatalf("body does not decode to the handler's (%d of %d bytes): %v", len(decoded), len(body), err)
 			}
 		})
+	}
+}
+
+// A response without a declared length is held until it reaches
+// minEncodedLength: a shorter one goes out identity-encoded with its length,
+// unless identity is refused, and a longer one streams encoded.
+func TestCompressWithExclusionsHoldsUndeclaredShortBodies(t *testing.T) {
+	short := strings.Repeat("a", minEncodedLength-1)
+	for _, tc := range []struct {
+		name, accept string
+		chunks       []string
+		want         string
+	}{
+		{name: "short body in two writes", accept: "gzip, br, zstd", chunks: []string{short[:100], short[100:]}},
+		{name: "empty body", accept: "gzip, br, zstd"},
+		{name: "body reaching the minimum", accept: "gzip, br, zstd", chunks: []string{short, "b"}, want: "zstd"},
+		{name: "short body when identity is refused", accept: "br, identity;q=0", chunks: []string{"{}"}, want: "br"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				for _, chunk := range tc.chunks {
+					_, _ = io.WriteString(w, chunk)
+				}
+			}))
+			r := httptest.NewRequest(http.MethodGet, "/api", nil)
+			r.Header.Set("Accept-Encoding", tc.accept)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+
+			body := strings.Join(tc.chunks, "")
+			wantLength := strconv.Itoa(len(body))
+			if tc.want != "" {
+				wantLength = ""
+			}
+			if got, length := rec.Header().Get("Content-Encoding"), rec.Header().Get("Content-Length"); got != tc.want || length != wantLength {
+				t.Fatalf("Content-Encoding = %q, Content-Length = %q; want %q, %q", got, length, tc.want, wantLength)
+			}
+			if decoded, err := decodeBody(tc.want, rec.Body.Bytes()); err != nil || decoded != body {
+				t.Fatalf("body decodes to %q, %v; want %q", decoded, err, body)
+			}
+		})
+	}
+}
+
+// A HEAD response carries the header its GET would, with a Content-Length
+// only when the response stays identity and its length is known, and a
+// request that accepts no coding the server has is 406 for both methods.
+// The server is real: net/http fills in the length of a HEAD body a handler
+// writes, so bytes an encoder produced for HEAD would surface as a length.
+func TestCompressWithExclusionsAnswersHeadLikeGet(t *testing.T) {
+	long := strings.Repeat(`{"title":"Title"},`, 64)
+	for _, tc := range []struct {
+		name, accept, body string
+		declared, headless bool
+		wantStatus         int
+		wantCoding         string
+		wantLength         string
+	}{
+		{name: "declared and encoded", accept: "gzip", body: long, declared: true, wantCoding: "gzip"},
+		{name: "declared and encoded with identity refused", accept: "gzip, identity;q=0", body: long, declared: true, wantCoding: "gzip"},
+		{name: "declared below the minimum", accept: "gzip", body: "{}", declared: true, wantLength: "2"},
+		{name: "declared without an acceptable coding", accept: "identity", body: long, declared: true, wantLength: strconv.Itoa(len(long))},
+		{name: "undeclared and encoded", accept: "br", body: long, wantCoding: "br"},
+		{name: "undeclared below the minimum", accept: "br", body: "{}", wantLength: "2"},
+		// A HEAD handler that writes nothing leaves the GET's coding and
+		// length unknown, so neither is claimed.
+		{name: "undeclared and unwritten", accept: "br", body: long, headless: true, wantCoding: "br"},
+		{name: "nothing acceptable", accept: "deflate, identity;q=0", body: long, declared: true, wantStatus: http.StatusNotAcceptable, wantLength: "0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if tc.declared {
+					w.Header().Set("Content-Length", strconv.Itoa(len(tc.body)))
+				}
+				if !tc.headless || r.Method != http.MethodHead {
+					_, _ = io.WriteString(w, tc.body)
+				}
+			})))
+			t.Cleanup(server.Close)
+			for _, method := range []string{http.MethodGet, http.MethodHead} {
+				r, _ := http.NewRequest(method, server.URL, nil)
+				r.Header.Set("Accept-Encoding", tc.accept)
+				resp, err := http.DefaultClient.Do(r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, _ := io.ReadAll(resp.Body)
+				_ = resp.Body.Close()
+				coding, wantCoding := resp.Header.Get("Content-Encoding"), tc.wantCoding
+				if tc.headless && method == http.MethodHead {
+					wantCoding = ""
+				}
+				if resp.StatusCode != cmp.Or(tc.wantStatus, http.StatusOK) || coding != wantCoding || resp.Header.Get("Vary") != "Accept-Encoding" {
+					t.Fatalf("%s: status %d, Content-Encoding %q, Vary %q", method, resp.StatusCode, coding, resp.Header.Get("Vary"))
+				}
+				if method == http.MethodGet {
+					if decoded, err := decodeBody(coding, body); resp.StatusCode == http.StatusOK && (err != nil || decoded != tc.body) {
+						t.Fatalf("GET body decodes to %d bytes, %v", len(decoded), err)
+					}
+					continue
+				}
+				if length := resp.Header.Get("Content-Length"); length != tc.wantLength {
+					t.Fatalf("HEAD Content-Length = %q, want %q", length, tc.wantLength)
+				}
+			}
+		})
+	}
+}
+
+func TestAddVaryNamesEachTokenOnce(t *testing.T) {
+	for _, tc := range []struct {
+		vary []string
+		want []string
+	}{
+		{nil, []string{"Accept-Encoding"}},
+		{[]string{"Origin"}, []string{"Origin", "Accept-Encoding"}},
+		{[]string{"Origin, accept-encoding"}, []string{"Origin, accept-encoding"}},
+		{[]string{"Origin", "Accept-Encoding"}, []string{"Origin", "Accept-Encoding"}},
+		{[]string{"*"}, []string{"*"}},
+	} {
+		h := http.Header{"Vary": slices.Clone(tc.vary)}
+		AddVary(h, "Accept-Encoding")
+		AddVary(h, "Accept-Encoding")
+		if got := h.Values("Vary"); !slices.Equal(got, tc.want) {
+			t.Errorf("AddVary on %q: Vary = %q, want %q", tc.vary, got, tc.want)
+		}
+	}
+}
+
+func TestNegotiateCodingHonorsTheOfferOrder(t *testing.T) {
+	for _, tc := range []struct {
+		accept, want string
+		offered      []string
+		ok           bool
+	}{
+		{accept: "gzip, deflate, br, zstd", want: "zstd", ok: true},
+		{accept: "gzip, deflate, br, zstd", offered: []string{"br", "gzip"}, want: "br", ok: true},
+		{accept: "zstd;q=1, br;q=0.5", offered: []string{"br", "zstd"}, want: "zstd", ok: true},
+		{accept: "zstd", offered: []string{"br", "gzip"}, ok: true},
+		{accept: "zstd, identity;q=0", offered: []string{"br", "gzip"}, ok: false},
+	} {
+		got, ok := NegotiateCoding([]string{tc.accept}, tc.offered...)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("NegotiateCoding(%q, %q) = %q, %v; want %q, %v", tc.accept, tc.offered, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestRelayAcceptEncodingKeepsTheClientsWeights(t *testing.T) {
+	for _, tc := range []struct {
+		accept []string
+		want   string
+	}{
+		{nil, "identity"},
+		{[]string{"gzip, deflate, br, zstd"}, "zstd, br, gzip"},
+		{[]string{"deflate;q=1, gzip;q=0.5", "identity;q=0.8"}, "gzip;q=0.5, identity;q=0.8"},
+		{[]string{"zstd;q=0, *;q=0.2"}, "br;q=0.2, gzip;q=0.2, identity;q=0.2"},
+		{[]string{"deflate, identity;q=0"}, "identity;q=0"},
+	} {
+		if got := RelayAcceptEncoding(tc.accept); got != tc.want {
+			t.Errorf("RelayAcceptEncoding(%q) = %q, want %q", tc.accept, got, tc.want)
+		}
+	}
+}
+
+// ImmutableBody encodes through the pooled encoders once per coding, and
+// each result decodes to the original.
+func TestImmutableBodyEncodesOncePerCoding(t *testing.T) {
+	raw := []byte(strings.Repeat(`{"title":"Title"},`, 500))
+	b := NewImmutableBody(raw)
+	for _, name := range []string{"", codingZstd, codingBrotli, codingGzip} {
+		first, err := b.Encoded(name)
+		if err != nil {
+			t.Fatalf("Encoded(%q): %v", name, err)
+		}
+		if again, _ := b.Encoded(name); &again[0] != &first[0] {
+			t.Errorf("Encoded(%q) encoded twice", name)
+		}
+		if decoded, err := decodeBody(name, first); err != nil || decoded != string(raw) {
+			t.Errorf("Encoded(%q) decodes to %d bytes, %v", name, len(decoded), err)
+		}
+	}
+	if _, err := b.Encoded("deflate"); err == nil {
+		t.Error("Encoded(deflate) did not fail")
 	}
 }
 
@@ -249,283 +443,6 @@ func TestAcceptsGzipNegotiatesLikeTheCompressor(t *testing.T) {
 	for _, tc := range cases {
 		if got := AcceptsGzip(tc.values); got != tc.want {
 			t.Errorf("AcceptsGzip(%q) = %v, want %v", tc.values, got, tc.want)
-		}
-	}
-}
-
-func TestCompressUndeclaredLengthBuffersBelowMinLength(t *testing.T) {
-	cases := []struct {
-		name     string
-		accept   string
-		chunks   []string
-		wantEnc  string
-		wantCLen string
-	}{
-		{
-			name:     "tiny single write stays identity with Content-Length",
-			accept:   "gzip, br, zstd",
-			chunks:   []string{`{"ok":true}`},
-			wantEnc:  "",
-			wantCLen: strconv.Itoa(len(`{"ok":true}`)),
-		},
-		{
-			name:     "multiple writes totaling minEncodedLength-1 stay identity",
-			accept:   "gzip, br, zstd",
-			chunks:   []string{strings.Repeat("a", 100), strings.Repeat("b", minEncodedLength-101)},
-			wantEnc:  "",
-			wantCLen: strconv.Itoa(minEncodedLength - 1),
-		},
-		{
-			name:     "empty 200 without Content-Length stays identity",
-			accept:   "gzip, br, zstd",
-			chunks:   nil,
-			wantEnc:  "",
-			wantCLen: "0",
-		},
-		{
-			name:     "multiple writes reaching minEncodedLength commit to streaming",
-			accept:   "gzip, br, zstd",
-			chunks:   []string{strings.Repeat("a", 100), strings.Repeat("b", minEncodedLength-100)},
-			wantEnc:  "zstd",
-			wantCLen: "",
-		},
-		{
-			name:     "tiny undeclared body compresses when identity is refused",
-			accept:   "br, identity;q=0",
-			chunks:   []string{`{"ok":true}`},
-			wantEnc:  "br",
-			wantCLen: "",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			h := CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusOK)
-				for _, chunk := range tc.chunks {
-					_, _ = io.WriteString(w, chunk)
-				}
-			}))
-			req := httptest.NewRequest(http.MethodGet, "/api", nil)
-			req.Header.Set("Accept-Encoding", tc.accept)
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
-
-			if got := rec.Header().Get("Content-Encoding"); got != tc.wantEnc {
-				t.Fatalf("Content-Encoding = %q, want %q", got, tc.wantEnc)
-			}
-			if got := rec.Header().Get("Vary"); got != "Accept-Encoding" {
-				t.Fatalf("Vary = %q, want Accept-Encoding", got)
-			}
-			if got := rec.Header().Get("Content-Length"); got != tc.wantCLen {
-				t.Fatalf("Content-Length = %q, want %q", got, tc.wantCLen)
-			}
-			wantBody := strings.Join(tc.chunks, "")
-			decoded, err := decodeBody(tc.wantEnc, rec.Body.Bytes())
-			if err != nil || decoded != wantBody {
-				t.Fatalf("decoded body = %q (err=%v), want %q", decoded, err, wantBody)
-			}
-		})
-	}
-}
-
-func TestCompressHeldFallbackWhenCompressedNotSmaller(t *testing.T) {
-	// Deterministic high-entropy bytes that every supported coding expands.
-	raw := make([]byte, 512)
-	state := uint64(0x9e3779b97f4a7c15)
-	for i := range raw {
-		state = state*6364136223846793005 + 1442695040888963407
-		raw[i] = byte(state >> 56)
-	}
-
-	for _, coding := range []string{"br", "zstd", "gzip"} {
-		t.Run(coding+" falls back to raw", func(t *testing.T) {
-			h := CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "text/plain")
-				w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
-				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write(raw)
-			}))
-			req := httptest.NewRequest(http.MethodGet, "/blob", nil)
-			req.Header.Set("Accept-Encoding", coding)
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
-
-			if got := rec.Header().Get("Content-Encoding"); got != "" {
-				t.Fatalf("Content-Encoding = %q, want empty (raw fallback)", got)
-			}
-			if got := rec.Header().Get("Vary"); got != "Accept-Encoding" {
-				t.Fatalf("Vary = %q, want Accept-Encoding", got)
-			}
-			if got := rec.Header().Get("Content-Length"); got != strconv.Itoa(len(raw)) {
-				t.Fatalf("Content-Length = %q, want %d", got, len(raw))
-			}
-			if !bytes.Equal(rec.Body.Bytes(), raw) {
-				t.Fatalf("body mismatch: got %d bytes, want %d raw bytes", rec.Body.Len(), len(raw))
-			}
-		})
-
-		t.Run(coding+" still encodes when identity is refused", func(t *testing.T) {
-			h := CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "text/plain")
-				w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
-				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write(raw)
-			}))
-			req := httptest.NewRequest(http.MethodGet, "/blob", nil)
-			req.Header.Set("Accept-Encoding", coding+", identity;q=0")
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
-
-			if got := rec.Header().Get("Content-Encoding"); got != coding {
-				t.Fatalf("Content-Encoding = %q, want %q", got, coding)
-			}
-			if got := rec.Header().Get("Content-Length"); got != strconv.Itoa(rec.Body.Len()) {
-				t.Fatalf("Content-Length = %q, want %d", got, rec.Body.Len())
-			}
-			decoded, err := decodeBody(coding, rec.Body.Bytes())
-			if err != nil || !bytes.Equal([]byte(decoded), raw) {
-				t.Fatalf("decoded mismatch (err=%v): got %d bytes, want %d", err, len(decoded), len(raw))
-			}
-		})
-	}
-}
-
-func TestCompressHeldHeadWithoutBodyPreservesDeclaredLength(t *testing.T) {
-	h := CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Content-Length", "1024")
-		w.WriteHeader(http.StatusOK)
-	}))
-	req := httptest.NewRequest(http.MethodHead, "/api", nil)
-	req.Header.Set("Accept-Encoding", "br, zstd, gzip")
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	if got := rec.Header().Get("Content-Encoding"); got != "" {
-		t.Fatalf("Content-Encoding = %q, want empty", got)
-	}
-	if got := rec.Header().Get("Content-Length"); got != "1024" {
-		t.Fatalf("Content-Length = %q, want 1024", got)
-	}
-	if got := rec.Header().Get("Vary"); got != "Accept-Encoding" {
-		t.Fatalf("Vary = %q, want Accept-Encoding", got)
-	}
-	if rec.Body.Len() != 0 {
-		t.Fatalf("HEAD body len = %d, want 0", rec.Body.Len())
-	}
-}
-
-func TestBrotliSmallUsesStaticDictionaryAndLargeUsesBlockEncoder(t *testing.T) {
-	smallJSON := []byte(`{"items":[{"id":"1","type":"movies","name":"Movies","enabled":true,"metadata_language":"en","auto_translate_metadata":false,"chapter_thumbnails_enabled":false,"description":"A collection of movies and documentaries indexed by Silo Server for streaming playback across clients."}]}`)
-
-	// Encode with brotliWriter (<= 64 KiB uses Quality 5, LGWin 18).
-	var smallOut bytes.Buffer
-	bw := newBrotliEncoder()
-	bw.Reset(&smallOut)
-	if _, err := bw.Write(smallJSON); err != nil {
-		t.Fatalf("small write: %v", err)
-	}
-	if err := bw.Close(); err != nil {
-		t.Fatalf("small close: %v", err)
-	}
-	if bw.block != nil {
-		t.Fatalf("<=64 KiB body unexpectedly allocated V2 block encoder")
-	}
-	decoded, err := decodeBody(codingBrotli, smallOut.Bytes())
-	if err != nil || decoded != string(smallJSON) {
-		t.Fatalf("small brotli decode failed: err=%v len=%d", err, len(decoded))
-	}
-
-	// Compare against V2(3): Q5 static dictionary should be strictly smaller.
-	var v2Out bytes.Buffer
-	v2 := brotli.NewWriterV2(&v2Out, brotliLevel)
-	_, _ = v2.Write(smallJSON)
-	_ = v2.Close()
-	if smallOut.Len() >= v2Out.Len() {
-		t.Fatalf("small brotli output = %d B, want < V2(3) %d B", smallOut.Len(), v2Out.Len())
-	}
-
-	// Now reuse the same encoder for a >64 KiB payload: must switch to V2(3).
-	largeJSON := bytes.Repeat(smallJSON, (brotliBlock/len(smallJSON))+2)
-	var largeOut bytes.Buffer
-	bw.Reset(&largeOut)
-	if _, err := bw.Write(largeJSON); err != nil {
-		t.Fatalf("large write: %v", err)
-	}
-	if err := bw.Close(); err != nil {
-		t.Fatalf("large close: %v", err)
-	}
-	if bw.block == nil {
-		t.Fatalf(">64 KiB body did not switch to V2 block encoder")
-	}
-	decodedLarge, err := decodeBody(codingBrotli, largeOut.Bytes())
-	if err != nil || decodedLarge != string(largeJSON) {
-		t.Fatalf("large brotli decode failed: err=%v len=%d", err, len(decodedLarge))
-	}
-}
-
-func BenchmarkCompressHTTP(b *testing.B) {
-	makePayload := func(target int) []byte {
-		if target <= 128 {
-			return []byte(`{"status":"ok","position_seconds":1420,"duration_seconds":5400,"completed":false}`)
-		}
-		var sb strings.Builder
-		sb.WriteString(`{"items":[`)
-		for i := 0; sb.Len() < target; i++ {
-			if i > 0 {
-				sb.WriteByte(',')
-			}
-			fmt.Fprintf(&sb, `{"content_id":"movie:%06d","kind":"movie","title":"Example Title %d","year":%d,"rating":%.1f,"poster_url":"/api/v2/images/artwork/abcdef0123456789/w500","watched":%t}`,
-				i*7919%999999, i, 1960+i%66, 6.0+float64(i%35)/10.0, i%3 == 0)
-		}
-		sb.WriteString(`],"total":2400}`)
-		return []byte(sb.String())
-	}
-
-	sizes := []struct {
-		name string
-		body []byte
-	}{
-		{"small_81B", makePayload(81)},
-		{"medium_2KB", makePayload(2 << 10)},
-		{"medium_10KB", makePayload(10 << 10)},
-		{"held_64KB", makePayload(63 << 10)},
-		{"large_512KB", makePayload(512 << 10)},
-	}
-	accepts := []struct {
-		name   string
-		header string
-	}{
-		{"browser_tie", "gzip, deflate, br, zstd"},
-		{"zstd_only", "zstd"},
-		{"gzip_only", "gzip"},
-	}
-
-	mw := CompressWithExclusions(nil, nil)
-	for _, s := range sizes {
-		cl := strconv.Itoa(len(s.body))
-		h := mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Content-Length", cl)
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(s.body)
-		}))
-		for _, a := range accepts {
-			b.Run(s.name+"/"+a.name, func(b *testing.B) {
-				req := httptest.NewRequest(http.MethodGet, "/api/v2/catalog", nil)
-				req.Header.Set("Accept-Encoding", a.header)
-				rec := httptest.NewRecorder()
-				h.ServeHTTP(rec, req)
-				wireBytes := rec.Body.Len()
-				b.ResetTimer()
-				for range b.N {
-					rec := httptest.NewRecorder()
-					h.ServeHTTP(rec, req)
-				}
-				b.ReportMetric(float64(wireBytes), "wire_B")
-			})
 		}
 	}
 }

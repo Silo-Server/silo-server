@@ -647,7 +647,14 @@ problem. JSON is UTF-8 and response content types omit the redundant charset par
 operation's documented representations receives `406 Not Acceptable`.
 
 Response compression is negotiated through `Accept-Encoding` and emits the applicable `Vary`
-field. Compressed request bodies are rejected by default; supporting one requires an explicit
+field; an operation whose `200` is negotiated sends `Vary: Accept-Encoding` on its `304` too
+(`httpstream.AddVary`), because the listener's compression layer cannot tell from a `304`. A body
+shorter than 256 bytes is sent identity-encoded unless the request refuses identity. A request
+that accepts neither a coding the listener produces (`zstd`, `br`, `gzip`) nor identity receives
+`406 Not Acceptable` with an empty body from that layer, for `GET` and `HEAD` alike, unless the
+operation already answered `406` itself, as validator-bearing operations do (below). An encoded
+`HEAD` response carries `Content-Encoding` and no `Content-Length`, since the encoded length
+exists only once a body is encoded. Compressed request bodies are rejected by default; supporting one requires an explicit
 operation contract, decoded-size enforcement, and decompression-bomb tests. `HEAD` exists only for
 an explicitly registered and documented operation. When registered, it has the corresponding
 `GET` status and headers without a response body; it is not enabled automatically for every read.

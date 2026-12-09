@@ -1,7 +1,6 @@
 package abs
 
 import (
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -74,39 +73,5 @@ func assertSocketIOHijackSurvives(t *testing.T, registry *streamtelemetry.Regist
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		t.Fatalf("upgrade status = %d, want 101", resp.StatusCode)
-	}
-}
-
-func TestWriteJSONSetsContentLengthWithoutChunkedFraming(t *testing.T) {
-	router := chi.NewRouter()
-	router.Use(httpstream.CompressExcept(SkipMediaCompression))
-	router.Get("/tiny", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-	})
-
-	server := httptest.NewServer(router)
-	t.Cleanup(server.Close)
-	client := &http.Client{Transport: &http.Transport{DisableCompression: true}}
-	t.Cleanup(client.CloseIdleConnections)
-
-	req, err := http.NewRequest(http.MethodGet, server.URL+"/tiny", nil)
-	if err != nil {
-		t.Fatalf("NewRequest: %v", err)
-	}
-	req.Header.Set("Accept-Encoding", "gzip, br, zstd")
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatalf("GET /tiny: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("read body: %v", err)
-	}
-	if resp.Header.Get("Content-Encoding") != "" {
-		t.Fatalf("tiny Content-Encoding = %q, want empty", resp.Header.Get("Content-Encoding"))
-	}
-	if len(resp.TransferEncoding) != 0 || resp.ContentLength != int64(len(body)) {
-		t.Fatalf("framing: Transfer-Encoding=%v Content-Length=%d want %d", resp.TransferEncoding, resp.ContentLength, len(body))
 	}
 }

@@ -1,10 +1,8 @@
 package jellycompat
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
-	"strconv"
 )
 
 type errorResponse struct {
@@ -13,16 +11,9 @@ type errorResponse struct {
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(v); err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
 	w.WriteHeader(status)
-	_, _ = w.Write(buf.Bytes())
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 // writeEmptyJSONArray answers a list route Silo has nothing to put in.
