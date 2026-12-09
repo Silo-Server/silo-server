@@ -13,9 +13,11 @@ import (
 // detailBaseFileColumns is the core subset of fileColumns read when building a
 // batched catalog ItemDetail (including NeedsCriticalProbeRepair,
 // tonemap.RevisionForFile, ResolveEditionAliases, overlays.BuildSummary, and
-// audiobook chapter overrides). It permanently drops 27 scanner-only columns
-// including identity_json and audio_details JSONB blobs, root-claim paths,
+// audiobook chapter overrides). It drops 25 scanner-only columns, including
+// the identity_json and audio_details JSONB blobs, root-claim paths,
 // chapter-thumb retry state, copy-safety scan columns, and *_markers_detected_at.
+// A field the detail build starts reading must be added here; the DB test
+// TestDetailFilesMatchFullReadDB fails when the two reads disagree.
 const detailBaseFileColumns = `id, content_id, episode_id, extra_id,
 	media_folder_id, base_type,
 	file_path, file_size, file_modified_at, file_hash,
@@ -40,14 +42,14 @@ const detailMarkerColumns = `season_number, episode_number,
 	preview_markers_source, preview_markers_provider, preview_markers_confidence, preview_markers_algorithm`
 
 // detailFilesByContentIDsSQL builds the narrowed media_files SELECT query for
-// ListDetailFilesByContentIDs. When SkipChapters is set, chapters JSONB is
-// replaced with a 1-byte (chapters IS NOT NULL) probe-presence flag so
-// NeedsCriticalProbeRepair preserves exact unprobed-file detection without
-// transferring chapter JSONB payloads over the wire.
+// ListDetailFilesByContentIDs. When SkipChapters is set, the chapters JSONB is
+// replaced with a flag saying whether the file has chapters at all, so
+// NeedsCriticalProbeRepair still tells probed files from unprobed ones. A JSONB
+// null decodes to nil chapters in the full read, so it counts as none here too.
 func detailFilesByContentIDsSQL(proj catalog.DetailFileProjection) string {
 	cols := detailBaseFileColumns
 	if proj.SkipChapters {
-		cols += `, (chapters IS NOT NULL)`
+		cols += `, (chapters IS NOT NULL AND jsonb_typeof(chapters) <> 'null')`
 	} else {
 		cols += `, chapters`
 	}
