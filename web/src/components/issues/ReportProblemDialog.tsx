@@ -155,6 +155,8 @@ function ReportProblemForm({
       : ALL_VERSIONS,
   );
   const [created, setCreated] = useState<IssueReport | null>(null);
+  // Whether this opening has had a fresh status read.
+  const [readSinceOpen, setReadSinceOpen] = useState(false);
   // One submission keeps its id across retries, so a retry after a lost
   // answer finds the report the first try made. Changing the report starts
   // a new submission.
@@ -171,20 +173,25 @@ function ReportProblemForm({
   // left by a failed refresh, or by one waiting for the network, may be out
   // of date.
   const statusFresh = status.isSuccess && status.fetchStatus === "idle";
+  if (statusFresh && !readSinceOpen) setReadSinceOpen(true);
   const canSubmit =
     category !== null && !needsDescription && !tooLong && !create.isPending && statusFresh;
   // What goes with the report, then who can read it. Who can read it waits for
-  // the same fresh read as sending: until then the dialog can't know.
+  // a fresh read in this opening: until then the dialog can't know. After one,
+  // a background refresh (on reconnect, or when the tab comes back) keeps that
+  // read's sentence instead of blanking it and announcing it again; a refresh
+  // that fails still takes it away.
   const included = t(
     playback ? "web.issues.report.playbackIncluded" : "web.issues.report.titleIncluded",
   );
-  const audience = statusFresh
-    ? t(
-        status.data.shared_with_tracker
-          ? "web.issues.report.descriptionTracker"
-          : "web.issues.report.description",
-      )
-    : null;
+  const audience =
+    status.isSuccess && readSinceOpen
+      ? t(
+          status.data.shared_with_tracker
+            ? "web.issues.report.descriptionTracker"
+            : "web.issues.report.description",
+        )
+      : null;
 
   function submit() {
     if (!canSubmit || category === null) return;

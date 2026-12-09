@@ -109,13 +109,18 @@ it("names the episode and timestamp, retries with one submission id and sends th
 
 it("won't send until it has read where the report goes", async () => {
   let statusFails = true;
+  let statusHeld = Promise.resolve();
   const fetch = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
-    if (String(input).includes("/issues/status")) return statusFails ? problem() : trackerStatus();
+    if (String(input).includes("/issues/status")) {
+      await statusHeld;
+      return statusFails ? problem() : trackerStatus();
+    }
     return created();
   });
   vi.stubGlobal("fetch", fetch);
+  const client = new QueryClient();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <ReportProblemDialog
           open
@@ -131,21 +136,33 @@ it("won't send until it has read where the report goes", async () => {
   expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
     true,
   );
-  // Without a read it says nothing about who can see the report.
-  screen.getByRole("dialog", { description: "Details about this title are included." });
+  // Without a read it says nothing about who can see the report, but the
+  // live region the sentence goes into is already there, so it is announced.
+  const announcer = screen
+    .getByRole("dialog", { description: "Details about this title are included." })
+    .querySelector('[aria-live="polite"]');
+  expect(announcer?.textContent).toBe("");
   statusFails = false;
   fireEvent.click(retry);
   await screen.findByRole("dialog", {
     description:
       /^Details about this title are included\. .*also sent, with your name, to the issue tracker/,
   });
-  // The sentence arrives after the dialog opened, so it is announced.
-  expect(
-    screen.getByText(/also sent, with your name/).closest('[aria-live="polite"]'),
-  ).not.toBeNull();
+  expect(announcer?.textContent).toMatch(/also sent, with your name/);
   expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
     false,
   );
+  // A background refresh keeps the sentence rather than blanking it.
+  let answer = () => {};
+  statusHeld = new Promise((resolve) => (answer = resolve));
+  void client.refetchQueries();
+  await vi.waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled,
+    ).toBe(true),
+  );
+  expect(announcer?.textContent).toMatch(/also sent, with your name/);
+  answer();
 });
 
 it("says nothing about who can see the report while its read waits for the network", async () => {
