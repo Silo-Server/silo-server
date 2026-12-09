@@ -23,30 +23,10 @@ func TestOTLPHTTPExportersDefaultToGzipAndHonorNoneOverride(t *testing.T) {
 		wantTraceEncoding string
 		wantLogEncoding   string
 	}{
-		{
-			name:              "defaults both to gzip when unset",
-			wantTraceEncoding: "gzip",
-			wantLogEncoding:   "gzip",
-		},
-		{
-			name:              "generic none disables both",
-			genericEnv:        "none",
-			wantTraceEncoding: "",
-			wantLogEncoding:   "",
-		},
-		{
-			name:              "traces none keeps logs gzip",
-			tracesEnv:         "none",
-			wantTraceEncoding: "",
-			wantLogEncoding:   "gzip",
-		},
-		{
-			name:              "generic none overridden by traces gzip",
-			genericEnv:        "none",
-			tracesEnv:         "gzip",
-			wantTraceEncoding: "gzip",
-			wantLogEncoding:   "",
-		},
+		{name: "defaults both to gzip when unset", wantTraceEncoding: "gzip", wantLogEncoding: "gzip"},
+		{name: "generic none disables both", genericEnv: "none"},
+		{name: "traces none keeps logs gzip", tracesEnv: "none", wantLogEncoding: "gzip"},
+		{name: "generic none overridden by traces gzip", genericEnv: "none", tracesEnv: "gzip", wantTraceEncoding: "gzip"},
 	}
 
 	for _, tc := range tests {
@@ -67,6 +47,8 @@ func TestOTLPHTTPExportersDefaultToGzipAndHonorNoneOverride(t *testing.T) {
 			t.Cleanup(srv.Close)
 
 			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", srv.URL)
+			t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
+			t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "")
 			t.Setenv("OTEL_EXPORTER_OTLP_COMPRESSION", tc.genericEnv)
 			t.Setenv("OTEL_EXPORTER_OTLP_TRACES_COMPRESSION", tc.tracesEnv)
 			t.Setenv("OTEL_EXPORTER_OTLP_LOGS_COMPRESSION", tc.logsEnv)
@@ -103,6 +85,11 @@ func TestOTLPHTTPExportersDefaultToGzipAndHonorNoneOverride(t *testing.T) {
 
 			mu.Lock()
 			defer mu.Unlock()
+			for _, path := range []string{"/v1/traces", "/v1/logs"} {
+				if _, ok := encodings[path]; !ok {
+					t.Fatalf("no export reached %s", path)
+				}
+			}
 			if got := encodings["/v1/traces"]; got != tc.wantTraceEncoding {
 				t.Fatalf("traces Content-Encoding = %q, want %q", got, tc.wantTraceEncoding)
 			}
