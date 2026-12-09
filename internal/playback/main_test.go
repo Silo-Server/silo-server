@@ -20,6 +20,7 @@ func TestMain(m *testing.M) {
 	siloScaleVTSupported = func(context.Context, string) bool { return false }
 	vtVBRSupported = func(context.Context, string) bool { return false }
 	qsvSupportsVME = func(context.Context, string, string) bool { return false }
+	qsvHEVCLowPowerSupported = func(context.Context, string, string, string) bool { return true }
 	qsvNativeDecoderSupported = func(context.Context, string, string) bool { return true }
 	qsvVPPCapabilities = func(context.Context, string) (bool, bool) { return true, true }
 	nvencH264TFSupported = func(context.Context, string, string) bool { return false }

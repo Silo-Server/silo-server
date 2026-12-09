@@ -37,6 +37,7 @@ type sdrCapabilityState struct {
 	siloScaleVT        uint8
 	vtVBR              uint8
 	qsvVME             uint8
+	qsvHEVCLowPower    uint8
 	qsvNativeDec       uint8
 	qsvVPP             uint8
 	qsvVPPVE           uint8
@@ -81,6 +82,7 @@ var (
 	siloScaleVTSupported          = supportsSiloScaleVT
 	vtVBRSupported                = supportsVideoToolboxVBR
 	qsvSupportsVME                = probeQSVSupportsVME
+	qsvHEVCLowPowerSupported      = probeQSVHEVCLowPower
 	qsvNativeDecoderSupported     = supportsQSVNativeDecoder
 	qsvVPPCapabilities            = probeQSVVPPCapabilities
 	nvencH264TFSupported          = probeNVENCH264TF
@@ -166,10 +168,17 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 	case transcodeHWNVENC:
 		return resolveNVENCSDRCapabilities(ctx, opts, bin, codec)
 	case transcodeHWQSV:
-		return resolveQSVSDRCapabilities(ctx, opts, bin)
+		return resolveQSVSDRCapabilities(ctx, opts, bin, codec)
 	case transcodeHWVAAPI:
 		if opts.sdrCaps.qsvVME == sdrCapUnset {
 			opts.sdrCaps.qsvVME = sdrCapFlag(qsvSupportsVME(ctx, bin, opts.HWDevice))
+			if err := ctx.Err(); err != nil {
+				return opts, err
+			}
+		}
+		if codec == transcodeCodecHEVC && !opts.preparedFileEncode && !opts.softwareEncode &&
+			opts.sdrCaps.qsvHEVCLowPower == sdrCapUnset {
+			opts.sdrCaps.qsvHEVCLowPower = sdrCapFlag(qsvHEVCLowPowerSupported(ctx, bin, transcodeHWVAAPI, opts.HWDevice))
 		}
 		return opts, ctx.Err()
 	case transcodeHWVideoToolbox:
@@ -179,9 +188,16 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 	}
 }
 
-func resolveQSVSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin string) (TranscodeOpts, error) {
+func resolveQSVSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin, codec string) (TranscodeOpts, error) {
 	if opts.sdrCaps.qsvVME == sdrCapUnset {
 		opts.sdrCaps.qsvVME = sdrCapFlag(qsvSupportsVME(ctx, bin, opts.HWDevice))
+		if err := ctx.Err(); err != nil {
+			return opts, err
+		}
+	}
+	if codec == transcodeCodecHEVC && !opts.preparedFileEncode && !opts.softwareEncode &&
+		opts.sdrCaps.qsvHEVCLowPower == sdrCapUnset {
+		opts.sdrCaps.qsvHEVCLowPower = sdrCapFlag(qsvHEVCLowPowerSupported(ctx, bin, transcodeHWQSV, opts.HWDevice))
 		if err := ctx.Err(); err != nil {
 			return opts, err
 		}
@@ -304,6 +320,17 @@ func qsvVMEActive(opts TranscodeOpts) bool {
 		return false
 	default:
 		return qsvSupportsVME(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice)
+	}
+}
+
+func qsvHEVCLowPowerActive(opts TranscodeOpts) bool {
+	switch opts.sdrCaps.qsvHEVCLowPower {
+	case sdrCapYes:
+		return true
+	case sdrCapNo:
+		return false
+	default:
+		return qsvHEVCLowPowerSupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), opts.HWAccel, opts.HWDevice)
 	}
 }
 
@@ -713,6 +740,50 @@ func qsvVMESmokeArgs(device string) []string {
 		}
 	}
 	args = append(args, "-low_power", "0")
+	return append(args, sink...)
+}
+
+// probeQSVHEVCLowPower smoke-tests hevc_qsv / hevc_vaapi with -low_power 1 on
+// the selected render device. Intel Gen9 (Skylake/Kaby Lake/Coffee Lake) GPUs
+// support HEVC only via VME and reject -low_power 1, whereas Gen11+ (Ice Lake
+// onward) and Arc dGPUs encode HEVC via VDENC.
+func probeQSVHEVCLowPower(ctx context.Context, bin, hwAccel, hwDevice string) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if hwAccel != transcodeHWQSV && hwAccel != transcodeHWVAAPI {
+		return false
+	}
+	device := PickRenderDevice(hwDevice)
+	if device == "" {
+		device = defaultRenderDevicePath
+	}
+	probe := hwBackendProbe{
+		commandCount: 1,
+		run: func(probeCtx context.Context, path, dev string, timeout time.Duration) hwProbeResult {
+			output, err := runFFmpegProbe(probeCtx, timeout, path, intelHEVCLowPowerSmokeArgs(hwAccel, dev)...)
+			if err != nil {
+				return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
+			}
+			return hwProbeResult{available: true}
+		},
+	}
+	available, _ := cachedHardwareProbeContext(ctx, hwAccel+":sdr_hevc_low_power", bin, device, probe)
+	return available
+}
+
+func intelHEVCLowPowerSmokeArgs(hwAccel, device string) []string {
+	base := hardwareSmokeEncodeArgs(hwAccel, device)
+	sink := base[len(base)-3:] // -f null -
+	args := append([]string{}, base[:len(base)-3]...)
+	oldEnc := hardwareEncoder(hwAccel)
+	hevcEnc := "hevc_" + hwAccel
+	for i := range args {
+		if args[i] == oldEnc {
+			args[i] = hevcEnc
+		}
+	}
+	args = append(args, "-profile:v", hevcMainProfileV3, "-low_power", "1")
 	return append(args, sink...)
 }
 

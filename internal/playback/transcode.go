@@ -2251,7 +2251,11 @@ func appendQSVHEVCVideoArgs(args []string, opts TranscodeOpts, preset string, ha
 			qsvPreset = "slower"
 		}
 	}
-	args = append(args, "-c:v", "hevc_qsv", "-profile:v", hevcMainProfileV3, "-low_power", "1", "-preset", qsvPreset)
+	args = append(args, "-c:v", "hevc_qsv", "-profile:v", hevcMainProfileV3)
+	if qsvHEVCLowPowerActive(opts) {
+		args = append(args, "-low_power", "1")
+	}
+	args = append(args, "-preset", qsvPreset)
 	if !vme {
 		args = append(args, "-async_depth", "2")
 	}
@@ -2292,7 +2296,9 @@ func appendVAAPILivePresetArgs(args []string, opts TranscodeOpts, preset string,
 	}
 	switch preset {
 	case TranscodePresetSpeed:
-		args = append(args, "-low_power", "1")
+		if !isHEVC || qsvHEVCLowPowerActive(opts) {
+			args = append(args, "-low_power", "1")
+		}
 		if !isHEVC {
 			args = append(args, "-bf", "0")
 		}

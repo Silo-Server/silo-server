@@ -21,6 +21,7 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 	prevScaleVT := siloScaleVTSupported
 	prevVTVBR := vtVBRSupported
 	prevQSVVME := qsvSupportsVME
+	prevQSVHEVCLP := qsvHEVCLowPowerSupported
 	prevQSVNativeDec := qsvNativeDecoderSupported
 	prevQSVVPP := qsvVPPCapabilities
 	prevH264TF := nvencH264TFSupported
@@ -33,6 +34,7 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 		siloScaleVTSupported = prevScaleVT
 		vtVBRSupported = prevVTVBR
 		qsvSupportsVME = prevQSVVME
+		qsvHEVCLowPowerSupported = prevQSVHEVCLP
 		qsvNativeDecoderSupported = prevQSVNativeDec
 		qsvVPPCapabilities = prevQSVVPP
 		nvencH264TFSupported = prevH264TF
@@ -650,6 +652,13 @@ case " $* " in
     echo "[h264_qsv @ 0x1] VDENC: OFF" >&2
     exit 0
     ;;
+  *" -low_power 1 "*)
+    if [ "$mode" = "gen9" ]; then
+      echo "[hevc_qsv @ 0x1] Selected ratecontrol mode is unsupported" >&2
+      exit 1
+    fi
+    exit 0
+    ;;
 esac
 exit 0
 `
@@ -753,6 +762,23 @@ func TestSDRCapabilityProbesQSVVPPAndDecoders(t *testing.T) {
 			t.Fatalf("%s h264_qsv decoder probe = %v, want %v", tc.mode, gotDec, tc.wantDec)
 		}
 	}
+
+	if err := os.WriteFile(modeFile, []byte("gen9"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	InvalidateHWProbeCache()
+	if probeQSVHEVCLowPower(bg, bin, transcodeHWQSV, "/dev/dri/renderD128") ||
+		probeQSVHEVCLowPower(bg, bin, transcodeHWVAAPI, "/dev/dri/renderD128") {
+		t.Fatal("gen9 fake ffmpeg must report HEVC low_power=false for QSV and VAAPI")
+	}
+	if err := os.WriteFile(modeFile, []byte("silo6"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	InvalidateHWProbeCache()
+	if !probeQSVHEVCLowPower(bg, bin, transcodeHWQSV, "/dev/dri/renderD128") ||
+		!probeQSVHEVCLowPower(bg, bin, transcodeHWVAAPI, "/dev/dri/renderD128") {
+		t.Fatal("silo6 fake ffmpeg must report HEVC low_power=true for QSV and VAAPI")
+	}
 }
 
 func TestSDRPresetsQSVLibmfxAndMissingVPPCapabilityFallback(t *testing.T) {
@@ -795,6 +821,30 @@ func TestSDRPresetsQSVLibmfxAndMissingVPPCapabilityFallback(t *testing.T) {
 				)
 			})
 		}
+	})
+
+	t.Run("Gen9 VME-only HEVC omits -low_power 1 on QSV and VAAPI", func(t *testing.T) {
+		withSDRCapabilitySeams(t, func() {
+			qsvSupportsVME = func(context.Context, string, string) bool { return true }
+			qsvHEVCLowPowerSupported = func(context.Context, string, string, string) bool { return false }
+		})
+
+		qsvHEVC := base
+		qsvHEVC.TargetCodecVideo = transcodeCodecHEVC
+		qsvHEVC.TranscodePreset = TranscodePresetBalanced
+		assertTokens(t, strings.Join(buildFFmpegArgs(qsvHEVC), " "),
+			[]string{"-c:v hevc_qsv -profile:v main -preset medium -mbbrc 1 -extbrc 1 -gpb 0"},
+			[]string{"-low_power 1"},
+		)
+
+		vaapiHEVC := base
+		vaapiHEVC.HWAccel = transcodeHWVAAPI
+		vaapiHEVC.TargetCodecVideo = transcodeCodecHEVC
+		vaapiHEVC.TranscodePreset = TranscodePresetSpeed
+		assertTokens(t, strings.Join(buildFFmpegArgs(vaapiHEVC), " "),
+			[]string{"-c:v hevc_vaapi -profile:v main"},
+			[]string{"-low_power 1"},
+		)
 	})
 }
 
