@@ -424,9 +424,9 @@ func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
 		name     string
 		cacheOn  bool
 		logoPath string
+		noSource bool // a row cached before sources were recorded
 		locked   []MetadataField
 		newLogo  string // in the new match's metadata response
-		newImage string // in its image list
 		language string
 		wantLogo string
 	}{
@@ -434,12 +434,14 @@ func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
 		{name: "cached logo, caching off", logoPath: "tmdb/movie/100/logo/original.webp"},
 		{name: "provider logo, caching on", cacheOn: true, logoPath: oldLogo},
 		{name: "provider logo, caching off", logoPath: oldLogo},
+		{name: "cached logo with no recorded source", cacheOn: true, logoPath: "tmdb/movie/100/logo/original.webp", noSource: true},
+		{name: "library logo with no recorded source stays", cacheOn: true, logoPath: "local/movie/146000000000000100/ab12/logo/original.webp", noSource: true, wantLogo: "local/movie/146000000000000100/ab12/logo/original.webp"},
 		{name: "locked logo stays", cacheOn: true, logoPath: oldLogo, locked: []MetadataField{FieldLogo}, wantLogo: oldLogo},
 		{name: "new match's logo applies", cacheOn: true, logoPath: oldLogo, newLogo: "tmdb://logo/new.png", wantLogo: "tmdb://logo/new.png"},
-		// A library in another language writes that language's text row; the
-		// base row's artwork still follows the new match.
-		{name: "identify in another language", cacheOn: true, logoPath: oldLogo, language: "fr"},
-		{name: "identify in another language applies the new logo", cacheOn: true, logoPath: oldLogo, language: "fr", newImage: "tmdb://logo/new.png", wantLogo: "tmdb://logo/new.png"},
+		// A write in another language picks no base row artwork: the
+		// Identify's pass in the item's own language does (see
+		// TestFolderIdentifyWritesTheItemsLanguageFirst).
+		{name: "a write in another language leaves the base row's artwork", cacheOn: true, logoPath: oldLogo, language: "fr", wantLogo: oldLogo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newTestHarness()
@@ -447,6 +449,9 @@ func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
 			seedWrongMatch(t, h, contentID)
 			item := h.itemRepo.items[contentID]
 			item.LogoPath, item.LogoSourcePath = tc.logoPath, oldLogo
+			if tc.noSource {
+				item.LogoSourcePath = ""
+			}
 			// The folder's own poster, still waiting for its cache job.
 			item.PosterSourcePath = sidecar
 			item.LockedFields = lockFields(tc.locked...)
@@ -458,9 +463,6 @@ func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
 			provider := &imageArtProvider{slug: "capture", metadata: &MetadataResult{
 				HasMetadata: true, Title: "A Film", ProviderIDs: map[string]string{"tmdb": "200"}, LogoPath: tc.newLogo,
 			}}
-			if tc.newImage != "" {
-				provider.images = []RemoteImage{{Type: ImageLogo, URL: tc.newImage, Language: "en", ProviderID: "capture"}}
-			}
 			if _, err := h.service.ProcessWithProviders(t.Context(), ProcessRequest{
 				ContentID: contentID, ProviderIDs: map[string]string{"tmdb": "200"}, Language: language, Mode: ModeIdentify,
 			}, []Provider{provider}); err != nil {
@@ -476,7 +478,7 @@ func TestCorrectionClearsArtworkTheNewMatchLacks(t *testing.T) {
 			if tc.wantLogo == "" && got.LogoSourcePath != "" {
 				t.Errorf("logo_source_path = %q, want empty", got.LogoSourcePath)
 			}
-			if got.PosterSourcePath != sidecar {
+			if tc.language == "" && got.PosterSourcePath != sidecar {
 				t.Errorf("poster_source_path = %q, want the folder's %q", got.PosterSourcePath, sidecar)
 			}
 		})
@@ -665,5 +667,38 @@ func TestIdentifyDropsEpisodeLabelsTheNewMatchLacks(t *testing.T) {
 	}
 	if got := h.itemRepo.items[contentID].EpisodeLabels; got != "" {
 		t.Fatalf("EpisodeLabels = %q after Identify to a numbered show, want empty", got)
+	}
+}
+
+// An Identify from a library in another language writes the item's own
+// language first, so the corrected base row gets the new match's artwork and
+// text, then the library's language for its localization row.
+func TestFolderIdentifyWritesTheItemsLanguageFirst(t *testing.T) {
+	const contentID, folderID = "146000000000000100", 7
+	for _, tc := range []struct {
+		name   string
+		mode   RefreshMode
+		folder string
+		want   []string
+	}{
+		{name: "identify in another language", mode: ModeIdentify, folder: "fr", want: []string{"en", "fr"}},
+		{name: "identify in the item's language", mode: ModeIdentify, folder: "en", want: []string{"en"}},
+		{name: "a manual refresh keeps the library's language", mode: ModeManualRefresh, folder: "fr", want: []string{"fr"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTestHarness()
+			seedWrongMatch(t, h, contentID)
+			h.itemRepo.items[contentID].DefaultMetadataLanguage = "en"
+			h.service.folderRepo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
+				folderID: {ID: folderID, Type: "movies", Enabled: true, MetadataLanguage: tc.folder},
+			}}
+			got, err := h.service.resolveProcessLanguages(t.Context(), ProcessRequest{ContentID: contentID, Mode: tc.mode}, folderID)
+			if err != nil {
+				t.Fatalf("resolveProcessLanguages: %v", err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("languages = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

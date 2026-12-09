@@ -292,10 +292,11 @@ A manual refresh or Identify that corrects the match (the chosen IDs contradict
 the stored ones) also empties the stored fields, credits, localized text and
 provider artwork it may rewrite, so a value or image the new match lacks does not
 outlive the previous title. Locks and manual translations hold, the title stays,
-and so does artwork from the item's folder, an upload or the video. A correction
-in a language other than the item's own still picks the item's artwork, in the
-item's language. A refresh or Identify that keeps the match never clears a stored
-field, credit, image or localized text the providers leave empty.
+and so does artwork from the item's folder, an upload or the video. Only a write
+in the item's own language picks its artwork, so an Identify from a library in
+another language writes the item's language first, then the library's. A refresh
+or Identify that keeps the match never clears a stored field, credit, image or
+localized text the providers leave empty.
 
 Whenever a run keeps an identity the NFO's IDs contradict, it logs the
 conflict and leaves the NFO provider out of every phase of that run (series,

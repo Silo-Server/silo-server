@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
@@ -890,7 +891,20 @@ func (s *MetadataService) resolveProcessLanguages(ctx context.Context, req Proce
 		return []string{strings.TrimSpace(req.Language)}, nil
 	}
 	if folderID > 0 {
-		return []string{s.resolveFolderLanguage(ctx, folderID)}, nil
+		folderLanguage := s.resolveFolderLanguage(ctx, folderID)
+		// An Identify chooses the item's identity, and the base row in the
+		// item's own language describes it: that row's text and artwork come
+		// only from a write in that language. So an Identify from a library in
+		// another language writes the item's language first, then the
+		// library's.
+		if req.Mode == ModeIdentify && req.ContentID != "" && s.itemRepo != nil {
+			if item, err := s.itemRepo.GetByID(ctx, req.ContentID); err == nil && item != nil {
+				if own := strings.TrimSpace(item.DefaultMetadataLanguage); own != "" && !strings.EqualFold(own, folderLanguage) {
+					return []string{own, folderLanguage}, nil
+				}
+			}
+		}
+		return []string{folderLanguage}, nil
 	}
 	if req.ContentID != "" {
 		defaultLanguage := ""
@@ -3021,13 +3035,6 @@ func (s *MetadataService) mergeAndPersist(
 	// keeps that item's own values.
 	corrected := existingItem != nil && req.identityCorrection && identityChoiceCorrects(
 		canonicalIdentityProviderIDs(accumulator.ProviderIDs), writtenIdentity)
-	// The stored artwork the merge and the artwork pass start from. A
-	// correction drops the previous match's, so only the new match fills it.
-	storedArtwork := existingItem
-	if corrected {
-		storedArtwork = withoutPreviousMatchArtwork(existingItem)
-	}
-
 	// Adoption restamps default_metadata_language to req.Language while the
 	// merge below rewrites the language-bearing text (title, overview). Field
 	// locks win over adoption: if BOTH are locked, nothing would actually be
@@ -3039,6 +3046,14 @@ func (s *MetadataService) mergeAndPersist(
 	canonicalLanguage, isCanonicalWrite := canonicalMetadataLanguage(req, existingItem, locked)
 	// Read once, so artwork and text in this write follow the same setting.
 	fallbackLanguage := s.FallbackLanguage()
+	// The stored artwork the merge and the artwork pass start from. A
+	// correction drops the previous match's, so only the new match fills it.
+	// Only a write in the item's own language picks the base row's artwork; a
+	// write in another language leaves it as stored.
+	storedArtwork := existingItem
+	if corrected && isCanonicalWrite && !req.enrichmentOnly {
+		storedArtwork = withoutPreviousMatchArtwork(existingItem)
+	}
 	switch {
 	case isCanonicalWrite:
 		// Fallback text belongs to the provider IDs it was fetched with, so it
@@ -3192,10 +3207,7 @@ func (s *MetadataService) mergeAndPersist(
 	// An enrichment write carries no artwork, and the image handling below
 	// would read the missing images as "no artwork": it would drop artwork
 	// still waiting to be cached. The item keeps exactly what is stored.
-	// A correction in another language handles the base row's artwork too:
-	// the merge dropped the previous match's, and nothing else would refill it.
-	// The base row's artwork follows its own language.
-	handleArtwork := (isCanonicalWrite || corrected) && !req.enrichmentOnly
+	handleArtwork := isCanonicalWrite && !req.enrichmentOnly
 	if req.enrichmentOnly {
 		keepStoredArtwork(item, existingItem)
 	}
@@ -3220,7 +3232,7 @@ func (s *MetadataService) mergeAndPersist(
 			// So does a poster taken from the video.
 			stored = clearFramePoster(item, storedArtwork)
 		}
-		applyBestImages(item, images, imageMode, canonicalLanguage, fallbackLanguage)
+		applyBestImages(item, images, imageMode, req.Language, fallbackLanguage)
 		stored.restoreUnfilled(item)
 		// With local art unusable a pending local source is dropped too, so
 		// an unlocked slot's source is the provider image it serves.
@@ -3243,7 +3255,7 @@ func (s *MetadataService) mergeAndPersist(
 		queuedFrom := withoutReplacedFramePoster(item, storedArtwork)
 		prepareItemImagesForQueue(item, queuedFrom, keepStored, req.Mode == ModeIdentify)
 		dropGoneItemOnlyArtwork(localArt, item, images)
-		applyLocalArtworkFallback(item, queuedFrom, images, canonicalLanguage, fallbackLanguage)
+		applyLocalArtworkFallback(item, queuedFrom, images, req.Language, fallbackLanguage)
 	}
 
 	if isNew && contentID == "" {
@@ -10437,11 +10449,7 @@ func withoutReplacedFramePoster(item, existing *models.MediaItem) *models.MediaI
 func withoutPreviousMatchArtwork(existing *models.MediaItem) *models.MediaItem {
 	trimmed := *existing
 	for _, field := range itemArtworkFields(&trimmed) {
-		origin := *field.source
-		if origin == "" {
-			origin = *field.path
-		}
-		if artworkSlotLocked(existing, field.imageType) || !isRemoteImageSourcePath(origin) {
+		if artworkSlotLocked(existing, field.imageType) || !isProviderArtwork(*field.path, *field.source) {
 			continue
 		}
 		*field.path, *field.source = "", ""
@@ -10450,6 +10458,17 @@ func withoutPreviousMatchArtwork(existing *models.MediaItem) *models.MediaItem {
 		}
 	}
 	return &trimmed
+}
+
+// isProviderArtwork reports whether a slot serves a metadata provider's image.
+// A slot with no recorded source (a row cached before sources were recorded)
+// is judged by its path: a provider link, or a cached copy outside the keys of
+// library artwork, uploads and video frames (artworkkey.IsLocal).
+func isProviderArtwork(path, source string) bool {
+	if source != "" {
+		return isRemoteImageSourcePath(source)
+	}
+	return isRemoteImageSourcePath(path) || (isCachedImagePath(path) && !artworkkey.IsLocal(strings.TrimSpace(path)))
 }
 
 // restoreUnfilled gives each slot no provider image filled its stored copy
