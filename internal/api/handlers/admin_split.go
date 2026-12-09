@@ -16,6 +16,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/filesplit"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
@@ -47,6 +48,15 @@ type AdminSplitHandler struct {
 	folderRepo   *catalog.FolderRepository
 	overrideRepo *scanner.MediaIdentityOverrideRepository
 	recsStaler   metadata.RecommendationStaler // may be nil
+	eventBus     cache.EventBus                // may be nil
+}
+
+// SetEventBus installs the bus that tells other API nodes which items a split
+// or merge changed, so their cached home rows drop them.
+func (h *AdminSplitHandler) SetEventBus(bus cache.EventBus) {
+	if h != nil {
+		h.eventBus = bus
+	}
 }
 
 // SetRecommendationStaler installs what marks recommendations stale after a
@@ -277,6 +287,9 @@ func (h *AdminSplitHandler) SplitAdminItem(ctx context.Context, sourceID string,
 			"progress_moved", report.ProgressMoved,
 		)
 		metadata.MarkRecommendationsStale(ctx, h.recsStaler, metadata.MovedStateTargets(report, target.contentID, episodePairs)...)
+		// The source can lose its last file in a library, so a cached row
+		// for that library may list a title it no longer holds.
+		publishCatalogItemChanged(ctx, h.eventBus, sourceID, target.contentID)
 		h.runPostSplitFollowUps(ctx, sourceID, target, moved)
 	}
 
@@ -317,6 +330,8 @@ func (h *AdminSplitHandler) MergeAdminItem(ctx context.Context, sourceID, into s
 		"source_content_id", sourceID,
 		"target_content_id", into,
 	)
+	// The source item is gone; cached rows that list it must not keep it.
+	publishCatalogItemChanged(ctx, h.eventBus, sourceID, into)
 	if h.refresher != nil {
 		if err := h.refresher.RefreshItem(context.WithoutCancel(ctx), into); err != nil {
 			slog.WarnContext(ctx, "admin merge: target refresh failed", "component", "api", "content_id", into, "error", err)
