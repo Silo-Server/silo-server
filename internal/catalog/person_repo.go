@@ -1910,9 +1910,9 @@ type PersonSearchOptions struct {
 // person-detail rule (GetVisible), narrowed to videoCreditTypes, so an episode
 // credit counts when the viewer can see the parent series.
 //
-// A search term matches anywhere in the name, except that a one- or
-// two-character term in a script that separates words with spaces matches
-// only the start of the name or of a word after a space. Search pages page
+// A search term matches anywhere in the name, except that outside one item a
+// one- or two-character term in a script that separates words with spaces
+// matches only the start of the name or of a word after a space. Search pages page
 // through the visible matches in the order the database finds them, each page
 // sorted by name, rather than through all matches in name order: putting
 // every match in name order before the limit reads thousands of people for a
@@ -1948,10 +1948,11 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	switch {
 	case opts.Exact:
 		addName("LOWER(p.name) = LOWER($%d)", opts.Term)
-	case opts.Term != "" && utf8.RuneCountInString(opts.Term) <= 2 && spaceSeparatedTerm(opts.Term):
+	case searchPage && utf8.RuneCountInString(opts.Term) <= 2 && spaceSeparatedTerm(opts.Term):
 		// A substring this short matches most names and gives the trigram
 		// index nothing to narrow; the start of the name or of a word after
-		// a space does.
+		// a space does. A search inside one item checks only its few
+		// credits, so it keeps matching anywhere.
 		personConditions = append(personConditions, fmt.Sprintf("(p.name ILIKE $%d OR p.name ILIKE $%d)", argIdx, argIdx+1))
 		args = append(args, opts.Term+"%", "% "+opts.Term+"%")
 		argIdx += 2
@@ -2016,12 +2017,12 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 }
 
 // spaceSeparatedTerm reports whether term has no letter from a script that
-// writes a name without spaces between its parts. A two-character Chinese or
-// Japanese given name sits in the middle of the name, so such a term keeps
-// matching anywhere.
+// writes a name without spaces between its parts. A two-character Chinese,
+// Japanese or Korean given name sits in the middle of the name, so such a
+// term keeps matching anywhere.
 func spaceSeparatedTerm(term string) bool {
 	for _, r := range term {
-		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar) {
+		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar) {
 			return false
 		}
 	}

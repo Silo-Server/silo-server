@@ -247,23 +247,36 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 			t.Fatalf("page %+v, total %d", page, total)
 		}
 	})
-	t.Run("a two-character Chinese term still matches inside a name", func(t *testing.T) {
-		// A Chinese name runs together, so the given name follows the family
+	t.Run("a two-character Chinese or Korean term still matches inside a name", func(t *testing.T) {
+		// These names run together, so the given name follows the family
 		// name with no space before it.
-		personID := baseID + 500
-		t.Cleanup(func() {
-			_, _ = pool.Exec(context.Background(), `DELETE FROM item_people WHERE person_id = $1`, personID)
-			_, _ = pool.Exec(context.Background(), `DELETE FROM people WHERE id = $1`, personID)
-		})
-		exec(`INSERT INTO people(id,name) VALUES($1,'王小明')`, personID)
-		exec(`INSERT INTO item_people(id,content_id,person_id,kind) VALUES($1,$2,$1,1)`, personID, movie)
 		filter := AccessFilter{AllowedLibraryIDs: []int{movies, tv}}
-		page, _, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: "小明", Limit: 20, Filter: filter})
+		for i, tc := range []struct{ name, term string }{{"王小明", "小明"}, {"김민수", "민수"}} {
+			personID := baseID + 500 + int64(i)
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM item_people WHERE person_id = $1`, personID)
+				_, _ = pool.Exec(context.Background(), `DELETE FROM people WHERE id = $1`, personID)
+			})
+			exec(`INSERT INTO people(id,name) VALUES($1,$2)`, personID, tc.name)
+			exec(`INSERT INTO item_people(id,content_id,person_id,kind) VALUES($1,$2,$1,1)`, personID, movie)
+			page, _, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: tc.term, Limit: 20, Filter: filter})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page) != 1 || page[0].ID != personID {
+				t.Fatalf("%s: page %+v", tc.term, page)
+			}
+		}
+	})
+	t.Run("a search inside one item counts exactly", func(t *testing.T) {
+		// The movie credits two people; a full second page of one would
+		// report an estimate of three.
+		page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{Term: prefix, ContentID: movie, Limit: 1, Offset: 1, IncludeTotal: true})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(page) != 1 || page[0].ID != personID {
-			t.Fatalf("page %+v", page)
+		if total != 2 || len(page) != 1 || page[0].ID != ids[visibleAndHidden] {
+			t.Fatalf("page %+v, total %d", page, total)
 		}
 	})
 }
