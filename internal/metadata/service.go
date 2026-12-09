@@ -724,10 +724,11 @@ func (s *MetadataService) InvalidateChainCache() {
 
 // Process runs the unified metadata pipeline with per-level chain resolution.
 //
-// An item-scoped request runs one pass per metadata language. When a later
-// pass fails after an earlier one wrote the item, Process returns that
-// partial result with the error: its ContentID names the row the item now
-// lives under, which a correction or merge may have changed.
+// When a pass fails after the item was written, Process returns a partial
+// result with the error. Its ContentID names the row the item now lives
+// under, which a correction or merge may have changed: an earlier language
+// pass, or the failing pass itself, can have moved it. An item-scoped request
+// runs one pass per metadata language.
 func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
 	if s != nil && s.hooks.process != nil {
 		return s.hooks.process(ctx, req)
@@ -790,8 +791,8 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	}
 
 	var final ProcessResult
-	// An earlier pass has committed its writes, possibly under a new content
-	// ID, so a later pass's error comes back with what it committed.
+	// A failed pass comes back with the content ID the item now lives under
+	// when this pass or an earlier one committed a write.
 	failPass := func(err error) (*ProcessResult, error) {
 		if final.ContentID == "" {
 			return nil, err
@@ -816,6 +817,9 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		langReq.AdoptLanguage = adoptTarget != "" && strings.EqualFold(language, adoptTarget)
 		result, err := s.processInternal(ctx, langReq, resolveChain)
 		if err != nil {
+			if result != nil && result.ContentID != "" {
+				final.ContentID = result.ContentID
+			}
 			return failPass(err)
 		}
 		if result == nil {
@@ -2515,11 +2519,12 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	}
 	result, err := s.mergeAndPersist(ctx, req, accumulator, allImages, allSeasons, allEpisodes, contentType)
 	if err != nil {
-		return nil, err
+		// A non-nil result names the ID the write moved the item to.
+		return result, err
 	}
 	if result != nil && strings.TrimSpace(result.ContentID) != "" {
 		if err := s.persistItemAliases(ctx, result.ContentID, req.Language, accumulator); err != nil {
-			return nil, err
+			return &ProcessResult{ContentID: result.ContentID}, err
 		}
 		s.recordEnrichedBy(ctx, result.ContentID, enrichedBy)
 	}
@@ -2847,7 +2852,7 @@ func (s *MetadataService) mergeAndPersist(
 	seasons []SeasonResult,
 	episodes []EpisodeResult,
 	contentType string,
-) (*ProcessResult, error) {
+) (result *ProcessResult, err error) {
 	// Quarantined IDs are unsafe for deduplication, canonical ID derivation, and
 	// persistence regardless of whether this is a new item or a refresh.
 	for key := range accumulator.quarantinedProviderIDKeys {
@@ -2869,6 +2874,14 @@ func (s *MetadataService) mergeAndPersist(
 	isNew := req.ContentID == "" && req.Mode == ModeInitialMatch
 	contentID := req.ContentID
 	var existingItem *models.MediaItem
+	// Rebinding, canonicalizing and re-anchoring each commit the item's new
+	// ID before the rest of the write. A later failure reports that ID with
+	// its error, so the caller doesn't act on a row that no longer exists.
+	defer func() {
+		if err != nil && result == nil && req.ContentID != "" && contentID != req.ContentID {
+			result = &ProcessResult{ContentID: contentID}
+		}
+	}()
 
 	if isNew {
 		// Check for existing item by provider IDs (dedup).
@@ -3790,7 +3803,6 @@ func (s *MetadataService) refreshItemTarget(ctx context.Context, contentID strin
 func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, incrementDebtAttempt bool) error {
 	contentID, reset := req.ContentID, req.resetToProvider
 	result, err := s.Process(ctx, req)
-	contentID = itemIDAfterProcess(contentID, result, err)
 	if req.rebuildMatch && errors.As(err, new(unansweredLookupError)) {
 		// The item keeps the values that provider would have confirmed or
 		// replaced; an ordinary refresh still applies what the others sent.
@@ -3798,11 +3810,14 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 			"component", "metadata", "content_id", contentID,
 			"error", logredact.RedactSecretAssignments(logredact.SanitizeURLError(err).Error()))
 		req.rebuildMatch = false
-		req.ContentID = contentID
 		result, err = s.Process(ctx, req)
-		contentID = itemIDAfterProcess(contentID, result, err)
 	}
 	if err != nil {
+		if result != nil && result.ContentID != "" {
+			// The refresh moved the item before it failed: the failure is
+			// the moved item's.
+			contentID = result.ContentID
+		}
 		s.recordRefreshFailure(ctx, contentID, err, incrementDebtAttempt)
 		return err
 	}
@@ -3827,16 +3842,6 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 		return ErrMetadataNotFound
 	}
 	return nil
-}
-
-// itemIDAfterProcess returns the item's content ID after a Process call. A
-// failed call can still have moved the item in an earlier language pass, and
-// then the retry and the failure belong to the ID it moved to.
-func itemIDAfterProcess(contentID string, result *ProcessResult, err error) string {
-	if err != nil && result != nil && result.ContentID != "" {
-		return result.ContentID
-	}
-	return contentID
 }
 
 // RefreshScheduledItem re-fetches metadata for a single content item using the
