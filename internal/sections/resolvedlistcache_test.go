@@ -1008,6 +1008,31 @@ func TestResolvedListCacheEmptyRefreshDropsExpiredRow(t *testing.T) {
 		t.Fatalf("read after an empty refresh that finished past expiry = %v, %v; want no old list", itemIDs(items), err)
 	}
 
+	// An eviction of another item while the empty refresh loads doesn't keep
+	// the old list: an empty result holds nothing the eviction changed.
+	evicted := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{4}, catalog.AccessFilter{})
+	resolvedListSet(evicted, mediaItems("old"), 1, base, resolvedListTTL, resolvedListEvictionEpoch.Load(), resolvedListCatalogRevision.Load())
+	resolvedListNow = func() time.Time { return stale }
+	emptyAfterEviction := func(context.Context) ([]*models.MediaItem, int, error) {
+		EvictResolvedListItems("unrelated")
+		return nil, 0, nil
+	}
+	if _, _, err := getOrRefresh(t.Context(), evicted, stale, 0, resolvedListMaxStale, emptyAfterEviction); err != nil {
+		t.Fatal(err)
+	}
+	if !waitFor(2*time.Second, func() bool {
+		resolvedListRefreshMu.Lock()
+		defer resolvedListRefreshMu.Unlock()
+		_, inflight := resolvedListRefreshing[evicted]
+		return !inflight
+	}) {
+		t.Fatal("background refresh did not finish")
+	}
+	items, _, err = getOrRefresh(t.Context(), evicted, stale, 0, resolvedListMaxStale, staticLoader(mediaItems(), nil))
+	if err != nil || len(items) != 0 {
+		t.Fatalf("read after an empty refresh that spanned an unrelated eviction = %v, %v; want no items", itemIDs(items), err)
+	}
+
 	// A seasonal row that empties past expiry keeps the empty result for its
 	// short TTL, as a blocking rebuild would, so the next read doesn't block.
 	seasonal := resolvedListCacheKey(ResolvedSection{SectionType: SectionSeasonalThemed, ItemLimit: 20}, nil, []int{3}, catalog.AccessFilter{})

@@ -446,7 +446,10 @@ func scheduleResolvedListRefresh(key string, now time.Time, emptyTTL time.Durati
 			if ok && now.Before(entry.expiresAt) && resolvedListNow().Before(entry.expiresAt) {
 				return
 			}
-			resolvedListSet(key, items, total, now, emptyTTL, epoch, revision)
+			// An empty list holds no item an eviction could have changed, so
+			// an eviction during the load doesn't void it; the build-order
+			// check still applies.
+			resolvedListSet(key, items, total, now, emptyTTL, resolvedListEvictionEpoch.Load(), revision)
 			return
 		}
 		resolvedListSet(key, items, total, now, resolvedListTTL, epoch, revision)
