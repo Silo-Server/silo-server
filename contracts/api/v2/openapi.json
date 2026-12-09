@@ -45324,7 +45324,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Per-slot width query parameters, keyed by slot: poster (poster_url, series_poster_url, season_poster_url), backdrop (backdrop_url, backdrop_urls, series_backdrop_url), logo (logo_url), still (an episode's still_url), photo (cast and crew photo_url). Each takes the width in device pixels the client draws that field at and overrides param for it; the server returns the narrowest cached size at least that wide, else the original. Accepted wherever param is",
+            "description": "Per-slot width query parameters, keyed by slot: poster (poster_url, series_poster_url, season_poster_url), backdrop (backdrop_url, backdrop_urls, series_backdrop_url), logo (logo_url), still (an episode's still_url), photo (cast and crew photo_url). Each takes the width in device pixels the client draws that field at and overrides param for it; the server returns the narrowest cached size at least that wide; when every size is narrower, the widest if it is at least 85% of that width, else the original. Accepted wherever param is",
             "type": "object"
           },
           "state": {
@@ -161199,12 +161199,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -162726,12 +162726,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -163379,12 +163379,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -163678,12 +163678,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -184115,12 +184115,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -184497,12 +184497,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -184992,12 +184992,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -185846,12 +185846,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -186143,12 +186143,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -186412,12 +186412,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -186667,12 +186667,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -186950,12 +186950,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -188567,12 +188567,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -189545,12 +189545,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -190062,12 +190062,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -190342,12 +190342,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -190626,12 +190626,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -211183,12 +211183,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -212067,12 +212067,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -214532,12 +214532,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -214802,12 +214802,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -215086,12 +215086,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -224293,12 +224293,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -224575,12 +224575,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -226041,12 +226041,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -231585,12 +231585,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -244310,12 +244310,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -246932,12 +246932,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -247174,12 +247174,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -247433,12 +247433,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -247692,12 +247692,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -247967,12 +247967,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -248242,12 +248242,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -248536,12 +248536,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -248795,12 +248795,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -249068,12 +249068,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -249668,12 +249668,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -249927,12 +249927,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -250242,12 +250242,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -258537,12 +258537,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -259193,12 +259193,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -259455,12 +259455,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -259758,12 +259758,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -273872,12 +273872,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],
@@ -274598,12 +274598,12 @@
             }
           },
           {
-            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+            "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
             "explode": false,
             "in": "query",
             "name": "poster_width",
             "schema": {
-              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original",
+              "description": "Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide; when every size is narrower, the widest if it is at least 85% of this width, else the original",
               "examples": [
                 352
               ],

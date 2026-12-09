@@ -111,7 +111,7 @@ func (h *ProfileHandler) UploadAvatar(ctx context.Context, up ProfileAvatarUploa
 		return none, apiError(http.StatusRequestEntityTooLarge, "too_large", "Avatar must be under 10 MB")
 	}
 
-	result, err := imageutil.GenerateSquareThumbnailVariants(data, []int{256})
+	result, err := imageutil.GenerateSquareVariants(data, []int{256})
 	if errors.Is(err, imageutil.ErrBusy) {
 		return none, apiError(http.StatusServiceUnavailable, "unavailable", "Image processing is busy; try again shortly")
 	}

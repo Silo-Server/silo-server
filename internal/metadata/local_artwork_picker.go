@@ -128,7 +128,7 @@ func (s *MetadataService) LocalImagePreview(ctx context.Context, contentID strin
 			return "", err
 		}
 	}
-	preview, err := imageutil.EncodeThumbnailWebPWidth(data, localArtworkPreviewWidth)
+	preview, err := imageutil.EncodeWebPWidth(data, localArtworkPreviewWidth)
 	if err != nil {
 		return "", err
 	}

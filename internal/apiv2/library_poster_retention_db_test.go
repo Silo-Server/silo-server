@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"image"
-	"image/color"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -16,12 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/h2non/bimg"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 )
 
@@ -63,38 +62,33 @@ func newLibraryPosterFixtureWith(t *testing.T, adjust func(*handlers.LibraryHand
 	return &libraryPosterFixture{pool: pool, store: store, handler: newTestHandler(t, deps), library: id}
 }
 
-// posterPNG builds a small deterministic valid PNG keyed by label so each
-// test fixture uploads real image bytes that encode identically on repeat runs.
-func posterPNG(t *testing.T, label string) string {
+// posterWebP is a small WebP keyed by label. It is a bare still WebP within
+// the poster bounds and smaller than the server's re-encode of it, so the
+// server stores it as uploaded.
+func posterWebP(t *testing.T, label string) string {
 	t.Helper()
 	sum := sha256.Sum256([]byte(label))
 	img := image.NewNRGBA(image.Rect(0, 0, 16, 9))
-	for y := range 9 {
-		for x := range 16 {
-			img.SetNRGBA(x, y, color.NRGBA{
-				R: sum[0] ^ uint8(x*13),
-				G: sum[1] ^ uint8(y*23),
-				B: sum[2] ^ uint8((x+y)*7),
-				A: 255,
-			})
-		}
+	for i := range img.Pix {
+		img.Pix[i] = sum[i%len(sum)] | 0x03
 	}
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		t.Fatalf("encode test poster PNG %q: %v", label, err)
+	var raw bytes.Buffer
+	if err := png.Encode(&raw, img); err != nil {
+		t.Fatal(err)
 	}
-	return buf.String()
+	webp, err := bimg.NewImage(raw.Bytes()).Process(bimg.Options{Type: bimg.WEBP, Quality: 10, StripMetadata: true})
+	if err != nil {
+		t.Fatalf("encode test poster %q: %v", label, err)
+	}
+	return string(webp)
 }
 
-// posterKey is the key an upload of label is expected to get once re-encoded
-// to WebP. It is built from the contract in docs/libraries-api.md.
+// posterKey is the key an upload of label is expected to get. It is built
+// here from the contract in docs/libraries-api.md, not by the code under
+// test.
 func (f *libraryPosterFixture) posterKey(t *testing.T, label string) string {
 	t.Helper()
-	encoded, _, _, err := imageutil.EncodeWebPWithin([]byte(posterPNG(t, label)), 1000, 1000)
-	if err != nil {
-		t.Fatalf("encode expected WebP for %q: %v", label, err)
-	}
-	sum := sha256.Sum256(encoded)
+	sum := sha256.Sum256([]byte(posterWebP(t, label)))
 	return "library-posters/" + strconv.Itoa(f.library) + "/poster/original." + hex.EncodeToString(sum[:]) + ".webp"
 }
 
@@ -104,7 +98,7 @@ func (f *libraryPosterFixture) path() string {
 
 func (f *libraryPosterFixture) upload(t *testing.T, label string) *httptest.ResponseRecorder {
 	t.Helper()
-	return do(t, f.handler, http.MethodPut, f.path(), fixtureMultipart("poster", "poster.png", "image/png", posterPNG(t, label)),
+	return do(t, f.handler, http.MethodPut, f.path(), fixtureMultipart("poster", "poster.webp", "image/webp", posterWebP(t, label)),
 		with(bearer(adminToken), "Content-Type", fixtureMultipartType))
 }
 
@@ -113,8 +107,8 @@ func (f *libraryPosterFixture) clear(t *testing.T) *httptest.ResponseRecorder {
 	return do(t, f.handler, http.MethodDelete, f.path(), "", bearer(adminToken))
 }
 
-// mustUpload uploads label as a PNG and requires the library to name the
-// versioned WebP key afterwards. It returns that key.
+// mustUpload uploads label's poster and requires the library to name the
+// versioned key afterwards. It returns that key.
 func (f *libraryPosterFixture) mustUpload(t *testing.T, label string) string {
 	t.Helper()
 	want := f.posterKey(t, label)

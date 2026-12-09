@@ -118,10 +118,11 @@ func (r Request) For(slot Slot) Size {
 const widthPrefix = "width:"
 
 // Width is a size that names a target width in device pixels instead of a
-// ladder position. It resolves to the narrowest rung of the image's own ladder
-// that covers px within rungTolerancePercent (85%), or the original when every
-// rung falls short. It is server-internal: Parse never produces one, because
-// clients send widths through the per-slot width parameters, not image_size.
+// ladder position. It resolves to the narrowest rung of the image's own
+// ladder at least that wide. When every rung is narrower it resolves to the
+// widest rung if that covers TopRungTolerancePercent of the width, else the
+// original. It is server-internal: Parse never produces one, because clients
+// send widths through the per-slot width parameters, not image_size.
 func Width(px int) Size {
 	return Size(widthPrefix + strconv.Itoa(px))
 }
@@ -139,26 +140,28 @@ func (s Size) TargetWidth() (int, bool) {
 	return px, true
 }
 
-// rungTolerancePercent is the minimum percentage of a requested target width a
-// rung must cover to serve it (85%, matching jellycompat's rung tolerance
-// approach). Scaling a rung up slightly (~1.176x max) preserves perceived
-// sharpness while avoiding 2-3x wire-byte jumps when a viewport sits just above
-// a rung boundary (e.g. 320px stays on w300, 540px stays on w500, 520px photo
-// stays on w500 instead of original).
-const rungTolerancePercent = 85
+// TopRungTolerancePercent is the share of a target width, in percent, that the
+// widest rung of an image's ladder must cover to be served when every rung is
+// narrower. The step past that rung is the original, up to
+// imageutil.MaxCachedOriginalDimension wide and several times the bytes, so a
+// hero slightly wider than the rung (w2560 for 2688px) gets the rung. Below
+// the top no rung is drawn larger than it is: the next rung up costs far less
+// than the original, and a small rung drawn larger looks soft. The slot width
+// parameters' API descriptions and docs/images-api.md state this value.
+const TopRungTolerancePercent = 85
 
-func rungCovers(rungWidth, targetWidth int) bool {
-	return rungWidth*100 >= targetWidth*rungTolerancePercent
-}
-
-// variantForWidth is the narrowest rung of imageType's ladder that covers px
-// within rungTolerancePercent, or the original when every rung falls short.
+// variantForWidth is the narrowest rung of imageType's ladder at least px
+// wide. When every rung is narrower, it is the widest rung if that covers
+// TopRungTolerancePercent of px, else the original.
 func variantForWidth(imageType string, px int) string {
 	widths := artworkkey.VariantWidths(imageType)
 	for i := len(widths) - 1; i >= 0; i-- {
-		if rungCovers(widths[i], px) {
+		if widths[i] >= px {
 			return widthVariant(widths[i])
 		}
+	}
+	if len(widths) > 0 && widths[0]*100 >= px*TopRungTolerancePercent {
+		return widthVariant(widths[0])
 	}
 	return artworkkey.OriginalVariant
 }
@@ -168,11 +171,11 @@ func variantForWidth(imageType string, px int) string {
 // approximation by width class rather than a ladder lookup.
 func pluginVariantForWidth(px int) string {
 	switch {
-	case rungCovers(300, px):
+	case px <= 300:
 		return PluginVariantCard
-	case rungCovers(500, px):
+	case px <= 500:
 		return PluginVariantFeatured
-	case rungCovers(1280, px):
+	case px <= 1280:
 		return PluginVariantLarge
 	default:
 		return PluginVariantOriginal

@@ -305,8 +305,8 @@ func libraryPageParam(q url.Values, key string) (n int, ok bool) {
 // format (webp when the request accepts it, else jpeg), and serves the
 // original file for raw=1; a malformed width, height or format is 400 and a
 // book without a cover 404. Silo keeps covers as webp variants on its
-// artwork ladder, so width (or height, covers being square) picks the
-// narrowest variant at least that wide and raw the stored original, and the
+// artwork ladder, so width (or height, covers being square) picks a variant
+// as imagesize.Width resolves it and raw the stored original, and the
 // response redirects to it. An explicit jpeg or png format is transcoded
 // from that variant and served, for clients that cannot decode webp
 // (AudioBooth's watch app asks for jpeg). Without a format the webp variant

@@ -1571,46 +1571,48 @@ func (h *LibraryHandler) RefreshLibraryMetadata(ctx context.Context, id, userID 
 // processing is busy.
 const libraryPosterBusyRetryAfter = 30
 
-// libraryPosterMaxDimension caps both edges of an uploaded library poster
-// when re-encoding it to WebP. Matches the large poster/banner rung (1000px)
-// while shrinking multi-megabyte 4K JPEG/PNG uploads into a single compact
-// WebP compatible with every library poster reader, backup, and GC rule.
-const libraryPosterMaxDimension = 1000
+// Library posters are 16:9 tiles. An upload is stored within this box, so a
+// 4K photo does not reach every client at full size.
+const (
+	libraryPosterMaxWidth  = 1920
+	libraryPosterMaxHeight = 1080
+)
 
-// encodeLibraryPoster validates, strips EXIF/metadata, resizes within
-// libraryPosterMaxDimension×libraryPosterMaxDimension without upscaling, and
-// encodes a library poster upload as WebP.
-func encodeLibraryPoster(data []byte) ([]byte, error) {
-	encoded, _, _, err := imageutil.EncodeWebPWithin(data, libraryPosterMaxDimension, libraryPosterMaxDimension)
-	if err != nil {
-		if errors.Is(err, imageutil.ErrBusy) {
-			return nil, &APIError{
-				Status:     http.StatusServiceUnavailable,
-				Code:       policyErrorUnavailable,
-				Message:    "Image processing is busy; try again shortly.",
-				RetryAfter: libraryPosterBusyRetryAfter,
-				cause:      err,
-			}
+// encodeLibraryPoster returns the bytes stored for library id's poster upload:
+// a metadata-free WebP within libraryPosterMaxWidth×libraryPosterMaxHeight,
+// which is the upload itself when it already is one no larger than its
+// re-encode (imageutil.EncodeWebPWithinOrKeep). Its errors are APIErrors.
+func encodeLibraryPoster(ctx context.Context, id int, data []byte) ([]byte, error) {
+	encoded, _, _, err := imageutil.EncodeWebPWithinOrKeep(data, libraryPosterMaxWidth, libraryPosterMaxHeight)
+	switch {
+	case err == nil:
+		return encoded, nil
+	case errors.Is(err, imageutil.ErrBusy):
+		return nil, &APIError{
+			Status:     http.StatusServiceUnavailable,
+			Code:       policyErrorUnavailable,
+			Message:    "Image processing is busy; try again shortly.",
+			RetryAfter: libraryPosterBusyRetryAfter,
+			cause:      err,
 		}
-		if imageutil.SourceUnusable(err, data) {
-			return nil, apiError(http.StatusBadRequest, "bad_request", "Invalid image file")
-		}
-		return nil, err
+	case imageutil.SourceUnusable(err, data):
+		return nil, apiError(http.StatusBadRequest, "bad_request", "Invalid image file")
+	default:
+		slog.ErrorContext(ctx, "encoding library poster", "component", "api", "library_id", id, "error", err)
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to upload poster")
 	}
-	return encoded, nil
 }
 
 // UploadLibraryPoster stores a poster image for the library, replacing any
 // previous one, and answers the library with its new presigned poster URL.
 //
-// Uploaded bytes are validated, metadata-stripped, resized within
-// libraryPosterMaxDimension, and re-encoded as WebP before storage. The poster
-// is stored under a key that carries the SHA-256 of the encoded bytes
-// (artworkkey.LibraryPosterKey), so each upload has a name of its own. The
-// order is: encode the WebP, reserve the key with the artwork collector, write
-// the object, point the row at it. The row's trigger queues the key it replaces
-// for the collector, which deletes it after the retention period, so links
-// handed out for the old poster keep working. Only a poster under the legacy
+// The poster is stored as a WebP (encodeLibraryPoster) under a key that
+// carries the SHA-256 of the stored bytes (artworkkey.LibraryPosterKey), so
+// each upload has a name of its own. The order is: encode the WebP, reserve
+// the key with the artwork collector, write the object, point the row at it.
+// The row's trigger queues the key it replaces for the collector, which
+// deletes it after the retention period, so links handed out for the old
+// poster keep working. Only a poster under the legacy
 // library-posters/{id}{ext} name is deleted directly, and only after the row
 // update commits.
 func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, contentType string, data []byte) (LibraryView, error) {
@@ -1636,13 +1638,9 @@ func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, conten
 	if h.ArtworkReservations == nil {
 		return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Image storage is not configured")
 	}
-	encoded, err := encodeLibraryPoster(data)
+	encoded, err := encodeLibraryPoster(ctx, id, data)
 	if err != nil {
-		if apiErr, ok := errors.AsType[*APIError](err); ok {
-			return LibraryView{}, apiErr
-		}
-		slog.ErrorContext(ctx, "encoding library poster", "component", "api", "library_id", id, "error", err)
-		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to process poster")
+		return LibraryView{}, err
 	}
 	key := artworkkey.LibraryPosterKeyFor(id, encoded, ".webp")
 	held, err := h.ArtworkReservations.Reserve(ctx, key, artworkkey.ImagePoster, []string{key})

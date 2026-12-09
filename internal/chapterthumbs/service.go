@@ -1084,7 +1084,7 @@ func (s *Service) uploadChapterThumbnail(ctx context.Context, fileID, chapterInd
 }
 
 func (s *Service) uploadThumbnail(ctx context.Context, fileID int, identity string, frame []byte, width int) (string, string, error) {
-	data, err := imageutil.EncodeThumbnailWebPWidth(frame, width)
+	data, err := imageutil.EncodeWebPWidth(frame, width)
 	if err != nil {
 		return "", "", fmt.Errorf("encode thumbnail: %w", err)
 	}

@@ -93,11 +93,11 @@ it draws each slot at:
 GET /api/v2/home/sections?image_size=medium&backdrop_width=2688&logo_width=1760
 ```
 
-The server returns the narrowest cached size that covers at least 85% of the
-requested width on the image's own ladder, including sizes `image_size` cannot
-name (a 1000px backdrop slot gets the 1280px rung, while a 320px poster slot
-stays on the 300px rung instead of jumping to 500px), and the original when
-every size falls short. A slot is named
+The server returns the narrowest cached size at least that wide on the image's
+own ladder, including sizes `image_size` cannot name (a 1000px backdrop slot gets
+the 1280px rung). When every size is narrower, it returns the widest if that is
+at least 85% of the requested width (a 2688px backdrop slot gets the 2560px
+rung), else the original. A slot is named
 for the field, not the image in it: an episode's `backdrop_url` often holds its
 still, and `backdrop_width` resolves it on the still ladder. A slot width
 overrides `image_size` for that slot; slots without one keep `image_size`, or the
