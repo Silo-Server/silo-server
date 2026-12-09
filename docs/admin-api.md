@@ -1236,6 +1236,138 @@ node's row reports `deployment_managed: true`; `issueAdminNodeKey` and
 that no longer lists it. Its other fields stay editable. The capabilities
 response advertises `deployment_nodes: true` when this server supports it.
 
+## Pairing a Mac
+
+Admin > Nodes > **Add a Mac** adds a Mac as a transcode node from a one-time
+pairing: an administrator creates it, the Mac redeems it for a node and its key,
+and the server checks the Mac's address, reads its capabilities, and enables the
+node once they show VideoToolbox. `GET /api/v2/admin/nodes/capabilities`
+advertises `mac_pairing: true` when this build carries the macOS node binary; it
+is false on local and development builds. Every response that carries a
+pairing, a node key or the binary sends `Cache-Control: no-store`. The design, including the address check and the
+node's own pairing reads, is in
+[transcode nodes: pairing a Mac](architecture/transcode-nodes.md#pairing-a-mac).
+
+### `POST /api/v2/admin/node-pairings`
+
+`createAdminNodePairing` creates a pairing. It requires an acting administrator,
+is demo-restricted, and is non_retryable: after a lost response, create another;
+the unused pairing expires. Body:
+
+- `core_url` (required, up to 2048 characters): the address the Mac uses for
+  this server, an `http` or `https` URL with a host and an optional path prefix.
+  A trailing slash is dropped.
+- `spki_sha256`: the `local_route.spki_sha256` pin from
+  [`GET /api/v2/system/connections`](network-access-api.md#get-apiv2systemconnections),
+  only when `core_url` reaches this server's API port directly. The Mac then
+  talks to the server over TLS that must present that key, on `core_url`'s host
+  and port whatever its scheme says (port 80 for an `http` URL that names none).
+  Leave it out for a reverse proxy, which presents its own certificate.
+- `pinned_url`: the address the server uses for the Mac, for a custom setup. The
+  pairing's `address_mode` is then `pinned`, and the server checks only that URL.
+  Without it the mode is `automatic`: the Mac reports its address, and the
+  server checks it and follows it.
+- `name` (required), `group` and `max_jobs`, as on
+  [`POST /api/v2/admin/nodes`](#post-apiv2adminnodes).
+
+`201 Created` with the pairing, in the shape `getAdminNodePairing` returns, and
+two fields returned only here: `pairing_text`, one line (`silo-pair:v1:…`) that
+carries the server address, the pairing ID, the binary digest, the pin and the
+one-time secret, for the Silo Node app or `silo node install --pair -` on
+standard input; and `command`, the Terminal command that downloads the node
+binary, checks it against `binary_sha256`, and passes `pairing_text` to the
+installer on standard input. The pairing can be redeemed and confirmed for an
+hour.
+
+`409 capability_not_configured` on a build without the macOS node binary.
+`400 malformed_request` when `core_url` has another scheme, no host, user
+information, a query or a fragment. `422 validation_failed` for a missing or
+over-long field. `503 dependency_unavailable` when this server has no pairing
+service.
+
+### `GET /api/v2/admin/node-pairings/{id}`
+
+`getAdminNodePairing` reads a pairing for the dialog that watches it. It
+requires an acting administrator. `{id}` is 32 lowercase hexadecimal characters
+(`422 validation_failed` otherwise).
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The pairing's public ID. |
+| `state` | `pending` until the Mac redeems it; `redeemed` while the server checks the Mac's address; `confirmed` once the node answered at that address, showed VideoToolbox and was enabled; `failed` after a failed check, while the pairing is still open and can confirm; `expired` or `revoked` once it closed unconfirmed. |
+| `name`, `core_url` | As created. |
+| `address_mode` | `automatic` or `pinned`. |
+| `binary_sha256` | SHA-256 of the macOS node binary the pairing installs. |
+| `expires_at` | An hour after creation. |
+| `node_id` | The node the redeem created. Absent before the redeem. |
+| `confirmed_at` | Absent until confirmed. |
+| `failure` | Why the last check failed: `unreachable`, `not_this_node` (something else answered at the address), `address_taken` (another node has it), `address_not_allowed` (an automatic address outside the private ranges and Tailscale), `no_videotoolbox`, or `capabilities_unreadable`. |
+
+`404 not_found` for an unknown pairing. Within a minute of expiring, an
+unconfirmed pairing is deleted with its disabled node and reads `404` from then
+on; a confirmed pairing stays.
+
+### `DELETE /api/v2/admin/node-pairings/{id}`
+
+`revokeAdminNodePairing` closes an unconfirmed pairing, so its command and
+pairing text stop working, and deletes the disabled node it already created. It
+requires an acting administrator, is demo-restricted and natural_idempotent.
+`204 No Content` for any existing pairing: a closed one stays closed, and a
+confirmed one is left as it is (remove its node with `deleteAdminNode`). `404`
+for an unknown pairing.
+
+### `POST /api/v2/node-pairings/{id}/redeem`
+
+`redeemNodePairing` is `public`: the Mac's installer calls it with the pairing's
+secret and no session. Body:
+
+- `secret` (required): the one-time secret from the pairing text.
+- `install_id` (required, 16 to 128 characters): a random ID the installer keeps
+  for this install attempt.
+- `port` (required, 1 to 65535): the port the node will listen on.
+- `node_version` (optional, up to 256 characters).
+
+`200 OK` with `{node_id, node_key}`; the key is returned only here. The first
+redeem claims the pairing for its `install_id` and creates the node disabled, on
+the placeholder URL `http://pairing-<id>.invalid:<port>`, with `source_access`
+`core` and `hw_accel_override` `videotoolbox`. A retry with the same
+`install_id` before confirmation returns the same node with a new key, and the
+previous key stops working; the operation is natural_idempotent.
+
+Failures are problem documents:
+
+- `403 permission_denied`: a wrong secret, or a server running as a public demo.
+  The tenth wrong secret revokes the pairing and deletes its node.
+- `404 not_found`: no such pairing.
+- `409 conflict`: another `install_id` redeemed the pairing first.
+- `410 node_pairing_closed`: the pairing expired, was revoked, or is already
+  confirmed.
+- `422 validation_failed`: a missing or out-of-range field, or a malformed
+  `{id}`.
+- `429 rate_limited`: past the `node_pairing` budget, which the binary download
+  shares: 20 requests a minute with bursts of 10 per client by default, set like
+  the other endpoint budgets under
+  [rate-limit configuration](#rate-limit-configuration).
+
+### `GET /api/v2/node-pairings/{id}/binary`
+
+`downloadNodePairingBinary` is `public`: the Terminal command's `curl` downloads
+the macOS node binary with it. The pairing's ID is the only credential, since the
+binary is the same for every server on a build and the command checks it against
+the digest Admin showed. The required `sha256` query parameter must be the
+pairing's `binary_sha256`. `200 OK` streams the binary as
+`application/octet-stream` with `Content-Length` and `Last-Modified` until the
+pairing expires or is revoked, whether or not it is confirmed.
+
+Failures are plain text, not problem documents:
+
+- `404`: a malformed ID or digest; no such pairing; one that expired or was
+  revoked; a digest other than the pairing's; a build without the macOS node
+  binary or without a pairing service; or a server running as a public demo.
+- `409`: this API server has another binary, because a replica on another build
+  answered. Get a new command from Admin.
+- `429`: past the `node_pairing` budget.
+
 ## Force reload nodes
 
 `POST /api/v2/admin/nodes/force-reload` (`forceReloadAdminNodes`) takes a snapshot
