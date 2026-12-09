@@ -24,8 +24,7 @@ type CatalogItemRequestState struct {
 
 // CatalogItemRequestStateOutput is the getCatalogItemRequestState response.
 type CatalogItemRequestStateOutput struct {
-	CacheControl string `header:"Cache-Control"`
-	Body         CatalogItemRequestState
+	Body CatalogItemRequestState
 }
 
 func registerCatalogItemRequestState(reg *Registry) {
@@ -48,7 +47,7 @@ func (reg *Registry) getCatalogItemRequestState(ctx context.Context, in *Catalog
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	out := &CatalogItemRequestStateOutput{CacheControl: cacheControlPrivateNoCache, Body: CatalogItemRequestState{State: string(mediarequests.SeasonRequestNone), SeasonNumber: title.Season}}
+	out := &CatalogItemRequestStateOutput{Body: CatalogItemRequestState{State: string(mediarequests.SeasonRequestNone), SeasonNumber: title.Season}}
 	if reg.deps.Requests == nil {
 		return out, nil
 	}
