@@ -108,7 +108,6 @@ export default function SeasonEpisodeGrid({
           episodeNumber: episode.episode_number,
           node: (
             <SeasonEpisodeCard
-              key={episode.content_id}
               episode={episode}
               playbackEpisode={playbackById.get(episode.content_id) ?? episode}
               episodeLinkState={episodeLinkState}
