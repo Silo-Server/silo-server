@@ -55,7 +55,7 @@ type ItemsHandler struct {
 	itemRepo         itemRepoForBatchLoader
 	episodeRepo      episodeRepoForBatchLoader
 	catalogUserState bool
-	seasonRepo       imageSeasonRepository
+	seasonRepo       itemSeasonRepository
 	accessFilter     AccessFilterResolver
 	subtitleRepo     subtitles.Repository
 	recommender      recommendations.Recommender
@@ -119,6 +119,11 @@ func NewItemsHandler(content ContentService, userData UserDataService, codec *Re
 		h.personRepo = personRepo
 	}
 	return h
+}
+
+// itemSeasonRepository reads a whole season row for season-parented browses.
+type itemSeasonRepository interface {
+	GetByID(ctx context.Context, contentID string) (*models.Season, error)
 }
 
 // itemPersonRepository is what GET /Items/{id} needs to answer a person.

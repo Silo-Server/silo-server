@@ -9,6 +9,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
@@ -29,14 +30,19 @@ const (
 	PathRevokeRecipes = "/api/internal/nodes/self/revoke-recipes"
 	PathSourcesOpen   = "/api/internal/nodes/self/sources/open"
 	PathRegistration  = "/api/internal/nodes/self/registration"
+	PathAddress       = "/api/internal/nodes/self/address"
+	PathPairing       = "/api/internal/nodes/self/pairing"
 )
 
-// Request headers of the node routes: the conditional header a node's
-// configuration poll sends, and the range and condition of a source read.
+// Headers of the node routes: the conditional header a node's configuration
+// poll sends, the range and condition of a source read, and the response
+// Accept-Encoding (RFC 7694) by which the core says it takes gzip report and
+// log bodies.
 const (
-	headerIfNoneMatch = "If-None-Match"
-	headerRange       = "Range"
-	headerIfMatch     = "If-Match"
+	headerIfNoneMatch    = "If-None-Match"
+	headerRange          = "Range"
+	headerIfMatch        = "If-Match"
+	headerAcceptEncoding = "Accept-Encoding"
 )
 
 // Report and log batch bounds. A node that has more sends the newest and
@@ -82,11 +88,16 @@ type NodeConfigBody struct {
 	// own library mount, "core" over HTTP from the core
 	// (nodesource.ModeLocal, nodesource.ModeCore). The node reads it at each
 	// source open, so it applies to jobs started after a change.
-	SourceAccess string          `json:"source_access"`
-	Playback     PlaybackConfig  `json:"playback"`
-	Download     DownloadConfig  `json:"download"`
-	Subtitles    SubtitlesConfig `json:"subtitles"`
-	Logging      LoggingConfig   `json:"logging"`
+	SourceAccess string `json:"source_access"`
+	// PathMappings place folders of the catalog's paths elsewhere on the
+	// node, for local source access (nodesource.MapPath). Read at each source
+	// open like SourceAccess. Omitted when empty, so a node without mappings
+	// keeps the revision it had before the field existed.
+	PathMappings []nodesource.PathMapping `json:"path_mappings,omitempty"`
+	Playback     PlaybackConfig           `json:"playback"`
+	Download     DownloadConfig           `json:"download"`
+	Subtitles    SubtitlesConfig          `json:"subtitles"`
+	Logging      LoggingConfig            `json:"logging"`
 }
 
 // NodeIdentity is the node's registered row.
@@ -108,6 +119,9 @@ type PlaybackConfig struct {
 	// TrickplayNodeCapacity is how many seek-preview runs the node admits at
 	// once (playback.trickplay_node_capacity).
 	TrickplayNodeCapacity int `json:"trickplay_node_capacity"`
+	// TranscodePreset is the cluster-wide SDR transcode preset
+	// (playback.transcode_preset): speed, balanced, or quality.
+	TranscodePreset string `json:"transcode_preset,omitempty"`
 }
 
 // DownloadConfig carries the node's prepared-download storage, its own
@@ -154,6 +168,7 @@ func (b *NodeConfigBody) ApplyTo(cfg *config.Config) {
 	cfg.Playback.TranscodeDir = b.Playback.TranscodeDir
 	cfg.Playback.SegmentRetentionSeconds = b.Playback.SegmentRetentionSeconds
 	cfg.Playback.TrickplayNodeCapacity = b.Playback.TrickplayNodeCapacity
+	cfg.Playback.TranscodePreset = b.Playback.TranscodePreset
 	cfg.Playback.SubtitleSyncNodeCapacity = b.Subtitles.SyncNodeCapacity
 	cfg.Download.ArtifactDir = b.Download.ArtifactDir
 	cfg.Download.ArtifactMaxBytes = b.Download.ArtifactMaxBytes
