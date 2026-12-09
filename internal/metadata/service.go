@@ -3702,7 +3702,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		}
 	}
 	if steps.clearChildEdits {
-		if err := catalog.ClearSeriesChildEditsTx(ctx, tx, item.ContentID); err != nil {
+		if err := clearPreviousShowChildren(ctx, tx, item.ContentID); err != nil {
 			return err
 		}
 	}

@@ -79,6 +79,22 @@ func TestIdentify_CorrectedSeriesMovesWithItsChildren(t *testing.T) {
 	seedEpisode(from, oldEpisode2, 1, 2)
 	seedEpisode(from, sonyflakeEpisode, 1, 3)
 	seedEpisode(from, oldEpisode4, 1, 4)
+	// Episodes 2 and 3 have files, so the correction keeps them; 1 and 4 keep
+	// for the profile state below.
+	folder := insertTestFolder(t, pool, "series")
+	for _, e := range []struct {
+		id      string
+		episode int
+	}{{oldEpisode2, 2}, {sonyflakeEpisode, 3}} {
+		var fileID int
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+			VALUES ($1, $2, 1, $3, $4, 1, $5) RETURNING id`,
+			folder, fmt.Sprintf("/tv/Wrong-%d/Wrong - S01E%02d.mkv", nonce, e.episode), from, e.id, e.episode).Scan(&fileID); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE id = $1`, fileID) })
+	}
 	// Another row already holds the id episode 2 would move to, so episode 2
 	// takes a fresh id and the rest of the rename goes ahead.
 	takenEpisode2 := mustID(contentid.ForEpisode(to, 1, 2))
