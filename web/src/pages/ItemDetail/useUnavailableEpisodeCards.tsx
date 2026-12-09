@@ -44,8 +44,8 @@ export function useUnavailableEpisodeCards(
   const spoilerPrefs = useEpisodeSpoilerPrefs();
   // Unfolded stacks, keyed by their first episode.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  // The stack a Fold card just folded: it takes focus back, as the Fold card
-  // that had it is gone.
+  // The card that takes focus next, because the one that had it is gone: a
+  // stack's leading Fold card when it unfolds, the stack when it folds back.
   const [refocus, setRefocus] = useState<string | null>(null);
   // The page can move to another season without remounting: start it folded.
   // A request this page sent succeeded: the season reads Requested from then
@@ -111,7 +111,7 @@ export function useUnavailableEpisodeCards(
           : { kind: "none" };
 
   const setFolded = (key: string, open: boolean) => {
-    setRefocus(open ? null : key);
+    setRefocus(open ? `${key}:start` : key);
     setUnfolded((prev) => {
       const next = new Set(prev);
       if (open) next.add(key);
@@ -155,7 +155,13 @@ export function useUnavailableEpisodeCards(
     const fold = (end: string, episodeNumber: number): EpisodeGridExtra => ({
       key: `${key}:${end}`,
       episodeNumber,
-      node: <MissingFoldCard count={group.episodes.length} onFold={() => setFolded(key, false)} />,
+      node: (
+        <MissingFoldCard
+          count={group.episodes.length}
+          focusOnMount={refocus === `${key}:${end}`}
+          onFold={() => setFolded(key, false)}
+        />
+      ),
     });
     return [
       fold("start", first.episode_number),
