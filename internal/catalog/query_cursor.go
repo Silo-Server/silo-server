@@ -235,7 +235,7 @@ func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefiniti
 		defer func() { _ = tx.Rollback(ctx) }()
 		q = tx
 	}
-	rows, err := q.Query(ctx, sql, args...) //nolint:rowserrcheck // scanItemsWithMangaCounts checks Err through the cursorRows wrapper
+	rows, err := q.Query(ctx, sql, plan.streamQueryArgs(e.Pool, args)...) //nolint:rowserrcheck // scanItemsWithMangaCounts checks Err through the cursorRows wrapper
 	if err != nil {
 		return QueryCursorPage{}, fmt.Errorf("querying cursor page: %w", err)
 	}
@@ -448,7 +448,7 @@ func (e *QueryExecutor) scanTuple(ctx context.Context, q searchIndexProviderQuer
 		dest[i] = &key.Keys[i].Value
 	}
 	sql := fmt.Sprintf("%sSELECT %s %s %s", plan.withClause(), strings.Join(columns, ", "), plan.fromClausePaged, tail)
-	if err := q.QueryRow(ctx, sql, args...).Scan(dest...); err != nil {
+	if err := q.QueryRow(ctx, sql, plan.streamQueryArgs(e.Pool, args)...).Scan(dest...); err != nil {
 		return nil, err
 	}
 	return key, nil

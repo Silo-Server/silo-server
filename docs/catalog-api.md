@@ -1018,9 +1018,10 @@ preference. A nonexact total is an estimate or lower bound, not a verified final
 Cursor pages of a plain `episode` query sorted by `date_viewed`, whose rules
 require `watched` to be `true`, do not count their result, because counting
 reads the profile's whole watch history. Such a query has the `watched is true`
-rule in a group every row must match and no `last_watched` rule, and it is not
-a search, a collection, or grouped by work; any other query counts as described
-above. Its `total` is an estimate: the result position after this page (the
+rule in a group every row must match and no `last_watched` rule, and it reads
+the catalog itself: not a search, a collection, a person's titles, a personal
+list, a section's See All page, or a query grouped by work. Any other query
+counts as described above. Its `total` is an estimate: the result position after this page (the
 rows before it, which a `seek` sets, plus the rows it returned), plus one while
 more remain, with `total_exact: false`. A result whose first page holds every
 item answers its exact total with `total_exact: true`. A later page does not see

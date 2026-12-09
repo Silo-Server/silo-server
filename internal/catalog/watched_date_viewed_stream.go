@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -187,6 +189,21 @@ func dateViewedStreamFrom(source, baseRelation string) string {
 		"FROM %s CROSS JOIN LATERAL (SELECT * FROM %s WHERE mi.content_id = %s.content_id OFFSET 0) mi",
 		source, baseRelation, dateViewedStreamAlias,
 	)
+}
+
+// streamQueryArgs has PostgreSQL plan a streamed date-viewed statement for
+// each call's profile instead of reusing a connection's cached statement.
+// After five calls a cached statement switches to a generic plan, which looks
+// up each play's newer finished progress through the profile's completed
+// progress index, not the primary key, and so reads the profile's whole
+// finished progress once per play: on a 6,600-play profile, a page that
+// reaches the end of the history took 4 s instead of 150 ms. Other plans pass
+// args through.
+func (p previewPagePlan) streamQueryArgs(pool *pgxpool.Pool, args []any) []any {
+	if !p.streamsDateViewed {
+		return args
+	}
+	return facetPlanArgs(pool, args)
 }
 
 // streamsDateViewed reports whether a page of def can read the play stream of
