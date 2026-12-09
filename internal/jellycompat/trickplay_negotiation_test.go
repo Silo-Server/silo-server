@@ -1,15 +1,18 @@
 package jellycompat
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/klauspost/compress/zstd"
 )
 
 func negotiatedTrickplayRouter(handler *PlaybackHandler) http.Handler {
@@ -117,5 +120,42 @@ func TestPlayingFileUsesLatestUnambiguousNegotiation(t *testing.T) {
 	handler.playbackStore = store
 	if got := handler.playingFile(t.Context(), &Session{Token: "token"}, "movie-1"); got != 0 {
 		t.Fatalf("guessed a file from an unselected negotiation: %d", got)
+	}
+}
+
+func TestTrickplayPlaylistIsCompressedWithExactLength(t *testing.T) {
+	handler, content := newTwoVersionPlaybackInfoHandler(t)
+	for i := range content.detail.Versions {
+		content.detail.Versions[i].Trickplay = new(testTrickplayGrid)
+	}
+	now := time.Now()
+	handler.playbackStore = NewPlaybackSessionStore(time.Hour, func() time.Time { return now })
+	router := negotiatedTrickplayRouter(handler)
+	itemID := handler.codec.EncodeStringID(EncodedIDItem, "movie-1")
+
+	rec := getWithToken(router, "/Videos/"+itemID+"/Trickplay/300/tiles.m3u8", "Accept-Encoding", "gzip, deflate, br, zstd")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/x-mpegURL" {
+		t.Fatalf("Content-Type = %q, want application/x-mpegURL", got)
+	}
+	if got := rec.Header().Get("Content-Encoding"); got != "zstd" {
+		t.Fatalf("Content-Encoding = %q, want zstd", got)
+	}
+	if got := rec.Header().Get("Content-Length"); got != strconv.Itoa(rec.Body.Len()) {
+		t.Fatalf("Content-Length = %q, want %d", got, rec.Body.Len())
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "private, no-cache, no-transform" {
+		t.Fatalf("Cache-Control = %q, want private, no-cache, no-transform", got)
+	}
+	zr, err := zstd.NewReader(bytes.NewReader(rec.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("zstd.NewReader: %v", err)
+	}
+	decoded, err := io.ReadAll(zr)
+	zr.Close()
+	if err != nil || !strings.HasPrefix(string(decoded), "#EXTM3U\n") || !strings.Contains(string(decoded), "#EXT-X-TILES:") {
+		t.Fatalf("decoded playlist invalid (%v):\n%s", err, decoded)
 	}
 }

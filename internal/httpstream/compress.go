@@ -17,7 +17,7 @@ import (
 // listener names none. HLS playlists and SRT/ASS subtitles are deliberately
 // absent: their handlers state Content-Length, and a ranged reader such as
 // AetherEngine on Apple platforms opens a length-less 200 as a non-seekable
-// stream. Playlists are gzipped by playback.WriteHLSManifest instead, which
+// stream. Playlists are encoded by playback.WriteHLSManifest instead, which
 // holds the whole body and states its encoded length.
 var defaultCompressibleTypes = []string{
 	"text/html",
