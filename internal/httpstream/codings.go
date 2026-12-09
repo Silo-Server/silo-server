@@ -281,11 +281,14 @@ func (b *brotliWriter) Flush() error {
 	return b.stream.Flush()
 }
 
+// Close ends the body. Whether it succeeds or not, the pooled encoder keeps no
+// destination reachable afterwards.
 func (b *brotliWriter) Close() error {
+	defer func() { b.dst, b.block.Dest = nil, nil }()
 	if b.stream != nil {
 		err := b.stream.Close()
 		brotliStreams.Put(b.stream)
-		b.stream, b.dst = nil, nil
+		b.stream = nil
 		return err
 	}
 	if !b.blockMode {
@@ -293,8 +296,5 @@ func (b *brotliWriter) Close() error {
 			return err
 		}
 	}
-	b.dst = nil
-	err := b.block.Close()
-	b.block.Dest = nil
-	return err
+	return b.block.Close()
 }

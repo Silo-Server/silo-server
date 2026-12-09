@@ -347,7 +347,8 @@ func TestCompressWithExclusionsSendsIdentityWhenNothingIsAcceptable(t *testing.T
 
 // A handler that panics sends nothing the compressor held, so a recoverer
 // outside it can still answer 500 rather than finding a truncated 200
-// already committed.
+// already committed, and that 500 does not claim the abandoned body's length,
+// type or validator.
 func TestCompressWithExclusionsSendsNothingHeldOnPanic(t *testing.T) {
 	long := strings.Repeat(`{"title":"Title"},`, 64)
 	for _, tc := range []struct {
@@ -360,6 +361,7 @@ func TestCompressWithExclusionsSendsNothingHeldOnPanic(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			compressed := CompressWithExclusions(nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("ETag", `"v1"`)
 				if tc.declared {
 					w.Header().Set("Content-Length", strconv.Itoa(len(tc.body)))
 				}
@@ -378,9 +380,14 @@ func TestCompressWithExclusionsSendsNothingHeldOnPanic(t *testing.T) {
 			r.Header.Set("Accept-Encoding", "gzip")
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, r)
-			if rec.Code != http.StatusInternalServerError || rec.Body.Len() != 0 || rec.Header().Get("Content-Encoding") != "" {
-				t.Fatalf("status %d, Content-Encoding %q, %d body bytes; want the recoverer's empty 500",
-					rec.Code, rec.Header().Get("Content-Encoding"), rec.Body.Len())
+			resp := rec.Result()
+			if resp.StatusCode != http.StatusInternalServerError || rec.Body.Len() != 0 {
+				t.Fatalf("status %d, %d body bytes; want the recoverer's empty 500", resp.StatusCode, rec.Body.Len())
+			}
+			for _, k := range []string{"Content-Encoding", "Content-Length", "Content-Type", "ETag"} {
+				if v := resp.Header.Get(k); v != "" {
+					t.Errorf("the 500 carries the abandoned response's %s: %q", k, v)
+				}
 			}
 		})
 	}
@@ -398,6 +405,7 @@ func TestCompressWithExclusionsKeepsTrailers(t *testing.T) {
 	}{
 		{name: "declared trailer, short body", body: "{}"},
 		{name: "declared trailer, declared length", body: long, declared: true},
+		{name: "declared trailer, declared short length", body: "{}", declared: true},
 		{name: "late trailer, short body", body: "{}", late: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -435,6 +443,26 @@ func TestCompressWithExclusionsKeepsTrailers(t *testing.T) {
 		})
 	}
 }
+
+// A brotli encoder whose destination fails while Close writes its first block
+// still lets go of that destination, as the pool keeps the encoder.
+func TestBrotliWriterReleasesItsDestinationWhenCloseFails(t *testing.T) {
+	b := newBrotliEncoder()
+	b.Reset(failingWriter{})
+	if _, err := b.Write(make([]byte, brotliBlock)); err != nil {
+		t.Fatalf("held write: %v", err)
+	}
+	if err := b.Close(); err == nil {
+		t.Fatal("Close did not report the destination's error")
+	}
+	if b.dst != nil || b.block.Dest != nil {
+		t.Fatalf("after a failed Close the encoder still holds dst %v, block destination %v", b.dst, b.block.Dest)
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
 func TestAddVaryNamesEachTokenOnce(t *testing.T) {
 	for _, tc := range []struct {

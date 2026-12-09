@@ -75,16 +75,20 @@ func CompressExcept(skip func(*http.Request) bool, types ...string) func(http.Ha
 // exact Content-Length, whether its handler declared that length or the body
 // simply ended that short. An encoded response keeps a Content-Length, of the
 // encoded body, when its handler declared one of at most maxHeldLength, did
-// not flush, and declared no trailers. A HEAD response gets the header its GET
-// would, without running an encoder: the declared length when it stays
-// identity, and no Content-Length when it would be encoded. A HEAD handler
-// that declares no length leaves the GET's coding unknown, so its response
-// claims none.
+// not flush, and declared no trailers. A response that declares trailers
+// loses its declared length in either coding, because net/http sends trailers
+// only after a chunked body. A HEAD response gets the header its GET would,
+// without running an encoder: the declared length when it stays identity, and
+// no Content-Length when it would be encoded. A HEAD handler that declares no
+// length leaves the GET's coding unknown, so its response claims none.
 //
 // A held response is sent only when the handler returns. If it panics,
-// nothing held reaches the client, so a recoverer outside the compressor can
-// still answer 500, and net/http can abort the connection on
-// http.ErrAbortHandler.
+// nothing held reaches the client and the fields describing its body are
+// removed from the header, so a recoverer outside the compressor can still
+// answer an empty 500, and net/http can abort the connection on
+// http.ErrAbortHandler. A recoverer inside the compressor cannot replace a
+// response the compressor has already decided on: as without the compressor,
+// its 500 is ignored and what the handler wrote is sent.
 func CompressWithExclusions(skipRequest func(*http.Request) bool, skipResponse func(*http.Request, http.Header) bool, types ...string) func(http.Handler) http.Handler {
 	if len(types) == 0 {
 		types = defaultCompressibleTypes
@@ -216,14 +220,19 @@ func (w *compressWriter) WriteHeader(status int) {
 	AddVary(h, "Accept-Encoding")
 	n, err := strconv.ParseInt(h.Get("Content-Length"), 10, 64)
 	declared := err == nil && n >= 0
-	switch {
-	case w.coding == nil, declared && n < minEncodedLength && !w.identityRefused:
-		// Identity: the client prefers it or accepts nothing this package
-		// produces, or the body is too short to gain.
-		w.ResponseWriter.WriteHeader(status)
-	case hasTrailers(h):
+	// Identity: the client prefers it or accepts nothing this package
+	// produces, or the body is too short to gain.
+	identity := w.coding == nil || declared && n < minEncodedLength && !w.identityRefused
+	trailers := hasTrailers(h)
+	if trailers {
 		// net/http sends trailers only after a chunked body, so a response
-		// that declares them streams without a length.
+		// that declares them streams without a length, in either coding.
+		h.Del("Content-Length")
+	}
+	switch {
+	case identity:
+		w.ResponseWriter.WriteHeader(status)
+	case trailers:
 		w.startEncoding(status)
 	case declared && n <= maxHeldLength && w.r.Method != http.MethodHead:
 		// Encode into the hold, to send with the encoded length.
@@ -432,15 +441,39 @@ func (w *compressWriter) close() {
 // release runs after close, or in its place when the handler panics. Then it
 // sends nothing: a held response stays unsent and an encoded stream stays
 // unterminated, so the panic reaches the client as net/http or a recoverer
-// handles it rather than as a complete-looking truncated body. The held buffer
-// goes back to its pool; the encoder, which the panic may have interrupted
-// mid-write, is left to the collector.
+// handles it rather than as a complete-looking truncated body. A held
+// response's header is still unsent, so release removes the fields that
+// describe its body, and a recoverer's 500 does not claim the abandoned
+// length, coding, type, validators or freshness. The held buffer goes back to
+// its pool; the encoder, which the panic may have interrupted mid-write, is
+// left to the collector.
 func (w *compressWriter) release() {
 	w.enc = nil
-	if b := w.held; b != nil {
-		w.held, w.header = nil, nil
-		releaseHeldBody(b)
+	b := w.held
+	if b == nil {
+		return
 	}
+	if w.holding() {
+		h := w.Header()
+		for _, k := range abandonedFields {
+			h.Del(k)
+		}
+		for k := range h {
+			if strings.HasPrefix(k, http.TrailerPrefix) {
+				delete(h, k)
+			}
+		}
+	}
+	w.held, w.header = nil, nil
+	releaseHeldBody(b)
+}
+
+// abandonedFields are the header fields release removes from a held response
+// that a panic abandoned.
+var abandonedFields = [...]string{
+	"Cache-Control", "Content-Disposition", "Content-Encoding", "Content-Language",
+	"Content-Length", "Content-Location", "Content-Type", "ETag", "Expires",
+	"Last-Modified", "Trailer",
 }
 
 // releaseHeldBody returns b to its pool. The pooled encoder still points at b
