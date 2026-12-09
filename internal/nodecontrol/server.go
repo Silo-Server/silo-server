@@ -75,6 +75,9 @@ type StreamEndNoter interface {
 // one, that needs it when nil.
 type Options struct {
 	Nodes NodeDirectory
+	// Pairing checks the addresses nodes report and answers pairing reads;
+	// nil answers both routes 503.
+	Pairing Pairing
 	// Identities answers the calling node's name and URL for reports and log
 	// batches without a database read, so a Postgres outage does not drop
 	// them; a node it misses is read from Nodes.

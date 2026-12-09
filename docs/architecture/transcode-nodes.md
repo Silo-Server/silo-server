@@ -674,6 +674,101 @@ old node is not left stopped. Only `launchctl print`'s "not found" status
 waits for the job to go as it does after a bootout that timed out. Each
 launchctl call has its own timeout.
 
+## Pairing a Mac
+
+**Add a Mac** in Admin adds a Mac as a transcode node without copying a binary, typing the Mac's
+address, or copying a key (`internal/nodepairing`, rows in `internal/nodepool/pairing.go`).
+
+- **Pairing.** `POST /api/v2/admin/node-pairings` mints a `node_pairings` row: a public 128-bit
+  hex ID, a 256-bit secret stored as its SHA-256, the address the Mac uses for the server
+  (`core_url`), the server's LAN TLS pin (`spki_sha256`, from `local_route` in
+  `system/connections`) when that address is direct, the address mode, and the SHA-256 of the
+  darwin binary this replica serves. It expires after an hour. The answer, shown once, carries
+  a Terminal command and the same pairing as one line of text
+  (`silo-pair:v1:<base64url JSON {core, id, sha256, spki, secret}>`) for the Silo Node app.
+  `mac_pairing` on the node capabilities is false on a build without the binary.
+- **Command.** In a subshell, it downloads the binary from
+  `GET /api/v2/node-pairings/{id}/binary?sha256=` (public, gated by the pairing's ID until it
+  expires or is revoked and only for the digest it names, `409` from a replica on another
+  build), checks it against the digest in the command, and pipes the pairing text into
+  `silo node install --pair -` from `printf`, a shell builtin. No secret is in any process's
+  arguments, where another account on the Mac could read it and redeem the pairing first; the
+  Silo Node app passes the text on standard input the same way. With a pin, curl downloads
+  over the pinned TLS the installer uses (below) and takes the listener's own certificate by
+  that pin (`--insecure --pinnedpubkey`).
+- **Redeem.** Under the install lock, the installer reads the install, records
+  `(pairing_id, install_id)` beside the lock (one record per pairing it tries, so a failed try
+  with another pairing keeps an earlier one's ID), then
+  `POST /api/v2/node-pairings/{id}/redeem` with the secret. One transaction claims the pairing
+  for that `install_id`, inserts the node **disabled** on `http://pairing-<id>.invalid:<port>`
+  with `source_access=core`, `hw_accel_override=videotoolbox` and the pairing's address mode,
+  and issues its key. A retry from the same install before confirmation rotates the key of the
+  same node, which makes the redeem `non_retryable`: only a rerun of the installer repeats it.
+  Ten wrong secrets revoke the pairing and delete its disabled node; a demo server refuses. The installer then
+  installs as `node install` does, with `SILO_CORE_SPKI_SHA256` in `node.env` when the pairing
+  carries a pin and without it when it carries none, whatever an earlier pairing left there, and
+  waits up to three minutes on `GET /api/internal/nodes/self/pairing`. It stops early when the
+  pairing is gone: revoking it deletes the node, which a server answers with `404` until it
+  reloads its keys and with `401` after (twice in a row, so a server that has not loaded a
+  fresh key yet does not stop it).
+- **Pinned TLS.** With `SILO_CORE_SPKI_SHA256` the node and the installer reach the core over TLS
+  on the core URL's host and port, whatever its scheme (port 80 for an `http` URL that names
+  none), and accept only that key (`lantls.PinnedURL`, `lantls.PinnedClientConfig`,
+  `nodecontrol.Client.PinCoreKey`). The API listener already answers TLS on its port with a key
+  derived from `SECRET_KEY`. Admin sends the pin with a plain `http` address under Local network
+  or Tailscale, and with the configured local address in either scheme; a Custom address, meant
+  for a reverse proxy, gets it only when it is the local address.
+- **Address report.** A darwin node reports one address,
+  `POST /api/internal/nodes/self/address {url}`: the local address of a `udp4` "connection" to
+  the core's host (its LAN address on a LAN, its tailnet address over Tailscale), or
+  `host.docker.internal` when the core URL is loopback. At startup, on a change (checked every
+  minute), every 10 minutes, and every 10 seconds while its pairing is unconfirmed. While an
+  answer says a check of its address is under way (`checked`: the report started one, or one
+  already running held it off), the node asks again after 1, 2, 4 and 8 minutes, so a check
+  that failed for a moment, or never ran, does not wait 10 minutes. A node that
+  cannot find a route to the core's host (an HTTP proxy, a name only the proxy resolves) reports
+  no `url` while its pairing is unconfirmed: a pinned pairing's check needs nothing from it, and
+  an automatic one only answers the state. The route shares the registration budget and answers
+  `202` with the state before any check; checks run detached, one per node per replica.
+- **Check.** The core sends `GET /identify?c=<challenge>` to the address, signed with the node's
+  key as its row holds it now, not the key registry's copy (`PairingStore.NodeCheckKey`,
+  `nodeauth.SignWithKey`), and accepts only the answer
+  `HMAC(HKDF(key, "silo node identify v1"), challenge ‖ id)`. An automatic address must be
+  RFC 1918, IPv6 unique local, `100.64.0.0/10`, or `host.docker.internal`, re-checked on the
+  address dialed; loopback, link-local and unspecified are refused. This is hygiene, not a
+  boundary: a key holder can already declare any URL. A pinned pairing (custom) checks the
+  URL the administrator typed, without the range rule; once the node is pinned at a real URL
+  (an administrator edited it before confirmation, or an earlier check committed the pinned
+  URL) or declares its own (`SILO_NODE_URL`), the check uses that URL instead of the pairing's
+  or the reported one.
+- **Confirm.** On success the URL is committed under `lockTranscodeURLs` with
+  `checkDeclaredURLFree`, fenced on the `node_key_ciphertext` the check's key came from and on
+  the node's `address_mode`, `url`, and whether `env_managed` holds `url`, as the report that
+  started the check read them, so a key rotated meanwhile, or a URL an administrator or the node
+  set (or declared) during the check, refuses the commit; the node's next report checks again. Another automatic node holding the URL that fails
+  its own check there is parked on a `.invalid` URL in the same transaction. Then the key registry reloads, `RefreshNodeCapabilities` reads the node,
+  and, when they resolve to VideoToolbox and its probe passed (`detected_backends` has
+  `videotoolbox` with `verified`; `resolved` alone names the configured backend even when its
+  probe fails), one transaction sets `confirmed_at` only while the
+  pairing is still open and the node still has the URL and key the check proved, and enables
+  the node; a URL an administrator set or a key rotated during the probe refuses it, and the
+  node's next report checks again. Otherwise the pairing records a `failure` the
+  dialog and the installer show. The sweep deletes pairings that expire unconfirmed, with their
+  disabled nodes. Revoking an unconfirmed pairing deletes its disabled node at once and keeps the
+  pairing row, so the dialog can still show it as revoked until the sweep removes it.
+- **Keeping the address.** A confirmed node in `automatic` mode that reports another address is
+  moved only when its current URL no longer answers `identify` as that node and the reported one
+  does, under the same fence. `pinned` nodes (custom pairings, administrator URLs, and every node
+  set up by hand) never move. An administrator's URL edit pins the node
+  (`AdminConfigurationStore.Update`); a URL the node declares does not: an `env_managed` URL is
+  not followed while it is declared, and an automatic node follows again once the variable is
+  removed. The last report and its result are
+  on the row (`reported_url`, `address_checked_at`, `address_check_ok`).
+- **Mac host settings.** A darwin node uses the cluster's `ffmpeg_path`, `transcode_dir`,
+  `artifact_dir` and `hw_device` only when they work on the Mac, and otherwise the Mac's default
+  with one warning (`adaptNodeConfigToHost`). While it has jobs it holds `caffeinate -i` so the
+  Mac does not idle-sleep under a stream.
+
 ## Rate limit
 
 Each API replica gives each node three in-memory token buckets and answers
