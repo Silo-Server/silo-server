@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/netguard"
@@ -74,25 +73,8 @@ func fetchPackageResourceLimited(ctx context.Context, client *http.Client, rawUR
 	return fetchPackageResourceWithIdle(ctx, client, rawURL, subject, packageFetchReadIdleTimeout, maxBytes)
 }
 
-type packageResourceFetchResult struct {
-	data        []byte
-	etag        string
-	notModified bool
-}
-
 // fetchPackageResourceWithIdle fetches rawURL; maxBytes > 0 caps the body.
 func fetchPackageResourceWithIdle(ctx context.Context, client *http.Client, rawURL, subject string, readIdle time.Duration, maxBytes int64) ([]byte, error) {
-	res, err := fetchPackageResourceConditional(ctx, client, rawURL, subject, readIdle, maxBytes, "")
-	if err != nil {
-		return nil, err
-	}
-	return res.data, nil
-}
-
-// fetchPackageResourceConditional fetches rawURL with an optional If-None-Match
-// validator. When ifNoneMatch is non-empty and the server answers 304 Not
-// Modified, it returns notModified=true with any refreshed ETag header.
-func fetchPackageResourceConditional(ctx context.Context, client *http.Client, rawURL, subject string, readIdle time.Duration, maxBytes int64, ifNoneMatch string) (packageResourceFetchResult, error) {
 	fetchCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	// Only admins add repositories, and a repository on the server's own
@@ -100,42 +82,32 @@ func fetchPackageResourceConditional(ctx context.Context, client *http.Client, r
 	// blocked addresses on every dial and redirect.
 	req, err := http.NewRequestWithContext(netguard.WithPrivateAccess(fetchCtx), http.MethodGet, rawURL, nil)
 	if err != nil {
-		return packageResourceFetchResult{}, invalidPackageAddressError(fmt.Errorf("build request for %q: %w", rawURL, err), subject)
+		return nil, invalidPackageAddressError(fmt.Errorf("build request for %q: %w", rawURL, err), subject)
 	}
 	// The transport refuses any other address before connecting, and a retry
 	// can't change that.
 	if (req.URL.Scheme != "http" && req.URL.Scheme != "https") || req.URL.Host == "" {
-		return packageResourceFetchResult{}, invalidPackageAddressError(fmt.Errorf("fetch %q: not an http or https address", rawURL), subject)
-	}
-	if ifNoneMatch != "" {
-		req.Header.Set("If-None-Match", ifNoneMatch)
+		return nil, invalidPackageAddressError(fmt.Errorf("fetch %q: not an http or https address", rawURL), subject)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return packageResourceFetchResult{}, fmt.Errorf("fetch %q: %w", rawURL, ctx.Err())
+			return nil, fmt.Errorf("fetch %q: %w", rawURL, ctx.Err())
 		}
 		// A refused address stays refused, so retrying can't help.
 		if errors.Is(err, netguard.ErrBlockedDestination) || errors.Is(err, netguard.ErrPrivateDestination) {
-			return packageResourceFetchResult{}, refusedPackageAddressError(fmt.Errorf("fetch %q: %w", rawURL, err), subject)
+			return nil, refusedPackageAddressError(fmt.Errorf("fetch %q: %w", rawURL, err), subject)
 		}
-		return packageResourceFetchResult{}, transientPackageError(fmt.Errorf("fetch %q: %w", rawURL, err),
+		return nil, transientPackageError(fmt.Errorf("fetch %q: %w", rawURL, err),
 			"Silo couldn't reach the host for %s. Check that this server can reach it, then try again.", subject)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusNotModified && ifNoneMatch != "" {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return packageResourceFetchResult{
-			etag:        strings.TrimSpace(resp.Header.Get("ETag")),
-			notModified: true,
-		}, nil
-	}
 	if resp.StatusCode != http.StatusOK {
 		statusErr := fmt.Errorf("fetch %q: unexpected status %d", rawURL, resp.StatusCode)
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError {
-			return packageResourceFetchResult{}, transientPackageError(statusErr, "Silo couldn't download %s: its host answered HTTP %d. Try again in a moment.", subject, resp.StatusCode)
+			return nil, transientPackageError(statusErr, "Silo couldn't download %s: its host answered HTTP %d. Try again in a moment.", subject, resp.StatusCode)
 		}
-		return packageResourceFetchResult{}, packageError(statusErr, "Silo couldn't download %s: its host answered HTTP %d.", subject, resp.StatusCode)
+		return nil, packageError(statusErr, "Silo couldn't download %s: its host answered HTTP %d.", subject, resp.StatusCode)
 	}
 	body := newIdleTimeoutReader(resp.Body, readIdle, cancel)
 	defer body.stop()
@@ -146,20 +118,17 @@ func fetchPackageResourceConditional(ctx context.Context, client *http.Client, r
 	data, err := io.ReadAll(reader)
 	if err != nil {
 		if ctx.Err() != nil {
-			return packageResourceFetchResult{}, fmt.Errorf("read %q: %w", rawURL, ctx.Err())
+			return nil, fmt.Errorf("read %q: %w", rawURL, ctx.Err())
 		}
 		if cause := context.Cause(fetchCtx); errors.Is(cause, errPackageReadStalled) {
 			err = cause
 		}
-		return packageResourceFetchResult{}, transientPackageError(fmt.Errorf("read %q: %w", rawURL, err), "The download of %s was interrupted. Try again.", subject)
+		return nil, transientPackageError(fmt.Errorf("read %q: %w", rawURL, err), "The download of %s was interrupted. Try again.", subject)
 	}
 	if maxBytes > 0 && int64(len(data)) > maxBytes {
-		return packageResourceFetchResult{}, fmt.Errorf("read %q: %w (%d bytes)", rawURL, errPackageResourceTooLarge, maxBytes)
+		return nil, fmt.Errorf("read %q: %w (%d bytes)", rawURL, errPackageResourceTooLarge, maxBytes)
 	}
-	return packageResourceFetchResult{
-		data: data,
-		etag: strings.TrimSpace(resp.Header.Get("ETag")),
-	}, nil
+	return data, nil
 }
 
 func unsupportedAPIVersionError(version, supported string) error {

@@ -432,15 +432,6 @@ func (r *RedisEventBus) Publish(ctx context.Context, channel string, event Event
 	return r.client.Publish(ctx, redisChannel(channel, r.db), data).Err()
 }
 
-// RedisClient returns the underlying Redis client so callers sharing this bus
-// (such as logstream tailer presence gating) can reuse its connection and DB.
-func (r *RedisEventBus) RedisClient() *redis.Client {
-	if r == nil {
-		return nil
-	}
-	return r.client
-}
-
 // PublishEvent publishes event on channel through client, the way the event
 // bus does, for a caller that needs its own client: one whose sockets honor
 // ctx's deadline (NewDeadlineRedisClientForRole).
