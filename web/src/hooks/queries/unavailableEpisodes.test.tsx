@@ -74,8 +74,11 @@ describe("useCatalogItemUnavailableEpisodes", () => {
     const urls = stubServer({ capability: "unsupported", list: "ok" });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { result } = setup(queryClient);
-    await waitFor(() => expect(urls.some((u) => u.includes("/capabilities/"))).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(catalogKeys.unavailableEpisodesCapability())?.status).toBe(
+        "success",
+      ),
+    );
     expect(urls.filter((u) => u.includes("/catalog/items/"))).toEqual([]);
     expect(result.current).toEqual([]);
     queryClient.clear();

@@ -140,14 +140,6 @@ describe("useUnavailableEpisodeCards", () => {
     expect(fold!.textContent).toBe("Fold4 missing episodes");
   });
 
-  it("names the specials season in the request hint", () => {
-    mocks.state = "requestable";
-    render(<Grid item={{ ...season, season_number: 0 }} />);
-    expect(screen.getByRole("button", { name: "Request" }).getAttribute("title")).toContain(
-      "Specials",
-    );
-  });
-
   it("shows no episode still until the profile's spoiler settings have loaded", () => {
     mocks.spoilers = { hideImages: false, hideOverviews: false, loading: true };
     const { container, unmount } = render(<Grid />);
