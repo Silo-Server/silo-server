@@ -58,7 +58,7 @@ func TestServeFileRefusesReplacedFile(t *testing.T) {
 		ServeFile(rec, req, "4", path, size, when)
 		return rec
 	}
-	if rec := serve(info.Size(), modified, "bytes=2-4"); rec.Code != http.StatusPartialContent || rec.Body.String() != "234" || rec.Header().Get("Cache-Control") != "private, max-age=86400" || rec.Header().Get("Content-Type") != "audio/mpeg" {
+	if rec := serve(info.Size(), modified, "bytes=2-4"); rec.Code != http.StatusPartialContent || rec.Body.String() != "234" || rec.Header().Get("Cache-Control") != "private, no-store" || rec.Header().Get("Content-Type") != "audio/mpeg" {
 		t.Fatalf("served %d %q %v", rec.Code, rec.Body.String(), rec.Header())
 	}
 	if rec := serve(info.Size()+1, modified, ""); rec.Code != http.StatusNotFound {

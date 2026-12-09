@@ -2,11 +2,8 @@ package apiv2
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"os"
-	"path/filepath"
-	"testing"
 	"time"
 
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
@@ -62,102 +59,4 @@ func themeSongsFixtureCases() []fixtureCase {
 
 func themeSongHeaders() map[string]string {
 	return with(bearer("tok-events"), "X-Profile-Id", "p-owner")
-}
-
-type realBucketedThemeSongs struct {
-	svc  *themesongs.Service
-	file themesongs.File
-}
-
-func (s *realBucketedThemeSongs) Discover(_ context.Context, item themesongs.Item, _ bool, _ catalogpkg.AccessFilter) (themesongs.Set, error) {
-	return themesongs.Set{OwnerID: item.ID, Items: []themesongs.Song{s.file.Song}}, nil
-}
-
-func (s *realBucketedThemeSongs) Authorize(_ context.Context, identity themesongs.Identity, owner, _ string, _ catalogpkg.AccessFilter, _ []themesongs.Format, accessExpiry time.Time) (themesongs.Authorization, error) {
-	grant, exp, err := s.svc.Mint(identity, owner, s.file, themesongs.DeliveryOriginal, accessExpiry)
-	if err != nil {
-		return themesongs.Authorization{}, err
-	}
-	return themesongs.Authorization{Grant: grant, Delivery: themesongs.DeliveryOriginal, ContentType: themesongs.ContentType(s.file.Container), ExpiresAt: exp}, nil
-}
-
-func (s *realBucketedThemeSongs) OpenGrant(_ context.Context, owner, id, token string) (themesongs.File, themesongs.Delivery, *os.File, error) {
-	grant, err := s.svc.Validate(token, owner, id)
-	if err != nil {
-		return themesongs.File{}, "", nil, err
-	}
-	f, err := themesongs.Open(s.file)
-	if err != nil {
-		return themesongs.File{}, "", nil, err
-	}
-	return s.file, grant.Delivery, f, nil
-}
-
-func (s *realBucketedThemeSongs) ServeConverted(http.ResponseWriter, *http.Request, themesongs.File) {
-}
-func (s *realBucketedThemeSongs) ThemeCapabilities(context.Context) themesongs.Capabilities {
-	return themesongs.Capabilities{}
-}
-
-func TestThemeSongPlaybackStableURLAnd304(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "theme.mp3")
-	body := []byte("ID3-theme-audio-bytes-for-cache-test")
-	if err := os.WriteFile(path, body, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	file := themesongs.File{
-		Song:      themesongs.Song{ID: "7", Title: "Opening", DurationSeconds: 60, Container: "mp3"},
-		OwnerPath: dir,
-		Path:      path,
-		Size:      info.Size(),
-		Modified:  info.ModTime().Truncate(time.Microsecond),
-	}
-	deps := fixtureDeps()
-	deps.ThemeSongs = &realBucketedThemeSongs{svc: themesongs.NewService(nil, "theme-test-secret"), file: file}
-	h := newTestHandler(t, deps)
-
-	post := func() ThemePlayback {
-		t.Helper()
-		rec := do(t, h, http.MethodPost, Prefix+"/catalog/items/movie:heat-1995/themes/7/playback", "", themeSongHeaders())
-		if rec.Code != http.StatusOK {
-			t.Fatalf("POST playback = %d %s", rec.Code, rec.Body.String())
-		}
-		var out ThemePlayback
-		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-			t.Fatalf("decode playback: %v", err)
-		}
-		return out
-	}
-
-	first := post()
-	second := post()
-	if first.URL != second.URL {
-		// Retry once if the wall clock crossed a GrantBucket boundary between calls.
-		first = second
-		second = post()
-	}
-	if first.URL == "" || first.URL != second.URL {
-		t.Fatalf("repeated detail theme URLs differed: %q vs %q", first.URL, second.URL)
-	}
-
-	cold := do(t, h, http.MethodGet, first.URL, "", nil)
-	if cold.Code != http.StatusOK || cold.Body.String() != string(body) {
-		t.Fatalf("GET theme = %d %q", cold.Code, cold.Body.String())
-	}
-	if cc := cold.Header().Get("Cache-Control"); cc != "private, max-age=86400" {
-		t.Fatalf("theme Cache-Control = %q, want private, max-age=86400", cc)
-	}
-	etag := cold.Header().Get("ETag")
-	if etag == "" {
-		t.Fatal("theme response missing ETag")
-	}
-	warm := do(t, h, http.MethodGet, second.URL, "", map[string]string{"If-None-Match": etag})
-	if warm.Code != http.StatusNotModified || warm.Body.Len() != 0 {
-		t.Fatalf("revalidated theme = %d len=%d, want 304 empty", warm.Code, warm.Body.Len())
-	}
 }

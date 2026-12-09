@@ -119,17 +119,27 @@ printf '%s' '{"streams":[{"index":1,"extradata_size":1,"codec_name":"ttf","codec
 	}
 }
 
-// Multi-language and fansub releases attach many fonts used by other tracks or
-// signs. When the selected ASS script yields referenced font names, the bundle
-// must keep only matching attachments (matched by internal family, full,
-// PostScript, or typographic family name, case-insensitively, ignoring leading
-// @ vertical aliases) in container order — both when attachments exceed the
-// bundle limit and when they all fit. When parsing fails (empty families) or
-// zero attachments match, it must fall back to the full bounded list so
-// rendering never breaks.
-func makeSubtitleFontBundleFixture(t *testing.T, total int, fontData func(int) []byte) string {
-	t.Helper()
+// Fansub releases attach far more fonts than the bundle holds, often in
+// alphabetical order, so the fonts a script names can come after the limit.
+// The bundle must hold the attachments whose family the script names first,
+// found by the names inside each font rather than its file name, then fill
+// the rest in container order.
+func TestExtractSubtitleFontBundleKeepsScriptFontsFirst(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script test helper is unix-only")
+	}
 	dir := t.TempDir()
+	total := maxSubtitleFontAttachments + 8
+	fontData := func(i int) []byte {
+		switch i {
+		case total - 3:
+			return gomono.TTF
+		case total - 1:
+			return gosmallcaps.TTF
+		default:
+			return goregular.TTF
+		}
+	}
 	streams := make([]string, 0, total)
 	for i := range total {
 		stream := i + 2
@@ -148,171 +158,28 @@ for arg do
  esac
 done
 `)
-	return ffmpeg
-}
-
-func TestExtractSubtitleFontBundleFiltersToScriptFonts(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script test helper is unix-only")
-	}
-
-	t.Run("over-limit multi-font MKV keeps only matching fonts", func(t *testing.T) {
-		total := maxSubtitleFontAttachments + 8
-		fontData := func(i int) []byte {
-			switch i {
-			case total - 3:
-				return gomono.TTF
-			case total - 1:
-				return gosmallcaps.TTF
-			default:
-				return goregular.TTF
-			}
-		}
-		ffmpeg := makeSubtitleFontBundleFixture(t, total, fontData)
-		scriptFonts := func(context.Context) []string { return []string{"@go mono", "Go Smallcaps"} }
-		fonts, err := extractSubtitleFontBundle(t.Context(), "input.mkv", ffmpeg, scriptFonts)
-		if err != nil {
-			t.Fatalf("extractSubtitleFontBundle returned error: %v", err)
-		}
-		wantNames := []string{fmt.Sprintf("f%02d.ttf", total-3), fmt.Sprintf("f%02d.ttf", total-1)}
-		var gotNames []string
-		for i, font := range fonts {
-			gotNames = append(gotNames, font.Name)
-			if i > 0 && font.StreamIndex < fonts[i-1].StreamIndex {
-				t.Fatalf("bundle is not in container order: %v", gotNames)
-			}
-			if !bytes.Equal(font.Data, fontData(font.StreamIndex-2)) {
-				t.Fatalf("font %s carries another attachment's data", font.Name)
-			}
-		}
-		if !slices.Equal(gotNames, wantNames) {
-			t.Fatalf("filtered bundle = %v, want %v", gotNames, wantNames)
-		}
-	})
-
-	t.Run("under-limit multi-font MKV filters unused fonts and matches PostScript/vertical names", func(t *testing.T) {
-		fontData := func(i int) []byte {
-			switch i {
-			case 0:
-				return goregular.TTF
-			case 1:
-				return gomono.TTF
-			case 2:
-				return gosmallcaps.TTF
-			default:
-				return goregular.TTF
-			}
-		}
-		ffmpeg := makeSubtitleFontBundleFixture(t, 6, fontData)
-		// Match gomono via its PostScript name with a leading @ vertical prefix.
-		monoNames := fontNames(gomono.TTF)
-		if len(monoNames) == 0 {
-			t.Fatal("gomono.TTF yielded no font names")
-		}
-		fonts, err := extractSubtitleFontBundle(t.Context(), "input.mkv", ffmpeg, func(context.Context) []string {
-			return []string{"@" + strings.ToUpper(monoNames[len(monoNames)-1])}
-		})
-		if err != nil {
-			t.Fatalf("extractSubtitleFontBundle returned error: %v", err)
-		}
-		if len(fonts) != 1 || fonts[0].Name != "f01.ttf" || !bytes.Equal(fonts[0].Data, gomono.TTF) {
-			t.Fatalf("filtered under-limit bundle = %d fonts (%v), want only f01.ttf", len(fonts), fonts)
-		}
-	})
-
-	t.Run("zero-match falls back to full bounded list", func(t *testing.T) {
-		ffmpeg := makeSubtitleFontBundleFixture(t, 4, func(int) []byte { return goregular.TTF })
-		fonts, err := extractSubtitleFontBundle(t.Context(), "input.mkv", ffmpeg, func(context.Context) []string {
-			return []string{"Font Not In Container"}
-		})
-		if err != nil {
-			t.Fatalf("extractSubtitleFontBundle returned error: %v", err)
-		}
-		if len(fonts) != 4 {
-			t.Fatalf("zero-match fallback returned %d fonts, want all 4", len(fonts))
-		}
-	})
-
-	t.Run("parse-failure fallback keeps full bounded list", func(t *testing.T) {
-		ffmpeg := makeSubtitleFontBundleFixture(t, 4, func(int) []byte { return goregular.TTF })
-		fonts, err := extractSubtitleFontBundle(t.Context(), "input.mkv", ffmpeg, func(context.Context) []string {
-			return nil
-		})
-		if err != nil {
-			t.Fatalf("extractSubtitleFontBundle returned error: %v", err)
-		}
-		if len(fonts) != 4 {
-			t.Fatalf("parse-failure fallback returned %d fonts, want all 4", len(fonts))
-		}
-	})
-}
-
-// End-to-end check on a real Matroska container with multiple ASS tracks and
-// multiple attached fonts: each track's font bundle carries only the fonts
-// that track's script names (including @vertical style aliases).
-//
-//nolint:misspell // ASS uses the literal Dialogue record type.
-func TestExtractAttachedSubtitleFontsFiltersRealMultiFontMKV(t *testing.T) {
-	ffmpeg, err := exec.LookPath("ffmpeg")
+	scriptFonts := func(context.Context) []string { return []string{"go mono", "Go Smallcaps"} }
+	fonts, err := extractSubtitleFontBundle(t.Context(), "input.mkv", ffmpeg, scriptFonts)
 	if err != nil {
-		t.Skip("ffmpeg is required to build the Matroska fixture")
+		t.Fatalf("extractSubtitleFontBundle returned error: %v", err)
 	}
-	dir := t.TempDir()
-	monoPath := filepath.Join(dir, "GoMono.ttf")
-	regPath := filepath.Join(dir, "GoRegular.ttf")
-	scPath := filepath.Join(dir, "GoSmallcaps.ttf")
-	for p, data := range map[string][]byte{monoPath: gomono.TTF, regPath: goregular.TTF, scPath: gosmallcaps.TTF} {
-		if err := os.WriteFile(p, data, 0o600); err != nil {
-			t.Fatal(err)
+	if len(fonts) != maxSubtitleFontAttachments {
+		t.Fatalf("bundle holds %d fonts, want %d", len(fonts), maxSubtitleFontAttachments)
+	}
+	var names []string
+	for i, font := range fonts {
+		names = append(names, font.Name)
+		if i > 0 && font.StreamIndex < fonts[i-1].StreamIndex {
+			t.Fatalf("bundle is not in container order: %v", names)
+		}
+		if !bytes.Equal(font.Data, fontData(font.StreamIndex-2)) {
+			t.Fatalf("font %s carries another attachment's data", font.Name)
 		}
 	}
-	makeScript := func(styleFont string) string {
-		return "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\n" +
-			"Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n" +
-			"Style: Default," + styleFont + ",20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1\n\n" +
-			"[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
-			"Dialogue: 0,0:00:00.00,0:00:00.10,Default,,0,0,0,,Hello\n"
-	}
-	track0Path := filepath.Join(dir, "track0.ass")
-	track1Path := filepath.Join(dir, "track1.ass")
-	if err := os.WriteFile(track0Path, []byte(makeScript("@Go Mono")), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(track1Path, []byte(makeScript("Unattached Font")), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	media := filepath.Join(dir, "multifont.mkv")
-	cmd := exec.CommandContext(t.Context(), ffmpeg,
-		"-hide_banner", "-loglevel", "error",
-		"-f", "lavfi", "-i", "color=size=16x16:duration=0.1",
-		"-i", track0Path, "-i", track1Path,
-		"-map", "0:v", "-map", "1:s", "-map", "2:s",
-		"-c:v", "ffv1", "-c:s", "ass",
-		"-attach", regPath, "-metadata:s:t:0", "mimetype=application/x-truetype-font",
-		"-attach", monoPath, "-metadata:s:t:1", "mimetype=application/x-truetype-font",
-		"-attach", scPath, "-metadata:s:t:2", "mimetype=application/x-truetype-font",
-		media,
-	)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("fixture: %v %s", err, out)
-	}
-
-	// Track 0 names @Go Mono -> only GoMono.ttf is bundled.
-	got0, err := ExtractAttachedSubtitleFonts(t.Context(), media, ffmpeg, 0, nil)
-	if err != nil {
-		t.Fatalf("track 0 ExtractAttachedSubtitleFonts: %v", err)
-	}
-	if len(got0) != 1 || got0[0].Name != "GoMono.ttf" || !bytes.Equal(got0[0].Data, gomono.TTF) {
-		t.Fatalf("track 0 bundle = %d fonts, want only GoMono.ttf", len(got0))
-	}
-
-	// Track 1 names an unattached font (zero matches) -> safe fallback returns all 3 fonts.
-	got1, err := ExtractAttachedSubtitleFonts(t.Context(), media, ffmpeg, 1, nil)
-	if err != nil {
-		t.Fatalf("track 1 ExtractAttachedSubtitleFonts: %v", err)
-	}
-	if len(got1) != 3 {
-		t.Fatalf("track 1 zero-match fallback = %d fonts, want all 3", len(got1))
+	for _, want := range []string{fmt.Sprintf("f%02d.ttf", total-3), fmt.Sprintf("f%02d.ttf", total-1), "f00.ttf", "f29.ttf"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("bundle %v leaves out %s", names, want)
+		}
 	}
 }
 

@@ -18,18 +18,18 @@ import (
 	"github.com/Silo-Server/silo-server/internal/procgroup"
 )
 
-// Filtering attached fonts to those the selected ASS/SSA script references.
+// Choosing the fonts of a bundle that cannot hold every attachment.
 //
-// Multi-language and fansub releases often attach dozens of fonts used by
-// other tracks or signs. When the selected script's referenced families can be
-// read (the Fontname of each style in the track's header from the source's
-// index, plus the \fn overrides in its events once the subtitle cache holds
-// the extracted track), the bundle keeps only the matching attachments, up to
-// the bundle's count and byte limits. The events are not read from the source
-// here: a whole track read through the index admits one reader at a time, and
-// taking it would push the player's own read of the script onto a demux of the
-// whole file. libass finds a font by the names inside it, not its file name,
-// so each attachment's names are read from its name table.
+// Fansub releases attach a hundred fonts or more, often in alphabetical
+// order, so the fonts a script names can come after the bundle's limits. The
+// bundle then takes the attachments whose family the script names first: the
+// Fontname of each style in the track's header, read from the source's index,
+// and the \fn overrides in its events when the subtitle cache holds the
+// extracted track. The events are not read from the source here: a whole
+// track read through the index admits one reader at a time, and taking it
+// would push the player's own read of the script onto a demux of the whole
+// file. libass finds a font by the names inside it, not its file name, so
+// each attachment's names are read from its name table.
 
 // scriptFontsTimeout bounds reading the track header from the source's index.
 const scriptFontsTimeout = 5 * time.Second
@@ -62,13 +62,6 @@ func subtitleScriptFonts(ctx context.Context, inputPath string, ordinal int, cac
 // busy. A bundle holds 32 fonts, and real scripts name a few dozen families.
 const maxScriptFontNames = 256
 
-// normalizeFontName folds a font family, full name, or PostScript name for
-// libass-style case-insensitive matching, stripping any leading @ vertical
-// text marker so @Font and Font match either way.
-func normalizeFontName(name string) string {
-	return strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(name), "@")))
-}
-
 // assScriptFontNames returns the font families ASS script text names, each
 // once, lowercased as libass compares them, in the order first named: the
 // Fontname of every style in [V4+ Styles] or [V4 Styles], then the \fn
@@ -78,7 +71,7 @@ func assScriptFontNames(texts ...[]byte) []string {
 	var names []string
 	seen := make(map[string]bool)
 	add := func(name string) {
-		name = normalizeFontName(name)
+		name = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(name), "@")))
 		if name != "" && len(names) < maxScriptFontNames && !seen[name] {
 			seen[name] = true
 			names = append(names, name)
@@ -87,7 +80,7 @@ func assScriptFontNames(texts ...[]byte) []string {
 	for _, text := range texts {
 		inStyles := false
 		fontField, fields := 1, 0
-		for line := range strings.Lines(strings.TrimPrefix(string(text), "\ufeff")) {
+		for line := range strings.Lines(string(text)) {
 			line = strings.TrimSpace(line)
 			if strings.HasPrefix(line, "[") {
 				section := strings.ToLower(line)
@@ -106,17 +99,12 @@ func assScriptFontNames(texts ...[]byte) []string {
 			case "format":
 				columns := strings.Split(value, ",")
 				fields = len(columns)
-				fontField = -1
 				for i, column := range columns {
 					if strings.EqualFold(strings.TrimSpace(column), "fontname") {
 						fontField = i
-						break
 					}
 				}
 			case "style":
-				if fontField < 0 {
-					continue
-				}
 				n := fields
 				if n <= fontField {
 					n = -1
@@ -154,13 +142,11 @@ func assScriptFontNames(texts ...[]byte) []string {
 	return names
 }
 
-// readMatchingFontAttachments reads candidate font attachments in one FFmpeg
-// pass and returns only those whose internal family, full, PostScript, or
-// typographic family name matches families (case-insensitively, ignoring any
-// leading @ vertical marker), capped at maxSubtitleFontAttachments and
-// maxSubtitleFontBytes, in container order. Returns an empty slice with nil
-// error when zero candidate attachments match.
-func readMatchingFontAttachments(ctx context.Context, inputPath, ffmpegPath string, streams []attachmentProbeStream, videoStream int, families []string) ([]SubtitleFontAttachment, error) {
+// scriptFontStreamsFirst reorders streams so the attachments whose family is
+// one of families come first, each group in container order, and says how
+// many came first. It reads every attachment that could go in a bundle, one
+// at a time from one FFmpeg run, to read the names inside it.
+func scriptFontStreamsFirst(ctx context.Context, inputPath, ffmpegPath string, streams []attachmentProbeStream, videoStream int, families []string) ([]attachmentProbeStream, int, error) {
 	candidates := make([]attachmentProbeStream, 0, len(streams))
 	var total int64
 	for _, stream := range streams {
@@ -172,41 +158,34 @@ func readMatchingFontAttachments(ctx context.Context, inputPath, ffmpegPath stri
 	}
 	// The limits of staging every font for burn-in bound what is read here.
 	if len(candidates) > maxStagedSubtitleFonts || total > maxStagedSubtitleFontBytes {
-		return nil, errStagedSubtitleFontsTooLarge
+		return nil, 0, errStagedSubtitleFontsTooLarge
 	}
 	named := make(map[string]bool, len(families))
 	for _, family := range families {
-		if norm := normalizeFontName(family); norm != "" {
-			named[norm] = true
-		}
+		named[strings.ToLower(family)] = true
 	}
-	if len(named) == 0 {
-		return nil, nil
-	}
-	var matched []SubtitleFontAttachment
-	var matchedBytes int64
+	wanted := map[int]bool{}
 	err := readFontAttachments(ctx, inputPath, ffmpegPath, candidates, videoStream, func(stream attachmentProbeStream, data []byte) {
-		if len(matched) >= maxSubtitleFontAttachments || stream.ExtraDataSize > maxSubtitleFontBytes-matchedBytes {
-			return
-		}
-		if !slices.ContainsFunc(fontNames(data), func(name string) bool {
-			return named[normalizeFontName(name)]
-		}) {
-			return
-		}
-		copied := make([]byte, len(data))
-		copy(copied, data)
-		matched = append(matched, SubtitleFontAttachment{
-			StreamIndex: stream.Index,
-			Name:        safeAttachmentDisplayName(stream, fmt.Sprintf("attachment-%d%s", len(matched), fontAttachmentExt(stream))),
-			Data:        copied,
+		wanted[stream.Index] = slices.ContainsFunc(fontNames(data), func(name string) bool {
+			return named[strings.ToLower(name)]
 		})
-		matchedBytes += int64(len(copied))
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return matched, nil
+	ordered := make([]attachmentProbeStream, 0, len(streams))
+	for _, stream := range streams {
+		if wanted[stream.Index] {
+			ordered = append(ordered, stream)
+		}
+	}
+	n := len(ordered)
+	for _, stream := range streams {
+		if !wanted[stream.Index] {
+			ordered = append(ordered, stream)
+		}
+	}
+	return ordered, n, nil
 }
 
 // readFontAttachments hands each of streams' attachments to fn in turn, in
