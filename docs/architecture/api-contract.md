@@ -1481,10 +1481,12 @@ PIN counts as another lockout attempt. `uploadProfileAvatar` is the first Huma m
 operation (form part `avatar`, JPEG/PNG/WebP): a JSON body is `415`, a part outside the declared
 types or an undecodable image is `422` at `body.avatar`, an oversized avatar is `413`, and a
 server without an upload store answers `503`. `uploadProfileAvatar` and `deleteProfileAvatar`
-follow `updateProfile`'s household rule: the verified primary profile may change any profile's
-avatar, and any other profile only its own; a request acting as no profile may change the avatar
-of an account's only profile. Any other caller gets `403 permission_denied`, or
-`403 profile_verification_required` when the acting primary profile's PIN is not verified. Every
+follow `updateProfile`'s household rule: whoever may manage the household there (the verified
+primary profile, or a server administrator acting as no profile where `updateProfile` accepts that)
+may change any profile's avatar, and any other profile only its own; a request acting as no
+profile may change the avatar of an account's only profile. Other callers get
+`403 permission_denied`, or `403 profile_verification_required` when the acting primary profile's
+PIN is not verified. Every
 avatar write (`uploadProfileAvatar`, `deleteProfileAvatar`, an `updateProfile` that changes `avatar`, `deleteProfile`, their admin
 counterparts, and `deleteAdminUser`) also answers `503 dependency_unavailable` with
 `Retry-After: 30` and changes nothing when another write on the account's avatars holds the
