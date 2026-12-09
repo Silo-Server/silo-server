@@ -435,8 +435,13 @@ export default function LibraryPage() {
   if (!library) {
     return (
       <PageUnavailable title={t("web.library.page.unavailable")}>
-        {/* Some translations of this label are wider than a phone. */}
-        <Button asChild variant="outline" className="h-auto max-w-full whitespace-normal">
+        {/* Some translations of this label are wider than a phone. min-h-9 and
+            py-1.5 keep a one-line label as tall as Back and Go home. */}
+        <Button
+          asChild
+          variant="outline"
+          className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal"
+        >
           <ViewTransitionLink to="/settings/libraries">
             {t("web.library.page.manageVisibility")}
           </ViewTransitionLink>
