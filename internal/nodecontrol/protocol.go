@@ -31,14 +31,15 @@ const (
 	PathRegistration  = "/api/internal/nodes/self/registration"
 )
 
-// Request and response headers of the node routes: the conditional header a
-// node's configuration poll sends, the range and condition of a source read,
-// and the request-encoding capability header the core advertises.
+// Headers of the node routes: the conditional header a node's configuration
+// poll sends, the range and condition of a source read, and the response
+// Accept-Encoding (RFC 7694) by which the core says it takes gzip report and
+// log bodies.
 const (
 	headerIfNoneMatch    = "If-None-Match"
 	headerRange          = "Range"
 	headerIfMatch        = "If-Match"
-	headerAcceptEncoding = "X-Silo-Accept-Encoding"
+	headerAcceptEncoding = "Accept-Encoding"
 )
 
 // Report and log batch bounds. A node that has more sends the newest and

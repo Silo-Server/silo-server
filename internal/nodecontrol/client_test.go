@@ -111,7 +111,7 @@ func TestClientGzipNegotiationAndOldCoreFallback(t *testing.T) {
 	}
 
 	// Against an old core: first PostReport attempts gzip, gets 400 without
-	// X-Silo-Accept-Encoding, disables gzip, and succeeds on immediate retry.
+	// Accept-Encoding, disables gzip, and succeeds on immediate retry.
 	if err := client.PostReport(t.Context(), reportOf(1)); err != nil {
 		t.Fatalf("PostReport against old core: %v", err)
 	}
@@ -126,8 +126,8 @@ func TestClientGzipNegotiationAndOldCoreFallback(t *testing.T) {
 		t.Fatalf("after second report: gzip=%d plain=%d, want 1/2", gzipRequests.Load(), plainRequests.Load())
 	}
 
-	// Once the core upgrades and FetchConfig sees X-Silo-Accept-Encoding: gzip,
-	// PostReport and ShipLogs resume gzip compression cleanly.
+	// Once the core upgrades and FetchConfig sees Accept-Encoding: gzip,
+	// PostReport and ShipLogs resume gzip compression.
 	coreUpgraded.Store(true)
 	if _, _, err := client.FetchConfig(t.Context(), ""); err != nil {
 		t.Fatalf("FetchConfig after core upgrade: %v", err)

@@ -2,7 +2,6 @@ package nodecontrol
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,10 +11,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
@@ -29,44 +28,11 @@ const requestTimeout = 10 * time.Second
 // maxConfigBytes bounds the configuration document a node reads.
 const maxConfigBytes = 1 << 20
 
-// minGzipBodyBytes skips gzip framing on tiny payloads (such as idle reports)
-// where compression would save nothing.
-const minGzipBodyBytes = 256
-
-var nodeGzipWriterPool = sync.Pool{
-	New: func() any { return gzip.NewWriter(io.Discard) },
-}
-
-func gzipRequestBody(raw []byte) ([]byte, bool) {
-	if len(raw) < minGzipBodyBytes {
-		return nil, false
-	}
-	var buf bytes.Buffer
-	gz, ok := nodeGzipWriterPool.Get().(*gzip.Writer)
-	if !ok {
-		gz = gzip.NewWriter(&buf)
-	} else {
-		gz.Reset(&buf)
-	}
-	_, werr := gz.Write(raw)
-	cerr := gz.Close()
-	gz.Reset(io.Discard)
-	nodeGzipWriterPool.Put(gz)
-	if werr != nil || cerr != nil || buf.Len() >= len(raw) {
-		return nil, false
-	}
-	return buf.Bytes(), true
-}
-
-func acceptsGzipHeader(h http.Header) bool {
-	for _, value := range h.Values(headerAcceptEncoding) {
-		for token := range strings.SplitSeq(value, ",") {
-			if strings.EqualFold(strings.TrimSpace(token), "gzip") {
-				return true
-			}
-		}
-	}
-	return false
+// acceptsGzip reports whether a core's answer advertises gzip request bodies
+// in its Accept-Encoding header (RFC 7694). A core that predates them sends
+// none.
+func acceptsGzip(h http.Header) bool {
+	return httpstream.AcceptsGzip(h.Values(headerAcceptEncoding))
 }
 
 // Client is a transcode node's side of the control plane: every call it makes
@@ -82,8 +48,8 @@ type Client struct {
 	// onUnauthorized runs when the core answers a call other than the
 	// configuration read with 401. See SetOnUnauthorized.
 	onUnauthorized func()
-	// disableRequestGzip falls back to uncompressed POST bodies when talking to
-	// an older core that predates Content-Encoding: gzip on report/log routes.
+	// disableRequestGzip makes reports and log batches go plain, to a core
+	// that does not accept gzip request bodies. See postCompressed.
 	disableRequestGzip atomic.Bool
 }
 
@@ -213,48 +179,43 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, heade
 
 // post sends body to path and requires a 2xx answer.
 func (c *Client) post(ctx context.Context, path string, body []byte) error {
-	resp, err := c.do(ctx, http.MethodPost, path, body, nil)
+	_, err := c.postWithHeader(ctx, path, body, nil)
+	return err
+}
+
+// postWithHeader is post with extra request headers. It returns the answer's
+// headers, also when the error is a StatusError.
+func (c *Client) postWithHeader(ctx context.Context, path string, body []byte, header http.Header) (http.Header, error) {
+	resp, err := c.do(ctx, http.MethodPost, path, body, header)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return &StatusError{Path: path, Status: resp.StatusCode}
+		return resp.Header, &StatusError{Path: path, Status: resp.StatusCode}
 	}
-	return nil
+	return resp.Header, nil
 }
 
-// postCompressed sends body gzip-encoded when beneficial and supported by the
-// core. If an older core without gzip decoding answers 400 or 415 without
-// advertising X-Silo-Accept-Encoding: gzip, it disables request compression and
-// retries the same request uncompressed so mixed-version upgrades never fail.
+// postCompressed is post with body gzipped when that makes it smaller. A core
+// that predates gzip request bodies answers 400 and advertises no gzip; the
+// node then sends this body plain, and every later one until a configuration
+// read shows the core accepts gzip, so a rolling upgrade loses no report.
 func (c *Client) postCompressed(ctx context.Context, path string, body []byte) error {
 	if c.disableRequestGzip.Load() {
 		return c.post(ctx, path, body)
 	}
-	compressed, ok := gzipRequestBody(body)
+	compressed, ok := httpstream.GzipRequestBody(body)
 	if !ok {
 		return c.post(ctx, path, body)
 	}
-	resp, err := c.do(ctx, http.MethodPost, path, compressed, http.Header{"Content-Encoding": {"gzip"}})
-	if err != nil {
-		return err
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-	_ = resp.Body.Close()
-	advertised := acceptsGzipHeader(resp.Header)
-	if advertised {
-		c.disableRequestGzip.Store(false)
-	}
-	if (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnsupportedMediaType) && !advertised {
+	header, err := c.postWithHeader(ctx, path, compressed, http.Header{"Content-Encoding": {"gzip"}})
+	if status := Status(err); (status == http.StatusBadRequest || status == http.StatusUnsupportedMediaType) && !acceptsGzip(header) {
 		c.disableRequestGzip.Store(true)
 		return c.post(ctx, path, body)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return &StatusError{Path: path, Status: resp.StatusCode}
-	}
-	return nil
+	return err
 }
 
 // FetchConfig reads the node's configuration. When etag names the current
@@ -271,10 +232,10 @@ func (c *Client) FetchConfig(ctx context.Context, etag string) (doc *NodeConfig,
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
 	case http.StatusNotModified:
-		c.disableRequestGzip.Store(!acceptsGzipHeader(resp.Header))
+		c.disableRequestGzip.Store(!acceptsGzip(resp.Header))
 		return nil, true, nil
 	case http.StatusOK:
-		c.disableRequestGzip.Store(!acceptsGzipHeader(resp.Header))
+		c.disableRequestGzip.Store(!acceptsGzip(resp.Header))
 	default:
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return nil, false, &StatusError{Path: PathConfig, Status: resp.StatusCode}
