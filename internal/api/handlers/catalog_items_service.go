@@ -393,11 +393,14 @@ func (h *CatalogResourceHandler) ItemUnavailableEpisodes(ctx context.Context, v 
 		if !errors.Is(err, catalog.ErrSeasonNotFound) {
 			return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
 		}
-		seriesID, _, ok := parseSyntheticSeasonID(id)
+		seriesID, number, ok := parseSyntheticSeasonID(id)
 		if !ok {
 			return nil, apiError(http.StatusNotFound, "not_found", "Item not found")
 		}
 		if err := h.ensureSeriesVisible(ctx, v, seriesID, failed); err != nil {
+			return nil, err
+		}
+		if err := h.ensureSyntheticSeasonExists(ctx, seriesID, number, failed); err != nil {
 			return nil, err
 		}
 		return []EpisodeView{}, nil
@@ -434,12 +437,14 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 	}
 	var seriesID string
 	var number int
+	synthetic := false
 	season, err := h.items.seasonRepo.GetByID(ctx, id)
 	switch {
 	case err == nil:
 		seriesID, number = season.SeriesID, season.SeasonNumber
 	case errors.Is(err, catalog.ErrSeasonNotFound):
 		var ok bool
+		synthetic = true
 		if seriesID, number, ok = parseSyntheticSeasonID(id); !ok {
 			return SeasonRequestTitle{}, apiError(http.StatusNotFound, "not_found", "Item not found")
 		}
@@ -448,6 +453,11 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 	}
 	if err := h.ensureSeriesVisible(ctx, v, seriesID, failed); err != nil {
 		return SeasonRequestTitle{}, err
+	}
+	if synthetic {
+		if err := h.ensureSyntheticSeasonExists(ctx, seriesID, number, failed); err != nil {
+			return SeasonRequestTitle{}, err
+		}
 	}
 	series, err := h.items.itemRepo.GetByID(ctx, seriesID)
 	if err != nil {
@@ -466,6 +476,19 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 		out.Year = &year
 	}
 	return out, nil
+}
+
+// ensureSyntheticSeasonExists answers 404 for a synthetic season ID whose
+// season has no episodes, as item detail does (syntheticSeasonDetail).
+func (h *CatalogResourceHandler) ensureSyntheticSeasonExists(ctx context.Context, seriesID string, number int, failed string) error {
+	episodes, err := h.items.episodeRepo.ListBySeason(ctx, seriesID, number)
+	if err != nil {
+		return apiError(http.StatusInternalServerError, "internal_error", failed)
+	}
+	if len(episodes) == 0 {
+		return apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
+	return nil
 }
 
 // ensureSeriesVisible is the access and presentation-library check every

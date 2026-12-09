@@ -11,6 +11,7 @@
 ./internal/catalog TestGetBySeriesAndFileNumberDB
 ./internal/catalog TestGetBySeriesAndProviderNumberDB
 ./internal/catalog TestListFilelessBySeasonIDDB
+./internal/catalog TestRenumbersSeasonsFollowsLibraryNumberingDB
 ./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
 ./internal/api/handlers TestMatchSharedSeriesInLibraryDB
 ./internal/api/handlers TestExistingMatchOwnerDB
@@ -2530,6 +2531,7 @@
 # The person refresh sweep claims never-looked-up people by credit prominence
 # first; a newer id only breaks ties.
 ./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB
+./internal/api/handlers TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB
 
 # Party state follows profile and history removal under concurrent playback.
 ./internal/userstore/pgstore TestPartyHistoryAndProfileRemovalDB
