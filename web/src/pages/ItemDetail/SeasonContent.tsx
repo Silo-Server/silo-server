@@ -98,6 +98,7 @@ export default function SeasonContent({
             firstUnwatched.air_date,
             firstUnwatched.season_number,
             firstUnwatched.episode_number,
+            firstUnwatched.episode_number_end,
           ),
           poster_url: item.poster_url,
           poster_thumbhash: item.poster_thumbhash,
@@ -118,7 +119,10 @@ export default function SeasonContent({
 
   const breadcrumb = (
     <DetailBreadcrumb
-      segments={[{ label: seriesTitle, href: seriesHref }, { label: seasonIndicator }]}
+      segments={[
+        { label: seriesTitle, href: seriesHref, itemType: "series" },
+        { label: seasonIndicator },
+      ]}
     />
   );
 
@@ -129,6 +133,7 @@ export default function SeasonContent({
       <div className="px-4 py-6 sm:px-6 sm:py-10 lg:px-12">
         <ViewTransitionLink
           to={seriesHref}
+          itemType="series"
           up
           className="text-muted-foreground hover:text-foreground text-sm"
         >

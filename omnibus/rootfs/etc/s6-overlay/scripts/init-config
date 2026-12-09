@@ -111,12 +111,13 @@ if [[ -z "${DATABASE_URL:-}${DATABASE_URL_FILE:-}" ]]; then
     : > "$STATE_DIR/postgres.network"
     postgres_state="bundled, open to nodes"
   fi
-  # Tune the bundled cluster by default, within half the container's memory,
-  # since Silo shares the container with it. A database of the deployment's
-  # own keeps Silo's default, which leaves it alone.
+  # Tune the bundled cluster by default, within a quarter of the container's
+  # memory, since Silo shares the container with FFmpeg, Redis, and optionally
+  # Meilisearch, while the OS page cache still caches database pages reclaimably.
+  # A database of the deployment's own keeps Silo's default, which leaves it alone.
   [[ -n "${POSTGRES_TUNE:-}${SILO_POSTGRES_TUNE:-}" ]] || export_env POSTGRES_TUNE auto
   [[ -n "${POSTGRES_TUNE_MEMORY_BUDGET_PERCENT:-}${SILO_POSTGRES_TUNE_MEMORY_BUDGET_PERCENT:-}" ]] ||
-    export_env POSTGRES_TUNE_MEMORY_BUDGET_PERCENT 50
+    export_env POSTGRES_TUNE_MEMORY_BUDGET_PERCENT 25
 else
   # Not the URL itself: it can carry a password.
   postgres_state="external"

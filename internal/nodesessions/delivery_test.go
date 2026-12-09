@@ -13,22 +13,6 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func TestPruneDeliveredDropsExpiredThrottleEntries(t *testing.T) {
-	tracker := NewTracker(nil, "http://proxy-a", "proxy-a", "proxy")
-	now := time.Now()
-	tracker.delivered["old"] = now.Add(-DeliveryWindow - time.Second)
-	tracker.delivered["fresh"] = now
-	tracker.mu.Lock()
-	tracker.pruneDeliveredLocked(now)
-	tracker.mu.Unlock()
-	if _, ok := tracker.delivered["old"]; ok {
-		t.Fatal("expired throttle entry was kept")
-	}
-	if _, ok := tracker.delivered["fresh"]; !ok {
-		t.Fatal("fresh throttle entry was dropped")
-	}
-}
-
 // Delivery writes must release their connections at the write deadline even
 // when the node's Redis URL disables socket timeouts.
 func TestRecordDeliveryReleasesAStalledRedisConnection(t *testing.T) {

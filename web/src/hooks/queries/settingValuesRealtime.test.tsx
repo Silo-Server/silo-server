@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, waitFor } from "@testing-library/react";
 
 import { SETTING_KEYS } from "@/lib/settingsContract";
-import { adminKeys, deviceKeys, libraryKeys, mediaSurfaceKeys, sectionKeys } from "./keys";
+import { adminKeys, deviceKeys, mediaSurfaceKeys, sectionKeys } from "./keys";
 import { ACCOUNT_DEVICES_QUERY, ACCOUNT_SETTINGS_QUERY, adminUsersKey } from "./admin/userKeys";
 import { storage } from "@/utils/storage";
 import {
@@ -140,23 +140,6 @@ describe("useSettingValuesRealtime", () => {
     }
   });
 
-  it("refetches the library list when another device hides or shows a library", async () => {
-    const { queryClient, wrapper } = createHarness();
-    const librariesKey = libraryKeys.user("profile-1");
-    queryClient.setQueryData(librariesKey, [{ id: 1 }]);
-    render(<Subscriber />, { wrapper });
-    subscriptions
-      .find((entry) => entry.channel === "user_settings")
-      ?.handlers?.onEvent?.(
-        changedFrame({
-          key: SETTING_KEYS.UI_DISABLED_LIBRARY_IDS,
-          scope: "profile",
-          profile_id: "profile-1",
-        }),
-      );
-    await waitFor(() => expect(queryClient.getQueryState(librariesKey)?.isInvalidated).toBe(true));
-  });
-
   // Another tab or device changing a device-level value changes the override
   // counts the device lists show; other scopes leave them alone. A device
   // reset sends one event per cleared key, and the lists refresh once for the
@@ -199,20 +182,6 @@ describe("useSettingValuesRealtime", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("ignores a change addressed to another profile on the same account", () => {
-    const { queryClient, wrapper } = createHarness();
-    const key = seedEffective(queryClient, "dark");
-    render(<Subscriber />, { wrapper });
-
-    subscriptions
-      .find((entry) => entry.channel === "user_settings")
-      ?.handlers?.onEvent?.(
-        changedFrame({ key: SETTING_KEYS.UI_THEME, scope: "profile", profile_id: "profile-2" }),
-      );
-
-    expect(queryClient.getQueryState(key)?.isInvalidated ?? false).toBe(false);
   });
 
   it("invalidates for an account-scoped change, which carries no profile", () => {

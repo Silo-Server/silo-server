@@ -34,7 +34,7 @@ func TestBrandingAssetConditionalVersionAndHead(t *testing.T) {
 	h := brandingHandler()
 	path := Prefix + "/branding/assets/favicon?v=abc.svg"
 	got := do(t, h, "GET", path, "", map[string]string{"Accept": "image/svg+xml"})
-	if got.Code != 200 || got.Header().Get("Content-Type") != "image/svg+xml" || !strings.HasPrefix(got.Body.String(), "<svg") || got.Header().Get("ETag") != `"abc.svg"` || !strings.Contains(got.Header().Get("Cache-Control"), "immutable") || got.Header().Get("Content-Security-Policy") != branding.AssetContentSecurityPolicy || got.Header().Get("X-Content-Type-Options") != "nosniff" {
+	if got.Code != 200 || got.Header().Get("Content-Type") != "image/svg+xml" || !strings.HasPrefix(got.Body.String(), "<svg") || got.Header().Get("ETag") != `"abc.svg"` || got.Header().Get("Cache-Control") != "public, max-age=2592000, immutable" || got.Header().Get("Content-Security-Policy") != branding.AssetContentSecurityPolicy || got.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal(got.Code, got.Header(), got.Body.String())
 	}
 	head := do(t, h, "HEAD", path, "", nil)

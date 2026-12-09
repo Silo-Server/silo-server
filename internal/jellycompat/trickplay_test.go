@@ -2,7 +2,6 @@ package jellycompat
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,11 +30,6 @@ func (f *fakeTrickplaySheets) OpenSheet(_ context.Context, fileID, width, index 
 	return io.NopCloser(strings.NewReader("jpeg")), `"7-` + string(rune('0'+index)) + `"`, true, nil
 }
 
-// movieOwner says every media source belongs to movie-1.
-type movieOwner struct{}
-
-func (movieOwner) PlayableContentID(context.Context, int) (string, error) { return "movie-1", nil }
-
 func getWithToken(router http.Handler, path string, header ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.Header.Set("X-Emby-Token", "token")
@@ -45,11 +39,4 @@ func getWithToken(router http.Handler, path string, header ...string) *httptest.
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec
-}
-
-// listFailingPlayStore fails every listing of a token's plays.
-type listFailingPlayStore struct{ CompatPlaybackStore }
-
-func (listFailingPlayStore) ListActiveForToken(context.Context, string) ([]PlaybackSession, error) {
-	return nil, errors.New("database unavailable")
 }

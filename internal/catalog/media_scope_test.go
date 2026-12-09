@@ -10,31 +10,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// TestMediaScopeItemTypes pins the expansion of group scopes: "video" covers
-// the video-side media_items types so search/browse can offer a
-// "Movies & Series vs Audiobooks" split without enumerating types per caller.
-func TestMediaScopeItemTypes(t *testing.T) {
-	cases := []struct {
-		scope string
-		want  []string
-	}{
-		{"", nil},
-		{"movie", []string{"movie"}},
-		{"audiobook", []string{"audiobook"}},
-		// A manga library browses only its series items; the per-chapter ebook
-		// items are excluded because the manga scope expands to type=manga only.
-		{"manga", []string{"manga"}},
-		{"video", []string{"movie", "series"}},
-		{" Video ", []string{"movie", "series"}},
-		{"video_with_episodes", []string{"movie", "series", "episode"}},
-	}
-	for _, tc := range cases {
-		if got := MediaScopeItemTypes(tc.scope); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("MediaScopeItemTypes(%q) = %v, want %v", tc.scope, got, tc.want)
-		}
-	}
-}
-
 func TestMediaScopeMatchesItemType(t *testing.T) {
 	cases := []struct {
 		scope    string

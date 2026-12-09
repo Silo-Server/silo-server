@@ -2,6 +2,7 @@ package playback
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -38,19 +39,57 @@ func pinNVENCOutputSize(args []string, start int, opts TranscodeOpts) []string {
 	for i := start; i+1 < len(args); i++ {
 		switch args[i] {
 		case videoFilterOption:
-			args[i+1] += "," + pin
+			if !nvencGraphPinsExactSize(args[i+1], width, height) {
+				args[i+1] += "," + pin
+			}
 		case videoFilterComplexOption:
 			graph, found := strings.CutSuffix(args[i+1], nvencFilterComplexOutput)
 			if !found {
 				return args
 			}
-			args[i+1] = graph + "," + pin + nvencFilterComplexOutput
+			if !nvencGraphPinsExactSize(graph, width, height) {
+				args[i+1] = graph + "," + pin + nvencFilterComplexOutput
+			}
 		default:
 			continue
 		}
 		return append(args, "-noautoscale")
 	}
 	return args
+}
+
+// nvencGraphPinsExactSize reports whether the final filter stage in graph is
+// already a CUDA scaler pinned to exact w=width and h=height, so
+// pinNVENCOutputSize only needs to emit -noautoscale without appending a
+// redundant second scale_cuda stage.
+func nvencGraphPinsExactSize(graph string, width, height int) bool {
+	stage := graph
+	if idx := strings.LastIndexAny(stage, ",;"); idx >= 0 {
+		stage = stage[idx+1:]
+	}
+	for strings.HasPrefix(stage, "[") {
+		end := strings.IndexByte(stage, ']')
+		if end < 0 {
+			break
+		}
+		stage = stage[end+1:]
+	}
+	name, paramStr, ok := strings.Cut(stage, "=")
+	if !ok || (name != "scale_cuda" && name != siloScaleCUDAFilterName) {
+		return false
+	}
+	wantW := "w=" + strconv.Itoa(width)
+	wantH := "h=" + strconv.Itoa(height)
+	var hasW, hasH bool
+	for part := range strings.SplitSeq(paramStr, ":") {
+		switch part {
+		case wantW:
+			hasW = true
+		case wantH:
+			hasH = true
+		}
+	}
+	return hasW && hasH
 }
 
 // nvencOutputSize returns the size an NVENC graph gives the source's frames:

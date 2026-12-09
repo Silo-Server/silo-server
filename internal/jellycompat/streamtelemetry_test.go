@@ -129,22 +129,6 @@ func (f compatTelemetryFixture) get(t *testing.T, method, url string, headers ma
 	return compatResponse{status: resp.StatusCode, body: string(buf)}
 }
 
-// playSessions exposes the fixture's compat play sessions so a test can assert
-// telemetry is NOT keyed on their ids.
-func (f compatTelemetryFixture) playSessions() []PlaybackSession {
-	store, ok := f.store.(*PlaybackSessionStore)
-	if !ok {
-		return nil
-	}
-	store.mu.RLock()
-	defer store.mu.RUnlock()
-	out := make([]PlaybackSession, 0, len(store.sessions))
-	for _, play := range store.sessions {
-		out = append(out, play)
-	}
-	return out
-}
-
 // Rejected requests create no logical activity. Where the rejection happens
 // decides whether they are observed at all, and both halves are worth pinning:
 // PlaybackSessionAuth is mounted as middleware OUTSIDE the per-route observer

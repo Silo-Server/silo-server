@@ -722,6 +722,21 @@ export default function AISettings() {
 
   const providers = providerList.data?.providers ?? [];
   const providerTypes = providerList.data?.types ?? [];
+  // Like the stored providers, the plan is listed only once it is set up: it
+  // serves text, or an account still holds its sign-in. Otherwise it is
+  // offered under Add provider. Signing out keeps the account in the status
+  // list as needing login, so needs_login accounts don't count. While the plan
+  // isn't serving text, the row names that account, the active one first.
+  const signedInAccounts = (connection.data?.accounts ?? []).filter(
+    (account) => !account.needs_login,
+  );
+  const listedAccount =
+    authMode === "chatgpt"
+      ? authenticatedAccount
+      : (signedInAccounts.find(
+          (account) => account.client_id === connection.data?.active_client_id,
+        ) ?? signedInAccounts[0]);
+  const showChatGPTRow = authMode === "chatgpt" || (chatGPTSupported && !!listedAccount);
   const chatModel = currentModel;
   const textProviderID = value("ai.text_provider_id");
   const speechProviderID = value("ai.speech_provider_id");
@@ -926,9 +941,9 @@ export default function AISettings() {
               types={providerTypes}
               onChooseChatGPT={chatGPTSupported ? openChatGPTSetup : undefined}
               leading={
-                chatGPTSupported || authMode === "chatgpt" ? (
+                showChatGPTRow ? (
                   <ChatGPTProviderRow
-                    email={authenticatedAccount?.email}
+                    email={listedAccount?.email}
                     inUse={authMode === "chatgpt"}
                     onManage={openChatGPTSetup}
                   />

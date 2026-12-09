@@ -327,26 +327,3 @@ func TestRefreshMetadataTask_KeepsTheBatchThroughOneFailedRenewal(t *testing.T) 
 		t.Fatalf("refreshed targets = %d, want %d", got, len(candidates))
 	}
 }
-
-// sidecarCheckingRefresher also re-applies changed local sidecars, failing
-// the check for one target and re-anchoring another.
-type sidecarCheckingRefresher struct {
-	fakeMetadataRefresher
-	checkMu sync.Mutex
-	checks  []string
-}
-
-func (f *sidecarCheckingRefresher) CheckLocalSidecarTarget(_ context.Context, targetType, contentID string) (string, error) {
-	f.checkMu.Lock()
-	defer f.checkMu.Unlock()
-	f.checks = append(f.checks, targetType+":"+contentID)
-	switch contentID {
-	case "broken":
-		return contentID, errors.New("sidecar read failed")
-	case "reanchored":
-		return "reanchored-new", nil
-	case "moved":
-		return "", nil
-	}
-	return contentID, nil
-}

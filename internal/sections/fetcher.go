@@ -1670,6 +1670,23 @@ func (f *Fetcher) fetchUserCollection(ctx context.Context, s ResolvedSection, li
 // catalog resolver uses for personal sources.
 const personalListFetchLimit = 10000
 
+type skipWatchlistPromotionKey struct{}
+
+// WithoutWatchlistPromotion marks a fetch as a read that must not change the
+// profile's watchlist: a watchlist row then lists the watchlist as stored,
+// without first moving titles the library has since gained onto it. An
+// administrator previewing another profile's row uses it. It travels on the
+// context because a recipe row reaches the fetcher again through the recipe
+// bridge, which builds its own ResolvedSection.
+func WithoutWatchlistPromotion(ctx context.Context) context.Context {
+	return context.WithValue(ctx, skipWatchlistPromotionKey{}, true)
+}
+
+func watchlistPromotionAllowed(ctx context.Context) bool {
+	skip, _ := ctx.Value(skipWatchlistPromotionKey{}).(bool)
+	return !skip
+}
+
 // fetchPersonalListSection resolves watchlist and favorites sections from the
 // profile's user store, preserving the stored list order and honoring the
 // section's optional filter_type / library filters.
@@ -1686,7 +1703,7 @@ func (f *Fetcher) fetchPersonalListSection(ctx context.Context, s ResolvedSectio
 	var listed []catalog.PersonalListEntry
 	switch s.SectionType {
 	case SectionWatchlist:
-		if f.WatchlistPromoter != nil {
+		if f.WatchlistPromoter != nil && watchlistPromotionAllowed(ctx) {
 			promoteAccess := filter
 			promoteAccess.UserID, promoteAccess.ProfileID = userID, profileID
 			f.WatchlistPromoter.PromoteWatchlist(ctx, promoteAccess)

@@ -37,17 +37,6 @@ func largeTestJPEG(t testing.TB, width, height int) []byte {
 	return buf.Bytes()
 }
 
-func BenchmarkThumbhashLargeJPEG(b *testing.B) {
-	data := largeTestJPEG(b, 6000, 4000)
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		if _, err := Thumbhash(data); err != nil {
-			b.Fatalf("Thumbhash: %v", err)
-		}
-	}
-}
-
 func testPNG(t *testing.T, width, height int) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, width, height))

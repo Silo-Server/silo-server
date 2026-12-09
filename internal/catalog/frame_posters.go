@@ -33,37 +33,48 @@ type PendingFramePoster struct {
 // be decoded, otherwise until its retry time, whichever server recorded it.
 //
 // The empty poster_path is an equality probe on idx_media_items_poster_path_gc,
-// so the scan reads only the items with no poster, and each of them joins its
-// files through the content_id index and their artifacts through the primary
-// key. The other-library check probes idx_media_files_active_content_folder
-// (spansLibrariesSQL).
+// so the scan reads only the items with no poster. For each item, a single
+// LATERAL pass over its live main files checks that all of them belong to one
+// library (MIN = MAX over media_folder_id, which is NOT NULL) and picks the
+// lowest-id eligible, unblocked file, avoiding a self-join on media_files and
+// letting ORDER BY mi.content_id LIMIT stop once the batch is filled.
 func (r *ItemRepository) ListPendingFramePosters(ctx context.Context, failures mediaartifact.Key, limit int) ([]PendingFramePoster, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT DISTINCT ON (mi.content_id)
-			mi.content_id, mi.poster_source_path, f.id, f.duration::int, `+frameKeySQL+`
+		SELECT mi.content_id, mi.poster_source_path, f.id, f.duration::int, `+frameKeySQL+`
 		FROM media_items mi
-		JOIN media_files f ON f.content_id = mi.content_id
-			AND f.episode_id IS NULL AND f.extra_id IS NULL AND f.missing_since IS NULL
-			AND f.duration > 0 AND f.file_size IS NOT NULL
-		JOIN media_folders folder ON folder.id = f.media_folder_id AND folder.enabled
-		LEFT JOIN media_intro_fingerprints art
-			ON art.media_file_id = f.id
-			AND art.algorithm_version = $2
-			AND art.config_hash = $3
-			AND art.kind = $4
+		JOIN LATERAL (
+			SELECT mf.id, mf.duration, mf.file_size, mf.file_modified_at
+			FROM (
+				SELECT mf.id, mf.duration, mf.file_hash, mf.file_size, mf.file_modified_at, mf.media_folder_id,
+					MIN(mf.media_folder_id) OVER () AS min_folder_id,
+					MAX(mf.media_folder_id) OVER () AS max_folder_id
+				FROM media_files mf
+				WHERE mf.content_id = mi.content_id
+					AND mf.episode_id IS NULL AND mf.extra_id IS NULL AND mf.missing_since IS NULL
+			) mf
+			JOIN media_folders folder ON folder.id = mf.media_folder_id AND folder.enabled
+			LEFT JOIN media_intro_fingerprints art
+				ON art.media_file_id = mf.id
+				AND art.algorithm_version = $2
+				AND art.config_hash = $3
+				AND art.kind = $4
+			WHERE mf.min_folder_id = mf.max_folder_id
+				AND mf.duration > 0 AND mf.file_size IS NOT NULL
+				AND NOT COALESCE(
+					art.file_hash = COALESCE(mf.file_hash, '')
+					AND art.file_size = mf.file_size
+					AND art.duration_seconds = mf.duration
+					AND (art.status = $5 OR (art.status = $6 AND art.retry_after > NOW())),
+					false)
+			ORDER BY mf.id
+			LIMIT 1
+		) f ON true
 		WHERE mi.poster_path = ''
 			AND mi.type = 'movie'
 			AND (mi.poster_source_path = '' OR starts_with(mi.poster_source_path, $1))
 			AND mi.status IS DISTINCT FROM 'pending'
 			AND NOT `+itemSlotLockedSQL("mi.locked_fields", fieldPosterLocked)+`
-			AND NOT `+spansLibrariesSQL("mi.content_id")+`
-			AND NOT COALESCE(
-				art.file_hash = COALESCE(f.file_hash, '')
-				AND art.file_size = f.file_size
-				AND art.duration_seconds = f.duration
-				AND (art.status = $5 OR (art.status = $6 AND art.retry_after > NOW())),
-				false)
-		ORDER BY mi.content_id, f.id
+		ORDER BY mi.content_id
 		LIMIT $7`,
 		StillSourceFramePrefix, failures.AlgorithmVersion, failures.ConfigHash, failures.Kind,
 		mediaartifact.StatusUnusable, mediaartifact.StatusFailed, limit)
@@ -158,15 +169,12 @@ const frameSourcePatternSQL = `'frame:%'`
 
 // spansLibrariesSQL holds when the item whose content_id is contentID has
 // live main files in more than one library, enabled or not, whatever state
-// the files are in. Both sides probe idx_media_files_active_content_folder
-// (content_id, media_folder_id WHERE missing_since IS NULL).
+// the files are in. It probes idx_media_files_active_content_folder once per
+// item (avoiding a correlated self-join that can plan quadratically before
+// ANALYZE).
 func spansLibrariesSQL(contentID string) string {
-	return `EXISTS (
-				SELECT 1 FROM media_files a
-				JOIN media_files b ON b.content_id = a.content_id
-					AND b.media_folder_id <> a.media_folder_id
-					AND b.missing_since IS NULL AND b.episode_id IS NULL AND b.extra_id IS NULL
-				WHERE a.content_id = ` + contentID + `
-					AND a.missing_since IS NULL AND a.episode_id IS NULL AND a.extra_id IS NULL
-			)`
+	return `(SELECT COUNT(DISTINCT mf.media_folder_id) > 1
+				FROM media_files mf
+				WHERE mf.content_id = ` + contentID + `
+					AND mf.missing_since IS NULL AND mf.episode_id IS NULL AND mf.extra_id IS NULL)`
 }

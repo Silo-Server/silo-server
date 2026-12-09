@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 const (
@@ -57,6 +59,74 @@ type QueryExecutor struct {
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
 	items, total, _, err := e.PreviewPage(ctx, def, access, limit, 0, true)
 	return items, total, err
+}
+
+// MatchTitleIDs returns up to limit movie and series content IDs matching def
+// under access (honoring def.Limit when smaller). Scopes that cannot hold
+// movies or series (episode, audiobook, ebook, manga) still validate def and
+// return an empty slice without querying.
+func (e *QueryExecutor) MatchTitleIDs(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]string, error) {
+	if e == nil || e.Pool == nil {
+		return nil, errors.New("query executor requires a database pool")
+	}
+	return e.MatchTitleIDsWith(ctx, e.Pool, def, access, limit)
+}
+
+// MatchTitleIDsWith runs MatchTitleIDs against q (for example a *pgxpool.Pool
+// or an open pgx.Tx snapshot).
+func (e *QueryExecutor) MatchTitleIDsWith(ctx context.Context, q rowQuerier, def QueryDefinition, access AccessFilter, limit int) ([]string, error) {
+	if e == nil || q == nil {
+		return nil, errors.New("query executor requires a database queryer")
+	}
+	explicitLimit := def.Limit != nil && *def.Limit > 0 && *def.Limit < DefaultSmartCollectionItemLimit
+	def = ApplySmartCollectionItemLimit(def.Normalize())
+	allowPersonalized := strings.TrimSpace(access.ProfileID) != ""
+	if err := def.ValidateWithOptions(allowPersonalized, allowPersonalized); err != nil {
+		return nil, err
+	}
+	effectiveScope := e.Scope
+	if effectiveScope == "" {
+		effectiveScope = def.MediaScope
+	}
+	if effectiveScope != "" && effectiveScope != MediaScopeVideo && !userstore.AllowableTitleType(effectiveScope) {
+		return []string{}, nil
+	}
+	if limit <= 0 {
+		return []string{}, nil
+	}
+	effectiveLimit := limit
+	if def.Limit != nil && *def.Limit > 0 && *def.Limit < effectiveLimit {
+		effectiveLimit = *def.Limit
+	}
+	plan, err := e.buildPreviewPagePlan(def, access, effectiveLimit, 0)
+	if err != nil {
+		return nil, err
+	}
+	// For an uncapped mixed-scope query, narrow to movies and series in SQL so
+	// non-allowable types (ebooks, audiobooks, manga) cannot fill the scan cap
+	// before Go filters them out. An explicit def.Limit keeps exact top-N order.
+	filterTitleTypes := effectiveScope == "" && !explicitLimit
+	sql, args := plan.titleIDsSQL(filterTitleTypes)
+	rows, err := q.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("querying matched title ids: %w", err)
+	}
+	defer rows.Close()
+
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id, itemType string
+		if err := rows.Scan(&id, &itemType); err != nil {
+			return nil, fmt.Errorf("scanning matched title id: %w", err)
+		}
+		if userstore.AllowableTitleType(itemType) {
+			ids = append(ids, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating matched title ids: %w", err)
+	}
+	return ids, nil
 }
 
 // Count answers how many items def matches for the viewer, capped at def.Limit,
@@ -255,6 +325,36 @@ func (p previewPagePlan) countSQL() (string, []any) {
 	sql := fmt.Sprintf(
 		"%sSELECT COUNT(*) FROM (SELECT 1 %s %s) sub",
 		withClause, p.fromClauseCount, p.whereClause,
+	)
+	return sql, args
+}
+
+func (p previewPagePlan) titleIDsSQL(filterTitleTypes bool) (string, []any) {
+	args := append([]any{}, p.cteArgs...)
+	args = append(args, p.args...)
+	args = append(args, p.sortArgs...)
+	args = append(args, p.limit)
+	whereClause := p.whereClause
+	if filterTitleTypes {
+		typeArgIdx := len(args) + 1
+		args = append(args, userstore.AllowanceTitleTypes)
+		if strings.TrimSpace(whereClause) == "" {
+			whereClause = fmt.Sprintf("WHERE mi.type = ANY($%d)", typeArgIdx)
+		} else {
+			whereClause = fmt.Sprintf("%s AND mi.type = ANY($%d)", whereClause, typeArgIdx)
+		}
+	}
+	withClause := ""
+	if len(p.ctes) > 0 {
+		withClause = "WITH " + strings.Join(p.ctes, ",\n") + "\n"
+	}
+	sql := fmt.Sprintf(
+		`%sSELECT mi.content_id, mi.type %s %s %s LIMIT $%d`,
+		withClause,
+		p.fromClausePaged,
+		whereClause,
+		p.orderBy,
+		p.limitArgIdx,
 	)
 	return sql, args
 }
