@@ -22,13 +22,6 @@ import {
 } from "./components/UnavailableEpisodeCards";
 import type { EpisodeGridExtra } from "./components/SeasonEpisodeGrid";
 
-/**
- * The cards a season's episode grid shows for episodes the library has no file
- * for: upcoming episodes, missing ones (runs of more than three folded into a
- * stack), and the season request a missing card offers. Requests name seasons,
- * so the request asks for this season; the server's request state for it
- * decides whether a card offers it.
- */
 /** The season whose episodes the grid lists: a season page's item, or a single-season show's only season. */
 export interface UnavailableEpisodesSeason {
   content_id: string;
@@ -36,6 +29,14 @@ export interface UnavailableEpisodesSeason {
   poster_url?: string;
   series_id?: string | null;
 }
+
+/**
+ * The cards a season's episode grid shows for episodes the library has no file
+ * for: upcoming episodes, missing ones (runs of more than three folded into a
+ * stack), and the season request a missing card offers. Requests name seasons,
+ * so the request asks for this season; the server's request state for it
+ * decides whether a card offers it.
+ */
 
 export function useUnavailableEpisodeCards(
   item: UnavailableEpisodesSeason,
@@ -75,15 +76,12 @@ export function useUnavailableEpisodeCards(
     libraryId,
     Boolean(profile?.id) && split.missing.length > 0,
   );
-  const seasonNumber = item.season_number ?? 0;
+  // The server never offers season 0 (specials), so the season is numbered.
   const request: MissingRequestState =
     seasonRequest.kind === "requestable"
       ? {
           kind: "requestable",
-          seasonLabel:
-            seasonNumber === 0
-              ? t("web.detail.seasons.specials")
-              : t("web.detail.seasons.numbered", { season: seasonNumber }),
+          seasonLabel: t("web.detail.seasons.numbered", { season: item.season_number ?? 0 }),
           pending: seasonRequest.pending,
           onRequest: seasonRequest.request,
         }
