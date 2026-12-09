@@ -617,7 +617,7 @@ function NodeFoldersLine({
       <span className="text-warning font-medium">{label}</span>
       {folders.map((folder) => (
         <span key={folder} dir="ltr" className="text-muted-foreground font-mono">
-          {folder}
+          <PathText path={folder} />
         </span>
       ))}
     </div>
