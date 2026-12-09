@@ -3819,10 +3819,11 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 		result, err = s.Process(ctx, req)
 	}
 	if err != nil {
-		if result != nil && result.ContentID != "" {
+		if result != nil && result.ContentID != "" && result.ContentID != contentID {
 			// The refresh moved the item before it failed: the failure is
 			// the moved item's.
-			contentID = result.ContentID
+			s.recordMovedRefreshFailure(ctx, result.ContentID, err, incrementDebtAttempt)
+			return err
 		}
 		s.recordRefreshFailure(ctx, contentID, err, incrementDebtAttempt)
 		return err
@@ -4569,6 +4570,28 @@ func refreshTargetKey(targetType, contentID string) string {
 func refreshFailureLeavesNoDebt(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
 		errors.Is(err, access.ErrMetadataCurationScope)
+}
+
+// recordMovedRefreshFailure records a refresh failure on the row the refresh
+// moved the item to. A merge can move it onto an item another worker holds a
+// live refresh claim on; recording the failure on its debt row would end that
+// claim (MarkFailure clears the lease), so that worker's refresh could run
+// twice. The failure still counts on the item, and the claim holder settles
+// the debt row.
+func (s *MetadataService) recordMovedRefreshFailure(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt bool) {
+	if s != nil && s.refreshDebtRepo != nil && s.itemRepo != nil && refreshErr != nil && !refreshFailureLeavesNoDebt(refreshErr) {
+		if debt, err := s.refreshDebtRepo.Get(ctx, contentID); err == nil && debt != nil &&
+			debt.ClaimedAt != nil && debt.LeaseExpiresAt != nil && debt.LeaseExpiresAt.After(time.Now()) {
+			if err := s.itemRepo.IncrementRefreshFailure(ctx, contentID); err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
+				slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
+					"content_id", contentID,
+					"refresh_error", refreshErr,
+					"error", err)
+			}
+			return
+		}
+	}
+	s.recordRefreshFailure(ctx, contentID, refreshErr, incrementDebtAttempt)
 }
 
 func (s *MetadataService) recordRefreshFailure(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt bool) {
