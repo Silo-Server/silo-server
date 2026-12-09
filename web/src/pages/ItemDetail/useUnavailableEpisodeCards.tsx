@@ -47,6 +47,13 @@ export function useUnavailableEpisodeCards(
   // The stack a Fold card just folded: it takes focus back, as the Fold card
   // that had it is gone.
   const [refocus, setRefocus] = useState<string | null>(null);
+  // The page can move to another season without remounting: start it folded.
+  const [stateSeason, setStateSeason] = useState(item.content_id);
+  if (stateSeason !== item.content_id) {
+    setStateSeason(item.content_id);
+    setUnfolded(new Set());
+    setRefocus(null);
+  }
 
   const split = episodesLoading
     ? { upcoming: [], missing: [] }
