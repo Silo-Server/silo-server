@@ -3240,7 +3240,7 @@ func episodeTargetConditions(contentIDs []string, libraryID *int, libraryIDs []i
 		// configured with a library the viewer can't see must not count its file.
 		fileFilter = collectionRailQueryAccess(filter, libraryID, libraryIDs)
 		fileFilter.AllowedLibraryIDs = narrowLibraryScope(fileFilter.AllowedLibraryIDs, filter.AllowedLibraryIDs)
-		conditions = append(conditions, episodeInLibrariesSQL(fileFilter, bind))
+		conditions = append(conditions, episodeHasPresentFileInLibrariesSQL(fileFilter, bind))
 	}
 	// An episode with no version within the viewer's playback-quality ceiling
 	// cannot start, so it makes no card.
@@ -3250,13 +3250,13 @@ func episodeTargetConditions(contentIDs []string, libraryID *int, libraryIDs []i
 	return conditions, args, true
 }
 
-// episodeInLibrariesSQL requires episode e to belong to a library filter
+// episodeHasPresentFileInLibrariesSQL requires episode e to belong to a library filter
 // allows, with a present file, linked or spanning, serving it there. A scan
 // keeps an episode whose last file is deleted but drops that membership; a
 // playback that finds the file gone only marks it missing, so the membership
 // stays until the next scan and the file check covers the gap. The check runs
 // only for memberships in scope, against their own folder.
-func episodeInLibrariesSQL(filter catalog.AccessFilter, bind func(any) int) string {
+func episodeHasPresentFileInLibrariesSQL(filter catalog.AccessFilter, bind func(any) int) string {
 	conditions := []string{"el.episode_id = e.content_id", "NOT (" + catalog.NoServingEpisodeFileSQL + ")"}
 	if filter.AllowedLibraryIDs != nil {
 		conditions = append(conditions, fmt.Sprintf("el.media_folder_id = ANY($%d)", bind(filter.AllowedLibraryIDs)))
