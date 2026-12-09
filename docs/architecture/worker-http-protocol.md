@@ -666,21 +666,27 @@ playlist, so a playlist never goes out chunked.
 
 A relay that passes the playlist through (the proxy, and the API relay when it
 has no stream token to re-inject) sends upstream the viewer's weights for zstd,
-br, gzip and identity, dropping codings the viewer refuses, and forwards the
-node's body, coding and length unchanged. The node's choice is therefore a
-coding the viewer accepts, or identity, and the relay never decodes it. Setting
-the field also stops Go's transport from adding `gzip` itself, which would
-decode the answer and drop its length. The API relay that re-injects the token
-reads the body, so it leaves the field to Go's transport: the node sends gzip,
-the transport decodes it, and the rewritten playlist is encoded again for the
-viewer.
+br, gzip and identity, dropping codings the viewer refuses. Setting the field
+also stops Go's transport from adding `gzip` itself, which would decode the
+answer and drop its length. When the node answers in a coding the viewer
+accepts, the relay forwards its body, coding and length unchanged. When it does
+not, the relay decodes the playlist if needed and encodes it in the coding the
+viewer negotiates, with an exact length, or sends identity when the viewer
+accepts none of the three. A current node answers only in a coding from the
+relay's list, so in practice only an older node (below) takes that path. The
+API relay that re-injects the token reads the body, so it leaves the field to
+Go's transport: the node sends gzip, the transport decodes it, and the
+rewritten playlist is encoded again for the viewer.
 
-During a rolling upgrade, a relay from before this change asks the node for
-`gzip` or `identity`, and a node from before it answers the new relay's list
-with gzip (for playlists of 1 KiB or more) or identity. Neither mix sends a
-coding the viewer refused. A relay old enough to set no `Accept-Encoding` lets
-Go's transport add `gzip` and decode the answer, so its viewers get playlists
-without a length; upgrade relays before nodes.
+During a rolling upgrade, a node that predates zstd and br playlists gzips a
+playlist of 1 KiB or more when the relay's list admits gzip, and otherwise
+answers identity. A current relay encodes that identity answer again for a
+viewer that refuses identity, as above. A relay that predates them cannot: it
+asks the node for `gzip` or `identity` and forwards the answer unchanged, so a
+viewer that refuses both identity and gzip (`br, identity;q=0`, say) gets
+identity through it, whichever node answers. A relay old enough to set no
+`Accept-Encoding` lets Go's transport add `gzip` and decode the answer, so its
+viewers get playlists without a length. Upgrade relays before nodes.
 
 The proxy `/stream/v3` family remains a separate header-authenticated protocol.
 Each request requires an access JWT, a live login session and a stored grant owned
