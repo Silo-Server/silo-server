@@ -354,6 +354,72 @@ func artworkViewUnreadableNFO(t *testing.T, provider *Provider, root string) {
 	}
 }
 
+// An NFO that names an image the walk cannot examine (a path under a regular
+// file fails with ENOTDIR, as a failing mount fails with EIO) leaves that slot
+// unknown; an image that is not there leaves its slot known and empty.
+func artworkViewUnexaminableNFOImage(t *testing.T, provider *Provider, root string) {
+	dir := filepath.Join(root, "i", "Film (2020)")
+	writeFile(t, filepath.Join(dir, "Film (2020).mkv"), "video")
+	writeFile(t, filepath.Join(dir, "blocked"), "a file where a folder would be")
+	writeFile(t, filepath.Join(dir, "Film (2020).nfo"), `<movie><title>Film</title>
+		<thumb aspect="poster">blocked/poster.jpg</thumb>
+		<fanart><thumb>missing/fanart.jpg</thumb></fanart></movie>`)
+	view := provider.ItemArtworkView(context.Background(), artworkImageRequest(dir, []string{"Film (2020).mkv"}))
+	if got := view[metadata.ArtworkSlotPoster]; got.Known || len(got.Candidates) != 0 {
+		t.Errorf("poster = %+v, want unknown with no candidate: the NFO's image could not be examined", got)
+	}
+	if got := view[metadata.ArtworkSlotBackdrop]; !got.Known || len(got.Candidates) != 0 {
+		t.Errorf("backdrop = %+v, want known and empty: the NFO's image is not there", got)
+	}
+}
+
+// A link on the path to an NFO's image whose target is missing reads as a
+// missing file, but the target may only be unavailable (an unmounted share), so
+// the slot is not known to be empty. A plain missing file still is.
+func artworkViewDanglingNFOImageLink(t *testing.T, provider *Provider, root string) {
+	dir := filepath.Join(root, "k", "Film (2020)")
+	writeFile(t, filepath.Join(dir, "Film (2020).mkv"), "video")
+	writeFile(t, filepath.Join(dir, "Film (2020).nfo"), `<movie><title>Film</title>
+		<thumb aspect="poster">art/poster.jpg</thumb>
+		<thumb aspect="clearlogo">custom.png</thumb>
+		<fanart><thumb>missing/fanart.jpg</thumb></fanart></movie>`)
+	if err := os.Symlink(filepath.Join(root, "k", "unmounted"), filepath.Join(dir, "art")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.Symlink(filepath.Join(root, "k", "unmounted.png"), filepath.Join(dir, "custom.png")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	view := provider.ItemArtworkView(context.Background(), artworkImageRequest(dir, []string{"Film (2020).mkv"}))
+	if got := view[metadata.ArtworkSlotPoster]; got.Known || len(got.Candidates) != 0 {
+		t.Errorf("poster = %+v, want unknown with no candidate: the NFO's image is behind a link whose target is missing", got)
+	}
+	if got := view[metadata.ArtworkSlotLogo]; got.Known || len(got.Candidates) != 0 {
+		t.Errorf("logo = %+v, want unknown with no candidate: the NFO's image is a link whose target is missing", got)
+	}
+	if got := view[metadata.ArtworkSlotBackdrop]; !got.Known || len(got.Candidates) != 0 {
+		t.Errorf("backdrop = %+v, want known and empty: the NFO's image is not there", got)
+	}
+}
+
+// The same fault found the other way: the folder the NFO names its logo in cannot
+// be searched (EACCES), so the walk cannot tell whether the logo is there.
+func artworkViewUnsearchableNFOImageFolder(t *testing.T, provider *Provider, root string) {
+	skipIfPermissionsIgnored(t)
+	dir := filepath.Join(root, "j", "Film (2020)")
+	writeFile(t, filepath.Join(dir, "Film (2020).mkv"), "video")
+	writeFile(t, filepath.Join(dir, "Film (2020).nfo"),
+		`<movie><title>Film</title><thumb aspect="clearlogo">art/logo.png</thumb></movie>`)
+	writeFile(t, filepath.Join(dir, "art", "logo.png"), "logo")
+	setMode(t, filepath.Join(dir, "art"), 0)
+	view := provider.ItemArtworkView(context.Background(), artworkImageRequest(dir, []string{"Film (2020).mkv"}))
+	if got := view[metadata.ArtworkSlotLogo]; got.Known || len(got.Candidates) != 0 {
+		t.Errorf("logo = %+v, want unknown with no candidate: the NFO's image folder could not be searched", got)
+	}
+	if got := view[metadata.ArtworkSlotPoster]; !got.Known || len(got.Candidates) != 0 {
+		t.Errorf("poster = %+v, want known and empty: the NFO names no poster", got)
+	}
+}
+
 func artworkViewEmptyFolder(t *testing.T, provider *Provider, root string) {
 	dir := filepath.Join(root, "g", "Film")
 	writeFile(t, filepath.Join(dir, "Film.mkv"), "video")
@@ -383,6 +449,9 @@ func TestArtworkViewTierAndAuthority(t *testing.T) {
 		{"an unlistable extrafanart folder leaves the backdrop unknown", artworkViewUnlistableExtrafanart},
 		{"a dangling extrafanart link leaves the backdrop unknown", artworkViewDanglingExtrafanart},
 		{"an unreadable NFO leaves the slots it could name unknown", artworkViewUnreadableNFO},
+		{"an NFO image that cannot be examined leaves its slot unknown", artworkViewUnexaminableNFOImage},
+		{"an NFO image folder that cannot be searched leaves its slot unknown", artworkViewUnsearchableNFOImageFolder},
+		{"an NFO image behind a dangling link leaves its slot unknown", artworkViewDanglingNFOImageLink},
 		{"an empty folder is known to hold nothing", artworkViewEmptyFolder},
 	} {
 		t.Run(tc.name, func(t *testing.T) { tc.run(t, provider, root) })

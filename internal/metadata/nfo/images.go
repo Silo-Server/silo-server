@@ -150,14 +150,16 @@ func (p *Provider) discoverItemArt(ctx context.Context, req metadata.ImageReques
 		})
 		view[slot] = entry
 	}
-	if nfoArt.unreadable {
-		// The NFO could have named art for the slots sidecar files left empty.
-		for _, imageType := range nfoArtImageTypes {
-			slot := artworkSlotOfType(imageType)
-			if entry := view[slot]; len(entry.Candidates) == 0 {
-				entry.Known = false
-				view[slot] = entry
-			}
+	for _, imageType := range nfoArtImageTypes {
+		// The NFO could have named art for the slots sidecar files left empty,
+		// or named art that could not be examined.
+		if !nfoArt.unreadable && !slices.Contains(nfoArt.faulted, imageType) {
+			continue
+		}
+		slot := artworkSlotOfType(imageType)
+		if entry := view[slot]; len(entry.Candidates) == 0 {
+			entry.Known = false
+			view[slot] = entry
 		}
 	}
 	return append(images, nfoArt.images...), view

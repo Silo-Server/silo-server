@@ -2086,6 +2086,12 @@
 # scan checks of the libraries that mount their files.
 ./internal/metadata TestLocalArtworkConvergeDB
 
+# The scan check's target queries run on a scope that is one folder on one check
+# and a whole library on the next, so each run is planned for its values: no
+# named prepared statement holds one, which PostgreSQL would move to its generic
+# plan after five runs.
+./internal/metadata TestReconcileTargetsPlansEachRunDB
+
 # Local artwork that older builds refused for an inode change is requeued once,
 # and only after no live node still runs one; an admin's explicit re-read of a
 # running copy runs the job again after it, whether it succeeded or failed; and

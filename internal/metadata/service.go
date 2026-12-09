@@ -5209,8 +5209,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		}
 		written, persistErr := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
 		if !written {
-			if errors.Is(persistErr, errLocalSidecarBusy) {
-				// The series' artwork lock was taken: the refresh did not write.
+			if persistErr != nil {
+				// The refresh did not write: the series' artwork lock was taken,
+				// or the lock on its episode order writes could not be.
 				return persistErr
 			}
 			continue

@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
@@ -357,7 +358,11 @@ func (r *LocalSidecarRepository) ReconcileTargets(ctx context.Context, q reconci
 	default:
 		return nil, fmt.Errorf("reconciling artwork: unknown target type %q", q.TargetType)
 	}
-	rows, err := r.pool.Query(ctx, query, args...)
+	// Planned for each run: the scope is one folder on one check and a whole
+	// library on the next, and a prepared statement's generic plan, which
+	// PostgreSQL takes after five runs, did not finish a whole-library season
+	// or episode query on a 100,000-episode library within 180 s.
+	rows, err := r.pool.Query(ctx, query, database.PlanPerRunArgs(r.pool, args)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing %ss to reconcile in library %d: %w", q.TargetType, q.FolderID, err)
 	}

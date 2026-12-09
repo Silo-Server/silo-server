@@ -563,9 +563,10 @@ func selectionProviderImageWithoutProbe(t *testing.T) {
 	f.storeObservation(f.id, f.b, empty)
 	f.a.src.set(empty)
 
+	const remotePoster, remoteBackdrop = "https://image.example/poster.jpg", "https://image.example/backdrop.jpg"
 	remote := []RemoteImage{
-		{ProviderID: "tmdb", Type: ImagePoster, URL: "https://image.example/poster.jpg"},
-		{ProviderID: "tmdb", Type: ImageBackdrop, URL: "https://image.example/backdrop.jpg"},
+		{ProviderID: "tmdb", Type: ImagePoster, URL: remotePoster},
+		{ProviderID: "tmdb", Type: ImageBackdrop, URL: remoteBackdrop},
 	}
 	ctx := withLocalArtworkSearched(withLocalItemArtworkView(context.Background(), f.a.id, f.a.src, ImageRequest{}), localArtworkItem)
 	_, err := f.service.mergeAndPersist(ctx,
@@ -576,11 +577,11 @@ func selectionProviderImageWithoutProbe(t *testing.T) {
 		t.Fatalf("write in library A: %v", err)
 	}
 	item := f.item(f.id)
-	if isLocalImageSourcePath(item.PosterSourcePath) {
-		t.Errorf("poster source = %q, want the provider's image: B no longer offers its poster", item.PosterSourcePath)
+	if item.PosterSourcePath != remotePoster {
+		t.Errorf("poster source = %q, want the provider's image %q: B no longer offers its poster", item.PosterSourcePath, remotePoster)
 	}
-	if isLocalImageSourcePath(item.BackdropSourcePath) {
-		t.Errorf("backdrop source = %q, want the provider's image: B no longer offers its backdrop", item.BackdropSourcePath)
+	if item.BackdropSourcePath != remoteBackdrop {
+		t.Errorf("backdrop source = %q, want the provider's image %q: B no longer offers its backdrop", item.BackdropSourcePath, remoteBackdrop)
 	}
 	if got := f.extraBackdrops(f.id); len(got) != 0 {
 		t.Errorf("extra backdrops = %v, want none: B no longer offers them", got)

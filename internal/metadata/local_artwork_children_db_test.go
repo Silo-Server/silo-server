@@ -603,11 +603,44 @@ func childrenOrderSavedDuringWalkIsSeen(t *testing.T) {
 	}
 }
 
+// A direct refresh of a season or an episode returns the failure to take the
+// episode order writes lock: the refresh did not write, and an admin who asked
+// for it must not read that as "nothing to refresh". Canceling the refresh
+// while it reads the files makes the lock fail.
+func childrenDirectRefreshReturnsLockError(t *testing.T) {
+	for _, tc := range []struct {
+		name, targetType string
+		id               func(*seriesFixture) string
+	}{
+		{"season", metadata.RefreshTargetSeason, func(f *seriesFixture) string { return f.seasonID(1) }},
+		{"episode", metadata.RefreshTargetEpisode, func(f *seriesFixture) string { return f.episodeID(1) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSharedShowFixture(t, 1)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var walks atomic.Int32
+			f.watchWalks(func() {
+				walks.Add(1)
+				cancel()
+			})
+			err := f.service.RefreshTargetForLibrary(ctx, tc.targetType, tc.id(f), f.a.id)
+			if walks.Load() == 0 {
+				t.Fatal("the write walked no files, so the test reaches nothing")
+			}
+			if err == nil || errors.Is(err, metadata.ErrMetadataNotFound) {
+				t.Errorf("the refresh returned %v after the episode order writes lock failed, want the lock failure", err)
+			}
+		})
+	}
+}
+
 // Where the selector planned a child's art, no stored local source is held by a
 // probe of its folder: both libraries' observations say they offer no poster
 // and no still, their shares are not mounted here, so a probe could not tell,
 // and the provider's image takes both slots.
 func childrenProviderImageWithoutProbe(t *testing.T) {
+	const remoteSeasonPoster, remoteEpisodeStill = "tvdb://remote-season.jpg", "tvdb://remote-still.jpg"
 	f := newSharedShowFixture(t, 1)
 	ctx := context.Background()
 	if err := metadata.StoreEmptyChildObservationsForTest(ctx, f.repo, f.series, f.seasonID(1), f.episodeID(1), []int{f.a.id, f.b.id}); err != nil {
@@ -622,22 +655,22 @@ func childrenProviderImageWithoutProbe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load the show: %v", err)
 	}
-	if err := metadata.PersistRemoteChildArtForTest(ctx, f.service, series, f.a.id, 1, 1, "tvdb://remote-season.jpg", "tvdb://remote-still.jpg"); err != nil {
+	if err := metadata.PersistRemoteChildArtForTest(ctx, f.service, series, f.a.id, 1, 1, remoteSeasonPoster, remoteEpisodeStill); err != nil {
 		t.Fatalf("write the show's seasons and episodes in library A: %v", err)
 	}
 	season, err := f.seasons.GetByID(ctx, f.seasonID(1))
 	if err != nil {
 		t.Fatalf("load the season: %v", err)
 	}
-	if strings.HasPrefix(season.PosterSourcePath, "file://") {
-		t.Errorf("season poster source = %q, want the provider's image: no library offers its poster", season.PosterSourcePath)
+	if season.PosterSourcePath != remoteSeasonPoster {
+		t.Errorf("season poster source = %q, want the provider's image %q: no library offers its poster", season.PosterSourcePath, remoteSeasonPoster)
 	}
 	episode, err := f.episodes.GetByID(ctx, f.episodeID(1))
 	if err != nil {
 		t.Fatalf("load the episode: %v", err)
 	}
-	if strings.HasPrefix(episode.StillSourcePath, "file://") {
-		t.Errorf("episode still source = %q, want the provider's image: no library offers its still", episode.StillSourcePath)
+	if episode.StillSourcePath != remoteEpisodeStill {
+		t.Errorf("episode still source = %q, want the provider's image %q: no library offers its still", episode.StillSourcePath, remoteEpisodeStill)
 	}
 }
 
@@ -728,4 +761,5 @@ func TestLocalArtworkChildrenDB(t *testing.T) {
 	t.Run("file_walks_hold_no_order_lock", childrenWalksHoldNoOrderLock)
 	t.Run("order_saved_during_walk_is_seen", childrenOrderSavedDuringWalkIsSeen)
 	t.Run("provider_image_without_probe", childrenProviderImageWithoutProbe)
+	t.Run("direct_refresh_returns_lock_error", childrenDirectRefreshReturnsLockError)
 }
