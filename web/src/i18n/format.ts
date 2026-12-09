@@ -110,15 +110,15 @@ function asError(reason: unknown): Error {
 
 /**
  * Resolves once lazy-route extra text can render in the current language, and
- * rejects when its English part fails to load. Lazy routes and dialogs await it
- * alongside their chunk (`lazyWithExtraMessages`), so their text never renders
- * empty. Opening one also retries a failed load at once.
+ * rejects when its English part fails to load. Lazy routes and dialogs wait
+ * for it while their chunk loads (`lazyWithExtraMessages`), so their text never
+ * renders empty. Each call retries a failed load at once.
  */
 export async function ensureExtraMessages(): Promise<void> {
   if (extraMessagesReady()) {
     // Asking keeps the part loaded across language changes and retries the
-    // language's own part if it failed. Deferred: `React.lazy` runs this
-    // during render, and asking notifies LocaleProvider.
+    // language's own part if it failed. Deferred: lazy routes call this during
+    // render, and asking notifies LocaleProvider.
     queueMicrotask(() => requestExtraMessages({ retryNow: true }));
     return;
   }
