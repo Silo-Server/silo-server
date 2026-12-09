@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Check, Copy, Loader2 } from "lucide-react";
 
@@ -146,6 +146,9 @@ export function AddMacDialog({
   const [address, setAddress] = useState<string | null>(null);
   const [macAddress, setMacAddress] = useState("");
   const [created, setCreated] = useState<CreatedNodePairing | null>(null);
+  // Counts closes, so a pairing created after the dialog closed never fills
+  // it again.
+  const session = useRef(0);
   const pairing = useNodePairing(created?.id ?? null);
 
   const origin = typeof window === "undefined" ? "" : window.location.origin;
@@ -155,11 +158,11 @@ export function AddMacDialog({
   const publicAddress = parsed !== null && !isPrivateHost(parsed.hostname);
   const unencrypted = parsed !== null && parsed.protocol === "http:" && !pin;
   const macParsed = parseURL(macAddress);
-  // Wait for the connections document: it carries the TLS pin a direct
-  // address gets, and a pairing made without it would send the secret over
-  // plain HTTP.
+  // Require the connections document: it carries the TLS pin a direct
+  // address gets, and a pairing made without it, while it loads or after it
+  // failed, would send the secret over plain HTTP.
   const canCreate =
-    !connections.isPending &&
+    connections.isSuccess &&
     name.trim() !== "" &&
     parsed !== null &&
     (connection !== "custom" || macParsed !== null) &&
@@ -167,6 +170,7 @@ export function AddMacDialog({
 
   const close = (next: boolean) => {
     if (!next) {
+      session.current += 1;
       setCreated(null);
       setAddress(null);
       setMacAddress("");
@@ -178,6 +182,7 @@ export function AddMacDialog({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!canCreate || !parsed) return;
+    const current = session.current;
     create.create(
       {
         name: name.trim(),
@@ -188,7 +193,9 @@ export function AddMacDialog({
             ? macParsed.toString().replace(/\/$/, "")
             : undefined,
       },
-      setCreated,
+      (result) => {
+        if (session.current === current) setCreated(result);
+      },
     );
   };
 
@@ -340,7 +347,7 @@ export function AddMacDialog({
             </Tabs>
             <PairingStatus pairing={pairing.data} name={created.name} />
             <DialogFooter>
-              {open_ && state !== "redeemed" ? (
+              {open_ ? (
                 <Button
                   type="button"
                   variant="ghost"
