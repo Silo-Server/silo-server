@@ -2214,6 +2214,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// Phase 3: Images — all ImageProviders run, collect all available images.
 	var allImages []RemoteImage
 	var localArtworkSearched localArtworkLevel
+	var viewSource localSidecarSource
+	var viewReq ImageRequest
 	for _, p := range itemChain {
 		ip, ok := p.(ImageProvider)
 		if !ok {
@@ -2227,14 +2229,15 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if isIdentityHinter && skipLocalProvider {
 			continue
 		}
-		images, err := ip.GetImages(ctx, ImageRequest{
+		imageReq := ImageRequest{
 			ProviderIDs:               accumulatedIDs,
 			ContentType:               contentType,
 			Language:                  req.Language,
 			RepresentativeFilePath:    representativeFilePath,
 			AllGroupFilePaths:         allGroupFilePaths,
 			PrimarySidecarSearchPaths: primarySidecarSearchPaths,
-		})
+		}
+		images, err := ip.GetImages(ctx, imageReq)
 		if err != nil {
 			if handleScopedProvider404(p.Slug(), accumulatedIDs, err,
 				"content_id", req.ContentID,
@@ -2255,7 +2258,15 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if isIdentityHinter {
 			localArtworkSearched |= localArtworkItem
 		}
+		if source, ok := p.(localSidecarSource); ok {
+			viewSource, viewReq = source, imageReq
+		}
 		allImages = append(allImages, images...)
+	}
+	if viewSource != nil {
+		// The write reads this library's view of its slots when the title is
+		// held by more than one library.
+		ctx = withLocalItemArtworkView(ctx, scopeFolderID, viewSource, viewReq)
 	}
 	if !s.localArtworkUsable() {
 		allImages = withoutLocalImages(allImages)
@@ -2266,6 +2277,10 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	var allEpisodes []EpisodeResult
 	var seasonChain, episodeChain []Provider
 	if contentType == "series" {
+		// The seasons and episodes this library's walks cover are read by the
+		// child write when a title is held by more than one library.
+		ctx = withChildArtworkViews(ctx, scopeFolderID)
+		childViews := childArtworkViewsOf(ctx)
 		if libraryRoots == nil {
 			libraryRoots, err = s.configuredNamingRootsForContent(ctx, req.ContentID, scopeFolderID)
 			if err != nil {
@@ -2300,7 +2315,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			if isIdentityHinter && skipLocalProvider {
 				continue
 			}
-			seasons, err := ep.GetSeasons(ctx, SeasonsRequest{
+			seasonsReq := SeasonsRequest{
 				ProviderIDs:          accumulatedIDs,
 				ContentType:          contentType,
 				Language:             req.Language,
@@ -2308,7 +2323,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				SeriesRootPaths:      childCtx.seriesRootPaths,
 				SeasonDirectoryPaths: childCtx.seasonDirectoryPaths,
 				ShowFilePaths:        showFilePaths(childCtx.episodeFilePaths),
-			})
+			}
+			if source, ok := p.(localSidecarSource); ok {
+				childViews.addSeasons(ctx, source, seasonsReq)
+			}
+			seasons, err := ep.GetSeasons(ctx, seasonsReq)
 			if keepStoredValuesOnLocalReadError(req.Mode, err) {
 				return nil, fmt.Errorf("metadata: %s seasons: %w", p.Slug(), err)
 			}
@@ -2378,7 +2397,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					if isIdentityHinter && skipLocalProvider {
 						continue
 					}
-					episodes, err := ep.GetEpisodes(ctx, EpisodesRequest{
+					episodesReq := EpisodesRequest{
 						ProviderIDs:      accumulatedIDs,
 						SeasonNumber:     seasonNumber,
 						Language:         req.Language,
@@ -2386,7 +2405,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 						SeriesRootPaths:  childCtx.seriesRootPaths,
 						EpisodeFilePaths: childCtx.episodeFilePaths[seasonNumber],
 						ShowFilePaths:    showFiles,
-					})
+					}
+					if source, ok := p.(localSidecarSource); ok {
+						childViews.addEpisodes(ctx, source, episodesReq)
+					}
+					episodes, err := ep.GetEpisodes(ctx, episodesReq)
 					if keepStoredValuesOnLocalReadError(req.Mode, err) {
 						return nil, fmt.Errorf("metadata: %s episodes: %w", p.Slug(), err)
 					}
@@ -2869,6 +2892,16 @@ func (s *MetadataService) mergeAndPersist(
 		unlockDedup()
 	}
 
+	// A title held by several libraries is written under its fence, taken
+	// before the dedup lock below as on the scan re-apply path, so its stored
+	// art, locks and observations are read under it and no other write
+	// publishes in between. A title held by one library takes no fence.
+	fence := s.newArtworkFence(ctx, req)
+	defer fence.close()
+	if err := fence.enter(ctx, contentID); err != nil {
+		return nil, err
+	}
+
 	// Hold the provider-ID dedup lock through canonicalization and durable-ID
 	// persistence so concurrent versions with the same provider IDs cannot both
 	// slip past rebind and race on the unique provider constraint.
@@ -2930,6 +2963,9 @@ func (s *MetadataService) mergeAndPersist(
 		}
 		if reboundTo != "" {
 			contentID = reboundTo
+			if err := fence.enter(ctx, contentID); err != nil {
+				return nil, err
+			}
 			replacesShow = false
 			resetsRow = false
 			rebuildsRow = false
@@ -2959,6 +2995,9 @@ func (s *MetadataService) mergeAndPersist(
 		}
 		if canonical != contentID {
 			contentID = canonical
+			if err := fence.enter(ctx, contentID); err != nil {
+				return nil, err
+			}
 			replacesShow = replacesShow && renamed
 			resetsRow = resetsRow && renamed
 			rebuildsRow = rebuildsRow && renamed
@@ -2990,6 +3029,9 @@ func (s *MetadataService) mergeAndPersist(
 		}
 		if reanchored != contentID {
 			contentID = reanchored
+			if err := fence.enter(ctx, contentID); err != nil {
+				return nil, err
+			}
 			replacesShow = replacesShow && renamed
 			resetsRow = resetsRow && renamed
 			rebuildsRow = rebuildsRow && renamed
@@ -3218,9 +3260,26 @@ func (s *MetadataService) mergeAndPersist(
 
 	// Apply best images. One retention serves the item level, so a library
 	// folder that does not answer is probed once per refresh.
+	//
+	// A title held by several libraries takes its artwork from the selector
+	// (artworkFence.plan): it replaces this library's own local candidates with
+	// the winners, keeps the slots it keeps and clears the ones it removes. The
+	// step is a function because a provider-ID conflict can move the write to
+	// another row, and the artwork is then chosen again for that row.
 	var localArt *localArtworkRetention
-	if handleArtwork {
-		localArt = newLocalArtworkRetention(ctx, contentID, localArtworkItem)
+	var artPlan *artworkPlan
+	candidates := images
+	applyArtwork := func(existing *models.MediaItem, id string) error {
+		plan, err := fence.plan(ctx, existing, candidates)
+		if err != nil {
+			return err
+		}
+		artPlan = plan
+		images = candidates
+		if plan != nil {
+			images = plan.images(candidates)
+		}
+		localArt = newLocalArtworkRetention(ctx, id, localArtworkItem)
 		imageMode := mergeMode
 		if req.localReapply {
 			// Local images always apply; fill-empty keeps the rest of the
@@ -3234,32 +3293,52 @@ func (s *MetadataService) mergeAndPersist(
 			stored = clearStoredItemArtwork(item)
 		} else {
 			// So does a poster taken from the video.
-			stored = clearFramePoster(item, storedArtwork)
+			stored = clearFramePoster(item, existing)
 		}
 		applyBestImages(item, images, imageMode, req.Language, fallbackLanguage)
 		stored.restoreUnfilled(item)
-		// With local art unusable a pending local source is dropped too, so
+		// A slot the selector decided takes its action and probes no folder: a
+		// library that no longer offers the stored source (known empty, or
+		// gone) cannot hold the slot against the provider's image. Otherwise,
+		// with local art unusable a pending local source is dropped too, so
 		// an unlocked slot's source is the provider image it serves.
-		keepUnconfirmedLocalItemArtwork(localArt, item, storedArtwork, s.localArtworkUsable())
+		if plan == nil {
+			keepUnconfirmedLocalItemArtwork(localArt, item, existing, s.localArtworkUsable())
+		}
 		item.PosterThumbhash = mergedImageThumbhash(
-			existingImagePath(storedArtwork, ImagePoster),
-			existingImageThumbhash(storedArtwork, ImagePoster),
+			existingImagePath(existing, ImagePoster),
+			existingImageThumbhash(existing, ImagePoster),
 			item.PosterPath,
 			"",
 		)
 		item.BackdropThumbhash = mergedImageThumbhash(
-			existingImagePath(storedArtwork, ImageBackdrop),
-			existingImageThumbhash(storedArtwork, ImageBackdrop),
+			existingImagePath(existing, ImageBackdrop),
+			existingImageThumbhash(existing, ImageBackdrop),
 			item.BackdropPath,
 			"",
 		)
-	}
 
-	if handleArtwork {
-		queuedFrom := withoutReplacedFramePoster(item, storedArtwork)
+		queuedFrom := withoutReplacedFramePoster(item, existing)
 		prepareItemImagesForQueue(item, queuedFrom, keepStored, req.Mode == ModeIdentify)
-		dropGoneItemOnlyArtwork(localArt, item, images)
+		if plan != nil {
+			plan.removeSlots(item)
+		} else {
+			dropGoneItemOnlyArtwork(localArt, item, images)
+		}
 		applyLocalArtworkFallback(item, queuedFrom, images, req.Language, fallbackLanguage)
+		// The slots the selector keeps stay exactly as stored, whatever the
+		// steps above made of them: a locked slot, and one serving a stand-in
+		// while the copy of its source is pending.
+		plan.keepStored(item, existing)
+		return nil
+	}
+	if handleArtwork {
+		// A correction starts from the stored art without the previous match's
+		// provider artwork, for the selector too: its keep of a slot left empty
+		// by that drop restores nothing.
+		if err := applyArtwork(storedArtwork, contentID); err != nil {
+			return nil, err
+		}
 	}
 
 	if isNew && contentID == "" {
@@ -3310,6 +3389,27 @@ func (s *MetadataService) mergeAndPersist(
 			clearCredits:       (resetsRow || rebuildsRow) && creditsUnlisted(item, mergeLocked),
 			clearWorkClaims:    clearsWorkClaims,
 			workClaims:         accumulator.WorkClaims,
+			rebound: func(ctx context.Context, reboundID string) error {
+				if !handleArtwork || !fence.eligible {
+					return nil
+				}
+				if err := fence.enter(ctx, reboundID); err != nil {
+					return err
+				}
+				artPlan = nil
+				if fence.id == "" {
+					// The row the write moved to is held by one library with no
+					// observation: it takes the artwork chosen above, as today.
+					return nil
+				}
+				reboundItem, err := s.itemRepo.GetByID(ctx, reboundID)
+				if err != nil {
+					return fmt.Errorf("loading rebound item: %w", err)
+				}
+				// Start from the row's own stored art, as the first pass did.
+				keepStoredArtwork(item, reboundItem)
+				return applyArtwork(reboundItem, reboundID)
+			},
 		},
 	)
 	if err != nil {
@@ -3322,12 +3422,33 @@ func (s *MetadataService) mergeAndPersist(
 	if handleArtwork {
 		// The failure is logged; a local re-apply also fails on it, so its
 		// fingerprint does not advance past artwork that was never queued.
-		if err := s.enqueueItemImages(ctx, item, accumulator.ProviderIDs, images); err != nil && req.localReapply {
-			return nil, fmt.Errorf("queueing artwork: %w", err)
+		queued := true
+		if err := s.enqueueItemImages(ctx, item, accumulator.ProviderIDs, images); err != nil {
+			if req.localReapply {
+				return nil, fmt.Errorf("queueing artwork: %w", err)
+			}
+			queued = false
 		}
-		if err := s.syncItemExtraBackdrops(ctx, localArt, item, accumulator.ProviderIDs, images); err != nil && req.localReapply {
-			return nil, fmt.Errorf("storing backdrops: %w", err)
+		if err := s.syncItemExtraBackdrops(ctx, localArt, artPlan, item, accumulator.ProviderIDs, images); err != nil {
+			if req.localReapply {
+				return nil, fmt.Errorf("storing backdrops: %w", err)
+			}
+			queued = false
 		}
+		// The observations record what this write decided, so they advance
+		// only after the item, its extras and its jobs were stored. A failure
+		// before this point leaves them as they were; the next write or the
+		// scan's reconcile decides again.
+		if artPlan != nil && queued {
+			if err := artPlan.commit(ctx, s); err != nil {
+				if req.localReapply {
+					return nil, fmt.Errorf("storing artwork observations: %w", err)
+				}
+				slog.WarnContext(ctx, "metadata: storing local artwork observations failed", "component", "metadata",
+					"content_id", contentID, "error", err)
+			}
+		}
+		fence.close()
 	}
 
 	if !isCanonicalWrite && s.itemLocalizationRepo != nil {
@@ -3531,6 +3652,10 @@ type itemWriteSteps struct {
 	clearCredits       bool
 	clearWorkClaims    bool
 	workClaims         []bookid.WorkClaims
+	// rebound, when set, runs after conflict recovery moved the write to
+	// another row and before it is retried there, so the artwork the retry
+	// stores is chosen for that row (see artworkFence).
+	rebound func(ctx context.Context, reboundID string) error
 }
 
 // forRetry is the steps for the write retried after conflict recovery. A row
@@ -3621,6 +3746,11 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	}
 	item.ContentID = reboundTo
 	clearDroppedIdentityColumns(item, dropped)
+	if steps.rebound != nil && reboundTo != contentID {
+		if err := steps.rebound(ctx, reboundTo); err != nil {
+			return "", fmt.Errorf("choosing artwork for %s after conflict recovery: %w", reboundTo, err)
+		}
+	}
 	if retryErr := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps.forRetry(reboundTo == contentID)); retryErr != nil {
 		return "", fmt.Errorf("persisting provider IDs after conflict recovery for %s: %w", reboundTo, retryErr)
 	}
@@ -5007,6 +5137,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	if err != nil {
 		return err
 	}
+	// The seasons and episodes this library's walks cover are read by the
+	// child write when they are held by more than one library.
+	ctx = withChildArtworkViews(ctx, folderID)
 	// A series without an explicit order lists only its numbering
 	// provider's episodes; a failed lookup only skips that marking.
 	scoped, err := s.scopedDefaultOrderFor(ctx, seriesID, folderID)
@@ -5074,11 +5207,21 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if scoped.ok && !canonical {
 			persistCtx = withEpisodeStructure(persistCtx, scoped.localizationStructure(episodeStructures))
 		}
-		written, _ := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
+		written, persistErr := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
 		if !written {
+			if errors.Is(persistErr, errLocalSidecarBusy) {
+				// The series' artwork lock was taken: the refresh did not write.
+				return persistErr
+			}
 			continue
 		}
 		updated = true
+		if persistErr != nil {
+			// The rows were written but their jobs or observations were not, or the
+			// episode order could not be checked: the refresh did not finish, so the
+			// caller records the failure and the admin sees it.
+			return persistErr
+		}
 		if canonical {
 			if err := s.listScoped(ctx, seriesID, scoped, episodeStructures); err != nil {
 				slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
@@ -5206,14 +5349,18 @@ func (s *MetadataService) fetchTargetSeasonResults(ctx context.Context, provider
 		if _, local := p.(IdentityHintProvider); local && skipLocal {
 			continue
 		}
-		seasons, err := ep.GetSeasons(ctx, SeasonsRequest{
+		seasonsReq := SeasonsRequest{
 			ProviderIDs:          providerIDs,
 			ContentType:          "series",
 			Language:             language,
 			SeriesRootPaths:      childCtx.seriesRootPaths,
 			SeasonDirectoryPaths: targetSeasonPaths(childCtx.seasonDirectoryPaths, seasonNumber),
 			ShowFilePaths:        showFilePaths(childCtx.episodeFilePaths),
-		})
+		}
+		if source, ok := p.(localSidecarSource); ok {
+			childArtworkViewsOf(ctx).addSeasons(ctx, source, seasonsReq)
+		}
+		seasons, err := ep.GetSeasons(ctx, seasonsReq)
 		if errors.Is(err, ErrLocalMetadataUnavailable) {
 			return nil, 0, false, fmt.Errorf("metadata: %s seasons: %w", p.Slug(), err)
 		}
@@ -5267,14 +5414,18 @@ func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, provide
 			continue
 		}
 		structures.episodeChain = append(structures.episodeChain, p.Slug())
-		episodes, err := ep.GetEpisodes(ctx, EpisodesRequest{
+		episodesReq := EpisodesRequest{
 			ProviderIDs:      providerIDs,
 			SeasonNumber:     seasonNumber,
 			Language:         language,
 			SeriesRootPaths:  childCtx.seriesRootPaths,
 			EpisodeFilePaths: targetEpisodeFilePaths(childCtx.episodeFilePaths[seasonNumber], episodeNumber),
 			ShowFilePaths:    showFilePaths(childCtx.episodeFilePaths),
-		})
+		}
+		if source, ok := p.(localSidecarSource); ok {
+			childArtworkViewsOf(ctx).addEpisodes(ctx, source, episodesReq)
+		}
+		episodes, err := ep.GetEpisodes(ctx, episodesReq)
 		if errors.Is(err, ErrLocalMetadataUnavailable) {
 			return nil, nil, 0, fmt.Errorf("metadata: %s episodes: %w", p.Slug(), err)
 		}
@@ -5312,8 +5463,8 @@ func (s *MetadataService) fetchTargetEpisodeResults(ctx context.Context, provide
 	return flattenEpisodeResults(episodeResults), structures, searched, nil
 }
 
-func (s *MetadataService) enqueueSeriesChildImages(ctx context.Context, seriesID string, inputs []EnqueueImageCacheJobInput) {
-	_ = s.enqueueImageCacheJobs(ctx, "series child", seriesID, inputs)
+func (s *MetadataService) enqueueSeriesChildImages(ctx context.Context, seriesID string, inputs []EnqueueImageCacheJobInput) error {
+	return s.enqueueImageCacheJobs(ctx, "series child", seriesID, inputs)
 }
 
 func (s *MetadataService) enqueueImageCacheJobs(ctx context.Context, targetKind, targetID string, inputs []EnqueueImageCacheJobInput) error {
@@ -5324,6 +5475,12 @@ func (s *MetadataService) enqueueImageCacheJobs(ctx context.Context, targetKind,
 	}
 	enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
+	// An admin's refresh reads the title's local files again, even a copy that
+	// is already running (see EnqueueImageCacheJobInput.Reread). A person's
+	// photo is not part of that request.
+	if ExplicitRereadRequested(ctx) && targetKind != "person" {
+		inputs = withReread(inputs)
+	}
 	inputs = s.copyLocalArtwork(enqueueCtx, targetKind, targetID, inputs)
 	if len(inputs) == 0 {
 		return nil
@@ -6086,26 +6243,49 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	seriesID := series.ContentID
 	seasonIDs := make(map[int]string, len(seasons))
 	isCanonicalWrite := strings.EqualFold(canonicalLanguage, language)
+	// Seasons and episodes that two libraries share take their art from the
+	// selector, read under the series' lock, which this write holds until the
+	// children and their observations are stored. The lock comes before the
+	// episode order writes lock below, as on the scan re-apply path.
+	childArt, err := s.beginChildArtwork(ctx, seriesID, isCanonicalWrite)
+	if err != nil {
+		return false, err
+	}
+	defer childArt.close()
 	// A save that landed since the refresh read the order has moved, or will
 	// move, the rows to other numbers, so this refresh's seasons and episodes
 	// would land on the wrong ones: the refresh the save queued writes them.
 	// The episode order writes lock holds off a save from this check until
 	// the writes below are done; the renumber checks again under the series
 	// row lock.
-	if isCanonicalWrite && s.dbPool != nil && episodeStructureOf(ctx).orderRead {
+	//
+	// A write that selects children's art holds the lock too, whoever carries
+	// it: whether the series has an explicit episode order is read under it
+	// (dropViewsOfExplicitOrder), and a save that makes it explicit waits for
+	// the writes. The files are read before it (readViews): a stalled share
+	// must not hold up a save, and the answer under the lock still decides
+	// whether what they showed is used.
+	childArt.readViews(ctx)
+	orderRead := episodeStructureOf(ctx).orderRead
+	if isCanonicalWrite && s.dbPool != nil && (orderRead || childArt != nil) {
 		release, err := s.lockEpisodeOrderWrites(ctx, seriesID)
 		if err != nil {
-			return true, err
+			return orderRead, err
 		}
 		defer release()
-		switch err := s.checkEpisodeOrderCurrent(ctx, s.dbPool, seriesID); {
-		case errors.Is(err, errEpisodeOrderSuperseded):
-			slog.InfoContext(ctx, "metadata: episode order changed during the refresh; seasons and episodes left for the next one", "component", "metadata",
-				"series_id", seriesID)
-			return true, nil
-		case err != nil:
-			return true, err
+		if orderRead {
+			switch err := s.checkEpisodeOrderCurrent(ctx, s.dbPool, seriesID); {
+			case errors.Is(err, errEpisodeOrderSuperseded):
+				slog.InfoContext(ctx, "metadata: episode order changed during the refresh; seasons and episodes left for the next one", "component", "metadata",
+					"series_id", seriesID)
+				return true, nil
+			case err != nil:
+				return true, err
+			}
 		}
+	}
+	if err := childArt.dropViewsOfExplicitOrder(ctx); err != nil {
+		return false, err
 	}
 	imagesLocked := artworkLocked(series)
 	// Localization rows hold no backdrop, so only a canonical write decides one.
@@ -6133,6 +6313,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		if season == nil {
 			return
 		}
+		childArt.wrote(season.ContentID)
 		addJob := func(imageType, sourcePath, path string) {
 			if !isCacheableImageSourcePath(sourcePath) {
 				return
@@ -6160,7 +6341,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 	}
 	addEpisodeImageJob := func(episode *models.Episode) {
-		if episode == nil || !isCacheableImageSourcePath(episode.StillSourcePath) {
+		if episode == nil {
+			return
+		}
+		childArt.wrote(episode.ContentID)
+		if !isCacheableImageSourcePath(episode.StillSourcePath) {
 			return
 		}
 		providerID, providerContentID := keyAttribution(episode.StillSourcePath)
@@ -6204,12 +6389,16 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	type preparedSeasonWrite struct {
 		model    *models.Season
 		provider SeasonResult
+		// artworkOnly is set for a season whose poster alone is written.
+		artworkOnly bool
 	}
 	type preparedEpisodeWrite struct {
 		model    *models.Episode
 		provider EpisodeResult
 		// created is true when no stored row was at the episode's numbers.
 		created bool
+		// artworkOnly is set for an episode whose still alone is written.
+		artworkOnly bool
 	}
 
 	// One targeted read replaces the per-season point lookups without loading
@@ -6289,6 +6478,13 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// lock covers that slot of that season only.
 		posterLocked := imagesLocked || (existingSeason != nil && slotLockedIn(existingSeason.LockedFields, ImagePoster))
 		backdropLocked := imagesLocked || (existingSeason != nil && slotLockedIn(existingSeason.LockedFields, ImageBackdrop))
+		// A season two libraries share takes its poster from the selector.
+		keepPoster, planned := childArt.season(existingSeason, &season, posterLocked)
+		if season.artworkOnly && !planned {
+			// An artwork-only result writes a stored season two libraries
+			// share, and nothing else: any other season stays as stored.
+			return preparedSeasonWrite{}, false
+		}
 		providerSeason := season
 		providerSeason.PosterPath, providerSeason.PosterSourcePath = splitProviderImagePath(season.PosterPath)
 		if existingSeason != nil && isCanonicalWrite {
@@ -6296,8 +6492,14 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			MergeSeasonResult(&providerSeason, &mergedSeason, mergeMode)
 			// preserveCachedArtwork sees the raw provider path so a local
 			// file:// source still routes into *_source_path here.
+			// A poster the selector decided is the provider's choice as it
+			// stands: no folder is probed to retain a source it let go of.
+			incomingPoster := season.PosterPath
+			if !planned {
+				incomingPoster = seasonArtwork.providerPath(ImagePoster, season.PosterPath, existingSeason.PosterSourcePath)
+			}
 			nextPath, nextThumbhash, nextSourcePath := preserveCachedArtwork(
-				seasonArtwork.providerPath(ImagePoster, season.PosterPath, existingSeason.PosterSourcePath),
+				incomingPoster,
 				season.PosterThumbhash,
 				existingSeason.PosterPath,
 				existingSeason.PosterSourcePath,
@@ -6367,6 +6569,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 		if existingSeason != nil {
 			dbSeason.ContentID = existingSeason.ContentID
+			if keepPoster && season.customPoster == nil {
+				dbSeason.PosterPath = existingSeason.PosterPath
+				dbSeason.PosterSourcePath = existingSeason.PosterSourcePath
+				dbSeason.PosterThumbhash = existingSeason.PosterThumbhash
+			}
 			if !isCanonicalWrite {
 				dbSeason.Title = existingSeason.Title
 				dbSeason.Overview = existingSeason.Overview
@@ -6394,7 +6601,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		if dbSeason.Title == "" {
 			dbSeason.Title = fallbackSeasonTitle(dbSeason.SeasonNumber)
 		}
-		return preparedSeasonWrite{model: dbSeason, provider: providerSeason}, true
+		return preparedSeasonWrite{model: dbSeason, provider: providerSeason, artworkOnly: season.artworkOnly}, true
 	}
 
 	finishExplicitSeasonSequential := func(write preparedSeasonWrite) {
@@ -6506,6 +6713,48 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 	}
 
+	// The artwork-only results (a reconcile's, or a child the files no longer
+	// answer for) set the poster or still of a stored row and no other column but
+	// updated_at, under the row's lock, apart from the upserts below. A failure is
+	// kept for the write's result: those children stay unwritten, so their
+	// observations and their library's fingerprints do not advance.
+	var artworkWriteErr error
+	writeArtworkOnlySeasons := func(writes []preparedSeasonWrite) {
+		rows := make([]childArtworkRow, 0, len(writes))
+		for _, write := range writes {
+			// The season is stored whether or not its poster is written: the
+			// episodes below name it, and it is no implicit season to create.
+			seasonIDs[write.model.SeasonNumber] = write.model.ContentID
+			rows = append(rows, childArtworkRow{ContentID: write.model.ContentID, Path: write.model.PosterPath, Source: write.model.PosterSourcePath, Thumbhash: write.model.PosterThumbhash})
+		}
+		if len(rows) == 0 {
+			return
+		}
+		if err := s.localSidecars.WriteSeasonArtwork(ctx, rows); err != nil {
+			artworkWriteErr = errors.Join(artworkWriteErr, err)
+			return
+		}
+		for _, write := range writes {
+			addSeasonImageJob(write.model)
+		}
+	}
+	writeArtworkOnlyEpisodes := func(writes []preparedEpisodeWrite) {
+		rows := make([]childArtworkRow, 0, len(writes))
+		for _, write := range writes {
+			rows = append(rows, childArtworkRow{ContentID: write.model.ContentID, Path: write.model.StillPath, Source: write.model.StillSourcePath, Thumbhash: write.model.StillThumbhash})
+		}
+		if len(rows) == 0 {
+			return
+		}
+		if err := s.localSidecars.WriteEpisodeArtwork(ctx, rows); err != nil {
+			artworkWriteErr = errors.Join(artworkWriteErr, err)
+			return
+		}
+		for _, write := range writes {
+			addEpisodeImageJob(write.model)
+		}
+	}
+
 	// Phase 1: Upsert explicit seasons. Duplicate natural keys are processed
 	// sequentially because PostgreSQL cannot affect one conflict row twice in a
 	// single INSERT, and the original path allowed last-writer behavior.
@@ -6520,9 +6769,14 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			seenSeasonNumbers[season.SeasonNumber] = struct{}{}
 		}
 
+		var artworkSeasons []preparedSeasonWrite
 		if hasDuplicateSeason {
 			for _, season := range seasons {
 				if write, ok := prepareExplicitSeason(season, true); ok {
+					if write.artworkOnly {
+						artworkSeasons = append(artworkSeasons, write)
+						continue
+					}
 					if upsertExplicitModel(write) {
 						finishExplicitSeasonSequential(write)
 					}
@@ -6533,6 +6787,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			modelsToPersist := make([]*models.Season, 0, len(seasons))
 			for _, season := range seasons {
 				if write, ok := prepareExplicitSeason(season, false); ok {
+					if write.artworkOnly {
+						artworkSeasons = append(artworkSeasons, write)
+						continue
+					}
 					writes = append(writes, write)
 					modelsToPersist = append(modelsToPersist, write.model)
 				}
@@ -6557,6 +6815,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				finishExplicitSeasons(successfulWrites)
 			}
 		}
+		writeArtworkOnlySeasons(artworkSeasons)
 	}
 
 	// Phase 2: Persist implicit seasons referenced by episodes but absent from
@@ -6568,6 +6827,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		writes := make([]preparedSeasonWrite, 0)
 		modelsToPersist := make([]*models.Season, 0)
 		for _, ep := range episodes {
+			// An artwork-only episode names a stored one, whose season exists.
+			if ep.artworkOnly {
+				continue
+			}
 			if _, ok := seasonIDs[ep.SeasonNumber]; ok || implicitSeen[ep.SeasonNumber] {
 				continue
 			}
@@ -6774,6 +7037,13 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				return preparedEpisodeWrite{}, false
 			}
 			stillLocked := imagesLocked || (existingEpisode != nil && slotLockedIn(existingEpisode.LockedFields, ImageStill))
+			// An episode two libraries share takes its still from the selector.
+			keepStill, planned := childArt.episode(existingEpisode, &ep, stillLocked)
+			if ep.artworkOnly && !planned {
+				// An artwork-only result writes a stored episode two libraries
+				// share, and nothing else: any other episode stays as stored.
+				return preparedEpisodeWrite{}, false
+			}
 			providerEpisode := ep
 			providerEpisode.StillPath, providerEpisode.StillSourcePath = splitProviderImagePath(ep.StillPath)
 			if existingEpisode != nil && isCanonicalWrite {
@@ -6781,8 +7051,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				MergeEpisodeResult(&providerEpisode, &mergedEpisode, mergeMode)
 				// preserveCachedArtwork sees the raw provider path so a local
 				// file:// source still routes into *_source_path here.
+				incomingStill := ep.StillPath
+				if !planned {
+					incomingStill = episodeArtwork.providerPath(ImageStill, ep.StillPath, existingEpisode.StillSourcePath)
+				}
 				nextPath, nextThumbhash, nextSourcePath := preserveCachedArtwork(
-					episodeArtwork.providerPath(ImageStill, ep.StillPath, existingEpisode.StillSourcePath),
+					incomingStill,
 					ep.StillThumbhash,
 					existingEpisode.StillPath,
 					existingEpisode.StillSourcePath,
@@ -6823,6 +7097,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 			if existingEpisode != nil {
 				dbEp.ContentID = existingEpisode.ContentID
+				if keepStill {
+					dbEp.StillPath = existingEpisode.StillPath
+					dbEp.StillSourcePath = existingEpisode.StillSourcePath
+					dbEp.StillThumbhash = existingEpisode.StillThumbhash
+				}
 				if !isCanonicalWrite {
 					dbEp.Title = existingEpisode.Title
 					dbEp.Overview = existingEpisode.Overview
@@ -6857,7 +7136,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
-			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode, created: existingEpisode == nil}, true
+			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
 		}
 
 		finishEpisodeSequential := func(write preparedEpisodeWrite) {
@@ -6953,9 +7232,14 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 
 		created := false
+		var artworkEpisodes []preparedEpisodeWrite
 		if hasDuplicateEpisode {
 			for _, ep := range episodes {
 				if write, ok := prepareEpisode(ep, true); ok {
+					if write.artworkOnly {
+						artworkEpisodes = append(artworkEpisodes, write)
+						continue
+					}
 					s.freeTakenEpisodeIDs(ctx, []*models.Episode{write.model})
 					if upsertEpisodeModel(write) {
 						finishEpisodeSequential(write)
@@ -6972,6 +7256,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			freshEpisodeIDs := make([]map[string]string, 0, len(episodes))
 			for _, ep := range episodes {
 				if write, ok := prepareEpisode(ep, false); ok {
+					if write.artworkOnly {
+						artworkEpisodes = append(artworkEpisodes, write)
+						continue
+					}
 					writes = append(writes, write)
 					modelsToPersist = append(modelsToPersist, write.model)
 					freshEpisodeIDs = append(freshEpisodeIDs, ep.ProviderIDs)
@@ -7005,6 +7293,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				}
 			}
 		}
+		writeArtworkOnlyEpisodes(artworkEpisodes)
 		// Rows created above take their file numbers too; the renumber gave
 		// the existing rows theirs. A file whose episode is a created row
 		// stayed where the renumber's relink found it, so it relinks again.
@@ -7030,8 +7319,27 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 	}
 
-	s.enqueueSeriesChildImages(ctx, seriesID, imageJobs)
+	queueErr := s.enqueueSeriesChildImages(ctx, seriesID, imageJobs)
 	s.pruneCustomSeasonUploads(ctx, seriesID)
+	if childArt != nil {
+		// The observations record what this write decided, so they advance only
+		// after the children and their jobs were stored. A failure leaves them as
+		// they were; the caller fails and the next write or the scan's reconcile
+		// decides again.
+		if queueErr != nil {
+			return true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
+		}
+		// A shared child whose row was not written (its upsert failed, or its
+		// artwork-only write) is no child this write applied: the caller must
+		// not advance its fingerprint, and no observation records a decision
+		// its row does not show.
+		if unwritten := childArt.unwritten(); len(unwritten) > 0 {
+			return true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
+		}
+		if err := childArt.commit(ctx); err != nil {
+			return true, errors.Join(renumberErr, fmt.Errorf("storing child artwork observations: %w", err))
+		}
+	}
 	return true, renumberErr
 }
 

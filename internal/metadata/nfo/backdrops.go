@@ -32,28 +32,44 @@ const (
 // then the images in extrafanart/, sorted by name, while room remains; images
 // past the cap are never checked.
 func (f *sidecarFinder) findBackdrops(contentType string, searchDirs, mediaFiles []string) []string {
-	var sources []string
+	hits := f.findBackdropHits(contentType, searchDirs, mediaFiles)
+	sources := make([]string, 0, len(hits))
+	for _, hit := range hits {
+		sources = append(sources, hit.source)
+	}
+	if len(sources) == 0 {
+		return nil
+	}
+	return sources
+}
+
+// findBackdropHits is findBackdrops with the name tier of each backdrop: the
+// index of the suffix or name that matched, and one tier past every name for a
+// numbered or extrafanart image.
+func (f *sidecarFinder) findBackdropHits(contentType string, searchDirs, mediaFiles []string) []artworkHit {
+	var hits []artworkHit
 	seen := make(map[string]bool)
-	add := func(source string) bool {
+	add := func(source string, tier int) bool {
 		if source == "" {
 			return false
 		}
-		if !seen[source] && len(sources) < metadata.MaxItemBackdrops {
+		if !seen[source] && len(hits) < metadata.MaxItemBackdrops {
 			seen[source] = true
-			sources = append(sources, source)
+			hits = append(hits, artworkHit{source: source, tier: tier})
 		}
 		return true
 	}
 
 	suffixes, names := itemArtworkNames(contentType, metadata.ImageBackdrop)
-	for _, suffix := range suffixes {
+	extraTier := len(suffixes) + len(names)
+	for tier, suffix := range suffixes {
 		for _, mediaFile := range mediaFiles {
-			add(f.find(filepath.Dir(mediaFile), mediaBasename(mediaFile)+suffix))
+			add(f.find(filepath.Dir(mediaFile), mediaBasename(mediaFile)+suffix), tier)
 		}
 	}
-	for _, name := range names {
+	for index, name := range names {
 		for _, dir := range searchDirs {
-			add(f.find(dir, name))
+			add(f.find(dir, name), len(suffixes)+index)
 		}
 	}
 	for _, dir := range searchDirs {
@@ -62,7 +78,7 @@ func (f *sidecarFinder) findBackdrops(contentType string, searchDirs, mediaFiles
 			for n := 1; n <= maxNumberedBackdrop && missing < maxBackdropGap; n++ {
 				found := false
 				for _, pattern := range family {
-					if add(f.find(dir, fmt.Sprintf(pattern, n))) {
+					if add(f.find(dir, fmt.Sprintf(pattern, n)), extraTier) {
 						found = true
 						break
 					}
@@ -74,13 +90,13 @@ func (f *sidecarFinder) findBackdrops(contentType string, searchDirs, mediaFiles
 				}
 			}
 		}
-		if room := metadata.MaxItemBackdrops - len(sources); room > 0 {
+		if room := metadata.MaxItemBackdrops - len(hits); room > 0 {
 			for _, source := range f.extraFanart(dir, room) {
-				add(source)
+				add(source, extraTier)
 			}
 		}
 	}
-	return sources
+	return hits
 }
 
 // extraFanart returns up to limit usable images in dir's extrafanart folder,

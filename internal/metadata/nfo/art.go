@@ -269,17 +269,22 @@ func itemFolders(sidecarDirs, mediaFiles []string) []string {
 // sidecar files leave empty, first reference first: sidecar files outrank it.
 // Its sources are local (file:// or a metadata.LocalMetadataURLSource), so
 // they rank above remote providers' artwork like sidecars do.
-func (p *Provider) nfoItemArt(ctx context.Context, req metadata.ImageRequest, finder *sidecarFinder, mediaFiles, sidecarDirs []string, sidecars []metadata.RemoteImage) []metadata.RemoteImage {
+func (p *Provider) nfoItemArt(ctx context.Context, req metadata.ImageRequest, finder *sidecarFinder, mediaFiles, sidecarDirs []string, sidecars []metadata.RemoteImage) nfoArtResult {
 	have := make(map[metadata.ImageType]bool, len(sidecars))
 	for _, img := range sidecars {
 		have[img.Type] = true
 	}
 	if req.SeasonNumber != nil || len(mediaFiles) == 0 || len(have) == len(nfoArtImageTypes) {
-		return nil
+		return nfoArtResult{}
 	}
 	nfoPath, parsed, err := p.newLookup(ctx).findItemNFO(mediaFiles, sidecarDirs, req.ContentType)
-	if err != nil || parsed == nil || len(parsed.Art) == 0 {
-		return nil
+	if err != nil {
+		// An NFO that exists but cannot be read may be the one that names art
+		// for the slots the sidecar files left empty.
+		return nfoArtResult{unreadable: true}
+	}
+	if parsed == nil || len(parsed.Art) == 0 {
+		return nfoArtResult{}
 	}
 	resolver := newArtResolver(finder, nfoPath, itemFolders(sidecarDirs, mediaFiles))
 	var images []metadata.RemoteImage
@@ -293,7 +298,16 @@ func (p *Provider) nfoItemArt(ctx context.Context, req metadata.ImageRequest, fi
 			have[imageType] = true
 		}
 	}
-	return images
+	return nfoArtResult{images: images, path: nfoPath}
+}
+
+// nfoArtResult is what the item's NFO names for the slots sidecar files left
+// empty: the images, the NFO that named them, and whether the NFO could not be
+// read, which leaves those slots unknown.
+type nfoArtResult struct {
+	images     []metadata.RemoteImage
+	path       string
+	unreadable bool
 }
 
 // resolvePeoplePhotos resolves each credit's NFO <thumb> into a photo source

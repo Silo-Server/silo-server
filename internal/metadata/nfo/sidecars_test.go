@@ -162,3 +162,229 @@ func TestArtworkFile(t *testing.T) {
 		}
 	}
 }
+
+// artworkImageRequest is the image request of a movie whose files sit in dir
+// (one file per name) with dir as the only folder searched, or searchDirs.
+func artworkImageRequest(dir string, files []string, searchDirs ...string) metadata.ImageRequest {
+	paths := make([]string, 0, len(files))
+	for _, file := range files {
+		paths = append(paths, filepath.Join(dir, file))
+	}
+	if len(searchDirs) == 0 {
+		searchDirs = []string{dir}
+	}
+	return metadata.ImageRequest{
+		ContentType:               typeMovie,
+		RepresentativeFilePath:    paths[0],
+		AllGroupFilePaths:         paths,
+		PrimarySidecarSearchPaths: searchDirs,
+	}
+}
+
+// artworkViewCandidate returns the one candidate a view holds for the slot.
+func artworkViewCandidate(t *testing.T, view metadata.LocalArtworkView, slot metadata.ArtworkSlot) metadata.LocalArtworkCandidate {
+	t.Helper()
+	got := view[slot]
+	if len(got.Candidates) != 1 {
+		t.Fatalf("%s candidates = %+v, want one", slot, got.Candidates)
+	}
+	return got.Candidates[0]
+}
+
+// assertFirstCandidateIsGetImages checks that the view's first candidate per
+// slot is the image GetImages returns for the same request.
+func assertFirstCandidateIsGetImages(t *testing.T, provider *Provider, req metadata.ImageRequest) {
+	t.Helper()
+	ctx := context.Background()
+	images, err := provider.GetImages(ctx, req)
+	if err != nil {
+		t.Fatalf("GetImages: %v", err)
+	}
+	view := provider.ItemArtworkView(ctx, req)
+	first := make(map[metadata.ArtworkSlot]string)
+	for _, image := range images {
+		if slot := artworkSlotOfType(image.Type); first[slot] == "" {
+			first[slot] = image.URL
+		}
+	}
+	for slot, want := range first {
+		got := view[slot].Candidates
+		if len(got) == 0 || got[0].Source != want {
+			t.Errorf("%s: view candidates = %+v, GetImages = %q", slot, got, want)
+		}
+	}
+	for slot, got := range view {
+		if first[slot] == "" && len(got.Candidates) != 0 {
+			t.Errorf("%s: view has candidates %+v but GetImages returned none", slot, got.Candidates)
+		}
+	}
+}
+
+// writeVersionedFilms writes one film with one version and a basename poster,
+// and one with three versions and poster.jpg, and returns their requests.
+func writeVersionedFilms(t *testing.T, root string) (oneDir string, oneReq, threeReq metadata.ImageRequest) {
+	t.Helper()
+	oneDir = filepath.Join(root, "a", "M (2020)")
+	writeFile(t, filepath.Join(oneDir, "M (2020).mkv"), "video")
+	writeFile(t, filepath.Join(oneDir, "M (2020)-poster.jpg"), "poster")
+	threeDir := filepath.Join(root, "b", "M")
+	versions := []string{"M - 1080p.mkv", "M - 720p.mkv", "M - 4K.mkv"}
+	for _, version := range versions {
+		writeFile(t, filepath.Join(threeDir, version), "video")
+	}
+	writeFile(t, filepath.Join(threeDir, "poster.jpg"), "poster")
+	return oneDir, artworkImageRequest(oneDir, []string{"M (2020).mkv"}), artworkImageRequest(threeDir, versions)
+}
+
+func artworkViewTierIgnoresFileCount(t *testing.T, provider *Provider, root string) {
+	ctx := context.Background()
+	oneDir, oneReq, threeReq := writeVersionedFilms(t, root)
+	one := artworkViewCandidate(t, provider.ItemArtworkView(ctx, oneReq), metadata.ArtworkSlotPoster)
+	three := artworkViewCandidate(t, provider.ItemArtworkView(ctx, threeReq), metadata.ArtworkSlotPoster)
+	if one.Tier != 0 || three.Tier != 1 {
+		t.Fatalf("tiers = %d (basename poster, one version) and %d (poster.jpg, three versions), want 0 and 1", one.Tier, three.Tier)
+	}
+	if want := filepath.Join(oneDir, "M (2020)-poster.jpg"); one.Origin != want {
+		t.Errorf("origin = %q, want %q", one.Origin, want)
+	}
+	assertFirstCandidateIsGetImages(t, provider, oneReq)
+	assertFirstCandidateIsGetImages(t, provider, threeReq)
+}
+
+func artworkViewSameTierDiffersByOrigin(t *testing.T, provider *Provider, root string) {
+	ctx := context.Background()
+	_, _, threeReq := writeVersionedFilms(t, root)
+	otherDir := filepath.Join(root, "c", "M")
+	writeFile(t, filepath.Join(otherDir, "M.mkv"), "video")
+	writeFile(t, filepath.Join(otherDir, "poster.jpg"), "poster")
+	otherReq := artworkImageRequest(otherDir, []string{"M.mkv"})
+	first := artworkViewCandidate(t, provider.ItemArtworkView(ctx, threeReq), metadata.ArtworkSlotPoster)
+	second := artworkViewCandidate(t, provider.ItemArtworkView(ctx, otherReq), metadata.ArtworkSlotPoster)
+	if first.Tier != 1 || second.Tier != 1 {
+		t.Fatalf("tiers = %d and %d, want 1 and 1", first.Tier, second.Tier)
+	}
+	if first.Origin == second.Origin {
+		t.Fatalf("origins are both %q, want the two paths", first.Origin)
+	}
+	assertFirstCandidateIsGetImages(t, provider, otherReq)
+}
+
+func artworkViewUnreadableFolder(t *testing.T, provider *Provider, root string) {
+	skipIfPermissionsIgnored(t)
+	dir := filepath.Join(root, "d", "Film")
+	writeFile(t, filepath.Join(dir, "Film.mkv"), "video")
+	// Every slot but the poster has a basename sidecar beside the video, so
+	// its walk ends there; the poster and backdrop walks go on to the
+	// unreadable folder, where an Lstat fails with EACCES.
+	for _, name := range []string{"Film-logo.png", "Film-banner.jpg", "Film-landscape.jpg", "Film-clearart.png", "Film-disc.png"} {
+		writeFile(t, filepath.Join(dir, name), "art")
+	}
+	locked := filepath.Join(root, "d", "locked")
+	writeFile(t, filepath.Join(locked, "poster.jpg"), "poster")
+	setMode(t, locked, 0)
+	view := provider.ItemArtworkView(context.Background(), artworkImageRequest(dir, []string{"Film.mkv"}, locked))
+	for _, slot := range []metadata.ArtworkSlot{metadata.ArtworkSlotPoster, metadata.ArtworkSlotBackdrop} {
+		if got := view[slot]; got.Known || len(got.Candidates) != 0 {
+			t.Errorf("%s = %+v, want unknown with no candidate", slot, got)
+		}
+	}
+	for _, slot := range []metadata.ArtworkSlot{
+		metadata.ArtworkSlotLogo, metadata.ArtworkSlotBanner, metadata.ArtworkSlotThumb,
+		metadata.ArtworkSlotClearArt, metadata.ArtworkSlotDisc,
+	} {
+		if got := view[slot]; !got.Known || len(got.Candidates) != 1 {
+			t.Errorf("%s = %+v, want known with one candidate", slot, got)
+		}
+	}
+}
+
+func artworkViewUnlistableExtrafanart(t *testing.T, provider *Provider, root string) {
+	skipIfPermissionsIgnored(t)
+	dir := filepath.Join(root, "e", "Film")
+	writeFile(t, filepath.Join(dir, "Film.mkv"), "video")
+	writeFile(t, filepath.Join(dir, "poster.jpg"), "poster")
+	writeFile(t, filepath.Join(dir, "extrafanart", "fanart1.jpg"), "fanart")
+	setMode(t, filepath.Join(dir, "extrafanart"), 0)
+	view := provider.ItemArtworkView(context.Background(), artworkImageRequest(dir, []string{"Film.mkv"}))
+	if got := view[metadata.ArtworkSlotBackdrop]; got.Known {
+		t.Errorf("backdrop = %+v, want unknown", got)
+	}
+	if got := view[metadata.ArtworkSlotPoster]; !got.Known || len(got.Candidates) != 1 {
+		t.Errorf("poster = %+v, want known with one candidate", got)
+	}
+}
+
+// A link whose target is missing reads as a missing folder, but the target may
+// only be unavailable, so the backdrop slot is not known to be empty.
+func artworkViewDanglingExtrafanart(t *testing.T, provider *Provider, root string) {
+	dir := filepath.Join(root, "h", "Film")
+	writeFile(t, filepath.Join(dir, "Film.mkv"), "video")
+	writeFile(t, filepath.Join(dir, "poster.jpg"), "poster")
+	if err := os.Symlink(filepath.Join(root, "h", "missing"), filepath.Join(dir, "extrafanart")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	view := provider.ItemArtworkView(context.Background(), artworkImageRequest(dir, []string{"Film.mkv"}))
+	if got := view[metadata.ArtworkSlotBackdrop]; got.Known {
+		t.Errorf("backdrop = %+v, want unknown", got)
+	}
+	if got := view[metadata.ArtworkSlotPoster]; !got.Known || len(got.Candidates) != 1 {
+		t.Errorf("poster = %+v, want known with one candidate", got)
+	}
+}
+
+func artworkViewUnreadableNFO(t *testing.T, provider *Provider, root string) {
+	skipIfPermissionsIgnored(t)
+	dir := filepath.Join(root, "f", "Film (2020)")
+	writeFile(t, filepath.Join(dir, "Film (2020).mkv"), "video")
+	writeFile(t, filepath.Join(dir, "Film (2020).nfo"),
+		`<movie><title>Film</title><thumb aspect="poster">https://image.example/poster.jpg</thumb></movie>`)
+	writeFile(t, filepath.Join(dir, "Film (2020)-logo.png"), "logo")
+	setMode(t, filepath.Join(dir, "Film (2020).nfo"), 0)
+	view := provider.ItemArtworkView(context.Background(), artworkImageRequest(dir, []string{"Film (2020).mkv"}))
+	for _, slot := range []metadata.ArtworkSlot{metadata.ArtworkSlotPoster, metadata.ArtworkSlotBackdrop} {
+		if got := view[slot]; got.Known {
+			t.Errorf("%s = %+v, want unknown", slot, got)
+		}
+	}
+	if got := view[metadata.ArtworkSlotLogo]; !got.Known || len(got.Candidates) != 1 {
+		t.Errorf("logo = %+v, want known with the sidecar", got)
+	}
+	if got := view[metadata.ArtworkSlotBanner]; !got.Known {
+		t.Errorf("banner = %+v, want known: the NFO names no banner slot", got)
+	}
+}
+
+func artworkViewEmptyFolder(t *testing.T, provider *Provider, root string) {
+	dir := filepath.Join(root, "g", "Film")
+	writeFile(t, filepath.Join(dir, "Film.mkv"), "video")
+	view := provider.ItemArtworkView(context.Background(), artworkImageRequest(dir, []string{"Film.mkv"}))
+	for _, slot := range []metadata.ArtworkSlot{
+		metadata.ArtworkSlotPoster, metadata.ArtworkSlotBackdrop, metadata.ArtworkSlotLogo, metadata.ArtworkSlotBanner,
+		metadata.ArtworkSlotThumb, metadata.ArtworkSlotClearArt, metadata.ArtworkSlotDisc,
+	} {
+		if got, ok := view[slot]; !ok || !got.Known || len(got.Candidates) != 0 {
+			t.Errorf("%s = %+v (present %v), want known and empty", slot, got, ok)
+		}
+	}
+}
+
+// A view reports the name tier and origin of each slot's art, and whether the
+// walk could tell that a slot is empty.
+func TestArtworkViewTierAndAuthority(t *testing.T) {
+	provider := NewProvider()
+	root := t.TempDir()
+	for _, tc := range []struct {
+		name string
+		run  func(*testing.T, *Provider, string)
+	}{
+		{"tier ignores the file count", artworkViewTierIgnoresFileCount},
+		{"same tier differs by origin", artworkViewSameTierDiffersByOrigin},
+		{"an unreadable folder leaves the slots that reach it unknown", artworkViewUnreadableFolder},
+		{"an unlistable extrafanart folder leaves the backdrop unknown", artworkViewUnlistableExtrafanart},
+		{"a dangling extrafanart link leaves the backdrop unknown", artworkViewDanglingExtrafanart},
+		{"an unreadable NFO leaves the slots it could name unknown", artworkViewUnreadableNFO},
+		{"an empty folder is known to hold nothing", artworkViewEmptyFolder},
+	} {
+		t.Run(tc.name, func(t *testing.T) { tc.run(t, provider, root) })
+	}
+}

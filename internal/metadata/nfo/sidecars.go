@@ -2,6 +2,7 @@ package nfo
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -96,6 +97,112 @@ func (p *Provider) SeasonSidecarPaths(ctx context.Context, req metadata.SeasonsR
 			found.Artwork = []string{poster}
 		}
 		out[number] = found
+	}
+	return out
+}
+
+// The names inside a season folder that hold its poster, besides "poster".
+const (
+	seasonFolderName = "folder"
+	seasonCoverName  = "cover"
+)
+
+// seasonPosterNames lists the sidecar names a season poster can have in tier
+// order: the names inside the season folder, then the series-root names.
+func seasonPosterNames(seasonNumber int) []string {
+	names := []string{string(artPoster), seasonFolderName, seasonCoverName, fmt.Sprintf("season%02d-poster", seasonNumber)}
+	if seasonNumber == 0 {
+		names = append(names, "season-specials-poster")
+	}
+	return names
+}
+
+// SeasonArtworkViews implements metadata.LocalSidecarProvider: the poster walk
+// GetSeasons runs for each requested season, with the poster's name tier and
+// whether it was read cleanly. A show or season NFO that cannot be read leaves
+// an empty poster slot unknown, because it may be the one that names the art.
+func (p *Provider) SeasonArtworkViews(ctx context.Context, req metadata.SeasonsRequest) map[int]metadata.LocalArtworkView {
+	if (req.ContentType != "" && req.ContentType != typeSeries) || len(req.SeasonDirectoryPaths) == 0 {
+		return nil
+	}
+	seriesRoots := compactNFOPaths(req.SeriesRootPaths)
+	finder := newSidecarFinder(ctx)
+	lookup := p.newLookup(ctx)
+	showPath, show, showErr := lookup.findItemNFO(compactNFOPaths(req.ShowFilePaths), seriesRoots, typeSeries)
+	out := make(map[int]metadata.LocalArtworkView, len(req.SeasonDirectoryPaths))
+	for number, dirs := range req.SeasonDirectoryPaths {
+		dirs = compactNFOPaths(dirs)
+		_, _, seasonErr := parseSeasonSidecar(ctx, lookup, dirs, req.ShowFilePaths, number)
+		mark := finder.faultMark()
+		slot := metadata.LocalArtworkSlot{}
+		var origin string
+		tier := len(seasonPosterNames(number))
+		poster := finder.findSeasonPoster(dirs, seriesRoots, number)
+		switch {
+		case poster != "":
+			tier = seasonPosterTier(poster, number)
+			origin, _ = artworkFile(poster)
+		case show != nil && len(show.Art) > 0:
+			resolver := newArtResolver(finder, showPath, append(slices.Clone(seriesRoots), dirs...))
+			if poster = firstArtSource(show.Art, artPoster, number, true, resolver); poster != "" {
+				origin = showPath
+			}
+		}
+		slot.Known = !finder.faultedSince(mark) && (poster != "" || (showErr == nil && seasonErr == nil))
+		if poster != "" {
+			slot.Candidates = []metadata.LocalArtworkCandidate{{Source: poster, Tier: tier, Origin: origin}}
+		}
+		out[number] = metadata.LocalArtworkView{metadata.ArtworkSlotPoster: slot}
+	}
+	return out
+}
+
+// seasonPosterTier is the tier of a season poster file: its index among the
+// names seasonPosterNames lists.
+func seasonPosterTier(source string, seasonNumber int) int {
+	path, _ := artworkFile(source)
+	base := strings.ToLower(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
+	names := seasonPosterNames(seasonNumber)
+	if index := slices.Index(names, base); index >= 0 {
+		return index
+	}
+	return len(names)
+}
+
+// EpisodeArtworkViews implements metadata.LocalSidecarProvider: the still walk
+// GetEpisodes runs for each requested episode, with the still's name tier
+// (<basename>-thumb, then <basename>, then the image the NFO names) and whether
+// it was read cleanly.
+func (p *Provider) EpisodeArtworkViews(ctx context.Context, req metadata.EpisodesRequest) map[int]metadata.LocalArtworkView {
+	finder := newSidecarFinder(ctx)
+	lookup := p.newLookup(ctx)
+	showFiles := episodeShowFiles(req)
+	seriesRoots := compactNFOPaths(req.SeriesRootPaths)
+	out := make(map[int]metadata.LocalArtworkView, len(req.EpisodeFilePaths))
+	for number, mediaPaths := range req.EpisodeFilePaths {
+		mediaPaths = compactNFOPaths(mediaPaths)
+		mark := finder.faultMark()
+		nfoPath, parsed, thumb, err := findEpisodeSidecars(ctx, lookup, finder, mediaPaths, showFiles, req.SeasonNumber, number)
+		tier := 1
+		origin := ""
+		if thumb != "" {
+			origin, _ = artworkFile(thumb)
+			base := strings.ToLower(strings.TrimSuffix(filepath.Base(origin), filepath.Ext(origin)))
+			if strings.HasSuffix(base, "-thumb") {
+				tier = 0
+			}
+		}
+		if thumb == "" && parsed != nil && len(parsed.Art) > 0 {
+			folders := append(slices.Clone(seriesRoots), filepath.Dir(nfoPath))
+			if thumb = firstArtSource(parsed.Art, artStill, 0, false, newArtResolver(finder, nfoPath, folders)); thumb != "" {
+				tier, origin = 2, nfoPath
+			}
+		}
+		slot := metadata.LocalArtworkSlot{Known: !finder.faultedSince(mark) && (thumb != "" || err == nil)}
+		if thumb != "" {
+			slot.Candidates = []metadata.LocalArtworkCandidate{{Source: thumb, Tier: tier, Origin: origin}}
+		}
+		out[number] = metadata.LocalArtworkView{metadata.ArtworkSlotStill: slot}
 	}
 	return out
 }
