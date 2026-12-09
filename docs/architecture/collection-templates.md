@@ -177,8 +177,9 @@ Workflow:
    stroke for contrast, not a solid black box.
 4. Encode the final JPG with jpegli: `cjpegli poster.png {id}.jpg -d 1.0 --chroma_subsampling=444`
    (progressive by default). Keep 4:4:4: chroma subsampling softens the edges of colored title
-   text past butteraugli's just-noticeable threshold, even at phone size. Clients show this file,
-   and S3-backed installs copy it into artwork storage as the original.
+   text past butteraugli's just-noticeable threshold, even at phone size. Clients that load the template
+   directly show this file. On S3-backed installs, creating a collection from the template encodes it
+   into the collection's own WebP artwork (an original and resized variants).
 5. Generate the 120×180 WebP gallery thumbnail (`thumbs/{id}.webp`, Q75) from the titled poster.
 
 ## Tests

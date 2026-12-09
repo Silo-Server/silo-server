@@ -60,7 +60,7 @@ export const BRANDING_ASSET_SPECS: Record<BrandingAssetKind, BrandingAssetSpec> 
         px: MARK_PX,
         size: megabytes(MARK_MAX_BYTES),
       }),
-    defaultUrl: "/silo-icon-128.webp",
+    defaultUrl: "/silo-icon-1024.png",
     emptyCaption: "web.admin.common.brandingAssets.defaultCaption",
   },
   favicon: {
