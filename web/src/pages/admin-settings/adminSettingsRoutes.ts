@@ -25,6 +25,6 @@ export const ADMIN_SETTINGS_IMPORTS: Record<string, AdminSettingsPageImport> = {
 };
 
 /** Preloads one admin settings page chunk on nav intent. */
-export function preloadAdminSettingsPage(id: string): void {
-  ADMIN_SETTINGS_IMPORTS[id]?.().catch(() => undefined);
+export function preloadAdminSettingsPage(id: string): Promise<unknown> {
+  return ADMIN_SETTINGS_IMPORTS[id]?.().catch(() => undefined) ?? Promise.resolve();
 }

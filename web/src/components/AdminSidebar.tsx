@@ -45,9 +45,11 @@ interface AdminSidebarProps {
 
 const SETTINGS_PREFIX = "/admin/settings/";
 
-function preloadSettingsPage(href: string) {
-  void import("@/pages/admin-settings/AdminSettingsLayout").catch(() => undefined);
-  preloadAdminSettingsPage(href.slice(SETTINGS_PREFIX.length));
+function preloadSettingsPage(href: string): Promise<unknown> {
+  return Promise.all([
+    import("@/pages/admin-settings/AdminSettingsLayout").catch(() => undefined),
+    preloadAdminSettingsPage(href.slice(SETTINGS_PREFIX.length)),
+  ]);
 }
 
 function useSessionCount() {
@@ -192,12 +194,12 @@ export default function AdminSidebar({
   }
 
   // A settings page draws from the settings form: fetch its code and values
-  // while the pointer is on the link, so the click lands on a filled page.
+  // once the pointer settles on the link, so the click lands on a filled page.
   function intentFor(item: AdminNavItem) {
     if (!item.href.startsWith(SETTINGS_PREFIX)) return undefined;
     return () => {
-      preloadSettingsPage(item.href);
       prefetchSettings();
+      return preloadSettingsPage(item.href);
     };
   }
 

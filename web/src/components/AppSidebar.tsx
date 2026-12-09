@@ -15,6 +15,7 @@ import { SiloBrand } from "@/components/SiloBrand";
 import { findLibraryType } from "@/components/admin/libraries/libraryTypes";
 import { useAuth } from "@/hooks/useAuth";
 import { useIntentPrefetch } from "@/hooks/useIntentPrefetch";
+import { speculationAllowed } from "@/lib/intentPrefetch";
 import { requestAdminMessages, requestExtraMessages, useT } from "@/i18n";
 import { useSidebarEntrance, type SidebarSwap } from "@/hooks/useSidebarSwap";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
@@ -202,7 +203,8 @@ interface AppSidebarProps {
 /**
  * The menu's Settings item opens the settings shell on its first page. Loading
  * their code when the menu opens means the click lands on a drawn page rather
- * than a blank frame while the chunks arrive.
+ * than a blank frame while the chunks arrive. Opening the menu is not choosing
+ * Settings, so Save-Data and 2G skip it (`speculationAllowed`).
  */
 function preloadSettings() {
   requestExtraMessages();
@@ -1140,7 +1142,7 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
               if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
               hoverTimerRef.current = null;
               setProfileMenuOpen(open);
-              if (open) preloadSettings();
+              if (open && speculationAllowed()) preloadSettings();
               if (!open && !collapsed) return;
               setHovered(open);
             }}
