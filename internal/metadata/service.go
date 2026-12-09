@@ -3021,6 +3021,12 @@ func (s *MetadataService) mergeAndPersist(
 	// keeps that item's own values.
 	corrected := existingItem != nil && req.identityCorrection && identityChoiceCorrects(
 		canonicalIdentityProviderIDs(accumulator.ProviderIDs), writtenIdentity)
+	// The stored artwork the merge and the artwork pass start from. A
+	// correction drops the previous match's, so only the new match fills it.
+	storedArtwork := existingItem
+	if corrected {
+		storedArtwork = withoutPreviousMatchArtwork(existingItem)
+	}
 
 	// Adoption restamps default_metadata_language to req.Language while the
 	// merge below rewrites the language-bearing text (title, overview). Field
@@ -3074,7 +3080,7 @@ func (s *MetadataService) mergeAndPersist(
 
 	mergeLocked := locked
 	if existingItem != nil {
-		existingResult := itemToMetadataResult(existingItem)
+		existingResult := itemToMetadataResult(storedArtwork)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.recordedStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.sameRunStaleProviderIDs)
 		suppressProviderIDValues(existingResult.ProviderIDs, accumulator.rejectedIdentityProviderIDs)
@@ -3154,7 +3160,7 @@ func (s *MetadataService) mergeAndPersist(
 	// Build the item for persistence.
 	now := time.Now()
 	item := metadataResultToItem(accumulator, contentType)
-	carryItemOnlyArtwork(item, existingItem)
+	carryItemOnlyArtwork(item, storedArtwork)
 	item.DefaultMetadataLanguage = canonicalLanguage
 	item.MatchedAt = &now
 	item.LastRefreshed = &now
@@ -3186,7 +3192,10 @@ func (s *MetadataService) mergeAndPersist(
 	// An enrichment write carries no artwork, and the image handling below
 	// would read the missing images as "no artwork": it would drop artwork
 	// still waiting to be cached. The item keeps exactly what is stored.
-	handleArtwork := isCanonicalWrite && !req.enrichmentOnly
+	// A correction in another language handles the base row's artwork too:
+	// the merge dropped the previous match's, and nothing else would refill it.
+	// The base row's artwork follows its own language.
+	handleArtwork := (isCanonicalWrite || corrected) && !req.enrichmentOnly
 	if req.enrichmentOnly {
 		keepStoredArtwork(item, existingItem)
 	}
@@ -3209,32 +3218,32 @@ func (s *MetadataService) mergeAndPersist(
 			stored = clearStoredItemArtwork(item)
 		} else {
 			// So does a poster taken from the video.
-			stored = clearFramePoster(item, existingItem)
+			stored = clearFramePoster(item, storedArtwork)
 		}
-		applyBestImages(item, images, imageMode, req.Language, fallbackLanguage)
+		applyBestImages(item, images, imageMode, canonicalLanguage, fallbackLanguage)
 		stored.restoreUnfilled(item)
 		// With local art unusable a pending local source is dropped too, so
 		// an unlocked slot's source is the provider image it serves.
-		keepUnconfirmedLocalItemArtwork(localArt, item, existingItem, s.localArtworkUsable())
+		keepUnconfirmedLocalItemArtwork(localArt, item, storedArtwork, s.localArtworkUsable())
 		item.PosterThumbhash = mergedImageThumbhash(
-			existingImagePath(existingItem, ImagePoster),
-			existingImageThumbhash(existingItem, ImagePoster),
+			existingImagePath(storedArtwork, ImagePoster),
+			existingImageThumbhash(storedArtwork, ImagePoster),
 			item.PosterPath,
 			"",
 		)
 		item.BackdropThumbhash = mergedImageThumbhash(
-			existingImagePath(existingItem, ImageBackdrop),
-			existingImageThumbhash(existingItem, ImageBackdrop),
+			existingImagePath(storedArtwork, ImageBackdrop),
+			existingImageThumbhash(storedArtwork, ImageBackdrop),
 			item.BackdropPath,
 			"",
 		)
 	}
 
 	if handleArtwork {
-		queuedFrom := withoutReplacedFramePoster(item, existingItem)
+		queuedFrom := withoutReplacedFramePoster(item, storedArtwork)
 		prepareItemImagesForQueue(item, queuedFrom, keepStored, req.Mode == ModeIdentify)
 		dropGoneItemOnlyArtwork(localArt, item, images)
-		applyLocalArtworkFallback(item, queuedFrom, images, req.Language, fallbackLanguage)
+		applyLocalArtworkFallback(item, queuedFrom, images, canonicalLanguage, fallbackLanguage)
 	}
 
 	if isNew && contentID == "" {
@@ -3458,9 +3467,10 @@ func (s *MetadataService) mergeAndPersist(
 }
 
 // clearPreviousMatchRows empties what a correction keeps outside the item row:
-// localized text and, when the new match lists none, credits. It runs before the
-// new identity is stored: afterwards a retry is no correction, and nothing would
-// clear them. Credits the new match does list replace the stored ones later on.
+// localized text and artwork and, when the new match lists none, credits. It
+// runs before the new identity is stored: afterwards a retry is no correction,
+// and nothing would clear them. Credits the new match does list replace the
+// stored ones later on.
 func (s *MetadataService) clearPreviousMatchRows(ctx context.Context, contentID string, item *models.MediaItem, locked, creditLocks []MetadataField) error {
 	if s.itemLocalizationRepo != nil {
 		if err := s.itemLocalizationRepo.ClearMatchText(ctx, contentID, isFieldLocked(locked, FieldName), isFieldLocked(locked, FieldOverview)); err != nil {
@@ -10415,6 +10425,30 @@ func withoutReplacedFramePoster(item, existing *models.MediaItem) *models.MediaI
 	}
 	trimmed := *existing
 	trimmed.PosterPath, trimmed.PosterThumbhash = "", ""
+	return &trimmed
+}
+
+// withoutPreviousMatchArtwork returns a copy of existing without the provider
+// artwork of the match an identity correction replaces. That artwork shows the
+// previous title, so a slot the new match has no image for must go empty, not
+// keep it. A locked slot, and art from the item's own folder (a sidecar or an
+// NFO's URL, which an Identify does not read again), an upload or a video
+// frame, stay.
+func withoutPreviousMatchArtwork(existing *models.MediaItem) *models.MediaItem {
+	trimmed := *existing
+	for _, field := range itemArtworkFields(&trimmed) {
+		origin := *field.source
+		if origin == "" {
+			origin = *field.path
+		}
+		if artworkSlotLocked(existing, field.imageType) || !isRemoteImageSourcePath(origin) {
+			continue
+		}
+		*field.path, *field.source = "", ""
+		if field.thumbhash != nil {
+			*field.thumbhash = ""
+		}
+	}
 	return &trimmed
 }
 

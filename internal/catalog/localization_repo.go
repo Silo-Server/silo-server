@@ -93,11 +93,13 @@ func (r *MediaItemLocalizationRepository) Upsert(ctx context.Context, loc *model
 	return nil
 }
 
-// ClearMatchText empties an item's localized text in every language, after a
-// correction of its match: the text describes the previous title. Upsert can't,
-// since an empty value never blanks stored text. keepTitle and keepText hold the
-// fields an admin locked, and manual translations stay, as Upsert keeps them.
-// Artwork stays for the artwork pass to decide.
+// ClearMatchText empties an item's localized text and artwork in every
+// language, after a correction of its match: both describe the previous title.
+// Upsert can't, since an empty value never blanks stored text, and a write
+// rebuilds only the language it fetched. keepTitle and keepText hold the fields
+// an admin locked, and manual translations stay, as Upsert keeps them. Localized
+// artwork is always provider artwork, and a locked slot never serves it, so all
+// of it goes.
 func (r *MediaItemLocalizationRepository) ClearMatchText(ctx context.Context, contentID string, keepTitle, keepText bool) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE media_item_localizations SET
@@ -107,11 +109,14 @@ func (r *MediaItemLocalizationRepository) ClearMatchText(ctx context.Context, co
 			overview_source = CASE WHEN $3 OR overview_source = 'manual' THEN overview_source ELSE 'provider' END,
 			tagline = CASE WHEN $3 OR tagline_source = 'manual' THEN tagline ELSE '' END,
 			tagline_source = CASE WHEN $3 OR tagline_source = 'manual' THEN tagline_source ELSE 'provider' END,
+			poster_path = '', poster_source_path = '', poster_thumbhash = '',
+			backdrop_path = '', backdrop_source_path = '', backdrop_thumbhash = '',
+			logo_path = '', logo_source_path = '',
 			updated_at = NOW()
 		WHERE content_id = $1
 	`, contentID, keepTitle, keepText)
 	if err != nil {
-		return fmt.Errorf("clearing media item localization text: %w", err)
+		return fmt.Errorf("clearing media item localization text and artwork: %w", err)
 	}
 	return nil
 }
