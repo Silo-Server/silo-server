@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from "react-rout
 import { Users } from "lucide-react";
 import { toast } from "sonner";
 import { ApiClientError, StaleApiRequestContextError } from "@/api/client";
+import { V2ProblemError } from "@/api/v2/request";
 import { Button } from "@/components/ui/button";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useOptionalAuth } from "@/hooks/useAuth";
@@ -218,6 +219,10 @@ export default function WatchTogetherRoomPage() {
       poster_url: first.poster_url,
     });
     void connection.createSuggestion(draft).catch((error: unknown) => {
+      // The handover stays in history, so a reload or a return to the room
+      // sends it again; the room already listing the title is what it asked for.
+      if (error instanceof V2ProblemError && error.problemType === "suggestion_already_listed")
+        return;
       if (!(error instanceof StaleApiRequestContextError))
         toast.error(
           error instanceof Error
