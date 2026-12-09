@@ -881,6 +881,10 @@ func (s *directContentService) episodeDetailsBySeries(ctx context.Context, episo
 						"series_id", seriesID, "panic", logredact.SanitizeText(fmt.Sprint(rv)), "stack", string(debug.Stack()))
 				}
 			}()
+			// group.Go may have waited for its slot past the cancellation.
+			if ctx.Err() != nil {
+				return nil
+			}
 			epDetails, err := s.detailSvc.GetEpisodeDetailsForSeries(ctx, seriesID, epIDs, filter)
 			if err != nil {
 				return nil
