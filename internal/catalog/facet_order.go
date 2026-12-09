@@ -98,12 +98,24 @@ func (o *facetOrder) keys(values []string) []facetSortKey {
 		collator = collate.New(o.tag)
 	}
 	defer o.collators.Put(collator)
-	// The keys point into buf, which they keep alive.
 	var buf collate.Buffer
+	size := 0
 	for i, value := range values {
 		keys[i] = facetSortKey{full: collator.KeyFromString(&buf, value), value: value}
 		if o.ignorePunct {
 			keys[i].base = collator.KeyFromString(&buf, strings.Map(dropPunct, value))
+		}
+		size += len(keys[i].full) + len(keys[i].base)
+	}
+	// The keys point into buf's growing arrays; copy them into one that
+	// fits, so a snapshot keeps only the keys.
+	arena := make([]byte, 0, size)
+	for i := range keys {
+		arena = append(arena, keys[i].full...)
+		keys[i].full = arena[len(arena)-len(keys[i].full) : len(arena) : len(arena)]
+		if keys[i].base != nil {
+			arena = append(arena, keys[i].base...)
+			keys[i].base = arena[len(arena)-len(keys[i].base) : len(arena) : len(arena)]
 		}
 	}
 	return keys
