@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -202,9 +203,14 @@ func listParentEpisodes(
 	list func(context.Context, []string) (map[string][]string, error),
 	parentIDs []string,
 ) map[string][]string {
+	// A canceled request fails the page's own reads next; listing episodes
+	// for it would only be wasted work.
+	if ctx.Err() != nil {
+		return nil
+	}
 	episodes, err := list(ctx, parentIDs)
 	if err != nil {
-		slog.WarnContext(ctx, "listing episodes failed", "component", "api", "kind", kind, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "listing episodes failed", "component", "api", "kind", kind, "error", err)
 		return nil
 	}
 	return episodes
@@ -237,7 +243,7 @@ func readEpisodesPlayed(ctx context.Context, store userstore.UserStore, profileI
 	}
 	progressMap, err := userstore.ListProgressWithCompletedHistory(ctx, store, profileID, episodeIDs)
 	if err != nil {
-		slog.WarnContext(ctx, "reading episode played state failed", "component", "api", "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "reading episode played state failed", "component", "api", "error", err)
 		return nil
 	}
 	for id, progress := range progressMap {
@@ -261,7 +267,7 @@ func loadEpisodeCounts(
 	}
 	counts, err := load(ctx, profileID, parentIDs)
 	if err != nil {
-		slog.WarnContext(ctx, "episode counts failed", "component", "api", "kind", kind, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "episode counts failed", "component", "api", "kind", kind, "error", err)
 		return nil
 	}
 	if counts == nil {
