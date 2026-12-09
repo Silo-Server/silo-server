@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -17,7 +16,7 @@ func TestServeCollectionImageNeverServesLegacySharedCollage(t *testing.T) {
 	h := newCollageImagesHandler(collection, &fakeCollectionPosters{})
 	routeID := h.codec.EncodeStringID(EncodedIDCollection, "101")
 
-	oldTag := h.imageTags.Tag(imageTagSeed(routeID, "Primary", compatCardImageSize, legacyPath, "", time.Time{}), "")
+	oldTag := h.imageTags.Tag(imageTagSeed(routeID, "Primary", legacyPath))
 	if rec := serveCollageImage(h, routeID, oldTag, nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("legacy tag: status %d, want 404", rec.Code)
 	}
@@ -72,9 +71,8 @@ func newCollageImagesHandler(collection *models.LibraryCollection, posters *fake
 	return &ImagesHandler{
 		codec:             NewResourceIDCodec(),
 		content:           &librariesContentService{libraries: []upstreamUserLibrary{{ID: 1, Name: "Movies", Type: "movies"}}},
-		images:            NewImageCache(time.Hour, time.Now),
 		imageTags:         newImageTagSigner("image-secret"),
-		posterSigner:      fakeLibraryPosterPresigner{url: "https://s3.example/collage.webp"},
+		libraryArtwork:    fakeLibraryArtwork{url: "https://s3.example/collage.webp"},
 		collections:       &fakeCollectionSource{collections: []*models.LibraryCollection{collection}},
 		collectionPosters: posters,
 		accessFilter: func(_ context.Context, _ int, profileID string) catalog.AccessFilter {

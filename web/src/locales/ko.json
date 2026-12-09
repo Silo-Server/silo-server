@@ -539,6 +539,12 @@
       "value": "이 노드는 서버의 배포 구성에서 설정됐어요. 여기에서 관리하려면 배포 구성에서 노드를 제거하고 API 서버를 다시 시작하세요."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "이 페어링은 만료됐거나 취소됐거나 이미 사용됐어요. 관리자 페이지에서 “Mac 추가”를 다시 시작하세요."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2192,6 +2198,12 @@
       "value": "끔"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "밝기는 이 기기에만 저장돼요. 다른 기기에서는 프로필 설정을 사용해요."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2712,6 +2724,18 @@
     {
       "type": 0,
       "value": "자막 모양"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR, Dolby Vision 재생 시 자막 밝기를 각각 설정하세요."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "자막 밝기"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -33024,6 +33048,12 @@
       "value": " 키를 누르세요."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "자막 밝기"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -49911,6 +49941,232 @@
       "value": "매칭 안 됨"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Mac에서 Silo Node 앱을 열고 이 텍스트를 붙여 넣으세요. 1시간 안에 한 번만 사용할 수 있어요."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node 앱"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Mac 추가"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "페어링 취소"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "사용자 지정 주소"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "리버스 프록시를 사용할 때처럼 두 주소를 직접 입력하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "로컬 네트워크"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "서버와 Mac이 같은 네트워크에 있어요."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "둘 다 같은 tailnet에 있어요. Silo Tailscale 플러그인뿐만 아니라 서버 머신 자체에서도 Tailscale이 실행 중이어야 해요."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "서버와 Mac의 연결 방식"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "이 서버의 주소를 불러올 수 없어서 아직 페어링을 생성할 수 없어요."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "복사됨"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "복사"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "페어링 생성"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Apple 실리콘 Mac을 트랜스코딩 노드로 사용하세요. Mac 자체 하드웨어로 비디오를 변환해요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac이 네트워크나 Tailscale 밖의 주소를 보고했어요. 사용자 지정 주소를 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "다른 노드에서 이미 Mac의 주소를 사용하고 있어요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "서버가 Mac에 연결했지만 Mac의 기능 정보를 읽을 수 없어요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Mac의 FFmpeg가 VideoToolbox 검사를 통과하지 못했어요. Mac에서 노드 로그를 확인하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Mac의 주소에서 다른 서비스가 응답하고 있어요. 포트를 확인하거나 사용자 지정 주소를 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "서버가 Mac에 연결할 수 없어요. Mac의 방화벽이 켜져 있으면 Silo 노드의 수신 연결을 허용하거나 사용자 지정 주소를 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "서버가 Mac에 연결할 때 쓰는 주소"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "공개 주소로 보여요. 이 주소를 쓰면 노드의 비디오가 네트워크 밖으로 나가요. 가능하면 로컬 또는 Tailscale 주소를 사용하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac에는 Apple 실리콘과 로그인 상태를 유지하는 사용자가 필요해요. 디스플레이 없는 Mac mini에서는 자동 로그인을 켜고 잠자기 상태가 되지 않게 하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Mac이 이 서버에 연결할 때 쓰는 주소"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac에서 설치 중이에요. 서버가 Mac에 연결할 수 있는지 확인하고 있어요…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 노드가 준비됐어요. VideoToolbox로 비디오를 변환해요."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "이 페어링이 만료됐어요. 처음부터 다시 시작하세요."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "이 페어링이 만료될 때까지 Mac이 계속 다시 시도해요."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "이 페어링이 취소됐어요."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Mac을 기다리는 중…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Mac에서 터미널을 열고 이 명령을 붙여 넣은 후 Return 키를 누르세요. 1시간 안에 한 번만 사용할 수 있어요."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "터미널"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Mac 추가"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "이 연결은 암호화되지 않아요. 신뢰할 수 있는 네트워크에서만 사용하세요."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -50241,6 +50497,37 @@
     {
       "type": 0,
       "value": "노드 삭제"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이 노드가 읽을 수 없는 라이브러리 폴더 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "노드에서 이 폴더가 보이지만 읽을 수 없어요. 폴더 권한을 수정하거나, Mac에서는 시스템 설정 › 개인정보 보호 및 보안 › 파일 및 폴더에서 노드를 허용하세요. 그때까지 이 폴더에 있는 파일의 작업은 다른 노드나 서버에서 실행돼요."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -50751,6 +51038,68 @@
     {
       "type": 0,
       "value": "트랜스코딩 노드 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "폴더 추가"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "노드가 이 폴더를 읽을 수 없어요. 폴더 권한을 수정하거나, Mac에서는 시스템 설정 › 개인정보 보호 및 보안 › 파일 및 폴더에서 노드를 허용하세요."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "이 노드의 라이브러리 폴더"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "이 노드가 SMB 공유를 /Volumes 아래에 마운트하는 Mac처럼 서버와 다른 경로에 라이브러리를 마운트할 때만 필요해요. 목록에 없는 폴더는 서버의 경로에서 읽어요."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "두 폴더 모두 /로 시작하는 전체 경로로 입력하세요."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "노드에서 이 폴더가 보이지 않아요. 노드에 공유가 마운트되어 있는지 확인하세요."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "이 노드의 같은 폴더"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "폴더 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " 제거"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "서버의 폴더"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -51619,6 +51968,37 @@
     {
       "type": 0,
       "value": "네트워크"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이 노드에 없는 라이브러리 폴더 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "없는 폴더에 있는 파일의 작업은 폴더가 이 노드에 다시 생길 때까지 다른 노드나 서버에서 실행돼요."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -68061,6 +68441,36 @@
     {
       "type": 0,
       "value": "둘 다 있으면 4K 파일 대신 1080p 버전에서 트랜스코딩해요."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 프리셋"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "균형"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "트랜스코딩 재생 시 인코딩 속도 및 스트림 처리 용량과 화질 사이의 균형을 조절해요."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "화질"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "속도"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -132752,6 +133162,12 @@
       "value": "설정 호환성을 확인할 수 없어요"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "밝기 변경"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -139749,6 +140165,60 @@
       "value": "배경 및 위치"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR, Dolby Vision 재생 시 자막 밝기를 각각 설정하세요. 텍스트, ASS, PGS 자막을 투명하게 만들지 않고 어둡게 해요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision 재생 시 밝기예요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision 밝기"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10, HDR10+, HLG 재생 시 밝기예요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR 밝기"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "미리보기 다이내믹 레인지"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "표준 다이내믹 레인지(SDR) 재생 시 밝기예요."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR 밝기"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "밝기"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -140229,6 +140699,46 @@
     {
       "type": 0,
       "value": "배경 불투명도"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "밝기"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 1,
+      "value": "range"
+    },
+    {
+      "type": 0,
+      "value": " 재생 중"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "텍스트, ASS, PGS 자막을 투명하게 만들지 않고 어둡게 해요."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

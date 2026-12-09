@@ -539,6 +539,12 @@
       "value": "Αυτός ο κόμβος ορίζεται από τη διαμόρφωση ανάπτυξης του διακομιστή. Αφαιρέστε τον από εκεί και επανεκκινήστε τους διακομιστές API για να τον διαχειρίζεστε εδώ."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Αυτή η σύζευξη έληξε, ακυρώθηκε ή έχει ήδη χρησιμοποιηθεί. Ξεκινήστε ξανά την «Προσθήκη Mac» στη Διαχείριση."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2217,6 +2223,12 @@
       "value": "Ανενεργό"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Η φωτεινότητα αποθηκεύεται μόνο σε αυτή τη συσκευή. Οι άλλες συσκευές χρησιμοποιούν τις ρυθμίσεις του προφίλ."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2749,18 @@
     {
       "type": 0,
       "value": "Εμφάνιση υποτίτλων"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Ορίστε ξεχωριστή φωτεινότητα υποτίτλων για την αναπαραγωγή SDR, HDR και Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα υποτίτλων"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36584,6 +36608,12 @@
       "value": " για να μεταβείτε σε άλλη σελίδα διαχείρισης."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα υποτίτλων"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -55783,6 +55813,236 @@
       "value": "Χωρίς αντιστοίχιση"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Ανοίξτε την εφαρμογή Silo Node στο Mac και επικολλήστε σε αυτήν αυτό το κείμενο. Λειτουργεί μία φορά, μέσα σε μία ώρα."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Προσθήκη Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Ακύρωση σύζευξης"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένες διευθύνσεις"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Πληκτρολογήστε και τις δύο διευθύνσεις μόνοι σας, για παράδειγμα πίσω από έναν reverse proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Τοπικό δίκτυο"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Ο διακομιστής και το Mac βρίσκονται στο ίδιο δίκτυο."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Και τα δύο βρίσκονται στο ίδιο tailnet. Το Tailscale πρέπει να εκτελείται στο ίδιο το μηχάνημα του διακομιστή, όχι μόνο στο πρόσθετο Tailscale του Silo."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Πώς επικοινωνούν ο διακομιστής και το Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των διευθύνσεων αυτού του διακομιστή, οπότε δεν μπορεί να δημιουργηθεί ακόμη σύζευξη."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Αντιγράφηκε"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Δημιουργία σύζευξης"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήστε ένα Mac με Apple silicon ως κόμβο διακωδικοποίησης. Μετατρέπει βίντεο με το δικό του υλικό."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Το Mac ανέφερε διεύθυνση εκτός του δικτύου σας ή του Tailscale. Χρησιμοποιήστε προσαρμοσμένες διευθύνσεις."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Ένας άλλος κόμβος χρησιμοποιεί ήδη τη διεύθυνση του Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Ο διακομιστής συνδέθηκε με το Mac, αλλά δεν ήταν δυνατή η ανάγνωση των δυνατοτήτων του."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Το FFmpeg του Mac δεν πέρασε τον έλεγχο VideoToolbox. Δείτε το αρχείο καταγραφής του κόμβου στο Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Κάτι άλλο απαντά στη διεύθυνση του Mac. Ελέγξτε τη θύρα ή χρησιμοποιήστε προσαρμοσμένες διευθύνσεις."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Ο διακομιστής δεν μπορεί να συνδεθεί με το Mac. Αν το τείχος προστασίας του Mac είναι ενεργό, επιτρέψτε τις εισερχόμενες συνδέσεις για τον κόμβο Silo ή χρησιμοποιήστε προσαρμοσμένες διευθύνσεις."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Διεύθυνση που χρησιμοποιεί ο διακομιστής για το Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Όνομα"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Αυτή φαίνεται να είναι δημόσια διεύθυνση, οπότε το βίντεο του κόμβου θα έβγαινε εκτός του δικτύου σας. Χρησιμοποιήστε μια τοπική διεύθυνση ή διεύθυνση Tailscale, αν μπορείτε."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Το Mac χρειάζεται Apple silicon και έναν χρήστη που παραμένει συνδεδεμένος. Σε ένα Mac mini χωρίς οθόνη, ενεργοποιήστε την αυτόματη σύνδεση και αποτρέψτε τη μετάβαση σε κατάσταση ύπνου."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Διεύθυνση που χρησιμοποιεί το Mac για αυτόν τον διακομιστή"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Γίνεται εγκατάσταση στο Mac. Ο διακομιστής ελέγχει αν μπορεί να συνδεθεί με αυτό…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Ο κόμβος "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " είναι έτοιμος και μετατρέπει βίντεο με VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Αυτή η σύζευξη έληξε. Ξεκινήστε ξανά."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Το Mac συνεχίζει να προσπαθεί μέχρι να λήξει αυτή η σύζευξη."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Αυτή η σύζευξη ακυρώθηκε."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Αναμονή για το Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Ανοίξτε το Τερματικό στο Mac, επικολλήστε αυτή την εντολή και πατήστε Return. Λειτουργεί μία φορά, μέσα σε μία ώρα."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Τερματικό"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Προσθήκη Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Αυτή η σύνδεση δεν είναι κρυπτογραφημένη. Χρησιμοποιήστε τη μόνο σε δίκτυο που εμπιστεύεστε."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -56189,6 +56449,41 @@
     {
       "type": 0,
       "value": "Διαγραφή κόμβου"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φάκελος βιβλιοθήκης που δεν επιτρέπεται να διαβάσει αυτός ο κόμβος:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " φάκελοι βιβλιοθήκης που δεν επιτρέπεται να διαβάσει αυτός ο κόμβος:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Ο κόμβος βλέπει αυτούς τους φακέλους, αλλά δεν επιτρέπεται να τους διαβάσει. Διορθώστε τα δικαιώματα των φακέλων ή, σε Mac, επιτρέψτε τον κόμβο στις Ρυθμίσεις συστήματος › Απόρρητο και ασφάλεια › Αρχεία και φάκελοι. Μέχρι τότε, οι διεργασίες για αρχεία σε αυτούς εκτελούνται σε άλλον κόμβο ή στον διακομιστή."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56711,6 +57006,64 @@
     {
       "type": 0,
       "value": "Κόμβος διακωδικοποίησης 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Προσθήκη φακέλου"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Ο κόμβος δεν επιτρέπεται να διαβάσει αυτόν τον φάκελο. Διορθώστε τα δικαιώματά του ή, σε Mac, επιτρέψτε τον κόμβο στις Ρυθμίσεις συστήματος › Απόρρητο και ασφάλεια › Αρχεία και φάκελοι."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Φάκελοι βιβλιοθήκης σε αυτόν τον κόμβο"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Χρειάζεται μόνο όταν αυτός ο κόμβος προσαρτά τη βιβλιοθήκη σε διαφορετικές διαδρομές από τον διακομιστή, όπως ένα Mac που προσαρτά έναν κοινόχρηστο φάκελο SMB στο /Volumes. Οι φάκελοι που δεν καταχωρίζετε διαβάζονται στη διαδρομή του διακομιστή."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Συμπληρώστε και τους δύο φακέλους ως πλήρεις διαδρομές που ξεκινούν με /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Ο κόμβος δεν βλέπει αυτόν τον φάκελο. Ελέγξτε ότι ο κοινόχρηστος φάκελος είναι προσαρτημένος σε αυτόν."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Ίδιος φάκελος σε αυτόν τον κόμβο"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση φακέλου "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Φάκελος στον διακομιστή"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57661,6 +58014,41 @@
     {
       "type": 0,
       "value": "Δίκτυο"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φάκελος βιβλιοθήκης που λείπει από αυτόν τον κόμβο:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " φάκελοι βιβλιοθήκης που λείπουν από αυτόν τον κόμβο:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Οι διεργασίες για αρχεία σε φάκελο που λείπει εκτελούνται σε άλλον κόμβο ή στον διακομιστή, μέχρι ο φάκελος να είναι ξανά διαθέσιμος σε αυτόν τον κόμβο."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -75096,6 +75484,36 @@
     {
       "type": 0,
       "value": "Διακωδικοποίηση από την έκδοση 1080p αντί για το αρχείο 4K, όταν υπάρχουν και τα δύο."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Προρύθμιση διακωδικοποίησης"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Ισορροπημένη"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Σταθμίζει την ταχύτητα κωδικοποίησης και τον αριθμό ταυτόχρονων ροών έναντι της ποιότητας εικόνας για την αναπαραγωγή με διακωδικοποίηση."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Ποιότητα"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Ταχύτητα"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -144961,6 +145379,12 @@
       "value": "Δεν ήταν δυνατός ο έλεγχος συμβατότητας των ρυθμίσεων"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Αλλαγή φωτεινότητας"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -152419,6 +152843,60 @@
       "value": "Φόντο και θέση"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Ορίστε ξεχωριστή φωτεινότητα υποτίτλων για την αναπαραγωγή SDR, HDR και Dolby Vision. Μειώνει τη φωτεινότητα των υποτίτλων κειμένου, ASS και PGS χωρίς διαφάνεια."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα για την αναπαραγωγή Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα για την αναπαραγωγή HDR10, HDR10+ και HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Εύρος προεπισκόπησης"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα για την αναπαραγωγή τυπικού δυναμικού εύρους."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -152899,6 +153377,46 @@
     {
       "type": 0,
       "value": "Αδιαφάνεια φόντου"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Φωτεινότητα"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή σε "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Μειώνει τη φωτεινότητα των υποτίτλων κειμένου, ASS και PGS χωρίς να τους κάνει διαφανείς."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

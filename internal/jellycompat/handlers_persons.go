@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -25,18 +26,16 @@ type PersonsHandler struct {
 	personRepo personSearchSource
 	content    ContentService
 	codec      *ResourceIDCodec
-	images     *ImageCache
 	serverID   string
 	imageTags  *imageTagSigner
 }
 
 // NewPersonsHandler creates a new persons handler.
-func NewPersonsHandler(personRepo *catalog.PersonRepository, content ContentService, codec *ResourceIDCodec, images *ImageCache, serverID, imageTagSecret string) *PersonsHandler {
+func NewPersonsHandler(personRepo *catalog.PersonRepository, content ContentService, codec *ResourceIDCodec, serverID, imageTagSecret string) *PersonsHandler {
 	return &PersonsHandler{
 		personRepo: personRepo,
 		content:    content,
 		codec:      codec,
-		images:     images,
 		serverID:   serverID,
 		imageTags:  newImageTagSigner(imageTagSecret),
 	}
@@ -68,7 +67,7 @@ func (h *PersonsHandler) HandleGetPersons(w http.ResponseWriter, r *http.Request
 	// no person is a favorite. Listing everyone would fill a client's
 	// Favorites > People tab with the whole catalog.
 	if isFavorite := q.Get("IsFavorite"); isFavorite != "" && parseBool(isFavorite, false) || hasFilter(q.Get("Filters"), "IsFavorite") {
-		writeJSON(w, http.StatusOK, emptyQueryResult(parsePositiveInt(q.Get("StartIndex"), 0)))
+		writeJSONWithETag(w, r, emptyQueryResult(parsePositiveInt(q.Get("StartIndex"), 0)))
 		return
 	}
 
@@ -95,14 +94,14 @@ func (h *PersonsHandler) HandleGetPersons(w http.ResponseWriter, r *http.Request
 			// A library the viewer cannot browse lists nobody, even when its
 			// items are shared with a library the viewer can see.
 			if !narrowAccessToLibrary(&opts.Filter, int(libraryID)) {
-				writeJSON(w, http.StatusOK, emptyQueryResult(opts.Offset))
+				writeJSONWithETag(w, r, emptyQueryResult(opts.Offset))
 				return
 			}
 			opts.LibraryID = int(libraryID)
 		} else if contentID, err := decodeItemID(h.codec, parentID); err == nil && contentID != "" {
 			opts.ContentID = contentID
 		} else {
-			writeJSON(w, http.StatusOK, emptyQueryResult(opts.Offset))
+			writeJSONWithETag(w, r, emptyQueryResult(opts.Offset))
 			return
 		}
 	}
@@ -112,12 +111,16 @@ func (h *PersonsHandler) HandleGetPersons(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	fields := parseRequestedFields(strings.Join(q.Values("Fields"), ","))
+	includeOverview := fields["overview"]
+	enableImages := personQueryAllowsPrimaryImage(q)
+
 	items := make([]baseItemDTO, 0, len(people))
 	for _, p := range people {
-		items = append(items, h.personToDTO(p))
+		items = append(items, h.personToDTO(p, includeOverview, enableImages))
 	}
 
-	writeJSON(w, http.StatusOK, queryResultDTO{
+	writeJSONWithETag(w, r, queryResultDTO{
 		Items:            items,
 		TotalRecordCount: total,
 		StartIndex:       opts.Offset,
@@ -146,22 +149,45 @@ func (h *PersonsHandler) HandleGetPerson(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusNotFound, "NotFound", "Person not found")
 		return
 	}
-	person := &people[0]
-	writeJSON(w, http.StatusOK, h.personToDTO(*person))
+	// Person detail sends every field and its photo, whatever the image
+	// options, as Jellyfin does; they apply to the /Persons list.
+	writeJSONWithETag(w, r, h.personToDTO(people[0], true, true))
+}
+
+func personQueryAllowsPrimaryImage(q caseInsensitiveQuery) bool {
+	if !parseBool(q.Get("EnableImages"), true) {
+		return false
+	}
+	if itlRaw := q.Get("ImageTypeLimit"); itlRaw != "" {
+		if itl, err := strconv.Atoi(itlRaw); err == nil && itl <= 0 {
+			return false
+		}
+	}
+	if kinds := splitCommaValues(q.Values("EnableImageTypes")); len(kinds) > 0 {
+		for _, kind := range kinds {
+			if strings.EqualFold(kind, compatImagePrimary) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
 }
 
 // personToDTO maps a person returned by a visibility-filtered search, so it may
 // carry a signed photo tag.
-func (h *PersonsHandler) personToDTO(p models.Person) baseItemDTO {
+func (h *PersonsHandler) personToDTO(p models.Person, includeOverview, enableImages bool) baseItemDTO {
 	routeID := h.codec.EncodeIntID(EncodedIDPerson, p.ID)
 	dto := baseItemDTO{
 		ID:       routeID,
 		Name:     p.Name,
 		Type:     "Person",
 		ServerID: h.serverID,
-		Overview: p.Bio,
 	}
-	if p.PhotoPath != "" && p.PhotoPath != "-" {
+	if includeOverview {
+		dto.Overview = p.Bio
+	}
+	if enableImages && p.PhotoPath != "" && p.PhotoPath != "-" {
 		dto.ImageTags = map[string]string{compatImagePrimary: personPrimaryImageTag(h.imageTags, routeID, p.PhotoPath, p.PhotoThumbhash)}
 	}
 	return dto

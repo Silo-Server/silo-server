@@ -5,6 +5,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 )
@@ -69,4 +70,15 @@ func (s *Server) SetSourceOpener(sources SourceOpener) {
 // here. It must be called during construction.
 func (s *Server) SetKeyRejected(rejected func() bool) {
 	s.keyRejected = rejected
+}
+
+// SetPairingState records the state the node's last address report returned,
+// which health carries as pairing until the core puts the node in service
+// ("ok") or confirms its pairing.
+func (s *Server) SetPairingState(state, reason string) {
+	if state == "" || state == "ok" || state == nodepool.PairingConfirmed {
+		s.pairing.Store(nil)
+		return
+	}
+	s.pairing.Store(&PairingStatus{State: state, Reason: reason})
 }

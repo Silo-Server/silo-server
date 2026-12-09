@@ -19082,7 +19082,7 @@
             ]
           },
           "last_stats": {
-            "description": "Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, and artifacts members. Read GET /api/v2/admin/nodes/summary resources for the typed, path-free form."
+            "description": "Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, artifacts, and path_mappings members; path_mappings is {count, missing, denied, fingerprint}, where missing lists the positions in path_mappings of the folders that were absent or did not answer at the node's last look, denied those it sees but may not read, and fingerprint names the list the node checked; it is stored only while it describes the node's current path_mappings. GET /api/v2/admin/nodes/summary resources gives system, gpu, attribution and sampled_at in a typed, path-free form; the other members, path_mappings among them, appear only here."
           },
           "max_bandwidth_kbps": {
             "format": "int64",
@@ -19107,6 +19107,13 @@
             },
             "description": "Last network access provider status the node reported on its health check, keyed by provider slug. Omitted when the node reports no providers.",
             "type": "object"
+          },
+          "path_mappings": {
+            "description": "Where this transcode node reads folders of the API servers' library paths with local source access (see createAdminNode). Absent when it has none, and on proxies.",
+            "items": {
+              "$ref": "#/components/schemas/AdminNodePathMapping"
+            },
+            "type": "array"
           },
           "physical_gpu_keys": {
             "items": {
@@ -19179,8 +19186,16 @@
             "description": "Nodes can declare their own configuration from their environment: env_managed on node rows names the fields a node declares, and updateAdminNode refuses a change to them with field code managed_by_environment.",
             "type": "boolean"
           },
+          "mac_pairing": {
+            "description": "Macs can be added as transcode nodes with one pasted command or the Silo Node app: POST /admin/node-pairings. False on a build without the macOS node binary.",
+            "type": "boolean"
+          },
           "node_keys": {
             "description": "Transcode nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows.",
+            "type": "boolean"
+          },
+          "path_mappings": {
+            "description": "Transcode nodes can read the library from a mount at other paths than the API servers': path_mappings on node rows and in the create and update bodies.",
             "type": "boolean"
           },
           "revision": {
@@ -19211,8 +19226,10 @@
           "summary",
           "node_keys",
           "source_access",
+          "path_mappings",
           "env_declarations",
           "deployment_nodes",
+          "mac_pairing",
           "revision",
           "state",
           "allowed"
@@ -19248,6 +19265,14 @@
             "maxLength": 1024,
             "minLength": 1,
             "type": "string"
+          },
+          "path_mappings": {
+            "description": "Where this transcode node reads folders of the API servers' library paths, for a node with local source access whose library mount sits elsewhere, such as a Mac that mounts the library's SMB share under /Volumes. The longest server_path that covers a file's path is replaced by its node_path; a path no mapping covers is read as it is. Ignored while the node reads through the API servers (source_access core). At most 32; a proxy accepts none. Requires the path_mappings node capability.",
+            "items": {
+              "$ref": "#/components/schemas/AdminNodePathMapping"
+            },
+            "maxItems": 32,
+            "type": "array"
           },
           "public_url": {
             "format": "uri-reference",
@@ -19389,6 +19414,225 @@
         },
         "required": [
           "state"
+        ],
+        "type": "object"
+      },
+      "AdminNodePairing": {
+        "additionalProperties": false,
+        "properties": {
+          "address_mode": {
+            "enum": [
+              "automatic",
+              "pinned"
+            ],
+            "type": "string"
+          },
+          "binary_sha256": {
+            "description": "SHA-256 of the macOS node binary the pairing installs.",
+            "type": "string"
+          },
+          "confirmed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "core_url": {
+            "format": "uri",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "failure": {
+            "description": "Why the last check of the Mac failed: the server could not reach it, something else answered at its address, another node has the address, the address is outside the local network and Tailscale, its FFmpeg failed the VideoToolbox check, or its capabilities could not be read. The pairing can still confirm while it is open.",
+            "enum": [
+              "unreachable",
+              "not_this_node",
+              "address_taken",
+              "address_not_allowed",
+              "no_videotoolbox",
+              "capabilities_unreadable"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "node_id": {
+            "description": "The node the pairing created, once redeemed.",
+            "type": "string"
+          },
+          "state": {
+            "description": "pending until the Mac redeems it; redeemed while the server checks the Mac's address; confirmed once the node is reachable, shows VideoToolbox and is enabled; failed with a reason while it can still be retried; expired or revoked when it closed unconfirmed.",
+            "enum": [
+              "pending",
+              "redeemed",
+              "confirmed",
+              "failed",
+              "expired",
+              "revoked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "name",
+          "core_url",
+          "address_mode",
+          "binary_sha256",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "AdminNodePairingCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "core_url": {
+            "description": "The address the Mac uses for this server: an http or https URL, with any path prefix. Prefer a direct local-network or Tailscale address; a reverse proxy works, but the node's media then goes through it.",
+            "format": "uri",
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "group": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "max_jobs": {
+            "format": "int64",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pinned_url": {
+            "description": "The address the server uses for the Mac, for a custom setup. Absent means the Mac reports its address and the server checks and follows it.",
+            "format": "uri",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "spki_sha256": {
+            "description": "The local_route.spki_sha256 pin from GET /system/connections, when core_url is a direct address of this server's API port. The Mac then talks to the server over TLS that must present this key, whatever core_url's scheme says.",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "core_url",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AdminNodePairingCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "address_mode": {
+            "enum": [
+              "automatic",
+              "pinned"
+            ],
+            "type": "string"
+          },
+          "binary_sha256": {
+            "description": "SHA-256 of the macOS node binary the pairing installs.",
+            "type": "string"
+          },
+          "command": {
+            "description": "The Terminal command for the Mac: downloads the node binary, checks it against binary_sha256, and runs its installer with pairing_text on standard input, so the secret is in no process's arguments. Shown only in this response.",
+            "type": "string"
+          },
+          "confirmed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "core_url": {
+            "format": "uri",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "failure": {
+            "description": "Why the last check of the Mac failed: the server could not reach it, something else answered at its address, another node has the address, the address is outside the local network and Tailscale, its FFmpeg failed the VideoToolbox check, or its capabilities could not be read. The pairing can still confirm while it is open.",
+            "enum": [
+              "unreachable",
+              "not_this_node",
+              "address_taken",
+              "address_not_allowed",
+              "no_videotoolbox",
+              "capabilities_unreadable"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "node_id": {
+            "description": "The node the pairing created, once redeemed.",
+            "type": "string"
+          },
+          "pairing_text": {
+            "description": "One line for the Silo Node app, or for silo node install --pair - on standard input. Carries the one-time secret; shown only in this response.",
+            "type": "string"
+          },
+          "state": {
+            "description": "pending until the Mac redeems it; redeemed while the server checks the Mac's address; confirmed once the node is reachable, shows VideoToolbox and is enabled; failed with a reason while it can still be retried; expired or revoked when it closed unconfirmed.",
+            "enum": [
+              "pending",
+              "redeemed",
+              "confirmed",
+              "failed",
+              "expired",
+              "revoked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pairing_text",
+          "command",
+          "id",
+          "state",
+          "name",
+          "core_url",
+          "address_mode",
+          "binary_sha256",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "AdminNodePathMapping": {
+        "additionalProperties": false,
+        "properties": {
+          "node_path": {
+            "description": "The same folder on the transcode node, such as /Volumes/media.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "server_path": {
+            "description": "A folder of the library as the API servers' paths name it, such as /mnt/media.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_path",
+          "node_path"
         ],
         "type": "object"
       },
@@ -19802,6 +20046,17 @@
             "maxLength": 1024,
             "minLength": 1,
             "type": "string"
+          },
+          "path_mappings": {
+            "description": "Replaces this transcode node's path mappings (see the create body); an empty list or null removes them. Applies to jobs the node starts after the change. Requires the path_mappings node capability.",
+            "items": {
+              "$ref": "#/components/schemas/AdminNodePathMapping"
+            },
+            "maxItems": 32,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "public_url": {
             "format": "uri-reference",
@@ -50109,6 +50364,57 @@
         },
         "required": [
           "node_url"
+        ],
+        "type": "object"
+      },
+      "NodePairingRedeem": {
+        "additionalProperties": false,
+        "properties": {
+          "install_id": {
+            "description": "A random ID the installer keeps for this install attempt; a retry with the same ID gets the same node with a new key.",
+            "maxLength": 128,
+            "minLength": 16,
+            "type": "string"
+          },
+          "node_version": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "port": {
+            "description": "The port the node will listen on.",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "secret": {
+            "description": "The pairing's one-time secret, from its pairing text.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "install_id",
+          "port"
+        ],
+        "type": "object"
+      },
+      "NodePairingRedeemed": {
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "type": "string"
+          },
+          "node_key": {
+            "description": "The node's key. Shown only in this response.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "node_key"
         ],
         "type": "object"
       },
@@ -119832,6 +120138,509 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/admin/node-pairings": {
+      "post": {
+        "operationId": "createAdminNodePairing",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminNodePairingCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminNodePairingCreated"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Start adding a Mac as a transcode node. Returns a one-time pairing: a Terminal command and the same pairing as one line for the Silo Node app, both shown only here. The Mac redeems it within an hour for a node, created disabled and reading media through the API servers; the server then checks the Mac's address, reads its capabilities, and enables it once they show VideoToolbox. Watch the result with getAdminNodePairing.",
+        "tags": [
+          "admin-nodes"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/node-pairings/{id}": {
+      "delete": {
+        "operationId": "revokeAdminNodePairing",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Close an unconfirmed pairing so its command and pairing text stop working, and delete the disabled node it already created. A confirmed pairing is left as it is; remove its node in Admin like any node.",
+        "tags": [
+          "admin-nodes"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      },
+      "get": {
+        "operationId": "getAdminNodePairing",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminNodePairing"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read a pairing's state, for the Add a Mac dialog: whether the Mac redeemed it, and whether the server reached the Mac and enabled its node.",
+        "tags": [
+          "admin-nodes"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/admin/node-sessions": {
       "get": {
         "operationId": "listAdminNodeSessions",
@@ -155898,7 +156707,7 @@
     },
     "/api/v2/admin/users/{id}": {
       "delete": {
-        "description": "Deleting the last usable break-glass admin while local password sign-in is off (auth.local_password_login) is 409 break_glass_required.",
+        "description": "Deleting the last usable break-glass admin while local password sign-in is off (auth.local_password_login) is 409 break_glass_required. On a server with an avatar store, the delete first takes the account's avatar lock: while an avatar write on the account holds it for 30 seconds, the account is not deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. Deleting the account also removes its uploaded avatar files, on a best-effort basis.",
         "operationId": "deleteAdminUser",
         "parameters": [
           {
@@ -159521,7 +160330,7 @@
     },
     "/api/v2/admin/users/{id}/profiles/{profile_id}": {
       "delete": {
-        "description": "Removes the profile and its per-profile data, as deleteProfile does. The primary profile cannot be deleted (409 conflict); delete the account instead. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.",
+        "description": "Removes the profile and its per-profile data, as deleteProfile does. The primary profile cannot be deleted (409 conflict); delete the account instead. The delete takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, nothing is deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.",
         "operationId": "deleteAdminUserProfile",
         "parameters": [
           {
@@ -159866,7 +160675,7 @@
         "x-silo-service-backed": true
       },
       "patch": {
-        "description": "Takes the updateProfile body, every member included. \"pin\": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.",
+        "description": "Takes the updateProfile body, every member included. \"pin\": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.",
         "operationId": "updateAdminUserProfile",
         "parameters": [
           {
@@ -162029,7 +162838,7 @@
     },
     "/api/v2/admin/users/{id}/profiles/{profile_id}/avatar": {
       "delete": {
-        "description": "Removes the profile's uploaded avatar, as deleteProfileAvatar does for the signed-in account; a preset avatar is left as is, and a profile with no upload is unchanged. Not retried automatically: a delayed retry would remove an avatar uploaded after the first success. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).",
+        "description": "Removes the profile's uploaded avatar, as deleteProfileAvatar does for the signed-in account; a preset avatar is left as is, and a profile with no upload is unchanged. Not retried automatically: a delayed retry would remove an avatar uploaded after the first success. It takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).",
         "operationId": "deleteAdminUserProfileAvatar",
         "parameters": [
           {
@@ -162194,7 +163003,7 @@
         "x-silo-service-backed": true
       },
       "put": {
-        "description": "Takes the uploadProfileAvatar multipart form (part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB) and answers the profile, as uploadProfileAvatar does for the signed-in account. An unsupported or unreadable image is 422 validation_failed at body.avatar, a larger file 413, and a server with no avatar store 503. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).",
+        "description": "Takes the uploadProfileAvatar multipart form (part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB) and answers the profile, as uploadProfileAvatar does for the signed-in account. An unsupported or unreadable image is 422 validation_failed at body.avatar, a larger file 413, and a server with no avatar store 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account, and for an upload that waited behind the deletion of the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise).",
         "operationId": "uploadAdminUserProfileAvatar",
         "parameters": [
           {
@@ -225994,6 +226803,275 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/node-pairings/{id}/binary": {
+      "get": {
+        "operationId": "downloadNodePairingBinary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The node binary."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No open pairing, or no binary on this build."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "This API server has another binary."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Download the macOS node binary a pairing names, until the pairing expires or is revoked, when this server's binary has that SHA-256 (in either letter case). The pairing's public ID is the only credential: the binary is the same for every server on this build, and the command checks it against the digest Admin showed. Failures are problem documents. 409: an API server on another build answered; get a new command. 404: no such pairing, an expired or revoked one, another digest, or no binary on this build. 429: past the node_pairing budget.",
+        "tags": [
+          "node-pairing"
+        ],
+        "x-silo-class": "public",
+        "x-silo-raw-protocol": "node-binary",
+        "x-silo-raw-reason": "A curl in Terminal downloads tens of megabytes of executable; bytes must not pass through JSON encoding, compression or response buffering.",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/node-pairings/{id}/redeem": {
+      "post": {
+        "operationId": "redeemNodePairing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodePairingRedeem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodePairingRedeemed"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Trade a pairing's one-time secret for a transcode node and its key. The Mac's installer calls this; it is not for people. The first redeem claims the pairing for its install_id and creates the node, disabled, on a placeholder address. A client never repeats it on its own: a redeem with the same install_id before the node is confirmed returns the same node with a new key, and the key an earlier answer carried stops working. Running the installer again with that install_id is the recovery after a lost answer. Ten wrong secrets revoke the pairing. Refused while the server runs as a public demo.",
+        "tags": [
+          "node-pairing"
+        ],
+        "x-silo-class": "public",
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/not-interested": {
       "get": {
         "operationId": "listNotInterested",
@@ -242922,6 +244000,7 @@
     },
     "/api/v2/profiles/{id}": {
       "delete": {
+        "description": "The delete takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing is deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then.",
         "operationId": "deleteProfile",
         "parameters": [
           {
@@ -243081,6 +244160,7 @@
         "x-silo-service-backed": true
       },
       "patch": {
+        "description": "Only an update that changes avatar takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then.",
         "operationId": "updateProfile",
         "parameters": [
           {
@@ -245078,6 +246158,7 @@
     },
     "/api/v2/profiles/{id}/avatar": {
       "delete": {
+        "description": "Takes the account's avatar lock. While another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503.",
         "operationId": "deleteProfileAvatar",
         "parameters": [
           {
@@ -245227,6 +246308,7 @@
         "x-silo-service-backed": true
       },
       "put": {
+        "description": "A server with no avatar store answers 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. An upload that waited behind the deletion of its account is 404 not_found.",
         "operationId": "uploadProfileAvatar",
         "parameters": [
           {
@@ -277942,6 +279024,67 @@
         }
       },
       {
+        "parameters": [
+          {
+            "description": "The core's challenge.",
+            "in": "query",
+            "name": "c",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Prove this node answers at the address the core reached it on. The core sends a fresh challenge c (16 to 128 characters), signed with this node's key like any request to it; the node answers with its id and proof = hex HMAC-SHA256 under HKDF(node key, \"silo node identify v1\") over the length-prefixed challenge and node id, which only the key's holder can make. Used when a paired Mac reports its address (nodepairing).",
+        "listener": "transcode_node",
+        "method": "GET",
+        "path": "/identify",
+        "handler": "(*internal/transcodenode.Server).handleIdentify",
+        "auth_class": "node_bearer",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/transcodenode_IdentifyResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
         "description": "Reload configuration; active remux work is not torn down.",
         "retry_safety": "non_retryable",
         "listener": "proxy",
@@ -278190,7 +279333,7 @@
           },
           "required": true
         },
-        "description": "Extract a JPEG frame from the granted source under the worker GPU admission gate. No durable replay receipt; decoder ignores unknown JSON keys and uses zero values for omitted options. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach 503.",
+        "description": "Extract a JPEG frame from the granted source under the worker GPU admission gate. No durable replay receipt; decoder ignores unknown JSON keys and uses zero values for omitted options. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach or a node mount that is not answering 503.",
         "retry_safety": "non_retryable",
         "listener": "transcode_node",
         "method": "POST",
@@ -278268,7 +279411,7 @@
                 }
               }
             },
-            "description": "Node, the core's source authority or GPU admission unavailable"
+            "description": "Node, the core's source authority, the node's mount or GPU admission unavailable"
           }
         }
       },
@@ -278283,7 +279426,7 @@
           },
           "required": true
         },
-        "description": "Make trickplay sprite sheets for a mediasample Sheets request of samples on the granted source, up to the node's configured number of runs at once, at idle priority, on the node's own hardware. No durable replay receipt; the API server keeps the lease and retries elsewhere. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach 503. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After.",
+        "description": "Make trickplay sprite sheets for a mediasample Sheets request of samples on the granted source, up to the node's configured number of runs at once, at idle priority, on the node's own hardware. No durable replay receipt; the API server keeps the lease and retries elsewhere. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach or a node mount that is not answering 503. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After.",
         "retry_safety": "non_retryable",
         "listener": "transcode_node",
         "method": "POST",
@@ -278359,7 +279502,7 @@
                 }
               }
             },
-            "description": "Node at its trickplay run capacity or its job cap (reason node_busy), re-probing, unconfigured, or unable to reach the core's source authority",
+            "description": "Node at its trickplay run capacity or its job cap (reason node_busy), re-probing, unconfigured, unable to reach the core's source authority, or its mount not answering",
             "headers": {
               "Retry-After": {
                 "description": "Seconds, with the refusal header.",
@@ -278392,7 +279535,7 @@
           },
           "required": true
         },
-        "description": "Run one software media sampling request on the granted source with the node's ffmpeg and return its result. Read-only analysis; a repeated request decodes the file again. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach 503.",
+        "description": "Run one software media sampling request on the granted source with the node's ffmpeg and return its result. Read-only analysis; a repeated request decodes the file again. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach or a node mount that is not answering 503.",
         "retry_safety": "natural_idempotent",
         "listener": "transcode_node",
         "method": "POST",
@@ -278468,7 +279611,7 @@
                 }
               }
             },
-            "description": "Node or the core's source authority unavailable"
+            "description": "Node, the core's source authority or the node's mount unavailable"
           }
         }
       },
@@ -279477,7 +280620,7 @@
           },
           "required": true
         },
-        "description": "Synchronously prepare or reuse a node-local MP4 under an artifact lifecycle lock. The JSON decoder reads at most 64 KiB, ignores unknown keys and uses zero values for omitted options. Source grant and GPU admission apply. Ordinary nonempty artifacts can be reused by ID alone; requested execution attestations require a matching receipt. Missing/mismatched receipts may cause replacement. Request cancellation is not proof that no artifact was published; there is no durable job admission or automatic replay guarantee. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach 503. The execution fingerprint excludes source_grant. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a request for an artifact the node is preparing or has prepared continues a job the node holds and is never refused at the cap. A node that declares a prepared-download budget refuses a new preparation once its last measurement of the directory reaches it, with 503 and X-Silo-Node-Refusal: storage_full.",
+        "description": "Synchronously prepare or reuse a node-local MP4 under an artifact lifecycle lock. The JSON decoder reads at most 64 KiB, ignores unknown keys and uses zero values for omitted options. Source grant and GPU admission apply. Ordinary nonempty artifacts can be reused by ID alone; requested execution attestations require a matching receipt. Missing/mismatched receipts may cause replacement. Request cancellation is not proof that no artifact was published; there is no durable job admission or automatic replay guarantee. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach or a node mount that is not answering 503. The execution fingerprint excludes source_grant. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a request for an artifact the node is preparing or has prepared continues a job the node holds and is never refused at the cap. A node that declares a prepared-download budget refuses a new preparation once its last measurement of the directory reaches it, with 503 and X-Silo-Node-Refusal: storage_full.",
         "retry_safety": "non_retryable",
         "listener": "transcode_node",
         "method": "POST",
@@ -280888,7 +282031,7 @@
           },
           "required": true
         },
-        "description": "Start a process-local HLS session after input, recipe, GPU and configuration guards. Ordinary JSON decoding ignores unknown keys and defaults omitted fields; there is no decoder body limit. A same-ID start can tear down and replace an earlier session before failing, and RequireReady may move an early hardware startup failure to a safer path: under hw_accel=auto CPU decode with GPU encode, then software; otherwise the VideoToolbox software retry. No durable admission/replay receipt or automatic caller retry is implied. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open), runs FFmpeg on the path the core approves, never on input_path, and keeps the source open for the session's life; a source the core withdraws ends the session. With core source access the input is a loopback relay URL. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a text subtitle burn-in that cannot be staged on a node reading its source through the core 409 (libass would read the whole file through the core), a core the node cannot reach 503. playback_session_id, user_id, profile_id and media_file_id name the playback session the node files its session record and stream telemetry under. audiobook_files (nodes advertising transport feature audiobook_hls_v1) makes the start an audio-only HLS stream of those files, in order, as one timeline, each cut or padded with silence to its duration_seconds: the node opens each file's own source_grant (source_grant is ignored), runs in software, and confirms with audiobook_files, the number of files it runs; a node that predates the field omits it and the caller stops the job. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a same-id replacement, or a start for a playback_session_id the node already runs a session or progressive remux for continues a job the node holds and is never refused at the cap.",
+        "description": "Start a process-local HLS session after input, recipe, GPU and configuration guards. Ordinary JSON decoding ignores unknown keys and defaults omitted fields; there is no decoder body limit. A same-ID start can tear down and replace an earlier session before failing, and RequireReady may move an early hardware startup failure to a safer path: under hw_accel=auto CPU decode with GPU encode, then software; otherwise the VideoToolbox software retry. No durable admission/replay receipt or automatic caller retry is implied. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open), runs FFmpeg on the path the core approves, never on input_path, and keeps the source open for the session's life; a source the core withdraws ends the session. With core source access the input is a loopback relay URL. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a text subtitle burn-in that cannot be staged on a node reading its source through the core 409 (libass would read the whole file through the core), a core the node cannot reach or a node mount that is not answering 503. playback_session_id, user_id, profile_id and media_file_id name the playback session the node files its session record and stream telemetry under. audiobook_files (nodes advertising transport feature audiobook_hls_v1) makes the start an audio-only HLS stream of those files, in order, as one timeline, each cut or padded with silence to its duration_seconds: the node opens each file's own source_grant (source_grant is ignored), runs in software, and confirms with audiobook_files, the number of files it runs; a node that predates the field omits it and the caller stops the job. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a same-id replacement, or a start for a playback_session_id the node already runs a session or progressive remux for continues a job the node holds and is never refused at the cap.",
         "retry_safety": "non_retryable",
         "listener": "transcode_node",
         "method": "POST",
@@ -283412,7 +284555,7 @@
             }
           }
         ],
-        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a GET for a playback session the node runs a session or progressive remux for, or served a progressive remux for within the last ten minutes (a seek or a reconnect) continues a job the node holds and is never refused at the cap.",
+        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a GET for a playback session the node runs a session or progressive remux for, or served a progressive remux for within the last ten minutes (a seek or a reconnect) continues a job the node holds and is never refused at the cap.",
         "listener": "transcode_node",
         "method": "GET",
         "path": "/remux/{session_id}",
@@ -283556,7 +284699,7 @@
             }
           }
         ],
-        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement.",
+        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement.",
         "listener": "transcode_node",
         "method": "HEAD",
         "path": "/remux/{session_id}",
@@ -284324,6 +285467,148 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_AddressReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "The calling node's own address: http://\u003caddress\u003e:\u003cport\u003e, the local address of its route to the core (host.docker.internal for a core on loopback). Sent at startup, when that address changes, again after 1, 2, 4 and 8 minutes while the answer says a check of a changed address started, every 10 minutes, and every 10 seconds while its pairing is unconfirmed. A node that cannot work out its address sends no url, and only while its pairing is unconfirmed. For an unconfirmed pairing the core checks the pairing's pinned URL, or the reported address when there is one, in the background: it sends GET /identify to the node signed with the node's key and accepts only the answer that key's holder can make. An automatic address must be a private (RFC 1918 or IPv6 unique local) or 100.64.0.0/10 address or host.docker.internal, checked again on the address dialed. On success the core gives the node that URL (refused while another row has it, unless that row is an automatic node that no longer answers there), reads its capabilities, and enables it once they show VideoToolbox. A confirmed automatic node that reports a new address moves only when its current URL no longer answers as that node. The answer is 202 with the state before the check; one check per node runs at a time on a server. 404: the node row is gone. 429: the node exceeded its registration-sized budget on this server. 503 is transient.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/address",
+        "handler": "(*internal/nodecontrol.Server).HandleAddress",
+        "auth_class": "node_signed",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_AddressState"
+                }
+              }
+            },
+            "description": "Accepted; the state before the check."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "description": "The state of the pairing that created the calling node, which its installer waits on: redeemed, then confirmed or failed with a reason; expired or revoked when it closed unconfirmed. 401: the node's key is no longer accepted, because revoking the pairing deleted the node or the same install redeemed it again for a new key. 404: the node has no pairing, which a server that still holds a deleted node's key answers until it reloads its keys. 429: the node exceeded its request budget on this server. 503 is transient.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "GET",
+        "path": "/api/internal/nodes/self/pairing",
+        "handler": "(*internal/nodecontrol.Server).HandlePairing",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_AddressState"
+                }
+              }
+            },
+            "description": "Pairing state."
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "429": {
             "content": {
@@ -285994,6 +287279,45 @@
         ],
         "type": "object"
       },
+      "nodecontrol_AddressReport": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "description": "http://\u003caddress\u003e:\u003cport\u003e the node listens at, as seen from its own route to the core; absent when the node cannot work it out",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "nodecontrol_AddressState": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "description": "A check of the node's address is under way on this server: this report started it, or one already running held this report's off. The node reports the same address again after 1, 2, 4 and 8 minutes while answers say so.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why the last check failed",
+            "enum": [
+              "unreachable",
+              "not_this_node",
+              "address_taken",
+              "address_not_allowed",
+              "no_videotoolbox",
+              "capabilities_unreadable"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "A pairing state (pending, redeemed, confirmed, failed, expired, revoked) for a paired node being set up; ok for a node in service",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "nodecontrol_DownloadConfig": {
         "additionalProperties": false,
         "properties": {
@@ -286065,6 +287389,12 @@
           "node": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_NodeIdentity"
           },
+          "path_mappings": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodesource_PathMapping"
+            },
+            "type": "array"
+          },
           "playback": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_PlaybackConfig"
           },
@@ -286128,6 +287458,9 @@
             "type": "integer"
           },
           "transcode_dir": {
+            "type": "string"
+          },
+          "transcode_preset": {
             "type": "string"
           },
           "trickplay_node_capacity": {
@@ -286942,6 +288275,28 @@
         ],
         "type": "object"
       },
+      "nodesource_PathMapping": {
+        "additionalProperties": false,
+        "properties": {
+          "node_path": {
+            "description": "The same folder on the transcode node, such as /Volumes/media.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "server_path": {
+            "description": "A folder of the library as the API servers' paths name it, such as /mnt/media.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_path",
+          "node_path"
+        ],
+        "type": "object"
+      },
       "opslog_Entry": {
         "additionalProperties": false,
         "properties": {
@@ -287376,6 +288731,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "source_frame_rate": {
+            "format": "double",
+            "type": "number"
+          },
           "source_video_bit_depth": {
             "format": "int64",
             "type": "integer"
@@ -287499,6 +288858,9 @@
             "type": "boolean"
           },
           "transcode_node_url": {
+            "type": "string"
+          },
+          "transcode_preset": {
             "type": "string"
           },
           "transcode_transport_id": {
@@ -287853,6 +289215,23 @@
         ],
         "type": "object"
       },
+      "transcodenode_IdentifyResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proof": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "proof"
+        ],
+        "type": "object"
+      },
       "transcodenode_OutputBoundResponse": {
         "additionalProperties": false,
         "properties": {
@@ -288001,6 +289380,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "source_frame_rate": {
+            "format": "double",
+            "type": "number"
+          },
           "source_grant": {
             "type": "string"
           },
@@ -288116,6 +289499,9 @@
           "total_duration": {
             "format": "double",
             "type": "number"
+          },
+          "transcode_preset": {
+            "type": "string"
           },
           "user_id": {
             "format": "int64",

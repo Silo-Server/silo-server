@@ -32,6 +32,25 @@ Library poster uploads allow a file of up to 10 MiB plus 1 MiB of multipart fram
 The file limit is checked separately from the total request size. Accepted library
 deletion and metadata-refresh jobs return their canonical job URI in `Location`.
 
+The poster part must declare `image/jpeg`, `image/png` or `image/webp`; any other type
+answers `400`. After that the server goes by the file's bytes, not the declared type. A
+still JPEG, PNG or WebP that fits within 1920×1080 after its EXIF rotation is stored byte
+for byte. A larger or animated JPEG, PNG or WebP, or a GIF, is stored as a WebP within
+1920×1080, turned upright, converted to sRGB and without metadata. A file in any other
+format, such as TIFF, HEIF, AVIF or SVG, or one whose pixel data does not decode,
+answers `400`. The stored bytes go under a key named for their
+SHA-256, `library-posters/{library_id}/poster/original.{sha256}{ext}`, where `ext`
+is `.jpg`, `.png` or `.webp` to match their format, so each new image gets a new
+`poster_url` and the same upload keeps one key. A replaced or cleared poster with such
+a key stays in storage for 76 hours, so a link already handed out keeps working until it
+expires, which falls within that time at the default link grace; deleting a whole library
+is outside that promise. A poster
+uploaded before this scheme, `library-posters/{library_id}{ext}`, is deleted as soon as an
+upload or clear replaces it, and links already handed out for it stop working. An upload
+answers `503` with `Retry-After: 30` while the artwork collector or another upload holds
+the key, when the collector's queue cannot be read, and on a server with no such queue.
+Change library posters only after every node of a cluster runs a version with this scheme.
+
 ## Unmatched items
 
 `GET /api/v2/libraries/unmatched-items` (`listUnmatchedItems`) lists the items still

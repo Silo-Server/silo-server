@@ -4,14 +4,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render as renderWithoutClient, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UserDevice } from "@/api/types";
 import type { SettingsCapabilities } from "@/hooks/queries/settingValues";
 
 // The page reads the query client for the read after a subtitle reset.
-const render = (ui: ReactElement) =>
-  renderWithoutClient(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+function render(ui: ReactElement) {
+  const client = new QueryClient();
+  return renderWithoutClient(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
 
 function device(overrides: Partial<UserDevice>): UserDevice {
   return {
@@ -35,6 +41,8 @@ const mocks = vi.hoisted(() => ({
   useEffectiveSettings: vi.fn(),
   useStoredSettingValues: vi.fn(),
   deviceSettingGroupsProps: vi.fn(),
+  setSettingAsync: vi.fn(),
+  showDeviceSettingGroups: false,
   clearDevice: vi.fn(),
   renameDevice: vi.fn(),
   toastSuccess: vi.fn(),
@@ -72,7 +80,11 @@ vi.mock("@/hooks/queries/settingValues", async (importOriginal) => {
     }),
     useEffectiveSettings: (...args: unknown[]) => mocks.useEffectiveSettings(...args),
     useStoredSettingValues: (...args: unknown[]) => mocks.useStoredSettingValues(...args),
-    useSetSettingValue: () => ({ mutate: vi.fn(), isPending: false }),
+    useSetSettingValue: () => ({
+      mutate: vi.fn(),
+      mutateAsync: mocks.setSettingAsync,
+      isPending: false,
+    }),
     useClearSettingValue: () => ({ mutate: vi.fn(), isPending: false }),
   };
 });
@@ -91,15 +103,24 @@ vi.mock("@/components/settings/DeviceList", async (importOriginal) => ({
   lastSeenLabel: () => "recently",
 }));
 
-vi.mock("@/components/settings/DeviceSettingGroups", () => ({
-  DeviceSettingGroups: (props: unknown) => {
-    mocks.deviceSettingGroupsProps(props);
-    return <div>Editable device defaults</div>;
-  },
-}));
+vi.mock("@/components/settings/DeviceSettingGroups", async (importOriginal) => {
+  const { DeviceSettingGroups } =
+    await importOriginal<typeof import("@/components/settings/DeviceSettingGroups")>();
+  return {
+    DeviceSettingGroups: (props: Parameters<typeof DeviceSettingGroups>[0]) => {
+      mocks.deviceSettingGroupsProps(props);
+      return mocks.showDeviceSettingGroups ? (
+        <DeviceSettingGroups {...props} />
+      ) : (
+        <div>Editable device defaults</div>
+      );
+    },
+  };
+});
 
 vi.mock("@/components/settings/SubtitleAppearancePanelView", () => ({
-  SubtitleAppearancePanelView: () => null,
+  SubtitleAppearancePanelView: ({ open }: { open: boolean }) =>
+    open ? <div role="dialog" aria-label="Subtitle appearance" /> : null,
 }));
 
 import DeviceSettings from "./DeviceSettings";
@@ -114,6 +135,14 @@ describe("DeviceSettings capability discovery", () => {
   };
 
   beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     mocks.ownDevices = [device({})];
     mocks.householdDevices = [device({})];
     mocks.profile = { id: "profile-1", is_primary: false };
@@ -123,6 +152,8 @@ describe("DeviceSettings capability discovery", () => {
     mocks.useStoredSettingValues.mockReset();
     mocks.useStoredSettingValues.mockReturnValue({ data: undefined });
     mocks.deviceSettingGroupsProps.mockReset();
+    mocks.showDeviceSettingGroups = false;
+    mocks.setSettingAsync.mockReset();
     mocks.clearDevice.mockReset();
     mocks.renameDevice.mockReset();
     mocks.toastSuccess.mockReset();
@@ -132,6 +163,8 @@ describe("DeviceSettings capability discovery", () => {
     mocks.capabilities.isError = true;
     mocks.capabilities.isFetching = false;
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it("fails closed and offers a retry when capabilities cannot be loaded", async () => {
     const user = userEvent.setup();
@@ -229,6 +262,86 @@ describe("DeviceSettings capability discovery", () => {
     expect(mocks.deviceSettingGroupsProps).toHaveBeenLastCalledWith(
       expect.objectContaining({ storedOnDevice: { "ui.title_art": false } }),
     );
+  });
+
+  it("keeps the brightness control and read off revision 31", () => {
+    mocks.capabilities.data = { ...compatibleCapabilities, manifest_revision: 31 };
+    mocks.showDeviceSettingGroups = true;
+
+    render(<DeviceSettings />);
+
+    expect(screen.queryByRole("button", { name: "Change brightness" })).not.toBeInTheDocument();
+    expect(mocks.useEffectiveSettings.mock.calls[0]?.[0].keys).not.toContain(
+      "playback.subtitle_brightness",
+    );
+  });
+
+  it("opens the dedicated brightness dialog and saves to the selected device on revision 32", async () => {
+    const user = userEvent.setup();
+    mocks.capabilities.data = { ...compatibleCapabilities, manifest_revision: 32 };
+    mocks.showDeviceSettingGroups = true;
+    mocks.setSettingAsync.mockResolvedValue(undefined);
+    mocks.useEffectiveSettings.mockReturnValue({
+      data: {
+        "playback.subtitle_brightness": {
+          key: "playback.subtitle_brightness",
+          value: { sdr: 80, hdr: 45, dolbyVision: 60 },
+          source: "profile",
+        },
+      },
+      isLoading: false,
+    });
+    render(<DeviceSettings />);
+
+    await user.click(screen.getByRole("button", { name: "Change brightness" }));
+    expect(screen.getByRole("dialog", { name: "Subtitle brightness" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Subtitle appearance" })).not.toBeInTheDocument();
+
+    const hdr = screen.getByRole("spinbutton", { name: "HDR brightness" });
+    expect(hdr).toHaveValue(45);
+    await user.clear(hdr);
+    await user.type(hdr, "5");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(mocks.setSettingAsync).toHaveBeenCalledWith({
+      key: "playback.subtitle_brightness",
+      identity: { scope: "profile_device", deviceId: "living-room" },
+      value: { sdr: 80, hdr: 10, dolbyVision: 60 },
+    });
+  });
+
+  it("blocks brightness editing after the first read fails and opens with the retried value", async () => {
+    const user = userEvent.setup();
+    const refetch = vi.fn();
+    mocks.capabilities.data = { ...compatibleCapabilities, manifest_revision: 32 };
+    mocks.showDeviceSettingGroups = true;
+    mocks.useEffectiveSettings.mockReturnValue({
+      data: undefined,
+      isError: true,
+      error: new Error("Read failed"),
+      refetch,
+    });
+    const { rerender } = render(<DeviceSettings />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong while loading it");
+    expect(screen.queryByRole("button", { name: "Change brightness" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Subtitle brightness" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledOnce();
+
+    mocks.useEffectiveSettings.mockReturnValue({
+      data: {
+        "playback.subtitle_brightness": {
+          key: "playback.subtitle_brightness",
+          value: { sdr: 80, hdr: 45, dolbyVision: 60 },
+          source: "profile",
+        },
+      },
+      isError: false,
+    });
+    rerender(<DeviceSettings />);
+    await user.click(screen.getByRole("button", { name: "Change brightness" }));
+    expect(screen.getByRole("spinbutton", { name: "HDR brightness" })).toHaveValue(45);
   });
 
   describe("using profile settings on a device", () => {

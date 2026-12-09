@@ -539,6 +539,12 @@
       "value": "此節點由伺服器的部署設定指定。請在該處移除，然後重新啟動 API 伺服器，即可在此管理。"
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "此配對已過期、已取消或已使用。請在管理介面中重新執行「新增 Mac」。"
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2192,6 +2198,12 @@
       "value": "關閉"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "亮度只會儲存在此裝置上。其他裝置會使用個人檔案的設定。"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2712,6 +2724,18 @@
     {
       "type": 0,
       "value": "字幕外觀"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "為 SDR、HDR 和 Dolby Vision 播放分別設定字幕亮度。"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "字幕亮度"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -33002,6 +33026,12 @@
       "value": " 可跳至其他管理頁面。"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "字幕亮度"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -49985,6 +50015,232 @@
       "value": "未比對"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "在 Mac 上開啟 Silo Node App，然後將這段文字貼入其中。此文字只能使用一次，並須在一小時內使用。"
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node App"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "新增 Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "取消配對"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "自訂位址"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "自行輸入兩個位址，例如在反向代理伺服器後方時。"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "區域網路"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "伺服器和 Mac 位於同一個網路。"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "兩者位於同一個 tailnet。Tailscale 必須在伺服器所在的機器上執行，不能只在 Silo Tailscale 外掛程式中執行。"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "伺服器與 Mac 如何互相連線"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "無法載入此伺服器的位址，因此暫時無法建立配對。"
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "已拷貝"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "拷貝"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "建立配對"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "將搭載 Apple 晶片的 Mac 作為轉碼節點，以其本身的硬體轉換影片。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac 回報的位址不在你的網路或 Tailscale 內。請使用自訂位址。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "另一個節點已在使用此 Mac 的位址。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "伺服器已連線至 Mac，但無法讀取其功能。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Mac 上的 FFmpeg 未通過 VideoToolbox 檢查。請查看 Mac 上的節點記錄。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Mac 的位址上有其他服務回應。請檢查連接埠，或使用自訂位址。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "伺服器無法連線至 Mac。如果 Mac 的防火牆已開啟，請允許 Silo 節點接受傳入連線，或使用自訂位址。"
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "伺服器用來連線 Mac 的位址"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "名稱"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "這看起來是公開位址，節點的影片會傳出你的網路。請盡可能使用區域網路或 Tailscale 位址。"
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac 必須搭載 Apple 晶片，且有使用者保持登入。若是未接顯示器的 Mac mini，請開啟自動登入，並避免進入睡眠。"
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Mac 用來連線此伺服器的位址"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac 正在安裝。伺服器正在檢查能否連線至 Mac……"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 已就緒，會以 VideoToolbox 轉換影片。"
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "此配對已過期。請重新開始。"
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac 會持續重試，直到此配對過期為止。"
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "此配對已取消。"
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "正在等待 Mac……"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "在 Mac 上開啟「終端機」，貼上此指令，然後按下 Return 鍵。此指令只能使用一次，並須在一小時內使用。"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "終端機"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "新增 Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "此連線未加密。請只在你信任的網路上使用。"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -50319,6 +50575,37 @@
     {
       "type": 0,
       "value": "刪除節點"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "此節點無法讀取 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個媒體庫資料夾："
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "此節點看得到這些資料夾，但無法讀取。請修正資料夾權限；若是 Mac，請在「系統設定 › 隱私權與安全性 › 檔案和檔案夾」中允許此節點。在此之前，這些資料夾中檔案的作業會在其他節點或伺服器上執行。"
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -50833,6 +51120,64 @@
     {
       "type": 0,
       "value": "轉碼節點 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "新增資料夾"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "此節點無法讀取這個資料夾。請修正其權限；若是 Mac，請在「系統設定 › 隱私權與安全性 › 檔案和檔案夾」中允許此節點。"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "此節點上的媒體庫資料夾"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "只有當此節點將媒體庫掛載在與伺服器不同的路徑時才需要，例如 Mac 將 SMB 分享掛載在 /Volumes 下。未列出的資料夾會以伺服器上的路徑讀取。"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "請將兩個資料夾都填寫為以 / 開頭的完整路徑。"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "此節點看不到這個資料夾。請確認分享已掛載在節點上。"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "此節點上的相同資料夾"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "移除資料夾 "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "伺服器上的資料夾"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -51717,6 +52062,37 @@
     {
       "type": 0,
       "value": "網路"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "此節點上缺少 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個媒體庫資料夾："
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "在資料夾重新出現在此節點上之前，缺少的資料夾中檔案的作業會在其他節點或伺服器上執行。"
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -68247,6 +68623,36 @@
     {
       "type": 0,
       "value": "兩者都存在時，從 1080p 版本轉碼，而不是從 4K 檔案轉碼。"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "轉碼預設組合"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "平衡"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "在轉碼播放時，於編碼速度、串流容量與畫質之間取捨。"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "畫質優先"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "速度優先"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -133594,6 +134000,12 @@
       "value": "無法檢查設定相容性"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "變更亮度"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -140631,6 +141043,60 @@
       "value": "背景與位置"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "為 SDR、HDR 和 Dolby Vision 播放分別設定字幕亮度。調暗文字、ASS 及 PGS 字幕，但不會讓字幕變透明。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision 播放時的亮度。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision 亮度"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10、HDR10+ 和 HLG 播放時的亮度。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR 亮度"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "預覽動態範圍"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "標準動態範圍播放時的亮度。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR 亮度"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "亮度"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -141111,6 +141577,50 @@
     {
       "type": 0,
       "value": "背景不透明度"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "亮度"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "正在以 "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    },
+    {
+      "type": 0,
+      "value": " 播放"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "調暗文字、ASS 及 PGS 字幕，但不會讓字幕變透明。"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

@@ -539,6 +539,12 @@
       "value": "このノードはサーバーのデプロイ構成で設定されています。ここで管理するには、デプロイ構成からノードを削除して、APIサーバーを再起動してください。"
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "このペアリングは有効期限が切れたか、キャンセルされたか、すでに使用されています。管理画面で「Macを追加」をもう一度始めてください。"
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2192,6 +2198,12 @@
       "value": "オフ"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "明るさはこのデバイスにのみ保存されます。他のデバイスではプロフィールの設定が使用されます。"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2712,6 +2724,18 @@
     {
       "type": 0,
       "value": "字幕の外観"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR、HDR、Dolby Visionの再生ごとに字幕の明るさを設定します。"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "字幕の明るさ"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -32836,6 +32860,12 @@
       "value": "を押すと別の管理ページに移動できます。"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "字幕の明るさ"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -49567,6 +49597,232 @@
       "value": "未マッチ"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "MacでSilo Nodeアプリを開き、このテキストを貼り付けてください。1時間以内に1回だけ使用できます。"
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Nodeアプリ"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Macを追加"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "ペアリングをキャンセル"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "カスタムアドレス"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "リバースプロキシを使う場合などに、両方のアドレスを自分で入力します。"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "ローカルネットワーク"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "サーバーとMacが同じネットワーク上にあります。"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "両方が同じtailnet上にあります。TailscaleはSilo Tailscaleプラグインだけでなく、サーバーのマシン自体で実行されている必要があります。"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "サーバーとMacの接続方法"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "このサーバーのアドレスを読み込めなかったため、まだペアリングを作成できません。"
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "コピーしました"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "コピー"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "ペアリングを作成"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Appleシリコン搭載のMacをトランスコードノードとして使用します。Mac自身のハードウェアで動画を変換します。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Macが報告したアドレスは、ネットワークまたはTailscaleの範囲外です。カスタムアドレスを使用してください。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "このMacのアドレスはすでに別のノードで使用されています。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "サーバーはMacに接続できましたが、Macの機能を読み取れませんでした。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "MacのFFmpegがVideoToolboxのチェックに合格しませんでした。Mac上のノードのログを確認してください。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Macのアドレスで別のサービスが応答しています。ポートを確認するか、カスタムアドレスを使用してください。"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "サーバーからMacに接続できません。Macのファイアウォールがオンの場合は、Siloノードへの受信接続を許可するか、カスタムアドレスを使用してください。"
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "サーバーがMacへの接続に使用するアドレス"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "パブリックアドレスのようです。このままではノードの動画がネットワークの外に出ます。可能であれば、ローカルまたはTailscaleのアドレスを使用してください。"
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "MacにはAppleシリコンと、サインインしたままのユーザーが必要です。ディスプレイのないMac miniでは、自動ログインをオンにし、スリープしないように設定してください。"
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Macがこのサーバーへの接続に使用するアドレス"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Macでインストール中です。サーバーがMacに接続できるか確認しています…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "の準備ができました。VideoToolboxで動画を変換します。"
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "このペアリングは有効期限が切れました。最初からやり直してください。"
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Macはこのペアリングの有効期限が切れるまで再試行を続けます。"
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "このペアリングはキャンセルされました。"
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Macを待機中…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Macでターミナルを開き、このコマンドを貼り付けてReturnキーを押してください。1時間以内に1回だけ使用できます。"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "ターミナル"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Macを追加"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "この接続は暗号化されていません。信頼できるネットワークでのみ使用してください。"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -49889,6 +50145,37 @@
     {
       "type": 0,
       "value": "ノードを削除"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "このノードが読み取れないライブラリフォルダ（"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件）："
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "ノードはこれらのフォルダを認識していますが、読み取ることができません。フォルダのアクセス権を修正するか、Macの場合は「システム設定 › プライバシーとセキュリティ › ファイルとフォルダ」でノードを許可してください。それまでは、これらのフォルダ内のファイルのジョブは別のノードまたはサーバーで実行されます。"
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -50399,6 +50686,68 @@
     {
       "type": 0,
       "value": "トランスコードノード1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "フォルダを追加"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "ノードはこのフォルダを読み取ることができません。アクセス権を修正するか、Macの場合は「システム設定 › プライバシーとセキュリティ › ファイルとフォルダ」でノードを許可してください。"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "このノード上のライブラリフォルダ"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "このノードがサーバーと異なるパスにライブラリをマウントしている場合にのみ必要です（例：SMB共有を/Volumesにマウントしているmac）。一覧にないフォルダはサーバーのパスで読み取られます。"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "両方のフォルダを、/で始まるフルパスで入力してください。"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "ノードからこのフォルダが見えません。共有がノードにマウントされているか確認してください。"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "このノード上の同じフォルダ"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "フォルダ"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "を外す"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "サーバー上のフォルダ"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -51263,6 +51612,37 @@
     {
       "type": 0,
       "value": "ネット"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "このノードで見つからないライブラリフォルダ（"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件）："
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "見つからないフォルダ内のファイルのジョブは、そのフォルダがこのノードで再び使用可能になるまで、別のノードまたはサーバーで実行されます。"
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -67653,6 +68033,36 @@
     {
       "type": 0,
       "value": "両方がある場合は、4Kのファイルではなく1080p版からトランスコードします。"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "トランスコードのプリセット"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "バランス"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "トランスコード再生時のエンコード速度とストリーム容量を、画質とのバランスで調整します。"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "画質優先"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "速度優先"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -131632,6 +132042,12 @@
       "value": "設定の互換性を確認できませんでした"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "明るさを変更"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -138601,6 +139017,60 @@
       "value": "背景と位置"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR、HDR、Dolby Visionの再生ごとに字幕の明るさを設定します。テキスト、ASS、PGS字幕を透明にせずに暗くします。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision再生時の明るさです。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Visionの明るさ"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10、HDR10+、HLG再生時の明るさです。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDRの明るさ"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "プレビューのダイナミックレンジ"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "標準ダイナミックレンジ（SDR）再生時の明るさです。"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDRの明るさ"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "明るさ"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -139081,6 +139551,46 @@
     {
       "type": 0,
       "value": "背景の不透明度"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "明るさ"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 1,
+      "value": "range"
+    },
+    {
+      "type": 0,
+      "value": "で再生中"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "テキスト、ASS、PGS字幕を透明にせずに暗くします。"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

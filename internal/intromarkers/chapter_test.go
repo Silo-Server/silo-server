@@ -51,6 +51,13 @@ func TestDetectChapterIntroColdOpens(t *testing.T) {
 		{Index: 2, Title: "3. Opening", StartSeconds: 400, EndSeconds: 490},
 		{Index: 3, Title: "4. Part B", StartSeconds: 490, EndSeconds: 1300},
 	}
+	// Issue #5897: the same layout with the opening song titled OP.
+	numberedIntroPartOP := []models.MediaChapter{
+		{Index: 0, Title: "1. Intro", StartSeconds: 0, EndSeconds: 60},
+		{Index: 1, Title: "2. Part A", StartSeconds: 60, EndSeconds: 400},
+		{Index: 2, Title: "3. OP", StartSeconds: 400, EndSeconds: 490},
+		{Index: 3, Title: "4. Part B", StartSeconds: 490, EndSeconds: 1300},
+	}
 	introBeforeDashedSong := []models.MediaChapter{
 		{Index: 0, Title: "Intro", StartSeconds: 0, EndSeconds: 60},
 		{Index: 1, Title: "Part A", StartSeconds: 60, EndSeconds: 400},
@@ -99,6 +106,7 @@ func TestDetectChapterIntroColdOpens(t *testing.T) {
 		{name: "western Intro", chapters: westernIntro, wantOK: true, wantStart: 120, wantEnd: 160},
 		{name: "Opening Credits is not a cold open", chapters: openingCredits, releaseNamesOpening: true, wantOK: true, wantStart: 0, wantEnd: 60},
 		{name: "numbered Intro before a later numbered Opening", chapters: numberedIntroPartOpening, wantOK: true, wantStart: 400, wantEnd: 490},
+		{name: "numbered Intro before a later numbered OP", chapters: numberedIntroPartOP, wantOK: true, wantStart: 400, wantEnd: 490},
 		{name: "Intro before a later Opening \u2014 <song>", chapters: introBeforeDashedSong, wantOK: true, wantStart: 400, wantEnd: 490},
 		// One opening song chapter marks a whole season group's Intro
 		// chapters as cold opens, so a long scene titled Opening (...) must not.
