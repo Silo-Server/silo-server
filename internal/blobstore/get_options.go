@@ -1,0 +1,94 @@
+package blobstore
+
+import (
+	"context"
+	"errors"
+	"io"
+	"time"
+)
+
+var (
+	// ErrNotModified reports a conditional read whose validator matched the
+	// stored object (HTTP 304). No object bytes were transferred.
+	ErrNotModified = errors.New("blobstore: object not modified")
+	// ErrRangeNotSatisfiable reports a byte-range read outside the object's
+	// bounds (HTTP 416).
+	ErrRangeNotSatisfiable = errors.New("blobstore: range not satisfiable")
+)
+
+// GetOptions carries HTTP conditional and byte-range parameters for GetWith.
+type GetOptions struct {
+	// IfNoneMatch forwards a single entity tag to the storage backend.
+	IfNoneMatch string
+	// IfModifiedSince forwards an HTTP modification timestamp to the backend.
+	IfModifiedSince time.Time
+	// Range forwards a single HTTP byte range (for example "bytes=0-1023").
+	Range string
+}
+
+// GetResult describes a conditional or ranged object read.
+type GetResult struct {
+	Info ObjectInfo
+	// Partial is true when the backend returned a byte slice (HTTP 206) rather
+	// than the full object. Info.Size then holds the total object size when
+	// known (or -1 if unknown), ContentRange holds the Content-Range header,
+	// and RangeLength is the byte length of the returned stream.
+	Partial      bool
+	ContentRange string
+	RangeLength  int64
+}
+
+// ConditionalGetter is an optional Store capability implemented by backends
+// (such as S3) that evaluate HTTP preconditions and byte ranges server-side
+// without transferring unneeded bytes.
+type ConditionalGetter interface {
+	GetWith(ctx context.Context, key string, opts GetOptions) (io.ReadCloser, GetResult, error)
+}
+
+// SupportsConditionalGet reports whether store (or a wrapper chain around it)
+// implements ConditionalGetter natively.
+func SupportsConditionalGet(store Store) bool {
+	for store != nil {
+		if probe, ok := store.(interface{ SupportsConditionalGet() bool }); ok {
+			return probe.SupportsConditionalGet()
+		}
+		if _, ok := store.(ConditionalGetter); ok {
+			return true
+		}
+		u, ok := store.(interface{ unwrapStore() Store })
+		if !ok {
+			return false
+		}
+		store = u.unwrapStore()
+	}
+	return false
+}
+
+// GetWith performs a conditional or byte-range read when store (or a store it
+// wraps) implements ConditionalGetter, falling back to store.Get otherwise.
+// When all options in opts are empty, it calls store.Get directly.
+func GetWith(ctx context.Context, store Store, key string, opts GetOptions) (io.ReadCloser, GetResult, error) {
+	if opts.IfNoneMatch == "" && opts.IfModifiedSince.IsZero() && opts.Range == "" {
+		reader, info, err := store.Get(ctx, key)
+		return reader, GetResult{Info: info}, err
+	}
+	if getter := findConditionalGetter(store); getter != nil {
+		return getter.GetWith(ctx, key, opts)
+	}
+	reader, info, err := store.Get(ctx, key)
+	return reader, GetResult{Info: info}, err
+}
+
+func findConditionalGetter(store Store) ConditionalGetter {
+	for store != nil {
+		if getter, ok := store.(ConditionalGetter); ok {
+			return getter
+		}
+		u, ok := store.(interface{ unwrapStore() Store })
+		if !ok {
+			return nil
+		}
+		store = u.unwrapStore()
+	}
+	return nil
+}

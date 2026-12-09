@@ -45,7 +45,12 @@ func observeS3(role string) func(*middleware.Stack) error {
 		return stack.Initialize.Add(middleware.InitializeMiddlewareFunc("SiloObserve", func(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (middleware.InitializeOutput, middleware.Metadata, error) {
 			ctx, finish := telemetry.StartDependency(ctx, "s3", role, op)
 			out, metadata, err := next.HandleInitialize(ctx, in)
-			finish(err)
+			// HTTP 304 Not Modified on conditional GetObject is a cache hit, not a storage error.
+			if err != nil && httpStatusCode(err) == http.StatusNotModified {
+				finish(nil)
+			} else {
+				finish(err)
+			}
 			if attempts, ok := retry.GetAttemptResults(metadata); ok && len(attempts.Results) > 1 {
 				s3Retries.WithLabelValues(role, op).Add(float64(len(attempts.Results) - 1))
 			}

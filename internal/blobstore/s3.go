@@ -75,6 +75,37 @@ func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, ObjectInfo, er
 	}
 	return r, fromS3ObjectInfo(info), nil
 }
+
+// GetWith forwards HTTP preconditions and single byte ranges directly to S3
+// GetObject so 304 cache hits transfer 0 body bytes and Range reads pull only
+// the requested slice.
+func (s *S3) GetWith(ctx context.Context, key string, opts GetOptions) (io.ReadCloser, GetResult, error) {
+	if err := ValidateKey(key); err != nil {
+		return nil, GetResult{}, err
+	}
+	r, res, err := s.client.GetObjectStreamWith(ctx, s.client.Bucket(), key, s3client.GetOptions{
+		IfNoneMatch:     opts.IfNoneMatch,
+		IfModifiedSince: opts.IfModifiedSince,
+		Range:           opts.Range,
+	})
+	out := GetResult{
+		Info:         fromS3ObjectInfo(res.Info),
+		Partial:      res.Partial,
+		ContentRange: res.ContentRange,
+		RangeLength:  res.RangeLength,
+	}
+	switch {
+	case errors.Is(err, s3client.ErrNotFound):
+		return nil, GetResult{}, ErrNotFound
+	case errors.Is(err, s3client.ErrNotModified):
+		return nil, out, ErrNotModified
+	case errors.Is(err, s3client.ErrRangeNotSatisfiable):
+		return nil, out, ErrRangeNotSatisfiable
+	case err != nil:
+		return nil, GetResult{}, err
+	}
+	return r, out, nil
+}
 func (s *S3) Stat(ctx context.Context, key string) (ObjectInfo, error) {
 	if err := ValidateKey(key); err != nil {
 		return ObjectInfo{}, err
@@ -194,6 +225,7 @@ func normalizeEndpoint(raw string) string {
 
 var _ Store = (*S3)(nil)
 var _ DirectURLer = (*S3)(nil)
+var _ ConditionalGetter = (*S3)(nil)
 
 func fromS3ObjectInfo(info s3client.ObjectInfo) ObjectInfo {
 	out := ObjectInfo{Key: info.Key, Size: info.SizeBytes, ETag: info.ETag}

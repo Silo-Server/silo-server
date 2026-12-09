@@ -15,7 +15,7 @@ import (
 // AlgorithmVersion names how sheets are made. Bump it when a change must
 // regenerate every file's sheets; servers only claim and invalidate rows at
 // or below their own version, so a rolling upgrade does not flap.
-const AlgorithmVersion = 1
+const AlgorithmVersion = 2
 
 // Settings bounds and defaults. Width is shared with chapter thumbnails.
 const (
@@ -26,7 +26,7 @@ const (
 	MinIntervalSeconds     = 5
 	MaxIntervalSeconds     = 60
 	// Quality is the JPEG quality of every sheet.
-	Quality = 80
+	Quality = 70
 	// maxSheetWidth keeps a sheet's width within what TV-class decoders take.
 	maxSheetWidth = 3200
 	// maxGrid is the most tiles a sheet has on a side.

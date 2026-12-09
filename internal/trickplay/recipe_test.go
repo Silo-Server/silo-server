@@ -19,7 +19,7 @@ func TestNewRecipeClampsSettings(t *testing.T) {
 			t.Errorf("NewRecipe(%d, %d) = %+v, want %+v", tt.width, tt.interval, got, tt.want)
 		}
 	}
-	if got := NewRecipe(300, 10).String(); got != "v1/w300/i10000/q80" {
+	if got := NewRecipe(300, 10).String(); got != "v2/w300/i10000/q70" {
 		t.Errorf("recipe string %q", got)
 	}
 }

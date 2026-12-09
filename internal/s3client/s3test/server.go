@@ -39,6 +39,10 @@ type Server struct {
 	parts   int
 	// listRequests counts ListObjectsV2 requests.
 	listRequests atomic.Int64
+	// getRequests, headRequests, and bodyBytesSent track GET/HEAD traffic for tests.
+	getRequests   atomic.Int64
+	headRequests  atomic.Int64
+	bodyBytesSent atomic.Int64
 }
 
 type object struct {
@@ -101,6 +105,22 @@ func (s *Server) Put(bucket, key string, data []byte) {
 
 // ListRequests is the number of listing requests served so far.
 func (s *Server) ListRequests() int64 { return s.listRequests.Load() }
+
+// GetRequests is the number of object GET requests served so far.
+func (s *Server) GetRequests() int64 { return s.getRequests.Load() }
+
+// HeadRequests is the number of object HEAD requests served so far.
+func (s *Server) HeadRequests() int64 { return s.headRequests.Load() }
+
+// BodyBytesSent is the total object body bytes written in response to object GET requests.
+func (s *Server) BodyBytesSent() int64 { return s.bodyBytesSent.Load() }
+
+// ResetCounters zeroes the request and body-byte counters for test phases.
+func (s *Server) ResetCounters() {
+	s.getRequests.Store(0)
+	s.headRequests.Store(0)
+	s.bodyBytesSent.Store(0)
+}
 
 // Parts reports how many multipart parts arrived and the largest one.
 func (s *Server) Parts() (count int, largest int64) {
@@ -249,6 +269,11 @@ func (s *Server) object(w http.ResponseWriter, r *http.Request, bucketName, key 
 		s.mu.Unlock()
 		w.Header().Set("ETag", etag(data))
 	case http.MethodGet, http.MethodHead:
+		if r.Method == http.MethodHead {
+			s.headRequests.Add(1)
+		} else {
+			s.getRequests.Add(1)
+		}
 		s.mu.Lock()
 		o, found := s.buckets[bucketName][key]
 		s.mu.Unlock()
@@ -256,12 +281,18 @@ func (s *Server) object(w http.ResponseWriter, r *http.Request, bucketName, key 
 			writeError(w, r, http.StatusNotFound, "NoSuchKey")
 			return
 		}
-		w.Header().Set("Content-Length", strconv.Itoa(len(o.data)))
+		tag := etag(o.data)
+		w.Header().Set("ETag", tag)
 		w.Header().Set("Last-Modified", o.modified.UTC().Format(http.TimeFormat))
-		w.Header().Set("ETag", etag(o.data))
-		if r.Method == http.MethodGet {
-			_, _ = w.Write(o.data)
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", strconv.Itoa(len(o.data)))
+			w.WriteHeader(http.StatusOK)
+			return
 		}
+		// Evaluate S3-compatible If-None-Match / If-Modified-Since and Range via
+		// http.ServeContent while counting exact body bytes written.
+		cw := &countingResponseWriter{ResponseWriter: w, bytes: &s.bodyBytesSent}
+		http.ServeContent(cw, r, key, o.modified, bytes.NewReader(o.data))
 	case http.MethodDelete:
 		s.mu.Lock()
 		refuse := s.refuseDeletes
@@ -406,4 +437,32 @@ func decodeAWSChunked(data []byte) ([]byte, error) {
 			return nil, errors.New("aws-chunked: chunk not followed by CRLF")
 		}
 	}
+}
+
+type countingResponseWriter struct {
+	http.ResponseWriter
+	bytes  *atomic.Int64
+	status int
+}
+
+func (w *countingResponseWriter) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *countingResponseWriter) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	// Record before flushing to the socket so a client reading EOF immediately
+	// observes every transmitted byte without racing the server goroutine.
+	count := w.status == http.StatusOK || w.status == http.StatusPartialContent
+	if count {
+		w.bytes.Add(int64(len(p)))
+	}
+	n, err := w.ResponseWriter.Write(p)
+	if count && n != len(p) {
+		w.bytes.Add(int64(n - len(p)))
+	}
+	return n, err
 }
