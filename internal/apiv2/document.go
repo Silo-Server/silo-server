@@ -673,6 +673,7 @@ func registerAll(reg *Registry) {
 	registerAdminNodeDrain(reg)
 	registerAdminNodeReload(reg)
 	registerAdminNodeKey(reg)
+	registerNodePairings(reg)
 	registerAdminNodeConfiguration(reg)
 	registerAdminServerStatus(reg)
 	registerAdminBrandingAssets(reg)
