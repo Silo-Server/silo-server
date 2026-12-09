@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 // TestFacetSnapshotMatchesLiveFacetsDB pins that a facet snapshot answers
@@ -64,6 +66,40 @@ func TestFacetSnapshotMatchesLiveFacetsDB(t *testing.T) {
 	// removes it rebuilds Movies even once no title links them.
 	if holding := snapshots.holdingFilesOf([]int{movies2}); !slices.Equal(holding, []int{movies}) {
 		t.Fatalf("libraries holding files stored in Movies 2: %v; want [%d]", holding, movies)
+	}
+
+	// When Redis does not take that rebuild, the retry keeps Movies: once
+	// the scan removed the file, the snapshot the rebuild replaced was the
+	// only record of it.
+	server := miniredis.RunT(t)
+	shared := NewFacetSnapshots(pool, redis.NewClient(&redis.Options{Addr: server.Addr()}))
+	if built, err := shared.buildAllIfStale(ctx); err != nil || !built {
+		t.Fatalf("building shared snapshots: built %v, err %v", built, err)
+	}
+	if err := server.Set(facetSnapshotManifestKey, "not a manifest"); err != nil {
+		t.Fatal(err)
+	}
+	shared.LibraryChanged(movies2)
+	if _, _, err := shared.buildPending(ctx); err == nil {
+		t.Fatal("rebuild shared through an unreadable manifest")
+	}
+	shared.pendingMu.Lock()
+	_, kept := shared.unshared[movies]
+	_, pending := shared.pending[movies2]
+	shared.pendingMu.Unlock()
+	if !kept || !pending {
+		t.Fatalf("after a failed share: Movies kept %t, Movies 2 pending %t", kept, pending)
+	}
+	server.Del(facetSnapshotManifestKey)
+	if built, _, err := shared.buildPending(ctx); err != nil || !built {
+		t.Fatalf("retrying the share: built %v, err %v", built, err)
+	}
+	manifest, err := shared.readManifest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := manifest.Libraries[movies]; !ok {
+		t.Fatalf("retry did not share Movies: %v", manifest.Libraries)
 	}
 }
 

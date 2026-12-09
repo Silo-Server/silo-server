@@ -2527,12 +2527,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				slog.Warn("subscribe catalog facet snapshot reloads failed", "error", err)
 			}
 		}
-		go facetSnapshots.Run(appCtx, func(ctx context.Context) error {
-			if deps.EventBus == nil {
-				return nil
-			}
-			return deps.EventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventCatalogFacetsRefreshed})
-		})
+		go facetSnapshots.Run(appCtx)
 		// A scan that adds or removes titles publishes scan_complete with the
 		// library ID. Observing the publish, rather than subscribing, counts
 		// each scan once on the node that ran it, with or without Redis.

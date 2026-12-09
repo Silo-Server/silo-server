@@ -242,3 +242,85 @@ func nonZeroFilterValue(t *testing.T, field reflect.StructField) reflect.Value {
 	t.Fatalf("field %s: no test value for %s", field.Name, field.Type)
 	return reflect.Value{}
 }
+
+// TestFacetSnapshotsReloadKeepsLocalState pins three reload rules. A library
+// this server's newer full build dropped, which Redis did not take, stays
+// dropped. A shared snapshot that cannot be read does not hold back the
+// others. A shared full build Redis lost makes this server's own stale, so it
+// builds and shares one again.
+func TestFacetSnapshotsReloadKeepsLocalState(t *testing.T) {
+	server := miniredis.RunT(t)
+	server.SetTime(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	builder, reader := NewFacetSnapshots(nil, client), NewFacetSnapshots(nil, client)
+	ctx := t.Context()
+	tick := func() time.Time {
+		server.SetTime(builder.now(ctx).Add(time.Second))
+		return builder.now(ctx)
+	}
+	library := func(id int, genre string) *facetSnapshotLibrary {
+		return &facetSnapshotLibrary{LibraryID: id, BuiltAt: tick(), Types: map[string]*facetSnapshotType{
+			"movie": {Columns: map[string][]string{"genres": {genre}}},
+		}}
+	}
+	share := func(manifest facetSnapshotManifest, full bool, libraries ...*facetSnapshotLibrary) {
+		t.Helper()
+		byID := map[int]*facetSnapshotLibrary{}
+		for _, l := range libraries {
+			byID[l.LibraryID] = l
+			manifest.Libraries[l.LibraryID] = l.BuiltAt
+		}
+		if err := builder.share(ctx, byID, manifest, full); err != nil {
+			t.Fatal(err)
+		}
+	}
+	genres := func(filters BrowseFilters) []string {
+		t.Helper()
+		values, ok := reader.columnValues("genres", filters, mediaItemsBaseRelation, "")
+		if !ok {
+			t.Fatalf("%+v: not served", filters)
+		}
+		return values
+	}
+
+	full := facetSnapshotManifest{FullBuiltAt: tick(), Libraries: map[int]time.Time{}}
+	drama := library(1, "Drama")
+	share(full, true, drama, library(2, "Comedy"))
+	reader.load(ctx)
+
+	// This server's own full build drops library 2 but cannot share it.
+	reader.mu.Lock()
+	reader.fullBuiltAt = tick()
+	reader.libraries = map[int]*facetSnapshotLibrary{1: drama}
+	reader.mu.Unlock()
+	reader.load(ctx)
+	if got := genres(BrowseFilters{}); !reflect.DeepEqual(got, []string{"Drama"}) {
+		t.Fatalf("older shared manifest restored a dropped library: %q", got)
+	}
+
+	manifest, err := builder.readManifest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	share(manifest, false, library(1, "Action"), library(4, "Western"))
+	server.Del(facetSnapshotLibraryPrefix + "1")
+	reader.load(ctx)
+	if got := genres(BrowseFilters{LibraryID: 4}); !reflect.DeepEqual(got, []string{"Western"}) {
+		t.Fatalf("an unreadable library held back another: %q", got)
+	}
+	if got := genres(BrowseFilters{LibraryID: 1}); !reflect.DeepEqual(got, []string{"Drama"}) {
+		t.Fatalf("unreadable library: %q", got)
+	}
+
+	if !reader.fresh(ctx) {
+		t.Fatal("own full build is not fresh")
+	}
+	server.Del(facetSnapshotManifestKey)
+	reader.load(ctx)
+	if reader.fresh(ctx) {
+		t.Fatal("full build is fresh after Redis lost the shared one")
+	}
+	if got := genres(BrowseFilters{}); !reflect.DeepEqual(got, []string{"Drama", "Western"}) {
+		t.Fatalf("after Redis lost the shared build: %q", got)
+	}
+}

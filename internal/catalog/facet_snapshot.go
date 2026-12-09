@@ -23,6 +23,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 )
 
@@ -51,8 +52,8 @@ import (
 // Redis the snapshots are built once, under facetSnapshotLock, and shared:
 // every API server loads them at startup and when a build is announced on
 // cache.ChannelCatalog. A scan's rebuild that Redis could not take is built
-// and shared again after facetSnapshotRetry. Without Redis each process builds
-// its own.
+// and shared again after facetSnapshotRetry, and a lost shared full build is
+// built again at the next poll. Without Redis each process builds its own.
 
 const (
 	// facetSnapshotInterval is the age at which every library is rebuilt.
@@ -136,7 +137,7 @@ type facetSnapshotManifest struct {
 // the live query.
 type FacetSnapshots struct {
 	pool  *pgxpool.Pool
-	redis redis.UniversalClient
+	redis *redis.Client
 
 	mu        sync.RWMutex
 	libraries map[int]*facetSnapshotLibrary
@@ -147,8 +148,13 @@ type FacetSnapshots struct {
 
 	pendingMu sync.Mutex
 	pending   map[int]struct{}
-	wake      chan struct{}
-	reload    chan struct{}
+	// unshared holds the libraries a scan's rebuild covered that Redis did
+	// not take, besides the scanned ones in pending. The next attempt
+	// rebuilds and shares them without widening to the libraries sharing
+	// titles with them.
+	unshared map[int]struct{}
+	wake     chan struct{}
+	reload   chan struct{}
 }
 
 // NewFacetSnapshots returns the snapshots of pool's libraries, shared through
@@ -160,11 +166,10 @@ func NewFacetSnapshots(pool *pgxpool.Pool, client *redis.Client) *FacetSnapshots
 		pool:      pool,
 		libraries: map[int]*facetSnapshotLibrary{},
 		pending:   map[int]struct{}{},
+		unshared:  map[int]struct{}{},
 		wake:      make(chan struct{}, 1),
 		reload:    make(chan struct{}, 1),
-	}
-	if client != nil {
-		s.redis = client
+		redis:     client,
 	}
 	return s
 }
@@ -198,17 +203,23 @@ func (s *FacetSnapshots) Refreshed() {
 }
 
 // Run loads the shared snapshots, builds what is missing or stale, and keeps
-// them current until ctx ends. publish announces a build to the other API
-// servers; it may be nil.
-func (s *FacetSnapshots) Run(ctx context.Context, publish func(ctx context.Context) error) {
+// them current until ctx ends. It announces each shared build to the other
+// API servers on cache.ChannelCatalog.
+func (s *FacetSnapshots) Run(ctx context.Context) {
 	if s == nil || s.pool == nil {
 		return
 	}
 	announce := func() {
-		if s.redis == nil || publish == nil {
+		if s.redis == nil {
 			return
 		}
-		if err := publish(ctx); err != nil {
+		// The announcement goes through the snapshots' own client, whose
+		// sockets honor the deadline, so a stalled Redis cannot hold up
+		// this loop.
+		publishCtx, cancel := context.WithTimeout(ctx, facetSnapshotRedisTimeout)
+		defer cancel()
+		event := cache.Event{Type: cache.EventCatalogFacetsRefreshed}
+		if err := cache.PublishEvent(publishCtx, s.redis, cache.ChannelCatalog, event); err != nil {
 			slog.WarnContext(ctx, "facet snapshots: announcing a build failed", "component", "catalog", "err", err)
 		}
 	}
@@ -319,8 +330,11 @@ func (s *FacetSnapshots) buildAllIfStale(ctx context.Context) (bool, error) {
 	s.fullBuiltAt = startedAt
 	s.mu.Unlock()
 	if s.redis != nil {
+		// This server serves the build already. Run pauses before the
+		// next attempt, which load brings on when Redis holds no full
+		// build at all.
 		if err := s.share(ctx, built, manifest, true); err != nil {
-			slog.WarnContext(ctx, "facet snapshots: sharing failed", "component", "catalog", "err", err)
+			return true, fmt.Errorf("sharing: %w", err)
 		}
 	}
 	slog.InfoContext(ctx, "facet snapshots built", "component", "catalog",
@@ -359,40 +373,51 @@ func (s *FacetSnapshots) fresh(ctx context.Context) bool {
 func (s *FacetSnapshots) buildPending(ctx context.Context) (built, busy bool, err error) {
 	s.pendingMu.Lock()
 	libraryIDs := slices.Sorted(maps.Keys(s.pending))
+	unshared := slices.Sorted(maps.Keys(s.unshared))
 	clear(s.pending)
+	clear(s.unshared)
 	s.pendingMu.Unlock()
-	if len(libraryIDs) == 0 {
+	if len(libraryIDs) == 0 && len(unshared) == 0 {
 		return false, false, nil
 	}
-	requeue := func() {
+	// requeue keeps the scanned libraries pending and the other libraries
+	// to rebuild in unshared, so a retry rebuilds the same set and does not
+	// widen to the libraries sharing titles with those.
+	requeue := func(others []int) {
 		s.pendingMu.Lock()
 		for _, id := range libraryIDs {
 			s.pending[id] = struct{}{}
+		}
+		for _, id := range slices.Concat(unshared, others) {
+			s.unshared[id] = struct{}{}
 		}
 		s.pendingMu.Unlock()
 	}
 	lock, acquired, err := pglock.TryAcquire(ctx, s.pool, facetSnapshotLock)
 	if err != nil || !acquired {
-		requeue()
+		requeue(nil)
 		return false, err == nil, err
 	}
 	defer func() { _ = lock.Release(context.WithoutCancel(ctx)) }()
 	conn := lock.Conn()
-	sharing, err := facetSnapshotSharingLibraryIDs(ctx, conn, libraryIDs)
-	if err != nil {
-		requeue()
-		return false, false, err
+	var sharing []int
+	if len(libraryIDs) > 0 {
+		sharing, err = facetSnapshotSharingLibraryIDs(ctx, conn, libraryIDs)
+		if err != nil {
+			requeue(nil)
+			return false, false, err
+		}
 	}
-	// A retry requeues only the scanned libraries, so it does not widen to
-	// the libraries sharing titles with these.
-	targets := slices.Concat(libraryIDs, sharing, s.holdingFilesOf(libraryIDs))
+	// The libraries holding files of the scanned ones are found in the
+	// snapshots this rebuild replaces, so a retry must keep them.
+	targets := slices.Concat(libraryIDs, sharing, s.holdingFilesOf(libraryIDs), unshared)
 	slices.Sort(targets)
 	targets = slices.Compact(targets)
 	rebuilt := make(map[int]*facetSnapshotLibrary, len(targets))
 	for _, libraryID := range targets {
 		library, err := s.build(ctx, conn, libraryID)
 		if err != nil {
-			requeue()
+			requeue(nil)
 			return false, false, err
 		}
 		rebuilt[libraryID] = library
@@ -411,7 +436,7 @@ func (s *FacetSnapshots) buildPending(ctx context.Context) (built, busy bool, er
 		if err != nil {
 			// This server serves the rebuild already; the others get it
 			// when a later attempt shares it.
-			requeue()
+			requeue(targets)
 			return true, false, fmt.Errorf("sharing: %w", err)
 		}
 	}
@@ -442,28 +467,51 @@ func (s *FacetSnapshots) load(ctx context.Context) {
 		return
 	}
 	if manifest.FullBuiltAt.IsZero() {
+		// Redis holds no full build: none has run yet, or Redis lost it.
+		// This server's own full build then counts as stale, so the next
+		// poll builds one and shares it again. Its snapshots keep serving.
+		s.mu.Lock()
+		s.fullBuiltAt = time.Time{}
+		s.mu.Unlock()
 		return
 	}
 	s.mu.RLock()
 	var stale []int
 	for id, builtAt := range manifest.Libraries {
-		if held, ok := s.libraries[id]; !ok || builtAt.After(held.BuiltAt) {
+		held, ok := s.libraries[id]
+		switch {
+		case ok:
+			if builtAt.After(held.BuiltAt) {
+				stale = append(stale, id)
+			}
+		// A library this server does not hold loads unless its last full
+		// build, newer than the shared one and not shared, dropped it.
+		case builtAt.After(s.fullBuiltAt):
 			stale = append(stale, id)
 		}
 	}
 	s.mu.RUnlock()
 	loaded := make(map[int]*facetSnapshotLibrary, len(stale))
+	failed := false
 	for _, id := range stale {
 		library, err := s.readLibrary(ctx, id)
 		if err != nil {
 			slog.WarnContext(ctx, "facet snapshots: loading a library failed", "component", "catalog", "library_id", id, "err", err)
-			return
+			failed = true
+			continue
 		}
 		loaded[id] = library
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	maps.Copy(s.libraries, loaded)
+	if failed {
+		// The libraries that loaded serve. The full build counts, and
+		// the libraries it no longer holds go, once every library it
+		// names has loaded; until then a server that never had one keeps
+		// all-library lists on the live query and builds one itself.
+		return
+	}
 	// A library the last full build did not find is gone, unless this
 	// server's own full build, which it could not share, is newer, or this
 	// server built the library since, as a scan's rebuild not yet shared.
