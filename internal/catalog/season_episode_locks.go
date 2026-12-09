@@ -127,24 +127,47 @@ func childOverviewApplies(locks []int, source string) bool {
 	return !slices.Contains(locks, fieldOverviewLocked) || source != models.LocalizationSourceProvider
 }
 
-// ClearSeriesChildEditsTx removes every season and episode lock on seriesID,
-// resets the locked values and empties the title details, for a series that now
-// names a different show. The edits describe the old show, so they must not stay
-// even when the new show's provider has nothing to replace them with.
+// ClearSeriesChildEditsTx empties what the seasons and episodes of seriesID
+// hold from the show the series named before, for a series that now names a
+// different show: every lock, lockable value and title detail, an episode's
+// provider IDs and ratings, provider artwork, and localized text other than
+// an admin's. It all describes the old show, so it must not stay even when the
+// new show's provider has nothing to replace it with. The refresh that follows
+// writes the new show's values on the rows it lists; a row it doesn't list
+// keeps its numbers and files and reads as a plain numbered season or episode.
+// Artwork that comes from the files themselves (sidecars, NFO links, uploads,
+// frame grabs) stays.
 func ClearSeriesChildEditsTx(ctx context.Context, tx pgx.Tx, seriesID string) error {
 	for _, target := range []struct {
 		table   string
 		columns []childLockedColumn
 		edited  []string
-	}{{seasonsTable, seasonLockedColumns, seasonEditedColumns}, {episodesTable, episodeLockedColumns, episodeEditedColumns}} {
-		editedPredicates := make([]string, 0, len(target.edited))
-		for _, column := range target.edited {
-			editedPredicates = append(editedPredicates, column+" <> "+sqlEmptyText)
-		}
-		query := clearChildEditsSQL(target.table, target.columns, target.edited, true) +
-			fmt.Sprintf(` WHERE series_id = $1 AND (locked_fields <> '{}' OR %s)`, strings.Join(editedPredicates, " OR "))
+		extra   []string
+	}{
+		{seasonsTable, seasonLockedColumns, seasonEditedColumns, []string{
+			clearProviderArt("poster_path", "poster_source_path", "poster_thumbhash"),
+			clearProviderArt("backdrop_path", "backdrop_source_path", "backdrop_thumbhash"),
+		}},
+		{episodesTable, episodeLockedColumns, episodeEditedColumns, []string{
+			clearProviderArt("still_path", "still_source_path", "still_thumbhash"),
+			"tvdb_id = ''", "tmdb_id = ''", "imdb_id = ''", "rating_imdb = NULL", "rating_tmdb = NULL",
+		}},
+	} {
+		query := clearChildEditsSQL(target.table, target.columns, target.edited) +
+			", " + strings.Join(target.extra, ", ") + ` WHERE series_id = $1`
 		if _, err := tx.Exec(ctx, query, seriesID); err != nil {
-			return fmt.Errorf("clearing %s edits of series %s: %w", target.table, seriesID, err)
+			return fmt.Errorf("clearing %s of series %s: %w", target.table, seriesID, err)
+		}
+	}
+	for _, target := range []struct{ table, column, parent string }{
+		{"season_localizations", "season_content_id", seasonsTable},
+		{"episode_localizations", "episode_content_id", episodesTable},
+	} {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`
+			DELETE FROM %[1]s l USING %[3]s c
+			WHERE l.%[2]s = c.content_id AND c.series_id = $1 AND l.overview_source <> 'manual'`,
+			target.table, target.column, target.parent), seriesID); err != nil {
+			return fmt.Errorf("clearing %s of series %s: %w", target.table, seriesID, err)
 		}
 	}
 	// The cleared air dates may be what the series' own dates came from, and the
@@ -155,14 +178,23 @@ func ClearSeriesChildEditsTx(ctx context.Context, tx pgx.Tx, seriesID string) er
 	return nil
 }
 
+// clearProviderArt is the assignments that empty an image slot whose source is
+// a provider's: a URL whose scheme is none of the ones local artwork uses (see
+// metadata's isNonProviderImageScheme).
+func clearProviderArt(path, source, thumbhash string) string {
+	origin := fmt.Sprintf("lower(COALESCE(NULLIF(%s, ''), %s, ''))", source, path)
+	isProvider := fmt.Sprintf(`(%[1]s LIKE '%%://%%' AND %[1]s !~ '^(s3|file|local|upload|generated)://' AND %[1]s NOT LIKE 'nfo+%%')`, origin)
+	assignments := make([]string, 0, 3)
+	for _, column := range []string{path, source, thumbhash} {
+		assignments = append(assignments, fmt.Sprintf("%[1]s = CASE WHEN %[2]s THEN '' ELSE %[1]s END", column, isProvider))
+	}
+	return strings.Join(assignments, ", ")
+}
+
 // clearChildEditsSQL is the UPDATE, without its WHERE clause, that removes a
-// season's or episode's locks, empties its lockable columns (only the locked
-// ones, or all of them) and empties the edited columns.
-func clearChildEditsSQL(table string, columns []childLockedColumn, edited []string, onlyLocked bool) string {
+// season's or episode's locks and empties its lockable and edited columns.
+func clearChildEditsSQL(table string, columns []childLockedColumn, edited []string) string {
 	assignments := joinColumns(columns, ", ", func(c childLockedColumn) string {
-		if onlyLocked {
-			return fmt.Sprintf("%[1]s = CASE WHEN %[2]d = ANY(locked_fields) THEN %[3]s ELSE %[1]s END", c.column, c.field, c.empty)
-		}
 		return fmt.Sprintf("%s = %s", c.column, c.empty)
 	})
 	parts := []string{assignments}
@@ -179,7 +211,7 @@ func clearChildEditsSQL(table string, columns []childLockedColumn, edited []stri
 // stay: a reset in another language than the series' own keeps the row's own
 // text, as an item's reset does.
 func (r *SeasonRepository) ResetEdits(ctx context.Context, contentID string, keepText bool) error {
-	if _, err := r.pool.Exec(ctx, clearChildEditsSQL(seasonsTable, resetColumns(seasonLockedColumns, keepText), resetEditedColumns(seasonEditedColumns, keepText), false)+` WHERE content_id = $1`, contentID); err != nil {
+	if _, err := r.pool.Exec(ctx, clearChildEditsSQL(seasonsTable, resetColumns(seasonLockedColumns, keepText), resetEditedColumns(seasonEditedColumns, keepText))+` WHERE content_id = $1`, contentID); err != nil {
 		return fmt.Errorf("resetting season %s: %w", contentID, err)
 	}
 	return nil
@@ -190,7 +222,7 @@ func (r *SeasonRepository) ResetEdits(ctx context.Context, contentID string, kee
 func (r *EpisodeRepository) ResetEdits(ctx context.Context, contentID string, keepText bool) error {
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
 		var seriesID string
-		query := clearChildEditsSQL(episodesTable, resetColumns(episodeLockedColumns, keepText), resetEditedColumns(episodeEditedColumns, keepText), false) + ` WHERE content_id = $1 RETURNING series_id`
+		query := clearChildEditsSQL(episodesTable, resetColumns(episodeLockedColumns, keepText), resetEditedColumns(episodeEditedColumns, keepText)) + ` WHERE content_id = $1 RETURNING series_id`
 		if err := tx.QueryRow(ctx, query, contentID).Scan(&seriesID); err != nil {
 			return err
 		}
