@@ -1,3 +1,333 @@
 {
-  "approvals": []
+  "approvals": [
+    {
+      "operation_id": "advanceShuffle",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "34727553d152fa022edbfdd1c6eab115d74c21a92a3f9b856b397c640035fa11",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "advanceShuffle",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "453afc814b42e718a65b97265378cfad91ecb82d67b1d73f3106e30e86f22885",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "createShuffle",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "b7290051281ea2e978fdaf9b9807810ae212ead97159164e3a74a2ce87779351",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "createShuffle",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "f2a9750490b6b182ebdf52705a32bfb8ece311b469f069ab597ac301837b006e",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getAdminUserProfileCatalogItem",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "ee68723c372c5e28381d3aa140d0c18b9a88b45e543699677bfb1ecda802d19a",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getCatalogBoxSet",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "8d023e9e9849603caefe5dceaf8c06d5ca94fa6e2da714e3b5b7b9f3aa6c26ed",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getCatalogItem",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "1e1da774e9cdee63a415a156b9ddc1493221138a38b2a9a53d5c950cb5ef9fad",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getCatalogItemBoxSet",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "1c577b414c37ab01fef352e5294679b525bfc136cddcbfb3a7181b5addc4c95d",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getDiscover",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "5571177ef1a2e62049d91bdb84d4d9e011996b90b6a9c416c8ced8f3595dd729",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getForYouMain",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "a5c2faafb508f4959b26ed40f0f37fa49e205a9a67d3b468c7aaff362d38f8e1",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getHomeLayout",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "25a0f929d6dae47401928fa7d042dcbb0bfe410d90bd16d2ecf98d3fade7af2a",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getHomeSectionItems",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "119aaead66f4f2571bcf2de53e8f0429c1cab22892df5ce359213b6bb6b6b798",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getLibraryCollectionItems",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "1efd659680fe739e19bf3c33dc6075a37999649103ce4fcedef484f9f2aca6a3",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getLibrarySectionItems",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "b83d81aabfe342b029f77f9aebfbdde195ee1bade67a8fba7c90cf911e49b1df",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getRecommendationSection",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "20a954cda7498260f788243868af661af9a710630779260e865a1ebedebf2e6b",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getShuffle",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "1d230d342908617912f51b7b238bfeeb22a2ba69fb8e4c4ecd297ccd25c34768",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getShuffle",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "794ae6f64f2fe94cc4de2c681bcba6b6e623c5b06a2f072732c61b79918c10f1",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getWatchTogetherRoomPicker",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "82015767786623c7d576e23a45740c130c77ce9071ce35ea36630c1382126256",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getWatchTogetherRoomPicker",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "db8c0d715009b5e273766970594f79f6e06ffc864dd8740487c4db84deea07d6",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "getWatchTonight",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "dfdbeacfe831683b6b286d226f4ad6bc3e7b22e269cec8dd046558673df39278",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listAdminUserProfileAllowedTitles",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "1f20d0d1c44e17acfceddf9797ac9969b0cbf6f19afc70190c4e2c9ee49c9459",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listAdminUserProfileCatalogItems",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "5507af5947b796662a51e68f6ede1efa5c02522179d48583eac94a52c3c10e49",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listAllowedTitles",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "4ec5516def28387e2295b5c681c06f055f8c0d65d5dd266f3e40272e728f80d7",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listBecauseWatched",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "167effbbed017c9e882e136847db5a7b78dd44aed5b1feeab0403ac793b0e270",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listCatalogItemCollections",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "4e761f6b75c3e3ad74e65047ae42f9840d96fc77583d2c3d3f226e8dd86782c3",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listCatalogItems",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "7305615dbd532dda808ffce718b5e30ae64f74ce5dae3ad1518a4ae3f560879e",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listFavorites",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "ad55ec4560c6cdb6a799dc423abf09eba26fc7a755f1512060efff13affec7f2",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listForYouRows",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "7b5f5e7a4615279d2517318004b24cf70cc34c768bce83b47d4b1665e7e8b4c4",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listHistory",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "f6e6c674eef0e54d77a2ddc8fd0489701dce17390c9b800464e21b68e51a1971",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listHomeSections",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "70feef4a796ce7172d9fb0a5f701b94273f8b2b3341c2b5ae08d76e7bad7b8c9",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listLibrarySections",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "7442afdeb72768086e54b4b3ea419195b9e9f0a048edc259d11db47fc0033216",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listNotInterested",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "c3f7dac69bdaf275fc84e9d6f26f93687e84c66ae5f7aa0f1013c39a0774c2c1",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listNotificationSeries",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "acadde5065ecd72be4a9c404eebff00730217ca6a9ece2bd5d115646ec5824f0",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listPopular",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "faceba5633caa3e28b17e6fd1cbe81e945f7229bbd051dd25fd02ec9ec674d24",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listRecentlyAdded",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "537629815b90613ffb771b0463cad6c3d9cd66c6dfb21ee53758428b478d5ced",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listSimilar",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "634055870b231af7acd2fa970b287185dffde752716504e322f51f598077cbbf",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listSimilarUsersLiked",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "4002f214e07945e8a336f48a6cd23c3d279647cb2df764a6f40cb50d91141066",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listTasteSeedItems",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "63b60c7793d4b42bb1e8dbe5aeb5baa02dc6dc69dfbf2d972ebb7e33edb8f046",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listWatchTonightCards",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "43053e016e0bd07ee2ea46b58ea08f31597e1169aea99a208928f9b5b80ba7ba",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "listWatchlist",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "9d457e2d62cc6088e62d9e72bf0c2abbf93277a7b5d1db62e7bda2d1515d0380",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "previewAdminSection",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "2ab3217711ef1a650b3ea82bcb7826a4c994401a8e4d258dea7b628aef23e066",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "previewAdminUserProfileSection",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "d555166cb4fa8ec175d532167dc47bd81f05b1eb80017737d6930d66c1d05e42",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "queryAdminUserProfileCatalogItems",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "40aed6b1d3c207df21c6ff8d980f48d58b1a5b852e5851b4d7768072812725f1",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "queryCatalogItems",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "3392301176bb7154b412e9e3ebfbd77c07c0e289126f44a62c63fd07b0a2f116",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "skipShuffleItem",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "b67c91acc110436956937facba384232f450571d0e96de52ffee8d35947d9ba0",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "skipShuffleItem",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "f67d6ee77153d416d9e45835fa062f832389ef9d66d8cb9805411dfab90a855e",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    },
+    {
+      "operation_id": "updateAdminItemMetadata",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "913bc7c2f1b4fb38f71ba6a3fdbc8003a2503197ec013814ba8ca6d8399cd646",
+      "reason": "Catalog cards drop keywords, which no client reads: the silo-apple, silo-android and silo-roku decoders do not declare it, the web app only had the generated type, and the third-party clients checked do not read it. getCatalogItem already sent an empty list. Search and recommendations read keywords from the catalog, not from cards.",
+      "approved_in": "#6084"
+    }
+  ]
 }

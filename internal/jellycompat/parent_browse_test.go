@@ -10,7 +10,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// fakeSeasonByIDRepo implements imageSeasonRepository for the season-parent path.
+// fakeSeasonByIDRepo implements itemSeasonRepository for the season-parent path.
 type fakeSeasonByIDRepo struct{ seasons map[string]*models.Season }
 
 func (f *fakeSeasonByIDRepo) GetByID(_ context.Context, id string) (*models.Season, error) {

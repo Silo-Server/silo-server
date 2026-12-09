@@ -1418,6 +1418,7 @@ func queryDistinctStrings(ctx context.Context, pool *pgxpool.Pool, query string,
 }
 
 // browseItemColumns returns the item columns prefixed with the given alias.
+// Keywords are left out: no browse caller reads them, and cards carry none.
 func browseItemColumns(alias string) string {
 	cols := []string{
 		"content_id", "type", "title", "sort_title", "original_title", "year", "genres",
@@ -1427,7 +1428,7 @@ func browseItemColumns(alias string) string {
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
 		bannerPathColumn, thumbPathColumn, clearArtPathColumn, discPathColumn,
 		"metadata_s3_path", "metadata_etag", "season_count",
-		"studios", "networks", "countries", "keywords", "original_language", "release_date::text", "first_air_date", "last_air_date",
+		columnStudios, columnNetworks, columnCountries, columnOriginalLanguage, releaseDateTextColumn, columnFirstAirDate, columnLastAirDate,
 		"show_status",
 		episodeLabelsColumn,
 		"matched_at", "episode_metadata_incomplete", "episode_metadata_last_checked_at", "status", "created_at", "updated_at",
@@ -1435,7 +1436,7 @@ func browseItemColumns(alias string) string {
 	}
 	prefixed := make([]string, len(cols))
 	for i, col := range cols {
-		if col == "last_air_date" {
+		if col == columnLastAirDate {
 			prefixed[i] = effectiveLastAirDateExpr(alias)
 			continue
 		}
@@ -1520,7 +1521,7 @@ func browseGroupByColumns(alias string) string {
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
 		bannerPathColumn, thumbPathColumn, clearArtPathColumn, discPathColumn,
 		"metadata_s3_path", "metadata_etag", "season_count",
-		"studios", "networks", "countries", "keywords", "original_language", "release_date::text", "first_air_date", "last_air_date",
+		columnStudios, columnNetworks, columnCountries, columnOriginalLanguage, releaseDateTextColumn, columnFirstAirDate, columnLastAirDate,
 		"show_status",
 		episodeLabelsColumn,
 		"matched_at", "episode_metadata_incomplete", "episode_metadata_last_checked_at", "status", "created_at", "updated_at",
@@ -1589,7 +1590,6 @@ func scanBrowseItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 			&item.Studios,
 			&item.Networks,
 			&item.Countries,
-			&item.Keywords,
 			&item.OriginalLanguage,
 			&item.ReleaseDate,
 			&item.FirstAirDate,

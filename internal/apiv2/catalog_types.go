@@ -31,7 +31,6 @@ type CatalogItem struct {
 	Year                   int                       `json:"year,omitempty" example:"1995"`
 	Runtime                int                       `json:"runtime,omitempty" doc:"Minutes" example:"170"`
 	Genres                 []string                  `json:"genres" doc:"Empty, never null"`
-	Keywords               []string                  `json:"keywords" doc:"Empty, never null"`
 	Studios                []string                  `json:"studios,omitempty"`
 	Networks               []string                  `json:"networks,omitempty"`
 	ContentRating          string                    `json:"content_rating,omitempty" example:"R"`
@@ -218,7 +217,7 @@ func catalogItemOfSection(v handlers.SectionItemView, sel ratingsources.Selectio
 	item := CatalogItem{
 		ContentID: v.ContentID, PlayContentID: v.PlayContentID, Type: v.Type, Title: v.Title,
 		SeriesID: v.SeriesID, SeriesTitle: v.SeriesTitle, SeasonNumber: v.SeasonNumber, EpisodeNumber: v.EpisodeNumber,
-		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Keywords: NonNil(v.Keywords), Studios: v.Studios, Networks: v.Networks,
+		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Studios: v.Studios, Networks: v.Networks,
 		ContentRating: v.ContentRating, AdvisoryAge: v.AdvisoryAge, AdvisorySource: v.AdvisorySource,
 		Status: v.Status, ShowStatus: v.ShowStatus, EpisodeLabels: v.EpisodeLabels, AirDate: datePtr(calendarDate(v.AirDate)),
 		RatingIMDB: v.RatingIMDB, RatingTMDB: v.RatingTMDB, RatingRTCritic: v.RatingRTCritic, RatingRTAudience: v.RatingRTAudience,
@@ -267,7 +266,7 @@ func catalogItemOfListing(v handlers.CollectionItemView, sel ratingsources.Selec
 	item := CatalogItem{
 		ContentID: v.ContentID, PlayContentID: v.PlayContentID, Type: v.Type, Title: v.Title,
 		SeriesID: v.SeriesID, SeriesTitle: v.SeriesTitle, SeasonNumber: v.SeasonNumber, EpisodeNumber: v.EpisodeNumber,
-		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Keywords: NonNil(v.Keywords), Studios: v.Studios, Networks: v.Networks,
+		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Studios: v.Studios, Networks: v.Networks,
 		ContentRating: v.ContentRating, AdvisoryAge: v.AdvisoryAge, AdvisorySource: v.AdvisorySource,
 		Status: v.Status, ShowStatus: v.ShowStatus, EpisodeLabels: v.EpisodeLabels, AirDate: datePtr(calendarDate(v.AirDate)),
 		RatingIMDB: v.RatingIMDB, RatingTMDB: v.RatingTMDB, RatingRTCritic: v.RatingRTCritic, RatingRTAudience: v.RatingRTAudience,
