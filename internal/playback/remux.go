@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"sort"
@@ -26,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
 
 	"github.com/Silo-Server/silo-server/internal/procgroup"
+	"github.com/Silo-Server/silo-server/internal/siloffmpeg"
 )
 
 const (
@@ -75,23 +77,37 @@ const remuxIDRPrimerSeconds = 0.001
 // Resolved once at first call, then cached for the process lifetime.
 func ffmpegBinary() string {
 	ffmpegOnce.Do(func() {
-		resolvedFFmpegPath = discoverFFmpegPath(runtime.GOOS, exec.LookPath)
+		bundled := ""
+		if runtime.GOOS == darwinGOOS {
+			bundled = bundledFFmpegPath()
+		}
+		resolvedFFmpegPath = discoverFFmpegPath(runtime.GOOS, bundled, exec.LookPath)
 	})
 	return resolvedFFmpegPath
 }
 
-func discoverFFmpegPath(goos string, lookPath func(string) (string, error)) string {
+// bundledFFmpegPath is the Silo FFmpeg that `silo node install` unpacks beside
+// a macOS node's binary, or "" when this executable's path is unknown.
+func bundledFFmpegPath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	return siloffmpeg.BundledFFmpeg(filepath.Dir(exe))
+}
+
+// discoverFFmpegPath picks the first FFmpeg present: on a Mac, bundled (the
+// node's own Silo FFmpeg) and then MacOSFFmpegPaths; elsewhere Silo FFmpeg and
+// then jellyfin-ffmpeg. PATH is the last resort on both.
+func discoverFFmpegPath(goos, bundled string, lookPath func(string) (string, error)) string {
 	candidates := []string{siloFFmpegPath, jellyfinFFmpegPath}
 	if goos == darwinGOOS {
-		// Prefer Silo FFmpeg when installed, then Homebrew's keg-only full
-		// build on Apple Silicon and Intel Macs (Homebrew's regular FFmpeg
-		// omits libass and other filters Silo uses); PATH remains the final
-		// portable fallback.
-		candidates = []string{
-			siloFFmpegPath,
-			homebrewFFmpegFullAppleSilicon,
-			homebrewFFmpegFullIntel,
-			jellyfinFFmpegPath,
+		candidates = append(MacOSFFmpegPaths(), jellyfinFFmpegPath)
+		if bundled != "" {
+			candidates = append([]string{bundled}, candidates...)
 		}
 	}
 	for _, candidate := range candidates {
@@ -102,10 +118,12 @@ func discoverFFmpegPath(goos string, lookPath func(string) (string, error)) stri
 	return ffmpegExecutable
 }
 
-// HomebrewFFmpegFull reports whether path is Homebrew's keg-only ffmpeg-full,
-// the build discovery prefers on a Mac.
-func HomebrewFFmpegFull(path string) bool {
-	return path == homebrewFFmpegFullAppleSilicon || path == homebrewFFmpegFullIntel
+// MacOSFFmpegPaths are the FFmpeg installs a Mac can run Silo with, besides a
+// node's bundled Silo FFmpeg, in the order discovery prefers them: Silo FFmpeg
+// installed by hand, then Homebrew's keg-only ffmpeg-full on Apple Silicon and
+// Intel Macs. Homebrew's regular ffmpeg omits libass and other filters Silo uses.
+func MacOSFFmpegPaths() []string {
+	return []string{siloFFmpegPath, homebrewFFmpegFullAppleSilicon, homebrewFFmpegFullIntel}
 }
 
 // ResolveFFmpegPath returns the ffmpeg binary the playback pipeline executes

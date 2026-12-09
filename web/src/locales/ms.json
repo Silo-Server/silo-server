@@ -539,6 +539,12 @@
       "value": "Nod ini ditetapkan oleh konfigurasi penggunaan pelayan. Alih keluar nod itu di sana dan mulakan semula pelayan API untuk mengurusnya di sini."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Penggandingan ini telah tamat tempoh, dibatalkan atau sudah digunakan. Mulakan “Tambah Mac” semula dalam halaman pentadbir."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2184,6 +2190,12 @@
       "value": "Mati"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Kecerahan disimpan pada peranti ini sahaja. Peranti lain menggunakan tetapan profil."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2704,6 +2716,18 @@
     {
       "type": 0,
       "value": "Penampilan sari kata"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Tetapkan kecerahan sari kata yang berasingan untuk main balik SDR, HDR dan Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Kecerahan sari kata"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -32696,6 +32720,12 @@
       "value": " untuk beralih ke halaman pentadbir lain."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Kecerahan sari kata"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -49451,6 +49481,232 @@
       "value": "Tidak dipadankan"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Buka apl Silo Node pada Mac dan tampal teks ini ke dalamnya. Teks ini berfungsi sekali sahaja, dalam tempoh satu jam."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Apl Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Tambah Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Batalkan penggandingan"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Alamat tersuai"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Taip kedua-dua alamat sendiri, contohnya di belakang proksi songsang."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Rangkaian setempat"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Pelayan dan Mac berada pada rangkaian yang sama."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Kedua-duanya berada pada tailnet yang sama. Tailscale mesti berjalan pada mesin pelayan itu sendiri, bukan hanya dalam pemalam Tailscale Silo."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Cara pelayan dan Mac saling berhubung"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan alamat pelayan ini, jadi penggandingan belum boleh dicipta."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Disalin"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Salin"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Cipta penggandingan"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Gunakan Mac dengan Apple silicon sebagai nod transkod. Mac itu menukar video dengan perkakasannya sendiri."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac melaporkan alamat di luar rangkaian anda atau Tailscale. Gunakan alamat tersuai."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Nod lain sudah menggunakan alamat Mac ini."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Pelayan dapat menghubungi Mac tetapi tidak dapat membaca keupayaannya."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg pada Mac tidak lulus semakan VideoToolbox. Lihat log nod pada Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Sesuatu yang lain menjawab di alamat Mac. Semak port, atau gunakan alamat tersuai."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Pelayan tidak dapat menghubungi Mac. Jika tembok api Mac dihidupkan, benarkan sambungan masuk untuk nod Silo, atau gunakan alamat tersuai."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat yang digunakan oleh pelayan untuk Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nama"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Ini kelihatan seperti alamat awam, jadi video nod akan keluar dari rangkaian anda. Gunakan alamat setempat atau Tailscale jika boleh."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac memerlukan Apple silicon dan pengguna yang kekal log masuk. Pada Mac mini tanpa paparan, hidupkan log masuk automatik dan halang Mac daripada tidur."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat yang digunakan oleh Mac untuk pelayan ini"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac sedang memasang. Pelayan sedang menyemak sama ada ia dapat menghubungi Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " sudah sedia dan menukar video dengan VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Penggandingan ini telah tamat tempoh. Mulakan semula."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac akan terus mencuba sehingga penggandingan ini tamat tempoh."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Penggandingan ini telah dibatalkan."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Menunggu Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Buka Terminal pada Mac, tampal perintah ini dan tekan Return. Perintah ini berfungsi sekali sahaja, dalam tempoh satu jam."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Tambah Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Sambungan ini tidak disulitkan. Gunakannya hanya pada rangkaian yang anda percayai."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -49769,6 +50025,33 @@
     {
       "type": 0,
       "value": "Padam nod"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " folder pustaka yang tidak dibenarkan dibaca oleh nod ini:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Nod dapat melihat folder ini tetapi tidak dibenarkan membacanya. Betulkan kebenaran folder, atau pada Mac, benarkan nod dalam Seting Sistem › Privasi & Keselamatan › Fail & Folder. Sehingga itu, kerja untuk fail dalam folder ini berjalan pada nod lain atau pelayan."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -50275,6 +50558,64 @@
     {
       "type": 0,
       "value": "Nod Transkod 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Tambah folder"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Nod tidak dibenarkan membaca folder ini. Betulkan kebenaran folder ini, atau pada Mac, benarkan nod dalam Seting Sistem › Privasi & Keselamatan › Fail & Folder."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Folder pustaka pada nod ini"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Hanya diperlukan apabila nod ini melekapkan pustaka pada laluan yang berbeza daripada pelayan, seperti Mac yang melekapkan perkongsian SMB di bawah /Volumes. Folder yang tidak anda senaraikan dibaca pada laluan pelayan."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Isikan kedua-dua folder sebagai laluan penuh yang bermula dengan /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Nod tidak dapat melihat folder ini. Pastikan perkongsian itu dilekapkan pada nod."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Folder yang sama pada nod ini"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Alih keluar folder "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Folder pada pelayan"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -51147,6 +51488,33 @@
     {
       "type": 0,
       "value": "Rangkaian"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " folder pustaka tiada pada nod ini:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Kerja untuk fail dalam folder yang tiada berjalan pada nod lain atau pelayan sehingga folder itu kembali pada nod ini."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -67517,6 +67885,36 @@
     {
       "type": 0,
       "value": "Transkod daripada versi 1080p dan bukannya fail 4K apabila kedua-duanya ada."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Pratetap transkod"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Seimbang"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Mengimbangi kelajuan pengekodan dan kapasiti strim dengan kualiti gambar untuk main balik yang ditranskod."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kualiti"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Kelajuan"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -132030,6 +132428,12 @@
       "value": "Tidak dapat menyemak keserasian tetapan"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Tukar kecerahan"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -139067,6 +139471,60 @@
       "value": "Latar Belakang & Kedudukan"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Tetapkan kecerahan sari kata yang berasingan untuk main balik SDR, HDR dan Dolby Vision. Memalapkan sari kata teks, ASS dan PGS tanpa lut sinar."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk main balik Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk main balik HDR10, HDR10+ dan HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Julat pratonton"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Kecerahan untuk main balik julat dinamik standard."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Kecerahan SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Kecerahan"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -139547,6 +140005,46 @@
     {
       "type": 0,
       "value": "Kelegapan latar belakang"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Kecerahan"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Dimainkan dalam "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Memalapkan sari kata teks, ASS dan PGS tanpa menjadikannya lut sinar."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

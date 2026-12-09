@@ -138,7 +138,7 @@ describe("v2 request boundary", () => {
     const err = await v2("GET /api/v2/account/me").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(V2ProblemError);
     const problem = err as V2ProblemError;
-    expect(problem.operationId).toBe("getCurrentUser");
+    expect(problem.operationId).toBe("GET /api/v2/account/me");
     expect(problem.status).toBe(401);
     expect(problem.problemType).toBe("authentication_required");
     expect(problem.problem).toEqual(authenticationRequired);
@@ -183,7 +183,7 @@ describe("v2 request boundary", () => {
     expect(err).toBeInstanceOf(V2TransportError);
     expect(err).not.toBeInstanceOf(V2ProblemError);
     expect((err as V2TransportError).status).toBe(502);
-    expect((err as V2TransportError).operationId).toBe("getSetupStatus");
+    expect((err as V2TransportError).operationId).toBe("GET /api/v2/system/setup");
   });
 
   it("waits out a proxy's Retry-After on a non-JSON 503", async () => {

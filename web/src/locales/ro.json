@@ -539,6 +539,12 @@
       "value": "Acest nod este setat de configurația de implementare a serverului. Eliminați-l de acolo și reporniți serverele API pentru a-l gestiona aici."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Această asociere a expirat, a fost anulată sau a fost deja folosită. Porniți din nou „Adăugați un Mac” din secțiunea de administrare."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2250,6 +2256,12 @@
       "value": "Dezactivat"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Luminozitatea este salvată doar pe acest dispozitiv. Celelalte dispozitive folosesc setările profilului."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2770,6 +2782,18 @@
     {
       "type": 0,
       "value": "Aspectul subtitrărilor"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Setați luminozitatea subtitrărilor separat pentru redarea SDR, HDR și Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Luminozitatea subtitrărilor"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -40256,6 +40280,12 @@
       "value": " pentru a trece la altă pagină de administrare."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Luminozitatea subtitrărilor"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -61822,6 +61852,236 @@
       "value": "Fără potrivire"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Deschideți aplicația Silo Node pe Mac și lipiți acest text în ea. Funcționează o singură dată, în decurs de o oră."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Aplicația Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Adăugați un Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Anulați asocierea"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Adrese personalizate"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Introduceți singuri ambele adrese, de exemplu în spatele unui reverse proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Rețea locală"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Serverul și Mac-ul sunt în aceeași rețea."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Ambele sunt în același tailnet. Tailscale trebuie să ruleze chiar pe mașina serverului, nu doar în pluginul Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Cum comunică serverul și Mac-ul între ele"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca adresele acestui server, așa că încă nu se poate crea o asociere."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "S-a copiat"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Copiați"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Creați asocierea"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Folosiți un Mac cu Apple silicon ca nod de transcodare. Acesta convertește video cu propriul hardware."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac-ul a raportat o adresă din afara rețelei dvs. sau a rețelei Tailscale. Folosiți adrese personalizate."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Alt nod folosește deja adresa Mac-ului."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Serverul a accesat Mac-ul, dar nu a putut citi capabilitățile acestuia."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg de pe Mac nu a trecut verificarea VideoToolbox. Consultați jurnalul nodului pe Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "La adresa Mac-ului răspunde altceva. Verificați portul sau folosiți adrese personalizate."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Serverul nu poate accesa Mac-ul. Dacă firewallul Mac-ului este activat, permiteți conexiunile de intrare pentru nodul Silo sau folosiți adrese personalizate."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresa folosită de server pentru Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nume"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Aceasta pare o adresă publică, așa că video-ul nodului ar ieși din rețeaua dvs. Folosiți o adresă locală sau Tailscale, dacă puteți."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac-ul are nevoie de Apple silicon și de un utilizator care rămâne conectat. Pe un Mac mini fără ecran, activați autentificarea automată și împiedicați intrarea în repaus."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresa folosită de Mac pentru acest server"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Se instalează pe Mac. Serverul verifică dacă îl poate accesa…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Nodul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " este pregătit și convertește video cu VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Această asociere a expirat. Începeți din nou."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac-ul continuă să încerce până când expiră această asociere."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Această asociere a fost anulată."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Se așteaptă Mac-ul…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Deschideți aplicația Terminal pe Mac, lipiți această comandă și apăsați Return. Funcționează o singură dată, în decurs de o oră."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Adăugați un Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Această conexiune nu este criptată. Folosiți-o doar într-o rețea în care aveți încredere."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -62292,6 +62552,52 @@
     {
       "type": 0,
       "value": "Ștergeți nodul"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dosar din bibliotecă pe care acest nod nu are permisiunea să îl citească:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dosare din bibliotecă pe care acest nod nu are permisiunea să le citească:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de dosare din bibliotecă pe care acest nod nu are permisiunea să le citească:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Nodul vede aceste dosare, dar nu are permisiunea să le citească. Corectați permisiunile dosarelor sau, pe un Mac, permiteți accesul nodului în Configurări sistem › Confidențialitate și securitate › Fișiere și dosare. Până atunci, joburile pentru fișierele din ele rulează pe alt nod sau pe server."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -62830,6 +63136,64 @@
     {
       "type": 0,
       "value": "Nod de transcodare 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Adăugați un dosar"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Nodul nu are permisiunea să citească acest dosar. Corectați-i permisiunile sau, pe un Mac, permiteți accesul nodului în Configurări sistem › Confidențialitate și securitate › Fișiere și dosare."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Dosarele bibliotecii pe acest nod"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Necesar doar când acest nod montează biblioteca la alte căi decât serverul, de exemplu un Mac care montează o partajare SMB în /Volumes. Dosarele pe care nu le listați sunt citite la calea de pe server."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Completați ambele dosare cu căi complete care încep cu /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Nodul nu poate vedea acest dosar. Verificați dacă partajarea este montată pe nod."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Același dosar pe acest nod"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Eliminați dosarul "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Dosar pe server"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -63842,6 +64206,52 @@
     {
       "type": 0,
       "value": "Rețea"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dosar din bibliotecă lipsă pe acest nod:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dosare din bibliotecă lipsă pe acest nod:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de dosare din bibliotecă lipsă pe acest nod:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Joburile pentru fișierele dintr-un dosar lipsă rulează pe alt nod sau pe server până când dosarul revine pe acest nod."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -82314,6 +82724,36 @@
     {
       "type": 0,
       "value": "Transcodarea pornește de la versiunea 1080p în loc de fișierul 4K când există ambele."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Presetare de transcodare"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Echilibrată"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pune în balanță viteza de codare și capacitatea de streamuri cu calitatea imaginii pentru redarea cu transcodare."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Calitate"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Viteză"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -156865,6 +157305,12 @@
       "value": "Nu s-a putut verifica compatibilitatea setărilor"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Modificați luminozitatea"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -164728,6 +165174,60 @@
       "value": "Fundal și poziție"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Setați luminozitatea subtitrărilor separat pentru redarea SDR, HDR și Dolby Vision. Estompează subtitrările text, ASS și PGS fără transparență."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Luminozitate pentru redarea Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Luminozitate Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Luminozitate pentru redarea HDR10, HDR10+ și HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Luminozitate HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Gamă dinamică previzualizată"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Luminozitate pentru redarea cu gamă dinamică standard."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Luminozitate SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Luminozitate"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -165208,6 +165708,46 @@
     {
       "type": 0,
       "value": "Opacitatea fundalului"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Luminozitate"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Se redă în "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Estompează subtitrările text, ASS și PGS fără a le face transparente."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

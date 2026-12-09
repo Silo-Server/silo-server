@@ -539,6 +539,12 @@
       "value": "Node này được đặt bởi cấu hình triển khai của máy chủ. Gỡ node khỏi cấu hình đó rồi khởi động lại các máy chủ API để quản lý node tại đây."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Lượt ghép nối này đã hết hạn, đã bị hủy hoặc đã được dùng. Bắt đầu lại “Thêm máy Mac” trong phần Quản trị."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2217,6 +2223,12 @@
       "value": "Tắt"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Độ sáng chỉ được lưu trên thiết bị này. Các thiết bị khác dùng cài đặt của hồ sơ."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2737,6 +2749,18 @@
     {
       "type": 0,
       "value": "Giao diện phụ đề"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Đặt độ sáng phụ đề riêng khi phát SDR, HDR và Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Độ sáng phụ đề"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -36560,6 +36584,12 @@
       "value": " để chuyển sang trang quản trị khác."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Độ sáng phụ đề"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -55715,6 +55745,232 @@
       "value": "Chưa khớp"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Mở ứng dụng Silo Node trên máy Mac và dán văn bản này vào. Văn bản chỉ dùng được một lần, trong vòng một giờ."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Ứng dụng Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Thêm máy Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Hủy ghép nối"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Địa chỉ tùy chỉnh"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Tự nhập cả hai địa chỉ, chẳng hạn khi dùng reverse proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Mạng cục bộ"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Máy chủ và máy Mac ở trên cùng một mạng."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Cả hai ở trên cùng một tailnet. Tailscale phải chạy trên chính máy chạy máy chủ, không chỉ trong plugin Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Cách máy chủ và máy Mac kết nối với nhau"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải địa chỉ của máy chủ này, nên chưa thể tạo lượt ghép nối."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Đã sao chép"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Sao chép"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Tạo lượt ghép nối"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Dùng máy Mac chip Apple silicon làm node chuyển mã. Máy Mac chuyển đổi video bằng phần cứng của chính nó."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Máy Mac báo một địa chỉ nằm ngoài mạng của bạn hoặc Tailscale. Dùng địa chỉ tùy chỉnh."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Một node khác đã dùng địa chỉ của máy Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Máy chủ đã kết nối được với máy Mac nhưng không thể đọc khả năng của máy Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg trên máy Mac không vượt qua kiểm tra VideoToolbox. Xem nhật ký của node trên máy Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Một dịch vụ khác đang phản hồi tại địa chỉ của máy Mac. Kiểm tra cổng hoặc dùng địa chỉ tùy chỉnh."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Máy chủ không thể kết nối với máy Mac. Nếu tường lửa của máy Mac đang bật, hãy cho phép kết nối đến cho node Silo, hoặc dùng địa chỉ tùy chỉnh."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Địa chỉ máy chủ dùng để kết nối với máy Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Tên"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Đây có vẻ là một địa chỉ công khai, nên video của node sẽ đi ra ngoài mạng của bạn. Dùng địa chỉ cục bộ hoặc địa chỉ Tailscale nếu có thể."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Máy Mac cần chip Apple silicon và một người dùng luôn đăng nhập. Trên Mac mini không có màn hình, bật đăng nhập tự động và không để máy chuyển sang chế độ ngủ."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Địa chỉ máy Mac dùng để kết nối với máy chủ này"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Máy Mac đang cài đặt. Máy chủ đang kiểm tra xem có kết nối được với máy Mac không…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " đã sẵn sàng và chuyển đổi video bằng VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Lượt ghép nối này đã hết hạn. Bắt đầu lại."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Máy Mac sẽ tiếp tục thử lại cho đến khi lượt ghép nối này hết hạn."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Đã hủy lượt ghép nối này."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Đang chờ máy Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Mở Terminal trên máy Mac, dán lệnh này rồi nhấn Return. Lệnh chỉ dùng được một lần, trong vòng một giờ."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Thêm máy Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Kết nối này không được mã hóa. Chỉ dùng trên mạng mà bạn tin cậy."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -56117,6 +56373,41 @@
     {
       "type": 0,
       "value": "Xóa node"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thư mục thư viện mà node này không được phép đọc:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thư mục thư viện mà node này không được phép đọc:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Node thấy các thư mục này nhưng không được phép đọc. Sửa quyền của thư mục, hoặc trên máy Mac, cho phép node trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Tệp & Thư mục. Cho đến lúc đó, công việc cho các tệp trong các thư mục này sẽ chạy trên node khác hoặc trên máy chủ."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56639,6 +56930,64 @@
     {
       "type": 0,
       "value": "Node chuyển mã 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Thêm thư mục"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Node không được phép đọc thư mục này. Sửa quyền của thư mục, hoặc trên máy Mac, cho phép node trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Tệp & Thư mục."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Thư mục thư viện trên node này"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Chỉ cần khi node này gắn thư viện tại đường dẫn khác với máy chủ, chẳng hạn máy Mac gắn thư mục chia sẻ SMB trong /Volumes. Các thư mục không được liệt kê sẽ được đọc tại đường dẫn của máy chủ."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Điền cả hai thư mục dưới dạng đường dẫn đầy đủ bắt đầu bằng /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Node không thấy thư mục này. Kiểm tra xem thư mục chia sẻ đã được gắn trên node chưa."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Cùng thư mục đó trên node này"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Gỡ thư mục "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Thư mục trên máy chủ"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57581,6 +57930,41 @@
     {
       "type": 0,
       "value": "Mạng"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thư mục thư viện bị thiếu trên node này:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thư mục thư viện bị thiếu trên node này:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Công việc cho các tệp trong thư mục bị thiếu sẽ chạy trên node khác hoặc trên máy chủ cho đến khi thư mục có lại trên node này."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -75068,6 +75452,36 @@
     {
       "type": 0,
       "value": "Chuyển mã từ phiên bản 1080p thay vì tệp 4K khi có cả hai."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Cấu hình sẵn chuyển mã"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Cân bằng"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Cân đối tốc độ mã hóa và số luồng có thể phục vụ với chất lượng hình ảnh khi phát có chuyển mã."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Chất lượng"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Tốc độ"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -144663,6 +145077,12 @@
       "value": "Không thể kiểm tra khả năng tương thích của cài đặt"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Đổi độ sáng"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -152097,6 +152517,60 @@
       "value": "Nền và vị trí"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Đặt độ sáng phụ đề riêng khi phát SDR, HDR và Dolby Vision. Giảm độ sáng phụ đề văn bản, ASS và PGS mà không làm phụ đề trong suốt."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Độ sáng khi phát Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Độ sáng Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Độ sáng khi phát HDR10, HDR10+ và HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Độ sáng HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Dải động xem trước"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Độ sáng khi phát dải động tiêu chuẩn."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Độ sáng SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Độ sáng"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -152577,6 +153051,46 @@
     {
       "type": 0,
       "value": "Độ mờ đục của nền"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Độ sáng"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Đang phát ở chế độ "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Giảm độ sáng phụ đề văn bản, ASS và PGS mà không làm phụ đề trong suốt."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [
