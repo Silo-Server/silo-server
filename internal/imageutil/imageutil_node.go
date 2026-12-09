@@ -44,9 +44,9 @@ func EncodeWebPWithin([]byte, int, int) (out []byte, width, height int, err erro
 	return nil, 0, 0, errNodeBuild
 }
 
-// EncodeWebPWithinOrKeep fails in a node build.
-func EncodeWebPWithinOrKeep([]byte, int, int) (out []byte, width, height int, err error) {
-	return nil, 0, 0, errNodeBuild
+// KeepOrEncodeWebPWithin fails in a node build.
+func KeepOrEncodeWebPWithin([]byte, int, int) (out []byte, mediaType string, err error) {
+	return nil, "", errNodeBuild
 }
 
 // GenerateSquareVariants fails in a node build.

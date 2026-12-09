@@ -604,13 +604,12 @@ delete the files of a later upload of the same picture, or leave files under
 the prefix of a deleted account. A server with no avatar store takes no lock and
 removes nothing.
 
-A library poster upload is stored as a still WebP without metadata that fits within
-1920×1080: the uploaded bytes when they already are one and re-encoding would
-not make them smaller, else a re-encode converted to sRGB. The key is
-`library-posters/{id}/poster/original.{sha256}.webp`, where `sha256` is the
-digest of the stored bytes, so the same upload always gives the same key.
-Versioned keys ending in `.jpg` or `.png` name posters stored as uploaded
-before re-encoding, and stay valid.
+A library poster upload that is a still JPEG, PNG or WebP within 1920×1080,
+after EXIF rotation, is stored as uploaded. Anything else is re-encoded to a
+WebP within that box, converted to sRGB and without metadata. The key is
+`library-posters/{id}/poster/original.{sha256}{ext}`, where `sha256` is the
+digest of the stored bytes and `ext` is `.jpg`, `.png` or `.webp` for their
+format, so the same upload always gives the same key.
 Replacing or clearing a poster with such a key leaves the old object to the
 collector for the retention period. A poster made before uploads were versioned
 (`library-posters/{id}{ext}`) is deleted directly, after the row update

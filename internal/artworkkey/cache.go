@@ -222,9 +222,8 @@ func Repairable(key string) bool {
 	return true
 }
 
-// libraryPosterExtensions are the file extensions of a stored library poster.
-// Uploads are stored as WebP; .jpg and .png name posters stored as uploaded
-// before that.
+// libraryPosterExtensions are the file extensions of a stored library poster,
+// one per format it is stored in.
 var libraryPosterExtensions = []string{".jpg", ".png", ".webp"}
 
 // LibraryPosterKey returns the key of a library poster upload:

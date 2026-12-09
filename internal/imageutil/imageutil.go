@@ -258,59 +258,72 @@ func EncodeWebPWithin(data []byte, maxWidth, maxHeight int) (out []byte, width, 
 	return encodeWithin(data, bimg.Options{Type: bimg.WEBP, Quality: webpQuality, StripMetadata: true}, "webp", maxWidth, maxHeight)
 }
 
-// EncodeWebPWithinOrKeep is EncodeWebPWithin for an upload stored as it is
-// when it already suits: it returns data itself when data is a still WebP
-// holding nothing but its image (see bareStillWebP), fits within
-// maxWidth×maxHeight as decoded, and is no larger than its re-encode.
-// Otherwise it returns the re-encode.
-func EncodeWebPWithinOrKeep(data []byte, maxWidth, maxHeight int) (out []byte, width, height int, err error) {
-	out, width, height, err = EncodeWebPWithin(data, maxWidth, maxHeight)
-	if err != nil || len(data) > len(out) || !bareStillWebP(data) {
-		return out, width, height, err
+// KeepOrEncodeWebPWithin returns the bytes an upload is stored as and their
+// media type. A still JPEG, PNG or WebP that fits within maxWidth×maxHeight
+// as drawn is kept byte for byte, metadata included, once it passes
+// CheckImage. Anything else is re-encoded by EncodeWebPWithin and is
+// image/webp.
+func KeepOrEncodeWebPWithin(data []byte, maxWidth, maxHeight int) (out []byte, mediaType string, err error) {
+	if mediaType, ok := keepableType(data, maxWidth, maxHeight); ok {
+		if err := CheckImage(data); err != nil {
+			return nil, "", err
+		}
+		return data, mediaType, nil
 	}
-	// The re-encode decoded data and kept its dimensions only if it fit
-	// within the bounds.
-	if size, sizeErr := bimg.NewImage(data).Size(); sizeErr == nil && size.Width == width && size.Height == height {
-		return data, width, height, nil
-	}
-	return out, width, height, nil
+	out, _, _, err = EncodeWebPWithin(data, maxWidth, maxHeight)
+	return out, "image/webp", err
 }
 
-// bareStillWebP reports whether data is a RIFF WebP whose chunks are one
-// still image and nothing else: a VP8 or VP8L bitstream, optionally inside a
-// VP8X container with an ALPH chunk. An animation, ICC profile, EXIF or XMP
-// chunk, any other chunk, or bytes past the RIFF container disqualify it.
-func bareStillWebP(data []byte) bool {
-	if len(data) < 12 || string(data[:4]) != "RIFF" || string(data[8:12]) != "WEBP" ||
-		int64(binary.LittleEndian.Uint32(data[4:8])) != int64(len(data))-8 {
-		return false
+// keepableType returns data's media type when data is a still JPEG, PNG or
+// WebP that fits within maxWidth×maxHeight after EXIF auto-rotation.
+func keepableType(data []byte, maxWidth, maxHeight int) (string, bool) {
+	format := bimg.DetermineImageType(data)
+	var still bool
+	switch format {
+	case bimg.JPEG:
+		still = true
+	case bimg.PNG:
+		still = !animatedPNG(data)
+	case bimg.WEBP:
+		still = !animatedWebP(data)
 	}
-	// VP8X flags for an ICC profile, EXIF, XMP and animation.
-	const vp8xMetadataFlags = 0x20 | 0x08 | 0x04 | 0x02
-	bitstreams := 0
-	for rest := data[12:]; len(rest) > 0; {
-		if len(rest) < 8 {
-			return false
-		}
-		size := int64(binary.LittleEndian.Uint32(rest[4:8]))
-		padded := size + size&1
-		if padded > int64(len(rest))-8 {
-			return false
-		}
-		switch string(rest[:4]) {
-		case "VP8X":
-			if size < 1 || rest[8]&vp8xMetadataFlags != 0 {
-				return false
-			}
-		case "VP8 ", "VP8L":
-			bitstreams++
-		case "ALPH":
-		default:
-			return false
-		}
-		rest = rest[8+padded:]
+	if !still {
+		return "", false
 	}
-	return bitstreams == 1
+	size, err := bimg.NewImage(data).Size()
+	if err != nil {
+		return "", false
+	}
+	size = orientedSize(data, size)
+	if size.Width > maxWidth || size.Height > maxHeight {
+		return "", false
+	}
+	return "image/" + bimg.ImageTypeName(format), true
+}
+
+// animatedWebP reports whether data is a WebP whose VP8X header, which must
+// be its first chunk, sets the animation flag.
+func animatedWebP(data []byte) bool {
+	return len(data) > 20 && string(data[12:16]) == "VP8X" && data[20]&0x02 != 0
+}
+
+// animatedPNG reports whether data is an APNG: a PNG with an acTL chunk,
+// which must come before its first IDAT.
+func animatedPNG(data []byte) bool {
+	for rest := data[min(len(data), 8):]; len(rest) >= 8; {
+		switch string(rest[4:8]) {
+		case "acTL":
+			return true
+		case "IDAT":
+			return false
+		}
+		next := 12 + int64(binary.BigEndian.Uint32(rest))
+		if next > int64(len(rest)) {
+			return false
+		}
+		rest = rest[next:]
+	}
+	return false
 }
 
 // encodeWithin re-encodes data with opts so it fits within

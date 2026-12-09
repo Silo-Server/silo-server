@@ -62,9 +62,8 @@ func newLibraryPosterFixtureWith(t *testing.T, adjust func(*handlers.LibraryHand
 	return &libraryPosterFixture{pool: pool, store: store, handler: newTestHandler(t, deps), library: id}
 }
 
-// posterWebP is a small WebP keyed by label. It is a bare still WebP within
-// the poster bounds and smaller than the server's re-encode of it, so the
-// server stores it as uploaded.
+// posterWebP is a small WebP keyed by label. It is a still WebP within the
+// poster bounds, so the server stores it as uploaded.
 func posterWebP(t *testing.T, label string) string {
 	t.Helper()
 	sum := sha256.Sum256([]byte(label))

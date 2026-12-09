@@ -207,11 +207,14 @@ func TestEncodesConvertEmbeddedProfilesToSRGB(t *testing.T) {
 	}
 }
 
+// exifOrientation6 is an APP1 payload whose only tag is EXIF orientation 6,
+// a quarter turn clockwise.
+var exifOrientation6 = []byte("Exif\x00\x00II*\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00")
+
 // The bounds apply to the image as drawn: a 1600x1200 JPEG with EXIF
 // orientation 6 is drawn 1200x1600.
 func TestEncodeWithinBoundsTheRotatedImage(t *testing.T) {
-	exif := []byte("Exif\x00\x00II*\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00")
-	src := withJPEGSegment(t, largeTestJPEG(t, 1600, 1200), 0xe1, exif)
+	src := withJPEGSegment(t, largeTestJPEG(t, 1600, 1200), 0xe1, exifOrientation6)
 	_, width, height, err := EncodeWebPWithin(src, 1000, 1000)
 	if err != nil {
 		t.Fatal(err)
@@ -221,38 +224,53 @@ func TestEncodeWithinBoundsTheRotatedImage(t *testing.T) {
 	}
 }
 
-// An upload that already is a bare still WebP within the bounds, and no
-// larger than its re-encode, is stored byte for byte. One carrying metadata
-// or past the bounds is re-encoded.
-func TestEncodeWebPWithinOrKeep(t *testing.T) {
-	bare, err := bimg.NewImage(testPNG(t, 64, 36)).Process(bimg.Options{Type: bimg.WEBP, Quality: 10, StripMetadata: true})
+// animatedTestWebP wraps a still lossy WebP's bitstream in a two-frame
+// animation.
+func animatedTestWebP(t *testing.T, width, height int) []byte {
+	t.Helper()
+	still, err := bimg.NewImage(testPNG(t, width, height)).Process(bimg.Options{Type: bimg.WEBP, Quality: 50, StripMetadata: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An EXIF chunk after the bitstream, as a camera app might leave.
-	withEXIF := append(bytes.Clone(bare), "EXIF\x04\x00\x00\x00GPS!"...)
-	binary.LittleEndian.PutUint32(withEXIF[4:], uint32(len(withEXIF)-8))
+	le24 := func(v int) []byte { return []byte{byte(v), byte(v >> 8), byte(v >> 16)} }
+	chunk := func(fourCC string, payload ...[]byte) []byte {
+		body := slices.Concat(payload...)
+		out := binary.LittleEndian.AppendUint32([]byte(fourCC), uint32(len(body)))
+		out = append(out, body...)
+		if len(body)%2 == 1 {
+			out = append(out, 0)
+		}
+		return out
+	}
+	frame := chunk("ANMF", le24(0), le24(0), le24(width-1), le24(height-1), le24(100), []byte{0}, still[12:])
+	body := slices.Concat([]byte("WEBP"),
+		chunk("VP8X", []byte{0x02, 0, 0, 0}, le24(width-1), le24(height-1)),
+		chunk("ANIM", []byte{0, 0, 0, 0, 0, 0}),
+		frame, frame)
+	return slices.Concat(binary.LittleEndian.AppendUint32([]byte("RIFF"), uint32(len(body))), body)
+}
 
+// An upload that fits is kept only when it is still and fits as drawn: an
+// animated WebP, or a JPEG that fits only before its EXIF quarter turn, is
+// re-encoded to a still WebP within the bounds.
+func TestKeepOrEncodeWebPWithinReencodesAnimatedAndRotated(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		data          []byte
-		maxW, maxH    int
-		keep          bool
 		width, height int
 	}{
-		{"bare WebP", bare, 1920, 1080, true, 64, 36},
-		{"WebP with EXIF", withEXIF, 1920, 1080, false, 64, 36},
-		{"WebP past the bounds", bare, 32, 32, false, 32, 18},
+		{"animated WebP", animatedTestWebP(t, 64, 36), 64, 36},
+		{"JPEG drawn 1080x1920", withJPEGSegment(t, largeTestJPEG(t, 1920, 1080), 0xe1, exifOrientation6), 608, 1080},
 	} {
-		out, width, height, err := EncodeWebPWithinOrKeep(tc.data, tc.maxW, tc.maxH)
+		out, mediaType, err := KeepOrEncodeWebPWithin(tc.data, 1920, 1080)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
-		if kept := bytes.Equal(out, tc.data); kept != tc.keep || width != tc.width || height != tc.height {
-			t.Fatalf("%s: kept = %v at %dx%d, want kept = %v at %dx%d", tc.name, kept, width, height, tc.keep, tc.width, tc.height)
-		}
-		if !tc.keep && bytes.Contains(out, []byte("GPS!")) {
-			t.Fatalf("%s: the re-encode kept the EXIF chunk", tc.name)
+		size, err := bimg.NewImage(out).Size()
+		if err != nil || bytes.Equal(out, tc.data) || mediaType != "image/webp" || animatedWebP(out) ||
+			size.Width != tc.width || size.Height != tc.height {
+			t.Fatalf("%s: kept = %v, %s %dx%d animated = %v (%v), want a still %dx%d image/webp re-encode",
+				tc.name, bytes.Equal(out, tc.data), mediaType, size.Width, size.Height, animatedWebP(out), err, tc.width, tc.height)
 		}
 	}
 }

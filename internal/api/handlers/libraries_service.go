@@ -1578,17 +1578,18 @@ const (
 	libraryPosterMaxHeight = 1080
 )
 
-// encodeLibraryPoster returns the bytes stored for library id's poster upload:
-// a metadata-free WebP within libraryPosterMaxWidth×libraryPosterMaxHeight,
-// which is the upload itself when it already is one no larger than its
-// re-encode (imageutil.EncodeWebPWithinOrKeep). Its errors are APIErrors.
-func encodeLibraryPoster(ctx context.Context, id int, data []byte) ([]byte, error) {
-	encoded, _, _, err := imageutil.EncodeWebPWithinOrKeep(data, libraryPosterMaxWidth, libraryPosterMaxHeight)
+// storedLibraryPoster returns the bytes stored for library id's poster upload
+// and their key extension. A still JPEG, PNG or WebP within
+// libraryPosterMaxWidth×libraryPosterMaxHeight is the upload itself;
+// anything else is a WebP re-encode within that box
+// (imageutil.KeepOrEncodeWebPWithin). Its errors are APIErrors.
+func storedLibraryPoster(ctx context.Context, id int, data []byte) (stored []byte, ext string, err error) {
+	stored, mediaType, err := imageutil.KeepOrEncodeWebPWithin(data, libraryPosterMaxWidth, libraryPosterMaxHeight)
 	switch {
 	case err == nil:
-		return encoded, nil
+		return stored, posterExtension(mediaType), nil
 	case errors.Is(err, imageutil.ErrBusy):
-		return nil, &APIError{
+		return nil, "", &APIError{
 			Status:     http.StatusServiceUnavailable,
 			Code:       policyErrorUnavailable,
 			Message:    "Image processing is busy; try again shortly.",
@@ -1596,23 +1597,24 @@ func encodeLibraryPoster(ctx context.Context, id int, data []byte) ([]byte, erro
 			cause:      err,
 		}
 	case imageutil.SourceUnusable(err, data):
-		return nil, apiError(http.StatusBadRequest, "bad_request", "Invalid image file")
+		return nil, "", apiError(http.StatusBadRequest, "bad_request", "Invalid image file")
 	default:
 		slog.ErrorContext(ctx, "encoding library poster", "component", "api", "library_id", id, "error", err)
-		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to upload poster")
+		return nil, "", apiError(http.StatusInternalServerError, "internal_error", "Failed to upload poster")
 	}
 }
 
 // UploadLibraryPoster stores a poster image for the library, replacing any
 // previous one, and answers the library with its new presigned poster URL.
 //
-// The poster is stored as a WebP (encodeLibraryPoster) under a key that
-// carries the SHA-256 of the stored bytes (artworkkey.LibraryPosterKey), so
-// each upload has a name of its own. The order is: encode the WebP, reserve
-// the key with the artwork collector, write the object, point the row at it.
-// The row's trigger queues the key it replaces for the collector, which
-// deletes it after the retention period, so links handed out for the old
-// poster keep working. Only a poster under the legacy
+// The poster is stored as uploaded or re-encoded (storedLibraryPoster) under
+// a key that carries the SHA-256 of the stored bytes and an extension for
+// their format (artworkkey.LibraryPosterKey), so each upload has a name of
+// its own. The order is: prepare the bytes, reserve the key with the artwork
+// collector, write the object, point the row at it. The row's trigger queues
+// the key it replaces for the collector, which deletes it after the
+// retention period, so links handed out for the old poster keep working.
+// Only a poster under the legacy
 // library-posters/{id}{ext} name is deleted directly, and only after the row
 // update commits.
 func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, contentType string, data []byte) (LibraryView, error) {
@@ -1638,11 +1640,11 @@ func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, conten
 	if h.ArtworkReservations == nil {
 		return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Image storage is not configured")
 	}
-	encoded, err := encodeLibraryPoster(ctx, id, data)
+	stored, ext, err := storedLibraryPoster(ctx, id, data)
 	if err != nil {
 		return LibraryView{}, err
 	}
-	key := artworkkey.LibraryPosterKeyFor(id, encoded, ".webp")
+	key := artworkkey.LibraryPosterKeyFor(id, stored, ext)
 	held, err := h.ArtworkReservations.Reserve(ctx, key, artworkkey.ImagePoster, []string{key})
 	if err != nil {
 		slog.ErrorContext(ctx, "reserving library poster", "component", "api", "library_id", id, "error", err)
@@ -1656,7 +1658,7 @@ func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, conten
 			RetryAfter: libraryPosterBusyRetryAfter,
 		}
 	}
-	if putErr := h.ArtworkStore.Put(ctx, key, encoded); putErr != nil {
+	if putErr := h.ArtworkStore.Put(ctx, key, stored); putErr != nil {
 		slog.ErrorContext(ctx, "uploading library poster", "component", "api", "library_id", id, "error", putErr)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to upload poster")
 	}

@@ -32,13 +32,13 @@ Library poster uploads allow a file of up to 10 MiB plus 1 MiB of multipart fram
 The file limit is checked separately from the total request size. Accepted library
 deletion and metadata-refresh jobs return their canonical job URI in `Location`.
 
-A library poster upload is stored as a still WebP without metadata that fits within
-1920×1080, never upscaled: the uploaded bytes when they already are one and
-re-encoding would not make them smaller, else a re-encode converted to sRGB. It
-is stored under a key named for the SHA-256 of the stored bytes,
-`library-posters/{library_id}/poster/original.{sha256}.webp`, so each new image gets a
-new `poster_url` and the same upload keeps one key. Posters stored before
-re-encoding keep their `.jpg` or `.png` keys. A replaced or cleared poster with such
+A library poster upload that is a still JPEG, PNG or WebP within 1920×1080 is stored
+byte for byte. Any other upload (larger, animated, or in another format) is stored
+as a WebP that fits within 1920×1080, converted to sRGB and without metadata. Bytes
+that are not an image answer `400`. The stored bytes go under a key named for their
+SHA-256, `library-posters/{library_id}/poster/original.{sha256}{ext}`, where `ext`
+is `.jpg`, `.png` or `.webp` to match their format, so each new image gets a new
+`poster_url` and the same upload keeps one key. A replaced or cleared poster with such
 a key stays in storage for 76 hours, so a link already handed out keeps working until it
 expires, which falls within that time at the default link grace; deleting a whole library
 is outside that promise. A poster
