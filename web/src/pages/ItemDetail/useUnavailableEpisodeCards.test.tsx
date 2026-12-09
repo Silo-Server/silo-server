@@ -112,8 +112,11 @@ describe("useUnavailableEpisodeCards", () => {
     mocks.state = "requestable";
     render(<Grid />);
     expect(mocks.enabled).not.toContain(false);
+    // Screen readers announce the season the chip requests; title= alone is
+    // not reliably exposed, so the hint is a described-by element.
     const chip = screen.getByRole("button", { name: "Request" });
-    expect(chip.getAttribute("title")).toContain("Season 1");
+    const hint = document.getElementById(chip.getAttribute("aria-describedby") ?? "");
+    expect(hint?.textContent).toContain("Season 1");
     fireEvent.click(chip);
     expect(mocks.request).toHaveBeenCalledTimes(1);
   });

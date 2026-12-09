@@ -169,24 +169,34 @@ export type MissingRequestState =
 /** The request chip in a missing card's corner. */
 function MissingRequestChip({ request }: { request: MissingRequestState }) {
   const t = useT();
+  const hintId = useId();
   const chip =
     "bg-background/90 absolute end-2 bottom-2 z-10 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold shadow-md backdrop-blur-sm";
   if (request.kind === "requestable") {
+    const hint = t("web.detail.missing.requestHint", { season: request.seasonLabel });
     return (
-      <button
-        type="button"
-        onClick={request.onRequest}
-        disabled={request.pending}
-        title={t("web.detail.missing.requestHint", { season: request.seasonLabel })}
-        className={`${chip} text-foreground hover:bg-primary hover:text-primary-foreground transition-colors disabled:opacity-60`}
-      >
-        {request.pending ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-        ) : (
-          <Plus className="h-3.5 w-3.5" aria-hidden />
-        )}
-        {t(request.pending ? "web.detail.missing.requesting" : "web.detail.missing.request")}
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={request.onRequest}
+          disabled={request.pending}
+          title={hint}
+          aria-describedby={hintId}
+          className={`${chip} text-foreground hover:bg-primary hover:text-primary-foreground transition-colors disabled:opacity-60`}
+        >
+          {request.pending ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+          ) : (
+            <Plus className="h-3.5 w-3.5" aria-hidden />
+          )}
+          {t(request.pending ? "web.detail.missing.requesting" : "web.detail.missing.request")}
+        </button>
+        {/* Outside the button and hidden, so it describes the chip without joining
+            its name or being read twice. */}
+        <span id={hintId} hidden>
+          {hint}
+        </span>
+      </>
     );
   }
   if (request.kind === "requested") {
