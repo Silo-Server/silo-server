@@ -102,7 +102,11 @@ export function SettingsSearchInput({
           <button
             type="button"
             aria-label={t("web.settings.search.clear")}
-            onClick={() => onChange("")}
+            onClick={() => {
+              onChange("");
+              // This button unmounts once the field is empty; keep focus in the field.
+              inputRef.current?.focus();
+            }}
             className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 absolute inset-y-0 end-0 inline-flex w-11 items-center justify-center rounded-xl transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
           >
             <X className="h-4 w-4" aria-hidden="true" />
