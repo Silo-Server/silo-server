@@ -114,8 +114,8 @@ type ImageResolver interface {
 }
 
 // ResolvedImageURL carries a resolved URL with optional validity metadata.
-// A nil ExpiresAt means the URL has no known expiry and must not be stored in
-// presign/plugin resolver caches that assume bounded validity.
+// A nil ExpiresAt states no expiry: the URL is treated as stable (PluginImageResolver
+// reuses it for a few minutes). Sources with short-lived URLs must report ExpiresAt.
 type ResolvedImageURL struct {
 	URL string
 	// ExpiresAt is how long a resolver cache may reuse this result: the issuer's
