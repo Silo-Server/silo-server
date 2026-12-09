@@ -405,7 +405,7 @@ func TestIdentify_DifferentShowDropsThePreviousShowsChildren(t *testing.T) {
 		// Episode 1's file is S01E01-E02, so it serves episode 2 too.
 		{`UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2 WHERE episode_id = $1`, episode1},
 		{`INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
-			VALUES ($1, 'de', 'Alte Folge', 'Alter Text', 'provider')`, episode1},
+			VALUES ($1, 'de', 'Alte Folge', 'Alter Text', 'manual')`, episode1},
 	} {
 		if _, err := pool.Exec(ctx, stmt.sql, stmt.id); err != nil {
 			t.Fatal(err)

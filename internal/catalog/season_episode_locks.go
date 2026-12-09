@@ -130,13 +130,13 @@ func childOverviewApplies(locks []int, source string) bool {
 // ClearSeriesChildEditsTx empties what the seasons and episodes of seriesID
 // hold from the show the series named before, for a series that now names a
 // different show: every lock, lockable value and title detail, an episode's
-// provider IDs, ratings and place in the provider's order, provider artwork, and localized text other than
-// an admin's. It all describes the old show, so it must not stay even when the
-// new show's provider has nothing to replace it with. The refresh that follows
-// writes the new show's values on the rows it lists; a row it doesn't list
-// keeps its numbers and files and reads as a plain numbered season or episode.
-// Artwork that comes from the files themselves (sidecars, NFO links, uploads,
-// frame grabs) stays.
+// provider IDs, ratings and place in the provider's order, provider artwork,
+// and every localization, an admin's translations included. It all describes
+// the old show, so it must not stay even when the new show's provider has
+// nothing to replace it with. The refresh that follows writes the new show's
+// values on the rows it lists; a row it doesn't list keeps its numbers and
+// files and reads as a plain numbered season or episode. Artwork that comes
+// from the files themselves (sidecars, NFO links, uploads, frame grabs) stays.
 func ClearSeriesChildEditsTx(ctx context.Context, tx pgx.Tx, seriesID string) error {
 	for _, target := range []struct {
 		table   string
@@ -166,7 +166,7 @@ func ClearSeriesChildEditsTx(ctx context.Context, tx pgx.Tx, seriesID string) er
 	} {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
 			DELETE FROM %[1]s l USING %[3]s c
-			WHERE l.%[2]s = c.content_id AND c.series_id = $1 AND l.overview_source <> 'manual'`,
+			WHERE l.%[2]s = c.content_id AND c.series_id = $1`,
 			target.table, target.column, target.parent), seriesID); err != nil {
 			return fmt.Errorf("clearing %s of series %s: %w", target.table, seriesID, err)
 		}
