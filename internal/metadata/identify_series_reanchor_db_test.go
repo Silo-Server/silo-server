@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -531,5 +532,95 @@ func TestMergeEpisodeIDPairsUseEachTargetOnceDB(t *testing.T) {
 	}
 	if want := map[string]string{airedEight: shownNine}; fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("pairs = %v, want %v", got, want)
+	}
+}
+
+// cancelOnLanguageProvider cancels the request's context when it is asked
+// for one language, so that pass fails on its next database write.
+type cancelOnLanguageProvider struct {
+	*remoteStubProvider
+	language string
+	cancel   context.CancelFunc
+}
+
+func (p cancelOnLanguageProvider) GetMetadata(ctx context.Context, req MetadataRequest) (*MetadataResult, error) {
+	if req.Language == p.language {
+		p.cancel()
+	}
+	return p.remoteStubProvider.GetMetadata(ctx, req)
+}
+
+// An Identify of a series held by an English and a French library runs one
+// pass per language. When the English pass moves the series to the corrected
+// show's id and the French pass fails, Process still names the new id, so the
+// caller records the failure and publishes the change for the item as it now
+// is rather than for an id that no longer exists.
+func TestIdentifyLaterLanguageFailureReportsTheMovedIDDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	items := catalog.NewItemRepository(pool)
+	providerIDs := catalog.NewProviderIDRepository(pool)
+	service := NewMetadataService(nil, nil, nil, items, providerIDs,
+		catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool),
+		catalog.NewLibraryItemRepository(pool), catalog.NewFolderRepository(pool),
+		nil, nil, nil, nil, nil)
+
+	nonce := time.Now().UnixNano() % 100_000_000
+	wrongTVDB := strconv.FormatInt(630_000_000+nonce, 10)
+	rightTVDB := strconv.FormatInt(730_000_000+nonce, 10)
+	from, to := "series-tvdb-"+wrongTVDB, "series-tvdb-"+rightTVDB
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{from, to})
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	if err := items.Upsert(ctx, &models.MediaItem{
+		ContentID: from, Type: "series", Title: "Wrong show", Status: "matched", TvdbID: wrongTVDB,
+		DefaultMetadataLanguage: "en",
+		Studios:                 []string{}, Networks: []string{}, Countries: []string{}, Genres: []string{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := providerIDs.ReplaceByContentID(ctx, from, map[string]string{"tvdb": wrongTVDB}); err != nil {
+		t.Fatal(err)
+	}
+
+	provider := cancelOnLanguageProvider{
+		remoteStubProvider: &remoteStubProvider{
+			slug:     "tvdb",
+			metadata: &MetadataResult{HasMetadata: true, Title: "Right show", ProviderIDs: map[string]string{"tvdb": rightTVDB}},
+		},
+		language: "fr",
+		cancel:   cancel,
+	}
+	service.chainCache = map[string]chainCacheEntry{}
+	for _, language := range []string{"en", "fr"} {
+		folder := insertTestFolder(t, pool, "series")
+		if _, err := pool.Exec(ctx, `UPDATE media_folders SET metadata_language = $2 WHERE id = $1`, folder, language); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, from, folder); err != nil {
+			t.Fatal(err)
+		}
+		for _, level := range []string{"series", "season", "episode"} {
+			service.chainCache[chainCacheKeyForTest(folder, level)] = chainCacheEntry{
+				providers: []Provider{provider}, expiresAt: time.Now().Add(time.Hour),
+			}
+		}
+	}
+
+	result, err := service.Process(ctx, ProcessRequest{
+		ContentID: from, ProviderIDs: map[string]string{"tvdb": rightTVDB}, Mode: ModeIdentify,
+	})
+	if err == nil {
+		t.Fatal("Process succeeded, want the French pass's error")
+	}
+	if provider.metadataCalls != 2 {
+		t.Fatalf("provider fetched %d times, want one pass per language", provider.metadataCalls)
+	}
+	if result == nil || result.ContentID != to {
+		t.Fatalf("Process result = %#v with error %v, want content id %s", result, err, to)
+	}
+	if _, err := items.GetByID(context.Background(), to); err != nil {
+		t.Errorf("series %s: %v", to, err)
 	}
 }

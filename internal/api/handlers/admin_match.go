@@ -198,8 +198,13 @@ func (h *AdminMatchHandler) ApplyAdminItemMatch(ctx context.Context, contentID s
 			return AdminMatchApplyResult{}, metadataCurationForbidden()
 		}
 		slog.ErrorContext(ctx, "admin match: apply failed", "component", "api", "content_id", contentID, "error", err)
-		// Process may have written the item before it failed.
-		publishCatalogItemChanged(ctx, h.EventBus, contentID)
+		// Process may have written the item before it failed. When an
+		// earlier language pass did, the result names the item's ID now.
+		changed := []string{contentID}
+		if result != nil {
+			changed = append(changed, result.ContentID)
+		}
+		publishCatalogItemChanged(ctx, h.EventBus, changed...)
 		return AdminMatchApplyResult{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to apply match")
 	}
 	publishCatalogItemChanged(ctx, h.EventBus, contentID, result.ContentID)

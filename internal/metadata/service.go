@@ -723,6 +723,11 @@ func (s *MetadataService) InvalidateChainCache() {
 }
 
 // Process runs the unified metadata pipeline with per-level chain resolution.
+//
+// An item-scoped request runs one pass per metadata language. When a later
+// pass fails after an earlier one wrote the item, Process returns that
+// partial result with the error: its ContentID names the row the item now
+// lives under, which a correction or merge may have changed.
 func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
 	if s != nil && s.hooks.process != nil {
 		return s.hooks.process(ctx, req)
@@ -785,6 +790,14 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	}
 
 	var final ProcessResult
+	// An earlier pass has committed its writes, possibly under a new content
+	// ID, so a later pass's error comes back with what it committed.
+	failPass := func(err error) (*ProcessResult, error) {
+		if final.ContentID == "" {
+			return nil, err
+		}
+		return &final, err
+	}
 	for i, language := range languages {
 		// A pass can correct the match (an Identify, or a manual refresh
 		// with a corrected NFO) and drop the stored IDs it didn't keep. A
@@ -795,7 +808,7 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 			next.ContentID = req.ContentID
 			next.ProviderIDs = maps.Clone(caller.ProviderIDs)
 			if req, err = s.prepareProcessRequest(ctx, next); err != nil {
-				return nil, err
+				return failPass(err)
 			}
 		}
 		langReq := req
@@ -803,7 +816,7 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		langReq.AdoptLanguage = adoptTarget != "" && strings.EqualFold(language, adoptTarget)
 		result, err := s.processInternal(ctx, langReq, resolveChain)
 		if err != nil {
-			return nil, err
+			return failPass(err)
 		}
 		if result == nil {
 			continue
@@ -3777,6 +3790,7 @@ func (s *MetadataService) refreshItemTarget(ctx context.Context, contentID strin
 func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, incrementDebtAttempt bool) error {
 	contentID, reset := req.ContentID, req.resetToProvider
 	result, err := s.Process(ctx, req)
+	contentID = itemIDAfterProcess(contentID, result, err)
 	if req.rebuildMatch && errors.As(err, new(unansweredLookupError)) {
 		// The item keeps the values that provider would have confirmed or
 		// replaced; an ordinary refresh still applies what the others sent.
@@ -3784,7 +3798,9 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 			"component", "metadata", "content_id", contentID,
 			"error", logredact.RedactSecretAssignments(logredact.SanitizeURLError(err).Error()))
 		req.rebuildMatch = false
+		req.ContentID = contentID
 		result, err = s.Process(ctx, req)
+		contentID = itemIDAfterProcess(contentID, result, err)
 	}
 	if err != nil {
 		s.recordRefreshFailure(ctx, contentID, err, incrementDebtAttempt)
@@ -3811,6 +3827,16 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 		return ErrMetadataNotFound
 	}
 	return nil
+}
+
+// itemIDAfterProcess returns the item's content ID after a Process call. A
+// failed call can still have moved the item in an earlier language pass, and
+// then the retry and the failure belong to the ID it moved to.
+func itemIDAfterProcess(contentID string, result *ProcessResult, err error) string {
+	if err != nil && result != nil && result.ContentID != "" {
+		return result.ContentID
+	}
+	return contentID
 }
 
 // RefreshScheduledItem re-fetches metadata for a single content item using the
