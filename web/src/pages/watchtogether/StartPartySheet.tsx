@@ -2,7 +2,7 @@ import { captureRoomCreationDraft } from "@/api/v2/watchTogetherCreate";
 import { episodeAirDateLabel, episodeSubtitle } from "@/lib/episodeCardLabels";
 import { updateRoomPolicy } from "@/api/v2/watchTogetherPolicy";
 import { stageRoomItem } from "@/api/v2/watchTogetherStage";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { isCapturedProfileAuthorityActive, StaleApiRequestContextError } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -43,8 +43,12 @@ export interface StartPartySheetProps {
   onOpenChange: (open: boolean) => void;
   /** The page's item: the movie, or the series/season/episode the target belongs to. */
   item: ItemDetail;
-  /** The concrete item to stage; for a series this is the next-up episode when known. */
-  initialTarget: StartPartyTarget | null;
+  /**
+   * The concrete item to stage unless the host picks another episode; for a
+   * series this is the next-up episode when known. The sheet follows it while
+   * open, so a default that advances is the one staged.
+   */
+  defaultTarget: StartPartyTarget | null;
   /** The default target is still loading; Create waits for it unless the host picks one. */
   targetLoading?: boolean;
   /** The series to drill into when the user wants a different episode. */
@@ -174,7 +178,7 @@ export function StartPartySheet({
   open,
   onOpenChange,
   item,
-  initialTarget,
+  defaultTarget,
   targetLoading = false,
   seriesId,
   initialSeasonNumber,
@@ -191,29 +195,20 @@ export function StartPartySheet({
   const [guestsCanPauseChoice, setGuestsCanPause] = useState<boolean | null>(null);
   const guestsCanPause = guestsCanPauseChoice ?? savedPolicy.value === "guest_play_pause";
   const refetchSavedPolicy = savedPolicy.refetch;
-  const [target, setTarget] = useState<StartPartyTarget | null>(initialTarget);
+  // Only an episode the host picks here is stored, and only for this opening
+  // and item. Otherwise the sheet stages the page's current default, which
+  // can arrive after the sheet opens or advance while it is open.
+  const [picked, setPicked] = useState<StartPartyTarget | null>(null);
+  const target = picked ?? defaultTarget;
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Detail pages pass a new initialTarget object on every render, so reset on
-  // open or when the page's item changes, never on identity alone: a page
-  // render must not undo the episode or switch choice the host made here.
-  const initialTargetRef = useRef(initialTarget);
-  useEffect(() => {
-    initialTargetRef.current = initialTarget;
-  });
   useEffect(() => {
     if (open) {
-      setTarget(initialTargetRef.current);
+      setPicked(null);
       setChoosing(false);
       setBusy(false);
     }
   }, [open, item.content_id]);
-  // A multi-season series loads its default episode only once the sheet
-  // opens. Fill it in when it arrives unless the host already picked one.
-  const initialTargetId = initialTarget?.content_id;
-  useEffect(() => {
-    if (open && initialTargetId) setTarget((current) => current ?? initialTargetRef.current);
-  }, [open, initialTargetId]);
   useEffect(() => {
     if (open) {
       setGuestsCanPause(null);
@@ -387,7 +382,7 @@ export function StartPartySheet({
               initialSeasonNumber={initialSeasonNumber}
               episodeLabels={item.episode_labels}
               onPick={(episode, seasonNumber) => {
-                setTarget({
+                setPicked({
                   content_id: episode.content_id,
                   title: episode.title,
                   subtitle: episodeSubtitle(

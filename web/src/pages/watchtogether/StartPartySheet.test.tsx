@@ -1,11 +1,14 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { EpisodeListItem, Season } from "@/api/types";
 import { makeItemDetail } from "@/pages/ItemDetail/itemDetail.test-support";
+import { useSeriesDetailWatchTogether } from "./DetailWatchTogether";
 import { StartPartySheet, type StartPartyTarget } from "./StartPartySheet";
 
-const room = vi.hoisted(() => ({
-  create: vi.fn(async () => ({
+const mocks = vi.hoisted(() => ({
+  createRoom: vi.fn(async () => ({
     room: {
       room_id: "room-1",
       code: "ABCD",
@@ -15,6 +18,8 @@ const room = vi.hoisted(() => ({
     room_access_token: "proof",
   })),
   stage: vi.fn(async () => ({})),
+  policyFetching: false,
+  resolveEpisodes: null as ((value: { episodes: EpisodeListItem[] }) => void) | null,
 }));
 
 vi.mock("@/hooks/useViewTransition", () => ({ useViewTransitionNavigate: () => vi.fn() }));
@@ -22,11 +27,25 @@ vi.mock("@/hooks/useAuth", () => ({ useOptionalAuth: () => null }));
 vi.mock("@/hooks/queries/settingValues", () => ({
   useSettingValue: () => ({
     value: "host_only",
-    isSuccess: true,
-    isFetching: false,
+    isSuccess: !mocks.policyFetching,
+    isFetching: mocks.policyFetching,
     refetch: vi.fn(),
   }),
 }));
+vi.mock("@/hooks/queries/episodes", () => ({
+  useItemEpisodes: (id: string | undefined) =>
+    useQuery({
+      queryKey: ["episodes", id],
+      queryFn: () =>
+        new Promise<{ episodes: EpisodeListItem[] }>((resolve) => {
+          mocks.resolveEpisodes = resolve;
+        }),
+      enabled: !!id,
+    }),
+  useSeasons: vi.fn(),
+  useSeasonEpisodes: vi.fn(),
+}));
+vi.mock("./hooks/useLiveRoomPresence", () => ({ useLiveRoomPresence: () => null }));
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
   isCapturedProfileAuthorityActive: () => true,
@@ -34,39 +53,108 @@ vi.mock("@/api/client", async (importOriginal) => ({
 vi.mock("@/api/v2/watchTogetherCreate", () => ({
   captureRoomCreationDraft: () => ({ authority: {}, body: {} }),
 }));
-vi.mock("@/lib/watchTogether", () => ({ createWatchTogetherRoom: room.create }));
-vi.mock("@/api/v2/watchTogetherStage", () => ({ stageRoomItem: room.stage }));
+vi.mock("@/lib/watchTogether", () => ({ createWatchTogetherRoom: mocks.createRoom }));
+vi.mock("@/api/v2/watchTogetherStage", () => ({ stageRoomItem: mocks.stage }));
 vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: vi.fn(async () => {}) }));
 
+beforeEach(() => {
+  mocks.stage.mockClear();
+  mocks.policyFetching = false;
+  mocks.resolveEpisodes = null;
+});
 afterEach(cleanup);
 
-const series = makeItemDetail("series", { title: "Show" });
-const nextUp: StartPartyTarget = { content_id: "episode-s2e3", title: "Episode 3" };
+const createButton = () => screen.getByRole("button", { name: "Create party & copy invite" });
 
-it("holds Create until a series' deferred default episode arrives, then stages it", async () => {
-  const sheet = (initialTarget: StartPartyTarget | null, targetLoading: boolean) => (
+const expectStaged = (contentId: string) =>
+  waitFor(() =>
+    expect(mocks.stage).toHaveBeenCalledWith(
+      "room-1",
+      { content_id: contentId, library_id: undefined },
+      expect.anything(),
+    ),
+  );
+
+const series = makeItemDetail("series", { title: "Show", play_content_id: "episode-s2e3" });
+const season = (number: number, playContentId: string) =>
+  ({
+    content_id: `season-${number}`,
+    play_content_id: playContentId,
+    season_number: number,
+    is_specials: false,
+    episode_count: 3,
+  }) as Season;
+const seasons = [season(1, "episode-s1e1"), season(2, "episode-s2e3")];
+const nextUpEpisode = {
+  content_id: "episode-s2e3",
+  season_number: 2,
+  episode_number: 3,
+  title: "Episode 3",
+  air_date: null,
+} as EpisodeListItem;
+
+function SeriesPage({ seasons, seasonsPending }: { seasons: Season[]; seasonsPending: boolean }) {
+  const { menu, sheet } = useSeriesDetailWatchTogether({ item: series, seasons, seasonsPending });
+  return (
+    <>
+      <button type="button" onClick={menu?.onStartParty}>
+        Open sheet
+      </button>
+      {sheet}
+    </>
+  );
+}
+
+it.each([
+  { order: "pause policy first", policyLast: false },
+  { order: "season list and episode first", policyLast: true },
+])(
+  "holds Create until a multi-season series' default episode and the pause policy both arrive ($order)",
+  async ({ policyLast }) => {
+    mocks.policyFetching = policyLast;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (props: { seasons: Season[]; seasonsPending: boolean }) => (
+      <QueryClientProvider client={client}>
+        <SeriesPage {...props} />
+      </QueryClientProvider>
+    );
+    // Start Party opens before the season list returns, so the episode read
+    // cannot start yet.
+    const { rerender } = render(page({ seasons: [], seasonsPending: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Open sheet" }));
+    expect(createButton()).toBeDisabled();
+
+    rerender(page({ seasons, seasonsPending: false }));
+    await waitFor(() => expect(mocks.resolveEpisodes).not.toBeNull());
+    expect(createButton()).toBeDisabled();
+    act(() => mocks.resolveEpisodes!({ episodes: [nextUpEpisode] }));
+
+    if (policyLast) {
+      await screen.findByText(/Episode 3/);
+      expect(createButton()).toBeDisabled();
+      mocks.policyFetching = false;
+      rerender(page({ seasons, seasonsPending: false }));
+    }
+    await waitFor(() => expect(createButton()).toBeEnabled());
+    fireEvent.click(createButton());
+    await expectStaged(nextUpEpisode.content_id);
+  },
+);
+
+it("stages the page's current default when it advances while the sheet is open", async () => {
+  const sheet = (defaultTarget: StartPartyTarget) => (
     <StartPartySheet
       open
       onOpenChange={vi.fn()}
       item={series}
-      initialTarget={initialTarget}
-      targetLoading={targetLoading}
+      defaultTarget={defaultTarget}
       seriesId={series.content_id}
     />
   );
-  const { rerender } = render(sheet(null, true));
-  const create = screen.getByRole("button", { name: "Create party & copy invite" });
-  expect(create).toBeDisabled();
+  const { rerender } = render(sheet({ content_id: "episode-s2e3", title: "Episode 3" }));
+  // The episode was marked watched elsewhere and a refresh moved the default on.
+  rerender(sheet({ content_id: "episode-s2e4", title: "Episode 4" }));
 
-  rerender(sheet(nextUp, false));
-  await waitFor(() => expect(create).toBeEnabled());
-  fireEvent.click(create);
-
-  await waitFor(() =>
-    expect(room.stage).toHaveBeenCalledWith(
-      "room-1",
-      { content_id: nextUp.content_id, library_id: undefined },
-      expect.anything(),
-    ),
-  );
+  fireEvent.click(createButton());
+  await expectStaged("episode-s2e4");
 });

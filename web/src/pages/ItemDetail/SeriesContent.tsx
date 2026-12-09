@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { episodeSubtitle } from "@/lib/episodeCardLabels";
 import { useLocation, useNavigate } from "react-router";
 import type { ItemDetail } from "@/api/types";
 import { buildFieldFilterHref } from "@/pages/catalogSearchParams";
@@ -25,8 +24,7 @@ import RecommendationGrid from "@/components/RecommendationGrid";
 import ItemCollectionsRow from "@/components/collections/ItemCollectionsRow";
 import DetailHero from "./DetailHero";
 import DetailLayout, { DetailSection } from "./DetailLayout";
-import { useDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
-import { useLiveRoomPresence } from "@/pages/watchtogether/hooks/useLiveRoomPresence";
+import { useSeriesDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
 import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import SeasonCarousel from "./SeasonCarousel";
 import SeasonEpisodeGrid from "./components/SeasonEpisodeGrid";
@@ -96,7 +94,11 @@ export default function SeriesContent({
   const [requestSeasonsOpen, setRequestSeasonsOpen] = useState(false);
   const tmdbID = Number(item.tmdb_id) || 0;
   const canRequestSeasons = useMissingSeasonsRequestable(Boolean(currentProfile?.id) && tmdbID > 0);
-  const { data: seasonsData, isLoading: seasonsLoading } = useSeasons(item.content_id, libraryId);
+  const {
+    data: seasonsData,
+    isLoading: seasonsLoading,
+    isPending: seasonsPending,
+  } = useSeasons(item.content_id, libraryId);
   const { data: similarData, isLoading: similarLoading } = useSimilarItems(item.content_id);
   const seasons = useMemo(() => seasonsData?.seasons ?? [], [seasonsData?.seasons]);
   const crewGroups = useMemo(() => buildCrewGroups(item.crew ?? [], "Creator"), [item.crew]);
@@ -144,47 +146,11 @@ export default function SeriesContent({
       }
     : undefined;
 
-  // The party's default episode is the one the play button starts. The server
-  // resolves each season's target with the same rule as the series target, so
-  // the season holding it is the one whose own target matches. Single-season
-  // shows already fetch that season's episodes for the grid; multi-season
-  // shows defer the fetch until Watch Together opens or a live room is active.
-  const [watchPartyOpen, setWatchPartyOpen] = useState(false);
-  const liveRoom = useLiveRoomPresence();
-  const nextUpSeason = item.play_content_id
-    ? seasons.find((season) => season.play_content_id === item.play_content_id)
-    : undefined;
-  const needNextUpEpisodes = Boolean(singleSeason) || watchPartyOpen || liveRoom !== null;
-  const nextUpEpisodes = useItemEpisodes(
-    needNextUpEpisodes ? nextUpSeason?.content_id : undefined,
-    libraryId,
-  );
-  const nextUpEpisode = nextUpEpisodes.data?.episodes.find(
-    (episode) =>
-      episode.content_id === item.play_content_id ||
-      episode.spanned_episodes?.some((part) => part.content_id === item.play_content_id),
-  );
-  const watchTogether = useDetailWatchTogether({
+  const watchTogether = useSeriesDetailWatchTogether({
     item,
-    target: nextUpEpisode
-      ? {
-          content_id: item.play_content_id ?? nextUpEpisode.content_id,
-          title: nextUpEpisode.title,
-          subtitle: episodeSubtitle(
-            item.episode_labels,
-            nextUpEpisode.air_date,
-            nextUpEpisode.season_number,
-            nextUpEpisode.episode_number,
-            nextUpEpisode.episode_number_end,
-          ),
-          poster_url: item.poster_url,
-          poster_thumbhash: item.poster_thumbhash,
-        }
-      : null,
-    targetLoading: nextUpEpisodes.isLoading,
-    seriesId: item.content_id,
-    initialSeasonNumber: nextUpSeason?.season_number,
-    onOpenChange: setWatchPartyOpen,
+    libraryId,
+    seasons,
+    seasonsPending,
   });
 
   return (
