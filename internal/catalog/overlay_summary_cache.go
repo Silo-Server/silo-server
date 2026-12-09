@@ -32,7 +32,8 @@ import (
 //     file;
 //   - episodes whose content ID names no series (an unanchored series), or
 //     another series than the one that now holds them (a merge moves episodes
-//     without re-keying them), whose change cannot reach the series card;
+//     without re-keying them), whose change cannot reach the series card or
+//     the later episodes a multi-episode file covers;
 //   - series files not linked to an episode, which the outbox skips;
 //   - files of items the outbox skips (books, podcasts);
 //   - delivery is at most once: an event lost to a Redis outage or a full

@@ -813,11 +813,12 @@ eviction was lost:
 - a change to subtitle tracks alone;
 - a change to episode numbering or listing, which moves the episodes a
   multi-episode file covers without touching the file;
-- for a series card, a change to a file not yet linked to an episode, or to the
-  files of a series whose episode content IDs name another series or none (a
-  series without a provider ID, or one that absorbed another series' episodes
-  in a merge);
-- book and podcast cards.
+- for a series card, a change to a file not yet linked to an episode;
+- for a series card and the episode cards a multi-episode file covers, a change
+  to the files of a series whose episode content IDs name another series or
+  none (a series without a provider ID, or one that absorbed another series'
+  episodes in a merge);
+- a change to the files of a book or podcast.
 
 Clients must fetch again to update their existing cards.
 
