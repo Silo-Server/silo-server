@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -420,6 +420,38 @@ describe("useSeasonRequest", () => {
       queryClient.clear();
     },
   );
+
+  it("reads a failed request state again when the window regains focus, and only then", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "fail", "season-3": "requestable" };
+    const server = stubServer(states);
+    // The app turns focus refetching off by default.
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, refetchOnWindowFocus: false },
+        mutations: { retry: false },
+      },
+    });
+    const failedRead = renderSeason(queryClient, 2);
+    const fine = renderSeason(queryClient, 3);
+    await waitFor(() => expect(fine.result.current.kind).toBe("requestable"));
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"))?.status,
+      ).toBe("error"),
+    );
+    expect(failedRead.result.current.kind).toBe("none");
+
+    states["season-2"] = "requestable";
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(label(failedRead.result.current)).toBe("request:false"));
+    expect(server.count("GET season-2")).toBe(2);
+    expect(server.count("GET season-3")).toBe(1);
+    focusManager.setFocused(undefined);
+    queryClient.clear();
+  });
 
   it("sends one request for a double click", async () => {
     const server = stubServer({ "season-2": "requestable" });
