@@ -132,4 +132,20 @@ func TestCommitAddressFencedDB(t *testing.T) {
 	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: holder.URL + "/", KeyCiphertext: fence}, now); !errors.Is(err, ErrTranscodeNodeURLTaken) {
 		t.Fatalf("commit onto a proxy's URL = %v, want ErrTranscodeNodeURLTaken", err)
 	}
+
+	// The server's own move keeps an automatic node automatic; an
+	// administrator's URL pins it, so the address follow can't undo it.
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: nodeKeyTestURL("paired-free"), KeyCiphertext: fence}, now); err != nil {
+		t.Fatal(err)
+	}
+	if mode, _, _, _ := store.NodeAddressMode(ctx, redeemed.NodeID); mode != AddressModeAutomatic {
+		t.Fatalf("after the server's move the address mode is %q, want %q", mode, AddressModeAutomatic)
+	}
+	adminURL := nodeKeyTestURL("paired-admin")
+	if _, err := repo.Update(ctx, redeemed.NodeID, UpdateNodeInput{URL: &adminURL}); err != nil {
+		t.Fatal(err)
+	}
+	if mode, _, _, _ := store.NodeAddressMode(ctx, redeemed.NodeID); mode != AddressModePinned {
+		t.Fatalf("after an administrator's URL the address mode is %q, want %q", mode, AddressModePinned)
+	}
 }
