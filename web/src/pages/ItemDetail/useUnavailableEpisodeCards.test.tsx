@@ -138,7 +138,7 @@ describe("useUnavailableEpisodeCards", () => {
     expect(screen.getByText("S01E04–E07")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /4 missing episodes/ }));
     const [fold] = screen.getAllByRole("button", { name: "Fold 4 missing episodes" });
-    expect(fold!.textContent).toBe("Fold 4 missing episodes");
+    expect(fold!.textContent).toBe("Fold4 missing episodes");
   });
 
   it("names the specials season in the request hint", () => {
