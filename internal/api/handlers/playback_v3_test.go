@@ -3511,7 +3511,7 @@ func TestReplanPlaybackV2CannotDowngradeHeaderAuthenticatedAttempt(t *testing.T)
 		t.Fatalf("replan = %#v", replanned)
 	}
 	parsed, err := url.Parse(replanned.PlaybackPlan.Stream.URL)
-	if err != nil || parsed.IsAbs() || parsed.Query().Get(streamTokenParam) != "" {
+	if err != nil || parsed.IsAbs() || parsed.Query().Get(streamTokenParam) != "" || strings.Contains(parsed.Path, "/"+streamTokenParam+"/") {
 		t.Fatalf("replan URL = %q, want tokenless API-local route (parse error %v)", replanned.PlaybackPlan.Stream.URL, err)
 	}
 	record, err := handler.PlanStoreV3.GetAttempt(context.Background(), started.SessionID)

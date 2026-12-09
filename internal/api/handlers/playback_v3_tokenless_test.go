@@ -390,7 +390,7 @@ func TestStartPlaybackV2HeaderAuthenticatedResponseCarriesNoStreamToken(t *testi
 	}
 	for _, raw := range urls {
 		parsed, err := url.Parse(raw)
-		if err != nil || parsed.IsAbs() || parsed.Query().Get(streamTokenParam) != "" {
+		if err != nil || parsed.IsAbs() || parsed.Query().Get(streamTokenParam) != "" || strings.Contains(parsed.Path, "/"+streamTokenParam+"/") {
 			t.Fatalf("URL %q is not a tokenless API-local route (parse error %v)", raw, err)
 		}
 	}

@@ -4815,7 +4815,7 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	if mode.headerAuth {
 		sessionRecipe = sessionRecipeCardV3(card, session, result)
 	} else {
-		url = appendStreamToken(url, h.signSessionToken(card, mode.headerAuth))
+		url = transcodeManifestURL(session.ID, h.signSessionToken(card, mode.headerAuth), card.HLSVariableSubstitution)
 	}
 	committed := false
 	previousNodeURL, previousTransportID := h.liveTranscodeRouteV3(session)

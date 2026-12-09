@@ -559,15 +559,44 @@ func (h *PlaybackHandler) ensurePlaybackProbe(ctx context.Context, file *models.
 	return file
 }
 
-// streamTokenParam is the query parameter that carries the signed stream token
-// on the native integrated serve path. The token is the durable reconstruction
-// descriptor: a front-end that lost its in-memory session rebuilds from it. It
-// rides a query parameter (not a path segment) because the integrated server is
-// hit directly by the client — there is no query-stripping proxy hop in between,
-// and the transcode manifest rewriter already appends the request RawQuery to
-// every segment URI, so segment requests inherit the token for free. The
-// proxy/node path keeps the token in the URL path (see the proxy server).
+// streamTokenParam names the signed stream token on the native integrated
+// serve path. The token is the durable reconstruction descriptor: a front-end
+// that lost its in-memory session rebuilds from it. Progressive URLs carry it
+// as a query parameter. HLS URLs carry it as a path segment
+// (transcodeManifestURL), because a playlist's relative URIs inherit the path
+// but not the query: echoed onto every segment line, the ~1 KB token turned a
+// two-hour title's media playlist into several MB, past the 4 MiB Roku accepts
+// and re-fetched about once a second. The proxy/node path keeps the token in
+// the URL path too (see the proxy server).
 const streamTokenParam = "st"
+
+// streamTokenFromRequest returns the stream token a native serve request
+// carries, from the HLS route's path segment or else the query.
+func streamTokenFromRequest(r *http.Request) string {
+	return apimw.StreamReference(r)
+}
+
+// transcodeManifestURL is the API-local HLS manifest URL of a session. A
+// non-empty token rides the path, /playback/transcode/{id}/st/{token}/, so the
+// playlist's relative segment, init and rendition URIs resolve under it and
+// every request they make carries the token without the playlist repeating
+// it. A URL that carries the token as ?st= (one issued before this form) is
+// still served, and its playlist still echoes the query onto every URI.
+//
+// A session whose client negotiated hls_variable_substitution_v1 keeps the
+// ?st= form: its playlist already names the token once (EXT-X-DEFINE), and
+// such a client may tell two plans of one stream apart by their URL with only
+// that query removed, so a token in the path would make each re-signed plan
+// read as another stream.
+func transcodeManifestURL(sessionID, token string, variableSubstitution bool) string {
+	if token == "" {
+		return fmt.Sprintf("/playback/transcode/%s/master.m3u8", sessionID)
+	}
+	if variableSubstitution {
+		return appendStreamToken(fmt.Sprintf("/playback/transcode/%s/master.m3u8", sessionID), token)
+	}
+	return streamtoken.HLSReferencePath(sessionID, token) + "/master.m3u8"
+}
 
 // signSessionToken mints a stream token carrying the session's full
 // reconstruction recipe. Returns "" when no signing secret is configured
@@ -670,7 +699,7 @@ func (h *PlaybackHandler) loadTranscodeServeSession(r *http.Request, sessionID s
 			// recipe token. Tone-mapped cards may back a provisional capability
 			// reconstruction; plain cards just respawn the encode. Either way the
 			// atomic playback+runtime operation is the same front door.
-			card, claims := verifiedStreamCardFromToken(r.URL.Query().Get(streamTokenParam), sessionID, h.JWTSecret)
+			card, claims := verifiedStreamCardFromToken(streamTokenFromRequest(r), sessionID, h.JWTSecret)
 			h.withRecordedRenditionTracksV3(r.Context(), card)
 			if card == nil && session.RequireMediaAuthorization {
 				var recipeErr error
@@ -712,7 +741,7 @@ func (h *PlaybackHandler) loadTranscodeServeSession(r *http.Request, sessionID s
 	// Genuine miss (e.g. after a restart): now — and only now — pay for the token
 	// decode so the recipe is available for reconstruction. A header-authenticated
 	// session carries no token; its recipe is the server-side recovery card.
-	card, claims := verifiedStreamCardFromToken(r.URL.Query().Get(streamTokenParam), sessionID, h.JWTSecret)
+	card, claims := verifiedStreamCardFromToken(streamTokenFromRequest(r), sessionID, h.JWTSecret)
 	h.withRecordedRenditionTracksV3(r.Context(), card)
 	if card == nil {
 		var recipeErr error
@@ -2611,7 +2640,8 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 // buildProxyManifestURL signs a stream token carrying the session's full
 // reconstruction recipe and builds the manifest URL. proxyNode is the planner's
 // pick; when nil the URL falls back to the API-local path, where the token rides
-// the ?st= query parameter so the integrated server can reconstruct from it.
+// a path segment (transcodeManifestURL) so the integrated server can
+// reconstruct from it.
 //
 // requireMediaAuth is the attempt's negotiated media-auth mode: such a session
 // never receives a token, and therefore never a proxy origin either, since a
@@ -2621,15 +2651,14 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 // path is the client's access path. A proxy with no origin on it is the same
 // as no proxy: the manifest stays API-local and this server relays the node.
 func (h *PlaybackHandler) buildProxyManifestURL(card playback.RecipeCard, proxyNode *nodepool.Node, requireMediaAuth bool, path netaccess.Path, direct nodepool.DirectMedia) string {
-	localURL := fmt.Sprintf("/playback/transcode/%s/master.m3u8", card.SessionID)
 	base := proxyNode.MediaURLFor(path, direct)
 	if base == "" {
-		return appendStreamToken(localURL, h.signSessionToken(card, requireMediaAuth))
+		return transcodeManifestURL(card.SessionID, h.signSessionToken(card, requireMediaAuth), card.HLSVariableSubstitution)
 	}
 	card.RoutingEgressNodeID = proxyNode.ID
 	token := h.signSessionToken(card, requireMediaAuth)
 	if token == "" {
-		return appendStreamToken(localURL, token)
+		return transcodeManifestURL(card.SessionID, token, card.HLSVariableSubstitution)
 	}
 	return nodepool.NodeEndpoint(base, "/stream/transcode/"+token+"/master.m3u8")
 }
@@ -2653,7 +2682,10 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 	// Capture the signed stream token ("st") before stripping it from the URL.
 	// We forward it out-of-band as a header so the node can reconstruct after a
 	// self-restart, while keeping it out of the forwarded/logged URL.
-	stToken := r.URL.Query().Get("st")
+	stToken := streamTokenFromRequest(r)
+	// A token in the request path is inherited by the relative URIs of the
+	// node's playlist, so the playlist needs no rewrite.
+	tokenInPath := chi.URLParam(r, streamTokenParam) != ""
 	// Strip the signed stream token ("st") before forwarding/logging: it is a
 	// 24h bearer reconstruction descriptor exposing media path + recipe claims.
 	// Other query params are preserved, including an account "token" the node
@@ -2711,7 +2743,8 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 			slog.WarnContext(r.Context(), "stream token not forwarded to transcode node", "component", "api", "error", verifyErr, "playback_session_id", sessionID)
 		}
 	}
-	if isPlaylist && validToken == "" {
+	reinjectToken := validToken != "" && !tokenInPath
+	if isPlaylist && !reinjectToken {
 		// The playlist passes through, so ask the node only for codings the
 		// client accepts (an answer the client still refuses is encoded
 		// again below). A playlist this relay rewrites leaves the field to
@@ -2754,32 +2787,12 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 	// manifest body is rewritten; segments stream through untouched. For a
 	// client that negotiated hls_variable_substitution_v1, a long title's
 	// playlist carries the token once (EXT-X-DEFINE) instead of on every segment
-	// URI, which would put it over the 4 MiB some players accept.
-	if validToken != "" && resp.StatusCode == http.StatusOK && strings.HasSuffix(path, ".m3u8") {
-		body, readErr := io.ReadAll(resp.Body)
-		if readErr != nil {
-			slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), readErr, slog.LevelError), "read transcode node manifest", "component", "api", "error", readErr, "url", logredact.SanitizeURL(targetURL), "playback_session_id", sessionID)
-			writeTranscodeNodeUnavailable(w)
-			return nil
-		}
-		var rewritten []byte
-		if validClaims.HLSVariableSubstitution {
-			rewritten = playback.AppendManifestQueryParamWithSubstitution(body, streamTokenParam, validToken)
-		} else {
-			rewritten = playback.AppendManifestQueryParam(body, streamTokenParam, validToken)
-		}
-		playback.WarnIfPlaylistOversized(r.Context(), "api", sessionID, rewritten)
-		for k, vv := range resp.Header {
-			canonical := http.CanonicalHeaderKey(k)
-			if canonical == "Content-Length" || canonical == "Content-Encoding" || canonical == "Content-Type" ||
-				canonical == "Cache-Control" || canonical == "Pragma" || canonical == "Vary" {
-				continue
-			}
-			for _, v := range vv {
-				w.Header().Add(k, v)
-			}
-		}
-		playback.WriteHLSManifest(w, r, rewritten)
+	// URI, which would put it over the 4 MiB some players accept. A request that
+	// carries the token in its path (transcodeManifestURL) needs none of this:
+	// the node's relative URIs resolve under that path, so its playlist is
+	// relayed as it is.
+	if reinjectToken && resp.StatusCode == http.StatusOK && isPlaylist {
+		writeTokenReinjectedNodeManifest(w, r, resp, validToken, validClaims.HLSVariableSubstitution, targetURL, sessionID)
 		return nil
 	}
 
@@ -2822,6 +2835,36 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 		}
 	}
 	return nil
+}
+
+// writeTokenReinjectedNodeManifest answers a relayed node playlist with the
+// client's stream token appended to every URI (relayToTranscodeNode), carried
+// once through EXT-X-DEFINE when the token's claims negotiated it.
+func writeTokenReinjectedNodeManifest(w http.ResponseWriter, r *http.Request, resp *http.Response, token string, substitute bool, targetURL, sessionID string) {
+	body, readErr := io.ReadAll(resp.Body)
+	if readErr != nil {
+		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), readErr, slog.LevelError), "read transcode node manifest", "component", "api", "error", readErr, "url", logredact.SanitizeURL(targetURL), "playback_session_id", sessionID)
+		writeTranscodeNodeUnavailable(w)
+		return
+	}
+	var rewritten []byte
+	if substitute {
+		rewritten = playback.AppendManifestQueryParamWithSubstitution(body, streamTokenParam, token)
+	} else {
+		rewritten = playback.AppendManifestQueryParam(body, streamTokenParam, token)
+	}
+	playback.WarnIfPlaylistOversized(r.Context(), "api", sessionID, rewritten)
+	for k, vv := range resp.Header {
+		canonical := http.CanonicalHeaderKey(k)
+		if canonical == "Content-Length" || canonical == "Content-Encoding" || canonical == "Content-Type" ||
+			canonical == "Cache-Control" || canonical == "Pragma" || canonical == "Vary" {
+			continue
+		}
+		for _, v := range vv {
+			w.Header().Add(k, v)
+		}
+	}
+	playback.WriteHLSManifest(w, r, rewritten)
 }
 
 // maybeStartThrottler reads throttle settings and starts the throttler if enabled.

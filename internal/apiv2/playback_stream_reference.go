@@ -7,6 +7,13 @@ const (
 	playbackMediaHeadOperation = "headPlaybackMedia"
 	playbackManifestOperation  = "getPlaybackManifest"
 	playbackManifestHead       = "headPlaybackManifest"
+
+	// The path-reference HLS routes carry the stream reference once, as a
+	// path segment, so the playlist's relative URIs inherit it instead of
+	// repeating it on every segment line.
+	playbackManifestReferenceOperation = "getPlaybackManifestByReference"
+	playbackManifestReferenceHead      = "headPlaybackManifestByReference"
+	playbackSegmentReferenceOperation  = "getPlaybackSegmentByReference"
 )
 
 // streamReferenceOperations are the delivery routes whose gate chain also
@@ -23,6 +30,10 @@ var streamReferenceOperations = map[string]bool{
 	playbackSegmentOperation:   true,
 	playbackSubtitleOperation:  true,
 	playbackSubtitleHead:       true,
+
+	playbackManifestReferenceOperation: true,
+	playbackManifestReferenceHead:      true,
+	playbackSegmentReferenceOperation:  true,
 }
 
 // streamReferenceGateChain swaps the account authentication at the head of a
