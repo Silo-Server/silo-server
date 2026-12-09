@@ -32,12 +32,12 @@ func TestListFilelessBySeasonIDDB(t *testing.T) {
 	id := func(n int) string { return fmt.Sprintf("%s-s1e%d", seriesID, n) }
 	batchEquivExec(t, pool, `
 		INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, air_date, unlisted)
-		VALUES ($1, $7, $8, 1, 1, 'Aired, has file',       '2099-11-01', false),
-		       ($2, $7, $8, 1, 2, 'Aired, missing',        '2099-11-08', false),
-		       ($3, $7, $8, 1, 3, 'Airs on the day',       '2099-11-15', false),
-		       ($4, $7, $8, 1, 4, 'Future, has file',      '2099-11-22', false),
-		       ($5, $7, $8, 1, 5, 'Future, other order',   '2099-11-29', true),
-		       ($6, $7, $8, 1, 6, 'Future',                '2099-12-06', false),
+		VALUES ($1, $7, $8, 1, 1, 'Has file',              '2099-11-01', false),
+		       ($2, $7, $8, 1, 2, 'No file',               '2099-11-08', false),
+		       ($3, $7, $8, 1, 3, 'No file either',        '2099-11-15', false),
+		       ($4, $7, $8, 1, 4, 'Also has file',         '2099-11-22', false),
+		       ($5, $7, $8, 1, 5, 'Unlisted, no file',     '2099-11-29', true),
+		       ($6, $7, $8, 1, 6, 'Last, no file',         '2099-12-06', false),
 		       ($10, $7, $9, 2, 1, 'Next season',          '2099-12-13', false),
 		       ($11, $7, $8, 1, 7, 'No air date',          NULL,         false)`,
 		id(1), id(2), id(3), id(4), id(5), id(6), seriesID, s1, s2, seriesID+"-s2e1", id(7))
@@ -59,7 +59,7 @@ func TestListFilelessBySeasonIDDB(t *testing.T) {
 	for _, ep := range got {
 		titles = append(titles, ep.Title)
 	}
-	want := []string{"Aired, missing", "Airs on the day", "Future"}
+	want := []string{"No file", "No file either", "Last, no file"}
 	if fmt.Sprint(titles) != fmt.Sprint(want) {
 		t.Fatalf("fileless episodes = %q, want %q", titles, want)
 	}
