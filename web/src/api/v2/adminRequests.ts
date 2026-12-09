@@ -48,14 +48,18 @@ export const isRequestEditorConflict = (error: unknown) =>
  * Why the server refused to delete a request server, or null for any other
  * failure. English keeps the server's explanation with its request count or
  * rule names; other languages get this screen's message for the status, as
- * the generic problem text says nothing about what to do.
+ * the generic problem text says nothing about what to do. The routing
+ * refusal carries no field errors, so a 422 with them (a malformed device
+ * header, say) is some other failure.
  */
 export function requestServerDeleteRefusal(error: unknown): string | null {
   if (!(error instanceof V2ProblemError) || !error.problem.detail) return null;
   const key: MessageKey | undefined =
     error.status === 409 && error.problemType === "conflict"
       ? "web.admin.settings.requests.serverEditor.deleteInProgress"
-      : error.status === 422 && error.problemType === "validation_failed"
+      : error.status === 422 &&
+          error.problemType === "validation_failed" &&
+          !error.problem.errors?.length
         ? "web.admin.settings.requests.serverEditor.deleteRouted"
         : undefined;
   return key ? serverText(key, undefined, error.problem.detail) : null;
