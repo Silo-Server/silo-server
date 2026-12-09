@@ -53,6 +53,61 @@ var (
 	webVersionPattern = regexp.MustCompile(`^[0-9]+[.][0-9]+(?:[.][0-9]+)?(?:[-.][A-Za-z0-9]+)*$`)
 	webOperationsMu   sync.Mutex
 	webOperations     = map[string]*WebComponentOperationStatus{}
+
+	// pinnedWebCommits maps known upstream Jellyfin Web release versions
+	// (without the leading "v") to their verified Git commit SHAs on
+	// github.com/jellyfin/jellyfin-web. When installing a pinned release, the
+	// cloned tag must resolve to this exact commit before patching or running
+	// npm, so a moved upstream tag cannot execute arbitrary build scripts.
+	pinnedWebCommits = map[string]string{
+		"10.11.0":  "fa7831bd1fd72e61b3133d2234832201d6dc803e",
+		"10.11.1":  "b9fdc61b6d838b0b5042664428e96d8885cefcb5",
+		"10.11.2":  "933e1b255bcd734ce1f14f0dc12c47d470d4da42",
+		"10.11.3":  "8cc49df6257e495bab40ff53fc07f89ae13b082a",
+		"10.11.4":  "cacb660ff8384e223c303b22f7f5299e4951e4bd",
+		"10.11.5":  "ae58599bd0e97f2bccb723bb70f0920d50ad361b",
+		"10.11.6":  "ea2abad3e1671473d352b3ccf06f616c61ec9381",
+		"10.11.7":  "29a6a0fd50862615f8e88fefbeee35957a5ed051",
+		"10.11.8":  "6b6d7e5996b26a2f4191b37369b3283e2a0d36bb",
+		"10.11.9":  "ec519022e29fee29cef025b8e381a2982488a286",
+		"10.11.10": "d7ea808aeb98aa2be4f87d3b23890e5bd969fc26",
+		"10.11.11": "35c0793ece3adbd247eab290ae1effab851f3d37",
+		"12.0":     "0e83c6a724b31f3e9b5a499244331a288c060a4a",
+		"12.1":     "fae41f33eb7cd636a9ef68984adb82bb247a6e1b",
+		"12.2":     "61b1f890365ad15138e943e694af723c1d47df2a",
+		"12.3":     "c06cb17b274c10f9015412305edb0afdc010ae7a",
+		"12.4":     "0a580ce8df89282dfd120b6d5efb8e106da23bd5",
+	}
+
+	// webInstallEnvNames are the server environment variables forwarded to the
+	// Jellyfin Web installer's git and npm subprocesses. Everything else,
+	// including DATABASE_URL, SECRET_KEY, REDIS_URL, and storage or API
+	// tokens, stays with the server so package lifecycle scripts and build
+	// plugins cannot read them. The list covers locating executables,
+	// user/temp/home directories, time zone and locale, CA certificates,
+	// outbound proxies, and npm registry configuration.
+	webInstallEnvNames = map[string]bool{
+		"PATH":                true,
+		"HOME":                true,
+		"USER":                true,
+		"LOGNAME":             true,
+		"TMPDIR":              true,
+		"TEMP":                true,
+		"TMP":                 true,
+		"TZ":                  true,
+		"LANG":                true,
+		"SSL_CERT_FILE":       true,
+		"SSL_CERT_DIR":        true,
+		"NODE_EXTRA_CA_CERTS": true,
+		"HTTP_PROXY":          true,
+		"HTTPS_PROXY":         true,
+		"NO_PROXY":            true,
+		"http_proxy":          true,
+		"https_proxy":         true,
+		"no_proxy":            true,
+		"npm_config_registry": true,
+		"NPM_CONFIG_REGISTRY": true,
+	}
 )
 
 type WebComponentState string
@@ -579,8 +634,8 @@ func installWebComponentLocked(ctx context.Context, opts WebComponentInstallOpti
 		writeWebInstallError(root, err)
 		return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), err
 	}
-	reportProgress(WebComponentOperationDownloading, 25, "Download complete; resolving Jellyfin Web revision")
-	commitSHA, err := commandOutput(ctx, srcDir, "git", "rev-parse", "HEAD")
+	reportProgress(WebComponentOperationDownloading, 25, "Download complete; verifying Jellyfin Web revision")
+	commitSHA, err := resolveVerifiedWebCommit(ctx, srcDir, version)
 	if err != nil {
 		writeWebInstallError(root, err)
 		return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), err
@@ -1508,9 +1563,56 @@ func appendStatusError(existing, next string) string {
 	return existing + "; " + next
 }
 
+func resolveVerifiedWebCommit(ctx context.Context, srcDir, version string) (string, error) {
+	raw, err := commandOutput(ctx, srcDir, "git", "--git-dir", filepath.Join(srcDir, ".git"), "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return "", err
+	}
+	commitSHA := strings.TrimSpace(raw)
+	if commitSHA == "" {
+		return "", errors.New("jellyfin-web revision is empty")
+	}
+	if err := verifyPinnedWebCommit(version, commitSHA); err != nil {
+		return "", err
+	}
+	return commitSHA, nil
+}
+
+func verifyPinnedWebCommit(version, commitSHA string) error {
+	normalized := normalizeWebVersion(version)
+	expected, pinned := pinnedWebCommits[normalized]
+	if !pinned {
+		return nil
+	}
+	actual := strings.ToLower(strings.TrimSpace(commitSHA))
+	if actual != expected {
+		return fmt.Errorf("jellyfin-web v%s resolved to commit %q, expected pinned commit %q", normalized, actual, expected)
+	}
+	return nil
+}
+
+// webInstallBaseEnv returns the allowlisted subset of environ for Jellyfin Web
+// installer subprocesses, plus GIT_TERMINAL_PROMPT=0 so git never blocks on
+// interactive credential prompts. It never returns nil because a nil
+// exec.Cmd.Env inherits the parent's whole environment.
+func webInstallBaseEnv(environ []string) []string {
+	env := []string{}
+	for _, kv := range environ {
+		name, _, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		if webInstallEnvNames[name] || strings.HasPrefix(name, "LC_") {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "GIT_TERMINAL_PROMPT=0")
+}
+
 func commandOutput(ctx context.Context, dir, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	cmd.Env = webInstallBaseEnv(os.Environ())
 	out, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError
@@ -1569,7 +1671,7 @@ func webInstallCommandRunner(cacheDir, preloadPath string) func(context.Context,
 		name := strings.Join(argv, " ")
 		cmd := procgroup.CommandContext(ctx, argv[0], argv[1:]...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "npm_config_cache="+cacheDir, "NODE_OPTIONS="+nodeOptions)
+		cmd.Env = append(webInstallBaseEnv(os.Environ()), "npm_config_cache="+cacheDir, "NODE_OPTIONS="+nodeOptions)
 		if stdin != "" {
 			cmd.Stdin = strings.NewReader(stdin)
 		}

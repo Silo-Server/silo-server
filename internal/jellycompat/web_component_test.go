@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 func seedWebSeekSources(t *testing.T, root string) {
@@ -255,5 +257,128 @@ func TestStartWebComponentInstallStopsWhenTheServerStops(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("install still running 5s after the server stopped")
+	}
+}
+
+func createWebFixtureGitRepo(t *testing.T, tag string) (string, string) {
+	t.Helper()
+	repoDir := t.TempDir()
+	seedWebSeekSources(t, repoDir)
+	if err := os.WriteFile(filepath.Join(repoDir, "LICENSE"), []byte("GPL-2.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repoDir, "package.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		cmd.Dir = repoDir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	runGit("init", "-q")
+	runGit("add", ".")
+	runGit("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "fixture")
+	runGit("tag", tag)
+	return repoDir, runGit("rev-parse", "HEAD")
+}
+
+func webInstallFixtureRunner(repoDir string, npmCalled *bool) func(context.Context, string, []string, string) error {
+	return func(ctx context.Context, dir string, argv []string, _ string) error {
+		if len(argv) >= 2 && argv[0] == "git" && argv[1] == "clone" {
+			args := append([]string{"-c", "protocol.file.allow=always"}, argv[1:]...)
+			for i, arg := range args {
+				if arg == DefaultWebSourceURL {
+					args[i] = "file://" + repoDir
+				}
+			}
+			cmd := exec.CommandContext(ctx, "git", args...)
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				return errors.New(strings.TrimSpace(string(out)))
+			}
+			return nil
+		}
+		if len(argv) > 0 && argv[0] == webNPMExecutable {
+			*npmCalled = true
+			for _, arg := range argv {
+				if arg == "build:production" {
+					distDir := filepath.Join(dir, "dist")
+					if err := os.MkdirAll(distDir, 0o755); err != nil {
+						return err
+					}
+					return os.WriteFile(filepath.Join(distDir, "index.html"), []byte("<!doctype html>\n"), 0o644)
+				}
+			}
+			return nil
+		}
+		return nil
+	}
+}
+
+func TestInstallWebComponentRejectsMismatchedPinnedCommit(t *testing.T) {
+	version := config.DefaultJellyfinWebVersion
+	repoDir, _ := createWebFixtureGitRepo(t, "v"+version)
+	root := t.TempDir()
+	var npmCalled bool
+
+	_, err := InstallWebComponent(t.Context(), WebComponentInstallOptions{
+		InstallRoot: root,
+		Version:     version,
+		RunCommand:  webInstallFixtureRunner(repoDir, &npmCalled),
+	})
+	if err == nil {
+		t.Fatalf("InstallWebComponent(%q) succeeded for unverified commit; want pin mismatch error", version)
+	}
+	if !strings.Contains(err.Error(), "expected pinned commit") {
+		t.Fatalf("InstallWebComponent(%q) error = %v, want pinned commit mismatch", version, err)
+	}
+	if npmCalled {
+		t.Fatal("npm ran despite commit pin mismatch")
+	}
+	status := webComponentStatus(root, ManagedWebInstallPath(root), version, DefaultWebSourceURL)
+	if status.WebState != WebComponentFailed {
+		t.Fatalf("status.WebState = %q, want %q", status.WebState, WebComponentFailed)
+	}
+	entries, readErr := os.ReadDir(root)
+	if readErr != nil {
+		t.Fatalf("read install root: %v", readErr)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".install-") {
+			t.Fatalf("temporary install workspace %q was not cleaned up", entry.Name())
+		}
+	}
+}
+
+func TestInstallWebComponentAllowsUnpinnedCustomVersion(t *testing.T) {
+	const customVersion = "99.0.1"
+	repoDir, wantSHA := createWebFixtureGitRepo(t, "v"+customVersion)
+	root := t.TempDir()
+	var npmCalled bool
+
+	_, err := InstallWebComponent(t.Context(), WebComponentInstallOptions{
+		InstallRoot: root,
+		Version:     customVersion,
+		RunCommand:  webInstallFixtureRunner(repoDir, &npmCalled),
+	})
+	if err != nil {
+		t.Fatalf("InstallWebComponent(%q): %v", customVersion, err)
+	}
+	if !npmCalled {
+		t.Fatal("expected npm commands to run for custom version install")
+	}
+	status := webComponentStatus(root, ManagedWebInstallPath(root), customVersion, DefaultWebSourceURL)
+	if status.WebState != WebComponentInstalled {
+		t.Fatalf("status.WebState = %q, want %q", status.WebState, WebComponentInstalled)
+	}
+	if status.CommitSHA != wantSHA {
+		t.Fatalf("status.CommitSHA = %q, want %q", status.CommitSHA, wantSHA)
 	}
 }
