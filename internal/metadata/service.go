@@ -3078,7 +3078,8 @@ func (s *MetadataService) mergeAndPersist(
 	// An enrichment write carries no artwork, and the image handling below
 	// would read the missing images as "no artwork": it would drop artwork
 	// still waiting to be cached. The item keeps exactly what is stored. Only
-	// a write in the item's own language picks the base row's artwork.
+	// a write in the item's own language picks the base row's artwork; a write
+	// in another language picks artwork for its localization row only.
 	handleArtwork := isCanonicalWrite && !req.enrichmentOnly
 	// The stored artwork the merge and the artwork pass start from. A
 	// correction drops the previous match's, so only the new match fills it;
@@ -3238,7 +3239,8 @@ func (s *MetadataService) mergeAndPersist(
 	// unlocked; clients then load provider artwork straight from providers.
 	keepStored := s.autoCacheImages.Load() || artworkLocked(item)
 
-	if req.enrichmentOnly {
+	// The rebuilt item carries no artwork sources.
+	if !handleArtwork && existingItem != nil {
 		keepStoredArtwork(item, existingItem)
 	}
 
