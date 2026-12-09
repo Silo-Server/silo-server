@@ -437,9 +437,22 @@ func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.hls.warm(ctx, sess, files)
-		w.Header().Set("Content-Type", hlsPlaylistMimeType)
-		w.Header().Set("Cache-Control", hlsCacheControl)
-		http.ServeContent(w, r, hlsPlaylistName, sess.StartedAt, strings.NewReader(string(hlsPlaylist(duration))))
+		header := w.Header()
+		header.Set("Cache-Control", hlsCacheControl+", no-transform")
+		header.Add("Vary", "Accept-Encoding")
+		if modTime := sess.StartedAt; !modTime.IsZero() && !modTime.Equal(time.Unix(0, 0)) {
+			header.Set("Last-Modified", modTime.UTC().Format(http.TimeFormat))
+			if r.Header.Get("If-None-Match") == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+				if ims := r.Header.Get("If-Modified-Since"); ims != "" {
+					if t, err := http.ParseTime(ims); err == nil && !modTime.Truncate(time.Second).After(t) {
+						w.WriteHeader(http.StatusNotModified)
+						return
+					}
+				}
+			}
+		}
+		header.Set("Content-Type", hlsPlaylistMimeType)
+		playback.WriteHLSManifest(w, r, hlsPlaylist(duration))
 		return
 	}
 

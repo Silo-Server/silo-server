@@ -1,6 +1,8 @@
 package abs
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"io"
@@ -8,11 +10,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -158,6 +162,104 @@ func TestABSHLSSweepEndsIdleTranscodes(t *testing.T) {
 	}
 	if status, _, _ := fx.get(t, "/hls/"+sid+"/output.m3u8"); status != http.StatusOK || fx.h.hls.tm.GetTranscodeSession(sid) == nil {
 		t.Fatalf("the open session's playlist = %d and started no transcode", status)
+	}
+}
+
+func TestABSHLSPlaylistCompressesAndRevalidates(t *testing.T) {
+	fx := newHLSFixture(t, nil, 600, 600)
+	sid, _ := fx.play(t, `{"supportedMimeTypes":["audio/mpeg"]}`)["id"].(string)
+	wantRaw := hlsPlaylist(1200)
+
+	rawClient := &http.Client{Transport: &http.Transport{DisableCompression: true}}
+	do := func(method, accept, ims string) (int, http.Header, []byte) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, fx.server.URL+"/hls/"+sid+"/output.m3u8", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if accept != "" {
+			req.Header.Set("Accept-Encoding", accept)
+		}
+		if ims != "" {
+			req.Header.Set("If-Modified-Since", ims)
+		}
+		resp, err := rawClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, resp.Header, body
+	}
+
+	// Browser/zstd request gets compressed payload + Last-Modified + Cache-Control + Content-Length.
+	status, header, body := do(http.MethodGet, "gzip, deflate, br, zstd", "")
+	if status != http.StatusOK || header.Get("Content-Encoding") != "zstd" {
+		t.Fatalf("zstd GET = %d enc=%q", status, header.Get("Content-Encoding"))
+	}
+	if got := header.Get("Content-Length"); got != strconv.Itoa(len(body)) {
+		t.Fatalf("Content-Length = %q, want %d", got, len(body))
+	}
+	if got := header.Get("Cache-Control"); got != hlsCacheControl+", no-transform" {
+		t.Fatalf("Cache-Control = %q, want %q", got, hlsCacheControl+", no-transform")
+	}
+	if got := header.Get("Vary"); got != "Accept-Encoding" {
+		t.Fatalf("Vary = %q, want Accept-Encoding", got)
+	}
+	lastMod := header.Get("Last-Modified")
+	if lastMod == "" {
+		t.Fatal("missing Last-Modified header")
+	}
+	zr, err := zstd.NewReader(bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("zstd.NewReader: %v", err)
+	}
+	decoded, err := io.ReadAll(zr)
+	zr.Close()
+	if err != nil || !bytes.Equal(decoded, wantRaw) {
+		t.Fatalf("decoded zstd playlist mismatch: %v", err)
+	}
+
+	// Gzip-only client (AVPlayer / ExoPlayer) gets gzip + matching HEAD Content-Length.
+	gzStatus, gzHeader, gzBody := do(http.MethodGet, "gzip", "")
+	if gzStatus != http.StatusOK || gzHeader.Get("Content-Encoding") != "gzip" {
+		t.Fatalf("gzip GET = %d enc=%q", gzStatus, gzHeader.Get("Content-Encoding"))
+	}
+	gr, err := gzip.NewReader(bytes.NewReader(gzBody))
+	if err != nil {
+		t.Fatalf("gzip.NewReader: %v", err)
+	}
+	gzDecoded, err := io.ReadAll(gr)
+	_ = gr.Close()
+	if err != nil || !bytes.Equal(gzDecoded, wantRaw) {
+		t.Fatalf("decoded gzip playlist mismatch: %v", err)
+	}
+
+	headStatus, headHeader, headBody := do(http.MethodHead, "gzip", "")
+	if headStatus != http.StatusOK || len(headBody) != 0 || headHeader.Get("Content-Length") != strconv.Itoa(len(gzBody)) {
+		t.Fatalf("HEAD = %d body=%d cl=%q (want 200 empty cl=%d)", headStatus, len(headBody), headHeader.Get("Content-Length"), len(gzBody))
+	}
+
+	// Matching If-Modified-Since returns 304 Not Modified with preserved validators.
+	notModStatus, notModHeader, notModBody := do(http.MethodGet, "zstd", lastMod)
+	if notModStatus != http.StatusNotModified || len(notModBody) != 0 {
+		t.Fatalf("If-Modified-Since(%q) = %d body=%d, want 304 empty", lastMod, notModStatus, len(notModBody))
+	}
+	if notModHeader.Get("Last-Modified") != lastMod || notModHeader.Get("Vary") != "Accept-Encoding" || notModHeader.Get("Cache-Control") != hlsCacheControl+", no-transform" {
+		t.Fatalf("304 headers = %v", notModHeader)
+	}
+
+	// Older If-Modified-Since returns 200.
+	parsedMod, err := http.ParseTime(lastMod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleStatus, _, _ := do(http.MethodGet, "gzip", parsedMod.Add(-time.Minute).UTC().Format(http.TimeFormat))
+	if staleStatus != http.StatusOK {
+		t.Fatalf("older If-Modified-Since = %d, want 200", staleStatus)
 	}
 }
 

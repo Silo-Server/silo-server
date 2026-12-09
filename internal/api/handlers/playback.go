@@ -2709,14 +2709,13 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 			slog.WarnContext(r.Context(), "stream token not forwarded to transcode node", "component", "api", "error", verifyErr, "playback_session_id", sessionID)
 		}
 	}
-	if strings.HasSuffix(path, ".m3u8") {
-		if validToken != "" {
-			// Need plain text here so token re-injection can rewrite segment URIs
-			// before WriteHLSManifest compresses the client-facing response.
-			req.Header.Set("Accept-Encoding", "identity")
-		} else {
-			req.Header.Set("Accept-Encoding", playback.ManifestRelayAcceptEncoding(r))
-		}
+	if strings.HasSuffix(path, ".m3u8") && validToken == "" {
+		// Pass-through relay: advertise the client's supported codings
+		// explicitly so Go's http.Transport does not transparently decompress
+		// and strip Content-Length. When validToken != "", leave Accept-Encoding
+		// unset so http.Transport requests gzip from the node and transparently
+		// decompresses resp.Body before token re-injection and WriteHLSManifest.
+		req.Header.Set("Accept-Encoding", playback.ManifestRelayAcceptEncoding(r))
 	}
 
 	resp, err := transcodeproxy.DoNode(transcodeproxy.NodeClient(), req, transcodeNodeURL, "stream")
