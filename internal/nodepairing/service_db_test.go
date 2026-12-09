@@ -80,7 +80,7 @@ func TestMoveToProvesTheKeyItCommitsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := nodepool.NodeAddress{Mode: mode, URL: placeholder}
-	if err := s.moveTo(ctx, old.NodeID, mac.URL, false, seen); !errors.Is(err, nodepool.ErrAddressNotThisNode) {
+	if _, err := s.moveTo(ctx, old.NodeID, mac.URL, false, seen); !errors.Is(err, nodepool.ErrAddressNotThisNode) {
 		t.Fatalf("move proved by the rotated-out key = %v, want ErrAddressNotThisNode", err)
 	}
 	if node, err := repo.GetByID(ctx, old.NodeID); err != nil || node.URL == mac.URL {
@@ -88,7 +88,7 @@ func TestMoveToProvesTheKeyItCommitsDB(t *testing.T) {
 	}
 
 	answering.Store(current.NodeKey)
-	if err := s.moveTo(ctx, old.NodeID, mac.URL, false, seen); err != nil {
+	if _, err := s.moveTo(ctx, old.NodeID, mac.URL, false, seen); err != nil {
 		t.Fatalf("move proved by the current key = %v", err)
 	}
 	if node, err := repo.GetByID(ctx, old.NodeID); err != nil || node.URL != mac.URL {

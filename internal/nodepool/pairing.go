@@ -251,7 +251,9 @@ func (s *PairingStore) Revoke(ctx context.Context, id string, now time.Time) (bo
 	err = tx.QueryRow(ctx, `UPDATE node_pairings SET revoked_at = coalesce(revoked_at, $2)
 		WHERE id = $1 AND confirmed_at IS NULL RETURNING node_id`, id, now).Scan(&nodeID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		_, err = s.Get(ctx, id)
+		// Read on tx, which holds a connection already: a second one from the
+		// pool could wait forever on a pool this revoke helped exhaust.
+		_, err = scanPairing(tx.QueryRow(ctx, `SELECT `+pairingColumns+` FROM node_pairings WHERE id = $1`, id))
 		return false, err
 	}
 	if err != nil {
@@ -383,12 +385,22 @@ func scanPairingWithHash(row pgx.Row, hash *[]byte) (*Pairing, error) {
 	return &p, nil
 }
 
+// VerifiedNode is what a confirmation proved: the URL the node answered at
+// and the ciphertext of the key it answered with (NodeCheckKey).
+type VerifiedNode struct {
+	URL           string
+	KeyCiphertext string
+}
+
 // ConfirmAndEnable records that the server reached the paired node and
 // enables the node, in one transaction and only while the pairing is still
 // open: a pairing revoked or expired during the check (which can take
-// minutes) stays closed, and its node stays disabled (ErrPairingClosed). The
-// secret stops working.
-func (s *PairingStore) ConfirmAndEnable(ctx context.Context, id string, nodeID int, now time.Time) error {
+// minutes) stays closed, and its node stays disabled (ErrPairingClosed). It
+// also requires the node to still have the URL and key the check verified: a
+// URL an administrator set after the check, or a key rotated since, refuses
+// the confirmation (ErrNodeAddressChanged, ErrNodeKeyChanged), and the node's
+// next report checks it again. The secret stops working.
+func (s *PairingStore) ConfirmAndEnable(ctx context.Context, id string, nodeID int, verified VerifiedNode, now time.Time) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -406,12 +418,18 @@ func (s *PairingStore) ConfirmAndEnable(ctx context.Context, id string, nodeID i
 	// its placeholder with a new key; that redeem holds the pairing row until
 	// it commits, so the URL read here is current.
 	var nodeURL string
-	if err := tx.QueryRow(ctx, `SELECT url FROM stream_nodes WHERE id = $1 AND type = $2 FOR UPDATE`,
-		nodeID, NodeTypeTranscode).Scan(&nodeURL); err != nil {
+	var ciphertext *string
+	if err := tx.QueryRow(ctx, `SELECT url, node_key_ciphertext FROM stream_nodes WHERE id = $1 AND type = $2 FOR UPDATE`,
+		nodeID, NodeTypeTranscode).Scan(&nodeURL, &ciphertext); err != nil {
 		return ErrNodeNotFound
 	}
-	if IsPlaceholderURL(nodeURL) {
+	switch {
+	case IsPlaceholderURL(nodeURL):
 		return ErrPairingRedeemedAgain
+	case nodeURL != verified.URL:
+		return ErrNodeAddressChanged
+	case ciphertext == nil || *ciphertext != verified.KeyCiphertext:
+		return ErrNodeKeyChanged
 	}
 	if _, err := tx.Exec(ctx, `UPDATE stream_nodes SET enabled = true WHERE id = $1`, nodeID); err != nil {
 		return err

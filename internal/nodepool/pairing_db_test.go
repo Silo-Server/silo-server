@@ -3,8 +3,11 @@ package nodepool
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func cleanupPairing(t *testing.T, s *PairingStore, repo *Repository, id string) {
@@ -58,7 +61,7 @@ func TestPairingRedeemAndConfirmDB(t *testing.T) {
 		t.Fatalf("another install's redeem = %v, want ErrPairingClaimed", err)
 	}
 	// Still on its placeholder: neither the check nor an administrator enables it.
-	if err := store.ConfirmAndEnable(ctx, p.ID, first.NodeID, now); !errors.Is(err, ErrPairingRedeemedAgain) {
+	if err := store.ConfirmAndEnable(ctx, p.ID, first.NodeID, VerifiedNode{}, now); !errors.Is(err, ErrPairingRedeemedAgain) {
 		t.Fatalf("confirm on the placeholder URL = %v, want ErrPairingRedeemedAgain", err)
 	}
 	if _, err := repo.Update(ctx, first.NodeID, UpdateNodeInput{Enabled: new(true)}); !errors.Is(err, ErrInvalidNodeInput) {
@@ -68,7 +71,7 @@ func TestPairingRedeemAndConfirmDB(t *testing.T) {
 	if removed, err := store.Revoke(ctx, p.ID, now); err != nil || !removed {
 		t.Fatalf("revoke = %v, %v; want its disabled node deleted", removed, err)
 	}
-	if err := store.ConfirmAndEnable(ctx, p.ID, first.NodeID, now); !errors.Is(err, ErrPairingClosed) {
+	if err := store.ConfirmAndEnable(ctx, p.ID, first.NodeID, VerifiedNode{}, now); !errors.Is(err, ErrPairingClosed) {
 		t.Fatalf("confirm after revoke = %v, want ErrPairingClosed", err)
 	}
 	if node, _ := repo.GetByID(ctx, first.NodeID); node != nil {
@@ -103,7 +106,8 @@ func TestPairingRedeemAndConfirmDB(t *testing.T) {
 // The address commit is refused when the node's key or address changed after
 // the check, and takes no URL another row already has. The server's own move
 // and a URL the node declares keep an automatic node automatic; an
-// administrator's URL pins it, so the address follow can't undo it.
+// administrator's URL pins it, so the address follow can't undo it, and a
+// confirmation enables the node only at the URL its check reached.
 func TestCommitAddressFencedDB(t *testing.T) {
 	pool := nodeKeyTestPool(t)
 	ctx := t.Context()
@@ -144,7 +148,8 @@ func TestCommitAddressFencedDB(t *testing.T) {
 		t.Fatalf("commit onto a proxy's URL = %v, want ErrTranscodeNodeURLTaken", err)
 	}
 
-	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: nodeKeyTestURL("paired-free"), KeyCiphertext: fence, Seen: seen}, now); err != nil {
+	checked := nodeKeyTestURL("paired-free")
+	if err := store.CommitAddress(ctx, AddressCommit{NodeID: redeemed.NodeID, URL: checked, KeyCiphertext: fence, Seen: seen}, now); err != nil {
 		t.Fatal(err)
 	}
 	if got := address(); got.Mode != AddressModeAutomatic {
@@ -187,4 +192,45 @@ func TestCommitAddressFencedDB(t *testing.T) {
 	if got := address(); got.Mode != AddressModePinned {
 		t.Fatalf("after an administrator's URL the address mode is %q, want %q", got.Mode, AddressModePinned)
 	}
+
+	// The confirmation of the URL the check reached doesn't enable the node
+	// at the administrator's URL nobody checked; one that reached that URL
+	// does.
+	if err := store.ConfirmAndEnable(ctx, p.ID, redeemed.NodeID, VerifiedNode{URL: checked, KeyCiphertext: fence}, now); !errors.Is(err, ErrNodeAddressChanged) {
+		t.Fatalf("confirm after the URL changed = %v, want ErrNodeAddressChanged", err)
+	}
+	if node, err := repo.GetByID(ctx, redeemed.NodeID); err != nil || node.Enabled {
+		t.Fatalf("a refused confirmation enabled the node (%v)", err)
+	}
+	if err := store.ConfirmAndEnable(ctx, p.ID, redeemed.NodeID, VerifiedNode{URL: adminURL, KeyCiphertext: fence}, now); err != nil {
+		t.Fatalf("confirm at the administrator's URL: %v", err)
+	}
+	if node, err := repo.GetByID(ctx, redeemed.NodeID); err != nil || !node.Enabled {
+		t.Fatalf("a confirmation at the node's URL left it disabled (%v)", err)
+	}
+
+	// Revoking a confirmed pairing changes nothing, also on a pool with one
+	// connection, which the revoke itself holds.
+	if removed, err := revokeOnOneConnection(t, p.ID, now); err != nil || removed {
+		t.Fatalf("revoking a confirmed pairing = %v, %v; want nothing removed and no error", removed, err)
+	}
+}
+
+// revokeOnOneConnection revokes pairing id through a pool of one connection,
+// giving up after 10 seconds where the revoke waits for a second one.
+func revokeOnOneConnection(t *testing.T, id string, now time.Time) (bool, error) {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(os.Getenv("SILO_TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	return NewPairingStore(pool, testDataCipher(t)).Revoke(ctx, id, now)
 }

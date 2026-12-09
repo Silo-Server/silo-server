@@ -46,6 +46,12 @@ ALTER TABLE public.stream_nodes
     ADD COLUMN address_check_ok boolean;
 
 -- +goose Down
+-- Without node_pairings nothing would ever delete the disabled placeholder
+-- nodes of unfinished pairings, or their keys: delete them as revoking does.
+DELETE FROM public.stream_nodes
+WHERE enabled = false
+  AND id IN (SELECT node_id FROM public.node_pairings WHERE confirmed_at IS NULL AND node_id IS NOT NULL);
+
 ALTER TABLE public.stream_nodes
     DROP COLUMN IF EXISTS address_check_ok,
     DROP COLUMN IF EXISTS address_checked_at,
