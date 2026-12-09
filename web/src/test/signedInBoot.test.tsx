@@ -221,20 +221,19 @@ describe("app boot request budget", () => {
       unauthorized: 0,
       refreshes: 1,
       duplicateGets: 0,
-      // Includes the images capability read (which sizes artwork requests on
-      // cold visits), and excludes playback capabilities / bandwidth probing
-      // until the viewer enters playback.
-      total: 14,
+      // Includes the speed test schedule's capabilities read, which keeps the
+      // connection reading current for a playback start in the first seconds,
+      // and the images capability read, which sizes artwork requests.
+      total: 15,
     });
     // Home starts loading as soon as the token is back, beside the account read.
     const waveOf = (operation: string) =>
       server.requests.find((request) => request.operation?.startsWith(operation))?.wave;
     expect(waveOf("GET /api/v2/home/layout"), log).toBe(waveOf("GET /api/v2/account/me"));
-    // Bandwidth probing and playback capability reads stay deferred until playback intent.
-    expect(waveOf("GET /api/v2/playback/capabilities"), log).toBeUndefined();
-    expect(waveOf("GET /api/v2/playback/connection"), log).toBeUndefined();
-    expect(waveOf("GET /api/v2/playback/bandwidth-probe"), log).toBeUndefined();
-    // Artwork capabilities never hold up the first screen.
+    // The connection reading and the artwork sizes never hold up the first screen.
+    expect(waveOf("GET /api/v2/playback/capabilities")!, log).toBeGreaterThan(
+      waveOf("GET /api/v2/home/layout")!,
+    );
     expect(waveOf("GET /api/v2/images/capabilities")!, log).toBeGreaterThan(
       waveOf("GET /api/v2/home/layout")!,
     );
@@ -468,32 +467,12 @@ describe("app boot request budget", () => {
     await switchTabAway(server, 2 * 60_000);
     const afterAbsence = sinceBoot();
     const log = describeRequests(afterAbsence);
-    expect(measureBoot(afterAbsence), log).toMatchObject({
-      unauthorized: 0,
-      duplicateGets: 0,
-      // Only account/me, events/ws-ticket, and home/layout run after a 2m absence;
-      // fresh queries (staleTime 5m/30m/Infinity) stay quiet.
-      total: 3,
-    });
+    expect(measureBoot(afterAbsence), log).toMatchObject({ unauthorized: 0, duplicateGets: 0 });
     for (const operation of ["GET /api/v2/home/layout", "POST /api/v2/events/ws-ticket"]) {
       expect(
         afterAbsence.filter((request) => request.operation === operation),
         log,
       ).toHaveLength(1);
-    }
-    // Long-lived fresh queries (staleTime 5m/30m/Infinity) must not be hammered
-    // on a >60s tab return.
-    for (const operation of [
-      "GET /api/v2/theme/branding",
-      "GET /api/v2/settings/contract/capabilities",
-      "GET /api/v2/settings/values/effective",
-      "GET /api/v2/images/capabilities",
-      "GET /api/v2/playback/capabilities",
-    ]) {
-      expect(
-        afterAbsence.filter((request) => request.operation === operation),
-        log,
-      ).toHaveLength(0);
     }
   });
 

@@ -54,21 +54,12 @@ export class ProbeMeter {
   private done?: ProbeOutcome;
   readonly limits: ModeLimits;
 
-  /**
-   * `targetKbps` stops a quick test early; the accurate test ignores it.
-   * `requestBytes` narrows the transfer size the meter expects to complete when
-   * the caller bounded the probe request below the mode's default limit.
-   */
+  /** `targetKbps` stops a quick test early; the accurate test ignores it. */
   constructor(
     readonly mode: ProbeMode,
     private readonly targetKbps?: number,
-    requestBytes?: number,
   ) {
-    const base = PROBE_MODES[mode];
-    this.limits =
-      requestBytes !== undefined && requestBytes > 0 && requestBytes < base.bytes
-        ? { ...base, bytes: requestBytes }
-        : base;
+    this.limits = PROBE_MODES[mode];
   }
 
   /** The outcome once the test has stopped. */

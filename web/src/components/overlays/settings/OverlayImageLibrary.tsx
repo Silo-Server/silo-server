@@ -135,13 +135,7 @@ export function OverlayImageLibrary({
               className="border-border/60 flex items-center gap-2 rounded-lg border p-2"
             >
               <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-slate-700 to-slate-900 p-1">
-                <img
-                  src={image.url}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className="max-h-full max-w-full object-contain"
-                />
+                <img src={image.url} alt="" className="max-h-full max-w-full object-contain" />
               </span>
               {/* The outer span keeps the delete button at the end; the name keeps its
                   start when cut, in either script. */}

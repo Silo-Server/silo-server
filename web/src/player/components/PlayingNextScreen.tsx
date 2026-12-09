@@ -192,20 +192,18 @@ function PlayingNextContent({
       transition={{ duration: 0.5 }}
       className="hud fixed inset-0 z-50 flex flex-col text-white"
     >
-      {/* Atmospheric blurred background: reuse the decoded thumbhash so blur-3xl
-          does not download a full-resolution episode still purely to blur it away. */}
+      {/* Atmospheric blurred background */}
       <div className="absolute inset-0 -z-10 overflow-hidden">
-        {blurPlaceholder ? (
-          <img
-            src={blurPlaceholder}
-            alt=""
-            className="h-full w-full scale-110 object-cover blur-3xl brightness-[0.15] saturate-150"
-          />
-        ) : episodeStillUrl ? (
+        {episodeStillUrl ? (
           <img
             src={episodeStillUrl}
             alt=""
-            decoding="async"
+            className="h-full w-full scale-110 object-cover blur-3xl brightness-[0.15] saturate-150"
+          />
+        ) : blurPlaceholder ? (
+          <img
+            src={blurPlaceholder}
+            alt=""
             className="h-full w-full scale-110 object-cover blur-3xl brightness-[0.15] saturate-150"
           />
         ) : null}
@@ -563,7 +561,7 @@ function OnDeckCarousel({
                       title: <LineTitle>{titledEpisode}</LineTitle>,
                     })
                   : episodeMeta;
-            const thumbnailUrl = detail.backdrop_url || detail.poster_url;
+            const thumbnailUrl = detail.backdrop_url ?? detail.poster_url;
             const progressPercent =
               item.progress.duration_seconds > 0
                 ? (item.progress.position_seconds / item.progress.duration_seconds) * 100
@@ -590,7 +588,6 @@ function OnDeckCarousel({
                         alt={title}
                         className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                         loading="lazy"
-                        decoding="async"
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center bg-white/5 text-xs text-[var(--hud-ash)]">

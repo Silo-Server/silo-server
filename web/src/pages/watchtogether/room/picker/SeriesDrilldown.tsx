@@ -119,7 +119,6 @@ function EpisodeStill({ episode, hidden }: { episode: EpisodeListItem; hidden: b
           src={episode.still_url}
           alt=""
           loading="lazy"
-          decoding="async"
           onLoad={() => setLoaded(true)}
           className={cn(
             "h-full w-full object-cover transition-opacity duration-300",

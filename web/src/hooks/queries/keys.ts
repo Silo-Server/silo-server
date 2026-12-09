@@ -261,10 +261,7 @@ export const libraryKeys = {
 
 export const progressKeys = {
   all: ["progress"] as const,
-  lists: () => ["progress", "list"] as const,
   list: (status?: string, libraryId?: number) => ["progress", "list", status, libraryId] as const,
-  onDecks: () => ["progress", "on-deck"] as const,
-  onDeck: (libraryId?: number) => ["progress", "on-deck", libraryId] as const,
 };
 
 export const deviceKeys = {

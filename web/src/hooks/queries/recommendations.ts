@@ -52,10 +52,7 @@ export function useDiscover() {
   return useQuery({
     queryKey: recKeys.discover(),
     queryFn: ({ signal }): Promise<DiscoverResponse> =>
-      v2("GET /api/v2/recommendations/discover", {
-        query: artworkQuery("row"),
-        signal,
-      }).then(discoverFromV2),
+      v2("GET /api/v2/recommendations/discover", { signal }).then(discoverFromV2),
     staleTime: 300_000,
   });
 }
@@ -88,7 +85,7 @@ export function useRecommendationSection(kind: string | undefined, key?: string)
     queryFn: ({ signal }): Promise<RecommendationSectionResponse> =>
       v2("GET /api/v2/recommendations/section/{kind}", {
         path: { kind: sectionKind ?? "for-you-main" },
-        query: { key, ...artworkQuery("grid") },
+        query: { key },
         signal,
       }).then(recommendationSectionFromV2),
     staleTime: 300_000,
@@ -100,10 +97,7 @@ export function useRecentlyAdded(days?: number) {
   return useQuery({
     queryKey: [...recKeys.all, "recently-added", days ?? 14],
     queryFn: ({ signal }): Promise<RecommendationResponse> =>
-      v2("GET /api/v2/recommendations/recently-added", {
-        query: { days, ...artworkQuery("row") },
-        signal,
-      }).then(cardList),
+      v2("GET /api/v2/recommendations/recently-added", { query: { days }, signal }).then(cardList),
     staleTime: 600_000,
   });
 }

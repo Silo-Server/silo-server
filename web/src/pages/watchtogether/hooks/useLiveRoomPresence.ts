@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ApiClientError } from "@/api/client";
 import { V2ProblemError, V2TransportError } from "@/api/v2/request";
-import { usePageActivity } from "@/hooks/usePageActivity";
 import { getWatchTogetherRoom } from "@/lib/watchTogether";
 import { markRecentRoomEnded, useRecentRooms, type RecentRoom } from "./useRecentRooms";
 
@@ -23,7 +22,6 @@ export interface LiveRoomPresence {
  * the hub stops offering it.
  */
 export function useLiveRoomPresence(): LiveRoomPresence | null {
-  const pageActivity = usePageActivity();
   const recent = useRecentRooms();
   // The newest entry that has not ended. Whether it is recent enough is
   // decided inside the query, where reading the clock is allowed.
@@ -67,8 +65,7 @@ export function useLiveRoomPresence(): LiveRoomPresence | null {
     },
     enabled: candidate !== null,
     staleTime: 60_000,
-    refetchInterval: pageActivity.canApplyRealtimeUpdates ? 60_000 : false,
-    refetchIntervalInBackground: false,
+    refetchInterval: 60_000,
     retry: false,
   });
   return candidate ? (query.data ?? null) : null;

@@ -14,7 +14,6 @@ import {
   ProbeRateLimited,
   testConnectionSpeed,
 } from "@/player/bandwidth-probe";
-import { cachedPlaybackCapabilitiesV2, seedPlaybackCapabilitiesV2 } from "@/player/start-v2";
 
 const TRANSPORT_LABELS: Record<string, MessageKey> = {
   wifi: "web.settings.playbackConnection.transport.wifi",
@@ -53,14 +52,7 @@ function measuredAgo(t: Translate, measuredAt: string, now: number): string {
 function usePlaybackConnection() {
   const capabilities = useQuery({
     queryKey: ["playback", "connection-capabilities"],
-    queryFn: async () => {
-      const cached = cachedPlaybackCapabilitiesV2({ apiBaseUrl: "/api/v2" });
-      if (cached) return cached;
-      const cap = await v2("GET /api/v2/playback/capabilities");
-      seedPlaybackCapabilitiesV2({ apiBaseUrl: "/api/v2" }, cap);
-      return cap;
-    },
-    staleTime: 10 * 60_000,
+    queryFn: () => v2("GET /api/v2/playback/capabilities"),
   });
   const connection = useQuery({
     queryKey: CONNECTION_QUERY_KEY,

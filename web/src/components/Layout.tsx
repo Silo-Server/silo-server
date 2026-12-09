@@ -105,7 +105,6 @@ export default function Layout({ children }: LayoutProps) {
   const navigate = useViewTransitionNavigate();
   const queryClient = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP_MEDIA_QUERY).matches);
   // Tracks whether the mobile header should slide off-screen on scroll.
   // We auto-hide on Calendar to maximize vertical room for the sticky week strip
   // and the day timeline below it. Pulling up restores the header.
@@ -397,16 +396,13 @@ export default function Layout({ children }: LayoutProps) {
 
   // The phone menu has no place on a desktop-width window: its Open menu
   // button is hidden there, and the sidebar it duplicates is showing.
-  // Tracking the breakpoint also keeps AdminActivityIndicator mounted once
-  // rather than duplicating its data observers across mobile and desktop chrome.
   useEffect(() => {
     const desktopMedia = window.matchMedia(DESKTOP_MEDIA_QUERY);
-    const handleBreakpointChange = (event: MediaQueryListEvent) => {
-      setIsDesktop(event.matches);
+    const closeMobileNavigation = (event: MediaQueryListEvent) => {
       if (event.matches) setMobileOpen(false);
     };
-    desktopMedia.addEventListener("change", handleBreakpointChange);
-    return () => desktopMedia.removeEventListener("change", handleBreakpointChange);
+    desktopMedia.addEventListener("change", closeMobileNavigation);
+    return () => desktopMedia.removeEventListener("change", closeMobileNavigation);
   }, []);
 
   return (
@@ -491,7 +487,7 @@ export default function Layout({ children }: LayoutProps) {
               >
                 <Search className="h-5 w-5" />
               </ViewTransitionLink>
-              {showAdminActivity && !isDesktop && <AdminActivityIndicator />}
+              {showAdminActivity && <AdminActivityIndicator />}
               <Link
                 to="/settings"
                 aria-label={t("web.shell.layout.profileSettings", {
@@ -553,7 +549,7 @@ export default function Layout({ children }: LayoutProps) {
 
         {/* Desktop admin activity indicator (top-right below any impersonation
             banner, hidden on mobile) */}
-        {showAdminActivity && isDesktop && (
+        {showAdminActivity && (
           <div className="fixed end-5 top-[calc(1.5rem+var(--impersonation-banner-height))] z-40 hidden lg:block">
             <AdminActivityIndicator />
           </div>

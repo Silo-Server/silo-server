@@ -61,7 +61,6 @@ import type { FileVersion, PlaybackVariant } from "@/api/types";
 import { canReportIssues, type IssueTarget, type IssueTargetKind } from "@/api/v2/issues";
 import { ReportProblemDialog } from "@/components/issues/ReportProblemDialog";
 import { useIssueStatus } from "@/hooks/queries/issues";
-import { useIntentPrefetch } from "@/hooks/useIntentPrefetch";
 import {
   fetchWatchDetail,
   type RedetectMarkersKind,
@@ -548,29 +547,27 @@ export default function ActionBar({
       selectedVersion,
     ],
   );
-  // Prefetch the watch detail payload once the viewer shows intent to Play
-  // (pointer settles on Play, keyboard focus rests, or pointer presses down),
-  // honoring Save-Data / 2G via useIntentPrefetch so sweeping past Play to
-  // Favorite/Watchlist never fires a speculative GET /api/v2/watch/{id}.
-  const watchPrefetchTarget = useMemo(() => {
-    if (!playHref) return null;
-    const parsed = parseWatchHref(playHref);
-    if (!parsed) return null;
-    const targetFileId = selectedVersion?.file_id ?? parsed.fileId;
-    return `watch:${parsed.contentId}:${targetFileId ?? ""}:${parsed.libraryId ?? ""}`;
-  }, [playHref, selectedVersion?.file_id]);
-  const prefetchPlayback = useCallback(async () => {
+  // Prefetch the watch detail payload when the viewer reaches for Play, so the
+  // click can open the player and dispatch POST /api/v2/playback/start without
+  // a blocking watch-detail round trip. Doing it on intent rather than on mount
+  // keeps browsing from costing a watch-detail read for every page viewed. The
+  // player chunk is already warmed after sign-in (HOT_ROUTE_CHUNKS).
+  const prefetchPlayback = useCallback(() => {
     if (!playHref) return;
     const parsed = parseWatchHref(playHref);
     if (!parsed) return;
     const targetFileId = selectedVersion?.file_id ?? parsed.fileId;
-    await queryClient.prefetchQuery({
+    void queryClient.prefetchQuery({
       queryKey: itemKeys.watchDetail(parsed.contentId, targetFileId, parsed.libraryId),
       queryFn: () => fetchWatchDetail(parsed.contentId, targetFileId, parsed.libraryId),
       staleTime: 15_000,
     });
   }, [playHref, queryClient, selectedVersion?.file_id]);
-  const playIntentHandlers = useIntentPrefetch(watchPrefetchTarget, prefetchPlayback, "intent");
+  const playIntentHandlers = {
+    onPointerEnter: prefetchPlayback,
+    onPointerDown: prefetchPlayback,
+    onFocus: prefetchPlayback,
+  };
 
   const handleResumePlayback = () => {
     if (!playHref) return;

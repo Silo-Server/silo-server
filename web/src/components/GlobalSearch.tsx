@@ -160,7 +160,6 @@ function GlobalSearchResultRow({
               alt=""
               className={`h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"}`}
               loading="lazy"
-              decoding="async"
               onLoad={onLoad}
               onError={onError}
             />
@@ -270,7 +269,6 @@ function GlobalSearchPersonRow({
               alt=""
               className={`absolute inset-0 h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"}`}
               loading="lazy"
-              decoding="async"
               onLoad={onLoad}
               onError={onError}
             />

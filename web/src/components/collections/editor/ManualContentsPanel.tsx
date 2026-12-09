@@ -330,13 +330,7 @@ function TitleSearch({
 
 function Poster({ url }: { url?: string }) {
   return url ? (
-    <img
-      src={url}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      className="bg-muted aspect-[2/3] w-9 shrink-0 rounded-md object-cover"
-    />
+    <img src={url} alt="" className="bg-muted aspect-[2/3] w-9 shrink-0 rounded-md object-cover" />
   ) : (
     <span aria-hidden className="bg-muted aspect-[2/3] w-9 shrink-0 rounded-md" />
   );

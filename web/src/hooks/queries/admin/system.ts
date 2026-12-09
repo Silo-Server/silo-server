@@ -6,7 +6,6 @@ import {
 } from "@/api/client";
 import { v2 } from "@/api/v2/request";
 import type { NodeDetectedBackend } from "@/api/types";
-import { usePageActivity } from "@/hooks/usePageActivity";
 import { adminKeys } from "../keys";
 
 /**
@@ -85,7 +84,6 @@ export function useBuildInfo() {
  * same "not being sampled" state it uses for a non-Linux host.
  */
 export function useSystemResources(enabled = true) {
-  const pageActivity = usePageActivity();
   const capabilities = useQuery({
     queryKey: [...adminKeys.systemResources(), "capabilities"],
     queryFn: () => v2("GET /api/v2/admin/system/resources/capabilities"),
@@ -100,8 +98,7 @@ export function useSystemResources(enabled = true) {
       capabilities.data?.state === "available" && capabilities.data.instance_attribution
         ? data
         : { ...data, attribution: undefined },
-    refetchInterval: pageActivity.canApplyRealtimeUpdates ? SYSTEM_RESOURCES_REFRESH_MS : false,
-    refetchIntervalInBackground: false,
+    refetchInterval: SYSTEM_RESOURCES_REFRESH_MS,
     staleTime: SYSTEM_RESOURCES_REFRESH_MS,
     retry: false,
     enabled,

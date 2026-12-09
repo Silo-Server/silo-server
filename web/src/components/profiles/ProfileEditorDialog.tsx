@@ -569,8 +569,6 @@ function ProfileEditorForm({
                     <img
                       src={preset.previewUrl}
                       alt={preset.label}
-                      loading="lazy"
-                      decoding="async"
                       className="block h-full w-full object-cover"
                     />
                   </div>

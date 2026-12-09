@@ -258,8 +258,6 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
           <img
             src={session.poster_url}
             alt={session.media_title}
-            loading="lazy"
-            decoding="async"
             className={`h-full w-full object-cover transition-opacity ${session.is_paused ? "opacity-45" : ""}`}
           />
         ) : (

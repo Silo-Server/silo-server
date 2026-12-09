@@ -1001,7 +1001,6 @@ describe("RealtimeEventsProvider", () => {
     expect(refetchQueries).toHaveBeenCalledTimes(1);
     expect(refetchQueries).toHaveBeenCalledWith({
       type: "active",
-      stale: true,
       predicate: expect.any(Function),
     });
   });
@@ -1365,7 +1364,7 @@ describe("RealtimeEventsProvider", () => {
   });
 
   describe("hidden page", () => {
-    const catchUp = { type: "active", stale: true, predicate: expect.any(Function) };
+    const catchUp = { type: "active", predicate: expect.any(Function) };
 
     function setPage({ visible, frozen = false }: { visible: boolean; frozen?: boolean }) {
       mockState.pageActivity = {
@@ -1629,42 +1628,6 @@ describe("RealtimeEventsProvider", () => {
       } finally {
         mockState.user = signedInUser;
       }
-    });
-
-    it("refetches only stale active queries on >60s tab return and leaves fresh queries alone", async () => {
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const freshFn = vi.fn().mockResolvedValue("fresh");
-      const staleFn = vi.fn().mockResolvedValue("stale");
-      const { rerender } = await renderProvider(
-        client,
-        <>
-          <Observe queryKey={["fresh-forever"]} queryFn={freshFn} staleTime={Infinity} />
-          <Observe queryKey={["short-stale"]} queryFn={staleFn} staleTime={30_000} />
-        </>,
-      );
-      await act(async () => {
-        await Promise.resolve();
-      });
-      expect(freshFn).toHaveBeenCalledTimes(1);
-      expect(staleFn).toHaveBeenCalledTimes(1);
-
-      await act(async () => {
-        setPage({ visible: false });
-        rerender();
-      });
-      await act(async () => {
-        vi.advanceTimersByTime(HIDDEN_EVENTS_SOCKET_GRACE_MS);
-      });
-      await act(async () => {
-        setPage({ visible: true });
-        rerender();
-      });
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      expect(freshFn).toHaveBeenCalledTimes(1);
-      expect(staleFn).toHaveBeenCalledTimes(2);
     });
   });
 

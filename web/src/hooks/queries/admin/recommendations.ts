@@ -1,27 +1,14 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { v2 } from "@/api/v2/request";
-import { usePageActivity } from "@/hooks/usePageActivity";
 import { t } from "@/i18n";
 import { adminKeys } from "../keys";
 import { toast } from "sonner";
 
 export function useRecommendationsStatus() {
-  const pageActivity = usePageActivity();
   return useQuery({
     queryKey: adminKeys.recommendationsStatus(),
     queryFn: () => v2("GET /api/v2/admin/recommendations/status"),
-    refetchInterval: (query) => {
-      if (!pageActivity.canApplyRealtimeUpdates) return false;
-      const data = query.state.data;
-      const hasActiveJob =
-        Boolean(data?.embeddings.running) ||
-        Boolean(data?.taste_profiles.running) ||
-        Boolean(data?.cowatch.running) ||
-        Boolean(data?.recommendations.running) ||
-        (data?.stale_sweep.pending ?? 0) > 0;
-      return hasActiveJob ? 5_000 : false;
-    },
-    refetchIntervalInBackground: false,
+    refetchInterval: 5000,
   });
 }
 

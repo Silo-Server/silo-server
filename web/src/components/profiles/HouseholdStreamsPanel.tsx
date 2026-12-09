@@ -68,13 +68,7 @@ function StreamRow({ session }: { session: AdminSession }) {
     <div className="border-border flex gap-3 rounded-md border px-3 py-3 sm:px-4">
       <div className="bg-muted h-14 w-10 shrink-0 overflow-hidden rounded">
         {session.poster_url ? (
-          <img
-            src={session.poster_url}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-cover"
-          />
+          <img src={session.poster_url} alt="" className="h-full w-full object-cover" />
         ) : null}
       </div>
 

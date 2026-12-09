@@ -485,8 +485,6 @@ export default function MatchItemDialog({
                               <img
                                 src={candidate.image_url}
                                 alt=""
-                                loading="lazy"
-                                decoding="async"
                                 className="h-24 w-16 shrink-0 cursor-zoom-in rounded object-cover"
                               />
                             </TooltipTrigger>
@@ -497,8 +495,6 @@ export default function MatchItemDialog({
                               <img
                                 src={candidate.image_url}
                                 alt={displayTitle}
-                                loading="lazy"
-                                decoding="async"
                                 className="h-72 w-48 rounded-md object-cover"
                               />
                             </TooltipContent>

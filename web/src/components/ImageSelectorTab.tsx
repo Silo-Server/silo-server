@@ -511,7 +511,6 @@ export default function ImageSelectorTab({
                       src={img.url}
                       alt=""
                       loading="lazy"
-                      decoding="async"
                       className={cn(
                         "absolute inset-0 h-full w-full",
                         isLogo ? "object-contain p-3" : "object-cover",

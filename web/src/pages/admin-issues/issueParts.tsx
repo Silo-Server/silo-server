@@ -91,7 +91,6 @@ export function IssuePoster({
           src={posterUrl}
           alt=""
           loading="lazy"
-          decoding="async"
           onError={() => setFailedSrc(posterUrl ?? null)}
           className="h-full w-full object-cover"
         />

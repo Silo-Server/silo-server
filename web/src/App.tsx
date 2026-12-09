@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -57,7 +57,6 @@ import {
   WatchPlaybackHost,
   WatchPlaybackProvider,
 } from "@/playback/WatchPlaybackChrome";
-import { WatchPlaybackControllerContext } from "@/playback/watchPlaybackContext";
 import { AudiobookPlaybackProvider } from "@/pages/audiobooks/player/audiobookPlaybackContext";
 import {
   buildLegacyBrowseCatalogHref,
@@ -76,7 +75,7 @@ import {
   scheduleWhenIdle,
   type RouteChunkImport,
 } from "@/lib/routeChunkPrefetch";
-import { hasStoredImageCapabilities, loadImageCapabilities } from "@/lib/artworkWidths";
+import { loadImageCapabilities } from "@/lib/artworkWidths";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
 import { importCatalog } from "@/pages/catalogRoute";
 
@@ -903,7 +902,6 @@ function RealtimeEventChannels() {
 }
 
 function AdminRealtimeEventChannels() {
-  const contentLoaded = useCriticalContentLoaded();
   // Admins see admin text outside the admin area too (server activity, item
   // tools), so fetch its catalog chunk now rather than on first use.
   useEffect(requestAdminMessages, []);
@@ -914,10 +912,8 @@ function AdminRealtimeEventChannels() {
   useEventChannel("settings");
   useEventChannel("download_preparations");
   useEventChannel("downloads");
-  // Wait for Home's first rows before fetching download preparations (matches
-  // AdminActivityIndicator in Layout.tsx). If its chunk fails to load, go
-  // without it rather than take the page down.
-  if (!contentLoaded) return null;
+  // A background helper on every page: if its chunk fails to load, go without
+  // it rather than take the page down.
   return (
     <LocalErrorBoundary>
       <Suspense fallback={null}>
@@ -961,32 +957,18 @@ function PlaybackCapabilityPrewarmer() {
 }
 
 /**
- * Keeps a connection speed reading for Auto quality once the viewer shows
- * playback intent (entering `/watch/:id` or starting playback), so browsing
- * Home/Admin never triggers a background bandwidth probe or capability fetch.
- * Once armed for the active profile, the schedule stays live until sign-out or
- * a profile switch.
+ * Keeps a connection speed reading for Auto quality, so it can tell a
+ * 4K-capable link from a slow one. Signed-out screens stay quiet; once a
+ * profile is active, the app reads what the server keeps for this connection
+ * and runs the quick test only when no reading proves the link (see
+ * bandwidth-probe.ts). The reads are profile-scoped, and the test's target
+ * follows the profile's libraries, so a profile switch starts over.
  */
 export function BandwidthProbePrewarmer() {
   const { user, profile } = useAuth();
   const profileId = user ? profile?.id : undefined;
-  const location = useLocation();
-  const playbackController = useContext(WatchPlaybackControllerContext);
-  const hasPlaybackIntent =
-    location.pathname.startsWith("/watch/") || Boolean(playbackController?.state.request);
-  const [armedProfileId, setArmedProfileId] = useState<string | undefined>(undefined);
-
   useEffect(() => {
-    if (!profileId) {
-      setArmedProfileId(undefined);
-    } else if (hasPlaybackIntent) {
-      setArmedProfileId(profileId);
-    }
-  }, [hasPlaybackIntent, profileId]);
-
-  const activeProfileId = profileId && armedProfileId === profileId ? profileId : undefined;
-  useEffect(() => {
-    if (!activeProfileId) return;
+    if (!profileId) return;
     let cancelled = false;
     let cleanup: (() => void) | undefined;
     void import("@/player/bandwidth-probe")
@@ -1000,41 +982,24 @@ export function BandwidthProbePrewarmer() {
       cancelled = true;
       cleanup?.();
     };
-  }, [activeProfileId]);
+  }, [profileId]);
   return null;
 }
 
 /**
- * Reads which artwork widths the server accepts. On a cold visit (no stored
- * capabilities yet), runs as soon as the session authenticates so Home's rows
- * and subsequent screens request sized rungs rather than falling back to
- * unsized defaults. Returning visits already size from localStorage and refresh
- * capabilities after the first screen loads.
+ * Reads which artwork widths the server takes once the first screen has its
+ * content, so the read never queues ahead of it. The answer is kept for the
+ * next visit, which sizes its first screen from it at once.
  */
-export function ArtworkCapabilityReader() {
+function ArtworkCapabilityReader() {
   const { user } = useAuth();
   const isAuthenticated = Boolean(user);
   const contentLoaded = useCriticalContentLoaded();
-  const inFlightRef = useRef<AbortController | null>(null);
-  const readForSessionRef = useRef(false);
-
-  // Abort and reset only on sign-out or unmount so a contentLoaded flip never
-  // aborts an in-flight cold read or triggers a second read in the same session.
   useEffect(() => {
-    return () => {
-      inFlightRef.current?.abort();
-      inFlightRef.current = null;
-      readForSessionRef.current = false;
-    };
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    if (!isAuthenticated || readForSessionRef.current) return;
-    if (!contentLoaded && hasStoredImageCapabilities()) return;
-    readForSessionRef.current = true;
+    if (!isAuthenticated || !contentLoaded) return;
     const controller = new AbortController();
-    inFlightRef.current = controller;
     void loadImageCapabilities(controller.signal);
+    return () => controller.abort();
   }, [isAuthenticated, contentLoaded]);
   return null;
 }

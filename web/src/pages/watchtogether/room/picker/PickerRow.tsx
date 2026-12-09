@@ -69,7 +69,6 @@ export function PosterTile({
             src={card.poster_url}
             alt=""
             loading="lazy"
-            decoding="async"
             onLoad={() => setLoaded(true)}
             className={`h-full w-full object-cover transition-opacity duration-300 ${loaded ? "opacity-100" : "opacity-0"}`}
           />

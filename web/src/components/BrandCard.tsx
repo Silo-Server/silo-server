@@ -64,7 +64,6 @@ export default function BrandCard({
           src={card.logo_url}
           alt=""
           loading="lazy"
-          decoding="async"
           className="h-full w-full object-contain px-6 py-7 sm:px-8 sm:py-8"
         />
       ) : (

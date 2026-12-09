@@ -7,10 +7,8 @@ import {
   PROBE_FIRST_BYTE_DEADLINE_MS,
   PROBE_MODES,
   PROBE_WINDOW_MS,
-  ProbeMeter,
   type ProbeMode,
 } from "./probe-meter";
-import { quickProbeRequestBytes } from "./bandwidth-measure";
 
 describe("speed test probe vectors", () => {
   it("uses the vectors' constants", () => {
@@ -95,28 +93,5 @@ describe("measureProbe", () => {
       600,
     );
     expect(outcome.result).toBeNull();
-  });
-
-  it("caps quick probe request bytes from targetKbps and measures a fast bounded transfer", () => {
-    expect(quickProbeRequestBytes(undefined)).toBe(PROBE_MODES.quick.bytes);
-    expect(quickProbeRequestBytes(15_000)).toBe(8_000_000);
-    expect(quickProbeRequestBytes(50_000)).toBe(15_625_000);
-    expect(quickProbeRequestBytes(500_000)).toBe(PROBE_MODES.quick.bytes);
-
-    // On a 1 Gbps link, a 15.625 MB bounded probe finishes before window 1 closes.
-    // The meter must recognize the bounded completion instead of discarding it.
-    const requestBytes = quickProbeRequestBytes(50_000);
-    const meter = new ProbeMeter("quick", 50_000, requestBytes);
-    expect(meter.add(0, 8_000_000)).toBe(false);
-    expect(meter.add(100, 7_625_000)).toBe(false);
-    expect(meter.finish(125, true)).toEqual({
-      stop: 125,
-      result: {
-        kbps: 50_000,
-        lower_bound: true,
-        bytes: 15_625_000,
-        duration_ms: 125,
-      },
-    });
   });
 });

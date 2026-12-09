@@ -60,11 +60,9 @@ const SLOT_LADDER: Record<ArtworkSlot, string> = {
 
 /**
  * The highest pixel ratio widths scale by. Browser zoom raises
- * devicePixelRatio past any screen's density, and 3x phone ratios push small
- * poster cards over the w500 rung into w1000 at 3–4× the bytes for no visible
- * gain; 2x Retina is the perceptual ceiling for artwork.
+ * devicePixelRatio past any screen's density; nothing past 3x looks sharper.
  */
-export const MAX_ARTWORK_DPR = 2;
+export const MAX_ARTWORK_DPR = 3;
 
 /**
  * How much narrower than the drawn width a rung may be. The ladder is coarse
@@ -73,6 +71,14 @@ export const MAX_ARTWORK_DPR = 2;
  * visible gain.
  */
 export const RUNG_SLACK = 0.05;
+
+/**
+ * Past the widest rung the server answers the original, up to 3840px and often
+ * several times the top rung's bytes. The widest rung stands in while it
+ * covers at least this share of the drawn width, the share the Jellyfin
+ * surface accepts for MaxWidth.
+ */
+export const TOP_RUNG_COVERAGE = 0.8;
 
 /** The widest width any slot parameter accepts. */
 const MAX_SLOT_WIDTH = 7680;
@@ -95,10 +101,8 @@ export function artworkWidthQuery(
     if (!css || css <= 0 || !params[slot]) continue;
     const device = css * ratio;
     const top = ladders.widths[SLOT_LADDER[slot]]?.large ?? 0;
-    const raw = Math.ceil(device * (1 - RUNG_SLACK));
-    // Never step off the top cached rung (e.g. w2560 backdrop) into an
-    // unresized 4K original on 2x desktop/5K screens.
-    const width = top > 0 ? Math.min(raw, top) : raw;
+    const topRungCovers = top > 0 && device > top && top >= device * TOP_RUNG_COVERAGE;
+    const width = topRungCovers ? top : Math.ceil(device * (1 - RUNG_SLACK));
     query[`${slot}_width`] = Math.min(Math.max(width, 1), MAX_SLOT_WIDTH);
   }
   return query;
@@ -117,7 +121,8 @@ export function artworkWidthQuery(
  * - `episodes`: a season's episode cards.
  * - `upNext`: the player's Up Next still.
  * - `onDeck`: the player's On Deck cards below Up Next.
- * - `searchThumb`: tiny search/list thumbnails (40×56px posters, 40×40px avatars).
+ * - `searchThumb`: the small poster thumbnails in search results and compact
+ *   lists, about 40px wide.
  */
 export type ArtworkSurface =
   | "row"
@@ -259,8 +264,7 @@ export function surfaceWidths(
       return { backdrop: card, poster: card };
     }
     case "searchThumb":
-      // GlobalSearch rows (40×56px posters, 40×40px avatars) and compact lists.
-      return { poster: 40, photo: 40 };
+      return { poster: 40 };
   }
 }
 
@@ -302,11 +306,6 @@ function readStoredLadders(): ArtworkLadders | null {
 function currentLadders(): ArtworkLadders | null {
   if (ladders === undefined) ladders = readStoredLadders();
   return ladders;
-}
-
-/** Whether image capabilities are already cached in memory or storage. */
-export function hasStoredImageCapabilities(): boolean {
-  return currentLadders() !== null;
 }
 
 /**

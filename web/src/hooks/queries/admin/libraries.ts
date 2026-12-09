@@ -124,7 +124,6 @@ export function useLibraryRealtimeMonitoring() {
       ),
     staleTime: 0,
     refetchInterval: pageActivity.canApplyRealtimeUpdates ? 30_000 : false,
-    refetchIntervalInBackground: false,
   });
 }
 
@@ -474,13 +473,7 @@ export function useLibraryMetadataMatchQueues() {
         page.items.map(metadataMatchQueueStatusFromV2),
       ),
     staleTime: 0,
-    refetchInterval: (query) => {
-      if (!pageActivity.canApplyRealtimeUpdates) return false;
-      const queues = query.state.data;
-      const hasPending = queues?.some((q) => q.pending_count > 0 || q.raw_file_count > 0) ?? false;
-      return hasPending ? 10_000 : false;
-    },
-    refetchIntervalInBackground: false,
+    refetchInterval: pageActivity.canApplyRealtimeUpdates ? 10_000 : false,
   });
 }
 
@@ -585,14 +578,7 @@ export function useLibraryMetadataMatchQueueDetail(libraryId: number | null) {
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     enabled: libraryId !== null,
     staleTime: 0,
-    refetchInterval: (query) => {
-      if (!pageActivity.canApplyRealtimeUpdates) return false;
-      const firstPage = query.state.data?.pages[0];
-      const hasPending =
-        firstPage !== undefined && (firstPage.pending_count > 0 || firstPage.raw_file_count > 0);
-      return hasPending ? 10_000 : false;
-    },
-    refetchIntervalInBackground: false,
+    refetchInterval: pageActivity.canApplyRealtimeUpdates ? 10_000 : false,
   });
 }
 

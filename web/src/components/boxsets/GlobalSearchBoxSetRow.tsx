@@ -58,7 +58,6 @@ export function GlobalSearchBoxSetRow({
               alt=""
               className={`h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"}`}
               loading="lazy"
-              decoding="async"
               onLoad={onLoad}
               onError={onError}
             />
