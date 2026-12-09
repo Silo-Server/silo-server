@@ -199,16 +199,20 @@ export function StartPartySheet({
   // and item. Otherwise the sheet stages the page's current default, which
   // can arrive after the sheet opens or advance while it is open.
   const [picked, setPicked] = useState<StartPartyTarget | null>(null);
-  const target = picked ?? defaultTarget;
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  // Reset during render, not in an effect, so a pick from the previous opening
+  // or item never renders or satisfies the Create gate.
+  const [scope, setScope] = useState({ open, itemId: item.content_id });
+  if (scope.open !== open || scope.itemId !== item.content_id) {
+    setScope({ open, itemId: item.content_id });
     if (open) {
       setPicked(null);
       setChoosing(false);
       setBusy(false);
     }
-  }, [open, item.content_id]);
+  }
+  const target = picked ?? defaultTarget;
   useEffect(() => {
     if (open) {
       setGuestsCanPause(null);

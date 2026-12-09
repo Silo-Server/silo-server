@@ -50,12 +50,15 @@ export function useSeriesDetailWatchTogether({
   libraryId,
   seasons,
   seasonsPending,
+  seasonsFetching,
 }: {
   item: ItemDetail;
   libraryId?: number;
   seasons: Season[];
   /** The season list has not arrived yet. */
   seasonsPending: boolean;
+  /** The season list is being read, for the first time or as a refresh. */
+  seasonsFetching: boolean;
 }) {
   const live = useLiveRoomPresence();
   const [open, setOpen] = useState(false);
@@ -71,6 +74,13 @@ export function useSeriesDetailWatchTogether({
       episode.content_id === item.play_content_id ||
       episode.spanned_episodes?.some((part) => part.content_id === item.play_content_id),
   );
+  // Hold Create while a read that could still supply the target is
+  // outstanding: the first season or episode read, or a refresh after the play
+  // target moved past what the cached lists hold.
+  const targetReadInFlight =
+    nextUpSeason === undefined
+      ? seasonsPending || seasonsFetching
+      : episodes.isPending || episodes.isFetching;
   return useWatchTogetherMenu({
     item,
     live,
@@ -91,11 +101,9 @@ export function useSeriesDetailWatchTogether({
           poster_thumbhash: item.poster_thumbhash,
         }
       : null,
-    // Hold Create while either read is outstanding. A failed read ends the
-    // wait, and Create then starts a party with nothing staged.
-    targetLoading:
-      Boolean(item.play_content_id) &&
-      (seasonsPending || (nextUpSeason !== undefined && episodes.isPending)),
+    // A failed read ends the wait, and Create then starts a party with
+    // nothing staged.
+    targetLoading: Boolean(item.play_content_id) && !nextUpEpisode && targetReadInFlight,
     seriesId: item.content_id,
     initialSeasonNumber: nextUpSeason?.season_number,
   });

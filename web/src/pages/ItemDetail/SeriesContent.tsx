@@ -109,6 +109,7 @@ export default function SeriesContent({
     data: seasonsData,
     isLoading: seasonsLoading,
     isPending: seasonsPending,
+    isFetching: seasonsFetching,
   } = useSeasons(item.content_id, libraryId);
   const { data: similarData, isLoading: similarLoading } = useSimilarItems(item.content_id);
   const seasons = useMemo(() => seasonsData?.seasons ?? [], [seasonsData?.seasons]);
@@ -162,6 +163,7 @@ export default function SeriesContent({
     libraryId,
     seasons,
     seasonsPending,
+    seasonsFetching,
   });
 
   return (

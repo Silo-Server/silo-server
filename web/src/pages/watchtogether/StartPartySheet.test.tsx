@@ -93,8 +93,23 @@ const nextUpEpisode = {
   air_date: null,
 } as EpisodeListItem;
 
-function SeriesPage({ seasons, seasonsPending }: { seasons: Season[]; seasonsPending: boolean }) {
-  const { menu, sheet } = useSeriesDetailWatchTogether({ item: series, seasons, seasonsPending });
+interface SeriesPageProps {
+  seasons: Season[];
+  seasonsPending: boolean;
+  seasonsFetching?: boolean;
+}
+
+function SeriesPage({
+  seasons,
+  seasonsPending,
+  seasonsFetching = seasonsPending,
+}: SeriesPageProps) {
+  const { menu, sheet } = useSeriesDetailWatchTogether({
+    item: series,
+    seasons,
+    seasonsPending,
+    seasonsFetching,
+  });
   return (
     <>
       <button type="button" onClick={menu?.onStartParty}>
@@ -113,7 +128,7 @@ it.each([
   async ({ policyLast }) => {
     mocks.policyFetching = policyLast;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const page = (props: { seasons: Season[]; seasonsPending: boolean }) => (
+    const page = (props: SeriesPageProps) => (
       <QueryClientProvider client={client}>
         <SeriesPage {...props} />
       </QueryClientProvider>
@@ -157,4 +172,27 @@ it("stages the page's current default when it advances while the sheet is open",
 
   fireEvent.click(createButton());
   await expectStaged("episode-s2e4");
+});
+
+it("holds Create while a cached season list refreshes after the play target moved on", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const page = (props: SeriesPageProps) => (
+    <QueryClientProvider client={client}>
+      <SeriesPage {...props} />
+    </QueryClientProvider>
+  );
+  // The cached list predates season 2, which now holds the series' play target.
+  const { rerender } = render(
+    page({ seasons: [season(1, "episode-s1e1")], seasonsPending: false, seasonsFetching: true }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open sheet" }));
+  expect(createButton()).toBeDisabled();
+
+  rerender(page({ seasons, seasonsPending: false, seasonsFetching: false }));
+  await waitFor(() => expect(mocks.resolveEpisodes).not.toBeNull());
+  expect(createButton()).toBeDisabled();
+  act(() => mocks.resolveEpisodes!({ episodes: [nextUpEpisode] }));
+  await waitFor(() => expect(createButton()).toBeEnabled());
+  fireEvent.click(createButton());
+  await expectStaged(nextUpEpisode.content_id);
 });
