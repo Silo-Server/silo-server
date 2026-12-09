@@ -199,6 +199,11 @@ func (s *CatalogService) fetchSnapshot(ctx context.Context) (catalogSnapshot, er
 	if err != nil {
 		return catalogSnapshot{}, err
 	}
+	// Drop the cached index of a repository that was removed or moved, which
+	// another node may have done.
+	s.indexCache.retain(func(key string) bool {
+		return slices.ContainsFunc(repositories, func(repository *Repository) bool { return repository.URL == key })
+	})
 
 	snapshot := catalogSnapshot{withdrawals: make(map[int][]CatalogWithdrawal)}
 	catalogByVersion := make(map[string]CatalogEntry)
@@ -494,26 +499,30 @@ func (s *CatalogService) fetchRepositoryIndex(ctx context.Context, repositoryURL
 
 func (s *CatalogService) fetchRepositoryIndexLimited(ctx context.Context, repositoryURL, subject string, limit int64) (*RepositoryIndex, error) {
 	cached, hasCached := s.indexCache.get(repositoryURL)
-	ifNoneMatch := ""
+	var validator packageResourceValidator
 	// A cached index over this call's limit must not come back through a 304.
 	if hasCached && (limit <= 0 || int64(len(cached.raw)) <= limit) {
-		ifNoneMatch = cached.etag
+		validator = cached.validator
 	}
-	res, err := fetchPackageResourceConditional(ctx, s.httpClient, repositoryURL, subject, packageFetchReadIdleTimeout, limit, ifNoneMatch)
+	res, err := fetchPackageResourceConditional(ctx, s.httpClient, repositoryURL, subject, packageFetchReadIdleTimeout, limit, validator)
 	if err != nil {
 		return nil, sizeLimitError(err, subject)
 	}
 	data := res.data
 	if res.notModified {
 		data = cached.raw
-		s.indexCache.refreshETag(repositoryURL, cached.etag, res.etag)
 	}
 	var index RepositoryIndex
 	if err := json.Unmarshal(data, &index); err != nil {
 		return nil, packageError(fmt.Errorf("decode repository index %q: %w", repositoryURL, err), "Silo couldn't read %s: it isn't a valid plugin catalog.", subject)
 	}
-	if !res.notModified {
-		s.indexCache.store(repositoryURL, res.etag, res.data)
+	switch {
+	case res.noStore:
+		s.indexCache.store(repositoryURL, packageResourceValidator{}, nil)
+	case res.notModified:
+		s.indexCache.refreshETag(repositoryURL, validator, res.validator.etag)
+	default:
+		s.indexCache.store(repositoryURL, res.validator, res.data)
 	}
 	return &index, nil
 }

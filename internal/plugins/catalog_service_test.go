@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -131,7 +132,11 @@ func TestFetchRepositoryIndex304DoesNotOverwriteNewer200Cache(t *testing.T) {
 			// Request A: holds with If-None-Match: "v1" until request B stores v2,
 			// then answers 304 with a refreshed ETag for v1.
 			close(staleStarted)
-			<-releaseStale
+			select {
+			case <-releaseStale:
+			case <-r.Context().Done(): // the test failed before releasing it
+				return
+			}
 			w.Header().Set("ETag", `W/"v1"`)
 			w.WriteHeader(http.StatusNotModified)
 		case 3:
@@ -187,24 +192,126 @@ func TestFetchRepositoryIndex304DoesNotOverwriteNewer200Cache(t *testing.T) {
 	}
 }
 
-// The index cache drops an index over the per-index bound instead of caching
-// it, along with the stale entry it replaces, and evicts other entries to stay
-// within the total bound.
+// A repository that redirects to a new URL serving the same ETag gets the new
+// body, not a 304 for the old one: the validator goes only to the URL that
+// issued it.
+func TestFetchRepositoryIndexSendsValidatorOnlyToItsURL(t *testing.T) {
+	const (
+		bodyOld = `{"plugins":[{"manifest":{"plugin_id":"silo.tmdb","version":"1.0.0"}}]}`
+		bodyNew = `{"plugins":[{"manifest":{"plugin_id":"silo.tmdb","version":"2.0.0"}}]}`
+	)
+	var redirect atomic.Bool
+	var redirectConditional, moved304s atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"same"`)
+		switch {
+		case r.URL.Path == "/index.json" && redirect.Load():
+			if r.Header.Get("If-None-Match") != "" {
+				redirectConditional.Add(1)
+			}
+			http.Redirect(w, r, "/moved.json", http.StatusFound)
+		case r.URL.Path == "/index.json":
+			_, _ = w.Write([]byte(bodyOld))
+		case r.Header.Get("If-None-Match") == `"same"`:
+			moved304s.Add(1)
+			w.WriteHeader(http.StatusNotModified)
+		default:
+			_, _ = w.Write([]byte(bodyNew))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	svc := NewCatalogService(nil, CatalogServiceOptions{HTTPClient: srv.Client()})
+	indexURL := srv.URL + "/index.json"
+
+	if _, err := svc.fetchRepositoryIndex(t.Context(), indexURL, "test catalog"); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	redirect.Store(true)
+	for i := range 2 {
+		idx, err := svc.fetchRepositoryIndex(t.Context(), indexURL, "test catalog")
+		if err != nil {
+			t.Fatalf("fetch %d after redirect: %v", i, err)
+		}
+		if got := idx.Plugins[0].Manifest.GetVersion(); got != "2.0.0" {
+			t.Fatalf("fetch %d after redirect served version %q, want 2.0.0", i, got)
+		}
+	}
+	// The first fetch sends the old validator to the old URL only; the second
+	// sends the new one to the moved URL only.
+	if redirectConditional.Load() != 1 || moved304s.Load() != 1 {
+		t.Fatalf("conditional requests: %d to the old URL, %d to the moved one; want 1 each", redirectConditional.Load(), moved304s.Load())
+	}
+}
+
+// An index served with Cache-Control: no-store is not kept, and it replaces
+// any entry kept from an earlier response.
+func TestFetchRepositoryIndexHonorsNoStore(t *testing.T) {
+	var noStore atomic.Bool
+	var conditional atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-None-Match") != "" {
+			conditional.Add(1)
+		}
+		w.Header().Set("ETag", `"v1"`)
+		if noStore.Load() {
+			w.Header().Set("Cache-Control", "private, No-Store")
+		}
+		_, _ = w.Write([]byte(`{"plugins":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	svc := NewCatalogService(nil, CatalogServiceOptions{HTTPClient: srv.Client()})
+	indexURL := srv.URL + "/index.json"
+
+	if _, err := svc.fetchRepositoryIndex(t.Context(), indexURL, "test catalog"); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	noStore.Store(true)
+	for i := range 2 {
+		if _, err := svc.fetchRepositoryIndex(t.Context(), indexURL, "test catalog"); err != nil {
+			t.Fatalf("no-store fetch %d: %v", i, err)
+		}
+	}
+	if _, ok := svc.indexCache.get(indexURL); ok || conditional.Load() != 1 {
+		t.Fatalf("after no-store: cached = %v, conditional requests = %d; want none cached and 1", ok, conditional.Load())
+	}
+}
+
+// The index cache counts keys, ETags and URLs with bodies against its bounds,
+// drops an entry over them along with the stale entry it replaces, and evicts
+// other entries to stay within the total bound.
 func TestRepositoryIndexCacheBounds(t *testing.T) {
 	var cache repositoryIndexCache
-	cache.store("a", `"a1"`, []byte(`{"plugins":[]}`))
-	cache.store("a", `"a2"`, make([]byte, maxCachedRepositoryIndexBytes+1))
+	validator := func(etag string) packageResourceValidator {
+		return packageResourceValidator{etag: etag, url: "https://example.invalid/index.json"}
+	}
+	cache.store("a", validator(`"a1"`), []byte(`{"plugins":[]}`))
+	cache.store("a", validator(`"a2"`), make([]byte, maxCachedRepositoryIndexBytes-8))
 	if _, ok := cache.get("a"); ok || cache.bytes != 0 {
-		t.Fatalf("oversized index: cached = %v, bytes = %d, want neither", ok, cache.bytes)
+		t.Fatalf("index over the bound with its URL: cached = %v, bytes = %d, want neither", ok, cache.bytes)
+	}
+
+	longETag := strings.Repeat("e", maxCachedRepositoryIndexETagBytes+1)
+	cache.store("a", validator(longETag), []byte(`{"plugins":[]}`))
+	if _, ok := cache.get("a"); ok {
+		t.Fatal("an ETag over its bound was cached")
+	}
+	cache.store("a", validator(`"a3"`), []byte(`{"plugins":[]}`))
+	cache.refreshETag("a", validator(`"a3"`), longETag)
+	if _, ok := cache.get("a"); ok || cache.bytes != 0 {
+		t.Fatalf("a 304 lengthening the ETag past its bound: cached = %v, bytes = %d, want neither", ok, cache.bytes)
 	}
 
 	fits := maxRepositoryIndexCacheBytes / maxCachedRepositoryIndexBytes
-	large := make([]byte, maxCachedRepositoryIndexBytes)
+	large := make([]byte, maxCachedRepositoryIndexBytes-64)
 	for i := range fits + 2 {
-		cache.store(strconv.Itoa(i), `"e"`, large)
+		cache.store(strconv.Itoa(i), validator(`"e"`), large)
 	}
-	if len(cache.entries) != fits || cache.bytes != fits*len(large) {
-		t.Fatalf("cache holds %d entries, %d bytes; want %d entries, %d bytes", len(cache.entries), cache.bytes, fits, fits*len(large))
+	total := 0
+	for key, entry := range cache.entries {
+		total += len(key) + len(entry.validator.etag) + len(entry.validator.url) + len(entry.raw)
+	}
+	if len(cache.entries) != fits || cache.bytes != total || total > maxRepositoryIndexCacheBytes {
+		t.Fatalf("cache holds %d entries, counts %d bytes of %d; want %d entries within %d bytes", len(cache.entries), cache.bytes, total, fits, maxRepositoryIndexCacheBytes)
 	}
 	if _, ok := cache.get(strconv.Itoa(fits + 1)); !ok {
 		t.Fatal("the newest index was evicted")

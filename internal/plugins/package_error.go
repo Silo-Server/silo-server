@@ -74,25 +74,80 @@ func fetchPackageResourceLimited(ctx context.Context, client *http.Client, rawUR
 	return fetchPackageResourceWithIdle(ctx, client, rawURL, subject, packageFetchReadIdleTimeout, maxBytes)
 }
 
+// packageResourceValidator is an ETag and the URL that answered with it. A
+// repository that redirects to another URL can meet the same ETag there, so
+// the validator goes only to its own URL, and only a 304 from that URL
+// counts.
+type packageResourceValidator struct {
+	etag string
+	url  string
+}
+
+// condition sets If-None-Match on req when req goes to v's URL, and removes
+// it otherwise.
+func (v packageResourceValidator) condition(req *http.Request) {
+	if req.URL.String() == v.url {
+		req.Header.Set("If-None-Match", v.etag)
+	} else {
+		req.Header.Del("If-None-Match")
+	}
+}
+
+// conditionalClient returns client set to condition every redirect with v,
+// since a redirect otherwise copies the first request's If-None-Match.
+func (v packageResourceValidator) conditionalClient(client *http.Client) *http.Client {
+	conditional := *client
+	checkRedirect := client.CheckRedirect
+	conditional.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		v.condition(req)
+		if checkRedirect != nil {
+			return checkRedirect(req, via)
+		}
+		if len(via) >= 10 { // the http.Client default
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
+	return &conditional
+}
+
 type packageResourceFetchResult struct {
-	data        []byte
-	etag        string
+	data []byte
+	// validator is the response's ETag and the URL that answered, after any
+	// redirect.
+	validator   packageResourceValidator
 	notModified bool
+	// noStore reports a Cache-Control: no-store response.
+	noStore bool
+}
+
+// hasNoStore reports whether h carries the Cache-Control no-store directive.
+func hasNoStore(h http.Header) bool {
+	for _, value := range h.Values("Cache-Control") {
+		for directive := range strings.SplitSeq(value, ",") {
+			name, _, _ := strings.Cut(directive, "=")
+			if strings.EqualFold(strings.TrimSpace(name), "no-store") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // fetchPackageResourceWithIdle fetches rawURL; maxBytes > 0 caps the body.
 func fetchPackageResourceWithIdle(ctx context.Context, client *http.Client, rawURL, subject string, readIdle time.Duration, maxBytes int64) ([]byte, error) {
-	res, err := fetchPackageResourceConditional(ctx, client, rawURL, subject, readIdle, maxBytes, "")
+	res, err := fetchPackageResourceConditional(ctx, client, rawURL, subject, readIdle, maxBytes, packageResourceValidator{})
 	if err != nil {
 		return nil, err
 	}
 	return res.data, nil
 }
 
-// fetchPackageResourceConditional fetches rawURL with an optional If-None-Match
-// validator. When ifNoneMatch is non-empty and the server answers 304 Not
-// Modified, it returns notModified=true with any refreshed ETag header.
-func fetchPackageResourceConditional(ctx context.Context, client *http.Client, rawURL, subject string, readIdle time.Duration, maxBytes int64, ifNoneMatch string) (packageResourceFetchResult, error) {
+// fetchPackageResourceConditional fetches rawURL, sending validator's ETag as
+// If-None-Match to validator's URL when the request or a redirect reaches it.
+// A 304 from that URL returns notModified with any refreshed ETag; a 304 from
+// any other URL is an unexpected status.
+func fetchPackageResourceConditional(ctx context.Context, client *http.Client, rawURL, subject string, readIdle time.Duration, maxBytes int64, validator packageResourceValidator) (packageResourceFetchResult, error) {
 	fetchCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	// Only admins add repositories, and a repository on the server's own
@@ -107,8 +162,9 @@ func fetchPackageResourceConditional(ctx context.Context, client *http.Client, r
 	if (req.URL.Scheme != "http" && req.URL.Scheme != "https") || req.URL.Host == "" {
 		return packageResourceFetchResult{}, invalidPackageAddressError(fmt.Errorf("fetch %q: not an http or https address", rawURL), subject)
 	}
-	if ifNoneMatch != "" {
-		req.Header.Set("If-None-Match", ifNoneMatch)
+	if validator.etag != "" {
+		validator.condition(req)
+		client = validator.conditionalClient(client)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -123,12 +179,13 @@ func fetchPackageResourceConditional(ctx context.Context, client *http.Client, r
 			"Silo couldn't reach the host for %s. Check that this server can reach it, then try again.", subject)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusNotModified && ifNoneMatch != "" {
+	answered := packageResourceValidator{
+		etag: strings.TrimSpace(resp.Header.Get("ETag")),
+		url:  resp.Request.URL.String(),
+	}
+	if resp.StatusCode == http.StatusNotModified && validator.etag != "" && answered.url == validator.url {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return packageResourceFetchResult{
-			etag:        strings.TrimSpace(resp.Header.Get("ETag")),
-			notModified: true,
-		}, nil
+		return packageResourceFetchResult{validator: answered, notModified: true, noStore: hasNoStore(resp.Header)}, nil
 	}
 	if resp.StatusCode != http.StatusOK {
 		statusErr := fmt.Errorf("fetch %q: unexpected status %d", rawURL, resp.StatusCode)
@@ -156,10 +213,7 @@ func fetchPackageResourceConditional(ctx context.Context, client *http.Client, r
 	if maxBytes > 0 && int64(len(data)) > maxBytes {
 		return packageResourceFetchResult{}, fmt.Errorf("read %q: %w (%d bytes)", rawURL, errPackageResourceTooLarge, maxBytes)
 	}
-	return packageResourceFetchResult{
-		data: data,
-		etag: strings.TrimSpace(resp.Header.Get("ETag")),
-	}, nil
+	return packageResourceFetchResult{data: data, validator: answered, noStore: hasNoStore(resp.Header)}, nil
 }
 
 func unsupportedAPIVersionError(version, supported string) error {

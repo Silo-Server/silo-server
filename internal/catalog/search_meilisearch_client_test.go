@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -62,9 +63,10 @@ func TestMeilisearchClientJoinsBasePathAndSendsAuth(t *testing.T) {
 }
 
 // A gzip-capable Meilisearch receives document batches gzipped. One that
-// answers 415 gets the same batch again as plain JSON, and every later batch
-// plain without another gzip attempt.
-func TestMeilisearchAddDocumentsGzipAnd415Fallback(t *testing.T) {
+// answers 400 or 415 gets the same batch again as plain JSON, and once that is
+// accepted, every later batch plain without another gzip attempt. A plain
+// retry that also fails returns its own error and leaves gzip on.
+func TestMeilisearchAddDocumentsGzipFallback(t *testing.T) {
 	docs := make([]map[string]any, 40)
 	for i := range docs {
 		docs[i] = map[string]any{
@@ -109,26 +111,38 @@ func TestMeilisearchAddDocumentsGzipAnd415Fallback(t *testing.T) {
 		t.Fatalf("Content-Encoding = %q with %d documents, want gzip with %d", gotEncoding, gotDocs, len(docs))
 	}
 
-	var gzipAttempts, plainAttempts atomic.Int32
-	fallbackClient := newMeilisearchTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Content-Encoding") == "gzip" {
-			gzipAttempts.Add(1)
-			w.WriteHeader(http.StatusUnsupportedMediaType)
-			_, _ = w.Write([]byte(`{"message":"unsupported encoding","code":"invalid_content_type"}`))
-			return
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnsupportedMediaType} {
+		var gzipAttempts, plainAttempts atomic.Int32
+		var plainStatus atomic.Int32
+		plainStatus.Store(http.StatusAccepted)
+		fallbackClient := newMeilisearchTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Content-Encoding") == "gzip" {
+				gzipAttempts.Add(1)
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"message":"unsupported encoding","code":"invalid_content_type"}`))
+				return
+			}
+			plainAttempts.Add(1)
+			if got := len(decodeBatch(r)); got != len(docs) {
+				t.Errorf("plain batch has %d documents, want %d", got, len(docs))
+			}
+			w.WriteHeader(int(plainStatus.Load()))
+			_, _ = w.Write([]byte(`{"taskUid":12,"message":"plain","code":"plain"}`))
+		})
+
+		plainStatus.Store(http.StatusServiceUnavailable)
+		_, err := fallbackClient.AddDocuments(t.Context(), "silo_idx", payload)
+		if httpErr, ok := errors.AsType[*meilisearchHTTPError](err); !ok || httpErr.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("gzip %d then plain 503: err = %v, want the plain retry's 503", status, err)
 		}
-		plainAttempts.Add(1)
-		if got := len(decodeBatch(r)); got != len(docs) {
-			t.Errorf("plain batch has %d documents, want %d", got, len(docs))
+		plainStatus.Store(http.StatusAccepted)
+		for range 2 {
+			if ref, err := fallbackClient.AddDocuments(t.Context(), "silo_idx", payload); err != nil || ref.uid != 12 {
+				t.Fatalf("AddDocuments after gzip %d = %+v, %v", status, ref, err)
+			}
 		}
-		_, _ = w.Write([]byte(`{"taskUid":12}`))
-	})
-	for range 2 {
-		if ref, err := fallbackClient.AddDocuments(t.Context(), "silo_idx", payload); err != nil || ref.uid != 12 {
-			t.Fatalf("AddDocuments after 415 = %+v, %v", ref, err)
+		if gzipAttempts.Load() != 2 || plainAttempts.Load() != 3 {
+			t.Fatalf("after gzip %d: gzip attempts = %d, plain = %d, want 2 and 3", status, gzipAttempts.Load(), plainAttempts.Load())
 		}
-	}
-	if gzipAttempts.Load() != 1 || plainAttempts.Load() != 2 {
-		t.Fatalf("gzip attempts = %d, plain = %d, want 1 and 2", gzipAttempts.Load(), plainAttempts.Load())
 	}
 }
