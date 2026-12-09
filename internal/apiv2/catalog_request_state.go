@@ -42,14 +42,13 @@ func (reg *Registry) getCatalogItemRequestState(ctx context.Context, in *Catalog
 	if p != nil {
 		return nil, p
 	}
-	title, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) (handlers.SeasonRequestTitle, error) {
+	title, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) (mediarequests.SeasonRequestTitle, error) {
 		return svc.SeasonRequestTitle(ctx, v, in.ID)
 	})
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	out := &CatalogItemRequestStateOutput{CacheControl: cacheControlPrivateNoCache,
-		Body: CatalogItemRequestState{State: string(mediarequests.SeasonRequestNone), SeasonNumber: title.SeasonNumber}}
+	out := &CatalogItemRequestStateOutput{CacheControl: cacheControlPrivateNoCache, Body: CatalogItemRequestState{State: string(mediarequests.SeasonRequestNone), SeasonNumber: title.Season}}
 	if reg.deps.Requests == nil {
 		return out, nil
 	}
@@ -57,9 +56,7 @@ func (reg *Registry) getCatalogItemRequestState(ctx context.Context, in *Catalog
 	if p != nil {
 		return nil, p
 	}
-	state, err := requests.SeasonRequestState(ctx, requestViewer, mediarequests.SeasonRequestTitle{
-		TMDBID: title.TMDBID, TVDBID: title.TVDBID, IMDbID: title.IMDbID, Title: title.Title, Year: title.Year, Season: title.SeasonNumber,
-	})
+	state, err := requests.SeasonRequestState(ctx, requestViewer, title)
 	if err != nil {
 		return nil, requestProblem(err)
 	}

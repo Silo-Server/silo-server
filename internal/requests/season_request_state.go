@@ -23,12 +23,15 @@ const (
 // SeasonRequestTitle is a library series and one of its seasons, with the
 // identifiers the catalog holds for it.
 type SeasonRequestTitle struct {
-	TMDBID int
-	TVDBID *int
-	IMDbID string
-	Title  string
-	Year   *int
-	Season int
+	// SeriesContentID is the library series' content ID; the season's counts
+	// are read by it.
+	SeriesContentID string
+	TMDBID          int
+	TVDBID          *int
+	IMDbID          string
+	Title           string
+	Year            *int
+	Season          int
 }
 
 // SeasonRequestState is the request state of one season, and when it is
@@ -41,7 +44,8 @@ type SeasonRequestState struct {
 // SeasonRequestState answers what the series request page (GetDetail and its
 // season list, gated on the request capability and on missing seasons being
 // requestable) offers for one season of a series in the library, from the
-// database alone: no TMDB call and no watchlist observation. A season page
+// database alone and writes nothing: no TMDB call, no watchlist observation
+// and no presence lookup (which can attach a TMDB ID to a series). A season page
 // reads it for every view, so it must stay that cheap.
 //
 // requestable promises that the season is in the library series, not
@@ -53,7 +57,7 @@ type SeasonRequestState struct {
 // profile with an age-rating limit gets none here and requests from that page.
 func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title SeasonRequestTitle) (SeasonRequestState, error) {
 	none := SeasonRequestState{State: SeasonRequestNone}
-	if s == nil || s.store == nil || title.TMDBID <= 0 || title.Season <= 0 {
+	if s == nil || s.store == nil || title.SeriesContentID == "" || title.TMDBID <= 0 || title.Season <= 0 {
 		return none, nil
 	}
 	ctx = withPolicyCache(ctx)
@@ -76,13 +80,10 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 		return none, err
 	}
 
-	candidate := PresenceCandidate{TMDBID: title.TMDBID, TVDBID: title.TVDBID, IMDbID: strings.TrimSpace(title.IMDbID)}
-	matches, err := s.lookupPresence(ctx, MediaTypeSeries, []PresenceCandidate{candidate})
-	if err != nil {
-		return none, err
-	}
-	match := matches[title.TMDBID]
-	counts, err := s.seasonCounts(ctx, match)
+	// The series is the library item the season belongs to, so its counts are
+	// read by content ID. The presence lookup is skipped: matching by TVDB or
+	// IMDb ID there attaches the TMDB ID to the series, a write.
+	counts, err := s.seasonCounts(ctx, PresenceMatch{Available: true, ContentID: title.SeriesContentID})
 	if err != nil {
 		return none, err
 	}

@@ -43,7 +43,7 @@ func TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB(t *testing.T) {
 	if _, err := h.ItemUnavailableEpisodes(ctx, viewer, seriesID+"-S1"); err != nil {
 		t.Fatalf("unavailable episodes of season 1: %v", err)
 	}
-	if title, err := h.SeasonRequestTitle(ctx, viewer, seriesID+"-S1"); err != nil || title.SeasonNumber != 1 || title.TMDBID != 4242 {
+	if title, err := h.SeasonRequestTitle(ctx, viewer, seriesID+"-S1"); err != nil || title.Season != 1 || title.TMDBID != 4242 || title.SeriesContentID != seriesID {
 		t.Fatalf("request title of season 1 = %+v, %v", title, err)
 	}
 	notFound := func(err error) bool {

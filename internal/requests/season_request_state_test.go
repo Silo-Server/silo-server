@@ -45,7 +45,7 @@ func requestPageAnswer(t *testing.T, svc *Service, viewer Viewer, season int) Se
 
 func severanceSeasonTitle(season int) SeasonRequestTitle {
 	year := 2022
-	return SeasonRequestTitle{TMDBID: 95396, Title: "Severance", Year: &year, Season: season}
+	return SeasonRequestTitle{SeriesContentID: fakePresenceContentID(MediaTypeSeries, 95396), TMDBID: 95396, Title: "Severance", Year: &year, Season: season}
 }
 
 // The season request state a season page reads answers exactly what the
@@ -74,14 +74,21 @@ func TestSeasonRequestStateMatchesTheSeriesRequestPage(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(store)
 			}
-			svc := seasonService(store, tc.presence())
+			presence := tc.presence()
+			svc := seasonService(store, presence)
 			tmdbClient := svc.tmdb.(*fakeTMDBClient)
 			for _, season := range []int{0, 1, 2, 3} {
 				want := requestPageAnswer(t, svc, testViewer(1), season)
+				presence.got = nil
 				tmdbClient.detailCalls, tmdbClient.externalIDCalls = 0, nil
 				got, err := svc.SeasonRequestState(context.Background(), testViewer(1), severanceSeasonTitle(season))
 				if err != nil {
 					t.Fatalf("season %d: SeasonRequestState: %v", season, err)
+				}
+				// The presence lookup can attach a TMDB ID to a series it matched
+				// another way, a write; the read must not reach it.
+				if len(presence.got) != 0 {
+					t.Errorf("season %d: ran the presence lookup for %v", season, presence.got)
 				}
 				if got.State != want {
 					t.Errorf("season %d: state = %q, request page offers %q", season, got.State, want)

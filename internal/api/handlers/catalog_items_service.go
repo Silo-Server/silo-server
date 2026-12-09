@@ -13,6 +13,7 @@ import (
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -405,58 +406,40 @@ func (h *CatalogResourceHandler) ItemUnavailableEpisodes(ctx context.Context, v 
 	return h.items.buildEpisodeResponses(ctx, v, episodes), nil
 }
 
-// SeasonRequestTitle is a season's series as a media request names it: the
-// series' external identifiers, title and year, and the season number.
-type SeasonRequestTitle struct {
-	SeriesID     string
-	SeasonNumber int
-	TMDBID       int
-	TVDBID       *int
-	IMDbID       string
-	Title        string
-	Year         *int
-}
-
 // SeasonRequestTitle resolves a season item (stored or synthetic) the viewer
-// can see to the series identifiers its request state is read with. Missing
+// can see to the series a request for the season names: its content ID,
+// external identifiers, title and year, and the season number. Missing
 // identifiers stay zero; the request state then has nothing to offer.
-func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemViewer, id string) (SeasonRequestTitle, error) {
+func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemViewer, id string) (mediarequests.SeasonRequestTitle, error) {
 	const failed = "Failed to read the season's request state"
 	if h.items.seasonRepo == nil {
-		return SeasonRequestTitle{}, apiError(http.StatusNotFound, "not_found", "Item not found")
+		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusNotFound, "not_found", "Item not found")
 	}
 	var seriesID string
 	var number int
-	synthetic := false
 	season, err := h.items.seasonRepo.GetByID(ctx, id)
 	switch {
 	case err == nil:
+		if err := h.ensureSeriesVisible(ctx, v, season.SeriesID, failed); err != nil {
+			return mediarequests.SeasonRequestTitle{}, err
+		}
 		seriesID, number = season.SeriesID, season.SeasonNumber
 	case errors.Is(err, catalog.ErrSeasonNotFound):
-		var ok bool
-		synthetic = true
-		if seriesID, number, ok = parseSyntheticSeasonID(id); !ok {
-			return SeasonRequestTitle{}, apiError(http.StatusNotFound, "not_found", "Item not found")
+		if err := h.ensureSyntheticSeasonVisible(ctx, v, id, failed); err != nil {
+			return mediarequests.SeasonRequestTitle{}, err
 		}
+		seriesID, number, _ = parseSyntheticSeasonID(id)
 	default:
-		return SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
-	}
-	if err := h.ensureSeriesVisible(ctx, v, seriesID, failed); err != nil {
-		return SeasonRequestTitle{}, err
-	}
-	if synthetic {
-		if err := h.ensureSyntheticSeasonExists(ctx, seriesID, number, failed); err != nil {
-			return SeasonRequestTitle{}, err
-		}
+		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
 	series, err := h.items.itemRepo.GetByID(ctx, seriesID)
 	if err != nil {
 		if isNotFound(err) {
-			return SeasonRequestTitle{}, apiError(http.StatusNotFound, "not_found", "Item not found")
+			return mediarequests.SeasonRequestTitle{}, apiError(http.StatusNotFound, "not_found", "Item not found")
 		}
-		return SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
+		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
-	out := SeasonRequestTitle{SeriesID: seriesID, SeasonNumber: number, IMDbID: strings.TrimSpace(series.ImdbID), Title: series.Title}
+	out := mediarequests.SeasonRequestTitle{SeriesContentID: seriesID, Season: number, IMDbID: strings.TrimSpace(series.ImdbID), Title: series.Title}
 	out.TMDBID, _ = strconv.Atoi(strings.TrimSpace(series.TmdbID))
 	if tvdb, err := strconv.Atoi(strings.TrimSpace(series.TvdbID)); err == nil && tvdb > 0 {
 		out.TVDBID = &tvdb
