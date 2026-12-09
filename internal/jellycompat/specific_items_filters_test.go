@@ -173,6 +173,7 @@ func TestIdsListReportsStoredSubtitles(t *testing.T) {
 		{"", false, false},
 		{"&Fields=Overview", false, false},
 		{"&Fields=MediaSources", true, false},
+		{"&Fields=MediaStreams", false, true},
 		{"&Fields=MediaSources,MediaStreams", true, true},
 	} {
 		movies := &mixedBrowseMovies{}

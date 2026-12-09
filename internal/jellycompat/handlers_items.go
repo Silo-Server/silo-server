@@ -471,10 +471,11 @@ func (h *ItemsHandler) populateDetailSubtitles(ctx context.Context, detail *upst
 	routeItemID := h.codec.EncodeStringID(EncodedIDItem, detail.ContentID)
 
 	for i, version := range detail.Versions {
-		// A version without a media source to fill is read only to learn
-		// HasSubtitles.
+		// A version without a media source to fill is read for the top-level
+		// MediaStreams when requested, and otherwise only to learn HasSubtitles.
 		hasSource := i < len(dto.MediaSources)
-		if !hasSource && dto.HasSubtitles {
+		emitsStreams := hasSource || wantMediaStreams
+		if !emitsStreams && dto.HasSubtitles {
 			break
 		}
 		var downloaded []subtitles.DownloadedSubtitle
@@ -488,10 +489,12 @@ func (h *ItemsHandler) populateDetailSubtitles(ctx context.Context, detail *upst
 		if len(downloaded) > 0 {
 			dto.HasSubtitles = true
 		}
-		if !hasSource {
+		if !emitsStreams {
 			continue
 		}
-		dto.MediaSources[i].DefaultSubtitleStreamIndex = compatDetailSubtitleStreamIndex(detail, version, downloaded, savedMode, dto.MediaSources[i].DefaultAudioStreamIndex)
+		if hasSource {
+			dto.MediaSources[i].DefaultSubtitleStreamIndex = compatDetailSubtitleStreamIndex(detail, version, downloaded, savedMode, dto.MediaSources[i].DefaultAudioStreamIndex)
+		}
 
 		sourceID := h.codec.EncodeIntID(EncodedIDMediaSource, int64(version.FileID))
 		baseIndex := nextDownloadedSubtitleIndex(version)
@@ -518,7 +521,9 @@ func (h *ItemsHandler) populateDetailSubtitles(ctx context.Context, detail *upst
 				Path:                   subtitleStreamPath(routeItemID, sourceID, streamIndex, format),
 				IsExternalURL:          boolPtr(false),
 			}
-			dto.MediaSources[i].MediaStreams = append(dto.MediaSources[i].MediaStreams, stream)
+			if hasSource {
+				dto.MediaSources[i].MediaStreams = append(dto.MediaSources[i].MediaStreams, stream)
+			}
 			if wantMediaStreams {
 				dto.MediaStreams = append(dto.MediaStreams, stream)
 			}
