@@ -89,8 +89,9 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 	position = min(position, len(session.IDs))
 	start := position
 	items := make([]*models.MediaItem, 0, req.Limit)
+	batchSize := req.Limit
 	for position < len(session.IDs) && len(items) < req.Limit {
-		end := min(position+200, len(session.IDs))
+		end := min(position+batchSize, len(session.IDs))
 		batch, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, session.IDs[position:end], req.Access)
 		if err != nil {
 			return nil, err
@@ -106,6 +107,7 @@ func (p *MeilisearchSearchProvider) searchCursorPage(ctx context.Context, req Ca
 				items = append(items, item)
 			}
 		}
+		batchSize = min(cursorPageMax, max(req.Limit-len(items), batchSize*2))
 	}
 	scope := &CatalogSearchCursor{Provider: SearchProviderMeilisearch, Config: config, SessionID: sessionID}
 	result := &CatalogSearchResult{Items: items, Total: start + len(items), TotalExact: false,
@@ -131,13 +133,9 @@ func (p *MeilisearchSearchProvider) visibleRankingBoundary(ctx context.Context, 
 	position, visible := 0, 0
 	for position < len(ids) && visible < index {
 		end := min(position+200, len(ids))
-		items, err := p.itemRepo.GetSearchItemsByIDsWithAccess(ctx, ids[position:end], access)
+		available, err := p.itemRepo.FilterAccessibleSearchIDs(ctx, ids[position:end], access)
 		if err != nil {
 			return 0, err
-		}
-		available := make(map[string]bool, len(items))
-		for _, item := range items {
-			available[item.ContentID] = true
 		}
 		for position < end && visible < index {
 			if available[ids[position]] {
@@ -282,13 +280,11 @@ func (p *MeilisearchSearchProvider) filterRankingWindow(ctx context.Context, req
 	result := make([]string, 0, len(ids))
 	var after *QueryCursor
 	for {
-		page, err := executor.PreviewCursorPage(ctx, outer, access, 200, after, false)
+		page, err := executor.PreviewCursorIDs(ctx, outer, access, 200, after)
 		if err != nil {
 			return nil, err
 		}
-		for _, item := range page.Items {
-			result = append(result, item.ContentID)
-		}
+		result = append(result, page.IDs...)
 		if !page.HasMore {
 			return result, nil
 		}

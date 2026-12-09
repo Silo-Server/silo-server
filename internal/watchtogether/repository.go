@@ -327,8 +327,22 @@ func (r *Repository) getRoom(ctx context.Context, query string, arg string) (*Ro
 }
 
 func scanRoom(row pgx.Row) (*Room, error) {
+	return scanRoomWithExtra(row)
+}
+
+func scanRoomWithRuntime(row pgx.Row) (*Room, []byte, error) {
+	var raw []byte
+	room, err := scanRoomWithExtra(row, &raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	return room, raw, nil
+}
+
+func scanRoomWithExtra(row pgx.Row, extra ...any) (*Room, error) {
 	var room Room
-	if err := row.Scan(
+	dest := make([]any, 0, 20+len(extra))
+	dest = append(dest,
 		&room.ID,
 		&room.Code,
 		&room.JoinToken,
@@ -349,7 +363,9 @@ func scanRoom(row pgx.Row) (*Room, error) {
 		&room.Generation,
 		&room.CreatedAt,
 		&room.ClosedAt,
-	); err != nil {
+	)
+	dest = append(dest, extra...)
+	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrRoomNotFound
 		}

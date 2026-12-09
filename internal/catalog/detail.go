@@ -2213,24 +2213,6 @@ func (s *DetailService) GetItemDetailsByIDs(ctx context.Context, contentIDs []st
 	return s.GetItemDetailsByIDsWithOptions(ctx, contentIDs, filter, ItemDetailBatchOptions{})
 }
 
-// ItemDetailBatchOptions leaves out the parts of a batched item detail that a
-// list caller never reads. Each omitted part costs per-item work, so a card
-// list that renders details should skip what it does not show. The zero value
-// builds the full detail, and every part that is not skipped is identical to
-// what GetItemDetailsByIDs returns.
-type ItemDetailBatchOptions struct {
-	// SkipCredits leaves Cast and Crew empty, and with them the audiobook and
-	// ebook people built from the crew.
-	SkipCredits bool
-	// SkipFolderPaths leaves a series' FolderPaths empty. Resolving them costs
-	// up to three queries per series, the last of which loads every episode
-	// file when the series has no group or root claims.
-	SkipFolderPaths bool
-	// SkipSubtitleDefaults leaves a movie's effective subtitle defaults
-	// (EffectiveSubtitle*) unset. Resolving them costs two queries per movie.
-	SkipSubtitleDefaults bool
-}
-
 // GetItemDetailsByIDsWithOptions is GetItemDetailsByIDs without the parts opts
 // skips.
 func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, contentIDs []string, filter AccessFilter, opts ItemDetailBatchOptions) (map[string]*ItemDetail, error) {
@@ -2273,27 +2255,25 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 	}
 
 	// Media files (playable versions) for non-series items in one query, when the
-	// fetcher supports batching.
-	var filesByID map[string][]*models.MediaFile
-	batchFetcher, haveFileBatch := s.fileFetcher.(fileVersionBatchFetcher)
-	if haveFileBatch && len(nonSeriesIDs) > 0 {
-		filesByID, err = batchFetcher.ListByContentIDs(ctx, nonSeriesIDs)
-		if err != nil {
-			return nil, err
-		}
+	// fetcher supports batching and the caller did not skip file loading.
+	filesByID, haveFileBatch, err := s.loadBatchDetailFiles(ctx, nonSeriesIDs, opts)
+	if err != nil {
+		return nil, err
 	}
 
 	trickplay := s.trickplay
-	if haveFileBatch {
+	if opts.SkipFiles || opts.SkipPlaybackPreviews {
+		trickplay = nil
+	} else if haveFileBatch {
 		trickplay = s.prefetchTrickplay(ctx, filesByID)
 	}
 
-	sideTables, err := s.prefetchItemSideTables(ctx, visible)
+	sideTables, err := s.prefetchItemSideTables(ctx, visible, opts)
 	if err != nil {
 		return nil, err
 	}
 	var audioResolvers map[string]*audioPrefResolver
-	if haveFileBatch {
+	if !opts.SkipFiles && !opts.SkipAudioPreferences && haveFileBatch {
 		audioResolvers = s.prefetchAudioResolvers(ctx, visible, filesByID, filter)
 	}
 
@@ -2326,6 +2306,11 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 			haveCredits:          s.personRepo != nil || opts.SkipCredits,
 			skipFolderPaths:      opts.SkipFolderPaths,
 			skipSubtitleDefaults: opts.SkipSubtitleDefaults,
+			skipFiles:            opts.SkipFiles,
+			skipMarkerPreviews:   opts.SkipPlaybackPreviews || opts.SkipMarkers,
+			skipChapters:         opts.SkipChapters,
+			skipMarkers:          opts.SkipMarkers,
+			skipAudioPreferences: opts.SkipAudioPreferences,
 			audioResolver:        audioResolvers[id],
 			trickplay:            trickplay,
 		}
@@ -2388,63 +2373,6 @@ func (s *DetailService) visibleDetailItems(ctx context.Context, contentIDs []str
 		}
 	}
 	return visible, nil
-}
-
-// itemSideTables holds a page's remote videos, per-source ratings and local
-// extras, which only movies and series carry.
-type itemSideTables struct {
-	haveVideos, haveRatingSources, haveExtras bool
-
-	videos        map[string][]models.ItemVideo
-	ratingSources map[string][]models.ItemRatingSource
-	extras        map[string][]ExtraWithFile
-}
-
-// prefetchItemSideTables loads the side tables for every movie and series on
-// the page, one query per table.
-func (s *DetailService) prefetchItemSideTables(ctx context.Context, items []*models.MediaItem) (itemSideTables, error) {
-	tables := itemSideTables{
-		haveVideos:        s.videoRepo != nil,
-		haveRatingSources: s.ratingSourceRepo != nil,
-		haveExtras:        s.extraRepo != nil,
-	}
-	ids := make([]string, 0, len(items))
-	for _, item := range items {
-		if item.Type == playableTypeMovie || item.Type == playableTypeSeries {
-			ids = append(ids, item.ContentID)
-		}
-	}
-	if len(ids) == 0 {
-		return tables, nil
-	}
-	var err error
-	if tables.haveVideos {
-		if tables.videos, err = s.videoRepo.ListByContentIDs(ctx, ids); err != nil {
-			return tables, err
-		}
-	}
-	if tables.haveRatingSources {
-		if tables.ratingSources, err = s.ratingSourceRepo.ListByContentIDs(ctx, ids); err != nil {
-			return tables, err
-		}
-	}
-	if tables.haveExtras {
-		if tables.extras, err = s.extraRepo.ListWithFilesByParentIDs(ctx, ids); err != nil {
-			return tables, err
-		}
-	}
-	return tables, nil
-}
-
-// apply hands item's prefetched side tables to its detail build.
-func (t itemSideTables) apply(pf *itemDetailPrefetch, item *models.MediaItem) {
-	if item.Type != playableTypeMovie && item.Type != playableTypeSeries {
-		return
-	}
-	id := item.ContentID
-	pf.haveVideos, pf.videos = t.haveVideos, t.videos[id]
-	pf.haveRatingSources, pf.ratingSources = t.haveRatingSources, t.ratingSources[id]
-	pf.haveExtras, pf.extras = t.haveExtras, t.extras[id]
 }
 
 // fetchItemVideos returns the item's remote videos in API shape, honoring a
@@ -2590,7 +2518,11 @@ type itemDetailPrefetch struct {
 	// ItemDetailBatchOptions and ItemDetailOptions).
 	skipFolderPaths      bool
 	skipSubtitleDefaults bool
+	skipFiles            bool
 	skipMarkerPreviews   bool
+	skipChapters         bool
+	skipMarkers          bool
+	skipAudioPreferences bool
 	// audioResolver, when set, carries the item's audio-preference lookups
 	// already resolved for the page (see prefetchAudioResolvers).
 	audioResolver *audioPrefResolver
@@ -2690,61 +2622,9 @@ func (s *DetailService) buildMediaItemDetail(ctx context.Context, item *models.M
 	// File versions and subtitle aggregation only apply to movies.
 	// For series, each episode file shares the series content_id, so
 	// GetByContentID would return every episode — not alternate encodings.
-	if item.Type != "series" {
-		var files []*models.MediaFile
-		if pf != nil && pf.haveFiles {
-			files = pf.files
-		} else {
-			fetched, err := s.fileFetcher.GetByContentID(ctx, contentID)
-			if err != nil {
-				return nil, fmt.Errorf("fetching file versions: %w", err)
-			}
-			files = fetched
-		}
-
-		if item.Type == playableTypeMovie {
-			detail.EditionAliases = ResolveEditionAliases(files, filter)
-		}
-		files = FilterMediaFilesByAccess(files, filter)
-		if item.Type == detailTypeAudiobook {
-			sortAudiobookMediaFiles(files)
-		}
-		files = s.prepareBrowseFiles(ctx, files)
-		if item.Type == detailTypeAudiobook {
-			files = s.applyAudiobookChapterOverride(ctx, item.ContentID, files)
-		}
-		availability := s.trickplay
-		if pf != nil {
-			availability = pf.trickplay
-		}
-		// Movie pre-play selectors need the same effective subtitle defaults
-		// the watch payload resolves — including any per-item override saved
-		// from a previous play — so the item detail can't omit them. Scoped to
-		// movies: episodes resolve theirs in buildEpisodeDetail, and other
-		// types have no subtitle selector to feed.
-		withSubtitleDefaults := item.Type == playableTypeMovie && (pf == nil || !pf.skipSubtitleDefaults)
-		var subtitles subtitleDefaults
-		subtitlesResolved := false
-		var audioResolver *audioPrefResolver
-		if pf != nil {
-			audioResolver = pf.audioResolver
-		}
-		if audioResolver == nil {
-			audioResolver = s.newAudioPrefResolver(ctx, filter, item.ContentID)
-			if withSubtitleDefaults {
-				subtitles, subtitlesResolved = s.prefetchMoviePlaybackDefaults(ctx, filter, item, files, audioResolver)
-			}
-		}
-		detail.Versions, detail.PlaybackVariants, detail.Subtitles, detail.Intro, detail.Credits, detail.Recap, detail.Preview = s.buildPlaybackInfoWith(
-			ctx, files, filter, audioResolver, availability, pf == nil || !pf.skipMarkerPreviews, detail.EditionAliases,
-		)
-		sortVideoVersions(item.Type, detail.Versions)
-		detail.OverlaySummary = overlays.BuildSummary(files)
-		if withSubtitleDefaults {
-			if !subtitlesResolved {
-				subtitles = s.effectiveSubtitleDefaults(ctx, filter, item.ContentID, files)
-			}
-			subtitles.applyToItemDetail(detail)
+	if item.Type != "series" && (pf == nil || !pf.skipFiles) {
+		if err := s.populateMediaItemPlayback(ctx, item, contentID, filter, pf, detail); err != nil {
+			return nil, err
 		}
 	}
 
@@ -4777,6 +4657,13 @@ func (s *DetailService) buildPlaybackInfo(
 // resolver, so a batch over one series can share it across episodes. A nil
 // availability leaves Trickplay unset, and markerPreviews false leaves
 // MarkerPreviews unset, for a view that shows neither.
+type playbackInfoOptions struct {
+	markerPreviews       bool
+	skipChapters         bool
+	skipMarkers          bool
+	skipAudioPreferences bool
+}
+
 func (s *DetailService) buildPlaybackInfoWith(
 	ctx context.Context,
 	files []*models.MediaFile,
@@ -4784,6 +4671,18 @@ func (s *DetailService) buildPlaybackInfoWith(
 	audioResolver *audioPrefResolver,
 	availability TrickplayAvailability,
 	markerPreviews bool,
+	aliases EditionAliases,
+) ([]FileVersion, []PlaybackVariant, []SubtitleInfo, *Marker, *Marker, *Marker, *Marker) {
+	return s.buildPlaybackInfoWithOptions(ctx, files, filter, audioResolver, availability, playbackInfoOptions{markerPreviews: markerPreviews}, aliases)
+}
+
+func (s *DetailService) buildPlaybackInfoWithOptions(
+	ctx context.Context,
+	files []*models.MediaFile,
+	filter AccessFilter,
+	audioResolver *audioPrefResolver,
+	availability TrickplayAvailability,
+	opts playbackInfoOptions,
 	aliases EditionAliases,
 ) ([]FileVersion, []PlaybackVariant, []SubtitleInfo, *Marker, *Marker, *Marker, *Marker) {
 	versions := make([]FileVersion, 0, len(files))
@@ -4794,29 +4693,23 @@ func (s *DetailService) buildPlaybackInfoWith(
 		if f == nil {
 			continue
 		}
-		effectiveAudioSelection := s.effectiveAudioSelectionWith(ctx, audioResolver, f)
-		versionIntro := markerFromFile(f, markerKindIntro)
-		if versionIntro != nil && firstIntro == nil {
-			firstIntro = versionIntro
+		var effectiveAudioTrackIndex *int
+		var effectiveAudioLanguage string
+		if !opts.skipAudioPreferences {
+			effectiveAudioSelection := s.effectiveAudioSelectionWith(ctx, audioResolver, f)
+			effectiveAudioTrackIndex = intPtr(effectiveAudioSelection.Index)
+			effectiveAudioLanguage = effectiveAudioSelection.Language
 		}
-		versionCredits := markerFromFile(f, markerKindCredits)
-		if versionCredits != nil && firstCredits == nil {
-			firstCredits = versionCredits
-		}
-		versionRecap := markerFromFile(f, markerKindRecap)
-		if versionRecap != nil && firstRecap == nil {
-			firstRecap = versionRecap
-		}
-		versionPreview := markerFromFile(f, markerKindPreview)
-		if versionPreview != nil && firstPreview == nil {
-			firstPreview = versionPreview
-		}
-
+		markers := extractFileVersionMarkers(f, opts.skipMarkers, &firstIntro, &firstCredits, &firstRecap, &firstPreview)
 		var previews []VersionMarkerPreview
-		if markerPreviews {
+		if opts.markerPreviews && !opts.skipMarkers {
 			previews = BuildMarkerPreviews(ctx, f, func(ctx context.Context, paths []string) map[string]ResolvedImageURL {
 				return s.PresignURLsWithExpiry(ctx, paths, "card")
 			})
+		}
+		chapters := []VersionChapter{}
+		if !opts.skipChapters {
+			chapters = s.buildVersionChapters(ctx, f)
 		}
 		versions = append(versions, FileVersion{
 			FileID:                   f.ID,
@@ -4839,48 +4732,21 @@ func (s *DetailService) buildPlaybackInfoWith(
 			PresentationPartTotal:    f.PresentationPartTotal,
 			MultiEpisodeStart:        f.MultiEpisodeStart,
 			MultiEpisodeEnd:          f.MultiEpisodeEnd,
-			EffectiveAudioTrackIndex: intPtr(effectiveAudioSelection.Index),
-			EffectiveAudioLanguage:   effectiveAudioSelection.Language,
+			EffectiveAudioTrackIndex: effectiveAudioTrackIndex,
+			EffectiveAudioLanguage:   effectiveAudioLanguage,
 			VideoTracks:              append([]models.VideoTrack(nil), f.VideoTracks...),
 			AudioTracks:              append([]models.AudioTrack(nil), f.AudioTracks...),
 			SubtitleTracks:           buildVersionSubtitleTracks(f),
-			Chapters:                 s.buildVersionChapters(ctx, f),
-			Intro:                    versionIntro,
-			Credits:                  versionCredits,
-			Recap:                    versionRecap,
-			Preview:                  versionPreview,
-			MarkerSegments:           models.EffectiveMarkerSegments(f),
+			Chapters:                 chapters,
+			Intro:                    markers.intro,
+			Credits:                  markers.credits,
+			Recap:                    markers.recap,
+			Preview:                  markers.preview,
+			MarkerSegments:           markers.segments,
 			MarkerPreviews:           previews,
 			Unreadable:               f.ProbeRejected(),
 		})
-
-		for _, sub := range f.SubtitleTracks {
-			key := fmt.Sprintf("embedded:%s:%s:%v:%v", sub.Language, sub.Codec, sub.Forced, sub.HearingImpaired)
-			if _, exists := subtitleSet[key]; !exists {
-				subtitleSet[key] = SubtitleInfo{
-					Source:          "embedded",
-					Language:        sub.Language,
-					Codec:           sub.Codec,
-					Forced:          sub.Forced,
-					HearingImpaired: sub.HearingImpaired,
-					Title:           sub.Title,
-				}
-			}
-		}
-
-		for _, sub := range f.ExternalSubtitles {
-			key := fmt.Sprintf("external:%s:%s:%v:%v", sub.Language, sub.Format, sub.Forced, sub.HearingImpaired)
-			if _, exists := subtitleSet[key]; !exists {
-				subtitleSet[key] = SubtitleInfo{
-					Source:          subtitleSourceExternal,
-					Language:        sub.Language,
-					Codec:           sub.Format,
-					Forced:          sub.Forced,
-					HearingImpaired: sub.HearingImpaired,
-				}
-			}
-		}
-
+		collectVersionSubtitleInfo(f, subtitleSet)
 	}
 
 	subtitles := make([]SubtitleInfo, 0, len(subtitleSet))

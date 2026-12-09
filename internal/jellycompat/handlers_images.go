@@ -120,6 +120,50 @@ type imageExtraRepository interface {
 	GetByID(ctx context.Context, contentID string) (*models.MediaExtra, error)
 }
 
+type imageItemArtworkRepository interface {
+	GetArtworkByID(ctx context.Context, contentID string) (*models.MediaItem, error)
+}
+
+type imageEpisodeArtworkRepository interface {
+	GetArtworkByID(ctx context.Context, contentID string) (*models.Episode, error)
+}
+
+type imageSeasonArtworkRepository interface {
+	GetArtworkByID(ctx context.Context, contentID string) (*models.Season, error)
+}
+
+type imageExtraArtworkRepository interface {
+	GetArtworkByID(ctx context.Context, contentID string) (*models.MediaExtra, error)
+}
+
+func (h *ImagesHandler) getItemArtwork(ctx context.Context, contentID string) (*models.MediaItem, error) {
+	if repo, ok := h.itemRepo.(imageItemArtworkRepository); ok {
+		return repo.GetArtworkByID(ctx, contentID)
+	}
+	return h.itemRepo.GetByID(ctx, contentID)
+}
+
+func (h *ImagesHandler) getEpisodeArtwork(ctx context.Context, contentID string) (*models.Episode, error) {
+	if repo, ok := h.episodeRepo.(imageEpisodeArtworkRepository); ok {
+		return repo.GetArtworkByID(ctx, contentID)
+	}
+	return h.episodeRepo.GetByID(ctx, contentID)
+}
+
+func (h *ImagesHandler) getSeasonArtwork(ctx context.Context, contentID string) (*models.Season, error) {
+	if repo, ok := h.seasonRepo.(imageSeasonArtworkRepository); ok {
+		return repo.GetArtworkByID(ctx, contentID)
+	}
+	return h.seasonRepo.GetByID(ctx, contentID)
+}
+
+func (h *ImagesHandler) getExtraArtwork(ctx context.Context, contentID string) (*models.MediaExtra, error) {
+	if repo, ok := h.extraRepo.(imageExtraArtworkRepository); ok {
+		return repo.GetArtworkByID(ctx, contentID)
+	}
+	return h.extraRepo.GetByID(ctx, contentID)
+}
+
 type imageFolderRepository interface {
 	GetByID(ctx context.Context, id int) (*models.MediaFolder, error)
 }
@@ -558,7 +602,7 @@ func (h *ImagesHandler) resolveCatalogImageURL(ctx context.Context, contentID, i
 	}
 
 	if h.itemRepo != nil {
-		if item, err := h.itemRepo.GetByID(ctx, contentID); err == nil {
+		if item, err := h.getItemArtwork(ctx, contentID); err == nil {
 			if err := ensureAccessible(item); err != nil {
 				return imageSelection{}, false, err
 			}
@@ -575,8 +619,8 @@ func (h *ImagesHandler) resolveCatalogImageURL(ctx context.Context, contentID, i
 	}
 
 	if h.episodeRepo != nil && h.itemRepo != nil {
-		if episode, err := h.episodeRepo.GetByID(ctx, contentID); err == nil {
-			series, seriesErr := h.itemRepo.GetByID(ctx, episode.SeriesID)
+		if episode, err := h.getEpisodeArtwork(ctx, contentID); err == nil {
+			series, seriesErr := h.getItemArtwork(ctx, episode.SeriesID)
 			if seriesErr != nil {
 				if !errors.Is(seriesErr, catalog.ErrItemNotFound) {
 					return imageSelection{}, false, wrapCatalogError(seriesErr)
@@ -599,8 +643,8 @@ func (h *ImagesHandler) resolveCatalogImageURL(ctx context.Context, contentID, i
 	}
 
 	if h.seasonRepo != nil && h.itemRepo != nil {
-		if season, err := h.seasonRepo.GetByID(ctx, contentID); err == nil {
-			series, seriesErr := h.itemRepo.GetByID(ctx, season.SeriesID)
+		if season, err := h.getSeasonArtwork(ctx, contentID); err == nil {
+			series, seriesErr := h.getItemArtwork(ctx, season.SeriesID)
 			if seriesErr != nil {
 				if errors.Is(seriesErr, catalog.ErrItemNotFound) {
 					return imageSelection{}, false, nil
@@ -642,14 +686,14 @@ func (h *ImagesHandler) resolveExtraImageURL(ctx context.Context, req imageSlotR
 	if h.extraRepo == nil || h.itemRepo == nil {
 		return imageSelection{}, false, nil
 	}
-	extra, err := h.extraRepo.GetByID(ctx, req.contentID)
+	extra, err := h.getExtraArtwork(ctx, req.contentID)
 	if err != nil {
 		if errors.Is(err, catalog.ErrExtraNotFound) {
 			return imageSelection{}, false, nil
 		}
 		return imageSelection{}, false, wrapCatalogError(err)
 	}
-	parent, err := h.itemRepo.GetByID(ctx, extra.ParentID)
+	parent, err := h.getItemArtwork(ctx, extra.ParentID)
 	if err != nil {
 		if errors.Is(err, catalog.ErrItemNotFound) {
 			return imageSelection{}, false, nil
