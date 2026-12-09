@@ -22,10 +22,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
+	"github.com/Silo-Server/silo-server/migrations"
 )
 
 const (
@@ -64,24 +66,26 @@ func scanCostClone(t testing.TB) *pgxpool.Config {
 	return config
 }
 
-// scanCostNewClone copies a migrated database into a database this test owns.
-// Under dbpins the source is the run's template (DBPINS_TEST_TEMPLATE_URL) and
-// the copy is named dbpins_<run>_scancost_<hex>, which dbpins drops if the test
-// binary is killed. Outside it (the benchmark, a direct go test) the source is
-// the database SILO_TEST_DATABASE_URL names, which must have no other session,
-// and the copy is <name>_scancost_<hex>. Both run CREATE DATABASE and DROP
-// DATABASE on the postgres maintenance database, never on the source. A
-// benchmark drops each clone before the next iteration through the returned
-// function.
+// scanCostNewClone makes a migrated database this test owns. Under dbpins in
+// its default mode the database is a copy of the run's template
+// (DBPINS_TEST_TEMPLATE_URL), named dbpins_<run>_scancost_<hex>, which dbpins
+// drops if the test binary is killed. Everywhere else (dbpins -shared, a direct
+// go test, the benchmark) other sessions may be connected to the database
+// SILO_TEST_DATABASE_URL names, and PostgreSQL refuses to copy a database that
+// has a session, so the test never reads that database: it creates an empty
+// <name>_scancost_<hex> on the same server and applies the repository's
+// migrations to it. Both paths run CREATE DATABASE and DROP DATABASE on the
+// postgres maintenance database. A benchmark drops each clone before the next
+// iteration through the returned function.
 func scanCostNewClone(t testing.TB) (*pgxpool.Config, func()) {
 	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
-	source, prefix := dsn, ""
+	source, prefix, copyTemplate := dsn, "", false
 	if template, run := os.Getenv(scanCostTemplateURLEnv), os.Getenv(scanCostRunEnv); template != "" && run != "" {
-		source, prefix = template, "dbpins_"+run+"_scancost_"
+		source, prefix, copyTemplate = template, "dbpins_"+run+"_scancost_", true
 	}
 	ctx := t.Context()
 	config, err := pgxpool.ParseConfig(source)
@@ -107,9 +111,12 @@ func scanCostNewClone(t testing.TB) (*pgxpool.Config, func()) {
 		t.Fatalf("open scan-cost clone admin pool: %v", err)
 	}
 	defer admin.Close()
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()+
-		" TEMPLATE "+pgx.Identifier{sourceName}.Sanitize()); err != nil {
-		t.Fatalf("clone scan-cost database %s from %s (the source may have no other session): %v", name, sourceName, err)
+	create := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize()
+	if copyTemplate {
+		create += " TEMPLATE " + pgx.Identifier{sourceName}.Sanitize()
+	}
+	if _, err := admin.Exec(ctx, create); err != nil {
+		t.Fatalf("create scan-cost database %s (copy of template %t, from %s): %v", name, copyTemplate, sourceName, err)
 	}
 	cleanup := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), scanCostBarrierTimeout)
@@ -129,7 +136,26 @@ func scanCostNewClone(t testing.TB) (*pgxpool.Config, func()) {
 	}
 	clone := config.Copy()
 	clone.ConnConfig.Database = name
+	if !copyTemplate {
+		if err := scanCostMigrate(ctx, clone); err != nil {
+			cleanup()
+			t.Fatalf("migrate scan-cost database %s: %v", name, err)
+		}
+	}
 	return clone, cleanup
+}
+
+// scanCostMigrate prepares the empty database config names the way the CI
+// migrator and cmd/silo --migrate-only do: the repository's migrations, then the
+// audit-detail indexes (database.MigrateOnly). It closes its connections before
+// it returns.
+func scanCostMigrate(ctx context.Context, config *pgxpool.Config) error {
+	pool, err := scanCostOpenPool(ctx, config, nil)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return database.MigrateOnly(ctx, pool, migrations.FS, "sql")
 }
 
 // scanCostDropDatabase drops name through adminConfig, which must name the
@@ -1239,7 +1265,8 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 				"media_folders": {upd: 2},
 				// debt: replace unchanged group-location pairs.
 				"media_group_locations": {ins: 40, del: 40},
-				// legitimate: one-time cleanup; the next sync deletes queue rows the first pass left for files it matched without their own claim.
+				// legitimate: one-time cleanup; the next sync deletes the rows of the four untagged titles, whose queued match failed
+				// and which the post-scan retry then matched without deleting the row.
 				"movie_match_queue": {del: 4},
 				// debt: replace unchanged observed locations.
 				"observed_media_locations": {ins: 40, del: 40},
