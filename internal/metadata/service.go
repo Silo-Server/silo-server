@@ -3339,6 +3339,11 @@ func (s *MetadataService) mergeAndPersist(
 		},
 	)
 	if err != nil {
+		// Conflict recovery can merge the item onto another row before the
+		// write fails; the deferred result reports that row.
+		if persistedContentID != "" {
+			contentID = persistedContentID
+		}
 		return nil, err
 	}
 	contentID = persistedContentID
@@ -3648,7 +3653,8 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	item.ContentID = reboundTo
 	clearDroppedIdentityColumns(item, dropped)
 	if retryErr := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps.forRetry(reboundTo == contentID)); retryErr != nil {
-		return "", fmt.Errorf("persisting provider IDs after conflict recovery for %s: %w", reboundTo, retryErr)
+		// Recovery committed its merge, so the item is reboundTo now.
+		return reboundTo, fmt.Errorf("persisting provider IDs after conflict recovery for %s: %w", reboundTo, retryErr)
 	}
 	return reboundTo, nil
 }
@@ -3774,10 +3780,10 @@ func (s *MetadataService) persistItemAndProviderIDsLegacy(
 			item.ContentID = reboundTo
 			clearDroppedIdentityColumns(item, dropped)
 			if err := s.itemRepo.Upsert(ctx, item); err != nil {
-				return "", fmt.Errorf("updating rebound item after provider conflict: %w", err)
+				return reboundTo, fmt.Errorf("updating rebound item after provider conflict: %w", err)
 			}
 			if err := s.providerIDRepo.ReplaceByContentID(ctx, reboundTo, providerIDs); err != nil {
-				return "", fmt.Errorf("persisting provider IDs after conflict recovery for %s: %w", reboundTo, err)
+				return reboundTo, fmt.Errorf("persisting provider IDs after conflict recovery for %s: %w", reboundTo, err)
 			}
 			return reboundTo, nil
 		}
