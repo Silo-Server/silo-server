@@ -69,9 +69,9 @@ const (
 	// metaIdentityOnly marks an operation whose output declares a strong ETag:
 	// its responses are served identity-encoded (IdentityEncoded), so a
 	// request that forbids identity is refused up front (encodingGuard).
-	// Weak-validator operations (Operation.WeakValidator) compress normally
-	// and receive Vary: Accept-Encoding on 304 via metaWeakValidator.
-	metaIdentityOnly  = "silo.identity_only"
+	metaIdentityOnly = "silo.identity_only"
+	// metaWeakValidator marks a WeakValidator read, whose 304 encodingGuard
+	// gives the Vary its compressed 200 carries.
 	metaWeakValidator = "silo.weak_validator"
 	// metaFormSchema names the multipart form type of an operation whose
 	// RawBody is a huma.MultipartFormFiles[T]; the document hook registers
@@ -221,11 +221,11 @@ type Operation struct {
 	// binds `header:"If-None-Match"`, the output carries `header:"ETag"` and
 	// an int Status so the handler can answer 304 through NotModified.
 	Conditional bool
-	// WeakValidator marks a read-only GET or HEAD whose ETag is weak
-	// (`W/"..."`). Per RFC 9110 8.8.1 & 8.8.3.2, weak validators survive
-	// content-coding negotiation, so the operation is not marked identity-only
-	// and responses compress under httpstream. Forbidden on Guarded and
-	// CreateOnly mutations, which require strong validators.
+	// WeakValidator marks a Conditional read whose ETag is weak (`W/"..."`).
+	// A weak tag names the representation in every content coding (RFC 9110
+	// 8.8.1), so the response compresses instead of going out
+	// identity-encoded. If-Match never passes a weak tag, so the input binds
+	// only If-None-Match and the document carries no If-Match and no 412.
 	WeakValidator bool
 	// CreateOnly marks a PUT with a client-selected resource ID that honors
 	// `If-None-Match: *` as a create-only request: the input binds
@@ -504,11 +504,8 @@ func checkOperation(op Operation) error {
 	if op.Conditional && op.Method != http.MethodGet && op.Method != http.MethodHead {
 		return fmt.Errorf("conditional is for GET and HEAD; %s has no If-None-Match read to answer 304", op.Method)
 	}
-	if op.WeakValidator && (op.Guarded || op.CreateOnly) {
-		return errors.New("weak validator is forbidden on guarded or create-only mutations; If-Match requires a strong ETag")
-	}
-	if op.WeakValidator && op.Method != http.MethodGet && op.Method != http.MethodHead {
-		return fmt.Errorf("weak validator is for GET and HEAD reads; %s cannot declare WeakValidator", op.Method)
+	if op.WeakValidator && !op.Conditional {
+		return errors.New("weak validator is for conditional reads; guarded and create-only writes need a strong ETag")
 	}
 	if op.CreateOnly && op.Method != http.MethodPut {
 		return fmt.Errorf("create-only is for PUT with a client-selected id; %s has no If-None-Match: * create to refuse", op.Method)
@@ -641,7 +638,13 @@ func checkConcurrencyShape(op Operation, in, out reflect.Type) error {
 		if !declaresHeaderString(in, ifNoneMatchField) {
 			return fmt.Errorf("conditional: input must declare a string field with `header:\"%s\"`", ifNoneMatchField)
 		}
-		if !declaresHeaderString(in, ifMatchField) {
+		if op.WeakValidator {
+			if declaresHeader(in, ifMatchField) {
+				// If-Match compares strongly, so a weak tag would fail every
+				// request that sent one.
+				return fmt.Errorf("weak validator: input must not declare `header:\"%s\"`; no weak ETag passes it", ifMatchField)
+			}
+		} else if !declaresHeaderString(in, ifMatchField) {
 			// A stale If-Match on a read is 412 before If-None-Match is
 			// looked at; an input that does not bind it would answer 200
 			// or 304 instead.
@@ -653,9 +656,6 @@ func checkConcurrencyShape(op Operation, in, out reflect.Type) error {
 		if f, ok := out.FieldByName("Status"); !ok || !f.IsExported() || f.Type.Kind() != reflect.Int || len(f.Index) != 1 {
 			return fmt.Errorf("conditional: output must declare a direct, exported int Status field so the handler can answer 304")
 		}
-	}
-	if op.WeakValidator && !declaresHeaderString(out, etagField) {
-		return fmt.Errorf("weak validator: output must declare a string field with `header:\"%s\"`", etagField)
 	}
 	return nil
 }

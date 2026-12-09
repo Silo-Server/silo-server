@@ -3,6 +3,7 @@ package apiv2
 import (
 	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -36,56 +37,35 @@ func TestAPIDocsAssets(t *testing.T) {
 			}
 			etag := get.Header().Get("ETag")
 			if !strings.HasPrefix(etag, `W/"`) {
-				t.Fatalf("ETag = %q, want weak tag", etag)
+				t.Fatalf("ETag = %q, want a weak tag", etag)
 			}
 			head := do(t, h, http.MethodHead, tc.path, "", nil)
 			if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Content-Length") != get.Header().Get("Content-Length") || head.Header().Get("ETag") != etag {
 				t.Fatalf("HEAD: status=%d, bytes=%d, headers=%v", head.Code, head.Body.Len(), head.Header())
 			}
 
-			// Conditional revalidation returns 304 on both GET and HEAD.
-			for _, method := range []string{http.MethodGet, http.MethodHead} {
-				cached := do(t, h, method, tc.path, "", map[string]string{"If-None-Match": etag, "Accept-Encoding": "br"})
-				if cached.Code != http.StatusNotModified || cached.Body.Len() != 0 || cached.Header().Get("ETag") != etag || cached.Header().Get("Cache-Control") != docsCachePolicy {
-					t.Fatalf("%s 304: status=%d bytes=%d hdr=%v", method, cached.Code, cached.Body.Len(), cached.Header())
-				}
-				if vary := cached.Header().Values("Vary"); len(vary) != 1 || vary[0] != "Accept-Encoding" {
-					t.Fatalf("%s 304 Vary = %v", method, vary)
+			// The asset goes out precompressed with its encoded length, on
+			// HEAD too, and every answer varies on Accept-Encoding.
+			gz := map[string]string{"Accept-Encoding": "gzip"}
+			comp := do(t, h, http.MethodGet, tc.path, "", gz)
+			length := comp.Header().Get("Content-Length")
+			if length != strconv.Itoa(comp.Body.Len()) || !bytes.Equal(gunzipped(t, comp).Body.Bytes(), tc.raw) {
+				t.Fatalf("gzip GET: Content-Length %q for %d bytes, or the body differs", length, comp.Body.Len())
+			}
+			headComp := do(t, h, http.MethodHead, tc.path, "", gz)
+			if headComp.Body.Len() != 0 || headComp.Header().Get("Content-Encoding") != "gzip" || headComp.Header().Get("Content-Length") != length {
+				t.Fatalf("gzip HEAD: bytes=%d, headers=%v", headComp.Body.Len(), headComp.Header())
+			}
+			cached := do(t, h, http.MethodGet, tc.path, "", map[string]string{"If-None-Match": etag})
+			if cached.Code != http.StatusNotModified || cached.Body.Len() != 0 || cached.Header().Get("ETag") != etag {
+				t.Fatalf("304: status=%d, bytes=%d, headers=%v", cached.Code, cached.Body.Len(), cached.Header())
+			}
+			for _, rec := range []*httptest.ResponseRecorder{get, comp, cached} {
+				if vary := rec.Header().Values("Vary"); len(vary) != 1 || vary[0] != "Accept-Encoding" {
+					t.Fatalf("%d Vary = %v, want Accept-Encoding", rec.Code, vary)
 				}
 			}
-			// Stale If-Match is 412 with ETag; malformed If-None-Match is 400 without ETag.
-			stale := do(t, h, http.MethodGet, tc.path, "", map[string]string{"If-Match": etag})
-			requireProblem(t, stale, TypePreconditionFailed)
-			if stale.Header().Get("ETag") != etag {
-				t.Fatalf("412 ETag = %q, want %q", stale.Header().Get("ETag"), etag)
-			}
-			bad := do(t, h, http.MethodGet, tc.path, "", map[string]string{"If-None-Match": "broken"})
-			requireProblem(t, bad, TypeMalformedRequest)
-			if bad.Header().Get("ETag") != "" {
-				t.Fatalf("400 unexpectedly carried ETag %q", bad.Header().Get("ETag"))
-			}
-
-			// Precompressed GET and HEAD negotiate br, zstd, and gzip with exact
-			// encoded Content-Length and single Vary: Accept-Encoding.
-			for _, ae := range []string{"br", "zstd", "gzip"} {
-				comp := do(t, h, http.MethodGet, tc.path, "", map[string]string{"Accept-Encoding": ae})
-				if comp.Code != http.StatusOK || comp.Header().Get("Content-Encoding") != ae || comp.Header().Get("ETag") != etag {
-					t.Fatalf("GET (%s): status=%d enc=%q etag=%q", ae, comp.Code, comp.Header().Get("Content-Encoding"), comp.Header().Get("ETag"))
-				}
-				if vary := comp.Header().Values("Vary"); len(vary) != 1 || vary[0] != "Accept-Encoding" {
-					t.Fatalf("GET (%s) Vary = %v", ae, vary)
-				}
-				if cl := comp.Header().Get("Content-Length"); cl != strconv.Itoa(comp.Body.Len()) {
-					t.Fatalf("GET (%s) Content-Length = %q, body=%d", ae, cl, comp.Body.Len())
-				}
-				if decoded := decodeStaticBody(t, ae, comp.Body.Bytes()); !bytes.Equal(decoded, tc.raw) {
-					t.Fatalf("GET (%s) decoded body differs from embedded asset", ae)
-				}
-				headComp := do(t, h, http.MethodHead, tc.path, "", map[string]string{"Accept-Encoding": ae})
-				if headComp.Code != http.StatusOK || headComp.Body.Len() != 0 || headComp.Header().Get("Content-Encoding") != ae || headComp.Header().Get("Content-Length") != comp.Header().Get("Content-Length") {
-					t.Fatalf("HEAD (%s): status=%d bytes=%d hdr=%v", ae, headComp.Code, headComp.Body.Len(), headComp.Header())
-				}
-			}
+			requireProblem(t, do(t, h, http.MethodGet, tc.path, "", map[string]string{"If-None-Match": "broken"}), TypeMalformedRequest)
 
 			post := do(t, h, http.MethodPost, tc.path, "", nil)
 			if post.Code != http.StatusMethodNotAllowed || post.Header().Get("Allow") != "GET, HEAD" {

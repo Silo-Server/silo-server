@@ -1,18 +1,15 @@
 package apiv2
 
 import (
-	"bytes"
 	"context"
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 
-	"github.com/andybalholm/brotli"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
-	"github.com/klauspost/compress/gzip"
-	"github.com/klauspost/compress/zstd"
+
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
 // IdentityEncoded is the API listener's response-time compression exclusion
@@ -23,17 +20,15 @@ import (
 // RenderETag produces from (scope, id, version) alone. Leaving strong
 // validator-bearing responses uncompressed keeps one tag per version, so a
 // client echoing the tag it received in If-Match or If-None-Match names the
-// same version whichever coding it accepted.
+// same version whichever coding it accepted. A request that forbids identity
+// outright never reaches this point: encodingGuard answers it 406. The
+// response also forbids intermediary transformations, which could otherwise
+// compress the identity body and weaken the validator before a client sees it.
 //
-// Weak ETags (`W/"..."`) identify semantic equivalence regardless of content
-// coding (RFC 9110 8.8.1 & 8.8.3.2) and cannot satisfy If-Match, so responses
-// carrying only a weak validator — such as capability documents, openapi.json,
-// settings/contract, and bundled docs assets — remain eligible for HTTP
-// compression. A request that forbids identity outright on a strong-validator
-// operation never reaches this point: encodingGuard answers it 406.
-// Strong-validator responses also forbid intermediary transformations, which
-// could otherwise compress the identity body and weaken the validator before a
-// client sees it.
+// A weak ETag (`W/"..."`) claims only semantic equivalence, which a content
+// coding preserves (RFC 9110 8.8.1), so a response carrying one compresses as
+// usual: capability documents, openapi.json, the settings contract and the
+// docs viewer. Those reads take no If-Match, which a weak tag never passes.
 func IdentityEncoded(r *http.Request, h http.Header) bool {
 	if !strings.HasPrefix(r.URL.Path, Prefix+"/") {
 		return false
@@ -59,15 +54,13 @@ func IdentityEncoded(r *http.Request, h http.Header) bool {
 }
 
 // encodingGuard is the request-time half of the identity rule. An operation
-// whose output declares a strong ETag (guarded, create-only, or strong
-// conditional reads) is identity-only, and RFC 9110 12.5.3 forbids sending a
-// coding the client refused: an Accept-Encoding that excludes identity
-// (`identity;q=0`, or `*;q=0` without identity listed positively) is the 406
-// problem rather than an identity body the client said it cannot take.
-// Operations declaring WeakValidator are compressed normally and pass through;
-// on 304 Not Modified, encodingGuard adds Vary: Accept-Encoding (RFC 9110
-// 15.4.5) so revalidation responses carry the same Vary as their 200 answers
-// while bufferedWriter has not yet flushed headers.
+// whose output declares a strong ETag (guarded, conditional, create-only) is
+// identity-only, and RFC 9110 12.5.3 forbids sending a coding the client
+// refused: an Accept-Encoding that excludes identity (`identity;q=0`, or
+// `*;q=0` without identity listed positively) is the 406 problem rather than
+// an identity body the client said it cannot take. A WeakValidator operation
+// compresses, so the guard lets it through and gives its 304 the Vary that
+// the compressor adds only to the 200 (httpstream.AddVary).
 func encodingGuard(ctx huma.Context, next func(huma.Context)) {
 	if identityOnly, _ := ctx.Operation().Metadata[metaIdentityOnly].(bool); identityOnly {
 		r, w := humachi.Unwrap(ctx)
@@ -78,246 +71,74 @@ func encodingGuard(ctx huma.Context, next func(huma.Context)) {
 		}
 	}
 	next(ctx)
-	if weakValidator, _ := ctx.Operation().Metadata[metaWeakValidator].(bool); weakValidator && ctx.Status() == http.StatusNotModified {
+	if weak, _ := ctx.Operation().Metadata[metaWeakValidator].(bool); weak && ctx.Status() == http.StatusNotModified {
 		_, w := humachi.Unwrap(ctx)
-		addVaryAcceptEncoding(w.Header())
+		httpstream.AddVary(w.Header(), "Accept-Encoding")
 	}
 }
 
-func addVaryAcceptEncoding(h http.Header) {
-	for _, value := range h.Values("Vary") {
-		for token := range strings.SplitSeq(value, ",") {
-			if strings.EqualFold(strings.TrimSpace(token), "Accept-Encoding") {
-				return
-			}
-		}
+// codingIdentity is the content coding name RFC 9110 12.5.3 reserves for
+// "no transformation".
+const codingIdentity = "identity"
+
+// staticCodings is the content-coding offer for a build-immutable body served
+// under a weak ETag (openapi.json, the settings contract, the docs viewer).
+// Each coding is encoded once per process and reused, so brotli's smaller
+// output is worth its slower encode and is offered first.
+var staticCodings = []string{"br", "zstd", "gzip"}
+
+// staticBody is a build-immutable response body and the weak tag that names
+// it in every coding.
+type staticBody struct {
+	body *httpstream.ImmutableBody
+	tag  EntityTag
+}
+
+// encoded returns the body in the coding acceptEncoding negotiates from
+// staticCodings, and that coding, "" for identity. By NegotiateCoding's rules
+// a request that accepts none of them, even one refusing identity, gets
+// identity; the compressor does the same rather than answering 406.
+func (s staticBody) encoded(acceptEncoding []string) ([]byte, string, error) {
+	coding, _ := httpstream.NegotiateCoding(acceptEncoding, staticCodings)
+	data, err := s.body.Encoded(coding)
+	return data, coding, err
+}
+
+// declareStaticEncoding sets the headers of a 200 carrying an encoded
+// staticBody. A declared Content-Encoding keeps the listener's compressor from
+// encoding the body again, so Vary is the handler's to add.
+func declareStaticEncoding(h http.Header, coding string) {
+	httpstream.AddVary(h, "Accept-Encoding")
+	if coding != "" {
+		h.Set("Content-Encoding", coding)
 	}
-	h.Add("Vary", "Accept-Encoding")
 }
 
-// Content coding names used for v2 identity enforcement and precompressed
-// build-static documents.
-const (
-	codingIdentity = "identity"
-	codingBrotli   = "br"
-	codingZstd     = "zstd"
-	codingGzip     = "gzip"
-	// staticBrotliQuality and staticGzipLevel run at most once per process per
-	// build-static asset via sync.Once, trading a one-time ~40 ms encode on
-	// the largest artifact (openapi.json) for 96% smaller wire transfers and
-	// zero per-request compression CPU thereafter.
-	staticBrotliQuality = 6
-	staticGzipLevel     = 6
-	staticZstdWindow    = 1 << 19
-)
-
-// staticAsset caches lazily precompressed br, zstd, and gzip representations
-// of a build-immutable response body (openapi.json, settings/contract, bundled
-// docs assets). Precompressing once avoids re-encoding multi-megabyte bodies
-// per request, keeps exact Content-Length even for payloads above the
-// streaming middleware's hold limit (openapi.json is >8 MiB), and preserves
-// accurate Content-Length on HEAD requests.
-type staticAsset struct {
-	load func() ([]byte, error)
-
-	rawOnce  sync.Once
-	rawBody  []byte
-	rawErr   error
-	brOnce   sync.Once
-	brBody   []byte
-	brErr    error
-	zstdOnce sync.Once
-	zstdBody []byte
-	zstdErr  error
-	gzipOnce sync.Once
-	gzipBody []byte
-	gzipErr  error
-}
-
-func newStaticBytes(raw []byte) *staticAsset {
-	return &staticAsset{load: func() ([]byte, error) { return raw, nil }}
-}
-
-func newStaticAsset(load func() ([]byte, error)) *staticAsset {
-	return &staticAsset{load: load}
-}
-
-func (a *staticAsset) rawBytes() ([]byte, error) {
-	a.rawOnce.Do(func() { a.rawBody, a.rawErr = a.load() })
-	return a.rawBody, a.rawErr
-}
-
-func acceptEncodingFrom(ctx context.Context) []string {
+// staticDocument answers a WeakValidator GET that serves doc: 304 when
+// ifNoneMatch matches its tag, otherwise 200 with the body in the coding the
+// request negotiates. It returns the output's Status and Body writer.
+func staticDocument(ctx context.Context, ifNoneMatch string, doc staticBody) (int, func(huma.Context), error) {
+	notModified, problem := EvaluateIfNoneMatch(ifNoneMatch, doc.tag)
+	if problem != nil {
+		return 0, nil, problem
+	}
+	if notModified {
+		return http.StatusNotModified, func(hctx huma.Context) { hctx.SetStatus(http.StatusNotModified) }, nil
+	}
+	var acceptEncoding []string
 	if r := requestFrom(ctx); r != nil {
-		return r.Header.Values("Accept-Encoding")
+		acceptEncoding = r.Header.Values("Accept-Encoding")
 	}
-	return nil
-}
-
-// selectEncoding picks the best accepted content coding for acceptEncoding and
-// returns the body bytes and Content-Encoding value ("" when no supported
-// coding was negotiated, so outer middleware stays a no-op except Vary). When
-// a coding was negotiated but the encoded bytes are not smaller than raw and
-// identity is acceptable, codingIdentity is returned so the handler explicitly
-// declares Content-Encoding: identity + Vary: Accept-Encoding and prevents
-// outer httpstream middleware from dynamically re-compressing (or corrupting
-// Content-Length on HEAD).
-func (a *staticAsset) selectEncoding(acceptEncoding []string) ([]byte, string, error) {
-	raw, err := a.rawBytes()
+	data, coding, err := doc.encoded(acceptEncoding)
 	if err != nil {
-		return nil, "", err
+		return 0, nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
 	}
-	coding, identityRefused := negotiateStaticCoding(acceptEncoding)
-	if coding == "" {
-		return raw, "", nil
-	}
-	var encoded []byte
-	switch coding {
-	case codingBrotli:
-		a.brOnce.Do(func() { a.brBody, a.brErr = compressStaticBrotli(raw) })
-		encoded, err = a.brBody, a.brErr
-	case codingZstd:
-		a.zstdOnce.Do(func() { a.zstdBody, a.zstdErr = compressStaticZstd(raw) })
-		encoded, err = a.zstdBody, a.zstdErr
-	case codingGzip:
-		a.gzipOnce.Do(func() { a.gzipBody, a.gzipErr = compressStaticGzip(raw) })
-		encoded, err = a.gzipBody, a.gzipErr
-	default:
-		return raw, "", nil
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	if !identityRefused && len(encoded) >= len(raw) {
-		return raw, codingIdentity, nil
-	}
-	return encoded, coding, nil
-}
-
-func compressStaticBrotli(raw []byte) ([]byte, error) {
-	var buf bytes.Buffer
-	w := brotli.NewWriterLevel(&buf, staticBrotliQuality)
-	if _, err := w.Write(raw); err != nil {
-		_ = w.Close()
-		return nil, err
-	}
-	if err := w.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-func compressStaticZstd(raw []byte) ([]byte, error) {
-	var buf bytes.Buffer
-	w, err := zstd.NewWriter(&buf,
-		zstd.WithEncoderLevel(zstd.SpeedBetterCompression),
-		zstd.WithEncoderConcurrency(1),
-		zstd.WithWindowSize(staticZstdWindow),
-		zstd.WithLowerEncoderMem(true),
-		zstd.WithZeroFrames(true),
-	)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := w.Write(raw); err != nil {
-		_ = w.Close()
-		return nil, err
-	}
-	if err := w.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-func compressStaticGzip(raw []byte) ([]byte, error) {
-	var buf bytes.Buffer
-	w, err := gzip.NewWriterLevel(&buf, staticGzipLevel)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := w.Write(raw); err != nil {
-		_ = w.Close()
-		return nil, err
-	}
-	if err := w.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-// staticCodingOrder prefers brotli over zstd over gzip on equal Accept-Encoding
-// weights: precompression pays encode cost once, and brotli produces the
-// smallest wire payload across every build-static JSON, JS, CSS, and HTML
-// asset.
-var staticCodingOrder = [...]struct {
-	name  string
-	alias string
-}{
-	{name: codingBrotli},
-	{name: codingZstd},
-	{name: codingGzip, alias: "x-gzip"},
-}
-
-// negotiateStaticCoding implements RFC 9110 12.5.3 content-coding selection
-// for precompressed static assets.
-func negotiateStaticCoding(values []string) (best string, identityRefused bool) {
-	weights := [len(staticCodingOrder)]float64{-1, -1, -1}
-	star, identity := -1.0, -1.0
-	for _, value := range values {
-		for element := range strings.SplitSeq(value, ",") {
-			name, params, _ := strings.Cut(element, ";")
-			name = strings.TrimSpace(name)
-			q, ok := parseAcceptQ(params)
-			if !ok || name == "" {
-				continue
-			}
-			if name == "*" {
-				star = q
-				continue
-			}
-			if strings.EqualFold(name, codingIdentity) {
-				identity = q
-				continue
-			}
-			for i, c := range staticCodingOrder {
-				if strings.EqualFold(name, c.name) || (c.alias != "" && strings.EqualFold(name, c.alias)) {
-					weights[i] = q
-				}
-			}
-		}
-	}
-	bestQ := 0.0
-	for i, q := range weights {
-		if q < 0 {
-			q = star
-		}
-		if q > bestQ {
-			best, bestQ = staticCodingOrder[i].name, q
-		}
-	}
-	if identity < 0 {
-		identity = star
-	}
-	if identity > bestQ {
-		best = ""
-	}
-	return best, identity == 0
-}
-
-func parseAcceptQ(params string) (float64, bool) {
-	q := 1.0
-	for param := range strings.SplitSeq(params, ";") {
-		key, value, _ := strings.Cut(strings.TrimSpace(param), "=")
-		if !strings.EqualFold(strings.TrimSpace(key), "q") {
-			continue
-		}
-		v, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err != nil || !(v >= 0 && v <= 1) {
-			return 0, false
-		}
-		q = v
-	}
-	return q, true
+	return http.StatusOK, func(hctx huma.Context) {
+		_, w := humachi.Unwrap(hctx)
+		declareStaticEncoding(w.Header(), coding)
+		hctx.SetStatus(http.StatusOK)
+		_, _ = hctx.BodyWriter().Write(data)
+	}, nil
 }
 
 // identityForbidden reports whether an Accept-Encoding field value excludes

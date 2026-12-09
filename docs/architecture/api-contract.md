@@ -347,7 +347,8 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   `If-None-Match` parameter, and the `ETag` header on every `2xx`
   (except a guarded DELETE's `204` or a `GuardedReceipt` success, which carry none)
   and on the `412`; a conditional read
-  documents `304` with `ETag`, `412` with `ETag`, and an optional `If-Match` parameter; a
+  documents `304` with `ETag`, `412` with `ETag`, and an optional `If-Match` parameter, except
+  that a weak-validator read (`x-silo-weak-validator`) documents neither `If-Match` nor `412`; a
   create-only PUT documents `412` with `ETag`, optional `If-Match` and `If-None-Match`
   parameters and `ETag` on every `2xx`; each carries `x-silo-guarded` / `x-silo-conditional` /
   `x-silo-create-only` so a reader can enumerate them. The router joins repeated `If-Match`
@@ -914,7 +915,8 @@ capacity loss only when its job contract explicitly promises that behavior. Capa
 never grants authority: the operation repeats authorization and current-state checks.
 
 Account/profile capability documents use `Cache-Control: private, no-cache`, a weak `ETag` (`W/"..."`) derived
-from the exact authorized representation so responses compress over HTTP, and conditional `If-None-Match` requests. Revalidation repeats authorization and reads current
+from the exact authorized representation, so responses compress, and conditional `If-None-Match`
+requests; they take no `If-Match`. Revalidation repeats authorization and reads current
 configuration before returning 304. Revision and validator identities cover the complete authorized
 representation, so permission and domain-field changes invalidate cached answers. Missing service
 wiring returns a `not_configured` document; a configured service failure remains a dependency
@@ -1025,15 +1027,21 @@ responses with a declared content coding. A request whose `Accept-Encoding` excl
 (`identity;q=0`, or `*;q=0` without a positive `identity` entry, RFC 9110 12.5.3) is answered
 `406 not_acceptable` on a strong-validator operation rather than with a coding the client refused.
 
-Responses carrying a **weak** `ETag` (`W/"..."`), or no validator at all, compress normally under
-HTTP content-coding negotiation (`zstd`, `br`, `gzip`, `Vary: Accept-Encoding`). Per RFC 9110
-8.8.1 and 8.8.3.2, a weak validator asserts semantic equivalence across content codings and never
-satisfies `If-Match`, so read-only cacheable or revalidatable endpoints — capability documents,
-`GET /api/v2/openapi.json`, `GET /api/v2/settings/contract`, and `/api/v2/docs/*` — declare
-`Operation.WeakValidator` (or emit weak tags directly on raw routes), transfer compressed on `200`,
-and revalidate to `304` on weak-matching `If-None-Match`. Optimistic-concurrency operations
-(`Guarded` and `CreateOnly`) forbid `WeakValidator` at registration time and keep strong,
-identity-encoded tags throughout. V2 does not add a generic response-body revision; a body
+Responses carrying a **weak** `ETag` (`W/"..."`), or no validator at all, compress under the
+listener's usual content-coding negotiation with `Vary: Accept-Encoding`. A weak validator claims
+only semantic equivalence, which a content coding preserves (RFC 9110 8.8.1), so the read-only
+documents that clients revalidate (capability documents, `GET /api/v2/openapi.json`,
+`GET /api/v2/settings/contract`, and the `/api/v2/docs` viewer assets) send weak tags: Huma
+operations declare `Operation.WeakValidator` and the raw docs routes set the tag themselves. They
+answer `304` to a weakly matching `If-None-Match`, so a tag's strong spelling from an older server
+still revalidates, and the `304` carries the same `Vary` as the `200`. They take no `If-Match`,
+because its strong comparison never passes a weak tag; `Register` refuses a `WeakValidator` input
+that binds it, and refuses `WeakValidator` on anything but a conditional read, so guarded and
+create-only writes keep strong, identity-encoded tags. The build-immutable bodies (the OpenAPI
+document, the settings manifest, the docs assets) are encoded once per coding with `br`
+preferred. Their `Accept-Encoding` handling follows `httpstream.NegotiateCoding`: a request that
+accepts none of `br`, `zstd` or `gzip`, even one refusing identity, gets identity rather than
+`406`, which only strong-validator operations answer. V2 does not add a generic response-body revision; a body
 revision exists only for a domain requirement such as capability invalidation or future offline
 synchronization. The implementation follows RFC 9110 parsing and precedence, including lists,
 optional whitespace, wildcard rules, and strong comparison, independent of Huma helper behavior.
@@ -1593,9 +1601,9 @@ schema own their keys; `X-Silo-Device-Id` is a required declared header on devic
 mutations; ids are string `ID`s and `updated_at` is an instant. `updateNavigationShortcut` declares
 the `409` `conflict` its seam answers when concurrent shortcut updates exhaust the bounded
 compare-and-set loop; nothing is stored and the same request may be retried. `getSettingsContract`
-emits a weak `ETag` carrying the public manifest digest so the response compresses on `200`, and
-honors `If-None-Match` (`304`) against either the weak tag or the quoted digest from
-`contract_etag`. The writes are classified
+sends the public manifest digest as a weak `ETag` (`W/"…"`), so the response compresses, and
+answers `304` to an `If-None-Match` naming either that tag or the strong spelling `contract_etag`
+reports. The writes are classified
 naturally idempotent (`RetrySafetyNaturalIdempotent`): repeating one stores the same value, so they
 take no `X-Silo-Mutation-Id`. The admin-only `admin_form` descriptor is not carried.
 The first Phase 4 section, **settings-prefs** (`internal/apiv2/preferences.go`, tag

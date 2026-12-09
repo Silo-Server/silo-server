@@ -34,7 +34,6 @@ type ProgressBootstrapHeaders struct {
 }
 type ProgressBootstrapCapabilitiesInput struct {
 	ProgressBootstrapHeaders
-	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 }
 type ProgressBootstrapCapabilities struct {

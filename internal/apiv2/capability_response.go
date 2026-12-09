@@ -15,10 +15,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 )
 
-// CapabilityInput binds both RFC 9110 read preconditions. Authorization and
+// CapabilityInput binds the revalidation precondition. Authorization and
 // domain configuration are evaluated before considering the cached document.
+// A capability document's tag is weak, which If-Match never passes, so the
+// read takes none.
 type CapabilityInput struct {
-	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 }
 
@@ -68,7 +69,6 @@ func prepareCapabilityOperation[I, O any](op *Operation, handler func(context.Co
 	}
 	etagField := capabilityHeaderField(output, "ETag", op.OperationID)
 	cacheField := capabilityHeaderField(output, "Cache-Control", op.OperationID)
-	matchField := capabilityHeaderField(reflect.TypeFor[I](), "If-Match", op.OperationID)
 	noneField := capabilityHeaderField(reflect.TypeFor[I](), "If-None-Match", op.OperationID)
 	operationID, scoped := op.OperationID, op.Class != ClassPublic
 	return func(ctx context.Context, in *I) (*O, error) {
@@ -112,16 +112,12 @@ func prepareCapabilityOperation[I, O any](op *Operation, handler func(context.Co
 			return nil, NewProblem(TypeInternalError, "The capability document could not be encoded.")
 		}
 		digest = sha256.Sum256(append([]byte(operationID+"\x00"), data...))
-		// Emit a weak ETag: capability documents are read-only and revalidated
-		// via If-None-Match (weak comparison), never guarded with If-Match.
-		// Weak validators allow HTTP content-coding compression per RFC 9110
-		// 8.8.1 & 8.8.3.2.
+		// The tag is weak so the document compresses (IdentityEncoded).
 		tag := EntityTag{Opaque: hex.EncodeToString(digest[:]), Weak: true}
 		v.FieldByIndex(etagField).SetString(tag.String())
 		v.FieldByIndex(cacheField).SetString(cachePrivateNoCache)
-		input := reflect.ValueOf(in).Elem()
-		match, none := input.FieldByIndex(matchField), input.FieldByIndex(noneField)
-		unchanged, problem := EvaluateReadPreconditions(match.String(), none.String(), tag)
+		none := reflect.ValueOf(in).Elem().FieldByIndex(noneField)
+		unchanged, problem := EvaluateIfNoneMatch(none.String(), tag)
 		if problem != nil {
 			return nil, problem
 		}

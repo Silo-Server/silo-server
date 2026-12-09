@@ -7,19 +7,20 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	contracts "github.com/Silo-Server/silo-server/contracts/api/v2"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
 const openAPICachePolicy = "public, max-age=300"
 
-var (
-	openAPIAsset = newStaticBytes(contracts.OpenAPI)
-	openAPITag   = EntityTag{Opaque: contractDigest, Weak: true}
-)
+// openAPIDocument is the committed artifact under a weak tag carrying the
+// digest /api/v2/system/info reports.
+var openAPIDocument = staticBody{
+	body: httpstream.NewImmutableBody(contracts.OpenAPI),
+	tag:  EntityTag{Opaque: contractDigest, Weak: true},
+}
 
-// OpenAPIDocumentInput binds optional RFC 9110 read preconditions for
-// getOpenAPIDocument.
+// OpenAPIDocumentInput is getOpenAPIDocument's revalidation precondition.
 type OpenAPIDocumentInput struct {
-	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 }
 
@@ -31,9 +32,10 @@ type OpenAPIDocumentOutput struct {
 	Status      int
 	ContentType string `header:"Content-Type"`
 	// The document is public, identical for every caller of one build, and
-	// addressed by a weak ETag carrying its SHA-256 digest. Weak validation
-	// lets responses transfer compressed (br/zstd/gzip) while conditional
-	// requests revalidate to a bodyless 304.
+	// addressed by its digest (a weak ETag, so it can go out compressed). A
+	// short public freshness window lets a proxy or a client library absorb
+	// repeated fetches without a new deploy staying invisible for more than
+	// five minutes; the ETag then makes a revalidation a 304-sized exchange.
 	CacheControl string `header:"Cache-Control"`
 	ETag         string `header:"ETag"`
 	Body         func(huma.Context)
@@ -69,35 +71,15 @@ func registerOpenAPIDocument(reg *Registry) {
 }
 
 func getOpenAPIDocument(ctx context.Context, in *OpenAPIDocumentInput) (*OpenAPIDocumentOutput, error) {
-	matched, problem := EvaluateReadPreconditions(in.IfMatch, in.IfNoneMatch, openAPITag)
-	if problem != nil {
-		return nil, problem
-	}
-	if matched {
-		out := &OpenAPIDocumentOutput{
-			CacheControl: openAPICachePolicy,
-			Body: func(hctx huma.Context) {
-				hctx.SetStatus(http.StatusNotModified)
-			},
-		}
-		return NotModified(out, openAPITag), nil
-	}
-	body, coding, err := openAPIAsset.selectEncoding(acceptEncodingFrom(ctx))
+	status, body, err := staticDocument(ctx, in.IfNoneMatch, openAPIDocument)
 	if err != nil {
-		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
+		return nil, err
 	}
 	return &OpenAPIDocumentOutput{
-		Status:       http.StatusOK,
+		Status:       status,
 		ContentType:  mediaTypeJSON,
 		CacheControl: openAPICachePolicy,
-		ETag:         openAPITag.String(),
-		Body: func(hctx huma.Context) {
-			if coding != "" {
-				hctx.SetHeader("Content-Encoding", coding)
-				hctx.SetHeader("Vary", "Accept-Encoding")
-			}
-			hctx.SetStatus(http.StatusOK)
-			_, _ = hctx.BodyWriter().Write(body)
-		},
+		ETag:         openAPIDocument.tag.String(),
+		Body:         body,
 	}, nil
 }

@@ -1,3 +1,578 @@
 {
-  "approvals": []
+  "approvals": [
+    {
+      "operation_id": "getAccountPasswordCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "e2dac70c288df7cbbb51f42fe542bf367b4fa576b2f823db708367570648d163",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminAICapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "7f9e966b8fc3232ed4b4a65d0476b05c62c59dab3109bbe216d3b406c0767a4d",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminAPIKeyCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "7651bd814fe60514ca6b5337de9ae0896c970da59a2105a422fe8fd08fcecbae",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminAccountCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "f0586ab8c56d3461e2e8cf3952ad4091abcc49380c28535a7078d394a08aefb9",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminBackupCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "2b1d1682c45bd2537a02300963582cd25b08baf2f1e193c368fae015f1a06547",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminCatalogCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "e344899750d64e27115134bfe5ad70dd22ce5a54f5ec5d0e15b98de1b91af052",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminCollectionCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "66aab588f13933daf4cc22025430699b25a371885cc746d1202120438a86e716",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminDashboardCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "ae335fa0f8877b84a7ef8a73709f0ba7428a4ae82fcdd903644d649c589503b9",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminDeviceCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "21bfb19a896548a89ef667546d797525132b49234929d24e29268ab24d3f5221",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminDirectConnectionsCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "d05f453aa5d5b6bae44867ce474615245428670de4af84dfdad09ddb9d8f1ece",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminDownloadPreparationCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "4b10f841f51c93c17b1351dff7507144175978e6ea6f389d466cb7f9018007d1",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminDownloadStorageCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "3682524ed7525d9861420a8bca2df0cc338bcbb6594948717ccdfef9e45579e0",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminHistoryImportCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "f51aca2691769d2495d3761e2a444ba9a58d508f75cb05a53827d778d0d63b90",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminInsightsCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "7f75520ad64b1317be561341783fb0c582301c83062b749faed2e1b8108fc015",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminInvitationCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "c507cf8243d6ac7619a1b46aefd24e54ef627c094f0d7d152cdadd815697a159",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminInviteCodeCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "cfd9f751232713c3c39e36e7abaefc0ff2ac06fffa631682a193441c49fca094",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminJobCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "39f07e8b8c3dc57e62b09943da529ccb7fb034919c7218f49b4245889a020891",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminLogsSocketCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "b94e3ac915d027a9c582af93f1c2b7482c5b73404f301aba3c52c4425d0cef96",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminMarkerCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "7205951d7a774f3dc6c30490d85119234d2547b362b409751cc083425f4cebba",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminNodeCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "3ae04ed5091af65e460261c0f4a0829ace9bedc04bed0fa5829bb5d599a86306",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminPlaybackCommandCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "85905545e26d47e0dd3684a024ce85307aeb1a48b42b6518b093e3c0268ac957",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminPlaybackHistoryCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "acc57c2df21e6f110f61a9153140be91c1e2ae59a3e8a4a8685b42df731c937a",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminPlaybackRoutingCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "58fe5bc0b1162e28cd556cfb71a306b9784d6870ec1415d258978e19e303bbf1",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminPlaybackSessionCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "86b1150247ca8967b85d2df0ba20018fc92462293df659414120e2daabc9ed09",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminPluginCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "4c2fb0c2f2e7d53211b1e3493fbcc4790704bc1b0286293f6d18816c2387511b",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminRatingSourceCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "5a7f80e741389a21cdc520b868db449ae2dc731173ee15471b7d00fa0da286df",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminRequestCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "eb8604f64a8b819bf2c5a991382286f7e5bf10ee77158492b07d1a59c05a2754",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminResourceCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "d6664268f73e9c95f9522f1397949dac8d036df3ee0d4759ef5695505cc0ca5e",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminSectionCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "c2f989d2219dcf69006043c6c79e362923dc090d2a5c650a35b21afca6cc1124",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAdminStorageTransitionCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "86a2c38a7ff6f2ef07f916b4374094fd6b13754a24b5b4286ff9267be162019e",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getApplePushRegistrationCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "286c0a5de6b7eae8e5c7f94e5bd410beb4dc3f72ccd9bdcda2a34cefad2b8570",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getAutoscanDeliveryCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "97738d512a431a0ec052d1285ba56526e35af9d3f75cd1ca3b3b8587cf213f22",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getBrandingCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "cbfed1dfcdaea5e424433fc2651cb43e5befaa233270b3cba09f32f84f0ae2c8",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getCatalogSearchCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "a7fa9998f3a0839cb9a9852b9d3c1fb5ecb30d122121265c7ffa2695c24a708a",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getCollectionCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "52e8b8c9f2a2ed0d9eb34c559b83d852f827243e8ed9e44c903bc17df1e2fe64",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getDemoLoginCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "71875aa06659cfff8986dd12cbabc7d3e0e45ae26ef1b0a9167f3d590bf303c3",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getDeviceLoginCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "f5f2c236d414ab2deb18407c29692ab8ad3d9abaf4099a8a4e4e9456c6179c61",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getDiagnosticsCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "7f43f73e3510e4bb7bfe36349265b90a19eaee228e7f3cbcd97aa6b5e2312e1e",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getDirectConnectionsCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "07e9711844bccad39b5369b8ade531803cf2250f29ef33082bfa719ee0551ac2",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getDownloadCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "62b14bee28083102c04a2b7bce79800f527c2b216ca767088b59c59cae38534c",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getEbookCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "e69e2ace03bc565fcdc11acb0b6bd1221323295f130b71085599674ceffae316",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getEventsCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "878cc33491f9d746cf6062a2ab0362c7f66b8f051ff72d027e683756ea45b6dc",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getExternalSignInCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "bd975e2f97b2a1176bbe66e5b1a75a869b5e42cd02c3609e51d4fec9c639e332",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getHistoryImportCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "3686498c8db74a2b874e9c020a442901fb4ab5f038466dc66bc3ddf7cb2c61f7",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getHomeCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "dc7ce2df3899d233d65b113937cee4edd412ea60d0df10d2c1ee87c93c757d78",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getImageCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "9f5c21604c94e7c5961d760136f08d3bd8328c80425a975bc8645797152b8658",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getInvitationCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "f6acadad90169fd1012bd2c7341a02b536eae22fd001775aef467602ea318fd9",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getIssueStatus",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "ff832cba765dd7be3303d980b7a31b63ca52da68250c46d1360ae55aea673bda",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getLibraryCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "95d2623ef37048922f1c39649d3ca96075132a5e7cd66c5e5e863a335e8c7181",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getLoginSessionCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "fa031a90f3a9fff2b828f4fb4ab44660b119bd61119f3747de70250e0787acc4",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getMetadataAICapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "04d8f61b70e811c7c5b6f0a73dd7be4268b38bd268f55c167d78fb10e9cec55e",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getNetworkAccessCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "4a8ebb55f03add5e29a38ab2437b4b47f1a560b0f6e058a4ed8491f82c483217",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getNotInterestedCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "e8dabd6fe02d16a095406c53f7fdde55a1ded2d94da0e04823820f831e4fcbbe",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getNotificationCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "09050e0def6b484e89beb0d27363cbb9d9f5c57a8b6d193d14b2ee7bdcc9044f",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getNotificationEmailVerificationCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "0dbd54125f5c4342b68a0f82f0251d293b33b05b90f9ceaa319710cd5b84ad9f",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getOAuthHandshakeCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "54f4f98199506c1752e1ed160df57f19de21e0683b7862d8e782955c60778d9d",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getOnboardingCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "11a018bb0688ca85c3584ea170b922dbd4f05d47a40cae4cb76ab0f7b04bd50c",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getPasswordResetCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "b20d31a43fbcadc45c8f2dedc4e561f9bae1431a2de00f83371e05ab2ed80207",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getPersonalListCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "b4412e896de28b9bc70bbbba38307955f6ce64a80f4e3183043c8321e25c77a3",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getPlaybackCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "31147f8d5f6a7942bff08145f20584552b48547bd21d86c95aeec660565b667f",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getPlaybackControlSocketCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "944cf183479e05887a8b4975a12d99beb89c49ee3b1a59d4d11ba40822d5f491",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getPluginContentCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "f28dde527566f22521e5a20126bfa24c395b4edd0803d1abb065c1706d49c4c4",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getPolicyCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "bc7dcd814355bfed4915224935b762a67dfae32f63f66eff894349c29b70b088",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getProfileExportCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "d49b03bca1eaf00cf7adee5e2211b2c91df4e5c8c7ce2f49df7055c63c810451",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getProgressBootstrapCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "8e71ac1fdf018bfc6e987558dd1313b764c48613c82d29fd04e295803a3e2af0",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getProgressCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "ead59918d1a7cd1ce96a84c44c6f37a482517382df480a6413872989e4d01759",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getPushRegistrationCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "d44e3593d6a5f53c99a1d6600d4d4b5e5615856099fb85f1747201a5a876f82e",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getRatingsCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "4d6943a2df2509c428053975ccd0b706400f85c0bcca51ecf4c5e9eb1741267d",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getRequestStatus",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "c277124f68e706513de982486e2ba47052f3d92eb8f1bb50d56f43120987a0a2",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getScanCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "4af0a8678257899d7884d46c68428b8bcb54d3bffcf68f63a1f3636546ebca4c",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getServerConnections",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "579927bb81a87b6b6ace53d8ccf457857ed1427572cbf44899bb3e8e8872424b",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getSettingsContractCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "c8b29379deb5657679e236e82e8348735ae9d33113f2d69591bb9b857bc9752b",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getShuffleCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "8d570fac63728ae9a74f926ff493aad1181c9abe6407e9ddb2673f9cd3c99850",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getSubtitleAIStatus",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "8eb4c84e0d7b4b7ed1fec0cdda507985135b3a9ff364c048d63c4c67cbdd6926",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getSubtitleProviderStatus",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "43f643f1f39281d76794c7b230568560344f9888c27a0cfdaa036493b117ab1e",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getSubtitleSyncStatus",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "d253d2f95a24ae94bd00e29120bddc0631eac375cf00bb7d849f115660ea5175",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getThemeSongsCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "724fff2f868dbc0f4f1a1819c6aecf22876b1de89f123a37f7bf6d1aebb92582",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getTitleAllowanceCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "bb38da187f3d0a1efe3ff008bd7510a12f9543dadb6ccda66c4bf7f8373c8103",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getTrailersCapability",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "2e2d812b1e1741af884c59336b419565543b3d46fe0a719d600501eecc3084d7",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getUserLibraryCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "c87735643c80ce818a219ca501c90ffb56ee5461836f400e2bb992a32433fa9f",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getWatchTogetherCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "76fe4d79d197bf821c1657c2cb81e04b24edd8c66367f1ed92a8ff6cbe9fe7db",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    },
+    {
+      "operation_id": "getWebhookReceiverCapabilities",
+      "change_id": "request-parameter-removed",
+      "fingerprint": "2b17195a1cc731c6baf07a6f025ea3f2f1d30df859d7d7a317a0e4c699b2d426",
+      "reason": "A capability document's ETag is now weak so the document can be compressed, and If-Match's strong comparison never passes a weak tag. Keeping the header would answer 412 from upgraded servers and 200 from older ones during a rolling upgrade. No first-party client sends If-Match on capability reads; Roku echoes the tag in If-None-Match, which still matches by weak comparison.",
+      "approved_in": "#6071"
+    }
+  ]
 }

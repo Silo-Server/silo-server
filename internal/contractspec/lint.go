@@ -24,6 +24,7 @@ const (
 	extServiceBacked  = "x-silo-service-backed"
 	extGuarded        = "x-silo-guarded"
 	extConditional    = "x-silo-conditional"
+	extWeakValidator  = "x-silo-weak-validator"
 	extCreateOnly     = "x-silo-create-only"
 	extExtensionBag   = "x-silo-extension-bag"
 	extDeprecation    = "x-silo-deprecation"
@@ -124,6 +125,7 @@ func lintStatuses(fail func(string, ...any), where, path, method string, op oper
 	serviceBacked, _ := op.Extensions[extServiceBacked].(bool)
 	guarded, _ := op.Extensions[extGuarded].(bool)
 	conditional, _ := op.Extensions[extConditional].(bool)
+	weakValidator, _ := op.Extensions[extWeakValidator].(bool)
 	createOnly, _ := op.Extensions[extCreateOnly].(bool)
 	protocol := stringExt(op.Extensions, "x-silo-raw-protocol")
 	success := false
@@ -137,7 +139,7 @@ func lintStatuses(fail func(string, ...any), where, path, method string, op oper
 	}
 	// The document does not name rate-limit buckets, so the 429 a bucket
 	// implies on a public operation is checked in internal/apiv2 instead.
-	implied := apiv2.ImpliedStatuses(class, demo, serviceBacked, op.RequestBody != nil, strings.Contains(path, "{"), guarded, conditional, createOnly, false)
+	implied := apiv2.ImpliedStatuses(class, demo, serviceBacked, op.RequestBody != nil, strings.Contains(path, "{"), guarded, conditional, weakValidator, createOnly, false)
 	if protocol != "" {
 		if strings.TrimSpace(stringExt(op.Extensions, "x-silo-raw-reason")) == "" {
 			fail("%s: raw protocol requires its exclusion reason", where)

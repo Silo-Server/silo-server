@@ -29,10 +29,12 @@ const (
 	// extGuarded, extConditional and extCreateOnly record the
 	// optimistic-concurrency declarations so a reader of the document can
 	// enumerate the operations that require If-Match, honor If-None-Match on
-	// a read, or honor If-None-Match: * on a create.
-	extGuarded     = "x-silo-guarded"
-	extConditional = "x-silo-conditional"
-	extCreateOnly  = "x-silo-create-only"
+	// a read, or honor If-None-Match: * on a create. extWeakValidator marks
+	// the conditional reads whose ETag is weak and that take no If-Match.
+	extGuarded       = "x-silo-guarded"
+	extConditional   = "x-silo-conditional"
+	extWeakValidator = "x-silo-weak-validator"
+	extCreateOnly    = "x-silo-create-only"
 	// extRetrySafety records the mutation retry-safety strategy so a reader
 	// of the document can see how each mutation tolerates a duplicate
 	// submission or a retry after a lost response.
@@ -101,7 +103,11 @@ func documentDeclaration(op *Operation, input reflect.Type) {
 	}
 	if op.Conditional {
 		op.Extensions[extConditional] = true
-		op.Parameters = append(op.Parameters, ifMatchOptionalParam())
+		if op.WeakValidator {
+			op.Extensions[extWeakValidator] = true
+		} else {
+			op.Parameters = append(op.Parameters, ifMatchOptionalParam())
+		}
 	}
 	if op.Guarded {
 		op.Parameters = append(op.Parameters, ifNoneMatchGuardedParam())
@@ -129,7 +135,7 @@ func documentDeclaration(op *Operation, input reflect.Type) {
 	}
 	hasBody := declaresBody(input)
 	hasPath := strings.Contains(op.Path, "{")
-	for _, status := range ImpliedStatuses(op.Class, op.DemoRestricted, op.ServiceBacked, hasBody, hasPath, op.Guarded, op.Conditional, op.CreateOnly, op.RateLimitBucket != "") {
+	for _, status := range ImpliedStatuses(op.Class, op.DemoRestricted, op.ServiceBacked, hasBody, hasPath, op.Guarded, op.Conditional, op.WeakValidator, op.CreateOnly, op.RateLimitBucket != "") {
 		if status < http.StatusBadRequest {
 			// 304 is a success shape, documented with its headers by
 			// documentConcurrencyResponses, not a problem.
@@ -281,7 +287,7 @@ func documentConcurrencyResponses(oapi *huma.OpenAPI, op Operation) {
 	etag := func() *huma.Header {
 		desc := "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read."
 		if op.WeakValidator {
-			desc = "The weak, opaque validator of the representation; send it back in If-None-Match on a conditional read."
+			desc = "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate."
 		}
 		return &huma.Header{
 			Description: desc,
@@ -459,10 +465,11 @@ func resolvesProfile(class Class) bool {
 // bucket adds 429 on any class, public included (gateChain runs its
 // limiter); a class that resolves a profile or a demo-restricted mutation
 // adds 403; a guarded mutation adds 412 and 428; a conditional read adds
-// 304; a create-only PUT adds 412. Statuses an operation produces on its own
+// 304, and 412 for its If-Match unless its validator is weak; a create-only
+// PUT adds 412. Statuses an operation produces on its own
 // (409 for a name conflict, say) are declared on that operation's Errors,
 // not here.
-func ImpliedStatuses(class Class, demoRestricted, serviceBacked, hasBody, hasPath, guarded, conditional, createOnly, rateLimited bool) []int {
+func ImpliedStatuses(class Class, demoRestricted, serviceBacked, hasBody, hasPath, guarded, conditional, weakValidator, createOnly, rateLimited bool) []int {
 	set := map[int]bool{
 		http.StatusBadRequest: true, http.StatusNotAcceptable: true,
 		http.StatusUnprocessableEntity: true, http.StatusInternalServerError: true,
@@ -473,7 +480,9 @@ func ImpliedStatuses(class Class, demoRestricted, serviceBacked, hasBody, hasPat
 	}
 	if conditional {
 		set[http.StatusNotModified] = true
-		set[http.StatusPreconditionFailed] = true
+		if !weakValidator {
+			set[http.StatusPreconditionFailed] = true
+		}
 	}
 	if createOnly {
 		set[http.StatusPreconditionFailed] = true

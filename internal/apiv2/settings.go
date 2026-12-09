@@ -6,11 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 )
 
@@ -32,12 +35,27 @@ const fieldDeviceID = "device_id"
 // authentication: a proxy may not keep it, a client revalidates by ETag.
 const cachePrivateNoCache = "private, no-cache"
 
-var settingsContractAsset = newStaticAsset(settingscontract.PublicBytes)
+// settingsContract is the public manifest getSettingsContract serves and its
+// weak tag: PublicETag's opaque text, so contract_etag still matches it.
+var settingsContract = sync.OnceValues(func() (staticBody, error) {
+	raw, err := settingscontract.PublicBytes()
+	if err != nil {
+		return staticBody{}, err
+	}
+	field, err := settingscontract.PublicETag()
+	if err != nil {
+		return staticBody{}, err
+	}
+	tag, err := httpetag.Parse(field)
+	if err != nil {
+		return staticBody{}, err
+	}
+	tag.Weak = true
+	return staticBody{body: httpstream.NewImmutableBody(raw), tag: tag}, nil
+})
 
-// SettingsContractInput binds optional RFC 9110 read preconditions for
-// getSettingsContract.
+// SettingsContractInput is getSettingsContract's revalidation precondition.
 type SettingsContractInput struct {
-	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 }
 
@@ -62,7 +80,7 @@ type SettingsContractCapabilities struct {
 	Capability
 	APIVersion               int      `json:"api_version" doc:"Settings protocol version; changes only for a change no revision rule can express" example:"1"`
 	ManifestRevision         int      `json:"manifest_revision" doc:"Manifest revision clients filter definitions against" example:"12"`
-	ContractETag             string   `json:"contract_etag" doc:"Entity tag of the public manifest getSettingsContract serves" example:"\"a1b2c3\""`
+	ContractETag             string   `json:"contract_etag" doc:"Entity tag of the public manifest, strong spelling. getSettingsContract sends the same tag weak (W/\"a1b2c3\" for \"a1b2c3\"), and an If-None-Match naming either form matches, because that comparison is weak" example:"\"a1b2c3\""`
 	DefinitionCount          int      `json:"definition_count" doc:"Number of setting definitions in the manifest" example:"40"`
 	Scopes                   []string `json:"scopes" doc:"Setting scopes this server resolves" example:"[\"account\",\"profile\"]"`
 	ClientFamilies           []string `json:"client_families" doc:"Client families a profile_client scope may name" example:"[\"tv\",\"mobile\"]"`
@@ -408,50 +426,24 @@ func registerSettings(reg *Registry) {
 	}, reg.deleteSettingValue)
 }
 
-// getSettingsContract serves the canonical public manifest bytes with a weak
-// ETag derived from settingscontract.PublicETag so responses compress over
-// HTTP and conditional requests (If-None-Match matching either the weak ETag
-// or the quoted digest from contract_etag) answer 304 Not Modified.
+// getSettingsContract serves the canonical public manifest bytes under a weak
+// ETag, so the body compresses and an If-None-Match naming either that tag or
+// the strong spelling contract_etag reports answers 304.
 func getSettingsContract(ctx context.Context, in *SettingsContractInput) (*SettingsContractOutput, error) {
-	rawTag, err := settingscontract.PublicETag()
+	manifest, err := settingsContract()
 	if err != nil {
 		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
 	}
-	parsed, err := ParseEntityTag(rawTag)
+	status, body, err := staticDocument(ctx, in.IfNoneMatch, manifest)
 	if err != nil {
-		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
-	}
-	tag := EntityTag{Opaque: parsed.Opaque, Weak: true}
-	matched, problem := EvaluateReadPreconditions(in.IfMatch, in.IfNoneMatch, tag)
-	if problem != nil {
-		return nil, problem
-	}
-	if matched {
-		out := &SettingsContractOutput{
-			CacheControl: cachePrivateNoCache,
-			Body: func(hctx huma.Context) {
-				hctx.SetStatus(http.StatusNotModified)
-			},
-		}
-		return NotModified(out, tag), nil
-	}
-	body, coding, err := settingsContractAsset.selectEncoding(acceptEncodingFrom(ctx))
-	if err != nil {
-		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
+		return nil, err
 	}
 	return &SettingsContractOutput{
-		Status:       http.StatusOK,
+		Status:       status,
 		ContentType:  mediaTypeJSON,
 		CacheControl: cachePrivateNoCache,
-		ETag:         tag.String(),
-		Body: func(hctx huma.Context) {
-			if coding != "" {
-				hctx.SetHeader("Content-Encoding", coding)
-				hctx.SetHeader("Vary", "Accept-Encoding")
-			}
-			hctx.SetStatus(http.StatusOK)
-			_, _ = hctx.BodyWriter().Write(body)
-		},
+		ETag:         manifest.tag.String(),
+		Body:         body,
 	}, nil
 }
 
