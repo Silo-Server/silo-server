@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -264,5 +265,70 @@ func TestHubPresenceCheckErrorFailsOpen(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("hub did not fail open when presence check errored")
+	}
+}
+
+// Rapid unsubscribe + immediate resubscribe (such as reloading the Live Logs
+// page) must never allow an exiting refresher's ZREM to delete the newly
+// active subscriber's Redis presence marker.
+func TestHubRapidUnsubscribeResubscribeKeepsPresenceMarker(t *testing.T) {
+	prevCheck := tailerPresenceCheckTTL
+	tailerPresenceCheckTTL = 0
+	t.Cleanup(func() { tailerPresenceCheckTTL = prevCheck })
+
+	mr := miniredis.RunT(t)
+	busA := cache.NewEventBus(config.RedisConfig{URL: "redis://" + mr.Addr()})
+	t.Cleanup(func() { _ = busA.Close() })
+	busB := cache.NewEventBus(config.RedisConfig{URL: "redis://" + mr.Addr()})
+	t.Cleanup(func() { _ = busB.Close() })
+
+	hubA := NewHub("node-a", busA)
+	t.Cleanup(hubA.Close)
+	hubB := NewHub("node-b", busB)
+	t.Cleanup(hubB.Close)
+	if err := hubB.Start(t.Context()); err != nil {
+		t.Fatalf("hubB.Start: %v", err)
+	}
+
+	// Simulate rapid 1 -> 0 -> 1 unsubscribe/resubscribe churn on hubB.
+	var wg sync.WaitGroup
+	var activeCh <-chan Message
+	var activeUnsub func()
+	for range 25 {
+		if activeUnsub != nil {
+			prev := activeUnsub
+			wg.Go(prev)
+		}
+		activeCh, activeUnsub = hubB.Subscribe(nil)
+	}
+	wg.Wait()
+	t.Cleanup(func() {
+		if activeUnsub != nil {
+			activeUnsub()
+		}
+	})
+
+	// Directly invoke removeTailerPresence (as a late-exiting refresher goroutine
+	// would after a new subscriber has already joined) and verify it is a no-op.
+	hubB.removeTailerPresence()
+
+	rdb := busB.(*cache.RedisEventBus).RedisClient()
+	if _, err := rdb.ZScore(t.Context(), tailerPresenceKey, hubB.presenceID).Result(); err != nil {
+		t.Fatalf("presence marker missing from Redis after resubscribe churn: %v", err)
+	}
+
+	if err := hubA.PublishAppend(StreamApp, map[string]int{"id": 99}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case msg := <-activeCh:
+		var parsed struct {
+			ID int `json:"id"`
+		}
+		if err := json.Unmarshal(msg.Entry, &parsed); err != nil || parsed.ID != 99 {
+			t.Fatalf("remote entry = %s, err=%v", msg.Entry, err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("remote subscriber did not receive log append after resubscribe churn")
 	}
 }

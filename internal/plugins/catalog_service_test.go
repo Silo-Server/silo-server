@@ -108,3 +108,80 @@ func TestFetchRepositoryIndexUsesIfNoneMatchAnd304(t *testing.T) {
 		t.Fatalf("stale If-None-Match sent after ETag disappeared: %q", got)
 	}
 }
+
+// A concurrent 304 whose refreshed ETag belongs to an older cached entry must
+// never overwrite a newer 200 entry already stored in the index cache.
+func TestFetchRepositoryIndex304DoesNotOverwriteNewer200Cache(t *testing.T) {
+	const (
+		bodyV1 = `{"plugins":[{"manifest":{"plugin_id":"silo.tmdb","version":"1.0.0"}}]}`
+		bodyV2 = `{"plugins":[{"manifest":{"plugin_id":"silo.tmdb","version":"2.0.0"}}]}`
+	)
+	var reqCount atomic.Int32
+	staleStarted := make(chan struct{})
+	releaseStale := make(chan struct{})
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch reqCount.Add(1) {
+		case 1:
+			w.Header().Set("ETag", `"v1"`)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(bodyV1))
+		case 2:
+			// Request A: holds with If-None-Match: "v1" until request B stores v2,
+			// then answers 304 with a refreshed ETag for v1.
+			close(staleStarted)
+			<-releaseStale
+			w.Header().Set("ETag", `W/"v1"`)
+			w.WriteHeader(http.StatusNotModified)
+		case 3:
+			// Request B: returns a newer 200 response with ETag "v2".
+			w.Header().Set("ETag", `"v2"`)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(bodyV2))
+		default:
+			if r.Header.Get("If-None-Match") == `"v2"` {
+				w.Header().Set("ETag", `"v2"`)
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			t.Errorf("unexpected If-None-Match = %q after concurrent 200", r.Header.Get("If-None-Match"))
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	svc := NewCatalogService(nil, CatalogServiceOptions{HTTPClient: srv.Client()})
+	indexURL := srv.URL + "/index.json"
+
+	if _, err := svc.fetchRepositoryIndex(t.Context(), indexURL, "test catalog"); err != nil {
+		t.Fatalf("seed v1: %v", err)
+	}
+
+	staleDone := make(chan error, 1)
+	go func() {
+		_, err := svc.fetchRepositoryIndex(t.Context(), indexURL, "test catalog")
+		staleDone <- err
+	}()
+	<-staleStarted
+
+	// Request B updates the cache to v2 while request A is in flight.
+	idxB, err := svc.fetchRepositoryIndex(t.Context(), indexURL, "test catalog")
+	if err != nil || idxB.Plugins[0].Manifest.GetVersion() != "2.0.0" {
+		t.Fatalf("concurrent 200 fetch: idx=%+v err=%v", idxB, err)
+	}
+
+	// Release request A's delayed 304 (ETag W/"v1").
+	close(releaseStale)
+	if err := <-staleDone; err != nil {
+		t.Fatalf("delayed 304 fetch: %v", err)
+	}
+
+	// Next poll must still send If-None-Match: "v2" and decode v2, not v1.
+	idxNext, err := svc.fetchRepositoryIndex(t.Context(), indexURL, "test catalog")
+	if err != nil {
+		t.Fatalf("post-race poll: %v", err)
+	}
+	if got := idxNext.Plugins[0].Manifest.GetVersion(); got != "2.0.0" {
+		t.Fatalf("cached version regressed to %q, want 2.0.0", got)
+	}
+}

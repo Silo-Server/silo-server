@@ -527,10 +527,9 @@ func (s *CatalogService) fetchRepositoryIndexLimited(ctx context.Context, reposi
 		data = cached.raw
 		if res.etag != "" && res.etag != cached.etag {
 			s.indexCacheMu.Lock()
-			if s.indexCache == nil {
-				s.indexCache = make(map[string]cachedRepositoryIndex)
+			if cur, ok := s.indexCache[repositoryURL]; ok && cur.etag == cached.etag {
+				s.indexCache[repositoryURL] = cachedRepositoryIndex{etag: res.etag, raw: cur.raw}
 			}
-			s.indexCache[repositoryURL] = cachedRepositoryIndex{etag: res.etag, raw: cached.raw}
 			s.indexCacheMu.Unlock()
 		}
 	}

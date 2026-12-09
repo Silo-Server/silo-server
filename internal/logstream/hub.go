@@ -128,6 +128,7 @@ type Hub struct {
 	// tailers; nil fails open (always publishes).
 	presenceClient *redis.Client
 	presenceID     string
+	presenceOpMu   sync.Mutex // serializes Redis ZADD/ZREM presence operations
 	presenceMu     sync.Mutex
 	presenceStop   chan struct{}
 	presenceDone   chan struct{}
@@ -268,13 +269,36 @@ func (h *Hub) runPresenceRefresh(stop <-chan struct{}, done chan<- struct{}) {
 	}
 }
 
+func (h *Hub) hasActivePresenceTarget() bool {
+	h.presenceMu.Lock()
+	closed := h.presenceClosed
+	h.presenceMu.Unlock()
+	if closed {
+		return false
+	}
+	h.mu.RLock()
+	active := len(h.subscribers) > 0
+	h.mu.RUnlock()
+	return active
+}
+
 func (h *Hub) touchTailerPresence() {
+	h.presenceOpMu.Lock()
+	defer h.presenceOpMu.Unlock()
+	if !h.hasActivePresenceTarget() {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), tailerPresenceTimeout)
 	defer cancel()
 	_ = tailerTouchScript.Run(ctx, h.presenceClient, []string{tailerPresenceKey}, h.presenceID, tailerPresenceTTL.Milliseconds()).Err()
 }
 
 func (h *Hub) removeTailerPresence() {
+	h.presenceOpMu.Lock()
+	defer h.presenceOpMu.Unlock()
+	if h.hasActivePresenceTarget() {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), tailerPresenceTimeout)
 	defer cancel()
 	_ = h.presenceClient.ZRem(ctx, tailerPresenceKey, h.presenceID).Err()
