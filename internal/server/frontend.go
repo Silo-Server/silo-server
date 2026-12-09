@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/branding"
-	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
 // WebDistFS holds the embedded frontend build output.
@@ -90,103 +89,10 @@ func FrontendHandler() http.Handler {
 	// per-request error response.
 	rawIndex, _ := fs.ReadFile(WebDistFS, "index.html")
 
-	h := &frontendHandler{
+	return &frontendHandler{
 		fileServer: http.FileServer(http.FS(WebDistFS)),
 		rawIndex:   rawIndex,
 	}
-	return httpstream.CompressExcept(skipFrontendCompression, frontendCompressibleTypes...)(h)
-}
-
-// frontendCompressibleTypes are the static frontend media types that benefit
-// from dynamic compression when no precompressed sidecar is served.
-var frontendCompressibleTypes = []string{
-	"text/html",
-	"text/css",
-	"text/plain",
-	"text/javascript",
-	"text/markdown",
-	"text/csv",
-	"text/vtt",
-	"text/xml",
-	"application/javascript",
-	"application/x-javascript",
-	"application/json",
-	"application/problem+json",
-	"application/manifest+json",
-	"application/wasm",
-	"application/xml",
-	"image/svg+xml",
-	"font/ttf",
-	"font/otf",
-	"application/x-font-type1",
-}
-
-var frontendCompressibleTypeSet = func() map[string]struct{} {
-	m := make(map[string]struct{}, len(frontendCompressibleTypes))
-	for _, t := range frontendCompressibleTypes {
-		m[t] = struct{}{}
-	}
-	return m
-}()
-
-func isFrontendCompressibleType(contentType string) bool {
-	mediaType, _, _ := strings.Cut(contentType, ";")
-	_, ok := frontendCompressibleTypeSet[strings.ToLower(strings.TrimSpace(mediaType))]
-	return ok
-}
-
-const siteWebmanifestPath = "/site.webmanifest"
-
-func isFrontendCompressiblePath(path string) bool {
-	if path == siteWebmanifestPath {
-		return true
-	}
-	return isFrontendCompressibleType(mime.TypeByExtension(pathpkg.Ext(path)))
-}
-
-// skipFrontendCompression bypasses the dynamic compressor for requests that
-// cannot benefit from it:
-//   - HEAD: http.ServeContent writes no body, so a compressing writer holding
-//     the declared Content-Length would replace it with an empty-frame length.
-//     Precompressed /assets/ sidecars still answer HEAD directly.
-//   - Already-compressed binary asset formats. (.ico is intentionally omitted
-//     so an admin-uploaded SVG favicon served at /favicon.ico still compresses;
-//     binary .ico and PNG favicons are skipped by MIME type.)
-//
-// Precompressed /assets/ sidecars set Content-Encoding before WriteHeader, so
-// httpstream leaves them untouched without double-encoding.
-func skipFrontendCompression(r *http.Request) bool {
-	if r.Method == http.MethodHead {
-		return true
-	}
-	switch strings.ToLower(pathpkg.Ext(r.URL.Path)) {
-	case ".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".woff", ".woff2", ".br", ".gz":
-		return true
-	}
-	return false
-}
-
-// varyNegotiatedWriter sets Vary: Accept-Encoding on statuses that bypass
-// httpstream's Vary insertion (304 Not Modified, 206 Partial Content, and
-// HEAD 200 which skips the compressor) so conditional and metadata responses
-// still satisfy RFC 9110 §15.4.5 without duplicating Vary on GET 200.
-type varyNegotiatedWriter struct {
-	http.ResponseWriter
-	isHead bool
-}
-
-func (w varyNegotiatedWriter) WriteHeader(status int) {
-	if status == http.StatusNotModified || status == http.StatusPartialContent || (w.isHead && status == http.StatusOK) {
-		w.Header().Set("Vary", "Accept-Encoding")
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-func (w varyNegotiatedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-type staticFileMeta struct {
-	etag         string
-	compressible bool
 }
 
 // frontendHandler serves the embedded SPA. It is a struct rather than a
@@ -196,10 +102,10 @@ type frontendHandler struct {
 	fileServer http.Handler
 	rawIndex   []byte // unbranded index.html, read once at construction
 
-	// staticMetas caches content ETags and compressibility for stable-URL
-	// bundled files (sw.js, icons, vendor bundles). The embedded FS never
-	// changes, so a path's metadata is computed at most once.
-	staticMetas sync.Map // path string -> staticFileMeta
+	// staticETags caches content ETags for stable-URL bundled files (sw.js,
+	// icons, vendor bundles). The embedded FS never changes, so a path's ETag
+	// is computed at most once.
+	staticETags sync.Map // path string -> etag string
 
 	// shell caches the branded index.html and its ETag for the last-seen
 	// branding snapshot, so steady-state shell requests — especially the 304
@@ -230,7 +136,7 @@ func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// them. Both fall through to the static asset when no override applies.
 	if Branding != nil {
 		switch path {
-		case siteWebmanifestPath:
+		case "/site.webmanifest":
 			serveDynamicManifest(w, r)
 			return
 		case "/favicon.ico":
@@ -250,39 +156,20 @@ func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				// immutable: a new build produces new URLs, which is what
 				// lets browsers cache them for a year yet pick up deploys.
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				w.Header().Set("Vary", "Accept-Encoding")
 				if h.servePrecompressedAsset(w, r, path) {
 					return
 				}
-				if isFrontendCompressiblePath(path) {
-					w = varyNegotiatedWriter{ResponseWriter: w, isHead: r.Method == http.MethodHead}
-				}
 			} else {
-				meta := h.staticMeta(path)
-				if meta.etag != "" {
-					w.Header().Set("ETag", meta.etag)
-					if strings.HasPrefix(path, "/images/collection-templates/") {
-						// Template posters are keyed by permanent template IDs
-						// and rarely change between builds; caching for a day
-						// avoids revalidation bursts while browsing templates,
-						// and the ETag keeps expiry revalidation to a 304.
-						w.Header().Set("Cache-Control", "public, max-age=86400")
-					} else {
-						// Every other bundled file (service worker, icons, vendor
-						// bundles) keeps its URL across builds, so it must be
-						// revalidated. The embedded FS carries no modtimes, meaning
-						// http.FileServer emits no validator of its own — without
-						// this ETag, no-cache would force a full re-download on
-						// every use instead of a 304.
-						w.Header().Set("Cache-Control", "no-cache")
-					}
-				} else {
-					w.Header().Set("Cache-Control", "no-cache")
-				}
-				if path == siteWebmanifestPath {
-					w.Header().Set("Content-Type", "application/manifest+json")
-				}
-				if meta.compressible {
-					w = varyNegotiatedWriter{ResponseWriter: w, isHead: r.Method == http.MethodHead}
+				// Every other bundled file (service worker, icons, vendor
+				// bundles) keeps its URL across builds, so it must be
+				// revalidated. The embedded FS carries no modtimes, meaning
+				// http.FileServer emits no validator of its own — without
+				// this ETag, no-cache would force a full re-download on
+				// every use instead of a 304.
+				w.Header().Set("Cache-Control", "no-cache")
+				if etag := h.staticETag(path); etag != "" {
+					w.Header().Set("ETag", etag)
 				}
 			}
 			h.fileServer.ServeHTTP(w, r)
@@ -320,7 +207,7 @@ func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// behind proxies that compress the body and weaken the ETag to W/"...".
 	w.Header().Set("ETag", shell.etag)
 	w.Header().Set("Cache-Control", "no-cache")
-	http.ServeContent(varyNegotiatedWriter{ResponseWriter: w, isHead: r.Method == http.MethodHead}, r, "index.html", time.Time{}, bytes.NewReader(shell.body))
+	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(shell.body))
 }
 
 // isPrecompressedAssetPath matches the sidecars the Vite build writes next to
@@ -349,7 +236,7 @@ func (h *frontendHandler) servePrecompressedAsset(
 	}
 
 	acceptEncoding := strings.Join(r.Header.Values("Accept-Encoding"), ",")
-	encodings, identityAcceptable, dynamicAcceptable := precompressedEncodingPreferences(acceptEncoding)
+	encodings, identityAcceptable := precompressedEncodingPreferences(acceptEncoding)
 	useIdentityRange := r.Method == http.MethodGet && r.Header.Get("Range") != "" && identityAcceptable
 	if !useIdentityRange {
 		for _, encoding := range encodings {
@@ -371,7 +258,6 @@ func (h *frontendHandler) servePrecompressedAsset(
 			if contentType := mime.TypeByExtension(pathpkg.Ext(assetPath)); contentType != "" {
 				w.Header().Set("Content-Type", contentType)
 			}
-			w.Header().Set("Vary", "Accept-Encoding")
 			w.Header().Set("Content-Encoding", encoding)
 			w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
 
@@ -388,19 +274,13 @@ func (h *frontendHandler) servePrecompressedAsset(
 		}
 	}
 	if !identityAcceptable {
-		// Fall through to dynamic compression when httpstream can satisfy the
-		// client's accepted codings on a non-Range GET of a compressible asset.
-		if r.Method == http.MethodGet && r.Header.Get("Range") == "" && dynamicAcceptable && isFrontendCompressiblePath(assetPath) {
-			return false
-		}
-		w.Header().Set("Vary", "Accept-Encoding")
 		w.WriteHeader(http.StatusNotAcceptable)
 		return true
 	}
 	return false
 }
 
-func precompressedEncodingPreferences(header string) (encodings []string, identityAcceptable, dynamicAcceptable bool) {
+func precompressedEncodingPreferences(header string) ([]string, bool) {
 	qualities := make(map[string]float64)
 	wildcardQuality := -1.0
 
@@ -452,19 +332,17 @@ func precompressedEncodingPreferences(header string) (encodings []string, identi
 
 	brotliQuality := qualityFor(brotliContentEncoding)
 	gzipQuality := qualityFor(gzipContentEncoding)
-	zstdQuality := qualityFor("zstd")
-	identityAcceptable = true
+	identityAcceptable := true
 	if identityQuality, ok := qualities["identity"]; ok {
 		identityAcceptable = identityQuality > 0
 	} else if wildcardQuality == 0 {
 		identityAcceptable = false
 	}
-	dynamicAcceptable = zstdQuality > 0 || brotliQuality > 0 || gzipQuality > 0
 	if brotliQuality <= 0 && gzipQuality <= 0 {
-		return nil, identityAcceptable, dynamicAcceptable
+		return nil, identityAcceptable
 	}
 
-	encodings = make([]string, 0, 2)
+	encodings := make([]string, 0, 2)
 	if brotliQuality >= gzipQuality {
 		if brotliQuality > 0 {
 			encodings = append(encodings, brotliContentEncoding)
@@ -472,7 +350,7 @@ func precompressedEncodingPreferences(header string) (encodings []string, identi
 		if gzipQuality > 0 {
 			encodings = append(encodings, gzipContentEncoding)
 		}
-		return encodings, identityAcceptable, dynamicAcceptable
+		return encodings, identityAcceptable
 	}
 	if gzipQuality > 0 {
 		encodings = append(encodings, gzipContentEncoding)
@@ -480,7 +358,7 @@ func precompressedEncodingPreferences(header string) (encodings []string, identi
 	if brotliQuality > 0 {
 		encodings = append(encodings, brotliContentEncoding)
 	}
-	return encodings, identityAcceptable, dynamicAcceptable
+	return encodings, identityAcceptable
 }
 
 // brandedShell returns the branding-rendered index.html and its ETag, reusing
@@ -502,60 +380,35 @@ func (h *frontendHandler) brandedShell(r *http.Request) (*renderedShell, bool) {
 	if Branding != nil {
 		body = branding.RenderIndexHTML(h.rawIndex, snap)
 	}
-	rendered := &renderedShell{brandingKey: brandingKey, body: body, etag: weakContentETag(body)}
+	rendered := &renderedShell{brandingKey: brandingKey, body: body, etag: contentETag(body)}
 	h.shell.Store(rendered)
 	return rendered, true
 }
 
-// staticMeta returns the content ETag and compressibility for a bundled static
-// file, computing and caching both on first use. Returns a zero value for
-// paths that can't be read as files (directories), which are served without a
-// validator.
-func (h *frontendHandler) staticMeta(path string) staticFileMeta {
-	if v, ok := h.staticMetas.Load(path); ok {
-		if meta, ok := v.(staticFileMeta); ok {
-			return meta
+// staticETag returns the content ETag for a bundled static file, computing and
+// caching it on first use. Returns "" for paths that can't be read as files
+// (directories), which are served without a validator.
+func (h *frontendHandler) staticETag(path string) string {
+	if v, ok := h.staticETags.Load(path); ok {
+		if etag, ok := v.(string); ok {
+			return etag
 		}
 	}
 	data, err := fs.ReadFile(WebDistFS, strings.TrimPrefix(path, "/"))
 	if err != nil {
-		return staticFileMeta{}
+		return ""
 	}
-	var contentType string
-	if path == siteWebmanifestPath {
-		contentType = "application/manifest+json"
-	} else {
-		contentType = mime.TypeByExtension(pathpkg.Ext(path))
-		if contentType == "" {
-			contentType = http.DetectContentType(data)
-		}
-	}
-	compressible := isFrontendCompressibleType(contentType)
 	etag := contentETag(data)
-	if compressible {
-		etag = weakContentETag(data)
-	}
-	meta := staticFileMeta{etag: etag, compressible: compressible}
-	h.staticMetas.Store(path, meta)
-	return meta
+	h.staticETags.Store(path, etag)
+	return etag
 }
 
-// contentETag derives a strong validator from response bytes so an uncompressed
-// static resource can answer conditional requests with a 304 instead of
-// re-sending the body. Truncated SHA-256 is ample for cache validation (not a
-// security token).
+// contentETag derives a strong validator from response bytes so a no-cache
+// resource can answer conditional requests with a 304 instead of re-sending the
+// body. Truncated SHA-256 is ample for cache validation (not a security token).
 func contentETag(b []byte) string {
 	sum := sha256.Sum256(b)
 	return `"` + hex.EncodeToString(sum[:16]) + `"`
-}
-
-// weakContentETag derives a weak validator (W/"...") for responses that the
-// server may dynamically content-encode (zstd/br/gzip/identity). Per RFC 9110
-// §8.8.1, a strong ETag must differ across content codings, whereas a weak ETag
-// remains valid across codings and still matches via If-None-Match weak
-// comparison.
-func weakContentETag(b []byte) string {
-	return "W/" + contentETag(b)
 }
 
 // serveDynamicManifest writes the branding-aware web app manifest.
@@ -564,12 +417,12 @@ func serveDynamicManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
 	// Stable path whose content follows the branding, so it revalidates like
 	// the shell: a max-age would keep a renamed server's old name and
-	// theme_color in browsers until it expired. The weak content ETag stays
-	// valid across dynamic content codings while making unchanged revalidation
-	// a 304 under RFC 9110 weak comparison.
-	w.Header().Set("ETag", weakContentETag(body))
+	// theme_color in browsers until it expired. The content ETag makes an
+	// unchanged manifest a 304, and ServeContent applies RFC 9110 conditional
+	// semantics.
+	w.Header().Set("ETag", contentETag(body))
 	w.Header().Set("Cache-Control", "no-cache")
-	http.ServeContent(varyNegotiatedWriter{ResponseWriter: w, isHead: r.Method == http.MethodHead}, r, "", time.Time{}, bytes.NewReader(body))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 }
 
 // serveCustomFavicon serves the admin-uploaded favicon at /favicon.ico when one
@@ -586,19 +439,13 @@ func serveCustomFavicon(w http.ResponseWriter, r *http.Request) bool {
 	// on direct navigation (stored-XSS defense), matching the API asset route.
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Security-Policy", branding.AssetContentSecurityPolicy)
-	etag := `"` + ref + `"`
-	out := w
-	if isFrontendCompressibleType(contentType) {
-		etag = "W/" + etag
-		out = varyNegotiatedWriter{ResponseWriter: w, isHead: r.Method == http.MethodHead}
-	}
-	w.Header().Set("ETag", etag)
+	w.Header().Set("ETag", `"`+ref+`"`)
 	// Stable path (no content hash in the URL), so revalidate on every use: a
 	// max-age would keep serving a replaced favicon until it expired. The ETag
 	// lets browsers skip the body when unchanged. ServeContent handles
 	// If-None-Match with RFC 9110 semantics (weak comparison, ETag lists)
 	// rather than a naive string compare.
 	w.Header().Set("Cache-Control", "no-cache")
-	http.ServeContent(out, r, "", time.Time{}, bytes.NewReader(data))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 	return true
 }

@@ -142,15 +142,15 @@ func TestFrontendManifestRevalidatesAfterRebrand(t *testing.T) {
 		t.Fatalf("manifest cache-control = %q, want no-cache", got)
 	}
 	etag := first.Header().Get("ETag")
-	if !strings.HasPrefix(etag, `W/"`) {
-		t.Fatalf("manifest ETag = %q, want weak validator W/\"...\"", etag)
+	if etag == "" {
+		t.Fatal("manifest response missing ETag")
 	}
 	if rr := get(etag); rr.Code != http.StatusNotModified {
 		t.Fatalf("If-None-Match exact: status = %d, want 304", rr.Code)
 	}
-	// Strong form must still match via RFC 9110 weak comparison.
-	if rr := get(strings.TrimPrefix(etag, "W/")); rr.Code != http.StatusNotModified {
-		t.Fatalf("If-None-Match strong form: status = %d, want 304", rr.Code)
+	// A compressing proxy weakens the ETag; weak comparison must still match.
+	if rr := get("W/" + etag); rr.Code != http.StatusNotModified {
+		t.Fatalf("If-None-Match weakened: status = %d, want 304", rr.Code)
 	}
 
 	settings[branding.KeyServerName] = "Renamed Media"
