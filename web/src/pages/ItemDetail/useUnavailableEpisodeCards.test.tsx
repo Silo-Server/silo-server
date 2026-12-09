@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   spoilers: { hideImages: false, hideOverviews: false } as {
     hideImages: boolean;
     hideOverviews: boolean;
-    loading?: boolean;
+    unresolved?: boolean;
   },
 }));
 
@@ -141,11 +141,11 @@ describe("useUnavailableEpisodeCards", () => {
   });
 
   it("shows no episode still until the profile's spoiler settings have loaded", () => {
-    mocks.spoilers = { hideImages: false, hideOverviews: false, loading: true };
+    mocks.spoilers = { hideImages: false, hideOverviews: false, unresolved: true };
     const { container, unmount } = render(<Grid />);
     expect(container.querySelector('img[src*="/still-4"]')).toBeNull();
     unmount();
-    mocks.spoilers = { hideImages: false, hideOverviews: false, loading: false };
+    mocks.spoilers = { hideImages: false, hideOverviews: false, unresolved: false };
     const loaded = render(<Grid />);
     expect(loaded.container.querySelector('img[src*="/still-4"]')).not.toBeNull();
   });

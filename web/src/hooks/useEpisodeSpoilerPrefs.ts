@@ -16,10 +16,11 @@ export interface EpisodeSpoilerPrefs {
   /** Hide the description of an episode the profile has not started. */
   hideOverviews: boolean;
   /**
-   * The settings are still being read, so both read off for now. A surface
-   * that must not flash a spoiler holds back until this clears.
+   * The settings are not known yet: still being read, or the last read
+   * failed. Both then read off, so a surface that must not show a spoiler
+   * holds back until this clears.
    */
-  loading?: boolean;
+  unresolved?: boolean;
 }
 
 /**
@@ -41,11 +42,13 @@ export function useEpisodeSpoilerPrefs({
   const query = useEffectiveSettings({ keys: SPOILER_KEYS, enabled: isSupported });
   // A disabled query can still hold data cached before a server downgrade.
   // Ignore it until the connected server proves it knows the keys.
-  const loading = enabled && (capabilitiesQuery.isPending || (isSupported && query.isPending));
-  if (!isSupported) return { hideImages: false, hideOverviews: false, loading };
+  // Unresolved until the capabilities read succeeds, and then, when the server
+  // has the settings, until they are read.
+  const unresolved = enabled && (!capabilitiesQuery.isSuccess || (isSupported && !query.isSuccess));
+  if (!isSupported) return { hideImages: false, hideOverviews: false, unresolved };
   return {
     hideImages: query.data?.[SPOILER_KEYS[0]]?.value === true,
     hideOverviews: query.data?.[SPOILER_KEYS[1]]?.value === true,
-    loading,
+    unresolved,
   };
 }
