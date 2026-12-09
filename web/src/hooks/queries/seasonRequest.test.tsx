@@ -64,7 +64,28 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
             if (outcome === "network") reject(new TypeError("Failed to fetch"));
             else if (outcome === "ok")
               resolve(
-                json({ id: "r1", media_type: "series", tmdb_id: 1416, status: "pending" }, 201),
+                json(
+                  {
+                    id: "r1",
+                    provider: "tmdb",
+                    media_type: "series",
+                    tmdb_id: 1416,
+                    title: "Series",
+                    status: "pending",
+                    outcome: "active",
+                    state: "pending",
+                    seasons: [],
+                    season_progress: [],
+                    source: "direct",
+                    requested_by_user_id: "1",
+                    requested_by_profile_id: "p-owner",
+                    is_anime: false,
+                    targets: [],
+                    created_at: "2026-01-02T03:04:05.678Z",
+                    updated_at: "2026-01-02T03:04:05.678Z",
+                  },
+                  201,
+                ),
               );
             else resolve(problem(outcome));
           };
@@ -195,6 +216,7 @@ describe("useSeasonRequest", () => {
     const reads = server.count("GET season-3");
     act(() => server.settlePost("ok"));
     await mutationsSettled(queryClient);
+    expect(queryClient.getMutationCache().getAll()[0]?.state.status).toBe("success");
     expect(sent.result.current.kind).toBe("requested");
     expect(other.result.current.kind).toBe("none");
     expect(server.count("GET season-3")).toBe(reads + 1);
@@ -330,9 +352,11 @@ describe("useSeasonRequest", () => {
     expect(
       queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"))?.isInvalidated,
     ).toBe(true);
-    // The other title the page now shows is not held and not re-read for it.
-    expect(server.count("GET season-9")).toBe(before.s9);
-    expect(label(page.result.current)).toBe("request:false");
+    // A successful request refreshes every request surface, so the other
+    // title on screen reads once more (a request can change a quota), and
+    // offers its season again once that read answers.
+    expect(server.count("GET season-9")).toBe(before.s9 + 1);
+    await waitFor(() => expect(label(page.result.current)).toBe("request:false"));
     queryClient.clear();
   });
 
