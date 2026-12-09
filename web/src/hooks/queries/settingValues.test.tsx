@@ -395,6 +395,8 @@ describe("effective reads before a profile is chosen", () => {
     // Signed in, no profile yet: the sole-profile bootstrap or "Who's
     // watching?" picks one a moment later.
     expect(result.current.fetchStatus).toBe("idle");
+    // Keyed reads go out from a zero-delay batch timer; let it run first.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(v2Mock).not.toHaveBeenCalled();
 
     storage.set(storage.KEYS.PROFILE_ID, "profile-1");

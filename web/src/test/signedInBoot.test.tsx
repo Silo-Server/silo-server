@@ -451,6 +451,12 @@ describe("app boot request budget", () => {
       viewedAccount.filter((request) => request.operation === "GET /api/v2/profiles"),
       log,
     ).toHaveLength(2);
+    expect(
+      viewedAccount.filter(
+        (request) => request.operation === "GET /api/v2/settings/values/effective",
+      ),
+      log,
+    ).toHaveLength(0);
   });
 
   it("sends nothing after a short tab switch and catches up once after a long one", async () => {
