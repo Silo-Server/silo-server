@@ -281,7 +281,16 @@ func KeepOrEncodeWebPWithin(data []byte, maxWidth, maxHeight int) (out []byte, m
 	}
 	defer release()
 	out, _, _, err = encodeSourceWithin(src, size, bimg.Options{Type: bimg.WEBP, Quality: webpQuality, StripMetadata: true}, "webp", maxWidth, maxHeight)
-	return out, "image/webp", err
+	if err != nil {
+		// Pixel data that does not decode is the upload's fault, not the
+		// encoder's. Checked only now, while the reservation still holds, so
+		// an encode that works decodes once.
+		if decodeErr := decodeAll(data); decodeErr != nil {
+			return nil, "", decodeErr
+		}
+		return nil, "", err
+	}
+	return out, "image/webp", nil
 }
 
 // keepableType returns the media type of data, whose header is meta, when

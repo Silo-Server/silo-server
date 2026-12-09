@@ -493,10 +493,15 @@ func TestKeepOrEncodeWebPWithinRefusesUndecodablePixels(t *testing.T) {
 		t.Fatalf("KeepOrEncodeWebPWithin: %v, want ErrInvalidImage", err)
 	}
 
-	// One too large to keep and turned by its EXIF orientation fails while
-	// libvips turns it upright, which answered 500 rather than 400.
+	// One too large to keep fails in the encoder, or, turned by its EXIF
+	// orientation, while libvips turns it upright. Both answered 500 rather
+	// than 400.
 	vp8 = stillWebP(t, testPNG(t, 2400, 1350))[20:]
 	firstPartition = int(vp8[0]>>5) | int(vp8[1])<<3 | int(vp8[2])<<11
+	oversized := riffWebP(webpChunk("VP8 ", vp8[:10+firstPartition]))
+	if _, _, err := KeepOrEncodeWebPWithin(oversized, 1920, 1080); !errors.Is(err, ErrInvalidImage) {
+		t.Fatalf("KeepOrEncodeWebPWithin, oversized: %v, want ErrInvalidImage", err)
+	}
 	turned := riffWebP(
 		webpChunk("VP8X", []byte{0x08, 0, 0, 0}, le24(2400-1), le24(1350-1)),
 		webpChunk("VP8 ", vp8[:10+firstPartition]),
