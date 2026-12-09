@@ -662,7 +662,8 @@ func resolvedListCacheKey(resolved ResolvedSection, libraryID *int, libraryIDs [
 // any node changes the key on every node and the next read rebuilds the row
 // instead of serving it until the entry expires. A seasonal row's key carries
 // the list in season, so the row changes with the season rather than showing
-// the last season's titles until the entry expires.
+// the last season's titles until the entry expires. An anniversaries row's key
+// carries the month its titles were picked for, for the same reason.
 func (f *Fetcher) resolvedListKey(ctx context.Context, resolved ResolvedSection, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) (string, error) {
 	key := resolvedListCacheKey(resolved, libraryID, libraryIDs, filter)
 	if dailyMixSectionTypes[resolved.SectionType] {
@@ -671,6 +672,9 @@ func (f *Fetcher) resolvedListKey(ctx context.Context, resolved ResolvedSection,
 	if resolved.SectionType == SectionSeasonalThemed {
 		pick, _ := f.activeSeasonalPick(resolved.Config)
 		key += "|seasonal=" + pick.ListURL
+	}
+	if resolved.SectionType == SectionAnniversaries {
+		key += "|month=" + f.now().Format("2006-01")
 	}
 	if resolved.SectionType != SectionCollection || f.CollectionRepo == nil {
 		return key, nil
