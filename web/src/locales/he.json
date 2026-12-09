@@ -9868,7 +9868,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "קובצי ההתעלמות של הספרייה מחריגים את הקובץ הזה, ולכן הוא לא נסרק."
+      "value": "הקובץ הזה לא נכלל בסריקות: הוא מוסתר, או שקובצי ההתעלמות של הספרייה מחריגים אותו."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

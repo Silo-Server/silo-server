@@ -9279,7 +9279,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "媒體庫的忽略檔案排除了此檔案，因此未掃描。"
+      "value": "掃描會略過此檔案：此檔案為隱藏檔案，或已被媒體庫的忽略檔案排除。"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

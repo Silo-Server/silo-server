@@ -9580,7 +9580,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Bibliotekets ignoreringsfiler utelater denne filen, så den ble ikke skannet."
+      "value": "Skanninger hopper over denne filen: den er skjult, eller bibliotekets ignoreringsfiler utelater den."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

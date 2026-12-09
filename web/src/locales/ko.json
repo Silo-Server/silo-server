@@ -9295,7 +9295,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "라이브러리의 무시 파일이 이 파일을 제외하므로 스캔하지 않았어요."
+      "value": "스캔에서 이 파일을 건너뛰어요. 숨김 파일이거나 라이브러리의 무시 파일에서 제외한 파일이에요."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

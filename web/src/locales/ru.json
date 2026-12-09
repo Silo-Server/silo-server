@@ -10406,7 +10406,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Файл исключён файлами игнорирования медиатеки, поэтому он не был просканирован."
+      "value": "Этот файл не сканируется: он скрыт или исключён файлами игнорирования медиатеки."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

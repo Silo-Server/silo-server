@@ -9279,7 +9279,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "ライブラリの除外ファイルによってこのファイルは除外されているため、スキャンされませんでした。"
+      "value": "このファイルは隠しファイルであるか、ライブラリの除外ファイルで除外されているため、スキャンの対象外です。"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

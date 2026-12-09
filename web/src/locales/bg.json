@@ -9564,7 +9564,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Файловете за игнориране на библиотеката изключват този файл, затова той не е сканиран."
+      "value": "Сканиранията пропускат този файл: той е скрит или е изключен от файловете за игнориране на библиотеката."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

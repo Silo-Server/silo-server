@@ -9905,7 +9905,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Os arquivos de exclusão da biblioteca excluem este arquivo, então ele não foi verificado."
+      "value": "As verificações ignoram este arquivo: ele está oculto ou os arquivos de exclusão da biblioteca o excluem."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

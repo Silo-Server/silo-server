@@ -10370,7 +10370,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Файли ігнорування бібліотеки виключають цей файл, тому його не проскановано."
+      "value": "Сканування пропускає цей файл: він прихований або його виключають файли ігнорування бібліотеки."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

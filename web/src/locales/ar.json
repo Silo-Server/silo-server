@@ -10880,7 +10880,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "تستبعد ملفات التجاهل في المكتبة هذا الملف، لذا لم يُفحص."
+      "value": "تتخطى عمليات الفحص هذا الملف: فهو مخفي، أو تستبعده ملفات التجاهل في المكتبة."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

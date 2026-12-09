@@ -10322,7 +10322,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Ignorační soubory knihovny tento soubor vylučují, proto nebyl naskenován."
+      "value": "Skeny tento soubor přeskakují: je skrytý, nebo ho vylučují ignorační soubory knihovny."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

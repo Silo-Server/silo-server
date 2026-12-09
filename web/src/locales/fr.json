@@ -9909,7 +9909,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Les fichiers d’exclusion de la bibliothèque écartent ce fichier ; il n’a donc pas été analysé."
+      "value": "Les analyses ignorent ce fichier : il est masqué, ou les fichiers d’exclusion de la bibliothèque l’écartent."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

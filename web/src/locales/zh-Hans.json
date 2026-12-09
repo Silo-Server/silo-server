@@ -9263,7 +9263,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "媒体库的忽略文件排除了此文件，因此未被扫描。"
+      "value": "扫描会跳过此文件：它是隐藏文件，或已被媒体库的忽略文件排除。"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

@@ -9929,7 +9929,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Fișierele de ignorare ale bibliotecii exclud acest fișier, așa că nu a fost scanat."
+      "value": "Scanările omit acest fișier: este ascuns sau este exclus de fișierele de ignorare ale bibliotecii."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

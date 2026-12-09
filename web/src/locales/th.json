@@ -9271,7 +9271,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "ไฟล์ ignore ของคลังยกเว้นไฟล์นี้ จึงไม่ได้สแกน"
+      "value": "การสแกนจะข้ามไฟล์นี้: เป็นไฟล์ที่ซ่อนอยู่ หรือไฟล์ ignore ของคลังยกเว้นไฟล์นี้ไว้"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

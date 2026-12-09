@@ -9584,7 +9584,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Kitaplığın yok sayma dosyaları bu dosyayı hariç tuttuğu için taranmadı."
+      "value": "Taramalar bu dosyayı atlar: dosya gizli veya kitaplığın yok sayma dosyaları onu hariç tutuyor."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

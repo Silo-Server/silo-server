@@ -10029,7 +10029,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Bibliotēkas ignorēšanas faili izslēdz šo failu, tāpēc tas netika skenēts."
+      "value": "Skenēšanas izlaiž šo failu: tas ir slēpts, vai to izslēdz bibliotēkas ignorēšanas faili."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

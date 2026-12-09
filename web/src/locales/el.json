@@ -9572,7 +9572,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Τα αρχεία παράβλεψης της βιβλιοθήκης εξαιρούν αυτό το αρχείο, οπότε δεν σαρώθηκε."
+      "value": "Οι σαρώσεις παραλείπουν αυτό το αρχείο: είναι κρυφό ή το εξαιρούν τα αρχεία παράβλεψης της βιβλιοθήκης."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

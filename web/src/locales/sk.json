@@ -10338,7 +10338,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Ignorovacie súbory knižnice vylučujú tento súbor, preto nebol naskenovaný."
+      "value": "Pri skenovaní sa tento súbor preskakuje: je skrytý alebo ho vylučujú ignorovacie súbory knižnice."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

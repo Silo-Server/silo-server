@@ -9913,7 +9913,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "I file di esclusione della libreria escludono questo file, quindi non è stato scansionato."
+      "value": "Le scansioni saltano questo file: è nascosto oppure è escluso dai file di esclusione della libreria."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

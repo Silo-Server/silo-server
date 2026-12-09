@@ -9576,7 +9576,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Các tệp bỏ qua của thư viện loại trừ tệp này, nên tệp không được quét."
+      "value": "Lượt quét bỏ qua tệp này: đây là tệp ẩn, hoặc các tệp bỏ qua của thư viện loại trừ tệp này."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [

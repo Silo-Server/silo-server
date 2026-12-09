@@ -10386,7 +10386,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Bibliotekos ignoravimo failai neįtraukia šio failo, todėl jis nenuskaitytas."
+      "value": "Nuskaitant šis failas praleidžiamas: jis paslėptas arba jį atmeta bibliotekos ignoravimo failai."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
