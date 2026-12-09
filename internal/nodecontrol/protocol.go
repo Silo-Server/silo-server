@@ -235,7 +235,7 @@ type Report struct {
 	// Truncated reports that the node left out its oldest sessions or
 	// transfers to keep the report within bounds.
 	Truncated bool                          `json:"truncated,omitzero"`
-	Sessions  []nodesessions.SessionInfo    `json:"sessions,omitempty"`
+	Sessions  []nodesessions.SessionInfo    `json:"sessions"`
 	Telemetry *streamtelemetry.NodeSnapshot `json:"telemetry,omitempty"`
 }
 
