@@ -20,7 +20,7 @@ func TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB(t *testing.T) {
 	f := newPagingIntegrationFixture(t)
 	ctx := t.Context()
 	seriesID := fmt.Sprintf("series:synthetic-%d", time.Now().UnixNano())
-	f.exec(t, `INSERT INTO media_items (content_id, type, title, status, genres, tmdb_id) VALUES ($1, 'series', 'Synthetic', 'matched', '{}'::text[], '4242')`, seriesID)
+	f.exec(t, `INSERT INTO media_items (content_id, type, title, status, genres, tmdb_id) VALUES ($1, 'series', 'Synthetic', 'matched', '{}'::text[], '4242-synthetic')`, seriesID)
 	t.Cleanup(func() {
 		_, _ = f.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, seriesID)
 	})
