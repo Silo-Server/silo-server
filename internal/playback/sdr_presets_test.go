@@ -69,7 +69,7 @@ func nvencSDRBaseOpts() TranscodeOpts {
 func TestSDRPresetsNVENCH264(t *testing.T) {
 	base := nvencSDRBaseOpts()
 
-	t.Run("speed/balanced/quality with silo5 Blackwell capabilities", func(t *testing.T) {
+	t.Run("speed/balanced/quality with silo6 Blackwell capabilities", func(t *testing.T) {
 		withSDRCapabilitySeams(t, func() {
 			siloScaleCUDASupported = func(string) bool { return true }
 			nvencH264TFSupported = func(context.Context, string, string) bool { return true }
@@ -351,7 +351,7 @@ func TestSDRPresetsVideoToolbox(t *testing.T) {
 		HWAccel:                transcodeHWVideoToolbox,
 	}
 
-	t.Run("silo5 Metal silo_scale_vt and VBR+Lookahead presets", func(t *testing.T) {
+	t.Run("silo6 Metal silo_scale_vt and VBR+Lookahead presets", func(t *testing.T) {
 		withSDRCapabilitySeams(t, func() {
 			siloScaleVTSupported = func(string) bool { return true }
 			vtVBRSupported = func(string) bool { return true }
@@ -529,7 +529,7 @@ echo 1 >> ` + counterFile + `
 mode="$(cat ` + modeFile + `)"
 case " $* " in
   *" -filters "*)
-    if [ "$mode" = "silo5" ]; then
+    if [ "$mode" = "silo6" ]; then
       printf ' ... silo_scale        V->V\n ... silo_scale_cuda   V->V\n ... silo_scale_vt     V->V\n'
     else
       printf ' ... scale             V->V\n'
@@ -537,7 +537,7 @@ case " $* " in
     exit 0
     ;;
   *" -h encoder=h264_videotoolbox "*)
-    if [ "$mode" = "silo5" ]; then
+    if [ "$mode" = "silo6" ]; then
       printf '  -vbr <boolean>\n  -lookahead <int>\n  -vbv_buf_dur <double>\n'
     else
       printf '  -prio_speed <boolean>\n'
@@ -581,7 +581,7 @@ func TestSDRCapabilityProbesCachingAndInvalidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if supportsSiloScale(bin) || supportsSiloScaleCUDA(bin) || supportsSiloScaleVT(bin) || supportsVideoToolboxVBR(bin) {
-		t.Fatal("silo4 fake ffmpeg unexpectedly reported silo5 capabilities")
+		t.Fatal("silo4/5 fake ffmpeg unexpectedly reported silo6 capabilities")
 	}
 	callsAfterSilo4 := countCalls()
 	if callsAfterSilo4 != 2 {
@@ -594,13 +594,13 @@ func TestSDRCapabilityProbesCachingAndInvalidation(t *testing.T) {
 		t.Fatalf("cached silo4 probes re-ran ffmpeg: got %d, want %d", countCalls(), callsAfterSilo4)
 	}
 
-	// 2. After InvalidateHWProbeCache, silo5 binary reports true.
-	if err := os.WriteFile(modeFile, []byte("silo5"), 0o644); err != nil {
+	// 2. After InvalidateHWProbeCache, silo6 binary reports true.
+	if err := os.WriteFile(modeFile, []byte("silo6"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	InvalidateHWProbeCache()
 	if !supportsSiloScale(bin) || !supportsSiloScaleCUDA(bin) || !supportsSiloScaleVT(bin) || !supportsVideoToolboxVBR(bin) {
-		t.Fatal("silo5 fake ffmpeg should report all silo5 capabilities")
+		t.Fatal("silo6 fake ffmpeg should report all silo6 capabilities")
 	}
 
 	// 3. QSV VME probe distinguishes Arc VDENC: ON (cached definite false) from VME iGPU VDENC: OFF (true).
@@ -629,7 +629,7 @@ func TestNVENCProbeRejectsSilo5SoftDowngrade(t *testing.T) {
 	}
 	smoke := strings.Join(nvencFeatureSmokeArgs("", "hevc_nvenc", "-tune", "uhq"), " ")
 	if !strings.Contains(smoke, "-loglevel warning") {
-		t.Fatalf("nvencFeatureSmokeArgs must use -loglevel warning to observe silo5 soft downgrades: %s", smoke)
+		t.Fatalf("nvencFeatureSmokeArgs must use -loglevel warning to observe silo6 soft downgrades: %s", smoke)
 	}
 
 	dir := t.TempDir()

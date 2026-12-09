@@ -62,7 +62,7 @@ var (
 	sdrCapProbeFlight  singleflight.Group
 
 	// Runtime capability probe seams; tests replace these for fake FFmpeg paths
-	// or to exercise silo4 vs silo5 / iGPU vs dGPU / pre-Blackwell fallbacks.
+	// or to exercise silo4/5 vs silo6 / iGPU vs dGPU / pre-Blackwell fallbacks.
 	siloScaleSupported            = supportsSiloScale
 	siloScaleCUDASupported        = supportsSiloScaleCUDA
 	siloScaleVTSupported          = supportsSiloScaleVT
@@ -102,7 +102,7 @@ func effectiveTargetVideoCodec(opts TranscodeOpts) string {
 // resolveSDRCapabilitiesContext probes the SDR filter and encoder capabilities
 // relevant to opts once per start under ctx. A canceled ctx stops waiting and
 // returns ctx.Err(); unsupported capabilities simply resolve to sdrCapNo so
-// startup falls back cleanly across stock FFmpeg, silo4, and silo5.
+// startup falls back cleanly across stock FFmpeg, silo4/silo5, and silo6.
 func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -323,7 +323,7 @@ func ffmpegHasCachedFilter(bin, filterName string) bool {
 
 // supportsVideoToolboxVBR reports whether the FFmpeg binary's VideoToolbox
 // encoder exposes Silo FFmpeg's -vbr, -lookahead, and -vbv_buf_dur options
-// (v8.1.3-silo5+). Cached per FFmpeg binary identity until
+// (v8.1.3-silo6+). Cached per FFmpeg binary identity until
 // InvalidateHWProbeCache.
 func supportsVideoToolboxVBR(bin string) bool {
 	gen := hwProbeGeneration()
@@ -468,7 +468,7 @@ func probeNVENCFeature(ctx context.Context, cacheBackend, bin, hwDevice, encoder
 			if err != nil {
 				return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
 			}
-			// silo-ffmpeg v8.1.3-silo5 softly downgrades unsupported Blackwell/Ada
+			// silo-ffmpeg v8.1.3-silo6 softly downgrades unsupported Blackwell/Ada
 			// options with a warning instead of failing init; treat a soft
 			// downgrade as unsupported so higher-level choices (such as omitting
 			// -force_key_frames for true HEVC UHQ) only activate when hardware

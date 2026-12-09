@@ -287460,6 +287460,9 @@
           "transcode_dir": {
             "type": "string"
           },
+          "transcode_preset": {
+            "type": "string"
+          },
           "trickplay_node_capacity": {
             "format": "int64",
             "type": "integer"
@@ -288728,6 +288731,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "source_frame_rate": {
+            "format": "double",
+            "type": "number"
+          },
           "source_video_bit_depth": {
             "format": "int64",
             "type": "integer"
@@ -288851,6 +288858,9 @@
             "type": "boolean"
           },
           "transcode_node_url": {
+            "type": "string"
+          },
+          "transcode_preset": {
             "type": "string"
           },
           "transcode_transport_id": {
@@ -289370,6 +289380,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "source_frame_rate": {
+            "format": "double",
+            "type": "number"
+          },
           "source_grant": {
             "type": "string"
           },
@@ -289485,6 +289499,9 @@
           "total_duration": {
             "format": "double",
             "type": "number"
+          },
+          "transcode_preset": {
+            "type": "string"
           },
           "user_id": {
             "format": "int64",
