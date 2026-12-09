@@ -539,6 +539,12 @@
       "value": "הצומת הזה מוגדר בתצורת הפריסה של השרת. כדי לנהל אותו כאן, יש להסיר אותו משם ולהפעיל מחדש את שרתי ה-API."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "פג תוקף הצימוד הזה, הוא בוטל או שכבר נוצל. יש להתחיל שוב את ”הוספת Mac” בממשק הניהול."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2241,6 +2247,12 @@
       "value": "כבוי"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "הבהירות נשמרת רק במכשיר הזה. מכשירים אחרים משתמשים בהגדרות הפרופיל."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2761,6 +2773,18 @@
     {
       "type": 0,
       "value": "מראה הכתוביות"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "הגדרת בהירות כתוביות נפרדת להפעלה ב-SDR, ב-HDR וב-Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "בהירות הכתוביות"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -39980,6 +40004,12 @@
       "value": " כדי לעבור לדף ניהול אחר."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "בהירות הכתוביות"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -61088,6 +61118,236 @@
       "value": "לא הותאם"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "יש לפתוח את האפליקציה Silo Node ב-Mac ולהדביק בה את הטקסט הזה. הוא פועל פעם אחת, תוך שעה."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "האפליקציה Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "הוספת Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "ביטול הצימוד"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "כתובות מותאמות אישית"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "יש להקליד את שתי הכתובות ידנית, למשל מאחורי reverse proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "רשת מקומית"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "השרת וה-Mac נמצאים באותה רשת."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "שניהם נמצאים באותו tailnet. יש להפעיל את Tailscale במחשב של השרת עצמו, ולא רק בתוסף Tailscale של Silo."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "איך השרת וה-Mac מתחברים זה לזה"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הכתובות של השרת הזה, ולכן עדיין אי אפשר ליצור צימוד."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "הועתק"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "העתקה"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "יצירת צימוד"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "אפשר להשתמש ב-Mac עם Apple silicon כצומת להמרת קידוד. ה-Mac ממיר וידאו בחומרה שלו."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "ה-Mac דיווח על כתובת מחוץ לרשת שלך או ל-Tailscale. יש להשתמש בכתובות מותאמות אישית."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "צומת אחר כבר משתמש בכתובת של ה-Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "השרת הגיע ל-Mac, אבל לא ניתן היה לקרוא את היכולות שלו."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "ה-FFmpeg של ה-Mac לא עבר את בדיקת VideoToolbox. אפשר לעיין ביומן של הצומת ב-Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "שירות אחר עונה בכתובת של ה-Mac. יש לבדוק את היציאה, או להשתמש בכתובות מותאמות אישית."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "השרת לא מצליח להגיע ל-Mac. אם חומת האש של ה-Mac מופעלת, יש לאפשר חיבורים נכנסים לצומת Silo, או להשתמש בכתובות מותאמות אישית."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "הכתובת שבה השרת משתמש עבור ה-Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "שם"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "נראה שזו כתובת ציבורית, ולכן הווידאו של הצומת ייצא מהרשת שלך. אם אפשר, יש להשתמש בכתובת מקומית או בכתובת Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "ל-Mac נדרשים Apple silicon ומשתמש שנשאר מחובר. ב-Mac mini בלי מסך, יש להפעיל התחברות אוטומטית ולמנוע ממנו לעבור למצב שינה."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "הכתובת שבה ה-Mac משתמש עבור השרת הזה"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "מתבצעת התקנה ב-Mac. השרת בודק אם הוא יכול להגיע אליו…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "הצומת "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " מוכן וממיר וידאו עם VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "פג תוקף הצימוד הזה. יש להתחיל מחדש."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "ה-Mac ממשיך לנסות עד שיפוג תוקף הצימוד הזה."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "הצימוד הזה בוטל."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "בהמתנה ל-Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "יש לפתוח את ”מסוף” ב-Mac, להדביק את הפקודה הזו וללחוץ על Return. היא פועלת פעם אחת, תוך שעה."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "מסוף"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "הוספת Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "החיבור הזה לא מוצפן. יש להשתמש בו רק ברשת מהימנה."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -61550,6 +61810,52 @@
     {
       "type": 0,
       "value": "מחיקת צומת"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "תיקיית ספרייה אחת שהצומת הזה לא מורשה לקרוא:"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " תיקיות ספרייה שהצומת הזה לא מורשה לקרוא:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " תיקיות ספרייה שהצומת הזה לא מורשה לקרוא:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "הצומת רואה את התיקיות האלה אבל לא מורשה לקרוא אותן. יש לתקן את ההרשאות של התיקיות, או ב-Mac לאפשר גישה לצומת בהגדרות המערכת ← פרטיות ואבטחה ← קבצים ותיקיות. עד אז, עבודות על קבצים בתיקיות האלה פועלות בצומת אחר או בשרת."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -62100,6 +62406,64 @@
     {
       "type": 0,
       "value": "צומת המרת קידוד 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "הוספת תיקייה"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "הצומת לא מורשה לקרוא את התיקייה הזו. יש לתקן את ההרשאות שלה, או ב-Mac לאפשר גישה לצומת בהגדרות המערכת ← פרטיות ואבטחה ← קבצים ותיקיות."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "תיקיות ספרייה בצומת הזה"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "נדרש רק כשהצומת הזה מעגן את הספרייה בנתיבים שונים מאלה של השרת, למשל Mac שמעגן שיתוף SMB תחת \u200E/Volumes. תיקיות שלא מופיעות ברשימה נקראות בנתיב של השרת."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "יש למלא את שתי התיקיות כנתיבים מלאים שמתחילים ב-/."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "הצומת לא רואה את התיקייה הזו. יש לוודא שהשיתוף מעוגן בו."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "אותה תיקייה בצומת הזה"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "הסרת תיקייה "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "תיקייה בשרת"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -63098,6 +63462,52 @@
     {
       "type": 0,
       "value": "רשת"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "תיקיית ספרייה אחת חסרה בצומת הזה:"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " תיקיות ספרייה חסרות בצומת הזה:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " תיקיות ספרייה חסרות בצומת הזה:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "עבודות על קבצים בתיקייה חסרה פועלות בצומת אחר או בשרת, עד שהתיקייה תחזור לצומת הזה."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -81518,6 +81928,36 @@
     {
       "type": 0,
       "value": "המרת קידוד מגרסת ה-1080p במקום מקובץ ה-4K כששניהם קיימים."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "פריסט המרת קידוד"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "מאוזן"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "איזון בין מהירות הקידוד וקיבולת ההזרמות לבין איכות התמונה בהפעלה עם המרת קידוד."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "איכות"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "מהירות"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -155030,6 +155470,12 @@
       "value": "לא ניתן היה לבדוק את תאימות ההגדרות"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "שינוי הבהירות"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -162762,6 +163208,60 @@
       "value": "רקע ומיקום"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "הגדרת בהירות כתוביות נפרדת להפעלה ב-SDR, ב-HDR וב-Dolby Vision. כתוביות טקסט, ASS ו-PGS מעומעמות בלי שקיפות."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "בהירות להפעלה ב-Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "בהירות ב-Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "בהירות להפעלה ב-HDR10, ב-HDR10+\u200E וב-HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "בהירות ב-HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "טווח לתצוגה מקדימה"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "בהירות להפעלה בטווח דינמי סטנדרטי."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "בהירות ב-SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "בהירות"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -163242,6 +163742,46 @@
     {
       "type": 0,
       "value": "אטימות הרקע"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "בהירות"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "הפעלה ב-"
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "כתוביות טקסט, ASS ו-PGS מעומעמות בלי להפוך לשקופות."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

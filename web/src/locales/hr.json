@@ -539,6 +539,12 @@
       "value": "Ovaj čvor postavlja konfiguracija implementacije poslužitelja. Uklonite ga ondje i ponovno pokrenite API poslužitelje da biste njime upravljali ovdje."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Ovo je uparivanje isteklo, otkazano je ili je već iskorišteno. Ponovno pokrenite „Dodaj Mac“ u administraciji."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2250,6 +2256,12 @@
       "value": "Isključeno"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Svjetlina se sprema samo na ovom uređaju. Drugi uređaji upotrebljavaju postavke profila."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2770,6 +2782,18 @@
     {
       "type": 0,
       "value": "Izgled titlova"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Postavite zasebnu svjetlinu titlova za reprodukciju sadržaja SDR, HDR i Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Svjetlina titlova"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -40300,6 +40324,12 @@
       "value": " za prelazak na drugu administratorsku stranicu."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Svjetlina titlova"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -61870,6 +61900,236 @@
       "value": "Bez podudaranja"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Otvorite aplikaciju Silo Node na Macu i zalijepite ovaj tekst u nju. Funkcionira jednom, unutar sat vremena."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Aplikacija Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Dodaj Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Otkaži uparivanje"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Prilagođene adrese"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Sami unesite obje adrese, primjerice iza obrnutog proxyja."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokalna mreža"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Poslužitelj i Mac nalaze se na istoj mreži."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Oba su na istom tailnetu. Tailscale mora biti pokrenut na samom računalu poslužitelja, a ne samo u dodatku Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Kako se poslužitelj i Mac međusobno povezuju"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati adrese ovog poslužitelja pa se uparivanje još ne može stvoriti."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopirano"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopiraj"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Stvori uparivanje"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Koristite Mac s čipom Apple silicon kao čvor za transkodiranje. Video pretvara vlastitim hardverom."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac je prijavio adresu izvan vaše mreže ili Tailscalea. Koristite prilagođene adrese."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Drugi čvor već koristi adresu Maca."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Poslužitelj je dosegnuo Mac, ali nije mogao pročitati njegove mogućnosti."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg na Macu nije prošao provjeru VideoToolboxa. Pogledajte zapisnik čvora na Macu."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Na adresi Maca odgovara nešto drugo. Provjerite port ili koristite prilagođene adrese."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Poslužitelj ne može dosegnuti Mac. Ako je vatrozid na Macu uključen, dopustite dolazne veze za čvor Silo ili koristite prilagođene adrese."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresa koju poslužitelj koristi za Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Naziv"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Ovo izgleda kao javna adresa pa bi video čvora napuštao vašu mrežu. Ako možete, koristite lokalnu adresu ili adresu Tailscalea."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac treba imati Apple silicon i korisnika koji ostaje prijavljen. Na Macu mini bez zaslona uključite automatsku prijavu i spriječite da prijeđe u stanje mirovanja."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresa koju Mac koristi za ovaj poslužitelj"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac se instalira. Poslužitelj provjerava može li ga dosegnuti…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Čvor "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " je spreman i pretvara video pomoću VideoToolboxa."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Ovo je uparivanje isteklo. Počnite ispočetka."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac nastavlja pokušavati dok ovo uparivanje ne istekne."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Ovo je uparivanje otkazano."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Čekanje na Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Otvorite Terminal na Macu, zalijepite ovu naredbu i pritisnite Return. Funkcionira jednom, unutar sat vremena."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Dodaj Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Ova veza nije šifrirana. Koristite je samo na mreži kojoj vjerujete."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -62324,6 +62584,55 @@
     {
       "type": 0,
       "value": "Izbriši čvor"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa medijateke koju ovaj čvor ne smije čitati:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mape medijateke koje ovaj čvor ne smije čitati:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa medijateke koje ovaj čvor ne smije čitati:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Čvor vidi ove mape, ali ih ne smije čitati. Popravite dopuštenja mapa ili na Macu dopustite čvoru pristup u odjeljku Postavke sustava › Privatnost i sigurnost › Datoteke i mape. Do tada se poslovi za datoteke u njima izvode na drugom čvoru ili na poslužitelju."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -62862,6 +63171,64 @@
     {
       "type": 0,
       "value": "Transkod čvor 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Dodaj mapu"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Čvor ne smije čitati ovu mapu. Popravite njezina dopuštenja ili na Macu dopustite čvoru pristup u odjeljku Postavke sustava › Privatnost i sigurnost › Datoteke i mape."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Mape medijateke na ovom čvoru"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Potrebno samo kad ovaj čvor montira medijateku na drugim putanjama nego poslužitelj, primjerice Mac koji montira SMB dijeljenje pod /Volumes. Mape koje ne navedete čitaju se s putanje poslužitelja."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Unesite obje mape kao pune putanje koje počinju s /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Čvor ne vidi ovu mapu. Provjerite je li dijeljenje montirano na njemu."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Ista mapa na ovom čvoru"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Ukloni mapu "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Mapa na poslužitelju"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -63878,6 +64245,55 @@
     {
       "type": 0,
       "value": "Mreža"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa medijateke nedostaje na ovom čvoru:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mape medijateke nedostaju na ovom čvoru:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa medijateke nedostaje na ovom čvoru:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Poslovi za datoteke u mapi koja nedostaje izvode se na drugom čvoru ili na poslužitelju dok se mapa ne vrati na ovaj čvor."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -82318,6 +82734,36 @@
     {
       "type": 0,
       "value": "Transkodira iz verzije 1080p umjesto iz 4K datoteke kada postoje obje."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Predložak transkoda"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Uravnoteženo"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pri reprodukciji s transkodom odvaguje brzinu kodiranja i kapacitet streamova naspram kvalitete slike."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvaliteta"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Brzina"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -156691,6 +157137,12 @@
       "value": "Nije moguće provjeriti kompatibilnost postavki"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Promijeni svjetlinu"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -164598,6 +165050,60 @@
       "value": "Pozadina i položaj"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Postavite zasebnu svjetlinu titlova za reprodukciju sadržaja SDR, HDR i Dolby Vision. Zatamnjuje tekstne, ASS i PGS titlove bez prozirnosti."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Svjetlina za reprodukciju sadržaja Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Svjetlina za Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Svjetlina za reprodukciju sadržaja HDR10, HDR10+ i HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Svjetlina za HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Raspon za pregled"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Svjetlina za reprodukciju sadržaja standardnog dinamičkog raspona."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Svjetlina za SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Svjetlina"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -165078,6 +165584,46 @@
     {
       "type": 0,
       "value": "Neprozirnost pozadine"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Svjetlina"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Reproducira se: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Zatamnjuje tekstne, ASS i PGS titlove, ali ih ne čini prozirnima."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

@@ -254,12 +254,12 @@ func (r *ProviderIDIntegrityRepairer) repairDriftRow(ctx context.Context, row pr
 		}
 		return "provisional_conflict", nil
 	case isConfirmedOwnershipStatus(owner.Status) && isProvisionalOwnershipStatus(row.Status):
-		if _, err := canonicalizeProviderIDDuplicateInto(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, false, false); err != nil {
+		if _, err := canonicalizeProviderIDDuplicateInto(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, false, conflictMerge{}); err != nil {
 			return "", err
 		}
 		return "matched_canonicalization", nil
 	case isConfirmedOwnershipStatus(owner.Status) && isConfirmedOwnershipStatus(row.Status):
-		if _, err := canonicalizeProviderIDDuplicate(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, true, false); err != nil {
+		if _, err := canonicalizeProviderIDDuplicate(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, true, conflictMerge{}); err != nil {
 			return "", err
 		}
 		return "matched_canonicalization", nil
@@ -429,12 +429,12 @@ func (s *MetadataService) canonicalizeProviderIDDuplicate(
 	leftContentID string,
 	rightContentID string,
 	allowMatchedSource bool,
-	markIdentity bool,
+	merge conflictMerge,
 ) (string, error) {
 	if s == nil || s.dbPool == nil {
 		return "", nil
 	}
-	return canonicalizeProviderIDDuplicate(ctx, s.dbPool, s.recsStaler, leftContentID, rightContentID, allowMatchedSource, markIdentity)
+	return canonicalizeProviderIDDuplicate(ctx, s.dbPool, s.recsStaler, leftContentID, rightContentID, allowMatchedSource, merge)
 }
 
 // clearProvisionalProviderIDsLocked removes provider ID rows and work id claims
@@ -486,14 +486,37 @@ func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, 
 	return nil
 }
 
+// conflictMerge is what an item write that hit a provider-ID conflict asks of
+// the merge that resolves it, about the item being written (the source).
+type conflictMerge struct {
+	// markIdentity records an Identify's choice on the item the merge keeps
+	// when that item holds the chosen IDs.
+	markIdentity bool
+	// clearSourceLocalizations, set for a correction, clears the source's
+	// localized text and artwork (ClearLocalizedMatchTx) before the merge
+	// copies them: they describe the match being corrected. The clear
+	// commits or rolls back with the merge.
+	clearSourceLocalizations *localizationClear
+}
+
+// clearSource clears the source's localized rows for a correction, before
+// canonicalizeMediaItemReferencesTx copies them onto the item kept.
+func (m conflictMerge) clearSource(ctx context.Context, tx pgx.Tx, sourceID string) error {
+	if lc := m.clearSourceLocalizations; lc != nil {
+		return catalog.ClearLocalizedMatchTx(ctx, tx, sourceID, lc.keepTitle, lc.keepText)
+	}
+	return nil
+}
+
 // canonicalizeProviderIDDuplicate merges two items that share a provider ID
 // onto the one chooseCanonicalProviderOwner picks, then marks stale through
-// staler the recommendations of profiles whose state moved with it. With
-// markIdentity (an Identify of leftContentID that hit the conflict with
-// rightContentID, the owner of the chosen IDs) the merge records the choice
-// when it keeps rightContentID: that item holds the chosen IDs. When it keeps
-// leftContentID, which still has its old IDs, the identity write that follows
-// marks it.
+// staler the recommendations of profiles whose state moved with it. merge
+// describes leftContentID, an item write that hit the conflict with
+// rightContentID, the owner of the chosen IDs. With markIdentity (an Identify)
+// the merge records the choice when it keeps rightContentID: that item holds
+// the chosen IDs. When it keeps leftContentID, which still has its old IDs,
+// the identity write that follows marks it and clears a correction's
+// localized rows.
 func canonicalizeProviderIDDuplicate(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -501,7 +524,7 @@ func canonicalizeProviderIDDuplicate(
 	leftContentID string,
 	rightContentID string,
 	allowMatchedSource bool,
-	markIdentity bool,
+	merge conflictMerge,
 ) (string, error) {
 	leftContentID = strings.TrimSpace(leftContentID)
 	rightContentID = strings.TrimSpace(rightContentID)
@@ -528,6 +551,11 @@ func canonicalizeProviderIDDuplicate(
 	if isConfirmedOwnershipStatus(canonical.Status) && isConfirmedOwnershipStatus(source.Status) && bothCandidatesHaveContent(canonical, source) {
 		return "", fmt.Errorf("refusing to merge matched items %s and %s: both have files or library memberships (likely separate editions)", canonical.ContentID, source.ContentID)
 	}
+	if source.ContentID == leftContentID {
+		if err := merge.clearSource(ctx, tx, source.ContentID); err != nil {
+			return "", err
+		}
+	}
 	if err := canonicalizeMediaItemReferencesTx(ctx, tx, source.ContentID, canonical.ContentID); err != nil {
 		return "", err
 	}
@@ -537,7 +565,7 @@ func canonicalizeProviderIDDuplicate(
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, source.ContentID, canonical.ContentID); err != nil {
 		return "", fmt.Errorf("enqueue catalog search provider-id canonicalization %s -> %s: %w", source.ContentID, canonical.ContentID, err)
 	}
-	if markIdentity && canonical.ContentID == rightContentID {
+	if merge.markIdentity && canonical.ContentID == rightContentID {
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, canonical.ContentID); err != nil {
 			return "", err
 		}
@@ -554,7 +582,8 @@ func canonicalizeProviderIDDuplicate(
 // recommendations of profiles whose state moved with it. With markIdentity
 // (an Identify that hit the conflict) the merge also records the choice on
 // canonicalID, so the mark commits with the chosen IDs even if the identity
-// write after it fails.
+// write after it fails; a correction's clear of sourceID's localized rows
+// commits with the merge the same way.
 func canonicalizeProviderIDDuplicateInto(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -562,7 +591,7 @@ func canonicalizeProviderIDDuplicateInto(
 	sourceID string,
 	canonicalID string,
 	allowMatchedSource bool,
-	markIdentity bool,
+	merge conflictMerge,
 ) (string, error) {
 	sourceID = strings.TrimSpace(sourceID)
 	canonicalID = strings.TrimSpace(canonicalID)
@@ -624,6 +653,9 @@ func canonicalizeProviderIDDuplicateInto(
 	if bothCandidatesHaveContent(canonical, source) {
 		return "", fmt.Errorf("refusing to merge items %s and %s: both have files or library memberships (likely separate editions)", canonical.ContentID, source.ContentID)
 	}
+	if err := merge.clearSource(ctx, tx, sourceID); err != nil {
+		return "", err
+	}
 	if err := canonicalizeMediaItemReferencesTx(ctx, tx, sourceID, canonicalID); err != nil {
 		return "", err
 	}
@@ -633,7 +665,7 @@ func canonicalizeProviderIDDuplicateInto(
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, sourceID, canonicalID); err != nil {
 		return "", fmt.Errorf("enqueue catalog search provider-id canonicalization %s -> %s: %w", sourceID, canonicalID, err)
 	}
-	if markIdentity {
+	if merge.markIdentity {
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, canonicalID); err != nil {
 			return "", err
 		}

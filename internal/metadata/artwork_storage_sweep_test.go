@@ -115,8 +115,10 @@ func TestSweepRefusesPrefixesWithoutCachedArtwork(t *testing.T) {
 		pages:  [][]blobstore.ObjectInfo{ageingObjects("local", 2, 72*time.Hour)},
 		tokens: []string{""},
 	}
-	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now}
-	for _, prefix := range []string{"", "   ", "backups/", "Backups/", "Mediux/", "diagnostics/", "collection-images/", "local/movies/"} {
+	// A prefix the sweep wrongly accepts must fail the assertion below rather
+	// than dereference the missing reference lookup.
+	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now, lookup: pathSetLookup(nil)}
+	for _, prefix := range []string{"", "   ", "backups/", "Backups/", "Mediux/", "diagnostics/", "collection-images/", "library-posters/", "local/movies/"} {
 		if _, err := sweeper.SweepPrefix(context.Background(), prefix, "", 1); err == nil {
 			t.Fatalf("prefix %q: sweep accepted", prefix)
 		}

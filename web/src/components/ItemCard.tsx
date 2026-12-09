@@ -260,6 +260,7 @@ export default function ItemCard({
     item.type === "episode" && item.series_id
       ? buildItemHref({ contentId: item.series_id, libraryId })
       : itemHref;
+  const headingType = headingHref === itemHref ? item.type : "series";
   const mangaCountLabel = mangaCountChipLabel(t, item);
   const listening = audiobookProgress(item);
   // An audiobook card names its author, unless the listing is sorted by
@@ -277,6 +278,7 @@ export default function ItemCard({
         <ViewTransitionLink
           to={itemHref}
           prefetchOn={selectionMode ? "press" : "intent"}
+          itemType={item.type}
           aria-label={displayTitle}
           className="block overflow-hidden rounded-xl"
         >
@@ -401,12 +403,18 @@ export default function ItemCard({
         />
       </div>
       <div className={MEDIA_CARD_CAPTION_CLASS}>
-        <ViewTransitionLink to={headingHref} dir="auto" className={MEDIA_CARD_TITLE_CLASS}>
+        <ViewTransitionLink
+          to={headingHref}
+          itemType={headingType}
+          dir="auto"
+          className={MEDIA_CARD_TITLE_CLASS}
+        >
           {displayTitle}
         </ViewTransitionLink>
         {authorLine ? (
           <ViewTransitionLink
             to={itemHref}
+            itemType={item.type}
             dir="auto"
             className="bidi-text text-muted-foreground mt-0.5 block truncate text-[0.75rem] hover:underline"
           >
@@ -416,13 +424,14 @@ export default function ItemCard({
         {episodeLabels?.episodeTitle ? (
           <ViewTransitionLink
             to={itemHref}
+            itemType={item.type}
             dir="auto"
             className="bidi-text text-muted-foreground mt-1 block truncate text-[0.75rem] font-medium hover:underline"
           >
             {episodeLabels.episodeTitle}
           </ViewTransitionLink>
         ) : null}
-        <ViewTransitionLink to={itemHref} className={MEDIA_CARD_META_CLASS}>
+        <ViewTransitionLink to={itemHref} itemType={item.type} className={MEDIA_CARD_META_CLASS}>
           <SortMeta item={item} sortField={sortField} />
         </ViewTransitionLink>
       </div>

@@ -97,7 +97,7 @@ func registerAdminProfiles(reg *Registry) {
 
 	update := adminAccountOperation(http.MethodPatch, adminProfilePath, "updateAdminUserProfile", false)
 	update.Summary = "Update one profile of an account; omitted members are unchanged."
-	update.Description = "Takes the updateProfile body, every member included. \"pin\": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access."
+	update.Description = "Takes the updateProfile body, every member included. \"pin\": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access."
 	update.Errors = append(update.Errors, http.StatusConflict)
 	Register(reg, update, func(ctx context.Context, in *AdminProfileUpdateInput) (*ProfileOutput, error) {
 		svc, id, p := reg.adminProfilesTarget(ctx, in.ID)
@@ -117,7 +117,7 @@ func registerAdminProfiles(reg *Registry) {
 
 	del := adminAccountOperation(http.MethodDelete, adminProfilePath, "deleteAdminUserProfile", false)
 	del.Summary = "Delete one profile of an account."
-	del.Description = "Removes the profile and its per-profile data, as deleteProfile does. The primary profile cannot be deleted (409 conflict); delete the account instead. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access."
+	del.Description = "Removes the profile and its per-profile data, as deleteProfile does. The primary profile cannot be deleted (409 conflict); delete the account instead. The delete takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, nothing is deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access."
 	del.DefaultStatus = http.StatusNoContent
 	del.Errors = append(del.Errors, http.StatusConflict)
 	Register(reg, del, func(ctx context.Context, in *AdminProfileInput) (*struct{}, error) {
@@ -133,7 +133,7 @@ func registerAdminProfiles(reg *Registry) {
 
 	upload := adminAccountOperation(http.MethodPut, adminProfilePath+"/avatar", "uploadAdminUserProfileAvatar", false)
 	upload.Summary = "Replace one profile's avatar with an uploaded image."
-	upload.Description = "Takes the uploadProfileAvatar multipart form (part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB) and answers the profile, as uploadProfileAvatar does for the signed-in account. An unsupported or unreadable image is 422 validation_failed at body.avatar, a larger file 413, and a server with no avatar store 503. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise)."
+	upload.Description = "Takes the uploadProfileAvatar multipart form (part `avatar`: JPEG, PNG or WebP, at most 10 MiB; the whole request, framing included, at most 11 MiB) and answers the profile, as uploadProfileAvatar does for the signed-in account. An unsupported or unreadable image is 422 validation_failed at body.avatar, a larger file 413, and a server with no avatar store 503 dependency_unavailable. The upload takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the avatar is not changed and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account, and for an upload that waited behind the deletion of the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise)."
 	upload.MaxBodyBytes = maxAvatarFormBytes
 	Register(reg, upload, func(ctx context.Context, in *AdminProfileAvatarUploadInput) (*ProfileOutput, error) {
 		id, p := reg.adminProfileWriteTarget(ctx, in.ID)
@@ -145,7 +145,7 @@ func registerAdminProfiles(reg *Registry) {
 
 	clearAvatar := adminAccountOperation(http.MethodDelete, adminProfilePath+"/avatar", "deleteAdminUserProfileAvatar", false)
 	clearAvatar.Summary = "Remove one profile's uploaded avatar."
-	clearAvatar.Description = "Removes the profile's uploaded avatar, as deleteProfileAvatar does for the signed-in account; a preset avatar is left as is, and a profile with no upload is unchanged. Not retried automatically: a delayed retry would remove an avatar uploaded after the first success. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise)."
+	clearAvatar.Description = "Removes the profile's uploaded avatar, as deleteProfileAvatar does for the signed-in account; a preset avatar is left as is, and a profile with no upload is unchanged. Not retried automatically: a delayed retry would remove an avatar uploaded after the first success. It takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, nothing changes and the answer is 503 dependency_unavailable with Retry-After: 30. Nothing changed, so a retry removes whatever upload is current when it runs, including one made after the 503. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise)."
 	clearAvatar.DefaultStatus = http.StatusNoContent
 	Register(reg, clearAvatar, func(ctx context.Context, in *AdminProfileInput) (*struct{}, error) {
 		id, p := reg.adminProfileWriteTarget(ctx, in.ID)

@@ -539,6 +539,12 @@
       "value": "Цей вузол задається конфігурацією розгортання сервера. Вилучіть його там і перезапустіть API-сервери, щоб керувати ним тут."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Термін дії цього під’єднання минув, його скасовано або вже використано. Знову запустіть «Додати Mac» у панелі адміністрування."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2319,6 +2325,12 @@
       "value": "Вимк."
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Яскравість збережено лише на цьому пристрої. Інші пристрої використовують налаштування профілю."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2839,6 +2851,18 @@
     {
       "type": 0,
       "value": "Вигляд субтитрів"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Налаштуйте окрему яскравість субтитрів для відтворення SDR, HDR і Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Яскравість субтитрів"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -44112,6 +44136,12 @@
       "value": ", щоб перейти на іншу сторінку адміністрування."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Яскравість субтитрів"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -68028,6 +68058,236 @@
       "value": "Не зіставлено"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Відкрийте на Mac застосунок Silo Node і вставте в нього цей текст. Він спрацює один раз протягом години."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Застосунок Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Додати Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Скасувати під’єднання"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Власні адреси"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Введіть обидві адреси самостійно, наприклад, якщо використовується зворотний проксі."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Локальна мережа"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Сервер і Mac у тій самій мережі."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Обидва пристрої в тому самому tailnet. Tailscale має працювати на самій машині сервера, а не лише в плагіні Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Як сервер і Mac з’єднуються між собою"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити адреси цього сервера, тож під’єднання поки не можна створити."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Скопійовано"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Копіювати"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Створити під’єднання"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Використовуйте Mac з Apple silicon як вузол транскодування. Він конвертує відео власним обладнанням."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac повідомив адресу поза вашою мережею або Tailscale. Використайте власні адреси."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Адресу цього Mac уже використовує інший вузол."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Сервер з’єднався з Mac, але не зміг прочитати його можливості."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg на Mac не пройшов перевірку VideoToolbox. Перегляньте журнал вузла на Mac."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "За адресою Mac відповідає щось інше. Перевірте порт або використайте власні адреси."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Сервер не може з’єднатися з Mac. Якщо на Mac увімкнено брандмауер, дозвольте вхідні з’єднання для вузла Silo або використайте власні адреси."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Адреса, за якою сервер звертається до Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Назва"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Схоже, це публічна адреса, тож відео вузла виходитиме за межі вашої мережі. Якщо можете, використайте локальну адресу або адресу Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Для Mac потрібні Apple silicon і користувач, який не виходить із системи. На Mac mini без дисплея увімкніть автоматичний вхід і не дозволяйте йому переходити в режим сну."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Адреса, за якою Mac звертається до цього сервера"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Триває встановлення на Mac. Сервер перевіряє, чи може з ним з’єднатися…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Вузол "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " готовий і конвертує відео за допомогою VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Термін дії цього під’єднання минув. Почніть знову."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac повторюватиме спроби, доки не мине термін дії цього під’єднання."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Це під’єднання скасовано."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Очікування Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Відкрийте Термінал на Mac, вставте цю команду й натисніть Return. Вона спрацює один раз протягом години."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Термінал"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Додати Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Це з’єднання не зашифровано. Використовуйте його лише в мережі, якій довіряєте."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -68566,6 +68826,66 @@
     {
       "type": 0,
       "value": "Видалити вузол"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папка бібліотеки, яку цей вузол не може читати:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки бібліотеки, які цей вузол не може читати:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папок бібліотеки, які цей вузол не може читати:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки бібліотеки, які цей вузол не може читати:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Вузол бачить ці папки, але не може їх читати. Виправте дозволи папок або на Mac дозвольте вузлу доступ у розділі «Системні параметри › Приватність і безпека › Файли й папки». Доти операції для файлів у них виконуються на іншому вузлі або на сервері."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -69120,6 +69440,64 @@
     {
       "type": 0,
       "value": "Вузол транскодування 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Додати папку"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Вузол не може читати цю папку. Виправте її дозволи або на Mac дозвольте вузлу доступ у розділі «Системні параметри › Приватність і безпека › Файли й папки»."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Папки бібліотек на цьому вузлі"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Потрібно лише тоді, коли цей вузол монтує бібліотеку за іншими шляхами, ніж сервер, – наприклад, Mac, що монтує спільний ресурс SMB у /Volumes. Папки, яких немає в списку, читаються за шляхом сервера."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Заповніть обидві папки повними шляхами, що починаються з /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Вузол не бачить цю папку. Перевірте, чи змонтовано на ньому спільний ресурс."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Та сама папка на цьому вузлі"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Вилучити папку "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Папка на сервері"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -70202,6 +70580,82 @@
     {
       "type": 0,
       "value": "Мережа"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На цьому вузлі відсутня "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папка бібліотеки:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На цьому вузлі відсутні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки бібліотеки:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На цьому вузлі відсутні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папок бібліотеки:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "На цьому вузлі відсутні "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " папки бібліотеки:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Операції для файлів у відсутній папці виконуються на іншому вузлі або на сервері, доки папка знову не з’явиться на цьому вузлі."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -89723,6 +90177,36 @@
     {
       "type": 0,
       "value": "Транскодувати з версії 1080p замість файлу 4K, якщо є обидва."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Пресет транскоду"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Збалансовано"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Визначає співвідношення між швидкістю кодування й кількістю потоків та якістю зображення під час відтворення з транскодом."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Якість"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Швидкість"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -168916,6 +169400,12 @@
       "value": "Не вдалося перевірити сумісність налаштувань"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Змінити яскравість"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -177112,6 +177602,60 @@
       "value": "Фон і розташування"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Налаштуйте окрему яскравість субтитрів для відтворення SDR, HDR і Dolby Vision. Приглушує текстові субтитри та субтитри ASS і PGS без прозорості."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Яскравість під час відтворення Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Яскравість Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Яскравість під час відтворення HDR10, HDR10+ і HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Яскравість HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Діапазон для попереднього перегляду"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Яскравість під час відтворення зі стандартним динамічним діапазоном."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Яскравість SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Яскравість"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -177592,6 +178136,46 @@
     {
       "type": 0,
       "value": "Непрозорість фону"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Яскравість"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Відтворення: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Приглушує текстові субтитри та субтитри ASS і PGS, не роблячи їх прозорими."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

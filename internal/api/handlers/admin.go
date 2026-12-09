@@ -30,6 +30,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/markers"
@@ -225,8 +226,12 @@ type AdminHandler struct {
 	DirectRevoker DirectRevoker
 	// ProfileAvatars resolves the avatar on admin profile listings the way
 	// the profile endpoints do. Nil leaves uploaded avatars without a URL.
+	// It also runs an account delete under the avatar lock when avatar storage
+	// is configured, so no upload lands after the account is gone.
 	ProfileAvatars interface {
 		ResolveAvatar(ctx context.Context, ref string) (source, url string)
+		AvatarUploadEnabled() bool
+		WithAccountDelete(ctx context.Context, userID int, del func(context.Context, pglock.Session) error) error
 	}
 	// logLevelCounts caches the 24h error/warning tallies served on
 	// /admin/server/status. The dashboard polls that route every 15s, and the

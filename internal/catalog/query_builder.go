@@ -456,7 +456,9 @@ func (qb *QueryBuilder) buildRule(rule QueryRule) (string, error) {
 	case "last_watched":
 		return qb.buildLastWatchedClause(rule)
 	case "added_at":
-		return qb.buildTimestampRuleClause(qb.addedAtFilterExpr(), rule)
+		// The episode relation projects the episode's own created_at, the
+		// time episode_catalog_entries stores as episode_created_at.
+		return qb.buildTimestampRuleClause(qb.alias+".created_at", rule)
 	case "release_date":
 		return qb.buildReleaseDateClause(rule)
 	case querySortLatestEpisodeAdded:
@@ -1525,13 +1527,6 @@ func (qb *QueryBuilder) releaseDateSortExpr() string {
 		return fmt.Sprintf("%s.episode_air_date", qb.alias)
 	}
 	return ReleaseDateSortSQL(qb.alias)
-}
-
-func (qb *QueryBuilder) addedAtFilterExpr() string {
-	if isEpisodeCatalogScope(qb.mediaScope) {
-		return fmt.Sprintf("%s.episode_created_at", qb.alias)
-	}
-	return fmt.Sprintf("%s.created_at", qb.alias)
 }
 
 func (qb *QueryBuilder) orderByExpr(expr, dir string, nullsLast bool, titleExpr string) string {

@@ -539,6 +539,12 @@
       "value": "Tento uzol je nastavený v konfigurácii nasadenia servera. Odstráňte ho tam a reštartujte servery API, aby ste ho mohli spravovať tu."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Platnosť tohto párovania vypršala, párovanie bolo zrušené alebo už bolo použité. V administrácii znova spustite „Pridať Mac“."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2283,6 +2289,12 @@
       "value": "Vypnuté"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Jas sa ukladá iba v tomto zariadení. Ostatné zariadenia používajú nastavenia profilu."
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2803,6 +2815,18 @@
     {
       "type": 0,
       "value": "Vzhľad titulkov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Nastavte samostatný jas titulkov pre prehrávanie SDR, HDR a Dolby Vision."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Jas titulkov"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -44248,6 +44272,12 @@
       "value": " prejdete na inú stránku správy."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Jas titulkov"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -68189,6 +68219,236 @@
       "value": "Nepriradené"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Na Macu otvorte aplikáciu Silo Node a vložte do nej tento text. Funguje iba raz a iba do hodiny."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Aplikácia Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "Pridať Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Zrušiť párovanie"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Vlastné adresy"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Zadajte obe adresy sami, napríklad pri použití reverzného proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokálna sieť"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Server a Mac sú v rovnakej sieti."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Oba sú v rovnakom tailnete. Tailscale musí bežať priamo na počítači servera, nielen v doplnku Silo Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Ako sa server a Mac navzájom spoja"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať adresy tohto servera, takže párovanie sa zatiaľ nedá vytvoriť."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Skopírované"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopírovať"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Vytvoriť párovanie"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "Použite Mac s čipom Apple silicon ako uzol na prekódovanie. Video konvertuje pomocou vlastného hardvéru."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac nahlásil adresu mimo vašej siete alebo siete Tailscale. Použite vlastné adresy."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Adresu Macu už používa iný uzol."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Server sa k Macu pripojil, ale nepodarilo sa prečítať jeho schopnosti."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg na Macu neprešiel kontrolou VideoToolbox. Pozrite si denník uzla na Macu."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Na adrese Macu odpovedá niečo iné. Skontrolujte port alebo použite vlastné adresy."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Server sa nedokáže pripojiť k Macu. Ak je na Macu zapnutý firewall, povoľte prichádzajúce pripojenia pre uzol Silo alebo použite vlastné adresy."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresa, ktorú server používa pre Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Názov"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Vyzerá to ako verejná adresa, takže video uzla by opúšťalo vašu sieť. Ak je to možné, použite lokálnu adresu alebo adresu Tailscale."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac potrebuje čip Apple silicon a používateľa, ktorý zostáva prihlásený. Na Macu mini bez displeja zapnite automatické prihlásenie a zabráňte jeho uspaniu."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresa, ktorú Mac používa pre tento server"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Na Macu prebieha inštalácia. Server overuje, či sa k nemu dokáže pripojiť…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Uzol "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " je pripravený a konvertuje video pomocou VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Platnosť tohto párovania vypršala. Začnite znova."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac to bude skúšať znova, kým platnosť tohto párovania nevyprší."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Toto párovanie bolo zrušené."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Čaká sa na Mac…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Na Macu otvorte Terminál, vložte tento príkaz a stlačte Return. Funguje iba raz a iba do hodiny."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminál"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "Pridať Mac"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Toto pripojenie nie je šifrované. Používajte ho iba v sieti, ktorej dôverujete."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -68739,6 +68999,63 @@
     {
       "type": 0,
       "value": "Odstrániť uzol"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Priečinok knižnice, ktorý tento uzol nesmie čítať:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinky knižnice, ktoré tento uzol nesmie čítať:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinka knižnice, ktoré tento uzol nesmie čítať:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinkov knižnice, ktoré tento uzol nesmie čítať:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Uzol tieto priečinky vidí, ale nesmie ich čítať. Opravte povolenia priečinkov alebo na Macu povoľte uzol v časti Systémové nastavenia › Súkromie a bezpečnosť › Súbory a priečinky. Dovtedy úlohy pre súbory v nich bežia na inom uzle alebo na serveri."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -69293,6 +69610,64 @@
     {
       "type": 0,
       "value": "Prekódovací uzol 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Pridať priečinok"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Uzol nesmie čítať tento priečinok. Opravte jeho povolenia alebo na Macu povoľte uzol v časti Systémové nastavenia › Súkromie a bezpečnosť › Súbory a priečinky."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Priečinky knižnice na tomto uzle"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Potrebné iba vtedy, keď tento uzol pripája knižnicu na iných cestách ako server, napríklad Mac, ktorý pripája zdieľaný priečinok SMB pod /Volumes. Priečinky, ktoré neuvediete, sa čítajú na ceste servera."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Vyplňte oba priečinky ako úplné cesty začínajúce znakom /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Uzol tento priečinok nevidí. Skontrolujte, či je na ňom pripojený zdieľaný priečinok."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Ten istý priečinok na tomto uzle"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Odobrať priečinok "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Priečinok na serveri"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -70375,6 +70750,75 @@
     {
       "type": 0,
       "value": "Sieť"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na tomto uzle chýba priečinok knižnice:"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na tomto uzle chýbajú "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinky knižnice:"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na tomto uzle chýba "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinka knižnice:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Na tomto uzle chýba "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " priečinkov knižnice:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Úlohy pre súbory v chýbajúcom priečinku bežia na inom uzle alebo na serveri, kým priečinok nebude na tomto uzle znova dostupný."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -89944,6 +90388,36 @@
     {
       "type": 0,
       "value": "Prekódovať z verzie 1080p namiesto súboru 4K, keď existujú obe."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Predvoľba prekódovania"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Vyvážená"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pri prekódovanom prehrávaní vyvažuje rýchlosť kódovania a kapacitu streamov oproti kvalite obrazu."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvalita"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Rýchlosť"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -169573,6 +170047,12 @@
       "value": "Nepodarilo sa skontrolovať kompatibilitu nastavení"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Zmeniť jas"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -177897,6 +178377,60 @@
       "value": "Pozadie a umiestnenie"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Nastavte samostatný jas titulkov pre prehrávanie SDR, HDR a Dolby Vision. Stlmí textové titulky aj titulky ASS a PGS bez priehľadnosti."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Jas pri prehrávaní Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Jas pre Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Jas pri prehrávaní HDR10, HDR10+ a HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Jas pre HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Rozsah náhľadu"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Jas pri prehrávaní so štandardným dynamickým rozsahom."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Jas pre SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Jas"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -178377,6 +178911,46 @@
     {
       "type": 0,
       "value": "Nepriehľadnosť pozadia"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Jas"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Prehráva sa vo formáte "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Stlmí textové titulky aj titulky ASS a PGS bez toho, aby boli priehľadné."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [
