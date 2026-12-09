@@ -174,7 +174,7 @@ func (h *Handler) handleAuthorDetail(w http.ResponseWriter, r *http.Request) {
 			obj.Series = &series
 		}
 	}
-	writeJSONCached(w, r, obj)
+	writeJSON(w, http.StatusOK, obj)
 }
 
 // authorBooks renders an author's books as minified items and as series
@@ -316,7 +316,7 @@ func (h *Handler) writeSeriesDetail(w http.ResponseWriter, r *http.Request, a ct
 	if slices.Contains(include, "rssfeed") {
 		obj.RSSFeed = h.seriesFeed(r.Context(), a, access, series.ID)
 	}
-	writeJSONCached(w, r, obj)
+	writeJSON(w, http.StatusOK, obj)
 }
 
 // seriesBookMinified builds a full real-ABS minified library item from the
@@ -400,12 +400,12 @@ func (h *Handler) handleLibraryAuthors(w http.ResponseWriter, r *http.Request) {
 		results = append(results, obj)
 	}
 	if !paginated {
-		writeJSONCached(w, r, struct {
+		writeJSON(w, http.StatusOK, struct {
 			Authors []*absAuthor `json:"authors"`
 		}{results})
 		return
 	}
-	writeJSONCached(w, r, absListEnvelope{
+	writeJSON(w, http.StatusOK, absListEnvelope{
 		absPage:  absPage{Results: results, Total: total, Limit: limit, Page: page},
 		SortBy:   sentParam(q, "sort"),
 		SortDesc: sortDesc,
@@ -490,7 +490,7 @@ func (h *Handler) handleLibrarySeries(w http.ResponseWriter, r *http.Request) {
 		obj.Books = &books
 		results = append(results, obj)
 	}
-	writeJSONCached(w, r, libraryListEnvelope(results, total, limit, page, q, include))
+	writeJSON(w, http.StatusOK, libraryListEnvelope(results, total, limit, page, q, include))
 }
 
 // handleAuthorImage — GET /authors/{id}/image. Public unauthenticated

@@ -103,13 +103,13 @@ func (h *Handler) handleItem(w http.ResponseWriter, r *http.Request) {
 	// unless expanded=1, and reads include only for the expanded form.
 	q := r.URL.Query()
 	if q.Get("expanded") != "1" {
-		writeJSONCached(w, r, oldLibraryItemJSON(result))
+		writeJSON(w, http.StatusOK, oldLibraryItemJSON(result))
 		return
 	}
 	include := q.Get("include")
 	withShare := includeHas(include, "share") && h.isActingAdmin(r.Context(), a)
 	if !includeHas(include, "progress") && !includeHas(include, "rssfeed") && !withShare {
-		writeJSONCached(w, r, result)
+		writeJSON(w, http.StatusOK, result)
 		return
 	}
 	out := libraryItemToWireMap(result)
@@ -123,7 +123,7 @@ func (h *Handler) handleItem(w http.ResponseWriter, r *http.Request) {
 	if withShare {
 		out["mediaItemShare"] = h.itemShareJSON(r.Context(), contentID)
 	}
-	writeJSONCached(w, r, out)
+	writeJSON(w, http.StatusOK, out)
 }
 
 // itemProgress is the caller's progress row for an item in the ABS shape, or
@@ -166,20 +166,16 @@ func (h *Handler) handleSimilarItems(w http.ResponseWriter, r *http.Request) {
 	}
 
 	const limit = 10
-	emptyEnvelope := pagedEnvelope([]MinifiedLibraryItem{}, 0, limit, 0, "relevance", true, "", true, "")
+	emptyEnvelope := pagedEnvelope([]any{}, 0, limit, 0, "relevance", true, "", false, "")
 
 	if h.deps.Recommender == nil {
-		writeJSONCached(w, r, emptyEnvelope)
+		writeJSON(w, http.StatusOK, emptyEnvelope)
 		return
 	}
 
 	ids, err := h.deps.Recommender.Similar(r.Context(), contentID, limit)
-	if err != nil {
+	if err != nil || len(ids) == 0 {
 		writeJSON(w, http.StatusOK, emptyEnvelope)
-		return
-	}
-	if len(ids) == 0 {
-		writeJSONCached(w, r, emptyEnvelope)
 		return
 	}
 
@@ -195,15 +191,15 @@ func (h *Handler) handleSimilarItems(w http.ResponseWriter, r *http.Request) {
 		absError(w, r, http.StatusInternalServerError, "request failed", err)
 		return
 	}
-	out := make([]MinifiedLibraryItem, 0, len(ids))
+	out := make([]LibraryItem, 0, len(ids))
 	for _, id := range ids { // preserve recommender order
 		si := byID[id]
 		if si == nil {
 			continue
 		}
-		out = append(out, Minify(siloItemToLibraryItem(si, lib, baseURL)))
+		out = append(out, siloItemToLibraryItem(si, lib, baseURL))
 	}
-	writeJSONCached(w, r, pagedEnvelope(out, len(out), limit, 0, "relevance", true, "", true, ""))
+	writeJSON(w, http.StatusOK, pagedEnvelope(out, len(out), limit, 0, "relevance", true, "", false, ""))
 }
 
 // handleItemsInProgress — GET /abs/api/me/items-in-progress
@@ -224,7 +220,7 @@ func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if h.deps.ProgressStore == nil {
-		writeJSONCached(w, r, map[string]any{"libraryItems": []any{}})
+		writeJSON(w, http.StatusOK, map[string]any{"libraryItems": []any{}})
 		return
 	}
 
@@ -266,7 +262,7 @@ func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) 
 		wire["progressLastUpdate"] = p.UpdatedAt.UnixMilli()
 		items = append(items, wire)
 	}
-	writeJSONCached(w, r, map[string]any{"libraryItems": items})
+	writeJSON(w, http.StatusOK, map[string]any{"libraryItems": items})
 }
 
 // minifiedItemToWireMap reuses the json tags on MinifiedLibraryItem so a
