@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageFormatElement } from "react-intl";
 
 import { ENGLISH_APP_LOCALE, setAppLocale } from "@/lib/appLocale";
@@ -262,5 +262,124 @@ describe("Arabic digits follow the format locale", () => {
     setAppIntl(intl);
     expect(formatEpisodeCode(1, 5)).toBe("م01ح05");
     expect(formatWith(intl, "web.item.dialog.yearInParens", { year: 1999 })).toBe("(١٩٩٩)");
+  });
+});
+
+describe("ensureExtraMessages", () => {
+  afterEach(() => {
+    vi.resetModules();
+  });
+
+  it("defers extra-request notifications out of synchronous invocation when unloaded or ready", async () => {
+    vi.resetModules();
+    const catalog = await import("./catalog");
+    const format = await import("./format");
+
+    const notifications: number[] = [];
+    const unsubscribe = catalog.subscribeExtraRequest(() => {
+      notifications.push(catalog.extraMessagesRequestVersion());
+    });
+    try {
+      expect(catalog.extraMessagesRequested()).toBe(false);
+      // React.lazy invokes ensureExtraMessages synchronously during render;
+      // external store subscribers must not run synchronously inside that call.
+      const pending = format.ensureExtraMessages();
+      expect(notifications).toEqual([]);
+      expect(catalog.extraMessagesRequested()).toBe(false);
+
+      await pending;
+      expect(notifications).toEqual([1]);
+      expect(catalog.extraMessagesRequested()).toBe(true);
+      expect(format.extraMessagesReady()).toBe(true);
+    } finally {
+      unsubscribe();
+    }
+
+    // Same deferral when extra English is already ready before any request.
+    vi.resetModules();
+    const readyCatalog = await import("./catalog");
+    const readyFormat = await import("./format");
+    await readyCatalog.loadExtraEnglish();
+    expect(readyFormat.extraMessagesReady()).toBe(true);
+    expect(readyCatalog.extraMessagesRequested()).toBe(false);
+
+    const readyNotifications: number[] = [];
+    const unsubscribeReady = readyCatalog.subscribeExtraRequest(() => {
+      readyNotifications.push(readyCatalog.extraMessagesRequestVersion());
+    });
+    try {
+      const resolved = readyFormat.ensureExtraMessages();
+      expect(readyNotifications).toEqual([]);
+      await resolved;
+      await Promise.resolve();
+      expect(readyNotifications).toEqual([1]);
+      expect(readyCatalog.extraMessagesRequested()).toBe(true);
+    } finally {
+      unsubscribeReady();
+    }
+  });
+
+  it("waits for LocaleProvider in non-English locales and recovers after a transient load error", async () => {
+    vi.resetModules();
+    const appLocale = await import("@/lib/appLocale");
+    const catalog = await import("./catalog");
+    const format = await import("./format");
+
+    const unregister = catalog.registerLocaleProvider();
+    try {
+      appLocale.setAppLocale({
+        ...appLocale.ENGLISH_APP_LOCALE,
+        language: "de",
+        catalog: "de",
+        formatLocale: "de-DE",
+      });
+      format.setAppIntl(format.createAppIntl("de", {}), { extra: false, admin: false });
+
+      // Simulate LocaleProvider failing on attempt 1, then succeeding on retry.
+      const seenVersions: number[] = [];
+      let shouldFail = true;
+      const unsubscribe = catalog.subscribeExtraRequest(() => {
+        const version = catalog.extraMessagesRequestVersion();
+        if (version === 0 || seenVersions.includes(version)) return;
+        seenVersions.push(version);
+        if (shouldFail) {
+          queueMicrotask(() => {
+            catalog.setExtraLoadError(new Error("transient chunk 503"));
+          });
+        } else {
+          void catalog.loadExtraTranslations("de").then((extraMessages) => {
+            format.setAppIntl(format.createAppIntl("de", extraMessages), {
+              extra: true,
+              admin: false,
+            });
+          });
+        }
+      });
+
+      try {
+        await expect(format.ensureExtraMessages()).rejects.toThrow("transient chunk 503");
+        expect(seenVersions).toEqual([1]);
+        expect(catalog.extraLoadFailure()).toBeInstanceOf(Error);
+
+        shouldFail = false;
+        let settled = false;
+        const retry = format.ensureExtraMessages().then(() => {
+          settled = true;
+        });
+        // Still waiting on LocaleProvider right after synchronous call.
+        expect(settled).toBe(false);
+        await retry;
+        expect(settled).toBe(true);
+        expect(seenVersions).toEqual([1, 2]);
+        expect(catalog.extraLoadFailure()).toBeUndefined();
+        expect(format.extraMessagesReady()).toBe(true);
+      } finally {
+        unsubscribe();
+      }
+    } finally {
+      unregister();
+      format.setAppIntl(format.createAppIntl("en", {}));
+      appLocale.setAppLocale(appLocale.ENGLISH_APP_LOCALE);
+    }
   });
 });

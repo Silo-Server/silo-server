@@ -15,6 +15,7 @@ import {
   englishMessage,
   extraEnglishLoaded,
   extraLoadFailure,
+  extraMessagesRequested,
   hasLocaleProvider,
   loadExtraEnglish,
   loadExtraTranslations,
@@ -108,16 +109,29 @@ export function extraMessagesReady(): boolean {
  * chunk imports so routes land with zero text flash and zero extra waterfall.
  */
 export async function ensureExtraMessages(): Promise<void> {
-  requestExtraMessages();
-  if (extraMessagesReady()) return;
+  if (extraMessagesReady()) {
+    if (!extraMessagesRequested()) queueMicrotask(requestExtraMessages);
+    return;
+  }
 
   const catalog = getAppLocale().catalog;
   // Start the chunk download immediately instead of waiting for LocaleProvider's
   // effect commit; Vite/ESM module caching deduplicates it with LocaleProvider.
   const preload =
     catalog === "en" ? loadExtraEnglish() : loadExtraTranslations(catalog).then(() => undefined);
+  // Prevent an unhandled rejection if `preload` settles before the microtask
+  // below attaches its handler; the rejection is still observed below.
+  preload.catch(() => undefined);
 
-  if (!hasLocaleProvider() || (catalog === "en" && current.locale === "en")) {
+  // `React.lazy` invokes this synchronously during render; yield a microtask
+  // before notifying `LocaleProvider`'s external store so React exits render first.
+  await Promise.resolve();
+  requestExtraMessages();
+
+  if (extraMessagesReady()) return;
+
+  const activeCatalog = getAppLocale().catalog;
+  if (!hasLocaleProvider() || (activeCatalog === "en" && current.locale === "en")) {
     await preload;
     return;
   }
