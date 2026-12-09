@@ -89,13 +89,18 @@ func manifestVariable(name, value string, minSavingPerURI int) (definition, refe
 
 // syntheticManifestQuery returns the header line, URI suffix, and minimum HLS
 // version for a playlist the server builds whose segmentCount URIs all end in
-// ?rawQuery. As in a rewritten playlist, only a credential-sized query is
-// substituted: a short one (the silo_transport marker alone, on a
-// header-authenticated plan) stays literal however long the title, so a client
-// without EXT-X-DEFINE support keeps the playlist version it was served before.
-func syntheticManifestQuery(segmentCount int, rawQuery string) (definition, suffix string, minVersion int) {
+// ?rawQuery. As in a rewritten playlist, the query is substituted only for a
+// client that negotiated hls_variable_substitution_v1 (substitute), and only
+// when it is credential-sized: a short one (the silo_transport marker alone,
+// on a header-authenticated plan) stays literal however long the title. A
+// client without the feature always gets the literal form, since players such
+// as webOS's and Tizen AVPlay's do not resolve EXT-X-DEFINE.
+func syntheticManifestQuery(segmentCount int, rawQuery string, substitute bool) (definition, suffix string, minVersion int) {
 	if rawQuery == "" {
 		return "", "", 0
+	}
+	if !substitute {
+		return "", "?" + rawQuery, 0
 	}
 	definition, reference := manifestVariable(manifestQueryVariable, rawQuery, minRewrittenURISavings)
 	if definition == "" || int64(segmentCount)*int64(len(rawQuery)-len(reference)) < minManifestQuerySubstitutionSavings {
