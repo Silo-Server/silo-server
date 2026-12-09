@@ -5,13 +5,7 @@ import {
   reportProfileUnverified,
   StaleApiRequestContextError,
 } from "../client";
-import {
-  V2_CLIENT_HEADERS,
-  V2ProblemError,
-  problemId,
-  resolveV2OperationId,
-  type Problem,
-} from "./request";
+import { V2_CLIENT_HEADERS, V2ProblemError, problemId, type Problem } from "./request";
 import { t } from "@/i18n";
 
 /** Raw gzip download through the same captured session boundary as v2 JSON. */
@@ -43,7 +37,7 @@ export async function fetchAdminDiagnosticReportBundle(id: string): Promise<Blob
       if (res.status === 403 && problemId({ type: body.type }) === "profile_verification_required")
         reportProfileUnverified(requestProfileId, requestProfileToken, profileContext);
       throw new V2ProblemError(
-        await resolveV2OperationId("GET /api/v2/admin/diagnostics/reports/{id}/download"),
+        "GET /api/v2/admin/diagnostics/reports/{id}/download",
         body as Problem,
       );
     }

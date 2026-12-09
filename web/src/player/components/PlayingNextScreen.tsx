@@ -215,7 +215,7 @@ export function PlayingNextScreen({
       {/* Wide screens: the finishing episode (VideoPlayer's mini player) holds
           the start side, and this column is the one compact "up next" panel. */}
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-4 sm:px-6 sm:py-6 md:px-8 lg:items-start lg:ps-[calc(var(--postroll-video-width)+6rem)] lg:pe-14">
-        <div className="animate-fade-in my-auto flex w-full max-w-[min(92vw,820px)] flex-col items-center [animation-delay:150ms] [animation-duration:500ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] lg:max-w-[34rem] lg:items-start">
+        <div className="animate-fade-in my-auto flex w-full max-w-[min(92vw,820px)] flex-col items-center [--slide-up-from:20px] [animation-delay:150ms] [animation-duration:500ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] lg:max-w-[34rem] lg:items-start">
           {shuffle && (
             <div className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[var(--hud-paper)] ring-1 ring-white/10 backdrop-blur-sm">
               <Shuffle className="size-3.5 shrink-0" aria-hidden="true" />
@@ -327,7 +327,7 @@ export function PlayingNextScreen({
               </div>
 
               {/* Actions: Play Now, then what happens if the viewer does nothing. */}
-              <div className="animate-fade-in mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-3 [animation-delay:300ms] [animation-duration:400ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] lg:justify-start">
+              <div className="animate-fade-in mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-3 [--slide-up-from:10px] [animation-delay:300ms] [animation-duration:400ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] lg:justify-start">
                 <button
                   onClick={() => onPlayNow?.("viewer")}
                   type="button"
@@ -465,7 +465,7 @@ function OnDeckCarousel({
   });
 
   return (
-    <div className="animate-fade-in mt-10 w-full shrink-0 pb-3 [animation-delay:450ms] [animation-duration:400ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] sm:mt-12">
+    <div className="animate-fade-in mt-10 w-full shrink-0 pb-3 [--slide-up-from:16px] [animation-delay:450ms] [animation-duration:400ms] [animation-fill-mode:both] motion-safe:[animation-name:slide-up] sm:mt-12">
       <div className="mb-2 flex items-center justify-between sm:mb-3">
         <h3 className="text-xs font-semibold tracking-[0.12em] text-[var(--hud-ash)] uppercase">
           {t("upNext.onDeck")}

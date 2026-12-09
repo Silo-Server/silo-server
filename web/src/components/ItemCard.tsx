@@ -277,6 +277,7 @@ export default function ItemCard({
         <ViewTransitionLink
           to={itemHref}
           prefetchOn={selectionMode ? "press" : "intent"}
+          itemType={item.type}
           aria-label={displayTitle}
           className="block overflow-hidden rounded-xl"
         >

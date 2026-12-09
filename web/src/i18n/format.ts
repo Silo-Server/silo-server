@@ -8,23 +8,20 @@ import {
 import type { ReactNode } from "react";
 
 import type { MessageKey } from "@/locales/keys";
-import { interfaceDirection } from "@/lib/appLocale";
+import { getAppLocale, interfaceDirection } from "@/lib/appLocale";
 import {
   ADMIN_MESSAGE_PREFIX,
   adminEnglishLoaded,
   englishMessage,
   extraEnglishLoaded,
   extraLoadFailure,
-  extraMessagesRequested,
   hasLocaleProvider,
-  loadExtraEnglish,
   loadExtraTranslations,
   requestAdminMessages,
   requestExtraMessages,
   subscribeExtraRequest,
   type Messages,
 } from "./catalog";
-import { getAppLocale } from "@/lib/appLocale";
 
 /** Values for a plain-text message. */
 export type TextValues = Record<string, PrimitiveType>;
@@ -67,7 +64,10 @@ export function createAppIntl(tag: string, messages: Messages, formatLocale?: st
 }
 
 let current = createAppIntl("en", {});
-/** Whether `current` carries its language's extra part (see `extraMessagesReady`). */
+/**
+ * Whether `current` carries its language's extra part, or the English one when
+ * the language's own failed to load (see `extraMessagesReady`).
+ */
 let currentHasExtra = false;
 /** Whether `current` carries its language's admin part (see `adminMessagesReady`). */
 let currentHasAdmin = false;
@@ -97,73 +97,63 @@ export function setAppIntl(
 
 /**
  * Whether lazy-route extra text renders in the current language: the English
- * extra part has loaded and, outside English, so has the language's own.
+ * extra part has loaded and, outside English, LocaleProvider has applied the
+ * language's own (or English, when the language's failed to load).
  */
 export function extraMessagesReady(): boolean {
   return extraEnglishLoaded() && (currentHasExtra || current.locale === "en");
 }
 
+function asError(reason: unknown): Error {
+  return reason instanceof Error ? reason : new Error(String(reason));
+}
+
 /**
- * Ensures the lazy-route extra catalog part is loaded for the active language
- * before a lazy route or dialog renders. Runs in parallel with `React.lazy`
- * chunk imports so routes land with zero text flash and zero extra waterfall.
+ * Resolves once lazy-route extra text can render in the current language, and
+ * rejects when its English part fails to load. Lazy routes and dialogs await it
+ * alongside their chunk (`lazyWithExtraMessages`), so their text never renders
+ * empty. Opening one also retries a failed load at once.
  */
 export async function ensureExtraMessages(): Promise<void> {
   if (extraMessagesReady()) {
-    if (!extraMessagesRequested()) queueMicrotask(requestExtraMessages);
+    // Asking keeps the part loaded across language changes and retries the
+    // language's own part if it failed. Deferred: `React.lazy` runs this
+    // during render, and asking notifies LocaleProvider.
+    queueMicrotask(() => requestExtraMessages({ retryNow: true }));
     return;
   }
 
-  const catalog = getAppLocale().catalog;
-  // Start the chunk download immediately instead of waiting for LocaleProvider's
-  // effect commit; Vite/ESM module caching deduplicates it with LocaleProvider.
-  const preload =
-    catalog === "en" ? loadExtraEnglish() : loadExtraTranslations(catalog).then(() => undefined);
-  // Prevent an unhandled rejection if `preload` settles before the microtask
-  // below attaches its handler; the rejection is still observed below.
+  // Start the download now rather than after LocaleProvider's next commit;
+  // both share the module import.
+  const preload = loadExtraTranslations(getAppLocale().catalog);
+  // Observed below; this only keeps an early rejection from going unhandled.
   preload.catch(() => undefined);
 
-  // `React.lazy` invokes this synchronously during render; yield a microtask
-  // before notifying `LocaleProvider`'s external store so React exits render first.
   await Promise.resolve();
-  requestExtraMessages();
-
+  requestExtraMessages({ retryNow: true });
   if (extraMessagesReady()) return;
-
-  const activeCatalog = getAppLocale().catalog;
-  if (!hasLocaleProvider() || (activeCatalog === "en" && current.locale === "en")) {
+  // Outside a LocaleProvider (tests), or in English, the English part is all
+  // the text needs.
+  if (!hasLocaleProvider() || (getAppLocale().catalog === "en" && current.locale === "en")) {
     await preload;
     return;
   }
 
   await new Promise<void>((resolve, reject) => {
+    const settle = (outcome: () => void) => {
+      unsubscribeIntl();
+      unsubscribeExtra();
+      outcome();
+    };
     const check = () => {
-      if (extraMessagesReady()) {
-        cleanup();
-        resolve();
-        return;
-      }
+      if (extraMessagesReady()) return settle(resolve);
       const failure = extraLoadFailure();
-      if (failure !== undefined) {
-        cleanup();
-        reject(failure instanceof Error ? failure : new Error(String(failure)));
-        return;
-      }
-      if (!hasLocaleProvider()) {
-        cleanup();
-        void preload.then(resolve, reject);
-      }
+      if (failure !== undefined) return settle(() => reject(asError(failure)));
+      if (!hasLocaleProvider()) settle(() => void preload.then(() => resolve(), reject));
     };
     const unsubscribeIntl = subscribeAppIntl(check);
     const unsubscribeExtra = subscribeExtraRequest(check);
-    const cleanup = () => {
-      unsubscribeIntl();
-      unsubscribeExtra();
-    };
-    void preload.catch((error: unknown) => {
-      cleanup();
-      reject(error instanceof Error ? error : new Error(String(error)));
-    });
+    preload.catch((error: unknown) => settle(() => reject(asError(error))));
     check();
   });
 }

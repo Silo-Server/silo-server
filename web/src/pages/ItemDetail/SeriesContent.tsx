@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useT } from "@/i18n";
+import { useOpenedOnce } from "@/hooks/useOpenedOnce";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 const EpisodeOrderDialog = lazy(() => import("@/components/EpisodeOrderDialog"));
@@ -98,6 +99,11 @@ export default function SeriesContent({
   const [splitOpen, setSplitOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
   const [requestSeasonsOpen, setRequestSeasonsOpen] = useState(false);
+  // Lazy dialogs mount on first open and stay mounted (see useOpenedOnce).
+  const matchMounted = useOpenedOnce(matchOpen);
+  const splitMounted = useOpenedOnce(splitOpen);
+  const orderMounted = useOpenedOnce(orderOpen);
+  const requestSeasonsMounted = useOpenedOnce(requestSeasonsOpen);
   const tmdbID = Number(item.tmdb_id) || 0;
   const canRequestSeasons = useMissingSeasonsRequestable(Boolean(currentProfile?.id) && tmdbID > 0);
   const { data: seasonsData, isLoading: seasonsLoading } = useSeasons(item.content_id, libraryId);
@@ -266,7 +272,7 @@ export default function SeriesContent({
               />
             }
           />
-          {canRequestSeasons && requestSeasonsOpen ? (
+          {canRequestSeasons && requestSeasonsMounted ? (
             <Suspense fallback={null}>
               <RequestSeasonsDialog
                 open={requestSeasonsOpen}
@@ -335,7 +341,7 @@ export default function SeriesContent({
           {canCurateMetadata && editOpen && (
             <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
           )}
-          {canCurateMetadata && matchOpen && (
+          {canCurateMetadata && matchMounted && (
             <Suspense fallback={null}>
               <MatchItemDialog
                 key={item.content_id}
@@ -346,7 +352,7 @@ export default function SeriesContent({
               />
             </Suspense>
           )}
-          {canCurateMetadata && orderOpen && (
+          {canCurateMetadata && orderMounted && (
             <Suspense fallback={null}>
               <EpisodeOrderDialog
                 contentId={item.content_id}
@@ -356,7 +362,7 @@ export default function SeriesContent({
               />
             </Suspense>
           )}
-          {canCurateMetadata && splitOpen && (
+          {canCurateMetadata && splitMounted && (
             <Suspense fallback={null}>
               <SplitItemDialog
                 key={`split-${item.content_id}`}

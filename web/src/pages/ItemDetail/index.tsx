@@ -22,17 +22,19 @@ import { useShowAdvisoryAge } from "@/hooks/useShowAdvisoryAge";
 import { markItemDetailShown } from "@/lib/itemNavigationTiming";
 import { useShowTitleArt } from "@/hooks/useTitleArt";
 import { isAudiobookLibraryType, isEbookLibraryType } from "@/pages/libraryPageSearchParams";
+import { ITEM_CONTENT_IMPORTS } from "@/pages/itemDetailRoute";
 import { useT } from "@/i18n";
 
-// Each media-type detail view loads on demand so opening a movie or series does
-// not download audiobook, ebook, manga, season, or episode views alongside it.
-const MovieContent = lazy(() => import("@/pages/ItemDetail/MovieContent"));
-const SeriesContent = lazy(() => import("@/pages/ItemDetail/SeriesContent"));
-const SeasonContent = lazy(() => import("@/pages/ItemDetail/SeasonContent"));
-const EpisodeContent = lazy(() => import("@/pages/ItemDetail/EpisodeContent"));
-const AudiobookContent = lazy(() => import("@/pages/ItemDetail/AudiobookContent"));
-const EbookContent = lazy(() => import("@/pages/ItemDetail/EbookContent"));
-const MangaContent = lazy(() => import("@/pages/ItemDetail/MangaContent"));
+// Each item type's view is its own chunk. Item links prefetch the one they
+// open (see prefetchItemDetail), so a first visit need not wait for the
+// item's data before it starts the download.
+const MovieContent = lazy(ITEM_CONTENT_IMPORTS.movie);
+const SeriesContent = lazy(ITEM_CONTENT_IMPORTS.series);
+const SeasonContent = lazy(ITEM_CONTENT_IMPORTS.season);
+const EpisodeContent = lazy(ITEM_CONTENT_IMPORTS.episode);
+const AudiobookContent = lazy(ITEM_CONTENT_IMPORTS.audiobook);
+const EbookContent = lazy(ITEM_CONTENT_IMPORTS.ebook);
+const MangaContent = lazy(ITEM_CONTENT_IMPORTS.manga);
 const AudiobookDetailSkeleton = lazy(() => import("./AudiobookDetailSkeleton"));
 
 interface HomeItemTransitionShape {
@@ -219,11 +221,6 @@ export default function ItemDetail() {
     }
   }, [itemError, t]);
 
-  const detailShown = !loading && itemDetailsReady && item !== undefined;
-  useEffect(() => {
-    if (detailShown && id) markItemDetailShown(id);
-  }, [detailShown, id]);
-
   const loadingFallback = loadingBookKind ? (
     <div
       data-testid={enteredItemFromHome ? "home-item-transition-shell" : undefined}
@@ -317,7 +314,7 @@ export default function ItemDetail() {
       break;
     case "podcast":
       // Podcasts are listed in libraries, but no web page shows one yet.
-      return (
+      content = (
         <PageUnavailable
           title={t("web.detail.page.podcastUnsupportedTitle")}
           description={t("web.detail.page.podcastUnsupportedBody", { title: item.title })}
@@ -331,13 +328,30 @@ export default function ItemDetail() {
           )}
         </PageUnavailable>
       );
+      break;
     default:
-      return (
+      content = (
         <div className="page-shell text-muted-foreground py-8">
           {t("web.detail.page.unsupportedType", { type: item.type })}
         </div>
       );
   }
 
-  return <Suspense fallback={loadingFallback}>{content}</Suspense>;
+  return (
+    <Suspense fallback={loadingFallback}>
+      {content}
+      {id && <DetailShown id={id} />}
+    </Suspense>
+  );
+}
+
+/**
+ * Ends the item navigation's timing. It commits with the content beside it, so
+ * the measure includes the content chunk's download on a first visit.
+ */
+function DetailShown({ id }: { id: string }) {
+  useEffect(() => {
+    markItemDetailShown(id);
+  }, [id]);
+  return null;
 }

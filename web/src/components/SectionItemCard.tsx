@@ -76,6 +76,7 @@ export default memo(function SectionItemCard({
         <ViewTransitionLink
           to={itemHref}
           prefetchOn="intent"
+          itemType={item.type}
           aria-label={displayTitle}
           className="block overflow-hidden rounded-xl"
         >

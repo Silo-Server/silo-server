@@ -164,6 +164,7 @@ function EpisodeCarouselCard({
             to={episodeHref}
             state={episodeLinkState}
             prefetchOn="intent"
+            itemType="episode"
             aria-current={isCurrent ? "page" : undefined}
             className="block"
           >

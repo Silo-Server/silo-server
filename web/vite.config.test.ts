@@ -11,7 +11,12 @@ import path from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import type { Rollup } from "vite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { brotliQualityForAsset, catalogParts, precompressStaticAssets } from "./vite.config";
+import {
+  brotliQualityForAsset,
+  catalogParts,
+  extraMessageIdsIn,
+  precompressStaticAssets,
+} from "./vite.config";
 
 /**
  * The Go frontend handler (internal/server/frontend.go) serves an /assets/
@@ -133,5 +138,27 @@ describe("catalogParts", () => {
     });
     expect(await load(`${file}?part=admin`)).toEqual({ "web.admin.users.title": [2] });
     expect(await load(file)).toBeNull();
+  });
+});
+
+describe("extraMessageIdsIn", () => {
+  it("finds quoted ?part=extra ids and template prefixes that build them", () => {
+    const keys = [
+      "common.save",
+      "web.settings.playback.title",
+      "web.settings.overlays.position.topLeft",
+      "web.watchTogether.lobby.title",
+    ];
+    const code = [
+      't("common.save")',
+      "t('web.settings.playback.title')",
+      't("web.settings.overlays.position.topLeft")',
+      "t(`web.watchTogether.${area}.title`)",
+      "t(`web.settings.overlays.${corner}`)",
+    ].join(";");
+    expect(extraMessageIdsIn(code, keys)).toEqual([
+      "web.settings.playback.title",
+      "web.watchTogether.${…}",
+    ]);
   });
 });

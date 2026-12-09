@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { languageOptions } from "@/player/utils/languageNames";
 import { resolveAppLocale, setAppLocale } from "./appLocale";
@@ -68,113 +68,5 @@ describe("languageNames", () => {
     applyLanguage("zh-Hans");
     await loadLanguageNames("zh-Hans");
     expect(displayLanguageName("fr")).toBe("法语");
-  });
-
-  it("uses native Intl.DisplayNames without loading the FormatJS polyfill when supported", async () => {
-    applyLanguage("de");
-    await loadLanguageNames("de");
-    expect(displayLanguageName("fr")).toBe("Französisch");
-    expect(
-      (Intl.DisplayNames as unknown as { __addLocaleData?: unknown }).__addLocaleData,
-    ).toBeUndefined();
-  });
-
-  it("lazily installs the FormatJS polyfill when Intl.DisplayNames is missing", async () => {
-    const originalDisplayNames = Intl.DisplayNames;
-    try {
-      Object.defineProperty(Intl, "DisplayNames", {
-        value: undefined,
-        configurable: true,
-        writable: true,
-      });
-      vi.resetModules();
-      const missingMod = await import("./languageNames");
-      const missingAppLocale = await import("./appLocale");
-      missingAppLocale.setAppLocale(missingAppLocale.ENGLISH_APP_LOCALE);
-
-      await missingMod.loadLanguageNames("en");
-      expect(
-        typeof (Intl.DisplayNames as unknown as { __addLocaleData?: unknown }).__addLocaleData,
-      ).toBe("function");
-      expect(missingMod.displayLanguageName("sa")).toBe("Sanskrit");
-
-      missingAppLocale.setAppLocale(
-        missingAppLocale.resolveAppLocale({
-          stored: "de",
-          navigatorLanguages: [],
-          runtimeLocale: "en-US",
-          hasCatalog: () => true,
-          pseudoLocales: false,
-        }),
-      );
-      await missingMod.loadLanguageNames("de");
-      expect(missingMod.displayLanguageName("fr")).toBe("Französisch");
-    } finally {
-      Object.defineProperty(Intl, "DisplayNames", {
-        value: originalDisplayNames,
-        configurable: true,
-        writable: true,
-      });
-      vi.resetModules();
-    }
-  });
-
-  it("falls back to the lazy polyfill and locale data when native Intl.DisplayNames lacks a locale", async () => {
-    const originalDisplayNames = Intl.DisplayNames;
-    const loaded: string[] = [];
-    const nativeStub = function NativeStub(
-      locales: string | string[],
-      options: Intl.DisplayNamesOptions,
-    ) {
-      return new originalDisplayNames(locales, options);
-    } as unknown as typeof Intl.DisplayNames;
-    nativeStub.supportedLocalesOf = () => [];
-
-    try {
-      Object.defineProperty(Intl, "DisplayNames", {
-        value: nativeStub,
-        configurable: true,
-        writable: true,
-      });
-      vi.resetModules();
-      vi.doMock("@formatjs/intl-displaynames/polyfill-force.js", () => {
-        loaded.push("polyfill");
-        (nativeStub as unknown as { __addLocaleData?: () => void }).__addLocaleData = () => {};
-        return {};
-      });
-      vi.doMock("@formatjs/intl-displaynames/locale-data/en.js", () => {
-        loaded.push("en");
-        return {};
-      });
-      vi.doMock("@formatjs/intl-displaynames/locale-data/de.js", () => {
-        loaded.push("de");
-        return {};
-      });
-
-      const fallbackMod = await import("./languageNames");
-      const fallbackAppLocale = await import("./appLocale");
-      fallbackAppLocale.setAppLocale(
-        fallbackAppLocale.resolveAppLocale({
-          stored: "de",
-          navigatorLanguages: [],
-          runtimeLocale: "en-US",
-          hasCatalog: () => true,
-          pseudoLocales: false,
-        }),
-      );
-      await fallbackMod.loadLanguageNames("de");
-      expect(loaded).toEqual(["polyfill", "en", "de"]);
-      expect(fallbackMod.displayLanguageName("fr")).toBe("Französisch");
-    } finally {
-      vi.doUnmock("@formatjs/intl-displaynames/polyfill-force.js");
-      vi.doUnmock("@formatjs/intl-displaynames/locale-data/en.js");
-      vi.doUnmock("@formatjs/intl-displaynames/locale-data/de.js");
-      Object.defineProperty(Intl, "DisplayNames", {
-        value: originalDisplayNames,
-        configurable: true,
-        writable: true,
-      });
-      vi.resetModules();
-    }
   });
 });

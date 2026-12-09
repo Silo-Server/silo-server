@@ -14,6 +14,7 @@ import {
 import { SiloBrand } from "@/components/SiloBrand";
 import { findLibraryType } from "@/components/admin/libraries/libraryTypes";
 import { useAuth } from "@/hooks/useAuth";
+import { useIntentPrefetch } from "@/hooks/useIntentPrefetch";
 import { requestAdminMessages, requestExtraMessages, useT } from "@/i18n";
 import { useSidebarEntrance, type SidebarSwap } from "@/hooks/useSidebarSwap";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
@@ -210,10 +211,11 @@ function preloadSettings() {
   void import("@/pages/settings/PlaybackSettings");
 }
 
-function preloadAdmin() {
+/** The admin area's code and text, warmed when the Admin link shows intent. */
+function preloadAdmin(): Promise<unknown> {
   requestAdminMessages();
   requestExtraMessages();
-  void import("@/components/AdminLayout").catch(() => undefined);
+  return import("@/components/AdminLayout").catch(() => undefined);
 }
 
 interface ResolvedPrimaryMenuLink {
@@ -250,6 +252,7 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
       canSwitchProfile(household.data.length, household.maxProfiles));
   const displayName = profile?.name ?? user?.username ?? t("web.shell.profile.fallbackName");
   const showAdminNav = useIsActingAdmin();
+  const adminIntent = useIntentPrefetch(showAdminNav ? "/admin" : null, preloadAdmin, "intent");
   const { data: libraries } = useUserLibraries();
   const { pins } = useSidebarPins();
   const { togglePin, canToggle } = useToggleSidebarPin();
@@ -1122,8 +1125,7 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
             <Link
               to="/admin"
               onClick={onNavigate}
-              onPointerEnter={preloadAdmin}
-              onFocus={preloadAdmin}
+              {...adminIntent}
               className={navLinkClass("/admin")}
               aria-current={isActive("/admin") ? "page" : undefined}
             >

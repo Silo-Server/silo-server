@@ -1,16 +1,44 @@
+import type { ItemDetail } from "@/api/types";
+import { ensureExtraMessages } from "@/i18n";
+
 /**
  * Loads the ItemDetail route chunk. App.tsx lazy-loads the route through this
- * factory, and ViewTransitionLink calls prefetchItemDetail when the user shows
- * intent on an item card or link, so cold Home avoids downloading the chunk
- * unconditionally while navigation still lands with it warmed.
+ * factory, and item links warm it, with the item's own view, when the user
+ * shows intent to open one.
  */
 export function importItemDetail() {
   return import("@/pages/ItemDetail/index");
 }
 
-/** Starts the ItemDetail chunk download ahead of navigation. */
-export function prefetchItemDetail() {
-  // Nothing to report here: the route imports the chunk again when it renders
-  // and reports a failure through the route's error handling.
-  importItemDetail().catch(() => undefined);
+/**
+ * Each item type's view is its own chunk; ItemDetail lazy-loads them through
+ * these factories so a prefetch and the page share one download.
+ */
+export const ITEM_CONTENT_IMPORTS = {
+  movie: () => import("@/pages/ItemDetail/MovieContent"),
+  series: () => import("@/pages/ItemDetail/SeriesContent"),
+  season: () => import("@/pages/ItemDetail/SeasonContent"),
+  episode: () => import("@/pages/ItemDetail/EpisodeContent"),
+  audiobook: () => import("@/pages/ItemDetail/AudiobookContent"),
+  ebook: () => import("@/pages/ItemDetail/EbookContent"),
+  manga: () => import("@/pages/ItemDetail/MangaContent"),
+} as const;
+
+type ItemType = ItemDetail["type"];
+
+/** Imports the view for `type`; nothing for a type with no page (podcasts). */
+function importItemContent(type: ItemType | undefined): Promise<unknown> {
+  const load = ITEM_CONTENT_IMPORTS[type as keyof typeof ITEM_CONTENT_IMPORTS];
+  return load ? load() : Promise.resolve();
+}
+
+/**
+ * Starts everything an item page needs besides its data: the route chunk, the
+ * view for `type` when the link knows it, and the lazy-route text. Nothing to
+ * report on failure: the page imports them again and reports there.
+ */
+export function prefetchItemDetail(type?: ItemType): Promise<unknown> {
+  return Promise.all([importItemDetail(), importItemContent(type), ensureExtraMessages()]).catch(
+    () => undefined,
+  );
 }

@@ -308,6 +308,65 @@ export function catalogParts(): Plugin {
   };
 }
 
+const EN_CATALOG = path.resolve(__dirname, "src/locales/en.json");
+// A quoted message id, or the start of one in a template literal (`web.x.${…}`).
+const MESSAGE_ID_IN_CODE = /["'`]([A-Za-z][\w-]*(?:\.[\w-]*)+)(\$\{|["'`])/g;
+
+/**
+ * The `?part=extra` message ids `code` names: quoted ids, and template-literal
+ * prefixes whose ids fall in that part. `keys` is every id in the catalog.
+ */
+// Exported for vite.config.test.ts.
+export function extraMessageIdsIn(code: string, keys: Iterable<string>): string[] {
+  const extra = new Set([...keys].filter((key) => catalogPartForKey(key) === "extra"));
+  const found = new Set<string>();
+  for (const [, id = "", end] of code.matchAll(MESSAGE_ID_IN_CODE)) {
+    if (end !== "${") {
+      if (extra.has(id)) found.add(id);
+    } else if (catalogPartForKey(`${id}\0`) === "extra") {
+      found.add(`${id}\${…}`);
+    }
+  }
+  return [...found].sort();
+}
+
+/**
+ * Fails the build when the launch bundle (the entry chunk and the chunks it
+ * imports statically) names a `?part=extra` message. Only lazy routes and
+ * dialogs wait for that part (`lazyWithExtraMessages`), so its text would
+ * render empty on the first screen.
+ */
+function extraTextOutOfLaunchBundle(): Plugin {
+  return {
+    name: "extra-text-out-of-launch-bundle",
+    apply: "build",
+    async generateBundle(_options, bundle) {
+      const chunks = new Map(
+        Object.values(bundle).flatMap((output) =>
+          output.type === "chunk" ? [[output.fileName, output] as const] : [],
+        ),
+      );
+      const launch = new Set<string>();
+      const visit = (fileName: string) => {
+        const chunk = chunks.get(fileName);
+        if (!chunk || launch.has(fileName)) return;
+        launch.add(fileName);
+        chunk.imports.forEach(visit);
+      };
+      for (const chunk of chunks.values()) if (chunk.isEntry) visit(chunk.fileName);
+      const code = [...launch].map((fileName) => chunks.get(fileName)!.code).join("\n");
+      const keys = Object.keys(JSON.parse(await readFile(EN_CATALOG, "utf8")) as object);
+      const found = extraMessageIdsIn(code, keys);
+      if (found.length > 0) {
+        this.error(
+          `The launch bundle uses ?part=extra messages, which render empty there: ${found.join(", ")}. ` +
+            "Add their namespace to EAGER_EXTRA_EXCEPTIONS, or show them from a lazy chunk.",
+        );
+      }
+    },
+  };
+}
+
 // The server embeds dist and serves every file in it, and nothing in the app
 // reads the Vite manifest. Only scripts/check-bundle-budget.mjs does, so the
 // manifest moves next to dist instead of shipping.
@@ -363,6 +422,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       catalogParts(),
+      extraTextOutOfLaunchBundle(),
       react(),
       tailwindcss(),
       themeBootScript(),

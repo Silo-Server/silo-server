@@ -1,3 +1,5 @@
+import "@formatjs/intl-displaynames/polyfill-force.js";
+import "@formatjs/intl-displaynames/locale-data/en.js";
 import { t } from "@/i18n";
 import { appLanguage, type AppLanguage } from "@/lib/appLocale";
 import { canonicalLanguageTag } from "@/lib/languageTags";
@@ -55,45 +57,9 @@ function nameSet(locale: string): NameSet {
   };
 }
 
-function hasDisplayNames(): boolean {
-  return typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function";
-}
-
-function isPolyfilledDisplayNames(): boolean {
-  return (
-    hasDisplayNames() &&
-    typeof (Intl.DisplayNames as unknown as { __addLocaleData?: unknown }).__addLocaleData ===
-      "function"
-  );
-}
-
-const loadedNames = new Map<AppLanguage, NameSet>();
-if (hasDisplayNames()) {
-  loadedNames.set("en", nameSet("en"));
-}
+const englishNames = nameSet("en");
+const loadedNames = new Map<AppLanguage, NameSet>([["en", englishNames]]);
 const loadListeners = new Set<() => void>();
-
-let polyfillLoad: Promise<void> | null = null;
-
-/**
- * Loads the FormatJS DisplayNames polyfill and English CLDR data on browsers
- * that lack a native `Intl.DisplayNames` implementation (or lack locale data
- * for the requested app language).
- */
-async function ensureDisplayNamesPolyfill(): Promise<void> {
-  if (isPolyfilledDisplayNames()) return;
-  polyfillLoad ??= import("@formatjs/intl-displaynames/polyfill-force.js")
-    .then(() => import("@formatjs/intl-displaynames/locale-data/en.js"))
-    .then(() => {
-      loadedNames.set("en", nameSet("en"));
-      for (const listener of loadListeners) listener();
-    })
-    .catch((error: unknown) => {
-      polyfillLoad = null;
-      throw error;
-    });
-  await polyfillLoad;
-}
 
 /** Called whenever a language's name data finishes loading. */
 export function subscribeLanguageNameData(listener: () => void): () => void {
@@ -104,24 +70,11 @@ export function subscribeLanguageNameData(listener: () => void): () => void {
 /**
  * Load the name data for an app language. `LocaleProvider` awaits this before
  * switching languages, so names are ready by the time the switch renders.
- *
- * Uses the runtime's native `Intl.DisplayNames` directly when it supports the
- * target locale; otherwise lazily imports the FormatJS polyfill and CLDR data.
  */
 export async function loadLanguageNames(language: AppLanguage): Promise<void> {
-  if (loadedNames.has(language)) return;
-  const cldrLocale = CLDR_LOCALE[language] ?? language;
-  const nativeSupported =
-    hasDisplayNames() &&
-    !isPolyfilledDisplayNames() &&
-    Intl.DisplayNames.supportedLocalesOf([cldrLocale]).length > 0;
-  if (!nativeSupported) {
-    await ensureDisplayNamesPolyfill();
-    if (language !== "en") {
-      await NAME_DATA[language]();
-    }
-  }
-  loadedNames.set(language, nameSet(cldrLocale));
+  if (language === "en" || loadedNames.has(language)) return;
+  await NAME_DATA[language]();
+  loadedNames.set(language, nameSet(CLDR_LOCALE[language] ?? language));
   for (const listener of loadListeners) listener();
 }
 
@@ -132,8 +85,8 @@ export function namesLanguage(): AppLanguage {
 }
 
 /** Names in the interface language, or English until its data has loaded. */
-function interfaceNames(): NameSet | null {
-  return loadedNames.get(namesLanguage()) ?? loadedNames.get("en") ?? null;
+function interfaceNames(): NameSet {
+  return loadedNames.get(namesLanguage()) ?? englishNames;
 }
 
 function displayName(names: Intl.DisplayNames, value: string): string | null {
@@ -179,12 +132,7 @@ function cldrLanguageName(names: NameSet, value: string): string | null {
 
 /** The name in the interface language, or null for an unassigned or invalid tag. */
 export function displayLanguageName(value: string): string | null {
-  const names = interfaceNames();
-  if (!names) {
-    void ensureDisplayNamesPolyfill().catch(() => undefined);
-    return null;
-  }
-  return cldrLanguageName(names, value);
+  return cldrLanguageName(interfaceNames(), value);
 }
 
 /** User-facing name with an explicit fallback for unassigned or invalid tags. */

@@ -267,119 +267,90 @@ describe("Arabic digits follow the format locale", () => {
 
 describe("ensureExtraMessages", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.resetModules();
   });
 
-  it("defers extra-request notifications out of synchronous invocation when unloaded or ready", async () => {
-    vi.resetModules();
-    const catalog = await import("./catalog");
-    const format = await import("./format");
-
-    const notifications: number[] = [];
-    const unsubscribe = catalog.subscribeExtraRequest(() => {
-      notifications.push(catalog.extraMessagesRequestVersion());
-    });
-    try {
-      expect(catalog.extraMessagesRequested()).toBe(false);
-      // React.lazy invokes ensureExtraMessages synchronously during render;
-      // external store subscribers must not run synchronously inside that call.
-      const pending = format.ensureExtraMessages();
-      expect(notifications).toEqual([]);
-      expect(catalog.extraMessagesRequested()).toBe(false);
-
-      await pending;
-      expect(notifications).toEqual([1]);
-      expect(catalog.extraMessagesRequested()).toBe(true);
-      expect(format.extraMessagesReady()).toBe(true);
-    } finally {
-      unsubscribe();
-    }
-
-    // Same deferral when extra English is already ready before any request.
-    vi.resetModules();
-    const readyCatalog = await import("./catalog");
-    const readyFormat = await import("./format");
-    await readyCatalog.loadExtraEnglish();
-    expect(readyFormat.extraMessagesReady()).toBe(true);
-    expect(readyCatalog.extraMessagesRequested()).toBe(false);
-
-    const readyNotifications: number[] = [];
-    const unsubscribeReady = readyCatalog.subscribeExtraRequest(() => {
-      readyNotifications.push(readyCatalog.extraMessagesRequestVersion());
-    });
-    try {
-      const resolved = readyFormat.ensureExtraMessages();
-      expect(readyNotifications).toEqual([]);
-      await resolved;
-      await Promise.resolve();
-      expect(readyNotifications).toEqual([1]);
-      expect(readyCatalog.extraMessagesRequested()).toBe(true);
-    } finally {
-      unsubscribeReady();
-    }
-  });
-
-  it("waits for LocaleProvider in non-English locales and recovers after a transient load error", async () => {
+  // Fresh catalog and formatter modules, in German, with a LocaleProvider
+  // stand-in that answers each extra request with `answer`.
+  async function germanWithProvider(answer: (version: number) => "load" | "fail" | "own-fails") {
     vi.resetModules();
     const appLocale = await import("@/lib/appLocale");
     const catalog = await import("./catalog");
     const format = await import("./format");
-
+    appLocale.setAppLocale({
+      ...appLocale.ENGLISH_APP_LOCALE,
+      language: "de",
+      catalog: "de",
+      formatLocale: "de-DE",
+    });
+    format.setAppIntl(format.createAppIntl("de", {}));
+    const versions: number[] = [];
     const unregister = catalog.registerLocaleProvider();
+    const unsubscribe = catalog.subscribeExtraRequest(() => {
+      const version = catalog.extraMessagesRequestVersion();
+      if (versions.includes(version)) return;
+      versions.push(version);
+      const outcome = answer(version);
+      void catalog.loadExtraTranslations("de").then(({ messages }) => {
+        format.setAppIntl(format.createAppIntl("de", messages), { extra: outcome !== "fail" });
+        catalog.settleExtraLoad(outcome === "load" ? undefined : new Error("chunk 503"));
+      });
+    });
+    return { catalog, format, versions, cleanup: () => (unsubscribe(), unregister()) };
+  }
+
+  it("asks for the part only after the synchronous call, as React.lazy needs", async () => {
+    vi.resetModules();
+    const catalog = await import("./catalog");
+    const format = await import("./format");
+    const pending = format.ensureExtraMessages();
+    expect(catalog.extraMessagesRequestVersion()).toBe(0);
+    await pending;
+    expect(catalog.extraMessagesRequestVersion()).toBe(1);
+    expect(format.extraMessagesReady()).toBe(true);
+  });
+
+  it("rejects when the load fails, and a later open retries it", async () => {
+    const { format, versions, cleanup } = await germanWithProvider((version) =>
+      version === 1 ? "fail" : "load",
+    );
     try {
-      appLocale.setAppLocale({
-        ...appLocale.ENGLISH_APP_LOCALE,
-        language: "de",
-        catalog: "de",
-        formatLocale: "de-DE",
-      });
-      format.setAppIntl(format.createAppIntl("de", {}), { extra: false, admin: false });
-
-      // Simulate LocaleProvider failing on attempt 1, then succeeding on retry.
-      const seenVersions: number[] = [];
-      let shouldFail = true;
-      const unsubscribe = catalog.subscribeExtraRequest(() => {
-        const version = catalog.extraMessagesRequestVersion();
-        if (version === 0 || seenVersions.includes(version)) return;
-        seenVersions.push(version);
-        if (shouldFail) {
-          queueMicrotask(() => {
-            catalog.setExtraLoadError(new Error("transient chunk 503"));
-          });
-        } else {
-          void catalog.loadExtraTranslations("de").then((extraMessages) => {
-            format.setAppIntl(format.createAppIntl("de", extraMessages), {
-              extra: true,
-              admin: false,
-            });
-          });
-        }
-      });
-
-      try {
-        await expect(format.ensureExtraMessages()).rejects.toThrow("transient chunk 503");
-        expect(seenVersions).toEqual([1]);
-        expect(catalog.extraLoadFailure()).toBeInstanceOf(Error);
-
-        shouldFail = false;
-        let settled = false;
-        const retry = format.ensureExtraMessages().then(() => {
-          settled = true;
-        });
-        // Still waiting on LocaleProvider right after synchronous call.
-        expect(settled).toBe(false);
-        await retry;
-        expect(settled).toBe(true);
-        expect(seenVersions).toEqual([1, 2]);
-        expect(catalog.extraLoadFailure()).toBeUndefined();
-        expect(format.extraMessagesReady()).toBe(true);
-      } finally {
-        unsubscribe();
-      }
+      await expect(format.ensureExtraMessages()).rejects.toThrow("chunk 503");
+      await format.ensureExtraMessages();
+      expect(versions).toEqual([1, 2]);
+      expect(format.extraMessagesReady()).toBe(true);
     } finally {
-      unregister();
-      format.setAppIntl(format.createAppIntl("en", {}));
-      appLocale.setAppLocale(appLocale.ENGLISH_APP_LOCALE);
+      cleanup();
+    }
+  });
+
+  it("shows English when the language's own part fails, and retries it on the next open", async () => {
+    const { format, versions, cleanup } = await germanWithProvider((version) =>
+      version === 1 ? "own-fails" : "load",
+    );
+    try {
+      await format.ensureExtraMessages();
+      expect(format.extraMessagesReady()).toBe(true);
+      await format.ensureExtraMessages();
+      await vi.waitFor(() => expect(versions).toEqual([1, 2]));
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("backs off before text rendering empty asks again after a failure", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { catalog, format, versions, cleanup } = await germanWithProvider(() => "fail");
+    try {
+      await expect(format.ensureExtraMessages()).rejects.toThrow("chunk 503");
+      catalog.requestExtraMessages();
+      expect(versions).toEqual([1]);
+      vi.advanceTimersByTime(1_000);
+      catalog.requestExtraMessages();
+      expect(versions).toEqual([1, 2]);
+    } finally {
+      cleanup();
     }
   });
 });

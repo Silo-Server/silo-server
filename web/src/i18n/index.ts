@@ -4,7 +4,6 @@ export type { MessageKey } from "@/locales/keys";
 export {
   adminMessagesRequested,
   extraMessagesRequestVersion,
-  extraMessagesRequested,
   loadAdminEnglishForTests,
   loadAdminTranslations,
   loadExtraEnglishForTests,
@@ -15,7 +14,7 @@ export {
   requestAdminMessages,
   requestExtraMessages,
   setAdminLoadError,
-  setExtraLoadError,
+  settleExtraLoad,
   subscribeAdminRequest,
   subscribeExtraRequest,
   type Messages,
@@ -37,4 +36,5 @@ export {
   type TextValues,
 } from "./format";
 export { useAdminMessages, useAppLanguage, useServerText, useT, type Translate } from "./hooks";
+export { lazyWithExtraMessages } from "./lazy";
 export { AppIntlProvider } from "./provider";

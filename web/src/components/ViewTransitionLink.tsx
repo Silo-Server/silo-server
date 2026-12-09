@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useContext, useMemo } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { createPath, Link, useLocation, useResolvedPath } from "react-router";
 import type { LinkProps } from "react-router";
+import type { ItemDetail } from "@/api/types";
 import { parseItemNavigationHref } from "@/components/sidebarItemNavigation";
 import { useSidebarItemNavigation } from "@/components/sidebarItemNavigationContext";
 import { prefetchCatalogItemDetail } from "@/hooks/queries/catalogRead";
@@ -28,6 +29,8 @@ type ViewTransitionLinkProps = LinkProps &
     prefetchOn?: IntentPrefetchMode;
     /** Replaces the default detail prefetch, for a page that needs more. */
     onPrefetch?: () => Promise<unknown>;
+    /** The type of the item this link opens, when known, so warming it includes that type's view. */
+    itemType?: ItemDetail["type"];
   };
 
 function chain<E>(
@@ -57,6 +60,7 @@ const ViewTransitionLink = forwardRef<HTMLAnchorElement, ViewTransitionLinkProps
       up = false,
       prefetchOn = "press",
       onPrefetch,
+      itemType,
       onClick,
       onPointerEnter,
       onPointerLeave,
@@ -83,11 +87,12 @@ const ViewTransitionLink = forwardRef<HTMLAnchorElement, ViewTransitionLinkProps
     const libraryId = itemTarget?.libraryId;
 
     const prefetchDetail = useCallback(() => {
+      if (contentId === null) return Promise.resolve();
+      void prefetchItemDetail(itemType);
       if (onPrefetch) return onPrefetch();
-      if (!queryClient || contentId === null) return Promise.resolve();
-      prefetchItemDetail();
+      if (!queryClient) return Promise.resolve();
       return prefetchCatalogItemDetail(queryClient, contentId, libraryId);
-    }, [onPrefetch, queryClient, contentId, libraryId]);
+    }, [onPrefetch, queryClient, contentId, libraryId, itemType]);
     const intent = useIntentPrefetch(
       queryClient || onPrefetch ? contentId : null,
       prefetchDetail,
@@ -127,6 +132,8 @@ const ViewTransitionLink = forwardRef<HTMLAnchorElement, ViewTransitionLinkProps
             const cached =
               queryClient?.getQueryData(catalogKeys.itemDetail(contentId, libraryId)) !== undefined;
             markItemNavigationStart(contentId, cached);
+            // A keyboard activation had no press to start these.
+            void prefetchItemDetail(itemType);
           }
 
           if (up) {

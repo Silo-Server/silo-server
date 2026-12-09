@@ -65,6 +65,7 @@ import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { useQualityPreferenceState } from "@/hooks/queries/qualityPreference";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import { useT } from "@/i18n";
+import { useOpenedOnce } from "@/hooks/useOpenedOnce";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 const DownloadVersionPicker = lazy(() => import("@/components/DownloadVersionPicker"));
@@ -102,6 +103,10 @@ export default function EpisodeContent({
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [subtitleSearchOpen, setSubtitleSearchOpen] = useState(false);
   const [mediaInfoOpen, setMediaInfoOpen] = useState(false);
+  // Lazy dialogs mount on first open and stay mounted (see useOpenedOnce).
+  const downloadMounted = useOpenedOnce(downloadOpen);
+  const subtitleSearchMounted = useOpenedOnce(subtitleSearchOpen);
+  const mediaInfoMounted = useOpenedOnce(mediaInfoOpen);
   const [mediaInfoFileId, setMediaInfoFileId] = useState<number | null>(null);
   const refreshMetadataMutation = useRefreshItemMetadata();
   const redetectMarkersMutation = useRedetectItemMarkers({ introFallback: true });
@@ -552,7 +557,7 @@ export default function EpisodeContent({
       {canCurateMetadata && editOpen && (
         <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
       )}
-      {downloadOpen && (
+      {downloadMounted && (
         <Suspense fallback={null}>
           <DownloadVersionPicker
             open={downloadOpen}
@@ -563,7 +568,7 @@ export default function EpisodeContent({
           />
         </Suspense>
       )}
-      {subtitleSearchOpen && (
+      {subtitleSearchMounted && (
         <Suspense fallback={null}>
           <SubtitleSearchDialog
             open={subtitleSearchOpen}
@@ -573,7 +578,7 @@ export default function EpisodeContent({
           />
         </Suspense>
       )}
-      {mediaInfoOpen && (
+      {mediaInfoMounted && (
         <Suspense fallback={null}>
           <MediaInfoDialog
             open={mediaInfoOpen}

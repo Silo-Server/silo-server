@@ -125,16 +125,28 @@ export function adminEnglishLoaded(): boolean {
 
 let extraRequestCount = 0;
 const extraListeners = new Set<() => void>();
+/** The last extra load's failure, until a request retries it. */
+let extraLoadError: unknown;
+/** Failed extra loads in a row, for the retry backoff. */
+let extraFailures = 0;
+let extraRetryAt = 0;
+const EXTRA_RETRY_MS = 1_000;
+const EXTRA_RETRY_MAX_MS = 60_000;
 
 /**
  * Asks for the lazy-route extra part of the catalogs. Lazy routes and dialogs
  * ask before rendering; a missing non-admin message asks too, as a fallback.
  * `LocaleProvider` then loads it for the current language and keeps it loaded
- * across language changes. If an earlier load failed (transient offline blip),
- * asking again clears the error and retries.
+ * across language changes.
+ *
+ * After a failed load, asking again retries it: at once with `retryNow` (a
+ * route or dialog opening), otherwise only once a backoff that doubles with
+ * each failure has passed, so text that renders empty while the part is
+ * missing cannot loop on a chunk that keeps failing.
  */
-export function requestExtraMessages(): void {
+export function requestExtraMessages({ retryNow = false }: { retryNow?: boolean } = {}): void {
   if (extraRequestCount > 0 && extraLoadError === undefined) return;
+  if (extraLoadError !== undefined && !retryNow && Date.now() < extraRetryAt) return;
   extraLoadError = undefined;
   extraRequestCount += 1;
   for (const listener of extraListeners) listener();
@@ -144,19 +156,26 @@ export function extraMessagesRequestVersion(): number {
   return extraRequestCount;
 }
 
-export function extraMessagesRequested(): boolean {
-  return extraRequestCount > 0;
-}
-
 export function subscribeExtraRequest(listener: () => void): () => void {
   extraListeners.add(listener);
   return () => extraListeners.delete(listener);
 }
 
-let extraLoadError: unknown;
-
-export function setExtraLoadError(error: unknown): void {
-  extraLoadError = error;
+/**
+ * Called by `LocaleProvider` once an extra load settles, after it has applied
+ * the result: `failure` is undefined when every part loaded. Without the
+ * English part, lazy-route text cannot render; without the language's own, it
+ * shows in English. Either way the failure stands until a request retries it.
+ */
+export function settleExtraLoad(failure: unknown): void {
+  if (failure === undefined) {
+    extraFailures = 0;
+    return;
+  }
+  extraLoadError = failure;
+  extraFailures += 1;
+  extraRetryAt =
+    Date.now() + Math.min(EXTRA_RETRY_MS * 2 ** (extraFailures - 1), EXTRA_RETRY_MAX_MS);
   for (const listener of extraListeners) listener();
 }
 
@@ -237,14 +256,24 @@ export function loadTranslations(tag: string): Promise<Messages> {
   return loadPart(tag, "app");
 }
 
+/** A language's lazy-route extra messages, or why they failed to load. */
+export interface ExtraTranslations {
+  /** Empty when the language's own part failed: its extra text shows in English. */
+  messages: Messages;
+  failure?: unknown;
+}
+
 /**
  * The lazy-route extra part of a language's translations. Resolves only once
  * the English extra part has loaded too, so lazy-route text never formats
  * without its fallback, and rejects only when that fails.
  */
-export async function loadExtraTranslations(tag: string): Promise<Messages> {
+export async function loadExtraTranslations(tag: string): Promise<ExtraTranslations> {
   const [extra] = await Promise.all([
-    loadPart(tag, "extra").catch((): Messages => ({})),
+    loadPart(tag, "extra").then(
+      (messages): ExtraTranslations => ({ messages }),
+      (failure: unknown): ExtraTranslations => ({ messages: {}, failure }),
+    ),
     loadExtraEnglish(),
   ]);
   return extra;

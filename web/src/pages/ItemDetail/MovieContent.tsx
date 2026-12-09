@@ -46,6 +46,7 @@ import { useQualityPreferenceState } from "@/hooks/queries/qualityPreference";
 import { useDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import { useT } from "@/i18n";
+import { useOpenedOnce } from "@/hooks/useOpenedOnce";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 const DownloadVersionPicker = lazy(() => import("@/components/DownloadVersionPicker"));
@@ -108,6 +109,12 @@ export default function MovieContent({
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [subtitleSearchOpen, setSubtitleSearchOpen] = useState(false);
   const [mediaInfoOpen, setMediaInfoOpen] = useState(false);
+  // Lazy dialogs mount on first open and stay mounted (see useOpenedOnce).
+  const matchMounted = useOpenedOnce(matchOpen);
+  const splitMounted = useOpenedOnce(splitOpen);
+  const downloadMounted = useOpenedOnce(downloadOpen);
+  const subtitleSearchMounted = useOpenedOnce(subtitleSearchOpen);
+  const mediaInfoMounted = useOpenedOnce(mediaInfoOpen);
   const crewGroups = useMemo(() => buildCrewGroups(item.crew ?? [], "Director"), [item.crew]);
   const [mediaInfoFileId, setMediaInfoFileId] = useState<number | null>(null);
 
@@ -372,7 +379,7 @@ export default function MovieContent({
           {canCurateMetadata && editOpen && (
             <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
           )}
-          {canCurateMetadata && matchOpen && (
+          {canCurateMetadata && matchMounted && (
             <Suspense fallback={null}>
               <MatchItemDialog
                 key={item.content_id}
@@ -383,7 +390,7 @@ export default function MovieContent({
               />
             </Suspense>
           )}
-          {canCurateMetadata && splitOpen && (
+          {canCurateMetadata && splitMounted && (
             <Suspense fallback={null}>
               <SplitItemDialog
                 key={`split-${item.content_id}`}
@@ -393,7 +400,7 @@ export default function MovieContent({
               />
             </Suspense>
           )}
-          {downloadOpen && (
+          {downloadMounted && (
             <Suspense fallback={null}>
               <DownloadVersionPicker
                 open={downloadOpen}
@@ -404,7 +411,7 @@ export default function MovieContent({
               />
             </Suspense>
           )}
-          {subtitleSearchOpen && (
+          {subtitleSearchMounted && (
             <Suspense fallback={null}>
               <SubtitleSearchDialog
                 open={subtitleSearchOpen}
@@ -414,7 +421,7 @@ export default function MovieContent({
               />
             </Suspense>
           )}
-          {mediaInfoOpen && (
+          {mediaInfoMounted && (
             <Suspense fallback={null}>
               <MediaInfoDialog
                 open={mediaInfoOpen}

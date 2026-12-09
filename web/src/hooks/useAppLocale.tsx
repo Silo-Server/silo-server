@@ -21,7 +21,7 @@ import {
   registerLocaleProvider,
   setAdminLoadError,
   setAppIntl,
-  setExtraLoadError,
+  settleExtraLoad,
   subscribeAdminRequest,
   subscribeExtraRequest,
   type Messages,
@@ -159,17 +159,17 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    const needsDisplayNamesPolyfill =
-      typeof Intl === "undefined" || typeof Intl.DisplayNames !== "function";
     const names =
-      language === "en" && !needsDisplayNamesPolyfill
+      language === "en"
         ? undefined
         : import("@/lib/languageNames").then((module) => module.loadLanguageNames(language));
+    // Rejects only when the English extra part failed: lazy-route text then
+    // has nothing to render.
     const extra = withExtra
-      ? loadExtraTranslations(catalog).catch((error: unknown) => {
-          if (!cancelled) setExtraLoadError(error);
-          return undefined;
-        })
+      ? loadExtraTranslations(catalog).catch((failure: unknown) => ({
+          messages: undefined,
+          failure,
+        }))
       : undefined;
     const admin = withAdmin
       ? loadAdminTranslations(catalog).catch((error: unknown) => {
@@ -183,8 +183,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       admin,
       // Without name data, language names stay English.
       names?.catch(() => undefined),
-    ]).then(([messages, extraMessages, adminMessages]) => {
+    ]).then(([messages, extraLoad, adminMessages]) => {
       if (cancelled) return;
+      const extraMessages = extraLoad?.messages;
       // Without its catalog (a chunk a newer release replaced) the language
       // renders as English: English text, plural rules, `lang` and `dir`, and
       // none of its extra/admin parts.
@@ -202,6 +203,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       });
       setAppLocale(locale);
       setIntl(next);
+      // After the formatter, so a route waiting on the extra part renders with
+      // whatever loaded; a failed part is retried by a later request.
+      if (extraLoad) settleExtraLoad(extraLoad.failure);
     });
     return () => {
       cancelled = true;

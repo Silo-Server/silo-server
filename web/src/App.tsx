@@ -1,12 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -38,7 +30,7 @@ import { useScrollRestoration } from "@/hooks/useScrollRestoration";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { DateTimeFormatProvider, useDateTimeFormat } from "@/hooks/useDateTimeFormat";
 import { LocaleProvider } from "@/hooks/useAppLocale";
-import { ensureExtraMessages, useT } from "@/i18n";
+import { ensureExtraMessages, lazyWithExtraMessages, useT } from "@/i18n";
 import { BrandingProvider } from "@/contexts/BrandingProvider";
 import { UICustomizationProvider } from "@/contexts/UICustomizationProvider";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -87,19 +79,10 @@ import { speculationAllowed } from "@/lib/intentPrefetch";
 import { loadImageCapabilities } from "@/lib/artworkWidths";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
 import { importCatalog } from "@/pages/catalogRoute";
-import { importItemDetail } from "@/pages/itemDetailRoute";
-
-// Loads a lazy route chunk in parallel with the deferred extra locale part so
-// non-launch namespaces (settings, collections, player, watch party, setup,
-// reader, curator dialogs) stay out of the launch bundle with zero text flash.
-function lazyWithExtraMessages<Props extends object>(
-  load: () => Promise<{ default: ComponentType<Props> }>,
-) {
-  return lazy(() => Promise.all([load(), ensureExtraMessages()]).then(([module]) => module));
-}
+import { ITEM_CONTENT_IMPORTS, importItemDetail } from "@/pages/itemDetailRoute";
 
 // Hot routes keep their import factory in a named binding so the idle warm-up
-// below can pull the lightweight chunks before the user navigates. See HOT_ROUTE_CHUNKS.
+// below can pull the chunks before the user navigates. See HOT_ROUTE_CHUNKS.
 const importLibraryPage = () => import("@/pages/LibraryPage");
 const importPersonDetail = () => import("@/pages/PersonDetail");
 const importCollections = () => import("@/pages/Collections");
@@ -232,12 +215,20 @@ const WatchTogetherRoomPage = lazyWithExtraMessages(
 const WatchRoute = lazyWithExtraMessages(importWatchRoute);
 
 /**
- * Lightweight routes warmed once the first screen is idle (gated on
- * `speculationAllowed()`). Heavy routes (`ItemDetail`, `WatchPage`, `Catalog`,
- * `LibraryPage`, `Collections`) stay out of unconditional boot prefetch and
- * warm on hover/focus/search intent instead.
+ * Chunks warmed once the first screen is idle, except under Save-Data or on 2G
+ * (`speculationAllowed()`). Home links straight into item details, mostly
+ * movies and series, which also need the lazy-route text; item pages lead into
+ * people and recommendations. Other routes warm on hover, focus, or search
+ * intent instead.
  */
-const HOT_ROUTE_CHUNKS: readonly RouteChunkImport[] = [importRecommendations, importPersonDetail];
+const HOT_ROUTE_CHUNKS: readonly RouteChunkImport[] = [
+  importItemDetail,
+  ITEM_CONTENT_IMPORTS.movie,
+  ITEM_CONTENT_IMPORTS.series,
+  ensureExtraMessages,
+  importRecommendations,
+  importPersonDetail,
+];
 
 /** Announces route changes to screen readers via an aria-live region. */
 function RouteAnnouncer() {
@@ -1031,7 +1022,7 @@ function ArtworkCapabilityReader() {
   return null;
 }
 
-/** Warms lightweight route chunks once the first screen has settled. */
+/** Warms the hot route chunks once the first screen has settled. */
 function RouteChunkPrewarmer() {
   const { user } = useAuth();
   const isAuthenticated = Boolean(user);

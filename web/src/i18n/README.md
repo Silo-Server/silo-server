@@ -257,15 +257,21 @@ Catalogs split into three parts in `vite.config.ts` (`catalogParts`), so the
 launch bundle carries only what Home and sign-in need:
 
 - Non-launch namespaces (`?part=extra`, such as settings, collections, player,
-  watch party, setup, reader, and curator dialogs) load in parallel with lazy
-  routes via `ensureExtraMessages()`.
+  watch party, setup, reader, and curator dialogs) load with the lazy routes and
+  dialogs that show them: create those with `lazyWithExtraMessages`, which
+  loads the chunk and the part together. The build fails when the launch bundle
+  names an extra id (`extraTextOutOfLaunchBundle` in `vite.config.ts`); add its
+  namespace to `EAGER_EXTRA_EXCEPTIONS` or show it from a lazy chunk. After a
+  failed load, the next lazy route or dialog to open retries it; while a
+  language's own part is missing, its extra text shows in English.
 - `AdminLayout` and the setup wizard call `useAdminMessages()` and show a loading
   state until `?part=admin` is loaded; hovering or focusing the Admin nav link
   starts the download ahead of navigation.
 - An admin surface outside the layout (the server activity popover when active,
-  the seek-preview dialog, the metadata editor loader) calls
-  `useAdminMessages({ optional: true })` and renders nothing until the part is
-  ready. A failed load hides it instead of reaching the error boundary.
+  the seek-preview dialog) calls `useAdminMessages({ optional: true })` and
+  renders nothing until the part is ready. A failed load hides it instead of
+  reaching the error boundary. The metadata editor opens on a click, so its
+  loader shows an error with a reload instead.
 - Text that a non-admin can see belongs outside `web.admin.*`, even when an admin
   component shows it too (`web.common.*`). A `web.admin.*` or `?part=extra`
   message formatted before its part loads renders empty and asks for the part.

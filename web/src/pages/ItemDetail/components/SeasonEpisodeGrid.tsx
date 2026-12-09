@@ -150,6 +150,7 @@ function SeasonEpisodeCard({
           to={episodeHref}
           state={episodeLinkState}
           prefetchOn="intent"
+          itemType="episode"
           className="group block"
         >
           <div className="media-card-image relative aspect-video">
