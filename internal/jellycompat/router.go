@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -63,7 +64,7 @@ func NewRouter(deps Dependencies) chi.Router {
 		MaxAge:           86400,
 	}))
 	r.Use(normalizeCompatPathMiddleware)
-	r.Use(httpstream.CompressExcept(skipCompatMediaCompression, "application/json"))
+	r.Use(compatCompressor())
 	if debugPath := os.Getenv("JELLYCOMPAT_DEBUG_LOG"); debugPath != "" {
 		rotator := &lumberjack.Logger{
 			Filename:   debugPath,
@@ -493,6 +494,18 @@ func skipCompatActivityLog(pattern string) bool {
 	return redactHLSPlaySessionID(pattern) != pattern
 }
 
+// compatCompressor encodes the shared compressor's default media types except
+// WebVTT and SVG. Infuse drops a subtitle sent without Content-Length (#4486),
+// and the compressor sends an encoded body over 8 MiB without one. Stored SVG
+// artwork carries its storage object's strong ETag, which an encoded body would
+// share with the identity one.
+func compatCompressor() func(http.Handler) http.Handler {
+	types := slices.DeleteFunc(httpstream.DefaultCompressibleTypes(), func(t string) bool {
+		return t == "text/vtt" || t == "image/svg+xml"
+	})
+	return httpstream.CompressExcept(skipCompatMediaCompression, types...)
+}
+
 func skipCompatMediaCompression(r *http.Request) bool {
 	const (
 		videosSegment = "Videos"
@@ -518,6 +531,12 @@ func skipCompatMediaCompression(r *http.Request) bool {
 	case len(p) == 3 && p[0] == "Items" && p[1] != "" && p[2] == "Download":
 		return true
 	case len(p) == 5 && p[0] == videosSegment && p[1] != "" && p[2] == "Trickplay" && strings.HasSuffix(p[4], ".jpg"):
+		return true
+	case p[0] == "web":
+		// Jellyfin Web is anonymous and outside the rate limit, and its
+		// bundles run to megabytes: encoding them per request would let
+		// anyone spend the server's CPU and hold an encoded copy per
+		// connection.
 		return true
 	default:
 		return false
