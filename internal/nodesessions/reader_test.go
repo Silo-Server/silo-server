@@ -103,13 +103,55 @@ func TestListAllFallsBackToGetWhenMGetFails(t *testing.T) {
 	}
 }
 
-// failingReadHook fails every MGET, and the GET of key.
-type failingReadHook struct{ key string }
+// The GETs after a failed MGET stop at the limit and when the context ends,
+// instead of reading the rest of the SCAN page.
+func TestListAllFallbackReadsStopAtLimitAndCancellation(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	tr := NewTracker(rdb, "http://proxy-1:8080", "proxy-1", "proxy")
+	for i := range 50 {
+		tr.Track(t.Context(), SessionInfo{SessionID: "sess-" + strconv.Itoa(i), NodeURL: "http://proxy-1:8080", NodeName: "proxy-1", Type: "direct_play"})
+	}
+	hook := &failingReadHook{}
+	rdb.AddHook(hook)
+
+	res, err := ListAll(t.Context(), rdb, 10)
+	if err != nil || len(res.Sessions) != 10 || !res.Truncated || hook.gets.Load() != 10 {
+		t.Fatalf("ListAll at limit 10 = %d sessions, truncated=%v, err=%v after %d GETs; want 10/true/nil after 10",
+			len(res.Sessions), res.Truncated, err, hook.gets.Load())
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	hook.gets.Store(0)
+	hook.onGet = func(gets int32) {
+		if gets == 3 {
+			cancel()
+		}
+	}
+	if _, err := ListAll(ctx, rdb, 100); !errors.Is(err, context.Canceled) || hook.gets.Load() != 3 {
+		t.Fatalf("ListAll canceled after 3 GETs = err %v after %d GETs; want context.Canceled after 3", err, hook.gets.Load())
+	}
+}
+
+// failingReadHook fails every MGET, and the GET of key. It counts GETs and
+// calls onGet, when set, with the count after each.
+type failingReadHook struct {
+	key   string
+	gets  atomic.Int32
+	onGet func(gets int32)
+}
 
 func (h *failingReadHook) DialHook(next redis.DialHook) redis.DialHook { return next }
 func (h *failingReadHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
 		args := cmd.Args()
+		if cmd.Name() == "get" {
+			gets := h.gets.Add(1)
+			if h.onGet != nil {
+				defer h.onGet(gets)
+			}
+		}
 		if cmd.Name() == "mget" || (cmd.Name() == "get" && len(args) == 2 && args[1] == h.key) {
 			err := errors.New("injected read failure")
 			cmd.SetErr(err)

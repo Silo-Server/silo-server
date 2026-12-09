@@ -44,23 +44,13 @@ func ListAll(ctx context.Context, rdb *redis.Client, limit int) (ListResult, err
 		if err != nil {
 			return result, err
 		}
-		for _, raw := range readValues(ctx, rdb, keys) {
-			if len(result.Sessions) >= limit {
-				result.Truncated = true
-				return result, nil
+		// SCAN's COUNT is a hint, so a page can hold more keys than one MGET
+		// reads.
+		for start := 0; start < len(keys); start += readPageSize {
+			chunk := keys[start:min(start+readPageSize, len(keys))]
+			if done, err := result.addChunk(ctx, rdb, chunk, limit); done || err != nil {
+				return result, err
 			}
-			value, ok := raw.(string)
-			if !ok {
-				// A key that expired between the SCAN and the read is normal:
-				// these records carry a 60s TTL.
-				continue
-			}
-			var info SessionInfo
-			if err := json.Unmarshal([]byte(value), &info); err != nil || info.SessionID == "" {
-				result.Undecodable++
-				continue
-			}
-			result.Sessions = append(result.Sessions, info)
 		}
 		cursor = next
 		if cursor == 0 {
@@ -72,25 +62,47 @@ func ListAll(ctx context.Context, rdb *redis.Client, limit int) (ListResult, err
 // readPageSize is the SCAN count of ListAll and the most keys one MGET reads.
 const readPageSize = 200
 
-// readValues returns the value of each of keys, or nil for one that is gone or
-// could not be read. It reads up to readPageSize keys with one MGET. When an
-// MGET fails it reads those keys one GET at a time, so one failed read skips
-// one key instead of failing the whole listing.
-func readValues(ctx context.Context, rdb *redis.Client, keys []string) []any {
-	values := make([]any, 0, len(keys))
-	for start := 0; start < len(keys); start += readPageSize {
-		page := keys[start:min(start+readPageSize, len(keys))]
-		if got, err := rdb.MGet(ctx, page...).Result(); err == nil {
-			values = append(values, got...)
+// addChunk reads the values of up to readPageSize keys with one MGET and adds
+// their records, and reports true once the listing reached limit. When the
+// MGET fails it reads the keys one GET at a time, so one failed read skips one
+// key instead of failing the listing; those reads stop at limit, and when ctx
+// ends with its error.
+func (r *ListResult) addChunk(ctx context.Context, rdb *redis.Client, chunk []string, limit int) (bool, error) {
+	if r.full(limit) {
+		return true, nil
+	}
+	values, mgetErr := rdb.MGet(ctx, chunk...).Result()
+	for i, key := range chunk {
+		if r.full(limit) {
+			return true, nil
+		}
+		var value any
+		if mgetErr == nil {
+			value = values[i]
+		} else if err := ctx.Err(); err != nil {
+			return true, err
+		} else if got, err := rdb.Get(ctx, key).Result(); err == nil {
+			value = got
+		}
+		raw, ok := value.(string)
+		if !ok {
+			// A key that expired between the SCAN and the read is normal:
+			// these records carry a 60s TTL.
 			continue
 		}
-		for _, key := range page {
-			if value, err := rdb.Get(ctx, key).Result(); err == nil {
-				values = append(values, value)
-			} else {
-				values = append(values, nil)
-			}
+		var info SessionInfo
+		if err := json.Unmarshal([]byte(raw), &info); err != nil || info.SessionID == "" {
+			r.Undecodable++
+			continue
 		}
+		r.Sessions = append(r.Sessions, info)
 	}
-	return values
+	return false, nil
+}
+
+// full reports whether the listing holds limit records with keys left to
+// read, and marks it truncated if so.
+func (r *ListResult) full(limit int) bool {
+	r.Truncated = len(r.Sessions) >= limit
+	return r.Truncated
 }
