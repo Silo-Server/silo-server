@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EpisodeListItem } from "@/api/types";
-import { ghostArtwork, groupMissingRuns, splitUnavailableEpisodes } from "./upcomingEpisodes";
+import { groupMissingRuns, splitUnavailableEpisodes, unavailableArtwork } from "./upcomingEpisodes";
 
 function episode(over: Partial<EpisodeListItem>): EpisodeListItem {
   return {
@@ -49,27 +49,29 @@ describe("splitUnavailableEpisodes", () => {
   });
 });
 
-describe("ghostArtwork", () => {
-  const season = { url: "/season.webp", thumbhash: "s" };
-  const series = { url: "/series.webp", thumbhash: "p" };
-
+describe("unavailableArtwork", () => {
   it("uses the episode's own still first", () => {
     const ep = episode({ still_url: "/still.webp", still_is_episode_still: true });
-    expect(ghostArtwork(ep, season, series)).toEqual({
+    expect(unavailableArtwork(ep, "/season.webp", "/series.webp")).toEqual({
       kind: "still",
       url: "/still.webp",
-      thumbhash: "",
     });
   });
 
   it("skips series artwork standing in for a still and falls back to the season poster", () => {
     const ep = episode({ still_url: "/backdrop.webp", still_is_episode_still: false });
-    expect(ghostArtwork(ep, season, series)).toEqual({ kind: "season", ...season });
+    expect(unavailableArtwork(ep, "/season.webp", "/series.webp")).toEqual({
+      kind: "season",
+      url: "/season.webp",
+    });
   });
 
   it("falls back to the show poster, then to a blank card", () => {
-    expect(ghostArtwork(episode({}), { url: "" }, series)).toEqual({ kind: "series", ...series });
-    expect(ghostArtwork(episode({}), { url: "" }, { url: "" })).toEqual({ kind: "blank" });
+    expect(unavailableArtwork(episode({}), "", "/series.webp")).toEqual({
+      kind: "series",
+      url: "/series.webp",
+    });
+    expect(unavailableArtwork(episode({}), "", "")).toEqual({ kind: "blank" });
   });
 });
 

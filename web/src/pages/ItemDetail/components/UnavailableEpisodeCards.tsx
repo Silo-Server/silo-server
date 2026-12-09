@@ -12,7 +12,7 @@ import type { EpisodeListItem } from "@/api/types";
 import { useT } from "@/i18n";
 import { formatDate, parseCalendarDate } from "@/lib/datetime";
 import { formatEpisodeCode } from "@/lib/episodeCardLabels";
-import type { GhostArtwork } from "@/lib/upcomingEpisodes";
+import type { UnavailableArtwork } from "@/lib/upcomingEpisodes";
 
 /*
  * Cards for the episodes of a season the library has no file for, placed in
@@ -40,7 +40,7 @@ function airDate(episode: EpisodeListItem): string {
 }
 
 /** The card's art: an episode still fills the frame, a poster sits centred over a blurred copy of itself. */
-function UnavailableArt({ art, className }: { art: GhostArtwork; className: string }) {
+function UnavailableArt({ art, className }: { art: UnavailableArtwork; className: string }) {
   if (art.kind === "blank") {
     return (
       <div className="bg-muted flex h-full w-full items-center justify-center">
@@ -105,7 +105,7 @@ export function UpcomingEpisodeCard({
   art,
 }: {
   episode: EpisodeListItem;
-  art: GhostArtwork;
+  art: UnavailableArtwork;
 }) {
   const t = useT();
   const days = daysUntil(episode.air_date);
@@ -209,7 +209,7 @@ export function MissingEpisodeCard({
   request,
 }: {
   episode: EpisodeListItem;
-  art: GhostArtwork;
+  art: UnavailableArtwork;
   request: MissingRequestState;
 }) {
   const t = useT();
@@ -257,7 +257,7 @@ export function MissingStackCard({
   onExpand,
 }: {
   episodes: [EpisodeListItem, ...EpisodeListItem[]];
-  art: GhostArtwork;
+  art: UnavailableArtwork;
   request: MissingRequestState;
   /** Take focus when it appears, after a Fold card folded the run back into it. */
   focusOnMount?: boolean;

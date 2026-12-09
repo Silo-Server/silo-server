@@ -9,7 +9,11 @@ import { useMissingSeasonsRequestable } from "@/hooks/useCanRequest";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useT } from "@/i18n";
 import { requestInputFromMediaResult, seasonRequestable } from "@/lib/mediaRequests";
-import { ghostArtwork, groupMissingRuns, splitUnavailableEpisodes } from "@/lib/upcomingEpisodes";
+import {
+  groupMissingRuns,
+  splitUnavailableEpisodes,
+  unavailableArtwork,
+} from "@/lib/upcomingEpisodes";
 import {
   MissingEpisodeCard,
   MissingFoldCard,
@@ -46,11 +50,7 @@ export function useUnavailableEpisodeCards(
     ? { upcoming: [], missing: [] }
     : splitUnavailableEpisodes(unavailableData?.episodes ?? [], episodes);
   const artFor = (episode: EpisodeListItem) =>
-    ghostArtwork(
-      episode,
-      { url: item.poster_url, thumbhash: item.poster_thumbhash },
-      { url: seriesDetail?.poster_url, thumbhash: seriesDetail?.poster_thumbhash },
-    );
+    unavailableArtwork(episode, item.poster_url, seriesDetail?.poster_url);
 
   const seriesTmdbID = Number(seriesDetail?.tmdb_id) || 0;
   const requestable = useMissingSeasonsRequestable(
