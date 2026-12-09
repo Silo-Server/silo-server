@@ -55,3 +55,37 @@ func TestChildArtworkPlanStorageFailuresAreBusy(t *testing.T) {
 		}
 	})
 }
+
+// tryingChildStore is childStore that counts the series' lock takes of each
+// kind and finds the lock held elsewhere.
+type tryingChildStore struct {
+	childStore
+	waits, tries int
+}
+
+func (s *tryingChildStore) LockItem(context.Context, string) (func(), bool, error) {
+	s.waits++
+	return func() {}, false, nil
+}
+
+func (s *tryingChildStore) TryLockItem(context.Context, string) (func(), bool, error) {
+	s.tries++
+	return func() {}, false, nil
+}
+
+// A child write whose caller holds another title's lock (a re-apply moved onto
+// another series) tries the series' lock once instead of waiting: with a single
+// lock slot, a wait could be a wait on its own caller.
+func TestChildArtworkPlanTriesTheLockUnderAnotherFence(t *testing.T) {
+	store := &tryingChildStore{}
+	service := &MetadataService{localSidecars: store, imageCacheJobs: &recordingImageCacheJobEnqueuer{}}
+	service.autoCacheImages.Store(true)
+	ctx := withHeldArtworkFence(withChildArtworkViews(context.Background(), 1), "series-other")
+	plan, err := service.beginChildArtwork(ctx, "series-1", true)
+	if !errors.Is(err, errLocalSidecarBusy) || plan != nil {
+		t.Fatalf("beginChildArtwork = %v, %v; want no plan and errLocalSidecarBusy", plan, err)
+	}
+	if store.waits != 0 || store.tries != 1 {
+		t.Fatalf("lock takes: %d waiting, %d trying; want one try and no wait", store.waits, store.tries)
+	}
+}

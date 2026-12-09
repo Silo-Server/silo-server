@@ -273,8 +273,15 @@ func withHeldArtworkFence(ctx context.Context, contentID string) context.Context
 }
 
 func artworkFenceHeld(ctx context.Context, contentID string) bool {
-	held, _ := ctx.Value(heldArtworkFenceKey{}).(string)
+	held := heldArtworkFenceID(ctx)
 	return held != "" && held == contentID
+}
+
+// heldArtworkFenceID returns the title whose lock the caller holds, "" when
+// none.
+func heldArtworkFenceID(ctx context.Context) string {
+	held, _ := ctx.Value(heldArtworkFenceKey{}).(string)
+	return held
 }
 
 // testHookLocalArtworkFence is nil in production. A test sets it to run code

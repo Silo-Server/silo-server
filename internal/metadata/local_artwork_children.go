@@ -199,18 +199,8 @@ func (s *MetadataService) beginChildArtwork(ctx context.Context, seriesID string
 		s: s, scope: views.folderID, seriesID: seriesID,
 		decided: make(map[string]*childDecision), written: make(map[string]bool),
 	}
-	if artworkFenceHeld(ctx, seriesID) {
-		fireArtworkFenceHook("held", seriesID)
-	} else {
-		unlock, locked, err := s.localSidecars.LockItem(ctx, seriesID)
-		if err != nil {
-			return nil, localSidecarFaultOf("taking the series' lock", err)
-		}
-		if !locked {
-			return nil, errLocalSidecarBusy
-		}
-		plan.release = unlock
-		fireArtworkFenceHook("acquired", seriesID)
+	if err := plan.lock(ctx); err != nil {
+		return nil, err
 	}
 	if err := plan.load(ctx); err != nil {
 		plan.close()
@@ -221,6 +211,32 @@ func (s *MetadataService) beginChildArtwork(ctx context.Context, seriesID string
 		return nil, nil
 	}
 	return plan, nil
+}
+
+// lock reuses the caller's fence of the series, or takes the series' lock with
+// the bounded wait. A caller that holds another title's lock gets one try
+// instead: a process can have a single lock slot (localSidecarLockSlots), so a
+// wait could wait on the caller itself, as artworkFence avoids after its first
+// lock.
+func (p *childArtworkPlan) lock(ctx context.Context) error {
+	if artworkFenceHeld(ctx, p.seriesID) {
+		fireArtworkFenceHook("held", p.seriesID)
+		return nil
+	}
+	lock := p.s.localSidecars.LockItem
+	if heldArtworkFenceID(ctx) != "" {
+		lock = p.s.localSidecars.TryLockItem
+	}
+	unlock, locked, err := lock(ctx, p.seriesID)
+	if err != nil {
+		return localSidecarFaultOf("taking the series' lock", err)
+	}
+	if !locked {
+		return errLocalSidecarBusy
+	}
+	p.release = unlock
+	fireArtworkFenceHook("acquired", p.seriesID)
+	return nil
 }
 
 // load reads, under the lock, what the selector needs.
@@ -264,9 +280,11 @@ func (p *childArtworkPlan) load(ctx context.Context) error {
 
 // readViews reads the views of the walks this write carried, unless the
 // structure provider numbered the episodes: then the files' numbers do not
-// describe the rows and no view is read. It runs before the episode order
-// writes lock is taken, so a share that stalls holds up only this write; the
-// caller then asks dropViewsOfExplicitOrder under the lock.
+// describe the rows and no view is read. It runs under the series' lock, so
+// the write that stores last read the files last, and a share that stalls
+// holds up the series' other writes until their wait ends. It runs before the
+// episode order writes lock is taken, so such a share holds up no order save;
+// the caller then asks dropViewsOfExplicitOrder under that lock.
 func (p *childArtworkPlan) readViews(ctx context.Context) {
 	if p == nil || episodeStructureOf(ctx).provider != "" {
 		return

@@ -185,7 +185,9 @@ func (s *MetadataService) reconcileLocalItem(ctx context.Context, folderID int, 
 	if conflicts, err := s.seriesLocalIdentityConflicts(ctx, declared, item); err != nil || conflicts {
 		return err
 	}
-	unlock, locked, err := s.localSidecars.LockItem(ctx, item.ContentID)
+	// The reconcile is best effort: a title another write holds is skipped
+	// and stays a target for the next check, so it waits for no lock.
+	unlock, locked, err := s.localSidecars.TryLockItem(ctx, item.ContentID)
 	if err != nil {
 		return err
 	}
@@ -276,7 +278,8 @@ func (s *MetadataService) reconcileLocalChildren(ctx context.Context, folderID i
 		}
 		return a.episodeNumber - b.episodeNumber
 	})
-	unlock, locked, err := s.localSidecars.LockItem(ctx, seriesID)
+	// Best effort, as for an item.
+	unlock, locked, err := s.localSidecars.TryLockItem(ctx, seriesID)
 	if err != nil {
 		return err
 	}
