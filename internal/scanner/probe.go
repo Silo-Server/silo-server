@@ -19,6 +19,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/lang"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
@@ -118,6 +119,10 @@ func (l probeLimits) packetScan(size int64) time.Duration {
 // and scan loops take a context error for the end of the whole scan.
 var errProbeTimeout = errors.New("ffprobe timed out")
 
+// errUnsupportedFormat reports an ffprobe run that returned a format_name
+// outside the containers Silo catalogs (mediacontainer.AdmitsFormat).
+var errUnsupportedFormat = errors.New("ffprobe reported an unadmitted container format")
+
 // probeTimedOut reports whether runCtx, made from ctx with an ffprobe run's
 // deadline, expired while ctx was still live: the run was killed at its own
 // deadline, not canceled by the caller.
@@ -180,8 +185,11 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		"-show_format",
 		"-show_streams",
 		"-show_chapters",
-		filePath,
 	})
+	if !fspath.IsRelayed(filePath) {
+		args = append(args, "-protocol_whitelist", "file", "-format_whitelist", mediacontainer.FormatWhitelist())
+	}
+	args = append(args, filePath)
 	cmd := fspath.CommandContext(probeCtx, ffprobePath, args...)
 	cmd.WaitDelay = limits.waitDelay
 
@@ -197,6 +205,9 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 	var raw ffprobeOutput
 	if err := json.Unmarshal(output, &raw); err != nil {
 		return nil, fmt.Errorf("ffprobe JSON parse failed for %s: %w", filePath, err)
+	}
+	if !mediacontainer.AdmitsFormat(raw.Format.FormatName) {
+		return nil, fmt.Errorf("%w: %s (%q)", errUnsupportedFormat, filePath, raw.Format.FormatName)
 	}
 	if demuxer := guessedContainerDemuxer(raw.Format, filePath); demuxer != "" {
 		if err := confirmContainer(ctx, ffprobePath, filePath, demuxer, raw.Format, limits); err != nil {
@@ -316,7 +327,14 @@ const probeWideFormatBytes = "5242880"
 func runFormatProbe(ctx context.Context, ffprobePath, filePath string, limits probeLimits, inputOptions ...string) ([]byte, error) {
 	runCtx, cancel := context.WithTimeout(ctx, limits.probe)
 	defer cancel()
-	args := append(slices.Clone(inputOptions), "-v", "error", "-print_format", "json", "-show_entries", "format=format_name,probe_score", filePath)
+	args := append(slices.Clone(inputOptions), "-v", "error", "-print_format", "json", "-show_entries", "format=format_name,probe_score")
+	if !fspath.IsRelayed(filePath) {
+		args = append(args, "-protocol_whitelist", "file")
+		if !slices.Contains(inputOptions, "-f") {
+			args = append(args, "-format_whitelist", mediacontainer.FormatWhitelist())
+		}
+	}
+	args = append(args, filePath)
 	cmd := fspath.CommandContext(runCtx, ffprobePath, args...)
 	cmd.WaitDelay = limits.waitDelay
 	output, err := cmd.Output()
@@ -357,6 +375,8 @@ func IsProbeRejection(ctx context.Context, filePath string, err error) bool {
 	switch {
 	case errors.Is(err, errTruncatedMedia):
 		// checkMediaReachesEnd already ruled out a read error ffprobe reported.
+	case errors.Is(err, errUnsupportedFormat):
+		// ffprobe read the file and reported a container Silo does not catalog.
 	case !errors.As(err, &exitErr):
 		return false
 	default:

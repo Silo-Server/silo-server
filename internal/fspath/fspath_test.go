@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 )
 
 func TestEncodePreservesPathStructure(t *testing.T) {
@@ -394,5 +397,72 @@ func TestFFConcatFileURLQuotesForFFconcat(t *testing.T) {
 		if got, err := FFConcatFileURL(input); err == nil {
 			t.Errorf("FFConcatFileURL(%q) = %q, want an error", input, got)
 		}
+	}
+}
+
+func TestCommandContextRestrictsLocalMediaInputs(t *testing.T) {
+	wl := strings.Join(mediacontainer.Demuxers(), ",")
+	localGuard := []string{"-protocol_whitelist", "file", "-format_whitelist", wl}
+
+	cases := []struct {
+		name   string
+		binary string
+		args   []string
+		want   []string
+	}{
+		{
+			name:   "ffmpeg local input",
+			binary: "/usr/bin/ffmpeg",
+			args:   []string{"-v", "error", "-i", "/library/movie.mkv", "-f", "null", "-"},
+			want:   append(append([]string{"-v", "error"}, localGuard...), "-i", "/library/movie.mkv", "-f", "null", "-"),
+		},
+		{
+			name:   "ffprobe positional input keeps leading flags first",
+			binary: "/usr/bin/ffprobe",
+			args:   []string{"-read_intervals", "0%1", "-v", "error", "-print_format", "json", "/library/movie.mkv"},
+			want:   append(append([]string{"-read_intervals", "0%1", "-v", "error", "-print_format", "json"}, localGuard...), "/library/movie.mkv"),
+		},
+		{
+			name:   "explicit format_whitelist is preserved without duplication",
+			binary: "/usr/bin/ffmpeg",
+			args:   []string{"-protocol_whitelist", "file", "-format_whitelist", "ass", "-i", "/library/sub.ass", "-f", "webvtt", "pipe:1"},
+			want:   []string{"-protocol_whitelist", "file", "-format_whitelist", "ass", "-i", "/library/sub.ass", "-f", "webvtt", "pipe:1"},
+		},
+		{
+			name:   "multi-input guards only unguarded local file",
+			binary: "/usr/bin/ffmpeg",
+			args:   []string{"-f", "lavfi", "-i", "color=c=black:s=16x16", "-i", "/library/movie.mkv", "-f", "null", "-"},
+			want:   append(append([]string{"-f", "lavfi", "-i", "color=c=black:s=16x16"}, localGuard...), "-i", "/library/movie.mkv", "-f", "null", "-"),
+		},
+		{
+			name:   "ffprobe option value without path is untouched",
+			binary: "/usr/bin/ffprobe",
+			args:   []string{"-v", "error"},
+			want:   []string{"-v", "error"},
+		},
+		{
+			name:   "pipe input is untouched",
+			binary: "/usr/bin/ffmpeg",
+			args:   []string{"-f", "concat", "-i", "pipe:0", "-f", "null", "-"},
+			want:   []string{"-f", "concat", "-i", "pipe:0", "-f", "null", "-"},
+		},
+		{
+			name:   "non-ffmpeg binary is untouched",
+			binary: "cat",
+			args:   []string{"/library/movie.mkv"},
+			want:   []string{"/library/movie.mkv"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := CommandContext(t.Context(), tc.binary, tc.args...)
+			if !slices.Equal(cmd.Args[1:], tc.want) {
+				t.Fatalf("argv =\n  %q\nwant:\n  %q", cmd.Args[1:], tc.want)
+			}
+			if cmd.Env != nil {
+				t.Fatalf("local command unexpectedly rewrote Env")
+			}
+		})
 	}
 }

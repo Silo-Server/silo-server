@@ -23,6 +23,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/playback/keyframes"
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
 
@@ -435,9 +436,10 @@ func findRemuxIDRPrimer(filePath string, origin float64) *remuxIDRPrimer {
 // parses, so they never fall just before the keyframe they name.
 func (p *remuxIDRPrimer) concatList() string {
 	format := func(seconds float64) string { return strconv.FormatFloat(math.Ceil(seconds*1e6)/1e6, 'f', 6, 64) }
+	entryOpts := mediacontainer.LocalConcatEntryOptions()
 	return "ffconcat version 1.0\n" +
-		"file " + p.fileURL + "\ninpoint " + format(p.firstPTS) + "\noutpoint " + format(p.firstPTS+remuxIDRPrimerSeconds) + "\n" +
-		"file " + p.fileURL + "\ninpoint " + format(p.anchorPTS) + "\n"
+		"file " + p.fileURL + "\n" + entryOpts + "inpoint " + format(p.firstPTS) + "\noutpoint " + format(p.firstPTS+remuxIDRPrimerSeconds) + "\n" +
+		"file " + p.fileURL + "\n" + entryOpts + "inpoint " + format(p.anchorPTS) + "\n"
 }
 
 // RemuxStreamOriginQueryParam is the query parameter a seeked progressive
@@ -474,7 +476,7 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 	audioInput := 0
 	if primer != nil {
 		args = append(args, inputFlags...)
-		args = append(args, "-f", "concat", "-safe", "0", "-protocol_whitelist", "file,pipe", "-i", "pipe:0")
+		args = append(args, ffmpegProtocolWhitelistArg, "file,pipe", ffmpegFormatWhitelistArg, ffmpegConcatDemuxer, "-f", ffmpegConcatDemuxer, "-safe", "0", "-i", "pipe:0")
 		audioInput = 1
 	}
 	args = append(args, inputFlags...)
@@ -500,6 +502,9 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		args = append(args, "-threads", "1")
 	}
 
+	if !fspath.IsRelayed(filePath) {
+		args = append(args, localMediaInputRestrictions()...)
+	}
 	args = append(args, "-i", filePath)
 
 	// Strip metadata/chapters and skip subtitle/data streams — the remux
