@@ -768,7 +768,10 @@ began in time may run longer.
 
 The playback delivery routes (`getPlaybackMedia`, `getPlaybackManifest`, `getPlaybackSegment`,
 `getPlaybackSubtitle` and the HEAD forms of the media, manifest and subtitle routes) accept the plan's signed stream reference `st` the
-same way, for a receiver such as a Google Cast device that is handed only the plan URL. A request
+same way, for a receiver such as a Google Cast device that is handed only the plan URL. So do
+`getPlaybackManifestByReference`, `headPlaybackManifestByReference` and
+`getPlaybackSegmentByReference`, the HLS routes that carry `st` as a path segment instead of a
+query parameter. A request
 with an `Authorization` header or a `token` parameter takes the account path unchanged. Without
 either, a valid `st` that names a playback session (not a download, theme song or bandwidth
 probe) and the session in the path authorizes the request as its account, with the account's

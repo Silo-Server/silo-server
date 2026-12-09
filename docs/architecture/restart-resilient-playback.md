@@ -608,7 +608,8 @@ NATIVE  (HLS → path segment, so relative segment URIs inherit it; direct → q
    manifest : GET /playback/transcode/{sid}/st/<JWT>/master.m3u8
    segment  : GET /playback/transcode/{sid}/st/<JWT>/segment/seg_00042.m4s   ← relative URI resolved by the player
    direct   : GET /stream/{sid}?st=<JWT>
-   (an older ?st= HLS URL still works: its manifest echoes RawQuery onto every segment URI)
+   (an attempt that listed hls_variable_substitution_v1 keeps ?st= on its HLS URL, and an older
+    ?st= HLS URL still works: its manifest echoes RawQuery onto every segment URI)
 
 PROXY/NODE  (capability URL → path segment; survives a query-stripping hop)
    GET {proxy}/stream/transcode/{JWT}/master.m3u8     → relative segment URIs inherit {JWT}
