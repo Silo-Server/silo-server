@@ -2458,7 +2458,14 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 	}
 	h.touchSessionActivity(sessionID)
 
-	manifest, err := transcodeSession.BuildPlaybackManifest("segment/", r.URL.RawQuery)
+	rawQuery := r.URL.RawQuery
+	if chi.URLParam(r, streamTokenParam) != "" {
+		// The token rides the path, which the playlist's relative URIs
+		// inherit. A copy in the query, such as one a sender appends to the
+		// plan URL, would otherwise be repeated on every URI.
+		rawQuery = playback.WithoutQueryParam(rawQuery, streamTokenParam)
+	}
+	manifest, err := transcodeSession.BuildPlaybackManifest("segment/", rawQuery)
 	if errors.Is(err, playback.ErrManifestQueryTooLong) {
 		writeError(w, http.StatusBadRequest, "bad_request", "Playlist request query is too long")
 		return

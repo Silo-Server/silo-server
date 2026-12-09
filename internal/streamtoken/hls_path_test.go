@@ -1,6 +1,9 @@
 package streamtoken
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // The log redactor must find the token wherever the URL builder puts it, so
 // the two cannot drift apart.
@@ -10,6 +13,15 @@ func TestRedactHLSReferencePathFindsBuiltToken(t *testing.T) {
 		path := "/api/v2" + HLSReferencePath("sess-1", token) + tail
 		if got, want := RedactHLSReferencePath(path, "[redacted]"), "/api/v2/playback/transcode/sess-1/st/[redacted]"+tail; got != want {
 			t.Errorf("RedactHLSReferencePath(%q) = %q, want %q", path, got, want)
+		}
+	}
+	// A padded path matches no route, so only its shape names the token.
+	for _, path := range []string{
+		"/api/v2/playback/transcode/sess-1//st/" + token + "/missing",
+		"/api/v2/playback//transcode/sess-1/./st//" + token,
+	} {
+		if got := RedactHLSReferencePath(path, "[redacted]"); strings.Contains(got, token) {
+			t.Errorf("RedactHLSReferencePath(%q) = %q, want the token redacted", path, got)
 		}
 	}
 	for _, path := range []string{

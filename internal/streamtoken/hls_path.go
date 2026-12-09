@@ -21,15 +21,23 @@ func HLSReferencePath(sessionID, token string) string {
 // RedactHLSReferencePath replaces the token segment of a path-reference HLS
 // path (HLSReferencePath, with or without the API prefix and whatever follows
 // it) with replacement. It goes by the path's shape alone, so it also covers a
-// request no route matched, whose path no route parameter names.
+// request no route matched, whose path no route parameter names. Empty and "."
+// segments are skipped when matching the shape: a path padded with them
+// matches no route, but a log still records it.
 func RedactHLSReferencePath(path, replacement string) string {
-	if !strings.Contains(path, "/playback/transcode/") {
+	if !strings.Contains(path, "transcode") {
 		return path
 	}
 	segments := strings.Split(path, "/")
-	for i := 0; i+4 < len(segments); i++ {
-		if segments[i] == "playback" && segments[i+1] == "transcode" && segments[i+3] == HLSPathSegment && segments[i+4] != "" {
-			segments[i+4] = replacement
+	named := make([]int, 0, len(segments))
+	for i, segment := range segments {
+		if segment != "" && segment != "." {
+			named = append(named, i)
+		}
+	}
+	for j := 0; j+4 < len(named); j++ {
+		if segments[named[j]] == "playback" && segments[named[j+1]] == "transcode" && segments[named[j+3]] == HLSPathSegment {
+			segments[named[j+4]] = replacement
 		}
 	}
 	return strings.Join(segments, "/")

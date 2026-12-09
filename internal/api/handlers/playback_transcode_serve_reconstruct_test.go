@@ -106,6 +106,17 @@ func TestTranscodeServeReconstructsFromAPathToken(t *testing.T) {
 	if strings.Contains(body, token) || strings.Contains(body, streamTokenParam+"=") || !strings.Contains(body, "segment/") {
 		t.Fatalf("playlist repeats the token or lists no segments:\n%s", body)
 	}
+
+	// A sender that appends its own ?st= to the plan URL gets it dropped from
+	// the playlist; other parameters still reach every URI.
+	rec = httptest.NewRecorder()
+	handler.HandleGetTranscodeManifest(rec, playbackTestRequest(http.MethodGet,
+		"/api/v2"+transcodeManifestURL(live.ID, token, false)+"?st=appended&token=account",
+		nil, map[string]string{"session_id": live.ID, streamTokenParam: token}))
+	body = rec.Body.String()
+	if rec.Code != http.StatusOK || strings.Contains(body, "appended") || !strings.Contains(body, "token=account") {
+		t.Fatalf("status = %d, want the query st dropped and token kept:\n%s", rec.Code, body)
+	}
 }
 
 // Without session affinity, a replica can keep the copy of a session it
