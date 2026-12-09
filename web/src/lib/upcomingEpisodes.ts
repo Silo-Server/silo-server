@@ -60,33 +60,25 @@ export function groupMissingRuns<T extends { episode_number: number }>(
   );
 }
 
-export interface GhostImage {
-  url?: string;
-  thumbhash?: string;
-}
-
-export type GhostArtwork =
-  | { kind: "still" | "season" | "series"; url: string; thumbhash: string }
+export type UnavailableArtwork =
+  | { kind: "still" | "season" | "series"; url: string }
   | { kind: "blank" };
 
 /**
- * The art a ghost card shows: the episode's own still, then the season poster,
- * then the show poster, then nothing. A still the server filled in from series
- * artwork (still_is_episode_still false) does not count as the episode's own.
+ * The art an upcoming or missing episode's card shows: the episode's own
+ * still, then the season poster, then the show poster, then nothing. A still
+ * the server filled in from series artwork (still_is_episode_still false) does
+ * not count as the episode's own.
  */
-export function ghostArtwork(
+export function unavailableArtwork(
   episode: EpisodeListItem,
-  seasonPoster: GhostImage,
-  seriesPoster: GhostImage,
-): GhostArtwork {
+  seasonPosterUrl: string | undefined,
+  seriesPosterUrl: string | undefined,
+): UnavailableArtwork {
   if (episode.still_url && episode.still_is_episode_still !== false) {
-    return { kind: "still", url: episode.still_url, thumbhash: episode.still_thumbhash ?? "" };
+    return { kind: "still", url: episode.still_url };
   }
-  if (seasonPoster.url) {
-    return { kind: "season", url: seasonPoster.url, thumbhash: seasonPoster.thumbhash ?? "" };
-  }
-  if (seriesPoster.url) {
-    return { kind: "series", url: seriesPoster.url, thumbhash: seriesPoster.thumbhash ?? "" };
-  }
+  if (seasonPosterUrl) return { kind: "season", url: seasonPosterUrl };
+  if (seriesPosterUrl) return { kind: "series", url: seriesPosterUrl };
   return { kind: "blank" };
 }
