@@ -1819,6 +1819,7 @@ func fixtureCases() []fixtureCase {
 		method:   http.MethodGet, path: "/api/v2/profiles/avatar-catalog", headers: bearer(memberToken),
 		status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AvatarCatalog"})
 	cases = append(cases, adminSubtitleJobFixtureCases()...)
+	cases = append(cases, unavailableEpisodesFixtureCases()...)
 	return cases
 }
 
