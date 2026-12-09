@@ -50064,7 +50064,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac会在接下来的一小时内持续重试。"
+      "value": "Mac会持续重试，直到此配对过期。"
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

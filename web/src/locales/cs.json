@@ -68450,7 +68450,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac to bude během příští hodiny zkoušet dál."
+      "value": "Mac to bude zkoušet dál, dokud platnost tohoto párování nevyprší."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

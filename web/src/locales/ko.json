@@ -50128,7 +50128,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac이 앞으로 1시간 동안 계속 다시 시도해요."
+      "value": "이 페어링이 만료될 때까지 Mac이 계속 다시 시도해요."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

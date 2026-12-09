@@ -49784,7 +49784,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Macは今後1時間、再試行を続けます。"
+      "value": "Macはこのペアリングの有効期限が切れるまで再試行を続けます。"
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

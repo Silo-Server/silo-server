@@ -61831,7 +61831,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Le Mac continue d’essayer pendant l’heure qui suit."
+      "value": "Le Mac continue d’essayer jusqu’à l’expiration de cette association."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

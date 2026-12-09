@@ -23377,7 +23377,7 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision, or null
        */
       last_health_check: string | null;
-      /** @description Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, and artifacts members. Read GET /api/v2/admin/nodes/summary resources for the typed, path-free form. */
+      /** @description Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, artifacts, and path_mappings members; path_mappings is {count, missing, denied, fingerprint}, where missing lists the positions in path_mappings of the folders that were absent or did not answer at the node's last look, denied those it sees but may not read, and fingerprint names the list the node checked; it is stored only while it describes the node's current path_mappings. GET /api/v2/admin/nodes/summary resources gives system, gpu, attribution and sampled_at in a typed, path-free form; the other members, path_mappings among them, appear only here. */
       last_stats?: unknown;
       /** Format: int64 */
       max_bandwidth_kbps: number | null;
@@ -23388,6 +23388,8 @@ export interface components {
       network_access?: {
         [key: string]: components["schemas"]["AdminNodeNetworkAccess"];
       };
+      /** @description Where this transcode node reads folders of the API servers' library paths with local source access (see createAdminNode). Absent when it has none, and on proxies. */
+      path_mappings?: components["schemas"]["AdminNodePathMapping"][];
       physical_gpu_keys?: string[];
       /** @description Client-facing node address as configured; not validated as a URI */
       public_url?: string;
@@ -23414,6 +23416,8 @@ export interface components {
       mac_pairing: boolean;
       /** @description Transcode nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows. */
       node_keys: boolean;
+      /** @description Transcode nodes can read the library from a mount at other paths than the API servers': path_mappings on node rows and in the create and update bodies. */
+      path_mappings: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /** @description Transcode nodes can read source media through the API servers instead of a library mount: source_access on node rows and in the create and update bodies. */
@@ -23433,6 +23437,8 @@ export interface components {
       /** Format: int64 */
       max_jobs?: number | null;
       name: string;
+      /** @description Where this transcode node reads folders of the API servers' library paths, for a node with local source access whose library mount sits elsewhere, such as a Mac that mounts the library's SMB share under /Volumes. The longest server_path that covers a file's path is replaced by its node_path; a path no mapping covers is read as it is. Ignored while the node reads through the API servers (source_access core). At most 32; a proxy accepts none. Requires the path_mappings node capability. */
+      path_mappings?: components["schemas"]["AdminNodePathMapping"][];
       /** Format: uri-reference */
       public_url?: string;
       /**
@@ -23576,6 +23582,12 @@ export interface components {
        * @enum {string}
        */
       state: "pending" | "redeemed" | "confirmed" | "failed" | "expired" | "revoked";
+    };
+    AdminNodePathMapping: {
+      /** @description The same folder on the transcode node, such as /Volumes/media. */
+      node_path: string;
+      /** @description A folder of the library as the API servers' paths name it, such as /mnt/media. */
+      server_path: string;
     };
     AdminNodeReloadOutputBody: {
       results: components["schemas"]["AdminNodeReloadResult"][];
@@ -23732,6 +23744,8 @@ export interface components {
       /** Format: int64 */
       max_jobs?: number;
       name?: string;
+      /** @description Replaces this transcode node's path mappings (see the create body); an empty list or null removes them. Applies to jobs the node starts after the change. Requires the path_mappings node capability. */
+      path_mappings?: components["schemas"]["AdminNodePathMapping"][] | null;
       /** Format: uri-reference */
       public_url?: string | null;
       /**

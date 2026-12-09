@@ -62123,7 +62123,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "El Mac continuarà provant-ho durant l’hora següent."
+      "value": "El Mac continua provant-ho fins que caduca aquesta vinculació."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

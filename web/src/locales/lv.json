@@ -62990,7 +62990,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac dators turpinās mēģināt nākamo stundu."
+      "value": "Mac dators turpinās mēģināt, līdz beigsies šīs savienošanas pārī derīguma termiņš."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

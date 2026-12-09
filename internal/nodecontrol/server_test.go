@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -77,7 +78,7 @@ func TestConfigServesTheNodesDocument(t *testing.T) {
 		Subtitles: SubtitlesConfig{SyncNodeCapacity: 3},
 		Logging:   LoggingConfig{Level: "debug", Format: "json", Quiet: "scanner", CaptureLevel: "warn"},
 	}
-	if doc.NodeConfigBody != want {
+	if !reflect.DeepEqual(doc.NodeConfigBody, want) {
 		t.Fatalf("document\n%+v\nwant\n%+v", doc.NodeConfigBody, want)
 	}
 	if bytes.Contains(f.serve(7, key, http.MethodGet, PathConfig, nil, nil).Body.Bytes(), []byte("must-never-reach-a-node")) {

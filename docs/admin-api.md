@@ -414,6 +414,7 @@ freshness or worker protocol compatibility.
 | `key_issued` | bool | A node key has been issued to this transcode node. The key itself is shown only in the response that issues it. Always `false` on a proxy. See [node keys](#node-keys). |
 | `deployment_managed` | bool | The API servers' deployment configuration (`SILO_TRANSCODE_NODES`) lists this transcode node and supplies its key. Key issue and delete refuse it with `409 node_deployment_managed`. See [node keys](#node-keys). |
 | `source_access` | string | How this transcode node reads source media: `local` through its own library mount at the API servers' paths, `core` over HTTP from the API servers. Omitted on a proxy. See [node source access](#node-source-access). |
+| `path_mappings` | object[] | Where this transcode node reads library folders it mounts at other paths than the API servers: `server_path` and `node_path` pairs. Omitted when it has none, and on a proxy. See [node path mappings](#node-path-mappings). |
 | `env_managed` | string[] | Fields the node declared from its environment, which the update refuses to change. See [node-declared configuration](#node-declared-configuration). |
 | `active_jobs`, `egress_kbps` | int | Last health-reported load. `egress_kbps` is a rolling average and is currently non-zero for proxy nodes only. |
 | `group` | string \| null | Co-location group. A group is only eligible while every enabled member is healthy. |
@@ -445,8 +446,9 @@ the configuration tag. In place of the opaque `last_stats` it carries
 `resources`: the node's last sample in the shape of
 [`GET /api/v2/admin/system/resources`](#get-apiv2adminsystemresources)
 (`sampled_at`, `system`, `gpu`, `attribution`), without mount paths, build
-identity or download-storage measurements. `resources` is absent when the node
-reported no sample. Scoped API keys read nodes only through this operation.
+identity, download-storage measurements or the `path_mappings` report.
+`resources` is absent when the node reported no sample. Scoped API keys read
+nodes only through this operation.
 
 ### Acceleration overrides
 
@@ -648,6 +650,20 @@ ancestor cgroup outside its namespace), so `cpu_pct`, `cores`, `load1`, and the
 memory fields below read as the bare-metal host's totals unless the deployment
 bind-mounts lxcfs's virtualized `/proc` files in — see
 [Node resource sampling](architecture/observability.md#node-resource-sampling).
+
+`last_stats.path_mappings`, on a transcode node with path mappings and `local`
+source access: `count`, how many mappings the node reads with; `missing`, the
+positions in its `path_mappings` of the folders that were absent or did not answer
+at its last look; `denied`, the positions of those it sees but may not read; and
+`fingerprint`, which names the list the node checked. The node starts a look when
+its last is 30 seconds old, but a look with folders that do not answer takes up
+to five seconds for each, so the report can be older than the sample. Positions,
+not paths, because the node's health route takes no credential. The server stores
+the report only while it describes the node's current `path_mappings`, so it is
+absent for a while after a change. A missing folder is usually a share the
+node's host has not mounted; a denied one has file permissions the node's user
+lacks or, on a Mac, a network volume nobody has allowed the node to read in System
+Settings > Privacy & Security > Files & Folders.
 
 `last_stats.system`:
 
@@ -924,11 +940,11 @@ selection, which is round-robin and does no GPU work.
 
 `createAdminNode` registers a node. It requires an acting administrator, is
 demo-restricted, and does not contact the worker. Body: `name`, `type` (`proxy` or `transcode`), `url`, and the
-optional `public_url`, `group`, `max_jobs`, `max_bandwidth_kbps` and
-`source_access`. A non-positive cap and an empty group mean "unlimited" and
-"ungrouped"; an empty `public_url` means clients use `url`; an omitted
-`source_access` means `local`, and a proxy accepts only `local`
-(`422 validation_failed` otherwise).
+optional `public_url`, `group`, `max_jobs`, `max_bandwidth_kbps`,
+`source_access` and `path_mappings`. A non-positive cap and an empty group mean
+"unlimited" and "ungrouped"; an empty `public_url` means clients use `url`; an
+omitted `source_access` means `local`, and a proxy accepts only `local` and no
+path mappings (`422 validation_failed` otherwise).
 
 `201 Created` with the created node and its `ETag`, in the same shape as one list
 entry (with no capability fields yet: nothing has been fetched). The URL is the
@@ -980,7 +996,9 @@ prepared again and cached ones are dropped. See
 
 `source_access` (`local` or `core`) is writable here for a transcode node; a
 proxy accepts only `local`, and anything else is `422 validation_failed`. See
-[node source access](#node-source-access).
+[node source access](#node-source-access). `path_mappings` replaces the node's
+list; an empty list or `null` removes it. See
+[node path mappings](#node-path-mappings).
 
 Capability fields are not writable here. They are owned by the health sweep,
 because only the node can say what hardware it has.
@@ -1004,6 +1022,35 @@ their mode. `GET /api/v2/admin/nodes/capabilities` advertises
 `source_access: true` when the server takes the field.
 [Transcode nodes: core source access](architecture/transcode-nodes.md#core-source-access)
 describes the design.
+
+### Node path mappings
+
+A transcode node with `local` source access can mount the library at other
+paths than the API servers, such as a Mac that mounts the library's SMB share
+under `/Volumes`. Its `path_mappings` list the folders it reads elsewhere:
+
+```json
+"path_mappings": [{"server_path": "/mnt/media", "node_path": "/Volumes/media"}]
+```
+
+For each job the node replaces the longest `server_path` that covers the
+approved file's path with that mapping's `node_path`. A mapping covers its
+folder and everything under it, so `/mnt/media` does not cover `/mnt/media2`;
+a path no mapping covers is read as it is. Both paths must be absolute, not `/`,
+and at most 1024 bytes, and may not contain the code points U+10FE80 to U+10FEFF,
+which Silo reserves for file names that are not UTF-8 (a folder whose name holds
+one can still lie below a mapping); a `server_path` may appear once, and a node
+holds at most 32 mappings.
+The server stores them trimmed and cleaned (`/Volumes/media/` is
+`/Volumes/media`). They are ignored while the node reads through the API
+servers, and like `source_access` they are stored configuration that applies to
+jobs the node starts after a change. `GET /api/v2/admin/nodes/capabilities`
+advertises `path_mappings: true` when the server takes the field.
+
+A node whose mount does not show a job's file, or that may not read it, under a
+mapping or not, refuses the job and it runs elsewhere. Its health reports the mapped
+folders it cannot see or read, which `last_stats.path_mappings` carries (see
+[`last_stats`](#last_stats)).
 
 ## `DELETE /api/v2/admin/nodes/{id}`
 

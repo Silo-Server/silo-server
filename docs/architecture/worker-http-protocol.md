@@ -133,9 +133,11 @@ node or its configured local fallback while an earlier worker is updated.
 The extractor's 400, 409, 422 and 503 failures use `RemoteExtractErrorResponse`
 JSON. Bearer refusal uses plain-text 401. A missing or refused source grant is
 400 with reason `invalid_request`; a node mount that does not match the grant
-(409), an API the node cannot reach (503), a draining node and a hardware
-re-probe (503) carry reason `transcode_node_unavailable`, which the API's
-chapter client answers by extracting locally under `prefer_transcode_nodes`.
+(409), an API the node cannot reach or a node mount that is not answering
+(503), a draining node and a hardware re-probe (503) carry reason
+`transcode_node_unavailable`, which the API's chapter client answers by
+extracting locally under `prefer_transcode_nodes`. It keeps a file's frames
+off a node for an hour after that node's 409, and after no 503.
 The description retains both media types for the shared statuses. Extraction
 has no durable request identity or replay receipt and is classified
 `non_retryable`; no new retry behavior is added to the existing worker client.
@@ -193,6 +195,19 @@ check of its address) from its last address report until the API puts it in
 service. The Silo Node app shows it instead of "ready"; the API reads its own
 pairing record and ignores the field.
 
+A transcode node with path mappings and local source access carries
+`path_mappings`: `count`, the mappings it reads with; `missing`, the positions
+of the mapped folders that were absent or did not answer at its last background
+check; `denied`, those it sees but may not read; and `fingerprint`, which names
+the list checked (`nodesource.PathMappingsFingerprint`). Positions, not paths,
+because health takes no credential. Health starts a check when the last is 30
+seconds old; a check with folders that do not answer takes up to five seconds
+for each, and health answers with the previous one meanwhile. After its
+mappings change, health leaves `path_mappings` out until a check of the new
+list finishes. The API stores it in `last_stats` only while the fingerprint
+names the node row's current list
+([transcode-nodes.md](transcode-nodes.md#path-mappings)).
+
 Proxy subtitle and attached-font GET routes retain
 `/stream/subtitles/{token}/{track}` and its `/fonts` suffix. The inventory's
 `public` middleware class does not mean anonymous access: the handler verifies
@@ -238,7 +253,7 @@ an MP4 on that node. It requires node bearer authorization and a source grant
 the node opens for the whole preparation. The 64 KiB JSON decoder ignores
 unknown keys and defaults omitted options; a missing or refused grant and
 invalid audio recipes return 400, a node mount that does not match the grant
-409, an API the node cannot reach 503. Tone-map refusals use 422 or 503 with
+409, an API the node cannot reach or a node mount that is not answering 503. Tone-map refusals use 422 or 503 with
 the existing optional execution-error header. Other preparation/publication
 failures use plain-text 500. Success is the owning `downloadprepare.Result` JSON,
 not a native job or admission receipt.
@@ -347,7 +362,8 @@ The retained transcode `POST /transcode/start` decodes the owning
 `TranscodeStartRequest` with ordinary JSON defaults and unknown-key tolerance;
 it does not impose a decoder body bound. `session_id` and `source_grant` are
 required: the node opens the grant (a missing or refused one is 400, a mount
-that does not match 409, an API it cannot reach 503) and runs FFmpeg on the
+that does not match 409, an API it cannot reach or a mount that is not
+answering 503) and runs FFmpeg on the
 approved path, or with core source access its relay URL, never on `input_path`
 (a text burn-in that cannot be staged on a core-access node is 409), keeping the source open for the
 session's life across FFmpeg restarts and seeks. `playback_session_id`,
@@ -546,7 +562,11 @@ exchanges it at `sources/open`, runs FFmpeg only on the path the API approves,
 never on the job's input path field, and renews it while the job runs; a source
 the API stops renewing ends the job. A missing or refused grant answers `400`,
 a node mount that does not show the approved file at its size `409`, and an API
-the node cannot reach `503`. Every API server must see each library file at the
+the node cannot reach or a node mount that is not answering `503`: an open of
+the file that did not return within 15 seconds, or one the node does not start
+while eight opens of other files wait (a hung mount, or macOS asking someone
+whether the node may read a network volume). A mount that is not answering says
+nothing about the file, so it is never `409`. Every API server must see each library file at the
 same path with the same size and modification time, to the microsecond; a
 transcode node with local source access must see it at the same path with the
 same size. A node with core source access runs

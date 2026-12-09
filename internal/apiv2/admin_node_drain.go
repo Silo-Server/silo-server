@@ -33,6 +33,8 @@ type AdminNodeCapabilities struct {
 	// SourceAccess is always true on a server that has the column: the mode
 	// is stored configuration and needs nothing else to be set.
 	SourceAccess bool `json:"source_access" doc:"Transcode nodes can read source media through the API servers instead of a library mount: source_access on node rows and in the create and update bodies."`
+	// PathMappings is stored configuration like SourceAccess.
+	PathMappings bool `json:"path_mappings" doc:"Transcode nodes can read the library from a mount at other paths than the API servers': path_mappings on node rows and in the create and update bodies."`
 	// EnvDeclarations is always true on a server that has the column: a node
 	// declares through its own database write or the node control plane.
 	EnvDeclarations bool `json:"env_declarations" doc:"Nodes can declare their own configuration from their environment: env_managed on node rows names the fields a node declares, and updateAdminNode refuses a change to them with field code managed_by_environment."`
@@ -71,7 +73,7 @@ func registerAdminNodeDrain(reg *Registry) {
 		if reg.deps.AdminNodeDrain == nil {
 			state = StateNotConfigured
 		}
-		return &AdminNodeCapabilitiesOutput{Body: AdminNodeCapabilities{Capability: Capability{State: state}, Drain: true, Summary: reg.deps.AdminNodesRead != nil, NodeKeys: reg.deps.AdminNodeKeys != nil, SourceAccess: reg.deps.AdminNodeConfiguration != nil, EnvDeclarations: reg.deps.AdminNodeConfiguration != nil, DeploymentNodes: reg.deps.AdminNodeKeys != nil && reg.deps.AdminNodeConfiguration != nil,
+		return &AdminNodeCapabilitiesOutput{Body: AdminNodeCapabilities{Capability: Capability{State: state}, Drain: true, Summary: reg.deps.AdminNodesRead != nil, NodeKeys: reg.deps.AdminNodeKeys != nil, SourceAccess: reg.deps.AdminNodeConfiguration != nil, PathMappings: reg.deps.AdminNodeConfiguration != nil, EnvDeclarations: reg.deps.AdminNodeConfiguration != nil, DeploymentNodes: reg.deps.AdminNodeKeys != nil && reg.deps.AdminNodeConfiguration != nil,
 			MacPairing: reg.deps.NodePairings != nil && reg.deps.NodePairings.BinaryAvailable()}}, nil
 	})
 

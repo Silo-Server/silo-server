@@ -50556,7 +50556,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac จะลองต่อไปอีกหนึ่งชั่วโมง"
+      "value": "Mac จะลองใหม่ต่อไปจนกว่าการจับคู่นี้จะหมดอายุ"
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

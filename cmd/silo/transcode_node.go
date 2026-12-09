@@ -207,15 +207,20 @@ func runTranscodeNode() {
 	// Every job's input opens through the core with the grant the job
 	// carries: at the approved path on this node's own mount, or with core
 	// source access over HTTP from the core through a loopback relay. The
-	// mode is read at each open, so a change applies to new jobs.
+	// mode and path mappings are read together at each open, so a change
+	// applies to new jobs.
 	opener := nodesource.NewOpener(client.OpenSource, nil)
-	opener.EnableCoreAccess(nodesource.CoreAccess{Fetch: client.ReadSource, Mode: remote.SourceAccess})
+	opener.EnableCoreAccess(nodesource.CoreAccess{Fetch: client.ReadSource})
+	opener.SetAccess(remote.Access)
 	defer func() { _ = opener.Close() }()
 
 	tracker := nodesessions.NewLocalTracker()
 	streamTelemetry := newNodeStreamTelemetry(nodeName)
 
 	srv := transcodenode.NewServer(remote, tracker)
+	// Health reports mapped folders this node cannot see, such as a share
+	// its host has not mounted; the mappings apply only to local access.
+	srv.CheckPathMappings(func() []nodesource.PathMapping { return remote.Access().PathMappings })
 	applyDeclaredLimits(srv, env.declaration)
 	srv.SetNodeKey(env.nodeKey)
 	srv.SetKeyRejected(remote.KeyRejected)

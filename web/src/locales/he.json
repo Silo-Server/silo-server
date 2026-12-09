@@ -61309,7 +61309,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "ה-Mac ימשיך לנסות במהלך השעה הקרובה."
+      "value": "ה-Mac ממשיך לנסות עד שיפוג תוקף הצימוד הזה."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

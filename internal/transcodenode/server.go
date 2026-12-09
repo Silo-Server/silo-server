@@ -388,6 +388,10 @@ type HealthResponse struct {
 	// shows it instead of "ready"; the core reads its own record. Absent on a
 	// node in service and on one set up by hand.
 	Pairing *PairingStatus `json:"pairing,omitempty"`
+	// PathMappings is the node's last look at the folders its path mappings
+	// name, with local source access; absent without mappings. See
+	// PathMappingsStatus.
+	PathMappings *PathMappingsStatus `json:"path_mappings,omitempty"`
 }
 
 // PairingStatus is a paired node's setup state from its last address report
@@ -452,6 +456,7 @@ type Server struct {
 	keyRejected func() bool
 	// pairing is what health reports as pairing; see SetPairingState.
 	pairing         atomic.Pointer[PairingStatus]
+	pathMappings    *pathMappingsCheck
 	ffmpegSink      playback.FFmpegLogSink
 	prepareProgress prepareProgressRegistry
 	transcodeDir    string
@@ -1645,6 +1650,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		NodeControlVersion: nodepool.NodeControlVersion,
 		KeyRejected:        s.keyRejected != nil && s.keyRejected(),
 		Pairing:            s.pairing.Load(),
+		PathMappings:       s.pathMappings.current(),
 	})
 }
 
@@ -1956,9 +1962,10 @@ func (s *Server) handleChapterThumbnailExtract(w http.ResponseWriter, r *http.Re
 const chapterNodeUnavailable = chapterthumbs.RemoteNodeUnavailableReason
 
 // chapterSourceReason is the reason a chapter extraction's source failure
-// carries, by its status: a mount mismatch (409) or a core this node could not
-// ask (503) is this node unavailable, which the core answers by extracting
-// locally; a missing or refused grant (400) is an invalid request, which it
+// carries, by its status: a mount mismatch (409), or a core this node could
+// not ask or a mount that is not answering (503), is this node unavailable,
+// which the core answers by extracting locally, remembering only a 409 for
+// the file; a missing or refused grant (400) is an invalid request, which it
 // records against the chapter.
 func chapterSourceReason(status int) string {
 	if status == http.StatusServiceUnavailable || status == http.StatusConflict {
@@ -2538,12 +2545,13 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 }
 
 // reconstructSourceError is a rebuild's failure to open the source the core
-// granted: a refused grant or a mount that does not show the source is a
-// session this node cannot rebuild (nil, answered as not found), anything
-// else a core it could not ask.
+// granted: a refused grant, or a mount that does not show the source or is
+// not answering, is a session this node cannot rebuild (nil, answered as not
+// found, so the player plans the stream again rather than waiting on this
+// node's mount), anything else a core it could not ask.
 func reconstructSourceError(ctx context.Context, sessionID, playbackSessionID string, err error) error {
 	slog.WarnContext(ctx, "transcode node reconstruct input unavailable", "component", "transcodenode", "session", sessionID, "playback_session_id", playbackSessionID, "error", err)
-	if sourceRefused(err) || errors.Is(err, nodesource.ErrMountMismatch) {
+	if sourceRefused(err) || errors.Is(err, nodesource.ErrMountMismatch) || errors.Is(err, nodesource.ErrMountUnresponsive) {
 		return nil
 	}
 	return fmt.Errorf("%w: %w", errReconstructUnavailable, err)

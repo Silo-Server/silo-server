@@ -68948,7 +68948,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Komputer Mac ponawia próby przez najbliższą godzinę."
+      "value": "Komputer Mac ponawia próby, dopóki to parowanie nie wygaśnie."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

@@ -55732,7 +55732,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Din Mac fortsätter att försöka under den kommande timmen."
+      "value": "Din Mac fortsätter att försöka tills den här parkopplingen går ut."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

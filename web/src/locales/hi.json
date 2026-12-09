@@ -55408,7 +55408,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac अगले एक घंटे तक कोशिश करता रहेगा।"
+      "value": "Mac तब तक कोशिश करता रहता है, जब तक इस पेयरिंग की समय-सीमा खत्म नहीं हो जाती।"
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

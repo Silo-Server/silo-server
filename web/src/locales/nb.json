@@ -55840,7 +55840,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Macen fortsetter å prøve den neste timen."
+      "value": "Macen fortsetter å prøve til denne sammenkoblingen utløper."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

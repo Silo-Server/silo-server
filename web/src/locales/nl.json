@@ -55524,7 +55524,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "De Mac blijft het het komende uur proberen."
+      "value": "De Mac blijft het proberen tot deze koppeling verloopt."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [

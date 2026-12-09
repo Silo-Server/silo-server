@@ -62043,7 +62043,7 @@
   "web.admin.nodes.addMac.status.retrying": [
     {
       "type": 0,
-      "value": "Mac-ul continuă să încerce în următoarea oră."
+      "value": "Mac-ul continuă să încerce până când expiră această asociere."
     }
   ],
   "web.admin.nodes.addMac.status.revoked": [
