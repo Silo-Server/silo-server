@@ -1,6 +1,7 @@
 package abs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -373,6 +374,18 @@ func hlsPlaylist(duration float64) []byte {
 	return []byte(b.String())
 }
 
+// hasRangeOrPrecondition reports whether a playlist request carries a Range
+// or a precondition the playlist can fail or satisfy. The playlist has no
+// ETag, so an If-None-Match listing tags never matches, and only "*" does.
+func hasRangeOrPrecondition(r *http.Request) bool {
+	for _, field := range [...]string{"Range", "If-Match", "If-Unmodified-Since", "If-Modified-Since"} {
+		if r.Header.Get(field) != "" {
+			return true
+		}
+	}
+	return strings.TrimSpace(r.Header.Get("If-None-Match")) == "*"
+}
+
 // hlsLastSegment is the number of the playlist's last segment.
 func hlsLastSegment(duration float64) int {
 	return int(math.Ceil(duration/hlsSegmentSeconds)) - 1
@@ -438,21 +451,20 @@ func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 		}
 		h.hls.warm(ctx, sess, files)
 		header := w.Header()
+		header.Set("Content-Type", hlsPlaylistMimeType)
 		header.Set("Cache-Control", hlsCacheControl+", no-transform")
-		header.Add("Vary", "Accept-Encoding")
+		httpstream.AddVary(header, "Accept-Encoding")
+		playlist := hlsPlaylist(duration)
+		if hasRangeOrPrecondition(r) {
+			// http.ServeContent answers these (206, 304, 412) on the
+			// uncompressed playlist, as Audiobookshelf does.
+			http.ServeContent(w, r, hlsPlaylistName, sess.StartedAt, bytes.NewReader(playlist))
+			return
+		}
 		if modTime := sess.StartedAt; !modTime.IsZero() && !modTime.Equal(time.Unix(0, 0)) {
 			header.Set("Last-Modified", modTime.UTC().Format(http.TimeFormat))
-			if r.Header.Get("If-None-Match") == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-				if ims := r.Header.Get("If-Modified-Since"); ims != "" {
-					if t, err := http.ParseTime(ims); err == nil && !modTime.Truncate(time.Second).After(t) {
-						w.WriteHeader(http.StatusNotModified)
-						return
-					}
-				}
-			}
 		}
-		header.Set("Content-Type", hlsPlaylistMimeType)
-		playback.WriteHLSManifest(w, r, hlsPlaylist(duration))
+		playback.WriteHLSManifest(w, r, playlist)
 		return
 	}
 

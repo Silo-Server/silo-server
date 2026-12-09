@@ -165,23 +165,20 @@ func TestABSHLSSweepEndsIdleTranscodes(t *testing.T) {
 	}
 }
 
-func TestABSHLSPlaylistCompressesAndRevalidates(t *testing.T) {
+func TestABSHLSPlaylistCompressesAndKeepsHTTPSemantics(t *testing.T) {
 	fx := newHLSFixture(t, nil, 600, 600)
 	sid, _ := fx.play(t, `{"supportedMimeTypes":["audio/mpeg"]}`)["id"].(string)
 	wantRaw := hlsPlaylist(1200)
 
 	rawClient := &http.Client{Transport: &http.Transport{DisableCompression: true}}
-	do := func(method, accept, ims string) (int, http.Header, []byte) {
+	do := func(method string, header ...string) (int, http.Header, []byte) {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), method, fx.server.URL+"/hls/"+sid+"/output.m3u8", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if accept != "" {
-			req.Header.Set("Accept-Encoding", accept)
-		}
-		if ims != "" {
-			req.Header.Set("If-Modified-Since", ims)
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
 		}
 		resp, err := rawClient.Do(req)
 		if err != nil {
@@ -195,8 +192,7 @@ func TestABSHLSPlaylistCompressesAndRevalidates(t *testing.T) {
 		return resp.StatusCode, resp.Header, body
 	}
 
-	// Browser/zstd request gets compressed payload + Last-Modified + Cache-Control + Content-Length.
-	status, header, body := do(http.MethodGet, "gzip, deflate, br, zstd", "")
+	status, header, body := do(http.MethodGet, "Accept-Encoding", "gzip, deflate, br, zstd")
 	if status != http.StatusOK || header.Get("Content-Encoding") != "zstd" {
 		t.Fatalf("zstd GET = %d enc=%q", status, header.Get("Content-Encoding"))
 	}
@@ -223,8 +219,7 @@ func TestABSHLSPlaylistCompressesAndRevalidates(t *testing.T) {
 		t.Fatalf("decoded zstd playlist mismatch: %v", err)
 	}
 
-	// Gzip-only client (AVPlayer / ExoPlayer) gets gzip + matching HEAD Content-Length.
-	gzStatus, gzHeader, gzBody := do(http.MethodGet, "gzip", "")
+	gzStatus, gzHeader, gzBody := do(http.MethodGet, "Accept-Encoding", "gzip")
 	if gzStatus != http.StatusOK || gzHeader.Get("Content-Encoding") != "gzip" {
 		t.Fatalf("gzip GET = %d enc=%q", gzStatus, gzHeader.Get("Content-Encoding"))
 	}
@@ -238,28 +233,38 @@ func TestABSHLSPlaylistCompressesAndRevalidates(t *testing.T) {
 		t.Fatalf("decoded gzip playlist mismatch: %v", err)
 	}
 
-	headStatus, headHeader, headBody := do(http.MethodHead, "gzip", "")
+	headStatus, headHeader, headBody := do(http.MethodHead, "Accept-Encoding", "gzip")
 	if headStatus != http.StatusOK || len(headBody) != 0 || headHeader.Get("Content-Length") != strconv.Itoa(len(gzBody)) {
 		t.Fatalf("HEAD = %d body=%d cl=%q (want 200 empty cl=%d)", headStatus, len(headBody), headHeader.Get("Content-Length"), len(gzBody))
 	}
 
-	// Matching If-Modified-Since returns 304 Not Modified with preserved validators.
-	notModStatus, notModHeader, notModBody := do(http.MethodGet, "zstd", lastMod)
-	if notModStatus != http.StatusNotModified || len(notModBody) != 0 {
-		t.Fatalf("If-Modified-Since(%q) = %d body=%d, want 304 empty", lastMod, notModStatus, len(notModBody))
-	}
-	if notModHeader.Get("Last-Modified") != lastMod || notModHeader.Get("Vary") != "Accept-Encoding" || notModHeader.Get("Cache-Control") != hlsCacheControl+", no-transform" {
-		t.Fatalf("304 headers = %v", notModHeader)
-	}
-
-	// Older If-Modified-Since returns 200.
+	// Range and preconditions keep the answers Audiobookshelf gives them.
 	parsedMod, err := http.ParseTime(lastMod)
 	if err != nil {
 		t.Fatal(err)
 	}
-	staleStatus, _, _ := do(http.MethodGet, "gzip", parsedMod.Add(-time.Minute).UTC().Format(http.TimeFormat))
-	if staleStatus != http.StatusOK {
-		t.Fatalf("older If-Modified-Since = %d, want 200", staleStatus)
+	earlier := parsedMod.Add(-time.Minute).UTC().Format(http.TimeFormat)
+	for _, tc := range []struct {
+		name   string
+		header []string
+		want   int
+	}{
+		{"Range", []string{"Range", "bytes=0-6"}, http.StatusPartialContent},
+		{"If-Match", []string{"If-Match", `"other"`}, http.StatusPreconditionFailed},
+		{"failed If-Unmodified-Since", []string{"If-Unmodified-Since", earlier}, http.StatusPreconditionFailed},
+		{"If-None-Match *", []string{"If-None-Match", "*"}, http.StatusNotModified},
+		{"current If-Modified-Since", []string{"If-Modified-Since", lastMod}, http.StatusNotModified},
+		{"older If-Modified-Since", []string{"If-Modified-Since", earlier}, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status, header, body := do(http.MethodGet, append([]string{"Accept-Encoding", "gzip"}, tc.header...)...)
+			if status != tc.want {
+				t.Fatalf("status = %d, want %d", status, tc.want)
+			}
+			if tc.want == http.StatusPartialContent && (header.Get("Content-Encoding") != "" || string(body) != string(wantRaw[:7])) {
+				t.Fatalf("206 enc=%q body=%q, want the playlist's first 7 bytes uncompressed", header.Get("Content-Encoding"), body)
+			}
+		})
 	}
 }
 
