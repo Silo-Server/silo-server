@@ -155,21 +155,53 @@ func storeArtworkObservation(ctx context.Context, tx pgx.Tx, commit artworkCommi
 	return nil
 }
 
-// MarkArtworkObserved stores a row with no slot for each target of one type
-// that the library has none for: the library read the target and offers it
-// nothing the selector can use, as when its files name another title. The
-// reconcile then stops picking the target for a missing row. A row the library
-// already has is kept.
+// artworkMemberFolders selects the libraries holding a target of each type,
+// given the SQL that names the target's content ID: an item's, an episode's,
+// and a season's, which are the libraries holding any of its episodes.
+var artworkMemberFolders = map[string]string{
+	RefreshTargetItem:    `SELECT m.media_folder_id FROM media_item_libraries m WHERE m.content_id = %[1]s`,
+	RefreshTargetEpisode: `SELECT el.media_folder_id FROM episode_libraries el WHERE el.episode_id = %[1]s`,
+	RefreshTargetSeason: `SELECT el.media_folder_id FROM episodes e
+		JOIN episode_libraries el ON el.episode_id = e.content_id WHERE e.season_id = %[1]s`,
+}
+
+// MarkArtworkObserved settles targets of one type for a library that read
+// them and offers them nothing the selector can use, as when its files name
+// another title. It drops the rows of libraries that no longer hold a target,
+// and stores a row with no slot for the library where two or more libraries
+// hold the target and the library has no row. The reconcile then stops
+// picking the targets, for a missing row or a departed library's. A row the
+// library already has is kept.
 func (r *LocalSidecarRepository) MarkArtworkObserved(ctx context.Context, folderID int, itemID, targetType string, contentIDs []string) error {
+	members, ok := artworkMemberFolders[targetType]
+	if !ok {
+		return fmt.Errorf("recording artwork observations: unknown target type %q", targetType)
+	}
 	if len(contentIDs) == 0 {
 		return nil
 	}
-	if _, err := r.pool.Exec(ctx, `
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("recording that library %d read the %ss of %s: %w", folderID, targetType, itemID, err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`
+		DELETE FROM local_artwork_observations o
+		WHERE o.content_id = ANY($1::text[]) AND o.target_type = $2
+		  AND NOT EXISTS (SELECT 1 FROM (`+members+`) h WHERE h.media_folder_id = o.media_folder_id)`, "o.content_id"),
+		contentIDs, targetType); err != nil {
+		return fmt.Errorf("deleting departed artwork observations of the %ss of %s: %w", targetType, itemID, err)
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO local_artwork_observations (content_id, target_type, item_id, media_folder_id, candidates)
 		SELECT t.content_id, $2, mi.content_id, $4, '{}'::jsonb
 		FROM unnest($1::text[]) AS t(content_id) JOIN media_items mi ON mi.content_id = $3
-		ON CONFLICT (content_id, target_type, media_folder_id) DO NOTHING`,
+		WHERE (SELECT count(DISTINCT h.media_folder_id) FROM (`+members+`) h) > 1
+		ON CONFLICT (content_id, target_type, media_folder_id) DO NOTHING`, "t.content_id"),
 		contentIDs, targetType, itemID, int32(folderID)); err != nil { //nolint:gosec // media_folders.id is an integer column
+		return fmt.Errorf("recording that library %d read the %ss of %s: %w", folderID, targetType, itemID, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("recording that library %d read the %ss of %s: %w", folderID, targetType, itemID, err)
 	}
 	return nil
@@ -289,16 +321,19 @@ type reconcileTarget struct {
 }
 
 // ReconcileMayFindTargets reports whether ReconcileTargets can find anything
-// for the library: an observation is stored, or another library holds a title
-// this one holds. A shared season or episode needs no check of its own, since
-// both libraries then hold its series. A library that shares nothing on a
-// server with no observation (every server with one library, as a write of a
-// title one library holds stores none) has no target, and its scan checks skip
-// the three target queries.
+// for the library: a title it holds has a stored observation (its own, or a
+// departed library's, or one of its seasons' or episodes'), or another library
+// holds a title it holds. A shared season or episode needs no check of its
+// own, since both libraries then hold its series. A library that shares
+// nothing and has no observation (every library of a server with one, as a
+// write of a title one library holds stores none) has no target, and its scan
+// checks skip the three target queries.
 func (r *LocalSidecarRepository) ReconcileMayFindTargets(ctx context.Context, folderID int) (bool, error) {
 	var may bool
 	err := r.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM local_artwork_observations)
+		SELECT EXISTS (SELECT 1 FROM media_item_libraries a
+		        JOIN local_artwork_observations o ON o.item_id = a.content_id
+		        WHERE a.media_folder_id = $1)
 		    OR EXISTS (SELECT 1 FROM media_item_libraries a
 		        JOIN media_item_libraries b ON b.content_id = a.content_id AND b.media_folder_id <> a.media_folder_id
 		        WHERE a.media_folder_id = $1)`, folderID).Scan(&may)

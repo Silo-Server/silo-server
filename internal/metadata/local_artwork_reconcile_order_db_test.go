@@ -112,8 +112,9 @@ func selectionDepartedWithSurvivors(t *testing.T) {
 }
 
 // A library whose files name another title offers it nothing, so the reconcile
-// records an observation with no slot for it, and later checks stop picking the
-// title for a missing row. A row the library already has is kept.
+// records an observation with no slot for it and drops a departed library's
+// row, and later checks stop picking the title. A row the library already has
+// is kept.
 func selectionConflictMarkerStopsReconcile(t *testing.T) {
 	f := newSelectionFixture(t)
 	ctx := context.Background()
@@ -136,6 +137,15 @@ func selectionConflictMarkerStopsReconcile(t *testing.T) {
 		}
 		return got
 	}
+	// A library that has left the title still has a row. The observation
+	// table holds no foreign key to the library, so it needs only an ID.
+	departed := f.b.id + 1_000_000
+	if err := f.repo.CommitArtworkObservations(ctx, artworkCommit{
+		ContentID: f.id, TargetType: RefreshTargetItem, ItemID: f.id, Folder: departed,
+		Slots: LocalArtworkView{ArtworkSlotPoster: knownSlot()}, Members: []int{f.a.id, f.b.id, departed},
+	}); err != nil {
+		t.Fatalf("store the departed library's row: %v", err)
+	}
 	if got := targets(); len(got) != 1 || got[0].ContentID != f.id {
 		t.Fatalf("targets before the mark = %+v, want the shared title", got)
 	}
@@ -147,6 +157,15 @@ func selectionConflictMarkerStopsReconcile(t *testing.T) {
 	}
 	if got := f.observed(f.id, f.a); got == nil || len(got) != 0 {
 		t.Fatalf("A's row = %+v, want a row with no slot", got)
+	}
+	rows, err := f.repo.ArtworkObservations(ctx, RefreshTargetItem, f.id)
+	if err != nil {
+		t.Fatalf("read the observations: %v", err)
+	}
+	for _, row := range rows {
+		if row.FolderID == departed {
+			t.Fatal("the departed library's row stayed")
+		}
 	}
 
 	poster := LocalArtworkView{ArtworkSlotPoster: knownSlot(artworkCandidate(0, f.b.file("poster.jpg")))}
