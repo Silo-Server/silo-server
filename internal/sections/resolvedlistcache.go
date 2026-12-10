@@ -20,6 +20,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
+	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -101,9 +102,10 @@ type resolvedListEntry struct {
 	// full TTL.
 	serveStale bool
 	// revision is resolvedListCatalogRevision when the entry's load started.
-	// A scan or metadata refresh that changed the catalog advances it, and from
-	// then on the entry is served only until its hard expiry: it may list a
-	// title the scan removed, or show one the refresh renamed.
+	// Any catalog change this node hears of (a scan, a metadata refresh, a
+	// match, a membership change) advances it, and from then on the entry is
+	// served only until its hard expiry: it may list a title the change
+	// removed, or show one it renamed.
 	revision uint64
 }
 
@@ -233,6 +235,38 @@ func InvalidateResolvedListCache() {
 // safe to call for every catalog event, and more than once for one event.
 func NoteResolvedListCatalogChange() {
 	resolvedListCatalogRevision.Add(1)
+}
+
+// WatchCatalogEvents calls NoteResolvedListCatalogChange for every catalog
+// event hub carries, from this server or another. Several catalog changes
+// reach only clients and never the cache bus: a match or merge the background
+// match worker commits, a membership or file change from the item change
+// outbox (including one from a job that later fails), and each item of a
+// library metadata refresh. It subscribes before returning and stops when ctx
+// ends. The hub drops an envelope when the buffer is full, but the envelopes
+// ahead of it are read after it was published, so the revision still moves
+// past the change.
+func WatchCatalogEvents(ctx context.Context, hub *evt.Hub) {
+	if hub == nil {
+		return
+	}
+	events, unsubscribe := hub.Subscribe()
+	go func() {
+		defer unsubscribe()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case env, ok := <-events:
+				if !ok {
+					return
+				}
+				if env.Channel == evt.ChannelCatalog {
+					NoteResolvedListCatalogChange()
+				}
+			}
+		}
+	}()
 }
 
 // dropSupersededResolvedListEntries moves the immediately preceding generation's

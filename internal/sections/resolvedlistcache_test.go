@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -1154,5 +1155,33 @@ func TestResolvedListCacheStopsServingStaleAfterCatalogChange(t *testing.T) {
 	items, _, err = getOrRefresh(t.Context(), renamed, stale, 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
 	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
 		t.Fatalf("read past expiry after a metadata refresh = %v, %v; want [fresh]", itemIDs(items), err)
+	}
+}
+
+// TestResolvedListCacheStopsServingStaleOnRealtimeCatalogEvent covers catalog
+// changes that reach only clients, such as a match the background worker
+// committed on another server: its catalog event ends stale serving here.
+func TestResolvedListCacheStopsServingStaleOnRealtimeCatalogEvent(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+
+	hub := evt.NewHub("this-node", nil)
+	WatchCatalogEvents(t.Context(), hub)
+
+	base := time.Unix(1_700_000_000, 0)
+	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionTrendingOnServer, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
+	if _, _, err := getOrRefresh(t.Context(), key, base, 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil)); err != nil {
+		t.Fatal(err)
+	}
+	revision := resolvedListCatalogRevision.Load()
+	if err := hub.Publish(t.Context(), evt.Envelope{SourceID: "other-node", Channel: evt.ChannelCatalog, Event: "catalog.item.changed"}); err != nil {
+		t.Fatal(err)
+	}
+	if !waitFor(2*time.Second, func() bool { return resolvedListCatalogRevision.Load() != revision }) {
+		t.Fatal("a catalog event did not end stale serving")
+	}
+	items, _, err := getOrRefresh(t.Context(), key, base.Add(resolvedListTTL+10*time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("fresh"), nil))
+	if err != nil || !slices.Equal(itemIDs(items), []string{"fresh"}) {
+		t.Fatalf("read past expiry after a catalog event = %v, %v; want [fresh]", itemIDs(items), err)
 	}
 }
