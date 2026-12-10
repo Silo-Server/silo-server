@@ -34,11 +34,11 @@ const hevcSPSNALType = 33
 // does not read it again on every view. A file whose bytes change is probed,
 // and read, again. A canceled or expired caller context is returned, so a
 // half-finished probe is not stored.
-func applyPrimaryHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string, streams []ffprobeStream, limits probeLimits) error {
+func applyPrimaryHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string, streams []ffprobeStream, audioMedia bool, limits probeLimits) error {
 	for i := range streams {
-		// Skip image streams as convertProbeDataForKind does for audio
-		// files, so this reads the stream that becomes VideoTracks[0].
-		if !mediaprobe.IsPrimaryVideoStream(streams[i]) || models.IsImageVideoCodec(streams[i].CodecName) {
+		// Pick streams as convertProbeDataForKind does, so this reads the
+		// stream that becomes VideoTracks[0].
+		if !mediaprobe.IsPrimaryVideoStream(streams[i]) || (audioMedia && models.IsImageVideoCodec(streams[i].CodecName)) {
 			continue
 		}
 		if !models.HEVCLevelNeedsDecPicBuffering(streams[i].CodecName, streams[i].Level) {

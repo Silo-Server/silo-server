@@ -254,8 +254,12 @@ func hevcLevelFitsDecoderV3(source SourceDescriptorV3, decoderLevel int) bool {
 		return false
 	}
 	lumaPs := source.Width * source.Height
-	if sourceLimit.maxLumaPs != decoderLimit.maxLumaPs && !hevcPictureFitsLevelV3(source, decoderLimit.maxLumaPs) {
-		return false
+	if sourceLimit.maxLumaPs != decoderLimit.maxLumaPs {
+		if !hevcPictureFitsLevelV3(source, decoderLimit.maxLumaPs) {
+			return false
+		}
+		// The cross-family limits are checked on the coded picture.
+		lumaPs = models.HEVCCodedDimension(source.Width) * models.HEVCCodedDimension(source.Height)
 	}
 	frameRate := max(source.FrameRate, maxTradedFrameRateV3)
 	return lumaPs > 0 && lumaPs <= decoderLimit.maxLumaPs &&
