@@ -1,17 +1,26 @@
 package apiv2
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
+	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -365,6 +374,66 @@ func TestUploadProfileAvatar(t *testing.T) {
 	requireProblem(t, do(t, newTestHandler(t, pilotDeps(nil, &fakeProfiles{err: refused})), http.MethodPut, "/api/v2/profiles/p-owner/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypePermissionDenied)
 	unverified := &handlers.APIError{Status: http.StatusForbidden, Code: codeProfileManagement, Message: "Profile management requires verifying the primary profile PIN"}
 	requireProblem(t, do(t, newTestHandler(t, pilotDeps(nil, &fakeProfiles{err: unverified})), http.MethodPut, "/api/v2/profiles/p-owner/avatar", body, with(bearer(memberToken), "Content-Type", ct)), TypeProfileVerificationRequired)
+}
+
+// TestAvatarWritesActAsTheGatedProfile drives the avatar writes through the
+// real viewer gate and profile service: the acting profile is the one the gate
+// verified, not the profile in the path. A kids profile may not change a
+// PIN-protected member's avatar; before the household check it could.
+func TestAvatarWritesActAsTheGatedProfile(t *testing.T) {
+	const ref = userstore.AvatarUploadPrefix + "avatars/1/bob/r1/original"
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	form, formType := avatarForm("image/png", img.String())
+	// An upload needs an avatar store, whose lock needs Postgres, so an
+	// admitted upload would stop at a 503 here; a removal runs without one.
+	for _, tc := range []struct{ method, body, contentType string }{
+		{http.MethodDelete, "", ""},
+		{http.MethodPut, form, formType},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			ctx := t.Context()
+			db, err := userdb.NewUserDB(filepath.Join(t.TempDir(), "user.db"), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = db.Close() })
+			store := userdb.NewSQLiteUserStore(db.DB)
+			for _, p := range []userstore.Profile{
+				{ID: "parent", Name: "Parent"},
+				{ID: "bob", Name: "Bob", PINHash: hashPIN(t, "1234"), Avatar: ref},
+				{ID: "kid", Name: "Kid", MaxContentRating: "PG"},
+			} {
+				if err := store.CreateProfile(ctx, p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			users := &revisionUsers{user: &models.User{ID: 1, Role: "user", Enabled: true, MaxProfiles: new(5)}}
+			stores := singleStoreProvider{store: store}
+			tokens := access.NewProfileTokenService("avatar-household-test-secret", 0)
+			profiles := handlers.NewProfileHandler(stores)
+			profiles.UserRepo, profiles.ProfileTokens = users, tokens
+			if tc.method == http.MethodPut {
+				profiles.Avatars = profileavatar.New(profileavatar.Config{Store: blobstoretest.New()})
+			}
+			deps := pilotDeps(nil, nil)
+			deps.Profiles = profiles
+			deps.ViewerAccess = apimw.NewViewerAccessMiddleware(access.NewResolver(users, stores, tokens))
+			h := newTestHandler(t, deps)
+
+			headers := with(bearer(memberToken), "X-Profile-Id", "kid")
+			if tc.contentType != "" {
+				headers = with(headers, "Content-Type", tc.contentType)
+			}
+			requireProblem(t, do(t, h, tc.method, "/api/v2/profiles/bob/avatar", tc.body, headers), TypePermissionDenied)
+			bob, err := store.GetProfile(ctx, "bob")
+			if err != nil || bob == nil || bob.Avatar != ref {
+				t.Fatalf("bob = %+v, %v; want avatar %q unchanged", bob, err, ref)
+			}
+		})
+	}
 }
 
 // TestUploadProfileAvatarChunkedTooLarge sends an oversized form without a
