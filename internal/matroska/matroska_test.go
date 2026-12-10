@@ -87,6 +87,54 @@ func TestWalkCuePointsContextBoundsAndCancel(t *testing.T) {
 	}
 }
 
+func TestParseTrackEntryTruncatedFailsClosed(t *testing.T) {
+	voids := func(n int) []byte { return bytes.Repeat([]byte{byte(IDVoid), 0x80}, n) }
+	zlibEnc := AppendElement(nil, IDContentEncoding,
+		AppendUint(nil, IDContentEncodingType, ContentEncodingCompression))
+	encTypeEncrypted := AppendUint(nil, IDContentEncodingType, ContentEncodingEncryption)
+
+	cases := map[string][]byte{
+		"padded track entry before encodings": append(
+			append(AppendUint(nil, IDTrackNumber, 1), voids(maxTrackEntryChildren+5)...),
+			AppendElement(nil, IDContentEncodings, zlibEnc)...,
+		),
+		"padded content encodings before encoding": append(
+			AppendUint(nil, IDTrackNumber, 1),
+			AppendElement(nil, IDContentEncodings, append(voids(maxContentEncodingChildren+5), zlibEnc...))...,
+		),
+		"padded content encodings after first encoding": append(
+			AppendUint(nil, IDTrackNumber, 1),
+			AppendElement(nil, IDContentEncodings, append(append(zlibEnc, voids(maxContentEncodingChildren+5)...), zlibEnc...))...,
+		),
+		"padded content encoding before type": append(
+			AppendUint(nil, IDTrackNumber, 1),
+			AppendElement(nil, IDContentEncodings,
+				AppendElement(nil, IDContentEncoding, append(voids(maxContentEncodingChildren+5), encTypeEncrypted...)))...,
+		),
+		"padded content compression before algo": append(
+			AppendUint(nil, IDTrackNumber, 1),
+			AppendElement(nil, IDContentEncodings,
+				AppendElement(nil, IDContentEncoding,
+					AppendElement(nil, IDContentCompression,
+						append(voids(maxContentEncodingChildren+5), AppendUint(nil, IDContentCompAlgo, CompressionHeaderStripping)...))))...,
+		),
+	}
+	for name, entry := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := ParseTrackEntry(entry)
+			if !got.Truncated {
+				t.Fatalf("Truncated = false, want true")
+			}
+			if len(got.Encodings) == 0 {
+				t.Fatalf("Encodings is empty on truncated TrackEntry, want fail-closed placeholder")
+			}
+			if len(got.Encodings) == 1 && got.Encodings[0].CompAlgo != truncatedEncoding.CompAlgo {
+				t.Fatalf("single encoding CompAlgo = %d, want unsupported placeholder", got.Encodings[0].CompAlgo)
+			}
+		})
+	}
+}
+
 type errReader struct{ err error }
 
 func (r errReader) ReadAt([]byte, int64) (int, error) { return 0, r.err }

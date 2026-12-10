@@ -115,23 +115,24 @@ type clusterScanState struct {
 	nonBlocks    int
 }
 
-func (s *clusterScanState) visitChild(ctx context.Context, r io.ReaderAt, id uint64, data, size int64) error {
+func (s *clusterScanState) visitChild(ctx context.Context, r io.ReaderAt, id uint64, data, size int64, remaining int) (int, error) {
+	extra := 0
 	switch id {
 	case idClusterTimestamp:
 		s.nonBlocks++
 		b, err := matroska.ReadElementData(r, data, size, 8)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		ts := matroska.Uint(b)
 		if ts > math.MaxInt64 {
-			return fmt.Errorf("cluster timestamp %d out of range", ts)
+			return 0, fmt.Errorf("cluster timestamp %d out of range", ts)
 		}
 		s.clusterTicks, s.haveTicks = int64(ts), true
 	case idSimpleBlock:
 		track, rel, flags, _, err := readBlockHeader(r, data, size)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if track == s.video {
 			s.latest.add(rel, 0)
@@ -140,9 +141,10 @@ func (s *clusterScanState) visitChild(ctx context.Context, r io.ReaderAt, id uin
 			}
 		}
 	case idBlockGroup:
-		track, rel, key, duration, padding, err := readBlockGroupContext(ctx, r, data, size)
+		track, rel, key, duration, children, padding, err := readBlockGroupContext(ctx, r, data, size, remaining)
+		extra = children
 		if err != nil {
-			return err
+			return extra, err
 		}
 		s.nonBlocks += padding
 		if track == s.video {
@@ -155,15 +157,15 @@ func (s *clusterScanState) visitChild(ctx context.Context, r io.ReaderAt, id uin
 		s.nonBlocks++
 	}
 	if s.nonBlocks > maxClusterNonBlockChildren {
-		return ErrIncompleteIndex
+		return extra, ErrIncompleteIndex
 	}
-	return nil
+	return extra, nil
 }
 
 // clusterKeyframes returns the timestamps, in ticks, of the video track's
 // keyframes in the cluster at off, where the next element starts, and how many
-// child elements it inspected. It reads element headers and the first bytes of
-// each block, never the frames.
+// child elements (including BlockGroup children) it inspected. It reads element
+// headers and the first bytes of each block, never the frames.
 func clusterKeyframes(ctx context.Context, r io.ReaderAt, off, segEnd int64, video uint64, last *videoEnd, maxChildren int) ([]uint64, int64, int, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, 0, 0, err
@@ -183,7 +185,7 @@ func clusterKeyframes(ctx context.Context, r io.ReaderAt, off, segEnd int64, vid
 
 	state := clusterScanState{video: video}
 	n := 0
-	for ; at < end && n < maxChildren; n++ {
+	for at < end && n < maxChildren {
 		if err := ctx.Err(); err != nil {
 			return nil, 0, n, err
 		}
@@ -205,12 +207,15 @@ func clusterKeyframes(ctx context.Context, r io.ReaderAt, off, segEnd int64, vid
 			at = end
 			break
 		}
-		if err := state.visitChild(ctx, r, id, data, size); err != nil {
-			return nil, 0, n + 1, err
+		n++
+		extra, err := state.visitChild(ctx, r, id, data, size, maxChildren-n)
+		n += extra
+		if err != nil {
+			return nil, 0, n, err
 		}
 		at = data + size
 	}
-	if n == maxChildren && at < end {
+	if n >= maxChildren && at < end {
 		// Not every block was read, so the cluster can't vouch for the Cues.
 		return nil, 0, n, ErrIncompleteIndex
 	}
@@ -255,40 +260,42 @@ func readBlockHeader(r io.ReaderAt, off, size int64) (track uint64, rel int64, f
 // (a block without a ReferenceBlock references no other frame), and its
 // BlockDuration in ticks, or 0 when it has none.
 func readBlockGroup(r io.ReaderAt, off, size int64) (track uint64, rel int64, key bool, duration int64, err error) {
-	track, rel, key, duration, _, err = readBlockGroupContext(context.Background(), r, off, size)
+	track, rel, key, duration, _, _, err = readBlockGroupContext(context.Background(), r, off, size, maxBlockGroupChildren)
 	return track, rel, key, duration, err
 }
 
-func readBlockGroupContext(ctx context.Context, r io.ReaderAt, off, size int64) (track uint64, rel int64, key bool, duration int64, padding int, err error) {
+func readBlockGroupContext(ctx context.Context, r io.ReaderAt, off, size int64, maxChildren int) (track uint64, rel int64, key bool, duration int64, children, padding int, err error) {
 	if size < 0 || size > math.MaxInt64-off {
-		return 0, 0, false, 0, 0, fmt.Errorf("block group at %d has invalid size %d", off, size)
+		return 0, 0, false, 0, 0, 0, fmt.Errorf("block group at %d has invalid size %d", off, size)
 	}
 	end := off + size
 	key = true
 	haveBlock := false
-	for at, n := off, 0; at < end; n++ {
-		if n == maxBlockGroupChildren {
-			return 0, 0, false, 0, padding, ErrIncompleteIndex
+	limit := min(maxBlockGroupChildren, maxChildren)
+	for at := off; at < end; {
+		if children >= limit {
+			return 0, 0, false, 0, children, padding, ErrIncompleteIndex
 		}
 		if err := ctx.Err(); err != nil {
-			return 0, 0, false, 0, padding, err
+			return 0, 0, false, 0, children, padding, err
 		}
 		id, childSize, headerLen, err := matroska.ReadElementHeader(r, at)
 		if err != nil {
-			return 0, 0, false, 0, padding, err
+			return 0, 0, false, 0, children, padding, err
 		}
+		children++
 		if childSize == unknownSize {
-			return 0, 0, false, 0, padding, fmt.Errorf("unknown-size element in block group at %d", at)
+			return 0, 0, false, 0, children, padding, fmt.Errorf("unknown-size element in block group at %d", at)
 		}
 		data := at + headerLen
 		if childSize > end-data {
-			return 0, 0, false, 0, padding, fmt.Errorf("block group child at %d runs past block group", at)
+			return 0, 0, false, 0, children, padding, fmt.Errorf("block group child at %d runs past block group", at)
 		}
 		switch id {
 		case idBlock:
 			track, rel, _, _, err = readBlockHeader(r, data, childSize)
 			if err != nil {
-				return 0, 0, false, 0, padding, err
+				return 0, 0, false, 0, children, padding, err
 			}
 			haveBlock = true
 		case idReferenceBlock:
@@ -296,7 +303,7 @@ func readBlockGroupContext(ctx context.Context, r io.ReaderAt, off, size int64) 
 		case idBlockDuration:
 			b, err := matroska.ReadElementData(r, data, childSize, 8)
 			if err != nil {
-				return 0, 0, false, 0, padding, err
+				return 0, 0, false, 0, children, padding, err
 			}
 			if d := matroska.Uint(b); d <= math.MaxInt64 {
 				duration = int64(d)
@@ -308,9 +315,9 @@ func readBlockGroupContext(ctx context.Context, r io.ReaderAt, off, size int64) 
 		at = data + childSize
 	}
 	if !haveBlock {
-		return 0, 0, false, 0, padding, nil
+		return 0, 0, false, 0, children, padding, nil
 	}
-	return track, rel, key, duration, padding, nil
+	return track, rel, key, duration, children, padding, nil
 }
 
 // videoEnd keeps the two latest distinct timestamps of a track's frames, and

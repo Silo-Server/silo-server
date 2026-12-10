@@ -1,5 +1,7 @@
 package matroska
 
+import "math"
+
 // ContentEncodingType values.
 const (
 	ContentEncodingCompression = 0
@@ -67,6 +69,11 @@ type TrackEntry struct {
 	TimestampScale float64
 	// Encodings holds at most MaxContentEncodings entries.
 	Encodings []ContentEncoding
+	// Truncated is true when a child-count bound stopped ParseTrackEntry before
+	// reading the entire TrackEntry or its ContentEncodings. Callers that rely
+	// on Encodings must treat a truncated entry as unsupported rather than
+	// assuming omitted encodings are absent.
+	Truncated bool
 }
 
 // Bounds on TrackEntry child walks, keeping crafted entries padded with tiny
@@ -76,6 +83,15 @@ const (
 	maxContentEncodingChildren = 64
 )
 
+// truncatedEncoding is an unsupported placeholder ContentEncoding appended when
+// ParseTrackEntry truncates, so callers checking only Encodings still fail
+// closed.
+var truncatedEncoding = ContentEncoding{
+	Scope:    ScopeFrames,
+	Type:     ContentEncodingCompression,
+	CompAlgo: math.MaxUint64,
+}
+
 // ParseTrackEntry decodes a TrackEntry's data.
 func ParseTrackEntry(entry []byte) TrackEntry {
 	t := TrackEntry{Language: "eng", Enabled: true, Default: true, TimestampScale: 1}
@@ -83,6 +99,7 @@ func ParseTrackEntry(entry []byte) TrackEntry {
 	WalkChildren(entry, func(id uint64, v []byte) bool {
 		children++
 		if children > maxTrackEntryChildren {
+			t.Truncated = true
 			return false
 		}
 		switch id {
@@ -120,26 +137,41 @@ func ParseTrackEntry(entry []byte) TrackEntry {
 			encChildren := 0
 			WalkChildren(v, func(id uint64, v []byte) bool {
 				encChildren++
-				if encChildren > maxContentEncodingChildren || len(t.Encodings) >= MaxContentEncodings {
+				if encChildren > maxContentEncodingChildren {
+					t.Truncated = true
 					return false
 				}
-				if id == IDContentEncoding {
-					t.Encodings = append(t.Encodings, parseContentEncoding(v))
+				if id != IDContentEncoding {
+					return true
 				}
+				if len(t.Encodings) >= MaxContentEncodings {
+					t.Truncated = true
+					return false
+				}
+				enc, truncated := parseContentEncoding(v)
+				if truncated {
+					t.Truncated = true
+				}
+				t.Encodings = append(t.Encodings, enc)
 				return true
 			})
 		}
 		return true
 	})
+	if t.Truncated && len(t.Encodings) < 2 {
+		t.Encodings = append(t.Encodings, truncatedEncoding)
+	}
 	return t
 }
 
-func parseContentEncoding(data []byte) ContentEncoding {
+func parseContentEncoding(data []byte) (ContentEncoding, bool) {
 	enc := ContentEncoding{Scope: ScopeFrames}
 	children := 0
+	truncated := false
 	WalkChildren(data, func(id uint64, v []byte) bool {
 		children++
 		if children > maxContentEncodingChildren {
+			truncated = true
 			return false
 		}
 		switch id {
@@ -154,6 +186,7 @@ func parseContentEncoding(data []byte) ContentEncoding {
 			WalkChildren(v, func(id uint64, v []byte) bool {
 				compChildren++
 				if compChildren > maxContentEncodingChildren {
+					truncated = true
 					return false
 				}
 				switch id {
@@ -165,7 +198,10 @@ func parseContentEncoding(data []byte) ContentEncoding {
 				return true
 			})
 		}
-		return true
+		return !truncated
 	})
-	return enc
+	if truncated {
+		return truncatedEncoding, true
+	}
+	return enc, false
 }

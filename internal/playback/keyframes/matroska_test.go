@@ -784,6 +784,20 @@ func TestReadMatroskaRejectsTinyElementPadding(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("known block group children count toward cluster budget", func(t *testing.T) {
+		// 400 BlockGroups each carrying 60 ReferencePriority children + 1 Block
+		// = 24,800 child elements (> maxClusterChildren=20,000), which must fail
+		// within the single-cluster budget rather than multiplying by 64.
+		refPrio := bytes.Repeat([]byte{byte(idReferencePriority), 0x81, 0x00}, 60)
+		blk := el(idBlock, []byte{0x80 | byte(videoTrack)}, ts[:], []byte{0}, []byte{0x01})
+		bg := el(idBlockGroup, refPrio, blk)
+		cl := singleClusterFile(cluster(0, bytes.Repeat(bg, 400)))
+		r := &voidPaddingReader{prefix: cl, maxReads: maxClusterChildren + 500}
+		if _, err := ReadMatroska(r, r.size()); !errors.Is(err, ErrIncompleteIndex) {
+			t.Fatalf("err = %v (reads=%d), want ErrIncompleteIndex", err, r.reads)
+		}
+	})
 }
 
 func paddedMetadataFixtures(voids func(int) []byte) map[string][]byte {

@@ -61,7 +61,7 @@ func newHEVCLayout(ctx context.Context, entry, cues []byte, video uint64, ticks 
 	track := matroska.ParseTrackEntry(entry)
 	// CodecPrivate must be an hvcC configuration record (version 1), whose
 	// lengthSizeMinusOne gives the NAL unit length prefix.
-	if track.CodecID != "V_MPEGH/ISO/HEVC" || len(track.Encodings) > 0 || len(track.CodecPrivate) < 23 || track.CodecPrivate[0] != 1 {
+	if track.CodecID != "V_MPEGH/ISO/HEVC" || track.Truncated || len(track.Encodings) > 0 || len(track.CodecPrivate) < 23 || track.CodecPrivate[0] != 1 {
 		return nil, nil
 	}
 	positions := make(map[uint64]cueBlock, len(ticks))
