@@ -454,7 +454,8 @@ func TestEnqueueValidatesTranslationLanguageTags(t *testing.T) {
 	}
 
 	// Real BCP 47 targets succeed and fold to the canonical translation target;
-	// synthetic source hints drop to "".
+	// synthetic source hints drop to "". Languages the prompt can't name keep
+	// their script and region, since the model sees the full tag for them.
 	valid := map[string]string{
 		"en": "en", "eng": "en", "en-US": "en", "en-GB": "en", "en-AF": "en",
 		"en-Latn": "en", "en-Cyrl-AF": "en",
@@ -463,6 +464,7 @@ func TestEnqueueValidatesTranslationLanguageTags(t *testing.T) {
 		"zh-Hans": "zh-Hans", "zh-Hant": "zh-Hant", "zh-CN": "zh-Hans", "zh-TW": "zh-Hant",
 		"es-419": "es-419", "sr-Latn": "sr-Latn", "sr-Cyrl": "sr-Cyrl",
 		"nb": "nb", "nn": "nn",
+		"az-Cyrl": "az-Cyrl", "uz-Cyrl": "uz-Cyrl", "pa-Arab": "pa-Arab", "pa-PK": "pa-PK", "yue-Hant": "yue-Hant",
 	}
 	for in, want := range valid {
 		repo := &recordingRepo{}

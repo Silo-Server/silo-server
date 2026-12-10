@@ -27,10 +27,13 @@ var languageNames = map[string]string{
 }
 
 // CanonicalTargetTag validates value as a translation target language and folds
-// region and script subtags onto the primary language except for the explicit
-// written and regional variants handled here (pt-BR, pt-PT, zh-Hans, zh-Hant,
-// es-419, sr-Latn, sr-Cyrl), so variant cycling collapses onto one job key.
-// Returns "" for invalid or non-linguistic tags.
+// variants that produce the same prompt onto one job key. The variants handled
+// here (pt-BR, pt-PT, zh-Hans, zh-Hant, es-419, sr-Latn, sr-Cyrl) keep their own
+// key. Other variants fold onto the primary language only when languageNames
+// names it, since LanguageDisplayName then prompts with that name alone. Any
+// other language reaches the model as the full tag, whose script or region
+// decides what it writes (az-Cyrl, pa-Arab), so the tag is kept. Returns "" for
+// invalid or non-linguistic tags.
 func CanonicalTargetTag(value string) string {
 	tag := serverlang.TranslationTag(value)
 	if tag == "" {
@@ -68,7 +71,10 @@ func CanonicalTargetTag(value string) string {
 			return "sr-Cyrl"
 		}
 	}
-	return primary
+	if _, named := languageNames[primary]; named {
+		return primary
+	}
+	return tag
 }
 
 // LanguageCodeFromName maps an English language name back to its ISO 639-1
