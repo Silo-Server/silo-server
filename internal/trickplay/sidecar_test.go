@@ -175,6 +175,19 @@ func (f *sidecarFixture) importFolder(t *testing.T, durationSeconds int) (sideca
 	return sheets, uploads, err
 }
 
+// TestSidecarFingerprintSeesSheetRewrittenInPlace checks that repairing a
+// later sheet in place, which leaves its folder's time alone, changes the
+// fingerprint, so a refused folder is read again.
+func TestSidecarFingerprintSeesSheetRewrittenInPlace(t *testing.T) {
+	f := newSidecarFixture(t)
+	f.trickplaySheets(t, 320, 180, 2, 150)
+	before := sidecarFingerprint(f.dir, []string{"Movie.trickplay"})
+	f.write(t, "Movie.trickplay/320 - 10x10/1.jpg", jpegOf(t, solid(3200, 1800, color.White)))
+	if after := sidecarFingerprint(f.dir, []string{"Movie.trickplay"}); after == before {
+		t.Fatal("a sheet rewritten in place left the fingerprint unchanged")
+	}
+}
+
 func TestImportTrickplayFolder(t *testing.T) {
 	t.Run("portrait tiles at their own width", func(t *testing.T) {
 		f := newSidecarFixture(t)

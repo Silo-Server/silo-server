@@ -347,9 +347,10 @@ reads them again.
 - Video library scans record the `.trickplay` folders and `.bif` files of the
   directories they read (`scanner.TrickplaySidecarListing`), from listings
   the walk already makes. After the scan, `Service.CheckSidecars` fingerprints
-  the sidecars of each queued file in those directories (names, sizes, and modification times to the
-  second of each BIF, folder, and journal; no device or inode numbers, which
-  differ between mounts) into `observed_sidecar_fp`, and a reconcile pass
+  the sidecars of each queued file in those directories (names, sizes, and
+  modification times to the second of each BIF, folder, sheet, and journal;
+  no device or inode numbers, which differ between mounts) into
+  `observed_sidecar_fp`, and a reconcile pass
   requeues rows whose fingerprint differs from the one their last attempt
   read, including one backing off after failures. A sidecar written while a
   job runs is therefore picked up after it finishes.

@@ -161,10 +161,10 @@ func parseBIFName(stem, name string) (width, intervalSec int, ok bool) {
 // sidecarFingerprint identifies the sidecars entries of a video in dir as
 // they are on disk: names, sizes, and modification times to the second, of
 // each BIF and its journal, and of each .trickplay folder, its resolution
-// folders, and their first sheets and journals. Device and inode numbers are left out because
-// they differ between mounts of the same share. It is "" when there are no
-// entries. Scans and workers compute it the same way, so a scan that sees a
-// sidecar change requeues the file (see Service.CheckSidecars).
+// folders, and their sheets and journals. Device and inode numbers are left
+// out because they differ between mounts of the same share. It is "" when
+// there are no entries. Scans and workers compute it the same way, so a scan
+// that sees a sidecar change requeues the file (see Service.CheckSidecars).
 func sidecarFingerprint(dir string, entries []string) string {
 	if len(entries) == 0 {
 		return ""
@@ -198,12 +198,19 @@ func sidecarFingerprint(dir string, entries []string) string {
 			if !sub.IsDir() {
 				continue
 			}
-			// The first sheet covers a writer that rewrites sheets in place,
-			// which leaves the folder's time alone.
-			subName := name + "/" + sub.Name()
-			stat(subName, filepath.Join(path, sub.Name()), false)
-			stat(subName+"/0.jpg", filepath.Join(path, sub.Name(), "0.jpg"), true)
-			stat(subName+"/0.jpg"+journalSuffix, filepath.Join(path, sub.Name(), "0.jpg"+journalSuffix), true)
+			subName, subPath := name+"/"+sub.Name(), filepath.Join(path, sub.Name())
+			stat(subName, subPath, false)
+			// Each sheet too: a sheet rewritten in place, such as one repaired
+			// after Silo refused the folder, leaves the folder's time alone.
+			files, err := fspath.ReadDir(subPath)
+			if err != nil {
+				continue
+			}
+			for _, file := range files {
+				if n := file.Name(); strings.HasSuffix(n, ".jpg") || strings.HasSuffix(n, ".jpg"+journalSuffix) {
+					stat(subName+"/"+n, filepath.Join(subPath, n), true)
+				}
+			}
 		}
 	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
