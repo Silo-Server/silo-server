@@ -498,12 +498,17 @@ export function useSeasonRequest(
     refetchOnWindowFocus: (query) => query.state.status === "error" || query.state.isInvalidated,
     // The hold below reads isInvalidated from the cache, which renders nothing;
     // a finished read must render the hook even when it answers as before.
-    notifyOnChangeProps: ["data", "error", "isError", "isFetching"],
+    notifyOnChangeProps: ["data", "dataUpdatedAt", "error", "isError", "isFetching"],
   });
   // The season a request from here succeeded for, until its re-read settles.
   const [sentFor, setSentFor] = useState<string | null>(null);
   // The seasons the server refused a request from here for.
   const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
+  // When a follow from here last failed, per series: until a read answers
+  // after it, the chip keeps the state it had.
+  const [followFailedAt, setFollowFailedAt] = useState<ReadonlyMap<string, number>>(
+    () => new Map(),
+  );
   // isPending only turns true on the next render, so a double click would
   // otherwise send the request twice.
   const sendingFor = useRef<string | null>(null);
@@ -555,6 +560,7 @@ export function useSeasonRequest(
     },
     onError: async (err, variables) => {
       toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
+      setFollowFailedAt((failed) => new Map(failed).set(variables.seriesId, Date.now()));
       await rereadTitle(queryClient, variables.seriesId, true);
     },
     onSettled: (_data, _err, variables) => {
@@ -578,15 +584,19 @@ export function useSeasonRequest(
       ? SEASON_REQUESTED
       : { kind: "requestable", pending: true, request: () => {} };
   }
-  // A follow's own re-read does not hold its season: the chip stays pending instead.
+  // A follow's own re-read does not hold its season: the chip stays pending
+  // instead. After a failed follow, the chip keeps its state until a read answers.
+  const keepsChip = followPending || state.dataUpdatedAt < (followFailedAt.get(seriesId) ?? 0);
   const held =
     inFlight.length > 0 ||
-    (!followPending && queryClient.getQueryState(stateKey)?.isInvalidated === true);
-  if (held || state.isError || !state.data) return NO_SEASON_REQUEST;
+    (!keepsChip && (state.isError || queryClient.getQueryState(stateKey)?.isInvalidated === true));
+  if (held || !state.data) return NO_SEASON_REQUEST;
   const answer = state.data;
   if (answer.state === "requested") {
     const tmdbId = answer.tmdb_id;
-    if (answer.requested_by_viewer || !tmdbId) return SEASON_REQUESTED;
+    // Only someone else's request can be followed; an answer that does not say
+    // whose it is reads plain Requested.
+    if (answer.requested_by_viewer !== false || !tmdbId) return SEASON_REQUESTED;
     return {
       kind: "followable",
       following: answer.following,

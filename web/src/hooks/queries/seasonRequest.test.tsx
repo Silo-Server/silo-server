@@ -7,7 +7,14 @@ import { installPolicyStorageMocks } from "@/pages/admin-policy/policyTestUtils"
 import { catalogKeys, requestKeys } from "./keys";
 import { useSeasonRequest, type SeasonRequest } from "./useRequests";
 
-type StateAnswer = "requestable" | "requested" | "others" | "following" | "none" | "fail";
+type StateAnswer =
+  | "requestable"
+  | "requested"
+  | "unowned"
+  | "others"
+  | "following"
+  | "none"
+  | "fail";
 type PostOutcome = "ok" | 401 | 403 | 408 | 409 | 422 | 429 | 500 | "network";
 
 const body = (season: number) => ({
@@ -60,6 +67,10 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
         // "others": someone else's request the viewer does not follow;
         // "following": someone else's request the viewer follows.
         const others = answer === "others" || answer === "following";
+        // "unowned": a request with no word on whose it is.
+        if (answer === "unowned") {
+          return json({ state: "requested", season_number: season, tmdb_id: 1416 });
+        }
         const reply = () =>
           json({
             state: others ? "requested" : answer,
@@ -283,6 +294,24 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  it("keeps the previous chip when a follow fails and so does the read after it", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "following" };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(label(result.current)).toBe("follow:true:false"));
+    // The connection drops: the unfollow and the read after it both fail.
+    states["season-2"] = "fail";
+    server.follows.fail = 500;
+    click(result.current);
+    await mutationsSettled(queryClient);
+    await waitFor(() => expect(server.count("GET season-2")).toBe(2));
+    const read = () => queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"));
+    await waitFor(() => expect(read()?.status === "error" && read()?.fetchStatus).toBe("idle"));
+    expect(label(result.current)).toBe("follow:true:false");
+    queryClient.clear();
+  });
+
   it("lets the viewer follow another series while a follow of the first is in flight", async () => {
     const server = stubServer({ "season-2": "others", "season-5": "others" });
     const queryClient = newClient();
@@ -397,13 +426,16 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
-  it("reads Requested for the viewer's own request, with nothing to follow", async () => {
-    stubServer({ "season-2": "requested" });
-    const queryClient = newClient();
-    const { result } = renderSeason(queryClient, 2);
-    await waitFor(() => expect(result.current.kind).toBe("requested"));
-    queryClient.clear();
-  });
+  it.each(["requested", "unowned"] as const)(
+    "reads Requested for a request that is not known to be someone else's (%s), with nothing to follow",
+    async (answer) => {
+      stubServer({ "season-2": answer });
+      const queryClient = newClient();
+      const { result } = renderSeason(queryClient, 2);
+      await waitFor(() => expect(result.current.kind).toBe("requested"));
+      queryClient.clear();
+    },
+  );
 
   it("does not read the request state when the server lacks the capability or the hook is off", async () => {
     const server = stubServer({ "season-2": "requestable" }, "unsupported");
