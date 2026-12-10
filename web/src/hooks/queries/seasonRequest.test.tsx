@@ -489,6 +489,34 @@ describe("useSeasonRequest", () => {
     },
   );
 
+  it("does not let a season's first read, started before the post answered, release the hold", async () => {
+    const states: Record<string, StateAnswer> = {
+      "season-1": "requestable",
+      "season-3": "requestable",
+    };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const sent = renderSeason(queryClient, 1);
+    await waitFor(() => expect(sent.result.current.kind).toBe("requestable"));
+    click(sent.result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+
+    // Season 3 is opened for the first time while the post is in flight; its
+    // first read answers late, with what the server said before the request.
+    server.hangNext.add("season-3");
+    const opened = renderSeason(queryClient, 3);
+    await waitFor(() => expect(server.count("GET season-3")).toBe(1));
+    states["season-1"] = "requested";
+    states["season-3"] = "none";
+    act(() => server.settlePost("ok"));
+    await waitFor(() => expect(server.count("GET season-3")).toBe(2));
+    act(() => server.releaseHung());
+    await mutationsSettled(queryClient);
+    expect(opened.rendered).not.toContain("request:false");
+    expect(opened.result.current.kind).toBe("none");
+    queryClient.clear();
+  });
+
   it("reads a failed request state again when the window regains focus, and only then", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "fail", "season-3": "requestable" };
     const server = stubServer(states);
