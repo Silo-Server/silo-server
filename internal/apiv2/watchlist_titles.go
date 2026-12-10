@@ -265,39 +265,58 @@ func (reg *Registry) addWatchlistTitle(ctx context.Context, in *WatchlistTitleIn
 	title := requestTitleOf(snap)
 	var state mediarequests.RequestState
 	if added.ItemID != "" {
-		// The library has it: nothing to request, only the state to report.
-		states, err := reg.deps.WatchlistRequests.WatchlistRequestStates(ctx, rv, []mediarequests.WatchlistTitle{title})
-		if err != nil {
+		if state, err = reg.watchlistTitleState(ctx, rv, title); err != nil {
 			return nil, requestProblem(err)
 		}
-		state = states[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}]
-	} else {
-		if state, err = reg.deps.WatchlistRequests.RequestFromWatchlist(ctx, rv, title); err != nil {
-			return nil, requestProblem(err)
-		}
-		// A delete of the same title can run between the save and the
-		// request: it withdraws, then removes the entry. Rechecking the entry
-		// after requesting, with the delete withdrawing again after its
-		// removal, leaves no request behind whichever way the two interleave.
-		off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
-		if err != nil {
-			return nil, serviceProblem(err)
-		}
-		if off {
-			if err := reg.withdrawWatchlistRequests(ctx, rv, snap.MediaType, append([]int{snap.TMDBID}, snap.FormerTMDBIDs...)); err != nil {
-				return nil, requestProblem(err)
-			}
-			states, err := reg.deps.WatchlistRequests.WatchlistRequestStates(ctx, rv, []mediarequests.WatchlistTitle{title})
-			if err != nil {
-				return nil, requestProblem(err)
-			}
-			state = states[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}]
+	}
+	// A library item the viewer can open may still be held only above their
+	// playback quality limit, and then it is requested like any other title.
+	if added.ItemID == "" || state.Reason != "already_available" {
+		var p *Problem
+		if state, p = reg.requestWatchlistTitle(ctx, viewer, rv, snap, title); p != nil {
+			return nil, p
 		}
 	}
 	return &WatchlistTitleEntryOutput{Body: WatchlistTitleEntry{
 		MediaType: snap.MediaType, TMDBID: snap.TMDBID, AddedAt: NewInstant(added.AddedAt),
 		ItemID: ID(added.ItemID), Request: requestMediaStateOf(state),
 	}}, nil
+}
+
+// watchlistTitleState is the viewer's request state for one title.
+func (reg *Registry) watchlistTitleState(ctx context.Context, rv mediarequests.Viewer, title mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {
+	states, err := reg.deps.WatchlistRequests.WatchlistRequestStates(ctx, rv, []mediarequests.WatchlistTitle{title})
+	if err != nil {
+		return mediarequests.RequestState{}, err
+	}
+	return states[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: title.TMDBID}], nil
+}
+
+// requestWatchlistTitle applies watchlist requests to a title just saved to
+// the watchlist and returns its request state.
+func (reg *Registry) requestWatchlistTitle(ctx context.Context, viewer handlers.PersonalListViewer, rv mediarequests.Viewer, snap watchlist.Snapshot, title mediarequests.WatchlistTitle) (mediarequests.RequestState, *Problem) {
+	state, err := reg.deps.WatchlistRequests.RequestFromWatchlist(ctx, rv, title)
+	if err != nil {
+		return state, requestProblem(err)
+	}
+	// A delete of the same title can run between the save and the
+	// request: it withdraws, then removes the entry. Rechecking the entry
+	// after requesting, with the delete withdrawing again after its
+	// removal, leaves no request behind whichever way the two interleave.
+	off, err := reg.deps.WatchlistTitles.WatchlistTitleOff(ctx, viewer, snap)
+	if err != nil {
+		return state, serviceProblem(err)
+	}
+	if !off {
+		return state, nil
+	}
+	if err := reg.withdrawWatchlistRequests(ctx, rv, snap.MediaType, append([]int{snap.TMDBID}, snap.FormerTMDBIDs...)); err != nil {
+		return state, requestProblem(err)
+	}
+	if state, err = reg.watchlistTitleState(ctx, rv, title); err != nil {
+		return state, requestProblem(err)
+	}
+	return state, nil
 }
 
 // watchlistTitleSnapshot resolves what the add stores: a title a watchlist

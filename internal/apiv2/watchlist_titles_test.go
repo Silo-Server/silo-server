@@ -60,7 +60,7 @@ func (f *fakeWatchlistTitles) FindWatchlistTitle(_ context.Context, mediaType st
 func (f *fakeWatchlistTitles) AddWatchlistTitle(_ context.Context, viewer handlers.PersonalListViewer, snap watchlist.Snapshot) (handlers.WatchlistTitleAdded, error) {
 	f.viewers = append(f.viewers, viewer)
 	f.added = append(f.added, snap)
-	if f.itemID == "" && !f.removedConcurrently {
+	if !f.removedConcurrently {
 		if f.onList == nil {
 			f.onList = map[watchlist.TitleKey]bool{}
 		}
@@ -102,6 +102,10 @@ type fakeWatchlistRequests struct {
 	ceiling  string
 	details  map[int]*tmdb.MediaDetail
 
+	// available holds the TMDB IDs the library has in a version the
+	// viewer may play.
+	available map[int]bool
+
 	requested   []mediarequests.WatchlistTitle
 	withdrawn   []int
 	withdrawErr map[int]error
@@ -135,7 +139,11 @@ func (f *fakeWatchlistRequests) WithdrawWatchlistRequest(_ context.Context, _ me
 func (f *fakeWatchlistRequests) WatchlistRequestStates(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error) {
 	out := map[mediarequests.WatchlistKey]mediarequests.RequestState{}
 	for _, t := range titles {
-		out[mediarequests.WatchlistKey{MediaType: t.MediaType, TMDBID: t.TMDBID}] = mediarequests.RequestState{Requestable: true}
+		state := mediarequests.RequestState{Requestable: true}
+		if f.available[t.TMDBID] {
+			state = mediarequests.RequestState{Reason: "already_available"}
+		}
+		out[mediarequests.WatchlistKey{MediaType: t.MediaType, TMDBID: t.TMDBID}] = state
 	}
 	return out, nil
 }
@@ -219,5 +227,33 @@ func TestDeleteWatchlistTitleKeepsRequestOfConcurrentReadd(t *testing.T) {
 	}
 	if !slices.Equal(reqs.withdrawn, []int{949}) {
 		t.Fatalf("withdrawn = %v, want only the withdrawal before the removal", reqs.withdrawn)
+	}
+}
+
+// A title the viewer can open in the library is requested from the watchlist
+// only when no version there is within their playback quality limit, as a
+// movie held only in 4K is for a viewer limited to Standard.
+func TestAddWatchlistTitleInLibraryRequestsOnlyWhenNotAvailableToTheViewer(t *testing.T) {
+	heat := map[int]*tmdb.MediaDetail{949: {MediaType: "movie", ID: 949, Title: "Heat", Year: 1995}}
+	for _, tc := range []struct {
+		name      string
+		available bool
+		want      int
+	}{
+		{"available to the viewer", true, 0},
+		{"held only above the viewer's limit", false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			titles := &fakeWatchlistTitles{itemID: "item-heat"}
+			reqs := &fakeWatchlistRequests{details: heat, available: map[int]bool{949: tc.available}}
+			h := newTestHandler(t, watchlistTitlesDeps(titles, reqs))
+			rec := do(t, h, http.MethodPut, "/api/v2/watchlist/titles/movie/949", "", viewerHeaders())
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%d %s", rec.Code, rec.Body.String())
+			}
+			if len(reqs.requested) != tc.want || len(reqs.withdrawn) != 0 {
+				t.Fatalf("requested = %v withdrawn = %v; want %d requests and none withdrawn", reqs.requested, reqs.withdrawn, tc.want)
+			}
+		})
 	}
 }
