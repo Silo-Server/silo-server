@@ -280,6 +280,8 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 		CREATE TEMP TABLE user_watchlist (LIKE public.user_watchlist INCLUDING ALL);
 		CREATE TEMP TABLE user_watch_progress (LIKE public.user_watch_progress INCLUDING ALL);
 		CREATE TEMP TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
+		CREATE TEMP TABLE user_profiles (LIKE public.user_profiles INCLUDING ALL);
+		INSERT INTO user_profiles (user_id, id, name, remove_watched_from_watchlist) VALUES (1, 'p1', 'Plan', TRUE);
 		INSERT INTO media_folders (id, type, name, enabled) VALUES (1, 'movies', 'plan', TRUE);
 		INSERT INTO media_items (content_id, type, title) VALUES ('series-done', 'series', 'Finished'), ('series-open', 'series', 'Unfinished')`,
 		`INSERT INTO media_items (content_id, type, title) SELECT 'movie-' || n, 'movie', 'Movie' FROM generate_series(1, {movies}) n`,
@@ -335,5 +337,53 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 	if comparisons > 2*members || listRows > 2*members || progressRows > 2*episodeCount {
 		t.Fatalf("generic page plan made %.0f join comparisons and read %.0f list rows and %.0f progress rows; want each at most twice the %.0f members or %d episodes\n%s",
 			comparisons, listRows, progressRows, members, episodeCount, raw)
+	}
+
+	assertWatchlistContinuationsSeek(t, pool, resolver, capture, movies)
+}
+
+// assertWatchlistContinuationsSeek checks that a continuation deep in the
+// plan test's watchlist starts at its cursor in either direction: the seek
+// bound on added_at lets the list's index begin there instead of reading
+// every member before it.
+func assertWatchlistContinuationsSeek(t *testing.T, pool *pgxpool.Pool, resolver *CatalogResolver, capture *personalPageSQLCapture, movies int) {
+	t.Helper()
+	visible := make([]string, 0, movies+1)
+	visible = append(visible, "series-open")
+	for n := 1; n <= movies; n++ {
+		visible = append(visible, "movie-"+strconv.Itoa(n))
+	}
+	slices.Sort(visible)
+	slices.Reverse(visible)                  // newest first, as added
+	const pageSize, deep, next = 200, 400, 3 // the cursor limit caps a page at 200
+	for _, order := range []string{"desc", querySortAsc} {
+		want := slices.Clone(visible)
+		if order == querySortAsc {
+			slices.Reverse(want)
+		}
+		request := CatalogRequest{
+			Source: CatalogSourceWatchlist, UseSourceOrder: true, CursorPaging: true,
+			Query: QueryDefinition{Sort: QuerySort{Field: defaultSortField, Order: order}},
+		}
+		var got []string
+		for _, limit := range []int{pageSize, pageSize, next} {
+			request.Limit = limit
+			result, err := resolver.Resolve(t.Context(), request, AccessFilter{UserID: 1, ProfileID: "p1", AllowedLibraryIDs: []int{1}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range result.Items {
+				got = append(got, item.ContentID)
+			}
+			request.After = result.Next
+		}
+		if !slices.Equal(got, want[:deep+next]) {
+			t.Fatalf("%s watchlist pages gave %d items ending %v, want %d ending %v",
+				order, len(got), got[max(0, len(got)-next):], deep+next, want[deep:deep+next])
+		}
+		plan, raw := explainOnePlayableTargetPlan(t, pool, &capture.page, "watchlist continuation")
+		if listRows := plan.relationRowsRead("user_watchlist"); listRows > float64(movies)/4 {
+			t.Fatalf("%s continuation after %d members read %.0f list rows; want it to start at the cursor\n%s", order, deep, listRows, raw)
+		}
 	}
 }
