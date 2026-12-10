@@ -701,6 +701,12 @@
       "value": "Một lượt đồng bộ khác đang chạy. Vui lòng thử lại sau giây lát."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Tựa này đã được đề xuất trong phòng này."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

@@ -701,6 +701,12 @@
       "value": "En annan synkronisering pågår redan. Försök igen om en stund."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Den här titeln har redan föreslagits i det här rummet."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

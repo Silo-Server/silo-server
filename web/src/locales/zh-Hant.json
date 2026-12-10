@@ -701,6 +701,12 @@
       "value": "另一項同步正在執行。請稍後再試一次。"
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "此作品已在這個房間的建議清單中。"
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

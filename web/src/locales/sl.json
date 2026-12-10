@@ -701,6 +701,12 @@
       "value": "Druga sinhronizacija že poteka. Kmalu poskusite znova."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Ta naslov je v tej sobi že predlagan."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

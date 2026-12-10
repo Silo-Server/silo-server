@@ -155,4 +155,12 @@ vote and unvote reloads and broadcasts the whole list, so the cap bounds what
 one small request costs. Suggestion creation (`CreateSuggestionOnce`) counts
 the room's rows after locking its
 `watch_together_rooms` row `FOR UPDATE`, which keeps the cap exact when
-API servers create concurrently.
+API servers create concurrently. The same check refuses a `content_id` the
+room already lists, so a new copy cannot split a title's votes. There is no
+unique index: the room lock keeps creates to one row per title. Copies made
+before this rule, by an API server still on an older version, or by a
+metadata merge that folds two listed items into one
+(`internal/metadata/provider_id_integrity.go` moves suggestions without the
+room lock) stay until someone removes them. Both
+create transactions run at `READ COMMITTED`, so a creator that waited on the
+lock sees the row the previous holder committed.

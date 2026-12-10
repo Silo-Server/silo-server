@@ -21,7 +21,7 @@ var ErrSuggestionIdentityConflict = errors.New("suggestion identity was already 
 // CreateSuggestionOnce atomically binds a v2 caller-selected identity to its
 // original request. A retained receipt prevents resurrection after deletion.
 // Legacy CreateSuggestion keeps its receipt-free insert; both share the room
-// row lock and the maxRoomSuggestions cap.
+// row lock, the maxRoomSuggestions cap and one entry per title.
 func (r *SuggestionRepository) CreateSuggestionOnce(ctx context.Context, suggestion Suggestion) (*Suggestion, bool, error) {
 	if r == nil || r.pool == nil {
 		return nil, false, fmt.Errorf("suggestion repository unavailable")
@@ -34,7 +34,7 @@ func (r *SuggestionRepository) CreateSuggestionOnce(ctx context.Context, suggest
 		return nil, false, err
 	}
 	digest := sha256.Sum256(payload)
-	tx, err := r.pool.Begin(ctx)
+	tx, err := r.beginSuggestionCreate(ctx)
 	if err != nil {
 		return nil, false, err
 	}
@@ -70,7 +70,7 @@ func (r *SuggestionRepository) CreateSuggestionOnce(ctx context.Context, suggest
 	if inserted {
 		// Refusal rolls the receipt back, so the identity stays usable after
 		// a suggestion is removed. A replay never counts against the cap.
-		if err = ensureSuggestionCapacity(ctx, tx, suggestion.RoomID); err != nil {
+		if err = admitSuggestion(ctx, tx, suggestion.RoomID, suggestion.ContentID); err != nil {
 			return nil, false, err
 		}
 		result, err = scanSuggestion(tx.QueryRow(ctx, `INSERT INTO watch_together_suggestions (`+columns+`) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,$11) ON CONFLICT(id) DO NOTHING RETURNING `+columns, suggestion.ID, suggestion.RoomID, suggestion.SuggesterUserID, suggestion.SuggesterProfileID, suggestion.ContentID, suggestion.ContentType, suggestion.Title, suggestion.Subtitle, suggestion.PosterURL, suggestion.Note, suggestion.CreatedAt.UTC()))

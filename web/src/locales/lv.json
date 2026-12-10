@@ -701,6 +701,12 @@
       "value": "Jau notiek cita sinhronizācija. Drīzumā mēģiniet vēlreiz."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Šis vienums šajā telpā jau ir ieteikts."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

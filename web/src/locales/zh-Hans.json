@@ -701,6 +701,12 @@
       "value": "另一项同步正在进行。请稍后重试。"
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "此作品已在此房间的推荐列表中。"
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

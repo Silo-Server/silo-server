@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { useState } from "react";
+import { toast } from "sonner";
+import { V2ProblemError } from "@/api/v2/request";
 import type { WatchTogetherRoomSnapshot, WatchTogetherSuggestion } from "@/lib/watchTogether";
 import type { WatchTogetherRoomConnectionResult } from "@/player/hooks/useWatchTogetherRoomConnection";
 import { WatchPlaybackControllerContext } from "@/playback/watchPlaybackContext";
@@ -300,6 +302,44 @@ describe("WatchTogetherRoomPage", () => {
     expect(screen.getByTestId("candidate")).toBeInTheDocument();
     view.rerenderConnection(connection({ room: room({ selection_mode: "vote" }) }));
     expect(screen.queryByTestId("candidate")).toBeNull();
+  });
+
+  // The detail page's handover stays in history, so a reload sends it again.
+  it("shows no error when the handed-over first suggestion is already listed", async () => {
+    vi.mocked(toast.error).mockClear();
+    let refusal: Promise<void> | undefined;
+    const conn = connection({
+      room: room({ selection_mode: "vote" }),
+      createSuggestion: vi.fn(
+        () =>
+          (refusal = Promise.reject(
+            new V2ProblemError("createWatchTogetherSuggestion", {
+              type: "https://silo.example/problems/suggestion_already_listed",
+              title: "Suggestion already listed",
+              status: 409,
+              detail: "This title is already suggested in this room.",
+              instance: "/api/v2/watch-together/rooms/room/suggestions",
+            }),
+          )),
+      ),
+    });
+    renderPage(conn, {
+      pathname: "/rooms/room",
+      search: "?room_token=proof",
+      state: {
+        suggestFirst: {
+          content_id: "arrival",
+          content_type: "movie",
+          title: "Arrival",
+          subtitle: "",
+          poster_url: "",
+        },
+      },
+    });
+    await waitFor(() => expect(refusal).toBeDefined());
+    // The page's handler was attached first, so it has run once this settles.
+    await refusal!.catch(() => {});
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("vote mode ranks suggestions and lets the host play any of them", () => {

@@ -701,6 +701,12 @@
       "value": "別の同期がすでに実行中です。しばらくしてからもう一度お試しください。"
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "この作品はすでにこのルームで提案されています。"
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

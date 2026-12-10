@@ -701,6 +701,12 @@
       "value": "Jau vykdomas kitas sinchronizavimas. Netrukus bandykite dar kartą."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Šis elementas jau pasiūlytas šiame kambaryje."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

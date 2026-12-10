@@ -162,7 +162,7 @@ func TestSuggestionRoomLimitPG(t *testing.T) {
 		t.Fatalf("kept: %v %v", created, err)
 	}
 	const seed = `INSERT INTO watch_together_suggestions(id,room_id,suggester_user_id,suggester_profile_id,content_id,content_type,title,subtitle,poster_url,note,vote_count,created_at)
- SELECT $2::text||n,'room',1,'host','movie','movie','Title','','','',0,now() FROM generate_series(1,$1) n`
+ SELECT $2::text||n,'room',1,'host',$2::text||n,'movie','Title','','','',0,now() FROM generate_series(1,$1) n`
 	if _, err := pool.Exec(t.Context(), seed, maxRoomSuggestions-2, "seed-"); err != nil {
 		t.Fatal(err)
 	}
@@ -179,6 +179,7 @@ func TestSuggestionRoomLimitPG(t *testing.T) {
 	}
 	legacy, once := base, base
 	legacy.ID, once.ID = "legacy", "once"
+	legacy.ContentID, once.ContentID = "legacy-movie", "once-movie"
 	refused := make(chan error, 2)
 	go func() { _, err := repo.CreateSuggestion(t.Context(), legacy); refused <- err }()
 	go func() { _, _, err := repo.CreateSuggestionOnce(t.Context(), once); refused <- err }()
@@ -210,5 +211,117 @@ func TestSuggestionRoomLimitPG(t *testing.T) {
 	}
 	if _, created, err := repo.CreateSuggestionOnce(t.Context(), once); err != nil || !created {
 		t.Fatalf("refused identity after a removal: %v %v", created, err)
+	}
+}
+
+// A title already on a room's list is not added again, from the same profile,
+// another account, or two API servers creating it at the same instant.
+func TestSuggestionAlreadyInRoomPG(t *testing.T) {
+	pool := suggestionReceiptPG(t)
+	repo := NewSuggestionRepository(pool)
+	first := Suggestion{ID: "first", RoomID: "room", SuggesterUserID: 1, SuggesterProfileID: "host", ContentID: "movie", ContentType: "movie", Title: "Title", CreatedAt: time.Now().UTC()}
+	if _, created, err := repo.CreateSuggestionOnce(t.Context(), first); err != nil || !created {
+		t.Fatalf("first: %v %v", created, err)
+	}
+	again := first
+	again.ID = "again"
+	if _, _, err := repo.CreateSuggestionOnce(t.Context(), again); !errors.Is(err, ErrSuggestionAlreadyInRoom) {
+		t.Fatalf("same profile again: %v", err)
+	}
+	guest := first
+	guest.ID, guest.SuggesterUserID, guest.SuggesterProfileID = "guest", 2, "guest"
+	if _, _, err := repo.CreateSuggestionOnce(t.Context(), guest); !errors.Is(err, ErrSuggestionAlreadyInRoom) {
+		t.Fatalf("another account: %v", err)
+	}
+	legacy := first
+	legacy.ID = "legacy"
+	if _, err := repo.CreateSuggestion(t.Context(), legacy); !errors.Is(err, ErrSuggestionAlreadyInRoom) {
+		t.Fatalf("legacy path: %v", err)
+	}
+	if _, created, err := repo.CreateSuggestionOnce(t.Context(), first); err != nil || created {
+		t.Fatalf("replay of the original: %v %v", created, err)
+	}
+	elsewhere := first
+	elsewhere.ID, elsewhere.RoomID = "elsewhere", "other"
+	if _, created, err := repo.CreateSuggestionOnce(t.Context(), elsewhere); err != nil || !created {
+		t.Fatalf("same title in another room: %v %v", created, err)
+	}
+
+	// Two creators of a new title race; exactly one entry results.
+	results := make(chan error, 2)
+	var wg sync.WaitGroup
+	for i, id := range []string{"race-a", "race-b"} {
+		race := Suggestion{ID: id, RoomID: "room", SuggesterUserID: i + 1, SuggesterProfileID: id, ContentID: "episode", ContentType: "episode", Title: "Episode", CreatedAt: time.Now().UTC()}
+		wg.Go(func() {
+			_, _, err := repo.CreateSuggestionOnce(t.Context(), race)
+			results <- err
+		})
+	}
+	wg.Wait()
+	close(results)
+	refused := 0
+	for err := range results {
+		switch {
+		case errors.Is(err, ErrSuggestionAlreadyInRoom):
+			refused++
+		case err != nil:
+			t.Fatal(err)
+		}
+	}
+	if refused != 1 {
+		t.Fatalf("race refused %d creators, want 1", refused)
+	}
+
+	var rows, receipts int
+	if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM watch_together_suggestions WHERE room_id='room'),(SELECT count(*) FROM watch_together_suggestion_receipts WHERE room_id='room')`).Scan(&rows, &receipts); err != nil || rows != 2 || receipts != 2 {
+		t.Fatalf("room rows %d receipts %d %v", rows, receipts, err)
+	}
+}
+
+// A creator that waits on the room lock must see the title the lock holder
+// committed, even when the session default takes a transaction-wide snapshot.
+func TestSuggestionAlreadyInRoomRepeatableReadDefaultPG(t *testing.T) {
+	pool := suggestionReceiptPG(t)
+	cfg := pool.Config()
+	cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = "repeatable read"
+	snapshotPool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(snapshotPool.Close)
+	repo := NewSuggestionRepository(snapshotPool)
+
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err = tx.Exec(t.Context(), `SELECT id FROM watch_together_rooms WHERE id='room' FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(t.Context(), `INSERT INTO watch_together_suggestions(id,room_id,suggester_user_id,suggester_profile_id,content_id,content_type,title,subtitle,poster_url,note,vote_count,created_at) VALUES('holder','room',1,'host','movie','movie','Title','','','',0,now())`); err != nil {
+		t.Fatal(err)
+	}
+	waiter := Suggestion{ID: "waiter", RoomID: "room", SuggesterUserID: 2, SuggesterProfileID: "guest", ContentID: "movie", ContentType: "movie", Title: "Title", CreatedAt: time.Now().UTC()}
+	legacy := waiter
+	legacy.ID = "legacy"
+	refused := make(chan error, 2)
+	go func() { _, _, err := repo.CreateSuggestionOnce(t.Context(), waiter); refused <- err }()
+	go func() { _, err := repo.CreateSuggestion(t.Context(), legacy); refused <- err }()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	waitForLockWaiters(ctx, t, pool, 2)
+	if err = tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		select {
+		case err := <-refused:
+			if !errors.Is(err, ErrSuggestionAlreadyInRoom) {
+				t.Fatalf("waiting creator: %v", err)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
 	}
 }

@@ -701,6 +701,12 @@
       "value": "Já está em curso outra sincronização. Tente novamente daqui a pouco."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Este título já foi sugerido nesta sala."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

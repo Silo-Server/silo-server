@@ -701,6 +701,12 @@
       "value": "Es läuft bereits eine andere Synchronisierung. Versuche es gleich erneut."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Dieser Titel wurde in diesem Raum bereits vorgeschlagen."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

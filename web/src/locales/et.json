@@ -701,6 +701,12 @@
       "value": "Üks sünkroonimine on juba käimas. Proovige varsti uuesti."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Seda pealkirja on selles ruumis juba soovitatud."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

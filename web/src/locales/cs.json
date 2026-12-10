@@ -701,6 +701,12 @@
       "value": "Už probíhá jiná synchronizace. Zkuste to za chvíli."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Tento titul už v této místnosti někdo navrhl."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

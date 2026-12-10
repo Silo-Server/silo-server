@@ -701,6 +701,12 @@
       "value": "Toinen synkronointi on jo käynnissä. Yritä hetken kuluttua uudelleen."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Tätä nimikettä on jo ehdotettu tässä huoneessa."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

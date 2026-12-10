@@ -701,6 +701,12 @@
       "value": "다른 동기화가 이미 진행 중이에요. 잠시 후 다시 시도해 주세요."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "이 작품은 이미 이 방에 추천되어 있어요."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

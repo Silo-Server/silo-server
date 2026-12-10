@@ -701,6 +701,12 @@
       "value": "Інша синхронізація вже триває. Спробуйте трохи згодом."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Цей фільм чи серіал уже запропоновано в цій кімнаті."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

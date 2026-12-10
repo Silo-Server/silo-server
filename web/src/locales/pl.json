@@ -701,6 +701,12 @@
       "value": "Trwa już inna synchronizacja. Spróbuj ponownie za chwilę."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Ten tytuł jest już zaproponowany w tym pokoju."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

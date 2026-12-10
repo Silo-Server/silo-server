@@ -701,6 +701,12 @@
       "value": "Penyegerakan lain sedang berjalan. Cuba lagi sebentar lagi."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Tajuk ini sudah dicadangkan dalam bilik ini."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

@@ -701,6 +701,12 @@
       "value": "Une autre synchronisation est déjà en cours. Réessayez dans un instant."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Ce titre est déjà suggéré dans ce salon."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

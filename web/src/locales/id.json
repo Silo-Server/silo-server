@@ -701,6 +701,12 @@
       "value": "Sinkronisasi lain sedang berjalan. Coba lagi sebentar lagi."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Judul ini sudah disarankan di ruang ini."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

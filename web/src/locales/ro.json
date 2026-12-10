@@ -701,6 +701,12 @@
       "value": "O altă sincronizare este deja în curs. Încercați din nou în curând."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Acest titlu este deja sugerat în această cameră."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

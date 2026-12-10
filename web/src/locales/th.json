@@ -701,6 +701,12 @@
       "value": "มีการซิงค์อื่นกำลังทำงานอยู่ โปรดลองอีกครั้งในอีกสักครู่"
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "มีการแนะนำเรื่องนี้ในห้องนี้แล้ว"
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

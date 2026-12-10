@@ -701,6 +701,12 @@
       "value": "एक और सिंक पहले से चल रहा है। थोड़ी देर में फिर से कोशिश करें।"
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "यह टाइटल इस रूम में पहले से सुझाया जा चुका है।"
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

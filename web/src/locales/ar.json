@@ -701,6 +701,12 @@
       "value": "هناك مزامنة أخرى قيد التشغيل. حاول مرة أخرى بعد قليل."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "هذا العنوان مقترح بالفعل في هذه الغرفة."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

@@ -701,6 +701,12 @@
       "value": "Başka bir eşitleme zaten çalışıyor. Birazdan tekrar deneyin."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Bu içerik bu odada zaten önerildi."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

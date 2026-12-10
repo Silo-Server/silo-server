@@ -701,6 +701,12 @@
       "value": "Ja s’està executant una altra sincronització. Torna-ho a provar d’aquí a una estona."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Aquest títol ja s’ha suggerit en aquesta sala."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

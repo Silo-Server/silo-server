@@ -701,6 +701,12 @@
       "value": "Er loopt al een andere synchronisatie. Probeer het zo opnieuw."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Deze titel is al voorgesteld in deze ruimte."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

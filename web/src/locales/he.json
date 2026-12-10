@@ -701,6 +701,12 @@
       "value": "סנכרון אחר כבר מתבצע. אפשר לנסות שוב בעוד רגע."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "הפריט הזה כבר הוצע בחדר הזה."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,

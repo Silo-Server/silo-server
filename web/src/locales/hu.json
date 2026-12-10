@@ -701,6 +701,12 @@
       "value": "Már folyamatban van egy másik szinkronizálás. Próbálja újra kicsit később."
     }
   ],
+  "error.suggestion_already_listed": [
+    {
+      "type": 0,
+      "value": "Ezt a címet már javasolták ebben a szobában."
+    }
+  ],
   "error.sync_reset_required": [
     {
       "type": 0,
