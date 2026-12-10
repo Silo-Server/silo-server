@@ -979,7 +979,7 @@ func checkPlanSummaryEventIDRetryIdempotency(t *testing.T, reqCtx context.Contex
 	}); err != nil {
 		t.Fatal(err)
 	}
-	caller := PlaybackCaller{UserID: user, ProfileID: "profile-1", ConnectionDeviceID: device}
+	caller := PlaybackCaller{UserID: user, ProfileID: "profile-1", InstallationID: h.InstallationID, ConnectionDeviceID: device}
 	cmd := PlaybackRouteEventCommand{
 		EventID: "77777777-7777-4777-8777-777777777777",
 		Event: playback.RouteEventV3{
@@ -1019,6 +1019,7 @@ func TestPlanSummaryRecoveryDB(t *testing.T) {
 
 	store := playback.NewMemoryPlanStoreV3()
 	h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+	h.InstallationID = serviceInstallation
 	h.JWTSecret, h.PlanStoreV3, h.Connections = "plan-summary-recovery-secret", store, &connectionstore.Store{Pool: pool}
 
 	reqCtx := clientip.SetContext(apimw.SetProfileID(apimw.SetClaims(ctx, &auth.Claims{UserID: user, Role: "user", TokenType: auth.TokenTypeAccess}), "profile-1"), "203.0.113.11")
