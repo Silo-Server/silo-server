@@ -116,4 +116,42 @@ describe("admin session pause state", () => {
     answer([row("a", false, 4), row("b", true, 9), row("c", false)]);
     expect(await read).toEqual([row("a", true, 7), row("b", true, 9), row("c", false)]);
   });
+
+  it("keeps an event's position and time over a list read that was in flight before it", async () => {
+    const client = new QueryClient();
+    const tenSecondsAgo = new Date(Date.now() - 10_000).toISOString();
+    const playing = (id: string) =>
+      ({
+        ...row(id, false, 4),
+        position_seconds: 100,
+        position_updated_at: tenSecondsAgo,
+      }) as AdminSession;
+    client.setQueryData(adminSessionsKey(authority), [playing("a"), playing("b")]);
+    let answer: (rows: AdminSession[]) => void = () => {};
+    const read = readAdminSessionsKeepingPauseEvents(
+      client,
+      authority,
+      () => new Promise<AdminSession[]>((resolve) => (answer = resolve)),
+    );
+    // While the read runs, "a" pauses, and "b" pauses and resumes.
+    applyAdminSessionPauseEvent(client, authority, { session_id: "a", seq: 5, state: "paused" });
+    applyAdminSessionPauseEvent(client, authority, { session_id: "b", seq: 5, state: "paused" });
+    applyAdminSessionPauseEvent(client, authority, { session_id: "b", seq: 6, state: "playing" });
+    const [pausedA, resumedB] = cached(client) ?? [];
+    answer([playing("a"), playing("b")]);
+
+    const [a, b] = await read;
+    // The pause keeps the position it stopped at, not a later estimate, and
+    // the resume keeps no time, rather than the read's from before the pause.
+    expect([a?.is_paused, a?.position_seconds, a?.position_updated_at]).toEqual([
+      true,
+      pausedA?.position_seconds,
+      undefined,
+    ]);
+    expect([b?.is_paused, b?.position_seconds, b?.position_updated_at]).toEqual([
+      false,
+      resumedB?.position_seconds,
+      undefined,
+    ]);
+  });
 });

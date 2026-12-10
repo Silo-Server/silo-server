@@ -38,14 +38,13 @@ function livePositionOf(value: unknown): LivePosition | undefined {
 function withPauseState(
   row: AdminSession,
   isPaused: boolean,
-  seq: AdminSession["lifecycle_seq"],
+  seq: number,
   position: LivePosition | undefined,
-  nowMs: number,
 ): AdminSession {
   const next = { ...row, is_paused: isPaused, lifecycle_seq: seq };
   if (isPaused === row.is_paused) return next;
   if (position?.position_updated_at) return { ...next, ...position };
-  const seconds = isPaused ? estimateLivePlaybackPosition(row, nowMs) : row.position_seconds;
+  const seconds = isPaused ? estimateLivePlaybackPosition(row, Date.now()) : row.position_seconds;
   return { ...next, position_seconds: seconds, position_updated_at: undefined };
 }
 
@@ -67,7 +66,7 @@ export function applyAdminSessionPauseEvent(
   queryClient.setQueryData<AdminSession[]>(adminSessionsKey(context), (rows) =>
     rows?.map((row) =>
       row.session_id === id && newerPauseState(row, seq)
-        ? withPauseState(row, state === "paused", seq, position, Date.now())
+        ? withPauseState(row, state === "paused", seq, position)
         : row,
     ),
   );
@@ -76,7 +75,9 @@ export function applyAdminSessionPauseEvent(
 /**
  * Reads the session list for the cache, keeping a pause state the cache took
  * from an event while the read was in flight: that event is newer than the
- * read, which would otherwise put the old state back.
+ * read, which would otherwise put the old state back. The position and its
+ * time stay with that state, as the event left them: the read's predate it,
+ * even when a pause and a resume both arrived and the states look the same.
  */
 export async function readAdminSessionsKeepingPauseEvents(
   queryClient: QueryClient,
@@ -92,13 +93,13 @@ export async function readAdminSessionsKeepingPauseEvents(
   return fetched.map((row) => {
     const previous = byID.get(row.session_id);
     return previous && newerPauseState(row, previous.lifecycle_seq)
-      ? withPauseState(
-          row,
-          previous.is_paused,
-          previous.lifecycle_seq,
-          livePositionOf(previous),
-          Date.now(),
-        )
+      ? {
+          ...row,
+          is_paused: previous.is_paused,
+          lifecycle_seq: previous.lifecycle_seq,
+          position_seconds: previous.position_seconds,
+          position_updated_at: previous.position_updated_at,
+        }
       : row;
   });
 }
