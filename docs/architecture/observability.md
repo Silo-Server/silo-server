@@ -525,7 +525,8 @@ The span carries no path, query, header value or body. A `/socket` span stays
 open for the life of the connection, as the native v2 socket spans do. It holds
 the session check made before the upgrade; the checks the socket repeats while
 connected each start their own trace, so a socket left open all day does not
-grow one trace without bound.
+grow one trace without bound. The native v2 sockets (events, playback control,
+admin logs and Watch Together) re-check their authority the same way.
 
 ## Trace trust, privacy and cost
 
