@@ -155,10 +155,9 @@ func (s *PostgresUserStore) CommitPlaybackStop(ctx context.Context, stop usersto
 			return nil, false, err
 		}
 	} else if completed {
-		// The kept resume point is newer, but this play reached the end. A
-		// row at 0 that is not watched was marked unwatched since; leave it.
+		// The kept resume point is newer, but this play reached the end.
 		if _, err := tx.Exec(ctx, `UPDATE user_watch_progress SET completed = TRUE
-			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3 AND NOT completed AND position_seconds > 0`,
+			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3 AND NOT completed`,
 			s.userID, entry.ProfileID, entry.MediaItemID); err != nil {
 			return nil, false, err
 		}

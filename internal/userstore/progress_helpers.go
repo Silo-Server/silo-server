@@ -49,8 +49,7 @@ type PlaybackStopWrite struct {
 	// An expiry sets it to its stop receipt's AcceptedSampleAt: a later write is
 	// either the play's own last report, which already holds this position,
 	// or a newer play's, which this stale one must not move back. A play that
-	// reached the end still sets the watched latch, unless the kept row was
-	// marked unwatched (not watched, at position 0).
+	// reached the end still sets the watched latch.
 	KeepProgressWrittenSince time.Time
 }
 

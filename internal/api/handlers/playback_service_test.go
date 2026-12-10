@@ -588,7 +588,8 @@ func TestExpiredSessionMarksAttemptStopped(t *testing.T) {
 // only when nothing has written the item's progress since the play's last
 // report. A newer play that finished the item meanwhile keeps its result
 // (#6122), and a play that reached the end still marks the item watched
-// without moving it; a play whose own last write is missing still gets it. The rule
+// without moving it, also after the viewer cleared that resume point; a play
+// whose own last write is missing still gets it. The rule
 // holds whoever finishes the expiry: this server's reaper, or a later
 // finalization of an expiry whose first finalizer died.
 func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
@@ -597,14 +598,14 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 		newerPlay     bool
 		retried       bool
 		finished      bool
-		unwatched     bool
+		cleared       bool
 		wantPosition  float64
 		wantCompleted bool
 	}{
 		{name: "a newer play finished the item", newerPlay: true, wantPosition: 0, wantCompleted: true},
 		{name: "a retried expiry after a newer play finished the item", newerPlay: true, retried: true, wantPosition: 0, wantCompleted: true},
 		{name: "a newer play started over after the session finished", newerPlay: true, finished: true, wantPosition: 300, wantCompleted: true},
-		{name: "the item was marked unwatched after the session finished", newerPlay: true, finished: true, unwatched: true},
+		{name: "the resume point was cleared after the session finished", newerPlay: true, finished: true, cleared: true, wantCompleted: true},
 		{name: "no write since the session went idle", wantPosition: 900},
 		{name: "a retried expiry with no write since", retried: true, wantPosition: 900},
 	}
@@ -641,14 +642,16 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 			}
 			if tc.newerPlay {
 				position, completed := 0.0, true
-				switch {
-				case tc.unwatched:
-					position, completed = 0, false
-				case tc.finished:
+				if tc.finished {
 					position, completed = 300, false
 				}
 				if err := store.SetProgressAt(ctx, "profile-1", "movie-1", position, 3600, completed, time.Now().Add(time.Minute)); err != nil {
 					t.Fatal(err)
+				}
+				if tc.cleared {
+					if _, err := store.ClearResumePosition(ctx, "profile-1", "movie-1", time.Now().Add(2*time.Minute)); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 

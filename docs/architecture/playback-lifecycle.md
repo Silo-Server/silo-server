@@ -132,8 +132,9 @@ the attempt does not move it. The stored sample carries that time (`accepted_at`
 the stop receipt copies it (`accepted_sample_at`), so whichever server finishes the
 expiry applies the same rule. A sample stored before the stamp existed has none, and
 its expiry writes the resume point as before. An expired play that reached the end
-still marks the item watched when it keeps the newer resume point, unless the item was
-marked unwatched since (the kept row is not watched and at position 0).
+still marks the item watched when it keeps the newer resume point. Marking the item
+unwatched deletes its progress row, so an expiry after that writes the play's
+position as before.
 
 The SQLite user store keeps whole seconds, so there a write in the same second as the
 accept time also counts as newer. That errs toward keeping: an earlier write in that
