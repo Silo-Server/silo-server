@@ -86,13 +86,6 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 		return none, err
 	}
 
-	// The series is the library item the season belongs to, so its counts are
-	// read by content ID. The presence lookup is skipped: matching by TVDB or
-	// IMDb ID there attaches the TMDB ID to the series, a write.
-	counts, err := s.seasonCounts(ctx, PresenceMatch{Available: true, ContentID: title.SeriesContentID})
-	if err != nil {
-		return none, err
-	}
 	active, err := s.store.ListActiveByTMDB(ctx, MediaTypeSeries, []int{title.TMDBID})
 	if err != nil {
 		return none, err
@@ -105,6 +98,15 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 		}
 		return SeasonRequestState{State: SeasonRequestRequested, RequestedByViewer: request.requestedBy(viewer),
 			Following: following[title.TMDBID], TMDBID: title.TMDBID}, nil
+	}
+	// Counted only now: they cover every season of the series, and an active
+	// request already settled the answer above. The series is the library item
+	// the season belongs to, so its counts are read by content ID. The presence
+	// lookup is skipped: matching by TVDB or IMDb ID there attaches the TMDB ID
+	// to the series, a write.
+	counts, err := s.seasonCounts(ctx, PresenceMatch{Available: true, ContentID: title.SeriesContentID})
+	if err != nil {
+		return none, err
 	}
 	if counts[title.Season].Complete() {
 		return none, nil
