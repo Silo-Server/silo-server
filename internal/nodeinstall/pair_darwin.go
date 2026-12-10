@@ -212,7 +212,7 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	}
 	if stored.server != "" && !ownInstall {
 		if reason := replaceableInstall(ctx, stored); reason != "" {
-			return existingInstallError(stored.server, reason, existingUninstallBinary(n.paths.binary), given.json)
+			return existingInstallError(stored.server, reason, n.paths, given.json)
 		}
 	}
 	progress.step("server", "Checking the Silo server at "+pairing.Core+"…")
@@ -270,17 +270,11 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	return nil
 }
 
-// existingUninstallBinary returns binaryPath when present, falling back to its
-// interrupted-swap backup (binaryPath + ".old") when only the backup exists.
-func existingUninstallBinary(binaryPath string) string {
-	if _, err := os.Stat(binaryPath); err == nil {
-		return binaryPath
-	}
-	backup := binaryPath + ".old"
-	if _, err := os.Stat(backup); err == nil {
-		return backup
-	}
-	return binaryPath
+// isExecutableRegular reports whether path is a regular file with any execute
+// bit set, matching the Silo Node app's isInstalled check.
+func isExecutableRegular(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0
 }
 
 // shellQuoteSingle quotes s for a POSIX shell with single quotes so spaces,
@@ -292,13 +286,25 @@ func shellQuoteSingle(s string) string {
 // existingInstallError tells the caller how to clear an existing node before
 // pairing again. The binary running a pairing is a temporary download that is
 // removed when the command or app step exits, so Terminal gets the installed
-// node's path (single-quoted separately from its arguments, so spaces and
-// shell metacharacters are safe) and the Silo Node app gets its own Remove action.
-func existingInstallError(server, reason, installedBinary string, jsonProgress bool) error {
-	if jsonProgress {
-		return fmt.Errorf("this Mac already runs a Silo node for %s (%s). Remove it first with Remove Node from This Mac, then try again", server, reason)
+// binary (or its interrupted-swap .old backup) single-quoted on its own line.
+// In the Silo Node app (--json), the Remove menu item is only shown when the
+// primary installed binary is executable; otherwise fall back to a Terminal
+// command or leftover-file guidance.
+func existingInstallError(server, reason string, paths nodeInstallPaths, jsonProgress bool) error {
+	if isExecutableRegular(paths.binary) {
+		if jsonProgress {
+			return fmt.Errorf("this Mac already runs a Silo node for %s (%s). Remove it first with \"Remove Node from This Mac…\" in the Silo Node menu, then try again", server, reason)
+		}
+		return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run this, then paste the command again:\n  %s node uninstall", server, reason, shellQuoteSingle(paths.binary))
 	}
-	return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run %s node uninstall and paste the command again", server, reason, shellQuoteSingle(installedBinary))
+	backup := paths.binary + ".old"
+	if isExecutableRegular(backup) {
+		if jsonProgress {
+			return fmt.Errorf("this Mac already runs a Silo node for %s (%s), but its binary is missing. Run this in Terminal, then try again:\n  %s node uninstall", server, reason, shellQuoteSingle(backup))
+		}
+		return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run this, then paste the command again:\n  %s node uninstall", server, reason, shellQuoteSingle(backup))
+	}
+	return fmt.Errorf("this Mac has leftover Silo node files for %s (%s), with no node binary to run uninstall. Remove %s and %s, then try again", server, reason, shellQuoteSingle(paths.dir), shellQuoteSingle(paths.plist))
 }
 
 // replaceableInstall reports why an existing install cannot be replaced by a
