@@ -1022,9 +1022,11 @@ rule in a group every row must match and no `last_watched` rule, and it is not
 grouped by work. A personal smart collection whose rules have that shape pages
 the same way when nothing changes the collection's own query: no search, title
 prefix, rules, library, type, `query_limit`, or sort from the request, a saved
-sort, or the collection's default sort, and no display filter. Searches, manual and library collections, a
-person's titles, personal lists, a section's own See All order, and every other
-query count as described above. Its `total` is an estimate: the result position
+sort, or the collection's default sort, and no display filter. The See all page
+of a custom filter or genre row whose own query has that shape pages the same
+way. Searches, manual and library collections, a person's titles, personal
+lists, the See all pages of recently added, recently released and random rows,
+and every other query count as described above. Its `total` is an estimate: the result position
 after this page (the rows before it, which a `seek` sets, plus the rows it
 returned), plus one while
 more remain, with `total_exact: false`. A result whose first page holds every
