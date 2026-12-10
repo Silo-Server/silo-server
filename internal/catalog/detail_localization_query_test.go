@@ -129,3 +129,17 @@ func TestBuildMediaItemDetailSharesLocalization(t *testing.T) {
 		})
 	}
 }
+
+func TestPendingTranslationLanguageIgnoresSyntheticTags(t *testing.T) {
+	item := localizationDetailItem("missing", "Base overview")
+	for _, fake := range []string{"en-x-1", "en-x-2", "x-foo", "en-u-co-phonebk", "und", "qaa"} {
+		if got := pendingTranslationLanguageWith(item, fake, nil); got != "" {
+			t.Errorf("pendingTranslationLanguageWith(%q) = %q, want empty", fake, got)
+		}
+	}
+	for _, valid := range []string{"fr", "pt-BR", "zh-Hans", "es-419", "sr-Latn"} {
+		if got := pendingTranslationLanguageWith(item, valid, nil); got != valid {
+			t.Errorf("pendingTranslationLanguageWith(%q) = %q, want %q", valid, got, valid)
+		}
+	}
+}

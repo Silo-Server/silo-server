@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	aitranslate "github.com/Silo-Server/silo-server/internal/ai/translate"
+	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
@@ -223,8 +224,8 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 	if req.Kind == JobKindTranscribe && strings.TrimSpace(req.TargetLanguage) == "" {
 		req.TargetLanguage = ""
 	} else {
-		target, err := subtitles.NormalizeLanguageCode(req.TargetLanguage)
-		if err != nil {
+		target := lang.TranslationTag(req.TargetLanguage)
+		if target == "" {
 			return nil, fmt.Errorf("%w: invalid target language %q", ErrInvalidRequest, req.TargetLanguage)
 		}
 		req.TargetLanguage = target
@@ -817,15 +818,7 @@ func isParsableTextFormat(format string) bool {
 }
 
 func normalizeOptionalLanguageCode(value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return ""
-	}
-	code, err := subtitles.NormalizeLanguageCode(value)
-	if err != nil {
-		return ""
-	}
-	return code
+	return lang.TranslationTag(value)
 }
 
 func translatedReleaseName(sourceLang, targetLang string) string {

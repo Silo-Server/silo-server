@@ -418,3 +418,67 @@ type singleFileResolver struct{ file *models.MediaFile }
 func (r singleFileResolver) GetByID(context.Context, int) (*models.MediaFile, error) {
 	return r.file, nil
 }
+
+func TestEnqueueValidatesTranslationLanguageTags(t *testing.T) {
+	invalid := []string{
+		"en-x-1", "en-x-2", "x-foo", "x-silo-original",
+		"en-u-foo", "en-u-co-phonebk", "en-t-fr",
+		"en-1234", "en-aaaaa", "ca-ES-valencia", "en-GB-oed",
+		"en-aaa", "zz", "qaa", "und", "mul", "zxx",
+		"en-Qaaa", "en-Abcd", "en-Zmth", "en-Zzzz", "en-ZZ", "en-XA", "en-999",
+	}
+	for _, kind := range []JobKind{JobKindTranslate, JobKindTranscribe, JobKindTranscribeTranslate} {
+		for _, tag := range invalid {
+			repo := &recordingRepo{}
+			svc := newReuseTestService(t, repo, reuseTestFile())
+			_, err := svc.Enqueue(context.Background(), JobRequest{
+				MediaFileID:    1,
+				Kind:           kind,
+				SourceIndex:    0,
+				TargetLanguage: tag,
+			})
+			if !errors.Is(err, ErrInvalidRequest) {
+				t.Errorf("Enqueue(%s, %q) err = %v, want ErrInvalidRequest", kind, tag, err)
+			}
+			if repo.inserts != 0 {
+				t.Errorf("Enqueue(%s, %q) inserted %d jobs, want 0", kind, tag, repo.inserts)
+			}
+		}
+	}
+
+	// Plain transcribe still accepts an empty target language (no hint).
+	repo := &recordingRepo{}
+	svc := newReuseTestService(t, repo, reuseTestFile())
+	if job, err := svc.Enqueue(context.Background(), JobRequest{MediaFileID: 1, Kind: JobKindTranscribe, SourceIndex: -1}); err != nil || job.TargetLanguage != "" {
+		t.Fatalf("plain transcribe with empty target: job=%+v err=%v", job, err)
+	}
+
+	// Real BCP 47 targets succeed and normalize canonically; synthetic source hints drop to "".
+	valid := map[string]string{
+		"en": "en", "eng": "en", "de": "de", "pt-BR": "pt-BR", "pt_br": "pt-BR",
+		"zh-Hans": "zh-Hans", "zh-Hant": "zh-Hant", "zh-CN": "zh-CN", "zh-TW": "zh-TW",
+		"es-419": "es-419", "sr-Latn": "sr-Latn", "sr-Cyrl": "sr-Cyrl",
+		"nb": "nb", "nn": "nn", "en-US": "en-US", "en-GB": "en-GB", "fr-CA": "fr-CA",
+	}
+	for in, want := range valid {
+		repo := &recordingRepo{}
+		svc := newReuseTestService(t, repo, reuseTestFile())
+		job, err := svc.Enqueue(context.Background(), JobRequest{
+			MediaFileID:    1,
+			Kind:           JobKindTranslate,
+			SourceIndex:    0,
+			SourceLanguage: "x-ignore-rules",
+			TargetLanguage: in,
+		})
+		if err != nil {
+			t.Errorf("Enqueue(translate, %q) unexpected error: %v", in, err)
+			continue
+		}
+		if job.TargetLanguage != want {
+			t.Errorf("Enqueue(translate, %q) target = %q, want %q", in, job.TargetLanguage, want)
+		}
+		if job.SourceLanguage != "" {
+			t.Errorf("Enqueue(translate, %q) synthetic source_language = %q, want empty", in, job.SourceLanguage)
+		}
+	}
+}

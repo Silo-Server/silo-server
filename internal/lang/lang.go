@@ -113,6 +113,89 @@ func RegisteredTag(value string) string {
 	return tag
 }
 
+// TranslationTag validates and canonicalizes a BCP 47 tag for AI translation
+// targets. Unlike CanonicalTag (which preserves private-use subtags, extensions,
+// variants, and unregistered subtags for settings and media metadata), it
+// accepts only registered, non-private-use language[-script][-region] tags and
+// rejects undetermined or non-linguistic codes ("und", "mul", "zxx", "mis").
+// Every tag it accepts canonicalizes identically to CanonicalTag. Invalid
+// values return "".
+func TranslationTag(value string) string {
+	value = strings.ReplaceAll(strings.TrimSpace(value), "_", "-")
+	if !translationTagPattern.MatchString(value) {
+		return ""
+	}
+	if !validTranslationSubtags(strings.Split(value, "-")) {
+		return ""
+	}
+	tag, err := language.Parse(value)
+	if err != nil || len(tag.Variants()) > 0 || len(tag.Extensions()) > 0 {
+		return ""
+	}
+	base, script, region := tag.Raw()
+	if !isTranslatableBase(base) {
+		return ""
+	}
+	if script != (language.Script{}) && !isTranslatableScript(script) {
+		return ""
+	}
+	if region != (language.Region{}) && !isTranslatableRegion(region) {
+		return ""
+	}
+	return tag.String()
+}
+
+func validTranslationSubtags(parts []string) bool {
+	base, err := language.ParseBase(parts[0])
+	if err != nil || !isTranslatableBase(base) {
+		return false
+	}
+	for _, part := range parts[1:] {
+		if len(part) == 4 {
+			script, err := language.ParseScript(part)
+			if err != nil || !isTranslatableScript(script) {
+				return false
+			}
+			continue
+		}
+		region, err := language.ParseRegion(part)
+		if err != nil || !isTranslatableRegion(region) {
+			return false
+		}
+	}
+	return true
+}
+
+func isTranslatableBase(base language.Base) bool {
+	// "und" is the zero language.Base and is rejected here alongside private-use codes.
+	if base == (language.Base{}) || base.IsPrivateUse() {
+		return false
+	}
+	switch base.String() {
+	case "mul", "zxx", "mis":
+		return false
+	}
+	return true
+}
+
+func isTranslatableScript(script language.Script) bool {
+	if script == (language.Script{}) || script.IsPrivateUse() {
+		return false
+	}
+	switch script.String() {
+	case "Zinh", "Zmth", "Zsye", "Zsym", "Zxxx", "Zyyy", "Zzzz":
+		return false
+	}
+	return true
+}
+
+func isTranslatableRegion(region language.Region) bool {
+	if region == (language.Region{}) || region.IsPrivateUse() {
+		return false
+	}
+	return region.IsCountry() || region.IsGroup()
+}
+
 // bibliographicCodes holds the ISO 639-2/B codes that differ from the 639-2/T
 // form. Media filenames and older tags use either spelling.
 var bibliographicCodes = map[string]string{
