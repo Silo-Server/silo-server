@@ -3439,8 +3439,12 @@ func (s *MetadataService) mergeAndPersist(
 				if err != nil {
 					return fmt.Errorf("loading rebound item: %w", err)
 				}
-				// Start from the row's own stored art, as the first pass did.
+				// Start from the row's own stored art, as the first pass did,
+				// under the row's own locks, which the selector reads too. The
+				// write stores no lock set, so the row keeps its own.
 				keepStoredArtwork(item, reboundItem)
+				item.LockedFields = reboundItem.LockedFields
+				keepStored = s.autoCacheImages.Load() || artworkLocked(item)
 				return applyArtwork(reboundItem, reboundID)
 			},
 		},

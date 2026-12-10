@@ -2090,6 +2090,7 @@
 # recovery moves onto a multi-library title chooses its artwork again there.
 ./internal/metadata TestLocalArtworkRealPathDB
 ./internal/metadata TestLocalArtworkConflictRebindWriteDB
+./internal/metadata TestLocalArtworkConflictRebindUsesTheOwnersLocksDB
 
 # Seasons and episodes that two libraries hold keep the poster or still their
 # owner offers when another library's write cannot tell whether it is still
