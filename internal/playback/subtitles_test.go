@@ -141,6 +141,7 @@ func TestLoadExternalSubtitleAsVTTRejectsDisguisedDASHManifest(t *testing.T) {
 		{"valid ass", "ass", burnInTestASS, "First line"},
 		{"valid microdvd sub", "sub", "{1}{1}25.000\n{25}{75}Hello MicroDVD\n", "Hello MicroDVD"},
 		{"valid subviewer sub", "sub", "[INFORMATION]\n[SUBTITLE]\n00:00:01.00,00:00:03.00\nHello SubViewer\n", "Hello SubViewer"},
+		{"valid subviewer sub with bare CR line endings", "sub", "[INFORMATION]\r[SUBTITLE]\r00:00:01.00,00:00:03.00\rHello SubViewer\r", "Hello SubViewer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(dir, strings.ReplaceAll(tc.name, " ", "_")+"."+tc.format)
