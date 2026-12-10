@@ -1087,13 +1087,11 @@ func (s *Service) libraryStates(ctx context.Context, reqs []*Request, countEvery
 	seasons, _ := s.presence.(SeasonPresenceResolver)
 	out := make(map[*Request]libraryState, len(reqs))
 	for key, members := range byGroup {
+		// Every request's candidate goes in: requests of one title can carry
+		// different TVDB or IMDb IDs, and the library may match only one.
 		candidates := make([]PresenceCandidate, 0, len(members))
-		seen := map[int]bool{}
 		for _, req := range members {
-			if !seen[req.TMDBID] {
-				seen[req.TMDBID] = true
-				candidates = append(candidates, requestPresenceCandidate(*req))
-			}
+			candidates = append(candidates, requestPresenceCandidate(*req))
 		}
 		matches, err := s.lookupPresence(ctx, key.mediaType, candidates, key.quality)
 		if err != nil {

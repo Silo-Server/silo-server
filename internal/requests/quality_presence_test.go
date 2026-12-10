@@ -360,3 +360,28 @@ func TestUnreadableCeilingKeepsReadsAndDefersCompletion(t *testing.T) {
 		t.Fatal("request completed while its requester's ceiling was unreadable")
 	}
 }
+
+// Every request's IDs reach the presence lookup: a series the library matches
+// only by a TVDB ID one request of the title carries completes both requests,
+// not only the one that happens to be checked first.
+func TestLibraryCompletionUsesEveryRequestsProviderIDs(t *testing.T) {
+	store := newFakeStore()
+	tvdbID := 371980
+	first := &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Status: StatusPending, Outcome: OutcomeActive,
+		RequestedByUserID: unlimitedUser, RequestedByProfileID: "profile-1"}
+	second := &Request{ID: "r2", MediaType: MediaTypeSeries, TMDBID: 95396, TVDBID: &tvdbID, Status: StatusPending, Outcome: OutcomeActive,
+		RequestedByUserID: unlimitedUser, RequestedByProfileID: "profile-2"}
+	store.requests["r1"], store.requests["r2"] = first, second
+	store.waiting = []*Request{first, second}
+	presence := &fakePresence{byTVDB: map[MediaType]map[int]int{MediaTypeSeries: {tvdbID: 95396}}}
+	service := qualityTestService(store, presence, &fakeTMDBClient{})
+
+	if _, err := service.ReconcileRequests(context.Background(), 10); err != nil {
+		t.Fatalf("ReconcileRequests: %v", err)
+	}
+	for _, id := range []string{"r1", "r2"} {
+		if store.requests[id].Status != StatusCompleted {
+			t.Fatalf("%s status = %q, want completed", id, store.requests[id].Status)
+		}
+	}
+}
