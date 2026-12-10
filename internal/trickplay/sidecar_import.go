@@ -77,6 +77,10 @@ func importTrickplayFolder(ctx context.Context, dir *sidecarDir, name string, vi
 
 	out := sidecarSheets{source: SourceTrickplay, width: geometry.tileW, height: geometry.tileH, columns: res.columns, rows: res.rows,
 		intervalMS: intervalMS, count: count}
+	// Sheets are stored as they are, so they may take a byte a pixel, several
+	// times what a JPEG of video frames needs, and maxSidecarBytes in all.
+	budget := min(int64(maxSidecarBytes), int64(sheetCount)*int64(geometry.sheetW)*int64(geometry.sheetH))
+	var total int64
 	for i := range sheetCount {
 		if err := ctx.Err(); err != nil {
 			return sidecarSheets{}, err
@@ -93,6 +97,9 @@ func importTrickplayFolder(ctx context.Context, dir *sidecarDir, name string, vi
 			if g != geometry {
 				return sidecarSheets{}, invalidSidecar("%s is %dx%d where the last sheet is %dx%d", sheetName(i), g.sheetW, g.sheetH, geometry.sheetW, geometry.sheetH)
 			}
+		}
+		if total += int64(len(data)); total > budget {
+			return sidecarSheets{}, invalidSidecar("%s holds more than %d bytes of sheets", sub, budget)
 		}
 		if err := upload(i, data); err != nil {
 			return sidecarSheets{}, err
@@ -160,9 +167,13 @@ func countSheets(resDir *sidecarDir, sub string) (int, error) {
 // shorter, hence the generous floor; a folder made at another interval fails.
 func trickplayThumbnails(sub string, last []byte, res trickplayResolution, g sheetGeometry, sheetCount, durationSeconds, intervalMS, frameCount int) (int, error) {
 	perSheet := res.columns * res.rows
-	count := frameCount
-	if count == 0 {
-		count = max(1, int(math.Ceil(float64(durationSeconds)*1000/float64(intervalMS))))
+	count := max(1, int(math.Ceil(float64(durationSeconds)*1000/float64(intervalMS))))
+	if frameCount > 0 {
+		// A journal's frame count must fit the video, as a BIF's must.
+		if !fitsDuration(frameCount, count) {
+			return 0, invalidSidecar("%s has %d frames where a %d s video at %d ms a thumbnail needs %d", sub, frameCount, durationSeconds, intervalMS, count)
+		}
+		count = frameCount
 	}
 	expected := (count + perSheet - 1) / perSheet
 	if diff := sheetCount - expected; diff > 1 || diff < -1 || (frameCount > 0 && diff != 0) {
@@ -181,6 +192,13 @@ func trickplayThumbnails(sub string, last []byte, res trickplayResolution, g she
 			sub, visible, durationSeconds, intervalMS, count)
 	}
 	return min(max(count, (sheetCount-1)*perSheet+1), sheetCount*perSheet), nil
+}
+
+// fitsDuration reports whether a sidecar's frame count is within 5%, or two
+// frames, of the count the video's duration gives.
+func fitsDuration(frames, expected int) bool {
+	tolerance := max(2, expected/20)
+	return frames-expected <= tolerance && expected-frames <= tolerance
 }
 
 type sheetGeometry struct{ sheetW, sheetH, tileW, tileH int }
@@ -269,7 +287,7 @@ func importBIF(ctx context.Context, dir *sidecarDir, name string, nameIntervalSe
 		return sidecarSheets{}, sidecarReadError(name, err)
 	}
 	expected := max(1, int(math.Ceil(float64(durationSeconds)*1000/float64(intervalMS))))
-	if diff := len(frames) - expected; diff > max(2, expected/20) || -diff > max(2, expected/20) || (meta.frameCount > 0 && meta.frameCount != len(frames)) {
+	if !fitsDuration(len(frames), expected) || (meta.frameCount > 0 && meta.frameCount != len(frames)) {
 		return sidecarSheets{}, invalidSidecar("%s has %d frames where a %d s video at %d ms a frame needs %d", name, len(frames), durationSeconds, intervalMS, expected)
 	}
 

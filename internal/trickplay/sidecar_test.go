@@ -207,6 +207,31 @@ func TestImportTrickplayFolder(t *testing.T) {
 			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
 		}
 	})
+	t.Run("journal frame count the video does not fit", func(t *testing.T) {
+		// 600 s at 10 s is 60 thumbnails; the journal claims 150, which two
+		// sheets would hold.
+		f := newSidecarFixture(t)
+		f.trickplaySheets(t, 320, 180, 2, 150)
+		f.write(t, "Movie.trickplay/320 - 10x10/0.jpg.meta", []byte(`{"schema": 1, "frame_count": 150}`))
+		var invalid *sidecarInvalidError
+		if _, uploads, err := f.importFolder(t, 600); !errors.As(err, &invalid) || uploads != 0 {
+			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
+		}
+	})
+	t.Run("sheets padded past a byte a pixel", func(t *testing.T) {
+		f := newSidecarFixture(t)
+		f.trickplaySheets(t, 32, 18, 1, 60)
+		sheet := filepath.Join(f.dir, "Movie.trickplay/320 - 10x10/0.jpg")
+		data, err := os.ReadFile(sheet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.write(t, "Movie.trickplay/320 - 10x10/0.jpg", append(data, make([]byte, 320*180)...))
+		var invalid *sidecarInvalidError
+		if _, uploads, err := f.importFolder(t, 600); !errors.As(err, &invalid) || uploads != 0 {
+			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
+		}
+	})
 	t.Run("a file where the folder belongs", func(t *testing.T) {
 		// Invalid, not retried, so a BIF or FFmpeg can take over.
 		f := newSidecarFixture(t)

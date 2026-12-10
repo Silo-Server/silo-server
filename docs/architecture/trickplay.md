@@ -315,11 +315,14 @@ the size and modification time are compared, to within a second) or by
 video makes the sidecar stale; a missing or unrecognized journal, or one this
 server may not read, proves nothing, and an error reading one that is there
 retries the job. A writer may add `interval_seconds` and `frame_count`, which a
-Jellyfin folder otherwise lacks.
+Jellyfin folder otherwise lacks; the frame count must fit the duration to
+within 5%, as a BIF's must.
 
 Reading goes through an `os.Root` on the video's folder, opening files
 non-blocking and only as regular files with size caps, and uploads exactly
-the bytes it validated. Imported sheets publish under `published_recipe`
+the bytes it validated. A Jellyfin folder's sheets, stored as they are, may
+take a byte a pixel and 1 GiB in all, so padded or hard-linked sheets cannot
+fill the store. Imported sheets publish under `published_recipe`
 `sidecar_trickplay:<recipe>` or `sidecar_bif:<recipe>`, so a settings change
 reads them again.
 
