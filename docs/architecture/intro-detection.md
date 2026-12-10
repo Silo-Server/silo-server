@@ -349,7 +349,10 @@ manual write or a reset (`FileRepository.ResetManualMarkers`), which blanks the
 kind's bounds and provenance so every automatic writer may fill it again. The
 reset reads the file's shared source as a kind's only on a row where no kind
 has its own; otherwise a kind with bounds and no source has unknown
-provenance, such as a catalog import's, and the reset keeps it. A
+provenance, such as a catalog import's, and the reset keeps it. On such a
+row the reset also drops the shared source before it is recomputed, so a
+manual value left over from the reset kinds can't make the row look like a
+pre-provenance one to the next reset. A
 reset makes the file's settled (`hit` or `miss`) `marker_fetch_state` rows
 due, leaving error backoff and in-flight leases alone, and a reset of an intro,
 credits or preview (credits detection ends a candidate at the preview) also
