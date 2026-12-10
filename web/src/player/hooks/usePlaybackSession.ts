@@ -2523,7 +2523,10 @@ export function usePlaybackSession(
       }
       const reconnect = reconnectRef.current;
       const reopened = reconnect.reopened;
+      // A session the server no longer has says nothing about the route, even
+      // right after a reopened remux: it reconnects, which starts a new one.
       if (
+        lostSessionId === undefined &&
         !reconnect.active &&
         reopened !== null &&
         reopened.planRevision === planRevisionRef.current &&
