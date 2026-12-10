@@ -13,11 +13,12 @@ import (
 // made before season requests (no seasons) wants the whole series and keeps
 // the old rule that any episode in the library fulfills it. A season is
 // complete when every aired episode of it has a file in an enabled library
-// (the library's own provider metadata dates the episodes, so no external
-// service is involved); a season whose episodes have no air dates yet counts
-// as complete once any of its episodes is present. A season dated to air
-// later is not complete before its first episode airs, even if one arrived
-// early.
+// that the person's playback-quality limit lets them play: the requester's for
+// a stored request, the viewer's for a read. The library's own provider
+// metadata dates the episodes, so no external service is involved. A season
+// whose episodes have no air dates yet counts as complete once any of its
+// episodes is present. A season dated to air later is not complete before its
+// first episode airs, even if one arrived early.
 //
 // Once a request is completed, the rule relaxes to the old one per season
 // (see seasonDelivered): an episode the server could not find would otherwise
@@ -108,12 +109,12 @@ const AvailabilityPartial Availability = "partial"
 
 // seasonCounts reads a series' per-season counts, or nil when the presence
 // resolver cannot report seasons or the series is not in the library.
-func (s *Service) seasonCounts(ctx context.Context, match PresenceMatch) (map[int]SeasonCounts, error) {
+func (s *Service) seasonCounts(ctx context.Context, match PresenceMatch, quality string) (map[int]SeasonCounts, error) {
 	resolver, ok := s.presence.(SeasonPresenceResolver)
 	if !ok || !match.Available || match.ContentID == "" {
 		return nil, nil
 	}
-	bySeries, err := resolver.SeasonAvailability(ctx, []string{match.ContentID}, match.quality)
+	bySeries, err := resolver.SeasonAvailability(ctx, []string{match.ContentID}, quality)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +166,7 @@ func (s *Service) pluginCompletionStands(ctx context.Context, req Request) (bool
 	if !isSeasonRequest(req) {
 		return true, nil
 	}
-	quality, ok := newRequesterQualities(s).of(ctx, req)
+	quality, ok := s.requesterPresenceQuality(ctx, req)
 	if !ok {
 		return false, nil
 	}
@@ -173,7 +174,7 @@ func (s *Service) pluginCompletionStands(ctx context.Context, req Request) (bool
 	if err != nil {
 		return false, err
 	}
-	counts, err := s.seasonCounts(ctx, matches[req.TMDBID])
+	counts, err := s.seasonCounts(ctx, matches[req.TMDBID], quality)
 	if err != nil || counts == nil {
 		return false, err
 	}
@@ -226,11 +227,11 @@ func isSeasonRequest(req Request) bool {
 // movie or a whole-series request when the title is, a season request when
 // every requested season is complete. progress is set for season requests
 // whose series is in the library.
-func (s *Service) requestFulfilled(ctx context.Context, req Request, match PresenceMatch) (bool, []SeasonProgress, error) {
+func (s *Service) requestFulfilled(ctx context.Context, req Request, match PresenceMatch, quality string) (bool, []SeasonProgress, error) {
 	if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
 		return match.Available, nil, nil
 	}
-	counts, err := s.seasonCounts(ctx, match)
+	counts, err := s.seasonCounts(ctx, match, quality)
 	if err != nil || counts == nil {
 		return false, nil, err
 	}
@@ -259,7 +260,7 @@ func airedSeasons(detail *tmdb.MediaDetail, today time.Time) []int {
 // complete in the library. It answers ErrAlreadyAvailable when nothing is left
 // and ErrInvalidInput for a season TMDB does not know. With no TMDB detail it
 // returns the named seasons as they are (none means the whole series).
-func (s *Service) resolveRequestedSeasons(ctx context.Context, named []int, detail *tmdb.MediaDetail, match PresenceMatch) ([]int, error) {
+func (s *Service) resolveRequestedSeasons(ctx context.Context, named []int, detail *tmdb.MediaDetail, match PresenceMatch, quality string) ([]int, error) {
 	named = normalizeSeasons(named)
 	if detail == nil {
 		if match.Available && len(named) == 0 {
@@ -280,7 +281,7 @@ func (s *Service) resolveRequestedSeasons(ctx context.Context, named []int, deta
 	if len(candidates) == 0 {
 		candidates = airedSeasons(detail, s.now())
 	}
-	counts, err := s.seasonCounts(ctx, match)
+	counts, err := s.seasonCounts(ctx, match, quality)
 	if err != nil {
 		return nil, err
 	}

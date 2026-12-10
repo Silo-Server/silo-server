@@ -19,9 +19,6 @@ type PresenceMatch struct {
 	Available       bool
 	ContentID       string
 	MatchedProvider string
-	// quality is the playback-quality ceiling the match was judged under, so
-	// season counts for it apply the same one (see Service.lookupPresence).
-	quality string
 }
 
 // PresenceResolver reports which titles are in the library. A non-empty
@@ -33,7 +30,7 @@ type PresenceResolver interface {
 }
 
 type presenceItemLookup interface {
-	LookupExternalIDsUnderCeiling(ctx context.Context, mediaType string, candidates []catalog.ExternalIDLookupCandidate, maxPlaybackQuality string) ([]catalog.ExternalIDMatchRow, error)
+	LookupExternalIDs(ctx context.Context, mediaType string, candidates []catalog.ExternalIDLookupCandidate, maxPlaybackQuality string) ([]catalog.ExternalIDMatchRow, error)
 }
 
 type tmdbBackfiller interface {
@@ -116,7 +113,7 @@ func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candi
 		return out, nil
 	}
 
-	rows, err := p.items.LookupExternalIDsUnderCeiling(ctx, string(mediaType), lookupCandidates, maxPlaybackQuality)
+	rows, err := p.items.LookupExternalIDs(ctx, string(mediaType), lookupCandidates, maxPlaybackQuality)
 	if err != nil {
 		return nil, err
 	}

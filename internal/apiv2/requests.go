@@ -127,7 +127,7 @@ type RequestMediaSeason struct {
 type RequestSeasonProgress struct {
 	SeasonNumber      int `json:"season_number" example:"2"`
 	EpisodesAired     int `json:"episodes_aired" doc:"Aired episodes by the library's own metadata; 0 when it has no air dates yet" example:"10"`
-	EpisodesAvailable int `json:"episodes_available" doc:"Episodes with a file in an enabled library that the viewer's playback quality limit lets them play" example:"4"`
+	EpisodesAvailable int `json:"episodes_available" doc:"Episodes with a file in an enabled library that the requester's playback quality limit lets them play" example:"4"`
 }
 
 // RequestMediaPage is one TMDB result page. Search and browse page by the

@@ -1936,9 +1936,8 @@ type fakePresence struct {
 	seasonErr     error
 	seasonLookups int
 	// uhdOnly marks titles whose every version is 4K: missing under a
-	// Standard ceiling. seasonQualities records each season lookup's ceiling.
-	uhdOnly         map[MediaType]map[int]bool
-	seasonQualities []string
+	// Standard ceiling.
+	uhdOnly map[MediaType]map[int]bool
 	// uhdSeasons lists, by series content ID, seasons held only in 4K: none
 	// of their episodes count under a Standard ceiling.
 	uhdSeasons map[string][]int
@@ -1948,7 +1947,6 @@ func (f *fakePresence) SeasonAvailability(_ context.Context, seriesContentIDs []
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seasonLookups++
-	f.seasonQualities = append(f.seasonQualities, quality)
 	if f.seasonErr != nil {
 		return nil, f.seasonErr
 	}

@@ -40187,7 +40187,7 @@ export interface components {
       episodes_aired: number;
       /**
        * Format: int64
-       * @description Episodes with a file in an enabled library that the viewer's playback quality limit lets them play
+       * @description Episodes with a file in an enabled library that the requester's playback quality limit lets them play
        * @example 4
        */
       episodes_available: number;

@@ -42,9 +42,10 @@ viewer's reads use the viewer's limit. Everything about a stored request uses
 its requester's account and profile: it completes, and its downloads are
 retired by presence, only once a version the requester may play arrives, and
 request lists link the library item and count seasons the same way. Batches
-look up presence once per media type and limit. When a limit cannot be read, a
-viewer's read counts every version, while a request is treated as not yet in
-the library until a later pass reads it.
+look up presence once per media type and limit. When a limit cannot be read,
+a viewer's read and a request list count every version, while completion,
+retirement, the fulfilled notification and a season request's submission wait
+for a later pass that reads it.
 
 ## Routing facts
 
@@ -545,7 +546,8 @@ each pass. A pass has two rotations. In-flight requests (`approved`, `queued`,
 (`pending`, and `failed` in the last 30 days) get a presence check and nothing
 else, so a backlog of them cannot slow the router polling. Each rotation takes
 candidates in `last_reconciled_at` order, stamps each one when checked, even if
-it errors, and looks presence up in one batch per media type. The 30-day bound
+it errors, and looks presence up in one batch per media type and requester
+playback-quality limit. The 30-day bound
 keeps an upgrade from completing, and notifying, a backlog of old failures.
 
 An in-flight request whose media is in the library still completes through its
@@ -554,7 +556,7 @@ covers a router that never reports completion: once presence confirms the
 media, it completes a target with `external_status` `presence_confirmed` when
 the target has gone without a status change for 24 hours while `queued`, or
 72 hours while `downloading`. Seerr, for one, can leave a movie in PROCESSING
-for good after the file is imported. Because presence matches the title only,
+for good after the file is imported. Because presence matches the title, not a target's quality,
 a `downloading` target is kept while it has download progress on record (only a
 plugin that reports progress keeps any, and an unanswered check clears it), on a
 whole-series request, and on a request that also has a target at another

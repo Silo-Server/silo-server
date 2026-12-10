@@ -59736,7 +59736,7 @@
             "type": "integer"
           },
           "episodes_available": {
-            "description": "Episodes with a file in an enabled library that the viewer's playback quality limit lets them play",
+            "description": "Episodes with a file in an enabled library that the requester's playback quality limit lets them play",
             "examples": [
               4
             ],

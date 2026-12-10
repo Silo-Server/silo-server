@@ -3416,7 +3416,7 @@ func (r *ItemRepository) LookupTMDBIDs(ctx context.Context, mediaType string, tm
 			candidates = append(candidates, ExternalIDLookupCandidate{TMDBID: id})
 		}
 	}
-	rows, err := r.LookupExternalIDs(ctx, mediaType, candidates)
+	rows, err := r.LookupExternalIDs(ctx, mediaType, candidates, "")
 	if err != nil {
 		return nil, err
 	}
@@ -3493,20 +3493,13 @@ func lookupExternalIDsSQL(maxPlaybackQuality string) string {
 		ORDER BY query_tmdb_id, provider_rank ASC, ord ASC, content_id ASC, media_folder_id ASC`
 }
 
+// LookupExternalIDs matches request candidates to catalog items by TMDB, TVDB
+// or IMDb ID in an enabled library, one row per candidate at most. A
+// non-empty maxPlaybackQuality matches a title only when an enabled library
+// holds a present file of it within that ceiling (access.QualityAllowed), so a
+// title held only in 4K is not in the library for a Standard viewer. Empty
+// matches on library membership alone.
 func (r *ItemRepository) LookupExternalIDs(
-	ctx context.Context,
-	mediaType string,
-	candidates []ExternalIDLookupCandidate,
-) ([]ExternalIDMatchRow, error) {
-	return r.LookupExternalIDsUnderCeiling(ctx, mediaType, candidates, "")
-}
-
-// LookupExternalIDsUnderCeiling is LookupExternalIDs for a viewer with a
-// playback-quality ceiling: a title matches only when an enabled library holds
-// a present file of it the ceiling lets the viewer play (access.QualityAllowed),
-// so a title held only in 4K is not in the library for a Standard viewer. An
-// empty or 4K ceiling matches as LookupExternalIDs does.
-func (r *ItemRepository) LookupExternalIDsUnderCeiling(
 	ctx context.Context,
 	mediaType string,
 	candidates []ExternalIDLookupCandidate,

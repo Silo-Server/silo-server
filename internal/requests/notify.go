@@ -108,13 +108,13 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 		slog.WarnContext(ctx, "request fulfill-notify: list candidates failed", "component", "requests", "err", err)
 		return
 	}
-	qualities := newRequesterQualities(s)
+	ctx = withPolicyCache(ctx)
 	for _, req := range candidates {
 		if ctx.Err() != nil {
 			return
 		}
 		// The requester is told once a version they may play is in.
-		quality, ok := qualities.of(ctx, *req)
+		quality, ok := s.requesterPresenceQuality(ctx, *req)
 		if !ok {
 			s.markNotifyChecked(ctx, req.ID)
 			continue
@@ -127,7 +127,7 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 			continue
 		}
 		match := matches[req.TMDBID]
-		fulfilled, _, err := s.requestFulfilled(ctx, *req, match)
+		fulfilled, _, err := s.requestFulfilled(ctx, *req, match, quality)
 		if err != nil {
 			slog.WarnContext(ctx, "request fulfill-notify: season lookup failed", "component", "requests",
 				"request_id", req.ID, "err", err)

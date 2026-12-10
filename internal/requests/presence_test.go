@@ -12,7 +12,7 @@ type fakePresenceLookup struct {
 	got  []catalog.ExternalIDLookupCandidate
 }
 
-func (f *fakePresenceLookup) LookupExternalIDsUnderCeiling(_ context.Context, _ string, candidates []catalog.ExternalIDLookupCandidate, _ string) ([]catalog.ExternalIDMatchRow, error) {
+func (f *fakePresenceLookup) LookupExternalIDs(_ context.Context, _ string, candidates []catalog.ExternalIDLookupCandidate, _ string) ([]catalog.ExternalIDMatchRow, error) {
 	f.got = append([]catalog.ExternalIDLookupCandidate(nil), candidates...)
 	return f.rows, nil
 }

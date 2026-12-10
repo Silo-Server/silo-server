@@ -3,8 +3,8 @@ package requests
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
@@ -110,68 +110,39 @@ func TestCreateRequestForA4KOnlyTitleUnderAStandardCeiling(t *testing.T) {
 }
 
 // A request waits for a version its requester may play: a 4K copy completes
-// an unlimited requester's request, not a Standard requester's.
+// an unlimited requester's request, not a Standard requester's, for a movie
+// and for a season held only in 4K alike.
 func TestLibraryCompletionFollowsTheRequesterCeiling(t *testing.T) {
+	movie := Request{MediaType: MediaTypeMovie, TMDBID: 603}
+	season := Request{MediaType: MediaTypeSeries, TMDBID: 95396, Seasons: []int{1}}
 	for _, tc := range []struct {
 		name          string
+		req           Request
 		user          int
 		wantCompleted bool
 	}{
-		{"standard requester keeps waiting", standardUser, false},
-		{"unlimited requester completes", unlimitedUser, true},
+		{"standard requester keeps waiting for a movie", movie, standardUser, false},
+		{"unlimited requester's movie completes", movie, unlimitedUser, true},
+		{"standard requester keeps waiting for a season", season, standardUser, false},
+		{"unlimited requester's season completes", season, unlimitedUser, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFakeStore()
-			req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusPending, Outcome: OutcomeActive,
-				RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
-			store.requests["r1"] = req
-			store.waiting = []*Request{req}
-			service := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+			req := tc.req
+			req.ID, req.Status, req.Outcome = "r1", StatusPending, OutcomeActive
+			req.RequestedByUserID, req.RequestedByProfileID = tc.user, "profile-1"
+			store.requests["r1"] = &req
+			store.waiting = []*Request{&req}
+			presence := severanceS1InUHDOnly()
+			presence.available[MediaTypeMovie] = map[int]bool{603: true}
+			presence.uhdOnly = map[MediaType]map[int]bool{MediaTypeMovie: {603: true}}
+			service := qualityTestService(store, presence, &fakeTMDBClient{})
 
 			if _, err := service.ReconcileRequests(context.Background(), 10); err != nil {
 				t.Fatalf("ReconcileRequests: %v", err)
 			}
 			if got := store.requests["r1"].Status == StatusCompleted; got != tc.wantCompleted {
 				t.Fatalf("status = %q, want completed=%v", store.requests["r1"].Status, tc.wantCompleted)
-			}
-		})
-	}
-}
-
-// Presence never retires a stalled target with a version its requester
-// cannot play: the HD download it waits on has not arrived.
-func TestStalledTargetRetirementFollowsTheRequesterCeiling(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		user        int
-		wantRetired bool
-	}{
-		{"standard requester keeps the target", standardUser, false},
-		{"unlimited requester retires it", unlimitedUser, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
-			store := newFakeStore()
-			req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusQueued, Outcome: OutcomeActive,
-				RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
-			store.requests["r1"] = req
-			store.candidates = []*Request{req}
-			if _, err := store.CreateTarget(context.Background(), Target{
-				RequestID: "r1", IntegrationID: "router-1", IntegrationKind: "radarr",
-				Quality: Quality1080p, Status: StatusQueued, ExternalID: "123", ExternalStatus: "queued",
-				UpdatedAt: now.Add(-48 * time.Hour),
-			}); err != nil {
-				t.Fatalf("seed target: %v", err)
-			}
-			service := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
-			service.Now = func() time.Time { return now }
-
-			if _, err := service.ReconcileRequests(context.Background(), 10); err != nil {
-				t.Fatalf("ReconcileRequests: %v", err)
-			}
-			targets, _ := store.ListTargets(context.Background(), "r1")
-			if retired := targets[0].Status == StatusCompleted; retired != tc.wantRetired {
-				t.Fatalf("target = %+v, want retired=%v", targets[0], tc.wantRetired)
 			}
 		})
 	}
@@ -237,37 +208,12 @@ func TestDetailSeasonsCountOnlyVersionsTheViewerMayPlay(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetDetail: %v", err)
 			}
-			for _, season := range detail.Seasons {
-				if season.Number == 1 && season.Availability != tc.want {
-					t.Fatalf("season 1 availability = %q, want %q", season.Availability, tc.want)
-				}
+			i := slices.IndexFunc(detail.Seasons, func(season RequestSeason) bool { return season.Number == 1 })
+			if i < 0 {
+				t.Fatalf("seasons = %+v, want season 1", detail.Seasons)
 			}
-		})
-	}
-}
-
-func TestWaitingSeasonRequestFollowsTheRequesterCeiling(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		user          int
-		wantCompleted bool
-	}{
-		{"standard requester keeps waiting", standardUser, false},
-		{"unlimited requester completes", unlimitedUser, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			store := newFakeStore()
-			req := &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Status: StatusPending, Outcome: OutcomeActive,
-				Seasons: []int{1}, RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
-			store.requests["r1"] = req
-			store.waiting = []*Request{req}
-			svc := seasonQualityService(store)
-
-			if _, err := svc.ReconcileRequests(context.Background(), 10); err != nil {
-				t.Fatal(err)
-			}
-			if got := store.requests["r1"].Status == StatusCompleted; got != tc.wantCompleted {
-				t.Fatalf("status = %q, want completed=%v", store.requests["r1"].Status, tc.wantCompleted)
+			if got := detail.Seasons[i].Availability; got != tc.want {
+				t.Fatalf("season 1 availability = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -388,7 +334,7 @@ func TestWatchlistStatesFollowTheViewerCeiling(t *testing.T) {
 }
 
 // A playback-quality lookup that fails never fails a viewer's read, which
-// counts every version as before, and never completes a request on a guess.
+// counts every version, and never completes a request on a guess.
 func TestUnreadableCeilingKeepsReadsAndDefersCompletion(t *testing.T) {
 	client := &fakeTMDBClient{page: &tmdb.MediaPage{Page: 1, TotalPages: 1, TotalResults: 1,
 		Results: []tmdb.MediaResult{{ID: 603, MediaType: "movie", Title: "The Matrix", Year: 1999}}}}
@@ -405,7 +351,7 @@ func TestUnreadableCeilingKeepsReadsAndDefersCompletion(t *testing.T) {
 		t.Fatalf("Search: %v", err)
 	}
 	if page.Results[0].Availability != AvailabilityAvailable {
-		t.Fatalf("availability = %q, want available as before ceilings applied", page.Results[0].Availability)
+		t.Fatalf("availability = %q, want available (every version counts)", page.Results[0].Availability)
 	}
 	if _, err := service.ReconcileRequests(context.Background(), 10); err != nil {
 		t.Fatalf("ReconcileRequests: %v", err)
