@@ -153,9 +153,9 @@ func (c *socketCloser) closeWhenDone(ctx context.Context) (stop func() bool) {
 // interval puts its last tick at the deadline itself.
 //
 // ctx usually carries the upgrade request's server span, which stays open as
-// long as the socket. Each check starts its own trace instead, so a socket
-// open for hours does not add the check's database spans to that one trace
-// every interval (#6123); ctx's deadline, cancellation and values still apply.
+// long as the socket. Each check runs outside that trace, so a socket open
+// for hours does not add the check's database spans to that one trace every
+// interval (#6123); ctx's deadline, cancellation and values still apply.
 func recheckSocketAuthority(ctx context.Context, cancel context.CancelCauseFunc, interval time.Duration, check func(context.Context) error) {
 	if interval <= 0 {
 		interval = eventsSessionCheckInterval

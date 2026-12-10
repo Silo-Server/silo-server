@@ -49,11 +49,11 @@ func TestRecheckSocketAuthoritySkipsChecksTheLifetimeEnds(t *testing.T) {
 	}
 }
 
-// TestRecheckSocketAuthorityChecksStartTheirOwnTrace: a socket's re-checks
+// TestRecheckSocketAuthorityChecksLeaveTheRequestTrace: a socket's re-checks
 // leave the upgrade request's trace, which otherwise gains a few database
 // spans every interval for as long as the socket stays open (#6123). The
 // check still ends with the socket.
-func TestRecheckSocketAuthorityChecksStartTheirOwnTrace(t *testing.T) {
+func TestRecheckSocketAuthorityChecksLeaveTheRequestTrace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		request := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{
 			TraceID:    trace.TraceID{1},
