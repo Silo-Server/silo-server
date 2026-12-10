@@ -64,6 +64,7 @@ type BrowseFilters struct {
 	AudioLanguages     []string   // any accessible file has an audio track in one of these languages
 	SubtitleLanguages  []string   // any accessible file has an embedded or external subtitle in one of these languages
 	MaxPlaybackQuality string     // viewer quality ceiling: hides movies with no version within it, and bounds file-level language predicates and facets
+	KeepRuledOutMovies bool       // a read of the profile's own records or of named items: MaxPlaybackQuality bounds only the file-level predicates
 	// Jellyfin-compat predicates, applied by appendCompatBrowsePredicates.
 	// NameLessThan and NameStartsWithOrGreater compare the sort_title order key
 	// so a count of the preceding rows is a grid position (letter jump).
@@ -1875,8 +1876,8 @@ func appendCompatBrowsePredicates(filters BrowseFilters, conditions *[]string, a
 // ceiling, which leaves out a movie with no version the viewer may play.
 func browseRowAccess(filters BrowseFilters) AccessFilter {
 	rowAccess := compatMediaFileAccess(filters)
-	if filters.IsFavorite {
-		// Favorites keep a ruled-out movie; the language filters still count
+	if filters.IsFavorite || filters.KeepRuledOutMovies {
+		// Records keep a ruled-out movie; the language filters still count
 		// only files within the ceiling (compatMediaFileAccess).
 		rowAccess = rowAccess.ForPersonalRecords()
 	}

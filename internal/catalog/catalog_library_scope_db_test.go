@@ -688,6 +688,14 @@ func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 		t.Fatalf("favorites browse by audio language: %v", err)
 	}
 	assertContentIDs(t, "favorites browse by audio language", page.Items, page.Total, nil)
+	// A browse of the profile's records that resolves them elsewhere (played
+	// history, favorites in a non-SQL user store) or of named items keeps the
+	// movie the same way.
+	records := BrowseFilters{KeepRuledOutMovies: true, ContentIDs: []string{movie}, MaxPlaybackQuality: "1080p", Limit: 20}
+	if page, err = browse.Browse(ctx, records); err != nil {
+		t.Fatalf("records browse: %v", err)
+	}
+	assertContentIDs(t, "records browse", page.Items, page.Total, []string{movie})
 
 	// The page's filter values and typeahead offer what the page lists: the
 	// movie carries its own content ID as its genre.

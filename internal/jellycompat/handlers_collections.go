@@ -753,9 +753,10 @@ func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.
 
 // storedCollectionContentIDPage returns the [offset, offset+limit) window of a
 // stored collection's members in curated order, plus the member total. Both
-// count only members the viewer can see, with the same access rules as
-// loadCompatItemsByContentIDs, so a hidden member neither shortens a page nor
-// shifts later pages. limit <= 0 means no cap.
+// count only members the viewer can see, with the library and maturity rules
+// of loadCompatItemsByContentIDs plus the playback-quality ceiling, so a
+// hidden member neither shortens a page nor shifts later pages. limit <= 0
+// means no cap.
 func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, session *Session, pool *pgxpool.Pool, collectionID string, offset, limit int) ([]string, int, error) {
 	access := h.resolveAccessFilter(ctx, session)
 	conditions := []string{"lci.collection_id = $1"}

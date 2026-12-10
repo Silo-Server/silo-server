@@ -461,6 +461,10 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 		AudioLanguages:          splitCommaValues([]string{params.Get("audio_languages")}),
 		SubtitleLanguages:       splitCommaValues([]string{params.Get("subtitle_languages")}),
 		MaxPlaybackQuality:      filter.MaxPlaybackQuality,
+		// Favorites, played history and named items are reads of records,
+		// even when the user store resolves the state after the browse.
+		KeepRuledOutMovies: parseBool(params.Get("is_favorite"), false) || params.Get("is_played") == "true" ||
+			parseBool(params.Get("named_items"), false),
 	}
 	if collectionID := params.Get("collection_id"); collectionID != "" {
 		filters.RestrictToLibraryCollection(collectionID)
