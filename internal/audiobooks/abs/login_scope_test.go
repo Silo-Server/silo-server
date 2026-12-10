@@ -337,6 +337,8 @@ func TestUserObject_TypeAndPermissions(t *testing.T) {
 		{"admin", Account{Username: "admin", ActingAdmin: true, CreatedAt: created}, nil, catalog.AccessFilter{}, "admin", "admin", nil, true, true},
 		{"household member of the owner", Account{Username: "kid", Owner: true, CreatedAt: created}, nil,
 			catalog.AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}}, "user", "kid", nil, false, false},
+		{"profile that only hides custom tags", Account{Username: "teen", Owner: true, CreatedAt: created}, nil,
+			catalog.AccessFilter{MaturityLimits: access.MaturityLimits{}.WithExcludedTags([]string{"Gore"})}, "user", "teen", nil, false, true},
 		{"account unreadable", Account{}, errors.New("db down"), catalog.AccessFilter{}, "user", "7", nil, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

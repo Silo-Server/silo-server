@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -174,8 +173,6 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 	detail.ViewerCurates = curates
 	if !detail.ViewerCurates {
 		detail.HideFileIdentity()
-	} else if err := h.items.detailSvc.AttachCustomTags(ctx, detail); err != nil {
-		slog.WarnContext(ctx, "catalog: reading custom tags failed", "component", "api", "content_id", detail.ContentID, "error", err)
 	}
 
 	if batched {

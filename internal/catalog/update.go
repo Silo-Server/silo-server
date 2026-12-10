@@ -146,6 +146,9 @@ func (s *DetailService) UpdateMediaItemMetadata(ctx context.Context, contentID s
 	relinkWork := false
 	if (s.workLinker != nil && upd.Title != nil) || upd.CustomTags != nil {
 		item, err := s.itemRepo.GetByID(ctx, contentID)
+		if errors.Is(err, ErrItemNotFound) && upd.CustomTags != nil {
+			return s.customTagsTargetMissing(ctx, contentID)
+		}
 		if err != nil {
 			return err
 		}
@@ -220,6 +223,23 @@ func titleLockedForAdminUpdate(item *models.MediaItem, upd *MetadataUpdate) bool
 		return slices.Contains(*upd.LockedFields, fieldNameLocked)
 	}
 	return slices.Contains(item.LockedFields, fieldNameLocked)
+}
+
+// customTagsTargetMissing is the error for custom tags sent to an ID with no
+// media_items row: ErrCustomTagsUnsupported for a season or episode, whose
+// series' tags apply, and ErrItemNotFound for an ID that names nothing.
+func (s *DetailService) customTagsTargetMissing(ctx context.Context, contentID string) error {
+	_, err := s.seasonRepo.GetByID(ctx, contentID)
+	if errors.Is(err, ErrSeasonNotFound) {
+		_, err = s.episodeRepo.GetByID(ctx, contentID)
+		if errors.Is(err, ErrEpisodeNotFound) {
+			return ErrItemNotFound
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return ErrCustomTagsUnsupported
 }
 
 // ErrCustomTagsUnsupported refuses custom tags on an item other than a movie

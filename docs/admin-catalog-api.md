@@ -156,8 +156,10 @@ that rule, `item_metadata_reset`, true when
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`,
 `metadata_listing`, true when `GET /api/v2/admin/metadata/items` is served,
 `image_slot_locks`, true when `locked_fields` takes one lock per image and an
-image pick locks only that image, and `episode_stills`, true when an episode's
-image list offers stills and an upload accepts `type: "still"`.
+image pick locks only that image, `episode_stills`, true when an episode's
+image list offers stills and an upload accepts `type: "still"`, and
+`custom_tags`, true when the metadata update accepts `custom_tags` and
+`GET /api/v2/catalog/custom-tags` is served.
 
 ## Metadata item listing
 
@@ -489,7 +491,10 @@ dates. `null` on any other field preserves its value. Explicit empty strings,
 zeroes, and empty arrays remain edits. An air timezone must be empty or a valid
 IANA timezone. A date must be a `YYYY-MM-DD` calendar date; any other string,
 an empty one included, is `422 validation_failed` at that member and nothing is
-written. `imdb_id`, `tmdb_id` and `tvdb_id` are stored trimmed, an IMDb ID in
+written. `custom_tags` replaces a movie's or series' custom tags
+([catalog-api.md](catalog-api.md#custom-tags)); for a season, an episode or
+another item type it is `422 validation_failed` at `body.custom_tags`, and
+nothing is written. `imdb_id`, `tmdb_id` and `tvdb_id` are stored trimmed, an IMDb ID in
 lowercase, and a TMDB ID without the slug of a TMDB URL (`550-fight-club` saves as
 `550`). An empty string clears the ID. Any other value that isn't an IMDb title ID
 (`tt` and 7 to 10 digits) or a positive TMDB or TVDB number is

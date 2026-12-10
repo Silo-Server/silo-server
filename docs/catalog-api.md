@@ -1649,8 +1649,9 @@ to another provider id keep them; merging two items keeps the tags of both.
   the item has none.
 - `listCatalogCustomTags` (`GET /api/v2/catalog/custom-tags`) returns the tags
   on the movies and series the active profile can see, one entry per tag
-  whatever its spelling, each with `title_count`, most used first. It feeds the
-  metadata editor's suggestions and the profile editor's tag picker.
+  whatever its spelling, each with `title_count`, most used first, and at most
+  the 1,000 most used. It feeds the metadata editor's suggestions and the
+  profile editor's tag picker.
 
 A household manager can hide every title carrying any of a profile's
 `excluded_tags` (an array on the v2 profile operations, with the same bounds).
@@ -1659,8 +1660,9 @@ episodes. The limit applies everywhere the content-rating ceiling does, through
 `catalog.ApplyMaturityLimits`, and a title allowance never lifts it: an
 allowance lifts only the rating and advisory-age limits. Only a household
 manager can set or clear the field, and changing it bumps the account's access
-policy revision. Media-request discovery cannot apply it, because titles
-outside the library carry no tags. Detect support with
+policy revision. Media-request discovery and the TMDB watchlist cannot apply
+it, because their titles come from TMDB and carry no tags; opening the library
+item they link to answers `404` for a hidden title. Detect support with
 `excluded_tags_supported` on the `listProfiles` response, and do not send the
 member to a server that does not report it.
 

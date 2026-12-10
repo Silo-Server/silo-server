@@ -66,6 +66,11 @@ export function ProfileExcludedTags({
             tags={tags}
             onChange={(next) => onChange({ excludedTags: next })}
           />
+          {available.isError ? (
+            <p className="text-muted-foreground text-xs">
+              {t("web.profiles.excludedTags.loadFailed")}
+            </p>
+          ) : null}
           {error ? <p className="text-destructive text-sm">{error}</p> : null}
         </div>
       ) : null}
