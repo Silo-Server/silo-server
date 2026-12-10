@@ -1165,9 +1165,8 @@ func nativeStopHistoryID(ctx context.Context) string {
 type expiredPlayIdleSinceKey struct{}
 
 // withExpiredPlayIdleSince marks a stop as the expiry of a play last active
-// at idleSince. Its stop then leaves a resume point written since in place:
-// the play's own last report already wrote its position, and a newer play's
-// write (another device finishing the item) must not be moved back.
+// at idleSince, so it keeps a resume point written since
+// (userstore.PlaybackStopWrite.KeepProgressWrittenSince).
 func withExpiredPlayIdleSince(ctx context.Context, idleSince time.Time) context.Context {
 	return context.WithValue(ctx, expiredPlayIdleSinceKey{}, idleSince)
 }
