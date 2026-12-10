@@ -281,6 +281,8 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 		CREATE TEMP TABLE user_watch_progress (LIKE public.user_watch_progress INCLUDING ALL);
 		CREATE TEMP TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
 		CREATE TEMP TABLE user_profiles (LIKE public.user_profiles INCLUDING ALL);
+		CREATE TEMP TABLE user_collection_sort_preferences (LIKE public.user_collection_sort_preferences INCLUDING ALL);
+		CREATE TEMP TABLE manga_chapters (LIKE public.manga_chapters INCLUDING ALL);
 		INSERT INTO user_profiles (user_id, id, name, remove_watched_from_watchlist) VALUES (1, 'p1', 'Plan', TRUE);
 		INSERT INTO media_folders (id, type, name, enabled) VALUES (1, 'movies', 'plan', TRUE);
 		INSERT INTO media_items (content_id, type, title) VALUES ('series-done', 'series', 'Finished'), ('series-open', 'series', 'Unfinished')`,
