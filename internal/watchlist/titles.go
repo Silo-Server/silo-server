@@ -449,6 +449,8 @@ func (s *Titles) OnLibraryWatchlist(ctx context.Context, v Viewer, keys []TitleK
 	for _, ids := range matches {
 		itemIDs = append(itemIDs, ids...)
 	}
+	slices.Sort(itemIDs)
+	itemIDs = slices.Compact(itemIDs)
 	store, err := s.storeFor(ctx, v.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("opening user store for watchlist membership: %w", err)

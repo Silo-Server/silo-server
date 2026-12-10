@@ -210,7 +210,9 @@ func (s *Service) titleCompletionStands(ctx context.Context, req Request, qualit
 }
 
 // completionCheck answers pluginCompletionStands for one request while its
-// targets' statuses are applied, reading the library at most once.
+// targets' statuses are applied. The answer under the requester's ceiling is
+// read at most once and a 4K target reuses it when it confirms delivery;
+// otherwise a 4K target reads the library with every version counting.
 type completionCheck struct {
 	req    Request
 	known  bool
