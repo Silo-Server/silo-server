@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { languageOptions } from "@/player/utils/languageNames";
+import { languageOptions, preferredSubtitleSearchLanguage } from "@/player/utils/languageNames";
 import { resolveAppLocale, setAppLocale } from "./appLocale";
 import {
   canonicalLanguageTag,
@@ -54,6 +54,16 @@ describe("languageNames", () => {
     expect(getLanguageName("xx")).toBe("Unknown language (xx)");
     expect(getLanguageName("")).toBe("Unknown");
     expect(getLanguageName("ENG")).toBe("English");
+  });
+
+  it("picks the listed subtitle language that matches a preference", () => {
+    const pick = preferredSubtitleSearchLanguage;
+    expect(pick("sr")).toBe("sr");
+    expect(pick("pt-BR")).toBe("pt-BR");
+    expect(pick("sr-Latn")).toBe("sr");
+    expect(pick("nb")).toBe("no");
+    expect(pick("is")).toBe("en");
+    expect(pick(null)).toBe("en");
   });
 
   it("names languages in the interface language once its data has loaded", async () => {
