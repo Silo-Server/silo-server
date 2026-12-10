@@ -200,4 +200,18 @@ func TestServerCollectionAuthorityReadsEpisodeMembersDB(t *testing.T) {
 	if !restored[f.userID].widerThan(live[f.userID]) {
 		t.Fatal("an episode added to an allowed server collection was not flagged widerThan live")
 	}
+
+	// A backup from before collections held episodes has no member_id.
+	if err := catalog.AllowCollectionMemberDeletes(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM library_collection_items WHERE episode_id = $1`, episode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `ALTER TABLE library_collection_items DROP COLUMN member_id CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readAuthority(ctx, tx, []int{f.userID}); err != nil {
+		t.Fatalf("readAuthority on a backup without member_id: %v", err)
+	}
 }
