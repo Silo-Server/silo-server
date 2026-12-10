@@ -107,7 +107,9 @@ it("uploads one captured multipart intent and keeps detection non-persistent", a
 // The series' subtitle language takes only a language tag, so a pick of a
 // track with none saves no language (#6131), while a tagged pick keeps its tag
 // for the server to check. The signature spells "no language" as playback
-// inventory and other clients do: empty, not the picker's "unknown".
+// inventory and other clients do: empty, not the picker's "unknown". A track
+// with no title, file name or language (what a member sees for an untagged
+// sidecar) saves no label, which the player matches against its own label.
 it("saves an untagged item-page pick with no subtitle language", async () => {
   mocks.capture.mockReturnValue({ profileId: "p-owner" });
   mocks.v2.mockResolvedValue(undefined);
@@ -116,6 +118,7 @@ it("saves an untagged item-page pick with no subtitle language", async () => {
       { index: 2, language: "fr", codec: "srt", external: true, file_name: "Movie.fr.srt" },
       { index: 3, codec: "srt", external: true, file_name: "Movie.srt" },
       { index: 4, language: "zh-cmn", codec: "srt", external: true, file_name: "Movie.zh-cmn.srt" },
+      { index: 5, codec: "srt", external: true },
     ],
     [],
   );
@@ -132,10 +135,12 @@ it("saves an untagged item-page pick with no subtitle language", async () => {
   const sent = mocks.v2.mock.calls.map(([, request]) => ({
     language: request.body.subtitle_language,
     signature: request.body.track_signature.language,
+    label: request.body.track_signature.label,
   }));
   expect(sent).toEqual([
-    { language: "fr", signature: "fr" },
-    { language: "", signature: "" },
-    { language: "zh-cmn", signature: "zh-cmn" },
+    { language: "fr", signature: "fr", label: "Movie.fr.srt" },
+    { language: "", signature: "", label: "Movie.srt" },
+    { language: "", signature: "", label: "" },
+    { language: "zh-cmn", signature: "zh-cmn", label: "Movie.zh-cmn.srt" },
   ]);
 });

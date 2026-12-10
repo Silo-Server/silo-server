@@ -12,7 +12,7 @@ import type {
 } from "@/player";
 import { resolveVersionAudioLanguage } from "@/player/utils/effectiveAudioLanguage";
 import { subtitleNeedsBurnIn } from "@/player/utils/subtitleCodecs";
-import { resolveSubtitleAutoSelect } from "@/player/utils/subtitleSort";
+import { resolveSubtitleAutoSelect, UNTAGGED_SUBTITLE_LANGUAGE } from "@/player/utils/subtitleSort";
 
 export interface WatchRouteRequest {
   contentId: string;
@@ -228,7 +228,7 @@ function buildInitialSubtitleTrackIndexes({
     ];
     const tracks: PlayerSubtitleInfo[] = orderedTracks.map((track, index) => ({
       index,
-      language: track.language?.trim() || "unknown",
+      language: track.language?.trim() || UNTAGGED_SUBTITLE_LANGUAGE,
       codec: track.codec,
       label:
         track.title?.trim() ||

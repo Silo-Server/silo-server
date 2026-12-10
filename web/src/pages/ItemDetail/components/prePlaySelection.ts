@@ -35,14 +35,16 @@ export interface PrePlaySubtitleCandidateSections {
 }
 
 // These labels are part of a saved subtitle preference's track signature, which is matched
-// exactly later, so they stay the same in every interface language.
-function normalizeTrackLabel(track: VersionSubtitleTrack, fallbackIndex: number): string {
+// exactly later, so they stay the same in every interface language. A track with nothing to
+// name it by gets no label: the player numbers tracks differently, and a signature without a
+// label matches on its other fields, as the server and other clients save it.
+function normalizeTrackLabel(track: VersionSubtitleTrack): string {
   return (
     track.title?.trim() ||
     track.embedded_title?.trim() ||
     track.file_name?.trim() ||
     track.language?.trim() ||
-    `Subtitle ${fallbackIndex + 1}`
+    ""
   );
 }
 
@@ -191,13 +193,13 @@ export function buildPrePlaySubtitleCandidates(
   const all: PrePlaySubtitleCandidate[] = [];
 
   const mapBuiltIn = (rows: VersionSubtitleInventoryRow[], source: "embedded" | "external") =>
-    rows.map((row, index) => {
+    rows.map((row) => {
       const track = (tracks ?? []).find(
         (candidate, candidateIndex) =>
           (candidate.external ? "external" : "embedded") === source &&
           (candidate.index ?? candidateIndex) === row.index,
       );
-      const label = track ? normalizeTrackLabel(track, index) : row.title || row.languageLabel;
+      const label = track ? normalizeTrackLabel(track) : row.title || row.languageLabel;
       const candidate: PrePlaySubtitleCandidate = {
         ...row,
         selection: {
