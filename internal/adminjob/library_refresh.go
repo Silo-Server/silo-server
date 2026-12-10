@@ -518,16 +518,16 @@ func (e *LibraryRefreshExecutor) refreshItemsWithoutIDs(
 		}
 
 		refreshedID, err := e.refreshUnmatchedItem(ctx, libraryID, contentID, audiobooks[contentID])
+		// A cached rail still holds the listed ID when the refresh resolved
+		// another one. A failed refresh can have committed part of its
+		// changes under either ID, so it is evicted too.
+		changes.add(refreshedID, contentID)
 		if err != nil {
 			slog.WarnContext(ctx, "library refresh: item refresh failed", "component", "adminjob",
 				"library_id", libraryID, "content_id", contentID, "error", err)
 			result.PipelineFailed++
-			changes.add(contentID)
 		} else {
 			result.PipelineOK++
-			// A cached rail still holds the listed ID when the refresh
-			// resolved another one.
-			changes.add(refreshedID, contentID)
 			e.publishItemRefreshed(ctx, libraryID, refreshedID)
 		}
 		askedProvider = askedProvider || !audiobooks[contentID]
@@ -537,7 +537,9 @@ func (e *LibraryRefreshExecutor) refreshItemsWithoutIDs(
 }
 
 // refreshUnmatchedItem scans the item's folder and refreshes its metadata,
-// returning the content ID it refreshed. An audiobook gets no general metadata
+// returning the content ID it refreshed. Once the item's scope is resolved, a
+// failure returns that ID too, since the scan or refresh may have committed
+// part of its changes under it. An audiobook gets no general metadata
 // refresh: after its tags are read again, an unmatched one is made due for the
 // audiobook enricher's next sweep, and a matched or ignored one keeps its
 // state.
@@ -547,19 +549,19 @@ func (e *LibraryRefreshExecutor) refreshUnmatchedItem(ctx context.Context, libra
 		return "", fmt.Errorf("resolve scope: %w", err)
 	}
 	if req.ScanFolderID != libraryID {
-		return "", fmt.Errorf("resolved scan folder %d does not match requested library %d", req.ScanFolderID, libraryID)
+		return req.RefreshContentID, fmt.Errorf("resolved scan folder %d does not match requested library %d", req.ScanFolderID, libraryID)
 	}
 
 	folder, err := e.folderRepo.GetByID(ctx, req.ScanFolderID)
 	if err != nil {
-		return "", fmt.Errorf("load folder %d: %w", req.ScanFolderID, err)
+		return req.RefreshContentID, fmt.Errorf("load folder %d: %w", req.ScanFolderID, err)
 	}
 	if !folder.Enabled {
-		return "", fmt.Errorf("load folder %d: library is disabled", req.ScanFolderID)
+		return req.RefreshContentID, fmt.Errorf("load folder %d: library is disabled", req.ScanFolderID)
 	}
 	scanCtx, scanRun, err := beginDirectSubtreeScan(ctx, e.scanRuns, req.ScanFolderID, req.ScanPath, libraryRefreshScanTrigger)
 	if err != nil {
-		return "", fmt.Errorf("ingest subtree: %w", err)
+		return req.RefreshContentID, fmt.Errorf("ingest subtree: %w", err)
 	}
 	stopScanHeartbeat := startDirectScanHeartbeat(e.scanRuns, scanRun, directScanHeartbeatEvery)
 	// A full refresh is an explicit admin action, so the item, when it is an
@@ -567,19 +569,19 @@ func (e *LibraryRefreshExecutor) refreshUnmatchedItem(ctx context.Context, libra
 	ingestResult, err := e.ingester.IngestSubtree(scanner.WithAudiobookTagReread(scanCtx, req.RefreshContentID), folder, req.ScanPath)
 	stopScanHeartbeat()
 	if err != nil {
-		return "", fmt.Errorf("ingest subtree: %w", failDirectScan(ctx, e.scanRuns, scanRun, err))
+		return req.RefreshContentID, fmt.Errorf("ingest subtree: %w", failDirectScan(ctx, e.scanRuns, scanRun, err))
 	}
 	if err := completeDirectScan(ctx, e.scanRuns, scanRun, ingestResult); err != nil {
-		return "", fmt.Errorf("ingest subtree: %w", err)
+		return req.RefreshContentID, fmt.Errorf("ingest subtree: %w", err)
 	}
 	switch {
 	case audiobook && e.audiobooks != nil:
 		if _, err := e.audiobooks.RequeueUnmatched(ctx, req.RefreshContentID); err != nil {
-			return "", fmt.Errorf("queue audiobook for matching: %w", err)
+			return req.RefreshContentID, fmt.Errorf("queue audiobook for matching: %w", err)
 		}
 	case !audiobook:
 		if err := e.refresher.RefreshItemForLibrary(ctx, req.RefreshContentID, req.ScanFolderID); err != nil {
-			return "", fmt.Errorf("refresh metadata: %w", err)
+			return req.RefreshContentID, fmt.Errorf("refresh metadata: %w", err)
 		}
 	}
 	// Publish only after the metadata refresh: scan_complete advances the resolved
