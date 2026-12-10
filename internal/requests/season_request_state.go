@@ -39,6 +39,12 @@ type SeasonRequestTitle struct {
 type SeasonRequestState struct {
 	State   SeasonRequestStateKind
 	Request *CreateRequestInput
+	// When requested: whether the viewing profile made the active request,
+	// whether it will be notified when the title arrives (it requested or
+	// follows it), and the title's TMDB ID, which following is keyed by.
+	RequestedByViewer bool
+	Following         bool
+	TMDBID            int
 }
 
 // SeasonRequestState answers what the series request page (GetDetail and its
@@ -93,7 +99,12 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 	}
 	request := active[title.TMDBID]
 	if request != nil && (len(request.Seasons) == 0 || slices.Contains(request.Seasons, title.Season)) {
-		return SeasonRequestState{State: SeasonRequestRequested}, nil
+		following, err := s.followedTitles(ctx, viewer, MediaTypeSeries, map[int]*Request{title.TMDBID: request})
+		if err != nil {
+			return none, err
+		}
+		return SeasonRequestState{State: SeasonRequestRequested, RequestedByViewer: request.requestedBy(viewer),
+			Following: following[title.TMDBID], TMDBID: title.TMDBID}, nil
 	}
 	if counts[title.Season].Complete() {
 		return none, nil

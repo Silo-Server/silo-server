@@ -31,7 +31,7 @@ func unavailableEpisodesFixtureCases() []fixtureCase {
 			method:   http.MethodGet, path: "/api/v2/catalog/items/series:severance-S01/request-state", headers: viewer,
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/CatalogItemRequestState"},
 		{name: "get_catalog_item_request_state_requested", operationID: "getCatalogItemRequestState",
-			scenario: "A season the title's active request already covers.",
+			scenario: "A season someone else's active request already covers: the viewer did not make it and does not follow it yet, so the card can offer following it by tmdb_id.",
 			method:   http.MethodGet, path: "/api/v2/catalog/items/series:severance-S02/request-state", headers: viewer,
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/CatalogItemRequestState"},
 		{name: "get_catalog_item_request_state_not_found", operationID: "getCatalogItemRequestState",
