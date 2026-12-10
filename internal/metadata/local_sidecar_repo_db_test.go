@@ -313,4 +313,12 @@ func TestLocalSidecarRepositoryDB(t *testing.T) {
 	if !tryLock(movie) {
 		t.Fatal("the one-connection pool's item lock was still held after unlock")
 	}
+
+	// A try on such a pool opens its connection within its own budget and
+	// then asks for the lock once, so a free title's lock is taken.
+	release, locked, err = singleRepo.TryLockItem(ctx, movie)
+	if err != nil || !locked {
+		t.Fatalf("TryLockItem on a one-connection pool = %v, %v; want the free lock", locked, err)
+	}
+	release()
 }

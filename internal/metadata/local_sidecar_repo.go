@@ -429,6 +429,10 @@ func (r *LocalSidecarRepository) LockItem(ctx context.Context, contentID string)
 	return r.lockItem(ctx, contentID, r.lockWait)
 }
 
+// localSidecarLockConnectWait bounds the connection a small pool's lock opens
+// for itself (lockConnConfig), apart from the lock's own wait.
+const localSidecarLockConnectWait = time.Second
+
 // TryLockItem is LockItem that gives up after one millisecond, for a write that
 // already holds a lock another thing may wait on and must not wait for this one
 // (pglock waits at least a millisecond).
@@ -470,7 +474,11 @@ func (r *LocalSidecarRepository) lockItem(ctx context.Context, contentID string,
 	// A small pool cannot spare a connection for the lock: the re-apply needs
 	// them. The lock takes a connection of its own instead, one per process (a
 	// single slot), as the chapter thumbnail locks do for one-connection pools.
-	conn, err := pgx.ConnectConfig(waitCtx, r.lockConnConfig.Copy())
+	// Connecting has its own budget, as pglock gives a pool's connection:
+	// TryLockItem's millisecond is for the lock, and no handshake fits in it.
+	connectCtx, cancelConnect := context.WithTimeout(ctx, max(time.Until(deadline), localSidecarLockConnectWait))
+	conn, err := pgx.ConnectConfig(connectCtx, r.lockConnConfig.Copy())
+	cancelConnect()
 	if err != nil {
 		releaseSlot()
 		if timedOut(err) {
