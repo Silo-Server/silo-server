@@ -78,6 +78,18 @@ function languageMatchRank(candidate: string | undefined | null, preferred: stri
   return candidateTag.includes("-") ? 2 : 1;
 }
 
+/**
+ * The language the item page and watch route give a subtitle track that has
+ * none. It is not a language tag: playback inventory and other clients leave
+ * such a track's language empty, and a saved signature may use either.
+ */
+export const UNTAGGED_SUBTITLE_LANGUAGE = "unknown";
+
+function signatureLanguage(value: string | undefined | null): string {
+  const normalized = normalize(value);
+  return normalized === UNTAGGED_SUBTITLE_LANGUAGE ? "" : normalized;
+}
+
 function subtitleTrackMatchesSignature(
   track: PlayerSubtitleInfo,
   signature: PlayerSubtitleTrackSignature | null,
@@ -85,7 +97,7 @@ function subtitleTrackMatchesSignature(
   if (!signature) return false;
   return (
     normalize(track.source) === normalize(signature.source) &&
-    normalize(track.language) === normalize(signature.language) &&
+    signatureLanguage(track.language) === signatureLanguage(signature.language) &&
     normalize(track.codec) === normalize(signature.codec) &&
     (normalize(signature.label) === "" || normalize(track.label) === normalize(signature.label)) &&
     Boolean(track.forced) === Boolean(signature.forced) &&

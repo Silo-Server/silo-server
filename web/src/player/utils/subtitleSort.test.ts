@@ -60,3 +60,32 @@ describe("resolveSubtitleAutoSelect conformance", () => {
     });
   }
 });
+
+describe("resolveSubtitleAutoSelect untagged signatures", () => {
+  // The item page and watch route spell a track with no language "unknown";
+  // playback inventory and other clients leave it empty. A saved signature in
+  // either spelling names the same untagged track.
+  const untagged = (language: string): PlayerSubtitleInfo[] => [
+    { index: 0, language: "fr", codec: "srt", label: "Movie.fr.srt", source: "external", url: "" },
+    { index: 1, language, codec: "srt", label: "Movie.srt", source: "external", url: "" },
+  ];
+  it.each([
+    ["", "unknown"],
+    ["unknown", ""],
+  ])("matches a %j track to a %j signature", (trackLanguage, signatureLanguage) => {
+    const got = resolveSubtitleAutoSelect({
+      mode: "always",
+      tracks: untagged(trackLanguage),
+      preferredLanguage: "fr",
+      preferredTrackSignature: {
+        source: "external",
+        language: signatureLanguage,
+        codec: "srt",
+        label: "Movie.srt",
+      },
+      audioLanguage: null,
+      showForcedSubtitles: true,
+    });
+    expect(got).toBe(1);
+  });
+});

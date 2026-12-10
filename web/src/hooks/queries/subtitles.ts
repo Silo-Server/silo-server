@@ -23,6 +23,7 @@ import { settingsKeys, subtitleKeys } from "./keys";
 import { settingWriteOptions, toastSettingWriteError } from "./settingWriteOffline";
 import { invalidateItemDetails, runOrderedPreferenceWrite } from "./trackPreferences";
 import { canonicalLanguageWireValue } from "@/lib/languageNames";
+import { UNTAGGED_SUBTITLE_LANGUAGE } from "@/player/utils/subtitleSort";
 
 interface DownloadSubtitleResponse {
   subtitle: DownloadedSubtitle;
@@ -218,15 +219,18 @@ export function useSetSubtitlePreference() {
 
   return useMutation({
     ...settingWriteOptions,
-    mutationFn: ({ prefId, selection }: SetSubtitlePreferenceInput) =>
-      runOrderedPreferenceWrite("subtitle", prefId, (profileContext) =>
+    mutationFn: ({ prefId, selection }: SetSubtitlePreferenceInput) => {
+      // The picker's "unknown" is no language: the preference saves none, and
+      // the signature leaves it empty as playback inventory does. The server
+      // checks and canonicalizes every other value.
+      const language =
+        selection?.language === UNTAGGED_SUBTITLE_LANGUAGE ? "" : (selection?.language ?? "");
+      return runOrderedPreferenceWrite("subtitle", prefId, (profileContext) =>
         v2("PUT /api/v2/subtitle-prefs/{series_id}", {
           path: { series_id: prefId },
           profileContext,
           body: {
-            // Only a language tag is a subtitle language: a track with none
-            // (the picker's "unknown") saves no language preference.
-            subtitle_language: canonicalLanguageWireValue(selection?.language) ?? "",
+            subtitle_language: language,
             // -1 is the "no track" sentinel the contract admits for "off".
             subtitle_track_index: selection?.track_index ?? -1,
             subtitle_mode: derivePersistedSubtitleMode(
@@ -236,7 +240,7 @@ export function useSetSubtitlePreference() {
             track_signature: selection
               ? {
                   source: selection.source,
-                  language: selection.language,
+                  language,
                   codec: selection.codec,
                   label: selection.label,
                   forced: selection.forced,
@@ -247,7 +251,8 @@ export function useSetSubtitlePreference() {
             // the profile's "Show forced subtitles" toggle.
           },
         }),
-      ),
+      );
+    },
     // Not awaited, as in useDeleteSubtitlePreference.
     onSuccess: () => {
       void invalidateItemDetails(queryClient);
