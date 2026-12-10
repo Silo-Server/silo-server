@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1328,6 +1329,13 @@ func (qb *QueryBuilder) userStateCompletionClause() string {
 	qb.argIdx += 2
 	rowID := qb.alias + ".content_id"
 
+	// Leaf kinds complete via watch progress / completed history. Manga has
+	// no dedicated read-state source yet; it stays on the leaf path until
+	// manga catalog filtering is finalized rather than getting a
+	// collection-only interpretation.
+	if slices.Contains(leafCompletionScopes, qb.mediaScope) {
+		return qb.videoLeafCompletionSQL(rowID, base)
+	}
 	switch qb.mediaScope {
 	case "ebook":
 		return qb.ebookLeafCompletionSQL(rowID, base)
@@ -1336,12 +1344,6 @@ func (qb *QueryBuilder) userStateCompletionClause() string {
 	// No "season" case: season is not a valid media_scope, so a season-scoped
 	// query never reaches here. Season rows are encountered only under unscoped
 	// queries and are rolled up by the mi.type = 'season' branch below.
-	case "movie", "episode", "audiobook", "manga":
-		// Leaf kinds complete via watch progress / completed history. Manga has
-		// no dedicated read-state source yet; it stays on the leaf path until
-		// manga catalog filtering is finalized rather than getting a
-		// collection-only interpretation.
-		return qb.videoLeafCompletionSQL(rowID, base)
 	default:
 		return fmt.Sprintf(`(CASE
 		WHEN %[1]s.type = 'series' THEN %[2]s
