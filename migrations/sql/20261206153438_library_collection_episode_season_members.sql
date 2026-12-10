@@ -1,8 +1,9 @@
 -- +goose Up
 -- A synced library collection can hold episodes and seasons as well as titles
 -- (an MDBList list of episodes). Each kind of member gets its own column with
--- its own foreign key, so a content-ID rekey or a delete of the episode,
--- season, or title still moves or removes the member through the cascade.
+-- its own foreign key, so a delete of the episode, season, or title removes
+-- the member through the cascade, and an episode's or season's content-ID
+-- rekey moves it. A title's foreign key cascades deletes only.
 -- Exactly one of the three is set, and member_id is the one that is.
 --
 -- Existing rows are titles: media_item_id stays set and member_id equals it,
