@@ -312,8 +312,9 @@ Generator writes it, schema 1, names the source file by
 `source_fingerprint` (`[dev, ino, size, mtime_ns, ctime_ns]`, of which only
 the size and modification time are compared, to within a second) or by
 `source_size` and `source_mtime`. A journal naming another version of the
-video makes the sidecar stale; a missing or unrecognized journal proves
-nothing. A writer may add `interval_seconds` and `frame_count`, which a
+video makes the sidecar stale; a missing or unrecognized journal, or one this
+server may not read, proves nothing, and an error reading one that is there
+retries the job. A writer may add `interval_seconds` and `frame_count`, which a
 Jellyfin folder otherwise lacks.
 
 Reading goes through an `os.Root` on the video's folder, opening files
@@ -331,14 +332,15 @@ reads them again.
   again until a requeue or a regenerate forgets the verdict.
 - A sidecar that vanished or changed while it was read returns the row for a
   minute. A sidecar this server may not read, such as one another media
-  server wrote under its own user, is invalid; an I/O error counts as a
-  failure. A server that cannot list the folder hands the file back for an
-  hour when a scan saw a sidecar there or the library only imports, and
-  otherwise generates as before.
+  server wrote under its own user, is invalid, as is a file where a folder
+  belongs; an I/O error counts as a failure. A server that cannot list the
+  folder, or reads the file through a relay, hands the file back for an hour
+  when a scan saw a sidecar there or the library only imports, and otherwise
+  generates as before.
 - Video library scans record the `.trickplay` folders and `.bif` files of the
   directories they read (`scanner.TrickplaySidecarListing`), from listings
   the walk already makes. After the scan, `Service.CheckSidecars` fingerprints
-  each queued file's sidecars (names, sizes, and modification times to the
+  the sidecars of each queued file in those directories (names, sizes, and modification times to the
   second of each BIF, folder, and journal; no device or inode numbers, which
   differ between mounts) into `observed_sidecar_fp`, and a reconcile pass
   requeues rows whose fingerprint differs from the one their last attempt

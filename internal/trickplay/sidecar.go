@@ -264,6 +264,11 @@ func (d *sidecarDir) readFile(name string, limit int64) ([]byte, error) {
 func (d *sidecarDir) sub(name string) (*sidecarDir, error) {
 	root, err := d.root.OpenRoot(fspath.Decode(name))
 	if err != nil {
+		// A file where the folder belongs is invalid, not retried. os.Root
+		// reports it with an error of its own rather than ENOTDIR.
+		if info, serr := d.root.Stat(fspath.Decode(name)); serr == nil && !info.IsDir() {
+			return nil, invalidSidecar("%s is not a folder", name)
+		}
 		return nil, err
 	}
 	return &sidecarDir{root: root}, nil
@@ -319,13 +324,19 @@ type journal struct {
 	intervalMS, frameCount int
 }
 
-// readJournal reads the journal name, if any. A missing, unreadable, or
-// unrecognized journal proves nothing, so it reads as no journal: MPG does
-// the same with journals of another schema.
-func readJournal(dir *sidecarDir, name string, video fs.FileInfo) journal {
+// readJournal reads the journal name, if any. A missing or unrecognized
+// journal, or one this server may not read, proves nothing, so it reads as no
+// journal: MPG does the same with journals of another schema. An error
+// reading a journal that is there is returned, so the job retries rather than
+// importing a sidecar it could not check.
+func readJournal(dir *sidecarDir, name string, video fs.FileInfo) (journal, error) {
 	data, err := dir.readFile(name, maxJournalBytes)
 	if err != nil {
-		return journal{}
+		var invalid *sidecarInvalidError
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.As(err, &invalid) {
+			return journal{}, nil
+		}
+		return journal{}, sidecarReadError(name, err)
 	}
 	var fields struct {
 		Schema            *int          `json:"schema"`
@@ -336,7 +347,7 @@ func readJournal(dir *sidecarDir, name string, video fs.FileInfo) journal {
 		FrameCount        json.Number   `json:"frame_count"`
 	}
 	if json.Unmarshal(data, &fields) != nil || fields.Schema == nil || *fields.Schema != 1 {
-		return journal{}
+		return journal{}, nil //nolint:nilerr // An unrecognized journal reads as none.
 	}
 	var j journal
 	// source_fingerprint is [st_dev, st_ino, st_size, st_mtime_ns,
@@ -366,7 +377,7 @@ func readJournal(dir *sidecarDir, name string, video fs.FileInfo) journal {
 	if n, err := fields.FrameCount.Int64(); err == nil && n > 0 && n <= maxSidecarSheets*maxGrid*maxGrid {
 		j.frameCount = int(n)
 	}
-	return j
+	return j, nil
 }
 
 // trickplayResolution is one "<width> - <columns>x<rows>" folder of a

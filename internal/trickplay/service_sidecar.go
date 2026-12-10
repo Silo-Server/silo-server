@@ -23,19 +23,21 @@ var errParked = errors.New("trickplay row parked until a sidecar arrives")
 // imports. A sidecar the last attempt refused is not read again until it
 // changes or a requeue forgets the verdict.
 func (s *Service) importSidecar(ctx context.Context, job *Job, recipe Recipe) (Published, bool, error) {
-	if fspath.IsRelayed(job.FilePath) {
-		return Published{}, false, nil
-	}
 	dirPath, base := filepath.Dir(job.FilePath), filepath.Base(job.FilePath)
-	entries, err := fspath.ReadDir(dirPath)
+	var entries []fs.DirEntry
 	var video fs.FileInfo
-	if err == nil {
-		video, err = fspath.Stat(job.FilePath)
+	err := fspath.ErrRelayed
+	if !fspath.IsRelayed(job.FilePath) {
+		entries, err = fspath.ReadDir(dirPath)
+		if err == nil {
+			video, err = fspath.Stat(job.FilePath)
+		}
 	}
 	if err != nil {
-		// This server cannot read the folder. A sidecar a scan saw, or a library
-		// that only imports, is left to a server that can; otherwise FFmpeg
-		// runs as it did before sidecars, wherever the file is readable.
+		// This server cannot read the folder, or the file is a relayed input,
+		// which has none. A sidecar a scan saw, or a library that only
+		// imports, is left to a server that can; otherwise FFmpeg runs as it
+		// did before sidecars, wherever the file is readable.
 		if job.ImportOnly || (job.ObservedSidecarFP != nil && *job.ObservedSidecarFP != "") {
 			return Published{}, true, &inputError{err: err}
 		}
@@ -228,13 +230,13 @@ func (s *Service) CheckSidecars(ctx context.Context, folderID int, listing map[s
 	if s == nil || s.repo == nil || len(listing) == 0 {
 		return nil
 	}
-	var withSidecars []string
+	dirs := make([]string, 0, len(listing))
+	withSidecars := make([]bool, 0, len(listing))
 	for dir, names := range listing {
-		if len(names) > 0 {
-			withSidecars = append(withSidecars, dir)
-		}
+		dirs = append(dirs, dir)
+		withSidecars = append(withSidecars, len(names) > 0)
 	}
-	files, err := s.repo.sidecarCheckFiles(ctx, folderID, withSidecars)
+	files, err := s.repo.sidecarCheckFiles(ctx, folderID, dirs, withSidecars)
 	if err != nil {
 		return err
 	}

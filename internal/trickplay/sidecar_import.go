@@ -48,7 +48,10 @@ func importTrickplayFolder(ctx context.Context, dir *sidecarDir, name string, vi
 		return sidecarSheets{}, sidecarReadError(sub, err)
 	}
 	defer func() { _ = resDir.Close() }()
-	meta := readJournal(resDir, "0.jpg"+journalSuffix, video)
+	meta, err := readJournal(resDir, "0.jpg"+journalSuffix, video)
+	if err != nil {
+		return sidecarSheets{}, err
+	}
 	if meta.checked && !meta.matches {
 		return sidecarSheets{}, errSidecarStale
 	}
@@ -246,7 +249,10 @@ type bifFrame struct{ offset, size int64 }
 // importBIF imports the BIF file name: its frames, at the interval its index
 // gives, drawn onto sheets of Silo's grid for their size.
 func importBIF(ctx context.Context, dir *sidecarDir, name string, nameIntervalSec int, video fs.FileInfo, durationSeconds int, recipe Recipe, upload uploadFunc) (sidecarSheets, error) {
-	meta := readJournal(dir, name+journalSuffix, video)
+	meta, err := readJournal(dir, name+journalSuffix, video)
+	if err != nil {
+		return sidecarSheets{}, err
+	}
 	if meta.checked && !meta.matches {
 		return sidecarSheets{}, errSidecarStale
 	}

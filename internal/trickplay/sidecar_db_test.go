@@ -23,6 +23,18 @@ func TestSidecarQueueLifecycleDB(t *testing.T) {
 	if !f.due(t, imported) || f.due(t, kept) {
 		t.Fatal("a sidecar change did not requeue only its file")
 	}
+
+	// A scan checks the files in the folders it read: all of them where it
+	// saw sidecars, elsewhere only those that had some.
+	for _, c := range []struct {
+		dir          string
+		withSidecars bool
+		want         []int
+	}{{"/trickplay-test", true, []int{imported, kept}}, {"/trickplay-test", false, []int{imported}}, {"/elsewhere", true, []int{}}} {
+		if got := f.sidecarCheckIDs(t, library, c.dir, c.withSidecars); !slices.Equal(got, c.want) {
+			t.Fatalf("scan of %s (sidecars %v) checks %v, want %v", c.dir, c.withSidecars, got, c.want)
+		}
+	}
 	job := f.claimFile(t, imported)
 	if job.ObservedSidecarFP == nil || *job.ObservedSidecarFP != "fp-1" || job.ImportOnly {
 		t.Fatalf("job %+v", job)
@@ -94,6 +106,22 @@ func TestSidecarQueueLifecycleDB(t *testing.T) {
 	if !f.due(t, imported) {
 		t.Fatal("a parked row did not wake when its library generates again")
 	}
+}
+
+// sidecarCheckIDs returns, sorted, the files of library a scan that read dir
+// checks for sidecar changes.
+func (f *fixture) sidecarCheckIDs(t *testing.T, library int, dir string, withSidecars bool) []int {
+	t.Helper()
+	files, err := f.repo.sidecarCheckFiles(t.Context(), library, []string{dir}, []bool{withSidecars})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]int, len(files))
+	for i, file := range files {
+		ids[i] = file.id
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // observe records the sidecar fingerprint a scan saw beside file and runs a

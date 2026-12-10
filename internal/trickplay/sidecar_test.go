@@ -207,6 +207,15 @@ func TestImportTrickplayFolder(t *testing.T) {
 			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
 		}
 	})
+	t.Run("a file where the folder belongs", func(t *testing.T) {
+		// Invalid, not retried, so a BIF or FFmpeg can take over.
+		f := newSidecarFixture(t)
+		f.write(t, "Movie.trickplay", []byte("not a folder"))
+		var invalid *sidecarInvalidError
+		if _, _, err := f.importFolder(t, 600); !errors.As(err, &invalid) {
+			t.Fatalf("err = %v, want invalid", err)
+		}
+	})
 	t.Run("journal of another version of the video", func(t *testing.T) {
 		f := newSidecarFixture(t)
 		f.trickplaySheets(t, 320, 180, 1, 60)
