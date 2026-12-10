@@ -22,7 +22,8 @@ import (
 // (MaxContentRating, AllowUnratedContent, MaxAdvisoryAge, RequireAdvisoryAge,
 // AllowedTitleIDs),
 // ExcludedMediaTypes,
-// NamePrefix, AllowedContentIDs, MaxPlaybackQuality. AllowedLibraryIDs and
+// NamePrefix, AllowedContentIDs, MaxPlaybackQuality, and the viewer libraries
+// WithLibraryScope keeps for counting files. AllowedLibraryIDs and
 // AllowedContentIDs preserve the nil (unrestricted) vs empty (restrict to
 // nothing) distinction the access layer branches on; AllowedContentIDs is
 // hashed because the allow-list can be large.
@@ -80,6 +81,15 @@ func (f AccessFilter) WriteAccessScopeCacheKey(b *strings.Builder) {
 	// spellings of one ceiling share an entry.
 	b.WriteString("|quality=")
 	b.WriteString(access.NormalizePlaybackQuality(f.MaxPlaybackQuality))
+
+	// A filter narrowed by WithLibraryScope counts a movie's files from the
+	// viewer's own libraries, which the lists above no longer show.
+	if f.playableFiles != nil {
+		b.WriteString("|playablefrom=")
+		writeOptionalSortedIntsKey(b, f.playableFiles.allowed)
+		b.WriteString("|playabledisabled=")
+		writeSortedIntsKey(b, f.playableFiles.disabled)
+	}
 }
 
 // contentRatingCeilingCacheKey reduces a maturity ceiling to the three states
