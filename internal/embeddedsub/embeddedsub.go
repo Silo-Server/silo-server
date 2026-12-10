@@ -38,7 +38,8 @@ var (
 	// to FFmpeg, which may still demux it.
 	ErrMalformed = errors.New("embeddedsub: malformed file")
 	// ErrTooLarge means a read would hold more packet data than
-	// ReadOptions.MaxBytes allows.
+	// ReadOptions.MaxBytes allows, or would read more raw source bytes than
+	// its read or cluster-scan budget allows.
 	ErrTooLarge = errors.New("embeddedsub: subtitle packets over the read's memory limit")
 	// ErrTrackNotFound means the index has no subtitle track with the
 	// requested number.
