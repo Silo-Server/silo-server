@@ -7,7 +7,7 @@ import { installPolicyStorageMocks } from "@/pages/admin-policy/policyTestUtils"
 import { catalogKeys, requestKeys } from "./keys";
 import { useSeasonRequest, type SeasonRequest } from "./useRequests";
 
-type StateAnswer = "requestable" | "requested" | "none" | "fail";
+type StateAnswer = "requestable" | "requested" | "others" | "following" | "none" | "fail";
 type PostOutcome = "ok" | 401 | 403 | 408 | 409 | 422 | 429 | 500 | "network";
 
 const body = (season: number) => ({
@@ -54,16 +54,40 @@ function stubServer(states: Record<string, StateAnswer>, capability = "available
         const answer = states[id] ?? "none";
         if (answer === "fail") return problem(500);
         const season = Number(id.split("-").pop());
+        // "others": someone else's request the viewer does not follow;
+        // "following": someone else's request the viewer follows.
+        const others = answer === "others" || answer === "following";
         const reply = () =>
           json({
-            state: answer,
+            state: others ? "requested" : answer,
             season_number: season,
             ...(answer === "requestable" ? { request: body(season) } : {}),
+            ...(answer === "requested" || others
+              ? { requested_by_viewer: !others, following: answer !== "others", tmdb_id: 1416 }
+              : {}),
           });
         if (hangNext.delete(id)) {
           return new Promise<Response>((resolve) => hung.push(() => resolve(reply())));
         }
         return reply();
+      }
+      const follow = url.match(/\/api\/v2\/requests\/follows\/series\/(\d+)$/);
+      if (follow && (method === "PUT" || method === "DELETE")) {
+        calls.push(`${method} follow ${follow[1]}`);
+        for (const [id, answer] of Object.entries(states)) {
+          if (answer === "others" && method === "PUT") states[id] = "following";
+          if (answer === "following" && method === "DELETE") states[id] = "others";
+        }
+        return method === "PUT"
+          ? json({
+              status: "pending",
+              requestable: false,
+              reason: "already_requested",
+              following: true,
+              requested_by_viewer: false,
+              state: "pending",
+            })
+          : new Response(null, { status: 204 });
       }
       if (method === "POST" && url.endsWith("/api/v2/requests")) {
         const sent = request ? await request.text() : String(init?.body ?? "");
@@ -143,12 +167,15 @@ function renderSeason(queryClient: QueryClient, n: number, series = "series-1") 
 }
 
 function label(state: SeasonRequest): string {
-  return state.kind === "requestable" ? `request:${state.pending}` : state.kind;
+  if (state.kind === "requestable") return `request:${state.pending}`;
+  if (state.kind === "followable") return `follow:${state.following}:${state.pending}`;
+  return state.kind;
 }
 
 function click(state: SeasonRequest) {
   act(() => {
     if (state.kind === "requestable") state.request();
+    if (state.kind === "followable") state.toggle();
   });
 }
 
@@ -170,6 +197,47 @@ describe("useSeasonRequest", () => {
     click(result.current);
     await waitFor(() => expect(server.count("POST")).toBe(1));
     expect(JSON.parse(server.calls.find((c) => c.startsWith("POST"))!.slice(5))).toEqual(body(2));
+    queryClient.clear();
+  });
+
+  it("offers following someone else's request, and stops following it", async () => {
+    const server = stubServer({ "season-2": "others" });
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
+    click(result.current);
+    await waitFor(() => expect(label(result.current)).toBe("follow:true:false"));
+    expect(server.count("PUT follow")).toBe(1);
+    expect(server.calls).toContain("PUT follow 1416");
+    click(result.current);
+    await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
+    expect(server.calls).toContain("DELETE follow 1416");
+    await mutationsSettled(queryClient);
+    queryClient.clear();
+  });
+
+  it("sends one follow for a double click", async () => {
+    const server = stubServer({ "season-2": "others" });
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
+    const state = result.current;
+    act(() => {
+      if (state.kind !== "followable") return;
+      state.toggle();
+      state.toggle();
+    });
+    await waitFor(() => expect(label(result.current)).toBe("follow:true:false"));
+    expect(server.count("PUT follow")).toBe(1);
+    await mutationsSettled(queryClient);
+    queryClient.clear();
+  });
+
+  it("reads Requested for the viewer's own request, with nothing to follow", async () => {
+    stubServer({ "season-2": "requested" });
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(result.current.kind).toBe("requested"));
     queryClient.clear();
   });
 

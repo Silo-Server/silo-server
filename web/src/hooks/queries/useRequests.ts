@@ -404,6 +404,8 @@ export function useMyMediaRequests(
 export type SeasonRequest =
   | { kind: "requestable"; pending: boolean; request: () => void }
   | { kind: "requested" }
+  /** Someone else's request covers the season: the viewer can follow it. */
+  | { kind: "followable"; following: boolean; pending: boolean; toggle: () => void }
   | { kind: "none" };
 
 const NO_SEASON_REQUEST: SeasonRequest = { kind: "none" };
@@ -490,6 +492,7 @@ export function useSeasonRequest(
   // isPending only turns true on the next render, so a double click would
   // otherwise send the request twice.
   const sending = useRef(false);
+  const following = useRef(false);
   const { onSuccess, onError } = mediaRequestCreateCallbacks(queryClient);
   const create = useMutation({
     mutationKey: SEASON_REQUEST_MUTATION,
@@ -512,6 +515,28 @@ export function useSeasonRequest(
     // Awaited: the post stays in flight, and the title held, until the re-read settles.
     onSettled: (_data, _err, variables) => rereadTitle(queryClient, variables.seriesId),
   });
+  // Following covers the title's active request, so every season of the
+  // title reads again once it changes; the chip stays pending until they do.
+  const follow = useMutation({
+    retry: false,
+    mutationFn: ({ tmdbId, on }: { tmdbId: number; on: boolean }) =>
+      on
+        ? followRequestMediaV2("series", tmdbId).then(() => undefined)
+        : unfollowRequestMediaV2("series", tmdbId),
+    onSuccess: async (_data, { on }) => {
+      toast.success(
+        on ? t("web.common.requests.toast.following") : t("web.common.requests.toast.unfollowed"),
+      );
+      invalidateRequestSurfaces(queryClient);
+      await queryClient.refetchQueries({
+        queryKey: requestKeys.seasonStateTitle(seriesId),
+        type: "active",
+      });
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
+    },
+  });
   const inFlight = useMutationState({
     filters: { mutationKey: SEASON_REQUEST_MUTATION, status: "pending" },
     select: (mutation) => mutation.state.variables as SeasonRequestVariables | undefined,
@@ -526,7 +551,23 @@ export function useSeasonRequest(
   const held = inFlight.length > 0 || queryClient.getQueryState(stateKey)?.isInvalidated === true;
   if (held || state.isError || !state.data) return NO_SEASON_REQUEST;
   const answer = state.data;
-  if (answer.state === "requested") return SEASON_REQUESTED;
+  if (answer.state === "requested") {
+    const tmdbId = answer.tmdb_id;
+    if (answer.requested_by_viewer || !tmdbId) return SEASON_REQUESTED;
+    return {
+      kind: "followable",
+      following: answer.following,
+      pending: follow.isPending,
+      toggle: () => {
+        if (following.current) return;
+        following.current = true;
+        follow.mutate(
+          { tmdbId, on: !answer.following },
+          { onSettled: () => (following.current = false) },
+        );
+      },
+    };
+  }
   if (answer.state !== "requestable" || !answer.request || refusedFor === seasonId) {
     return NO_SEASON_REQUEST;
   }

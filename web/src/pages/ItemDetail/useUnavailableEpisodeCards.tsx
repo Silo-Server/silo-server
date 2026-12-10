@@ -77,15 +77,24 @@ export function useUnavailableEpisodeCards(
     Boolean(profile?.id) && split.missing.length > 0,
   );
   // The server never offers season 0 (specials), so the season is numbered.
+  const seasonLabel = t("web.detail.seasons.numbered", { season: item.season_number ?? 0 });
   const request: MissingRequestState =
     seasonRequest.kind === "requestable"
       ? {
           kind: "requestable",
-          seasonLabel: t("web.detail.seasons.numbered", { season: item.season_number ?? 0 }),
+          seasonLabel,
           pending: seasonRequest.pending,
           onRequest: seasonRequest.request,
         }
-      : seasonRequest;
+      : seasonRequest.kind === "followable"
+        ? {
+            kind: "followable",
+            seasonLabel,
+            following: seasonRequest.following,
+            pending: seasonRequest.pending,
+            onToggle: seasonRequest.toggle,
+          }
+        : seasonRequest;
 
   const setFolded = (key: string, open: boolean) => {
     setRefocus(open ? `${key}:start` : key);

@@ -18,8 +18,10 @@ function episode(n: number, airDate = "2005-04-01"): EpisodeListItem {
 const missing = [4, 5, 6, 7].map((n) => episode(n));
 
 const mocks = vi.hoisted(() => ({
-  state: "none" as "none" | "requested" | "requestable",
+  state: "none" as "none" | "requested" | "requestable" | "followable",
   pending: false,
+  following: false,
+  toggle: vi.fn(),
   request: vi.fn(),
   enabled: [] as boolean[],
   spoilers: { hideImages: false, hideOverviews: false } as {
@@ -36,6 +38,14 @@ vi.mock("@/hooks/queries/catalogRead", () => ({
 vi.mock("@/hooks/queries/useRequests", () => ({
   useSeasonRequest: (_season: unknown, _libraryId: unknown, enabled: boolean) => {
     mocks.enabled.push(enabled);
+    if (mocks.state === "followable") {
+      return {
+        kind: "followable",
+        following: mocks.following,
+        pending: mocks.pending,
+        toggle: mocks.toggle,
+      };
+    }
     return mocks.state === "requestable"
       ? { kind: "requestable", pending: mocks.pending, request: mocks.request }
       : { kind: mocks.state };
@@ -126,6 +136,21 @@ describe("useUnavailableEpisodeCards", () => {
     render(<Grid />);
     expect(screen.queryByRole("button", { name: "Request" })).toBeNull();
     expect(screen.getAllByText("Requested").length).toBeGreaterThan(0);
+  });
+
+  it("offers Notify me on someone else's request and Notifying once followed", () => {
+    mocks.state = "followable";
+    mocks.following = false;
+    const { unmount } = render(<Grid />);
+    const chip = screen.getByRole("button", { name: "Notify me" });
+    const hint = document.getElementById(chip.getAttribute("aria-describedby") ?? "");
+    expect(hint?.textContent).toContain("Season 1");
+    fireEvent.click(chip);
+    expect(mocks.toggle).toHaveBeenCalledTimes(1);
+    unmount();
+    mocks.following = true;
+    render(<Grid />);
+    expect(screen.getByRole("button", { name: "Notifying", pressed: true })).toBeTruthy();
   });
 
   it("reads Requesting… while the season request is being sent", () => {

@@ -1,4 +1,6 @@
 import {
+  Bell,
+  BellRing,
   CalendarClock,
   ChevronsLeftRight,
   ChevronsRightLeft,
@@ -164,6 +166,13 @@ export function UpcomingEpisodeCard({
 export type MissingRequestState =
   | { kind: "requestable"; seasonLabel: string; pending: boolean; onRequest: () => void }
   | { kind: "requested" }
+  | {
+      kind: "followable";
+      seasonLabel: string;
+      following: boolean;
+      pending: boolean;
+      onToggle: () => void;
+    }
   | { kind: "none" };
 
 /** The request chip in a missing card's corner. */
@@ -193,6 +202,32 @@ function MissingRequestChip({ request }: { request: MissingRequestState }) {
         </button>
         {/* Outside the button and hidden, so it describes the chip without joining
             its name or being read twice. */}
+        <span id={hintId} hidden>
+          {hint}
+        </span>
+      </>
+    );
+  }
+  if (request.kind === "followable") {
+    const hint = t(
+      request.following ? "web.detail.missing.stopNotifyHint" : "web.detail.missing.notifyHint",
+      { season: request.seasonLabel },
+    );
+    const Icon = request.pending ? Loader2 : request.following ? BellRing : Bell;
+    return (
+      <>
+        <button
+          type="button"
+          onClick={request.onToggle}
+          disabled={request.pending}
+          aria-pressed={request.following}
+          title={hint}
+          aria-describedby={hintId}
+          className={`${chip} ${request.following ? "text-primary" : "text-foreground"} hover:bg-primary hover:text-primary-foreground transition-colors disabled:opacity-60`}
+        >
+          <Icon className={`h-3.5 w-3.5${request.pending ? "animate-spin" : ""}`} aria-hidden />
+          {t(request.following ? "web.detail.missing.notifying" : "web.detail.missing.notifyMe")}
+        </button>
         <span id={hintId} hidden>
           {hint}
         </span>
