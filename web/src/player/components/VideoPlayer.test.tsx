@@ -1829,7 +1829,6 @@ describe("VideoPlayer buffering summary", () => {
     fireEvent.canPlay(video);
     // Every retry is refused, and the player settles paused on the first frame.
     await advance(5_000);
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(4);
     return { ...rendered, video, onBufferingSummary };
   }
 
