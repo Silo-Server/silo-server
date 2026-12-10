@@ -54,6 +54,9 @@ func (f *sidecarFinder) findBackdropHits(contentType string, searchDirs, mediaFi
 	extraTier := len(suffixes) + len(names)
 	for tier, suffix := range suffixes {
 		for _, mediaFile := range mediaFiles {
+			if full() {
+				return hits
+			}
 			add(f.find(filepath.Dir(mediaFile), mediaBasename(mediaFile)+suffix), tier)
 		}
 	}
