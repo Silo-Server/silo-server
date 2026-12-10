@@ -262,3 +262,59 @@ func TestRecommendationSectionsTakeTheServedRowTitlePostgres(t *testing.T) {
 		})
 	}
 }
+
+// A Because You Watched row names its anchor even when the playback-quality
+// ceiling rules the anchor out: the viewer watched it, and its suggestions
+// still keep to the ceiling.
+func TestBecauseYouWatchedNamesAnAnchorAboveTheCeilingPostgres(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	id := "byw-ceiling-" + uuid.NewString()[:8]
+	anchor, suggestion := id+"-anchor", id+"-pick"
+	var library int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, id).Scan(&library); err != nil {
+		t.Fatalf("seed library: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id = ANY($1)`, []string{anchor, suggestion})
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{anchor, suggestion})
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	for _, movie := range []struct{ id, title, resolution string }{{anchor, "Dune", "2160p"}, {suggestion, "Arrival", "1080p"}} {
+		for _, seed := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'movie', $2, 'matched', '{}'::text[])`, []any{movie.id, movie.title}},
+			{`INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, now())`, []any{movie.id, library}},
+			{`INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES ($1, $2, $3, $4)`, []any{movie.id, library, "/" + movie.id, movie.resolution}},
+		} {
+			if _, err := pool.Exec(ctx, seed.sql, seed.args...); err != nil {
+				t.Fatalf("seed %s: %v", movie.id, err)
+			}
+		}
+	}
+
+	fetcher := NewFetcher(pool)
+	fetcher.RecommendationReader = &poolReader{pool: []recommendations.ScoredItem{{MediaItemID: anchor}, {MediaItemID: suggestion}}, anchor: anchor}
+	section := ResolvedSection{ID: "because", SectionType: SectionBecauseYouWatched, Title: "Because You Watched", ItemLimit: 20}
+	got, err := fetcher.FetchOne(ctx, section, nil, nil, 7, "p1", catalog.AccessFilter{MaxPlaybackQuality: "1080p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "Because You Watched Dune" {
+		t.Fatalf("title = %q, want the anchor named", got.Title)
+	}
+	if len(got.Items) != 1 || got.Items[0].ContentID != suggestion {
+		t.Fatalf("items = %v, want only the suggestion within the ceiling", got.Items)
+	}
+}

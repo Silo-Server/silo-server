@@ -1286,6 +1286,7 @@
 ./internal/recommendations TestTopGenresRankByCrowdThenCatalogPostgres
 ./internal/recommendations TestTVLibrarySectionFillsFromTheMainRowTailPostgres
 ./internal/sections TestRecommendationSectionsTakeTheServedRowTitlePostgres
+./internal/sections TestBecauseYouWatchedNamesAnAnchorAboveTheCeilingPostgres
 ./internal/sections TestSectionTitleKeysFollowServerTitlesPostgres
 ./internal/apiv2 TestSectionTitleKeysOnRowReadsAndAdminSectionsDB
 ./internal/apiv2 TestReplaceProfileSectionOverridesScopedAdminSectionDB
