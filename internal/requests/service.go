@@ -1037,10 +1037,8 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 	if s == nil || s.presence == nil || len(reqs) == 0 {
 		return nil
 	}
+	// A failed season read still returns the matches read before it.
 	states, err := s.libraryStates(ctx, reqs, true)
-	if err != nil {
-		return err
-	}
 	for req, state := range states {
 		if state.match.Available && strings.TrimSpace(state.match.ContentID) != "" {
 			req.LibraryContentID = state.match.ContentID
@@ -1049,7 +1047,7 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 			req.SeasonProgress = state.progress
 		}
 	}
-	return nil
+	return err
 }
 
 // libraryState is one request's library match and, for a season request
@@ -1065,7 +1063,8 @@ type libraryState struct {
 // requester may play, with one presence lookup per media type and requester
 // ceiling, and one season lookup per such group holding season requests. A
 // request whose requester's ceiling cannot be read is left out, unless
-// countEvery is set, which counts every version for it.
+// countEvery is set, which counts every version for it. When a season lookup
+// fails, the states read so far come back with the error.
 func (s *Service) libraryStates(ctx context.Context, reqs []*Request, countEvery bool) (map[*Request]libraryState, error) {
 	type group struct {
 		mediaType MediaType
@@ -1111,7 +1110,7 @@ func (s *Service) libraryStates(ctx context.Context, reqs []*Request, countEvery
 		}
 		bySeries, err := seasons.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)), key.quality)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
 		for series, group := range seasonRequests {
 			for _, req := range group {
@@ -3009,7 +3008,8 @@ const (
 // completeWaitingFromLibrary completes pending and recently failed requests
 // whose title has reached the library. Nothing is in flight for them, so they
 // run in their own rotation, apart from the requests that need router calls,
-// and one batched presence lookup per media type covers the whole batch.
+// and one batched presence lookup per media type and requester
+// playback-quality limit covers the whole batch.
 func (s *Service) completeWaitingFromLibrary(ctx context.Context, limit int, result *ReconcileResult) error {
 	waiting, err := s.store.ListLibraryWaitCandidates(ctx, limit)
 	if err != nil {

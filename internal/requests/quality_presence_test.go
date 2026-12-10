@@ -500,3 +500,22 @@ func TestProfilesOfOneAccountSeePresenceByTheirOwnCeiling(t *testing.T) {
 		}
 	}
 }
+
+// A mutation response keeps the library link it found when the season counts
+// that follow cannot be read: the mutation committed, so the response shows
+// as much of the library state as was read.
+func TestMutationResponseKeepsTheLibraryLinkWhenSeasonCountsFail(t *testing.T) {
+	presence := severanceInLibrary()
+	presence.seasonErr = errors.New("season counts timed out")
+	svc := seasonService(newFakeStore(), presence)
+	req := &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Seasons: []int{2},
+		RequestedByUserID: unlimitedUser, Status: StatusApproved, Outcome: OutcomeActive}
+
+	got := svc.withLibraryContent(context.Background(), req)
+	if want := fakePresenceContentID(MediaTypeSeries, 95396); got.LibraryContentID != want {
+		t.Fatalf("library_content_id = %q, want %q", got.LibraryContentID, want)
+	}
+	if got.SeasonProgress != nil {
+		t.Fatalf("season progress = %+v, want none after the failed read", got.SeasonProgress)
+	}
+}
