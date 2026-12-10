@@ -17,8 +17,9 @@ design; it is never served.
 A collection without an assigned poster shows a collage of its members'
 posters. Each viewer sees the first four members it can access that have a poster, in
 collection order. Access uses the same predicates as the collection's member list
-(`itemAccessConditions`: library allow and deny lists, maturity limits, excluded media types),
-so a collage never shows a title the viewer's member list leaves out. A smart collection lists
+(`itemAccessConditions`: library allow and deny lists, maturity limits, excluded media types,
+plus the playback-quality ceiling, which leaves out a movie with no file within it), so a
+collage never shows a title the viewer's member list leaves out. A smart collection lists
 its members from its query, so its sources are the first matches the viewer's list of it shows
 (see [Smart collections](#smart-collections)). Only `collection_type` makes a collection live: a
 query definition on any other type is ignored, and its members are its stored items
@@ -105,7 +106,7 @@ another pass or another node, can finish last and write an older number, which t
 corrects. Only a changed count is written, because any write to the row advances the collection's
 revision and so ends open catalog cursors and fails editor saves. A viewer whose
 access narrows the catalog (library allowlist or disabled libraries, maturity limits, excluded
-media types) is shown its own count instead: `LibraryCollectionRepository.ViewerCollectionCounts`
+media types, a playback-quality ceiling) is shown its own count instead: `LibraryCollectionRepository.ViewerCollectionCounts`
 counts the members the collection's catalog page lists for it (manga chapters excluded), and
 `catalog.CollectionsShownToViewer` applies it. A collection is left out for that viewer when it
 has members and the viewer can open none, or when its count could not be read; it never falls back
