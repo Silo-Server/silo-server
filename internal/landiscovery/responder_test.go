@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"runtime"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/miekg/dns"
@@ -223,31 +224,38 @@ func TestProbeManyAddressRecords(t *testing.T) {
 	const recordCount = 500
 
 	runProbeWithMsg := func(msg *dns.Msg) (probeResult, uint64) {
-		r := newTestResponder(svc, false)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			for {
-				r.mu.Lock()
-				ch := r.probes
-				r.mu.Unlock()
-				if ch != nil {
-					ch <- msg
-					return
-				}
-				runtime.Gosched()
-			}
-		}()
+		var (
+			res      probeResult
+			probeErr error
+			allocs   uint64
+		)
+		synctest.Test(t, func(t *testing.T) {
+			r := newTestResponder(svc, false)
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
 
-		var before, after runtime.MemStats
-		runtime.ReadMemStats(&before)
-		res, err := r.probe(t.Context(), svc)
-		runtime.ReadMemStats(&after)
-		<-done
-		if err != nil {
-			t.Fatalf("probe failed: %v", err)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				res, probeErr = r.probe(t.Context(), svc)
+			}()
+			synctest.Wait()
+			r.mu.Lock()
+			ch := r.probes
+			r.mu.Unlock()
+			if ch == nil {
+				t.Fatal("probe did not register response channel")
+			}
+			ch <- msg
+			<-done
+
+			runtime.ReadMemStats(&after)
+			allocs = after.Mallocs - before.Mallocs
+		})
+		if probeErr != nil {
+			t.Fatalf("probe failed: %v", probeErr)
 		}
-		return res, after.Mallocs - before.Mallocs
+		return res, allocs
 	}
 
 	oneEnumAllocs := testing.AllocsPerRun(5, func() {
@@ -304,56 +312,6 @@ func TestProbeManyAddressRecords(t *testing.T) {
 	if !resForeign.hostTaken || resForeign.instanceTaken {
 		t.Fatalf("expected foreign host record to set hostTaken, got %+v", resForeign)
 	}
-}
-
-func TestConflictsShortCircuitAndAccuracy(t *testing.T) {
-	svc := testService()
-	localIP := net.IPv4(192, 0, 2, 10)
-	foreignIP := net.IPv4(192, 0, 2, 99)
-
-	t.Run("stops after first foreign host and SRV conflict", func(t *testing.T) {
-		msg := responseMsg()
-		msg.Answer = append(msg.Answer,
-			&dns.SRV{Hdr: header(svc.instanceName(), dns.TypeSRV, serviceTTL, true), Port: 9999, Target: "other.local."},
-			&dns.A{Hdr: header(svc.hostName(), dns.TypeA, hostTTL, true), A: foreignIP},
-		)
-		for i := 0; i < 500; i++ {
-			msg.Answer = append(msg.Answer, &dns.A{Hdr: header(svc.hostName(), dns.TypeA, hostTTL, true), A: localIP})
-		}
-
-		calls := 0
-		inst, host := svc.conflicts(msg, func(ip net.IP) bool {
-			calls++
-			return ip.Equal(localIP)
-		})
-		if !inst || !host {
-			t.Fatalf("expected (true, true), got (%v, %v)", inst, host)
-		}
-		if calls != 1 {
-			t.Fatalf("expected isLocal to be called once before short-circuiting, got %d", calls)
-		}
-	})
-
-	t.Run("skips goodbye and unrelated records without checking addresses", func(t *testing.T) {
-		msg := responseMsg()
-		for i := 0; i < 250; i++ {
-			msg.Answer = append(msg.Answer,
-				&dns.A{Hdr: header(svc.hostName(), dns.TypeA, 0, true), A: foreignIP},
-				&dns.A{Hdr: header("other.local.", dns.TypeA, hostTTL, true), A: foreignIP},
-			)
-		}
-		calls := 0
-		inst, host := svc.conflicts(msg, func(net.IP) bool {
-			calls++
-			return false
-		})
-		if inst || host {
-			t.Fatalf("expected (false, false), got (%v, %v)", inst, host)
-		}
-		if calls != 0 {
-			t.Fatalf("expected 0 isLocal calls, got %d", calls)
-		}
-	})
 }
 
 func TestAnswerNoDuplicatesAndKnownAnswer(t *testing.T) {

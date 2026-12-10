@@ -271,20 +271,17 @@ func (s service) conflicts(msg *dns.Msg, isLocal func(net.IP) bool) (instance, h
 				continue // a goodbye withdraws a record; it claims nothing
 			}
 			switch {
-			case !instance && strings.EqualFold(hdr.Name, instanceName):
+			case strings.EqualFold(hdr.Name, instanceName):
 				if srv, ok := rr.(*dns.SRV); ok && (!strings.EqualFold(srv.Target, hostName) || int(srv.Port) != s.port) {
 					instance = true
 				}
-			case !host && strings.EqualFold(hdr.Name, hostName):
+			case strings.EqualFold(hdr.Name, hostName):
 				switch r := rr.(type) {
 				case *dns.A:
-					host = !isLocal(r.A)
+					host = host || !isLocal(r.A)
 				case *dns.AAAA:
-					host = !isLocal(r.AAAA)
+					host = host || !isLocal(r.AAAA)
 				}
-			}
-			if instance && host {
-				return true, true
 			}
 		}
 	}
