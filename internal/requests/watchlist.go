@@ -502,6 +502,7 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, tit
 		byType[mediaType] = append(byType[mediaType], t)
 	}
 	downloading := map[string]WatchlistKey{}
+	quality := s.viewerPresenceQuality(ctx, viewer)
 	for mediaType, group := range byType {
 		ids := make([]int, 0, len(group))
 		candidates := make([]PresenceCandidate, len(group))
@@ -509,7 +510,7 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, tit
 			ids = append(ids, t.tmdbIDs()...)
 			candidates[i] = t.presenceCandidate()
 		}
-		presence, err := s.lookupPresence(ctx, mediaType, candidates)
+		presence, err := s.lookupPresence(ctx, mediaType, candidates, quality)
 		if err != nil {
 			return nil, err
 		}

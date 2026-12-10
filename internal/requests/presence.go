@@ -19,14 +19,21 @@ type PresenceMatch struct {
 	Available       bool
 	ContentID       string
 	MatchedProvider string
+	// quality is the playback-quality ceiling the match was judged under, so
+	// season counts for it apply the same one (see Service.lookupPresence).
+	quality string
 }
 
+// PresenceResolver reports which titles are in the library. A non-empty
+// maxPlaybackQuality judges presence for a viewer with that playback-quality
+// ceiling: only a title with a version they may play counts, so a title held
+// only in 4K is missing for a Standard viewer.
 type PresenceResolver interface {
-	Lookup(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error)
+	Lookup(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate, maxPlaybackQuality string) (map[int]PresenceMatch, error)
 }
 
 type presenceItemLookup interface {
-	LookupExternalIDs(ctx context.Context, mediaType string, candidates []catalog.ExternalIDLookupCandidate) ([]catalog.ExternalIDMatchRow, error)
+	LookupExternalIDsUnderCeiling(ctx context.Context, mediaType string, candidates []catalog.ExternalIDLookupCandidate, maxPlaybackQuality string) ([]catalog.ExternalIDMatchRow, error)
 }
 
 type tmdbBackfiller interface {
@@ -60,13 +67,13 @@ func NewCatalogPresence(items *catalog.ItemRepository, providerIDs ...*catalog.P
 // SeasonAvailability implements SeasonPresenceResolver. Once a season has
 // aired episodes, only those count as present, so an episode that arrived
 // ahead of its air date cannot stand in for a missing aired one.
-func (p *CatalogPresence) SeasonAvailability(ctx context.Context, seriesContentIDs []string) (map[string]map[int]SeasonCounts, error) {
+func (p *CatalogPresence) SeasonAvailability(ctx context.Context, seriesContentIDs []string, maxPlaybackQuality string) (map[string]map[int]SeasonCounts, error) {
 	if p == nil || p.seasons == nil {
 		return nil, nil
 	}
-	// Media-request presence is server-wide: count every enabled library, not
-	// a single viewer's allowlist.
-	bySeries, err := p.seasons.SeriesSeasonAvailability(ctx, seriesContentIDs, catalog.AccessFilter{})
+	// Media-request presence counts every enabled library, not a single
+	// viewer's allowlist; only the playback-quality ceiling narrows it.
+	bySeries, err := p.seasons.SeriesSeasonAvailability(ctx, seriesContentIDs, catalog.AccessFilter{MaxPlaybackQuality: maxPlaybackQuality})
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +92,7 @@ func (p *CatalogPresence) SeasonAvailability(ctx context.Context, seriesContentI
 	return out, nil
 }
 
-func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error) {
+func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate, maxPlaybackQuality string) (map[int]PresenceMatch, error) {
 	out := map[int]PresenceMatch{}
 	if p == nil || p.items == nil || len(candidates) == 0 {
 		return out, nil
@@ -109,7 +116,7 @@ func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candi
 		return out, nil
 	}
 
-	rows, err := p.items.LookupExternalIDs(ctx, string(mediaType), lookupCandidates)
+	rows, err := p.items.LookupExternalIDsUnderCeiling(ctx, string(mediaType), lookupCandidates, maxPlaybackQuality)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +151,7 @@ func (p *CatalogPresence) LookupTMDB(ctx context.Context, mediaType MediaType, t
 			candidates = append(candidates, PresenceCandidate{TMDBID: id})
 		}
 	}
-	matches, err := p.Lookup(ctx, mediaType, candidates)
+	matches, err := p.Lookup(ctx, mediaType, candidates, "")
 	if err != nil {
 		return nil, err
 	}

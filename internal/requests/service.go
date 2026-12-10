@@ -662,7 +662,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		return nil, err
 	}
 
-	primaryPresence, err := s.lookupAvailable(ctx, mediaType, []int{raw.ID})
+	primaryPresence, err := s.lookupAvailable(ctx, mediaType, []int{raw.ID}, s.viewerPresenceQuality(ctx, viewer))
 	if err != nil {
 		return nil, err
 	}
@@ -789,7 +789,7 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	tvdbLookupFailed := s.enrichExternalIDs(ctx, &normalized)
 
-	matches, err := s.lookupPresence(ctx, normalized.MediaType, []PresenceCandidate{createPresenceCandidate(normalized)})
+	matches, err := s.lookupPresence(ctx, normalized.MediaType, []PresenceCandidate{createPresenceCandidate(normalized)}, s.viewerPresenceQuality(ctx, viewer))
 	if err != nil {
 		return nil, err
 	}
@@ -1028,37 +1028,42 @@ func (s *Service) attachTargets(ctx context.Context, reqs ...*Request) error {
 	return nil
 }
 
+// attachLibraryContent attaches each request's library match and season
+// progress, judged by the versions its requester may play, with one presence
+// lookup per media type and requester playback-quality ceiling. A ceiling that
+// cannot be read counts every version: this only shapes what the list shows.
 func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) error {
 	if s == nil || s.presence == nil || len(reqs) == 0 {
 		return nil
 	}
 
-	type requestKey struct {
+	type group struct {
 		mediaType MediaType
-		tmdbID    int
+		quality   string
 	}
-
-	candidatesByType := map[MediaType][]PresenceCandidate{}
-	requestsByKey := map[requestKey][]*Request{}
-	seen := map[requestKey]bool{}
+	qualities := newRequesterQualities(s)
+	candidatesByGroup := map[group][]PresenceCandidate{}
+	requestsByTitle := map[group]map[int][]*Request{}
 	for _, req := range reqs {
 		if req == nil || req.TMDBID <= 0 {
 			continue
 		}
-		key := requestKey{mediaType: req.MediaType, tmdbID: req.TMDBID}
-		requestsByKey[key] = append(requestsByKey[key], req)
-		if seen[key] {
-			continue
+		quality, _ := qualities.of(ctx, *req)
+		key := group{mediaType: req.MediaType, quality: quality}
+		if requestsByTitle[key] == nil {
+			requestsByTitle[key] = map[int][]*Request{}
 		}
-		seen[key] = true
-		candidatesByType[req.MediaType] = append(candidatesByType[req.MediaType], requestPresenceCandidate(*req))
+		if len(requestsByTitle[key][req.TMDBID]) == 0 {
+			candidatesByGroup[key] = append(candidatesByGroup[key], requestPresenceCandidate(*req))
+		}
+		requestsByTitle[key][req.TMDBID] = append(requestsByTitle[key][req.TMDBID], req)
 	}
 
-	// Season requests whose series is in the library, by series content ID,
-	// so one query reads every series' season counts.
-	seasonRequests := map[string][]*Request{}
-	for mediaType, candidates := range candidatesByType {
-		matches, err := s.lookupPresence(ctx, mediaType, candidates)
+	// Season requests whose series is in the library, by ceiling and series
+	// content ID, so one query per ceiling reads every series' season counts.
+	seasonRequests := map[string]map[string][]*Request{}
+	for key, candidates := range candidatesByGroup {
+		matches, err := s.lookupPresence(ctx, key.mediaType, candidates, key.quality)
 		if err != nil {
 			return err
 		}
@@ -1066,25 +1071,30 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 			if !match.Available || strings.TrimSpace(match.ContentID) == "" {
 				continue
 			}
-			for _, req := range requestsByKey[requestKey{mediaType: mediaType, tmdbID: tmdbID}] {
+			for _, req := range requestsByTitle[key][tmdbID] {
 				req.LibraryContentID = match.ContentID
 				if req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
-					seasonRequests[match.ContentID] = append(seasonRequests[match.ContentID], req)
+					if seasonRequests[key.quality] == nil {
+						seasonRequests[key.quality] = map[string][]*Request{}
+					}
+					seasonRequests[key.quality][match.ContentID] = append(seasonRequests[key.quality][match.ContentID], req)
 				}
 			}
 		}
 	}
 	resolver, ok := s.presence.(SeasonPresenceResolver)
-	if !ok || len(seasonRequests) == 0 {
+	if !ok {
 		return nil
 	}
-	bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)))
-	if err != nil {
-		return err
-	}
-	for series, reqs := range seasonRequests {
-		for _, req := range reqs {
-			req.SeasonProgress = seasonProgress(req.Seasons, bySeries[series])
+	for quality, bySeriesRequests := range seasonRequests {
+		bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(bySeriesRequests)), quality)
+		if err != nil {
+			return err
+		}
+		for series, members := range bySeriesRequests {
+			for _, req := range members {
+				req.SeasonProgress = seasonProgress(req.Seasons, bySeries[series])
+			}
 		}
 	}
 	return nil
@@ -1899,8 +1909,9 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 	available := map[MediaType]map[int]PresenceMatch{}
 	active := map[MediaType]map[int]*Request{}
 	following := map[MediaType]map[int]bool{}
+	quality := s.viewerPresenceQuality(ctx, viewer)
 	for mediaType, ids := range idsByType {
-		presence, err := s.lookupAvailable(ctx, mediaType, ids)
+		presence, err := s.lookupAvailable(ctx, mediaType, ids, quality)
 		if err != nil {
 			return nil, err
 		}
@@ -1949,11 +1960,49 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 	return out, nil
 }
 
-func (s *Service) lookupPresence(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error) {
+// lookupPresence reports which candidates are in the library for a person
+// with the quality playback ceiling (presenceQuality): only a title with a
+// version they may play counts. Empty quality counts any version.
+func (s *Service) lookupPresence(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate, quality string) (map[int]PresenceMatch, error) {
 	if s.presence == nil {
 		return map[int]PresenceMatch{}, nil
 	}
-	return s.presence.Lookup(ctx, mediaType, candidates)
+	matches, err := s.presence.Lookup(ctx, mediaType, candidates, quality)
+	if err != nil {
+		return nil, err
+	}
+	for id, match := range matches {
+		match.quality = quality
+		matches[id] = match
+	}
+	return matches, nil
+}
+
+// presenceQuality is the playback-quality ceiling presence is judged under for
+// a person: a title is in the library for them only with a version they may
+// play, so one held only in 4K is missing for a Standard account or profile.
+// ok is false when the ceiling could not be read.
+func (s *Service) presenceQuality(ctx context.Context, userID int, profileID string) (quality string, ok bool) {
+	if s.entitlements == nil {
+		return "", true
+	}
+	q, err := s.entitlements.MaxPlaybackQuality(ctx, userID, profileID)
+	if err != nil {
+		return "", false
+	}
+	return access.NormalizePlaybackQuality(q), true
+}
+
+// viewerPresenceQuality is presenceQuality for a viewer's own reads. A failed
+// lookup counts every version, as presence did before ceilings applied, so a
+// read never fails on it; nothing is completed or created on that answer.
+func (s *Service) viewerPresenceQuality(ctx context.Context, viewer Viewer) string {
+	quality, ok := s.presenceQuality(ctx, viewer.UserID, viewer.ProfileID)
+	if !ok {
+		slog.WarnContext(ctx, "requests: playback quality lookup failed; presence counts every version", "component", "requests",
+			"user_id", viewer.UserID)
+	}
+	return quality
 }
 
 func requestPresenceCandidate(req Request) PresenceCandidate {
@@ -2047,7 +2096,7 @@ func tmdbMediaType(mediaType MediaType) string {
 	return "movie"
 }
 
-func (s *Service) lookupAvailable(ctx context.Context, mediaType MediaType, ids []int) (map[int]PresenceMatch, error) {
+func (s *Service) lookupAvailable(ctx context.Context, mediaType MediaType, ids []int, quality string) (map[int]PresenceMatch, error) {
 	if s.presence == nil {
 		return map[int]PresenceMatch{}, nil
 	}
@@ -2058,7 +2107,7 @@ func (s *Service) lookupAvailable(ctx context.Context, mediaType MediaType, ids 
 		}
 	}
 	candidates = s.hydratePresenceCandidates(ctx, mediaType, candidates)
-	matches, err := s.lookupPresence(ctx, mediaType, candidates)
+	matches, err := s.lookupPresence(ctx, mediaType, candidates, quality)
 	if err != nil {
 		return nil, err
 	}
@@ -2261,7 +2310,11 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 		// a server whose plugin takes seasons; any other would add the whole
 		// series (see moreSeasonsRequestable). Otherwise it waits for the
 		// library, even when the server was set up after it was made.
-		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
+		quality, ok := newRequesterQualities(s).of(ctx, req)
+		if !ok {
+			return nil, errRequesterQualityUnknown
+		}
+		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)}, quality)
 		if err != nil {
 			return nil, err
 		}
@@ -2931,30 +2984,45 @@ func (s *Service) completeWaitingFromLibrary(ctx context.Context, limit int, res
 	return nil
 }
 
-// presentRequests reports which requests are fulfilled by the library, with
-// one presence lookup per media type and one season lookup for every season
-// request: the title is in, or, for a season request, every requested season
-// is complete.
+// presentRequests reports which requests are fulfilled by the library for
+// their requester, with one presence lookup per media type and requester
+// playback-quality ceiling, and one season lookup per ceiling for every season
+// request: the title is in with a version the requester may play, or, for a
+// season request, every requested season is complete in such versions. A
+// request whose requester's ceiling cannot be read counts as not present, so
+// nothing completes or retires on a guess; the next pass asks again.
 func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[string]bool, error) {
-	byType := map[MediaType][]*Request{}
+	type group struct {
+		mediaType MediaType
+		quality   string
+	}
+	qualities := newRequesterQualities(s)
+	byGroup := map[group][]*Request{}
 	for _, req := range reqs {
-		if req != nil && req.TMDBID > 0 {
-			byType[req.MediaType] = append(byType[req.MediaType], req)
+		if req == nil || req.TMDBID <= 0 {
+			continue
 		}
+		quality, ok := qualities.of(ctx, *req)
+		if !ok {
+			continue
+		}
+		key := group{mediaType: req.MediaType, quality: quality}
+		byGroup[key] = append(byGroup[key], req)
 	}
 	out := make(map[string]bool, len(reqs))
-	// Season requests whose series is in the library, by series content ID.
-	seasonRequests := map[string][]*Request{}
-	for mediaType, group := range byType {
-		candidates := make([]PresenceCandidate, 0, len(group))
-		for _, req := range group {
+	// Season requests whose series is in the library, by ceiling and series
+	// content ID.
+	seasonRequests := map[string]map[string][]*Request{}
+	for key, members := range byGroup {
+		candidates := make([]PresenceCandidate, 0, len(members))
+		for _, req := range members {
 			candidates = append(candidates, requestPresenceCandidate(*req))
 		}
-		matches, err := s.lookupPresence(ctx, mediaType, candidates)
+		matches, err := s.lookupPresence(ctx, key.mediaType, candidates, key.quality)
 		if err != nil {
 			return nil, err
 		}
-		for _, req := range group {
+		for _, req := range members {
 			match := matches[req.TMDBID]
 			if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
 				out[req.ID] = match.Available
@@ -2962,25 +3030,71 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 			}
 			out[req.ID] = false
 			if match.Available && match.ContentID != "" {
-				seasonRequests[match.ContentID] = append(seasonRequests[match.ContentID], req)
+				if seasonRequests[key.quality] == nil {
+					seasonRequests[key.quality] = map[string][]*Request{}
+				}
+				seasonRequests[key.quality][match.ContentID] = append(seasonRequests[key.quality][match.ContentID], req)
 			}
 		}
 	}
 	resolver, ok := s.presence.(SeasonPresenceResolver)
-	if !ok || len(seasonRequests) == 0 {
+	if !ok {
 		return out, nil
 	}
-	bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)))
-	if err != nil {
-		return nil, err
-	}
-	for series, group := range seasonRequests {
-		for _, req := range group {
-			progress := seasonProgress(req.Seasons, bySeries[series])
-			out[req.ID] = seasonsDelivered(progress, req.Status == StatusCompleted)
+	for quality, bySeriesRequests := range seasonRequests {
+		bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(bySeriesRequests)), quality)
+		if err != nil {
+			return nil, err
+		}
+		for series, members := range bySeriesRequests {
+			for _, req := range members {
+				progress := seasonProgress(req.Seasons, bySeries[series])
+				out[req.ID] = seasonsDelivered(progress, req.Status == StatusCompleted)
+			}
 		}
 	}
 	return out, nil
+}
+
+// errRequesterQualityUnknown defers a submission whose library check needs
+// the requester's playback-quality ceiling while it cannot be read.
+var errRequesterQualityUnknown = errors.New("requester playback quality could not be read")
+
+// requesterQualities memoizes presenceQuality per requester for one batch, so
+// a batch of one person's requests reads their ceiling once.
+type requesterQualities struct {
+	service *Service
+	known   map[requesterKey]requesterQuality
+}
+
+type requesterKey struct {
+	userID    int
+	profileID string
+}
+
+type requesterQuality struct {
+	quality string
+	ok      bool
+}
+
+func newRequesterQualities(s *Service) *requesterQualities {
+	return &requesterQualities{service: s, known: map[requesterKey]requesterQuality{}}
+}
+
+// of is the playback-quality ceiling req's presence is judged under; ok is
+// false, with a warning logged, when it could not be read.
+func (q *requesterQualities) of(ctx context.Context, req Request) (string, bool) {
+	key := requesterKey{userID: req.RequestedByUserID, profileID: req.RequestedByProfileID}
+	if known, seen := q.known[key]; seen {
+		return known.quality, known.ok
+	}
+	quality, ok := q.service.presenceQuality(ctx, key.userID, key.profileID)
+	if !ok {
+		slog.WarnContext(ctx, "requests: requester playback quality lookup failed; presence check deferred", "component", "requests",
+			"request_id", req.ID, "user_id", key.userID)
+	}
+	q.known[key] = requesterQuality{quality: quality, ok: ok}
+	return quality, ok
 }
 
 // reconcileRequest moves one in-flight request forward. present reports

@@ -1,0 +1,416 @@
+package requests
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
+)
+
+// userCeilings is an entitlement resolver with a playback-quality ceiling per
+// account; an account it does not name has none.
+type userCeilings map[int]string
+
+func (c userCeilings) MaxPlaybackQuality(_ context.Context, userID int, _ string) (string, error) {
+	return c[userID], nil
+}
+
+const (
+	unlimitedUser = 1
+	standardUser  = 2
+)
+
+// uhdOnlyMovie is a presence where movie 603 is held only in 4K.
+func uhdOnlyMovie() *fakePresence {
+	return &fakePresence{
+		available: map[MediaType]map[int]bool{MediaTypeMovie: {603: true}},
+		uhdOnly:   map[MediaType]map[int]bool{MediaTypeMovie: {603: true}},
+	}
+}
+
+func qualityTestService(store *fakeStore, presence *fakePresence, client *fakeTMDBClient) *Service {
+	store.settings.RequestsEnabled = true
+	service := NewService(store, client, presence)
+	service.SetUserRepository(requestUserRepo{})
+	service.SetEntitlementResolver(userCeilings{standardUser: "1080p"})
+	return service
+}
+
+func TestSearchShowsA4KOnlyTitleRequestableUnderAStandardCeiling(t *testing.T) {
+	client := &fakeTMDBClient{page: &tmdb.MediaPage{Page: 1, TotalPages: 1, TotalResults: 1,
+		Results: []tmdb.MediaResult{{ID: 603, MediaType: "movie", Title: "The Matrix", Year: 1999}}}}
+	service := qualityTestService(newFakeStore(), uhdOnlyMovie(), client)
+
+	for _, tc := range []struct {
+		name      string
+		user      int
+		available bool
+	}{
+		{"standard viewer", standardUser, false},
+		{"unlimited viewer", unlimitedUser, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page, err := service.Search(context.Background(), testViewer(tc.user), "matrix", MediaTypeMovie, 1)
+			if err != nil {
+				t.Fatalf("Search: %v", err)
+			}
+			got := page.Results[0]
+			if (got.Availability == AvailabilityAvailable) != tc.available {
+				t.Fatalf("availability = %q, want available=%v", got.Availability, tc.available)
+			}
+			if tc.available != (got.LibraryContentID != "") {
+				t.Fatalf("library content id = %q, want set=%v", got.LibraryContentID, tc.available)
+			}
+			if got.Request.Requestable == tc.available {
+				t.Fatalf("requestable = %v, want %v", got.Request.Requestable, !tc.available)
+			}
+		})
+	}
+}
+
+func TestDetailShowsA4KOnlyTitleRequestableUnderAStandardCeiling(t *testing.T) {
+	client := &fakeTMDBClient{detail: &tmdb.MediaDetail{ID: 603, MediaType: "movie", Title: "The Matrix", Year: 1999}}
+	service := qualityTestService(newFakeStore(), uhdOnlyMovie(), client)
+
+	detail, err := service.GetDetail(context.Background(), testViewer(standardUser), MediaTypeMovie, 603)
+	if err != nil {
+		t.Fatalf("GetDetail: %v", err)
+	}
+	if detail.Availability != AvailabilityMissing || detail.LibraryContentID != "" || !detail.Request.Requestable {
+		t.Fatalf("detail = %+v / %+v, want missing and requestable", detail.Availability, detail.Request)
+	}
+}
+
+func TestCreateRequestForA4KOnlyTitleUnderAStandardCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		user    int
+		wantErr error
+	}{
+		{"standard viewer gets the request", standardUser, nil},
+		{"unlimited viewer is told it is available", unlimitedUser, ErrAlreadyAvailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			service := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+
+			_, err := service.CreateRequest(context.Background(), testViewer(tc.user), CreateRequestInput{
+				MediaType: MediaTypeMovie, TMDBID: 603, Title: "The Matrix",
+			})
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tc.wantErr)
+			}
+			if created := len(store.created) == 1; created != (tc.wantErr == nil) {
+				t.Fatalf("created %d requests, want one=%v", len(store.created), tc.wantErr == nil)
+			}
+		})
+	}
+}
+
+// A request waits for a version its requester may play: a 4K copy completes
+// an unlimited requester's request, not a Standard requester's.
+func TestLibraryCompletionFollowsTheRequesterCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		user          int
+		wantCompleted bool
+	}{
+		{"standard requester keeps waiting", standardUser, false},
+		{"unlimited requester completes", unlimitedUser, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusPending, Outcome: OutcomeActive,
+				RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
+			store.requests["r1"] = req
+			store.waiting = []*Request{req}
+			service := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+
+			if _, err := service.ReconcileRequests(context.Background(), 10); err != nil {
+				t.Fatalf("ReconcileRequests: %v", err)
+			}
+			if got := store.requests["r1"].Status == StatusCompleted; got != tc.wantCompleted {
+				t.Fatalf("status = %q, want completed=%v", store.requests["r1"].Status, tc.wantCompleted)
+			}
+		})
+	}
+}
+
+// Presence never retires a stalled target with a version its requester
+// cannot play: the HD download it waits on has not arrived.
+func TestStalledTargetRetirementFollowsTheRequesterCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		user        int
+		wantRetired bool
+	}{
+		{"standard requester keeps the target", standardUser, false},
+		{"unlimited requester retires it", unlimitedUser, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+			store := newFakeStore()
+			req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusQueued, Outcome: OutcomeActive,
+				RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
+			store.requests["r1"] = req
+			store.candidates = []*Request{req}
+			if _, err := store.CreateTarget(context.Background(), Target{
+				RequestID: "r1", IntegrationID: "router-1", IntegrationKind: "radarr",
+				Quality: Quality1080p, Status: StatusQueued, ExternalID: "123", ExternalStatus: "queued",
+				UpdatedAt: now.Add(-48 * time.Hour),
+			}); err != nil {
+				t.Fatalf("seed target: %v", err)
+			}
+			service := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+			service.Now = func() time.Time { return now }
+
+			if _, err := service.ReconcileRequests(context.Background(), 10); err != nil {
+				t.Fatalf("ReconcileRequests: %v", err)
+			}
+			targets, _ := store.ListTargets(context.Background(), "r1")
+			if retired := targets[0].Status == StatusCompleted; retired != tc.wantRetired {
+				t.Fatalf("target = %+v, want retired=%v", targets[0], tc.wantRetired)
+			}
+		})
+	}
+}
+
+// The fulfilled notification waits for a version the requester may play: a
+// request the router reported complete is not announced off a 4K copy to a
+// Standard requester.
+func TestFulfilledNotificationFollowsTheRequesterCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		user         int
+		wantNotified bool
+	}{
+		{"standard requester is not told yet", standardUser, false},
+		{"unlimited requester is told", unlimitedUser, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			req := completedRequestFixture("r1", 603)
+			req.RequestedByUserID = tc.user
+			store.requests["r1"] = req
+			store.unnotified = []string{"r1"}
+			notifier := &fakeNotifier{}
+			service := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+			service.SetFulfillmentNotifier(notifier)
+
+			service.notifyFulfilledPending(context.Background())
+			if notified := len(notifier.requestIDs) == 1; notified != tc.wantNotified {
+				t.Fatalf("notified %v, want notified=%v", notifier.requestIDs, tc.wantNotified)
+			}
+		})
+	}
+}
+
+// severanceS1InUHDOnly is Severance with season 1 complete, but only in 4K,
+// and season 2 partly present in HD.
+func severanceS1InUHDOnly() *fakePresence {
+	presence := severanceInLibrary()
+	presence.uhdSeasons = map[string][]int{fakePresenceContentID(MediaTypeSeries, 95396): {1}}
+	return presence
+}
+
+func seasonQualityService(store *fakeStore) *Service {
+	svc := seasonService(store, severanceS1InUHDOnly())
+	svc.SetEntitlementResolver(userCeilings{standardUser: "1080p"})
+	store.settings.RequestsEnabled = true
+	return svc
+}
+
+func TestDetailSeasonsCountOnlyVersionsTheViewerMayPlay(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		user int
+		want Availability
+	}{
+		{"standard viewer", standardUser, AvailabilityMissing},
+		{"unlimited viewer", unlimitedUser, AvailabilityAvailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := seasonQualityService(newFakeStore())
+			detail, err := svc.GetDetail(context.Background(), testViewer(tc.user), MediaTypeSeries, 95396)
+			if err != nil {
+				t.Fatalf("GetDetail: %v", err)
+			}
+			for _, season := range detail.Seasons {
+				if season.Number == 1 && season.Availability != tc.want {
+					t.Fatalf("season 1 availability = %q, want %q", season.Availability, tc.want)
+				}
+			}
+		})
+	}
+}
+
+func TestWaitingSeasonRequestFollowsTheRequesterCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		user          int
+		wantCompleted bool
+	}{
+		{"standard requester keeps waiting", standardUser, false},
+		{"unlimited requester completes", unlimitedUser, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			req := &Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396, Status: StatusPending, Outcome: OutcomeActive,
+				Seasons: []int{1}, RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
+			store.requests["r1"] = req
+			store.waiting = []*Request{req}
+			svc := seasonQualityService(store)
+
+			if _, err := svc.ReconcileRequests(context.Background(), 10); err != nil {
+				t.Fatal(err)
+			}
+			if got := store.requests["r1"].Status == StatusCompleted; got != tc.wantCompleted {
+				t.Fatalf("status = %q, want completed=%v", store.requests["r1"].Status, tc.wantCompleted)
+			}
+		})
+	}
+}
+
+// A router's word that a season request finished stands only once its seasons
+// are complete in versions the requester may play.
+func TestPluginCompletionOfASeasonRequestFollowsTheRequesterCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		user int
+		want bool
+	}{
+		{"standard requester", standardUser, false},
+		{"unlimited requester", unlimitedUser, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := seasonQualityService(newFakeStore())
+			stands, err := svc.pluginCompletionStands(context.Background(), Request{ID: "r1", MediaType: MediaTypeSeries, TMDBID: 95396,
+				Seasons: []int{1}, RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stands != tc.want {
+				t.Fatalf("completion stands = %v, want %v", stands, tc.want)
+			}
+		})
+	}
+}
+
+// A Standard requester's request for a season held only in 4K is sent to the
+// download server rather than left waiting on the 4K copy.
+func TestSeasonRequestHeldOnlyIn4KIsSentForAStandardRequester(t *testing.T) {
+	store := newFakeStore()
+	store.settings.GlobalAutoApprovalEnabled = true
+	store.integrations = []Integration{routerInst("router-1")}
+	svc := seasonQualityService(store)
+	router := &fakeRouterProvider{seasonCapable: map[int]bool{1: true}}
+	svc.SetRouterProvider(router)
+
+	if _, err := svc.CreateRequest(context.Background(), testViewer(standardUser), CreateRequestInput{
+		MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", Seasons: []int{1},
+	}); err != nil {
+		t.Fatalf("CreateRequest: %v", err)
+	}
+	if len(router.gotDescriptors) != 1 {
+		t.Fatalf("fulfill calls = %d, want 1", len(router.gotDescriptors))
+	}
+}
+
+// A request list links a request to the library item, and counts its
+// seasons, by the versions its requester may play.
+func TestRequestListFollowsTheRequesterCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		user     int
+		wantLink bool
+		wantHave int
+	}{
+		{"standard requester", standardUser, false, 0},
+		{"unlimited requester", unlimitedUser, true, 9},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			movie := &Request{ID: "m1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusPending, Outcome: OutcomeActive,
+				RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
+			series := &Request{ID: "s1", MediaType: MediaTypeSeries, TMDBID: 95396, Status: StatusPending, Outcome: OutcomeActive,
+				Seasons: []int{1}, RequestedByUserID: tc.user, RequestedByProfileID: "profile-1"}
+			store.mine = []*Request{movie, series}
+			presence := severanceS1InUHDOnly()
+			presence.available[MediaTypeMovie] = map[int]bool{603: true}
+			presence.uhdOnly = map[MediaType]map[int]bool{MediaTypeMovie: {603: true}}
+			svc := seasonService(store, presence)
+			svc.SetEntitlementResolver(userCeilings{standardUser: "1080p"})
+			store.settings.RequestsEnabled = true
+
+			reqs, err := svc.ListMine(context.Background(), testViewer(tc.user), ListFilter{})
+			if err != nil {
+				t.Fatalf("ListMine: %v", err)
+			}
+			byID := map[string]*Request{}
+			for _, r := range reqs {
+				byID[r.ID] = r
+			}
+			if linked := byID["m1"].LibraryContentID != ""; linked != tc.wantLink {
+				t.Fatalf("movie library content id = %q, want linked=%v", byID["m1"].LibraryContentID, tc.wantLink)
+			}
+			progress := byID["s1"].SeasonProgress
+			if len(progress) != 1 || progress[0].Have != tc.wantHave {
+				t.Fatalf("season progress = %+v, want season 1 with %d episodes", progress, tc.wantHave)
+			}
+		})
+	}
+}
+
+func TestWatchlistStatesFollowTheViewerCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		user            int
+		wantRequestable bool
+	}{
+		{"standard viewer may request it", standardUser, true},
+		{"unlimited viewer has it", unlimitedUser, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := qualityTestService(newFakeStore(), uhdOnlyMovie(), &fakeTMDBClient{})
+			states, err := service.WatchlistRequestStates(context.Background(), testViewer(tc.user),
+				[]WatchlistTitle{{MediaType: MediaTypeMovie, TMDBID: 603, Title: "The Matrix"}})
+			if err != nil {
+				t.Fatalf("WatchlistRequestStates: %v", err)
+			}
+			state := states[WatchlistKey{MediaType: MediaTypeMovie, TMDBID: 603}]
+			if state.Requestable != tc.wantRequestable {
+				t.Fatalf("state = %+v, want requestable=%v", state, tc.wantRequestable)
+			}
+		})
+	}
+}
+
+// A playback-quality lookup that fails never fails a viewer's read, which
+// counts every version as before, and never completes a request on a guess.
+func TestUnreadableCeilingKeepsReadsAndDefersCompletion(t *testing.T) {
+	client := &fakeTMDBClient{page: &tmdb.MediaPage{Page: 1, TotalPages: 1, TotalResults: 1,
+		Results: []tmdb.MediaResult{{ID: 603, MediaType: "movie", Title: "The Matrix", Year: 1999}}}}
+	store := newFakeStore()
+	req := &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 603, Status: StatusPending, Outcome: OutcomeActive,
+		RequestedByUserID: standardUser, RequestedByProfileID: "profile-1"}
+	store.requests["r1"] = req
+	store.waiting = []*Request{req}
+	service := qualityTestService(store, uhdOnlyMovie(), client)
+	service.SetEntitlementResolver(failingCeiling{})
+
+	page, err := service.Search(context.Background(), testViewer(standardUser), "matrix", MediaTypeMovie, 1)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if page.Results[0].Availability != AvailabilityAvailable {
+		t.Fatalf("availability = %q, want available as before ceilings applied", page.Results[0].Availability)
+	}
+	if _, err := service.ReconcileRequests(context.Background(), 10); err != nil {
+		t.Fatalf("ReconcileRequests: %v", err)
+	}
+	if store.requests["r1"].Status == StatusCompleted {
+		t.Fatal("request completed while its requester's ceiling was unreadable")
+	}
+}

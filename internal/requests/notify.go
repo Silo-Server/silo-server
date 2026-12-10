@@ -108,11 +108,18 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 		slog.WarnContext(ctx, "request fulfill-notify: list candidates failed", "component", "requests", "err", err)
 		return
 	}
+	qualities := newRequesterQualities(s)
 	for _, req := range candidates {
 		if ctx.Err() != nil {
 			return
 		}
-		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(*req)})
+		// The requester is told once a version they may play is in.
+		quality, ok := qualities.of(ctx, *req)
+		if !ok {
+			s.markNotifyChecked(ctx, req.ID)
+			continue
+		}
+		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(*req)}, quality)
 		if err != nil {
 			slog.WarnContext(ctx, "request fulfill-notify: presence lookup failed", "component", "requests",
 				"request_id", req.ID, "tmdb_id", req.TMDBID, "err", err)

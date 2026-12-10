@@ -27,6 +27,25 @@ quality. Each target change recomputes the request's status and outcome in the
 same transaction (`aggregateStatus`), so after submission the targets own the
 request's state.
 
+## In the library
+
+Whether a title is in the library (`availability`, the `already_available`
+refusal, completion from the library, presence-confirmed targets, the
+fulfilled notification, season counts) is decided across every enabled
+library, matched on TMDB, TVDB or IMDb ID (`internal/requests/presence.go`).
+Library allowlists, tags and rating ceilings do not narrow it.
+
+The playback-quality limit does: only a present file the person may play
+under it (`access.QualityAllowed`) counts, so a title held only in 4K is
+missing for someone limited to Standard, who can request an HD copy. A
+viewer's reads use the viewer's limit. Everything about a stored request uses
+its requester's account and profile: it completes, and its downloads are
+retired by presence, only once a version the requester may play arrives, and
+request lists link the library item and count seasons the same way. Batches
+look up presence once per media type and limit. When a limit cannot be read, a
+viewer's read counts every version, while a request is treated as not yet in
+the library until a later pass reads it.
+
 ## Routing facts
 
 Creating a request reads the title's TMDB detail once, after the cheap refusals

@@ -42,9 +42,11 @@ func (c SeasonCounts) Complete() bool {
 }
 
 // SeasonPresenceResolver reports per-season episode counts for series in the
-// library, by series content ID. CatalogPresence implements it.
+// library, by series content ID, counting only episodes with a version the
+// maxPlaybackQuality ceiling lets a viewer play (empty: any version).
+// CatalogPresence implements it.
 type SeasonPresenceResolver interface {
-	SeasonAvailability(ctx context.Context, seriesContentIDs []string) (map[string]map[int]SeasonCounts, error)
+	SeasonAvailability(ctx context.Context, seriesContentIDs []string, maxPlaybackQuality string) (map[string]map[int]SeasonCounts, error)
 }
 
 // SeasonDetail is one requested season as TMDB numbers it: its first air
@@ -111,7 +113,7 @@ func (s *Service) seasonCounts(ctx context.Context, match PresenceMatch) (map[in
 	if !ok || !match.Available || match.ContentID == "" {
 		return nil, nil
 	}
-	bySeries, err := resolver.SeasonAvailability(ctx, []string{match.ContentID})
+	bySeries, err := resolver.SeasonAvailability(ctx, []string{match.ContentID}, match.quality)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +165,11 @@ func (s *Service) pluginCompletionStands(ctx context.Context, req Request) (bool
 	if !isSeasonRequest(req) {
 		return true, nil
 	}
-	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
+	quality, ok := newRequesterQualities(s).of(ctx, req)
+	if !ok {
+		return false, nil
+	}
+	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)}, quality)
 	if err != nil {
 		return false, err
 	}

@@ -12,7 +12,7 @@ type fakePresenceLookup struct {
 	got  []catalog.ExternalIDLookupCandidate
 }
 
-func (f *fakePresenceLookup) LookupExternalIDs(_ context.Context, _ string, candidates []catalog.ExternalIDLookupCandidate) ([]catalog.ExternalIDMatchRow, error) {
+func (f *fakePresenceLookup) LookupExternalIDsUnderCeiling(_ context.Context, _ string, candidates []catalog.ExternalIDLookupCandidate, _ string) ([]catalog.ExternalIDMatchRow, error) {
 	f.got = append([]catalog.ExternalIDLookupCandidate(nil), candidates...)
 	return f.rows, nil
 }
@@ -46,7 +46,7 @@ func TestCatalogPresenceMatchesByTVDBAndBackfillsTMDB(t *testing.T) {
 		TMDBID: 201992,
 		TVDBID: &tvdbID,
 		IMDbID: "tt18076310",
-	}})
+	}}, "")
 	if err != nil {
 		t.Fatalf("Lookup returned error: %v", err)
 	}
