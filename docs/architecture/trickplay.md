@@ -279,7 +279,9 @@ A manifest is served only while all of these hold:
 Sheets are stored at `trickplay/<media_files.id>/<revision>/<index>.<revision>.jpg`
 in the assets store. The revision repeats in the file name so that
 `artworkkey.Revision` reads it: the artwork route then serves sheets as
-immutable, and signed sheet URLs stay stable for a day.
+immutable, and signed sheet URLs stay stable for the 72-hour window. The
+local route and S3 objects send the public 30-day `Cache-Control`
+(`artworkkey.CacheMonth`) for a sheet whose two revisions match.
 
 ## Reading previews
 

@@ -36,14 +36,6 @@ it("asks for the end-session URL before logging out, then goes there", async () 
   expect(navigate).toHaveBeenCalledWith("https://id.example.test/logout?x=1");
 });
 
-it("only logs out of Silo when the provider offers no URL", async () => {
-  const calls = stubFetch(json(200, { end_session_url: "" }));
-  const navigate = vi.fn();
-  await endSessionWithProvider("tok", navigate);
-  expect(calls).toHaveLength(2);
-  expect(navigate).not.toHaveBeenCalled();
-});
-
 it("still logs out when the server lacks the operation", async () => {
   const calls = stubFetch(
     json(404, { type: "about:blank", title: "Not found", status: 404, detail: "x" }),

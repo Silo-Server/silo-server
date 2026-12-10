@@ -88,7 +88,10 @@ type userConfigReplacer interface {
 // replaceAdminUserConfig validates write's clear_secrets against manifest and
 // hands the store the values with every other secret setting kept, and every
 // stored value the schema no longer declares: the administrator was never
-// shown those either.
+// shown those either. The store refuses the write when the plugin's schema
+// changed since manifest was read, as a 409 the administrator retries: an
+// upgrade in between could otherwise turn a key keep left out into one the
+// write deletes.
 func replaceAdminUserConfig(ctx context.Context, store userConfigReplacer, userID, installationID int, manifest *pluginv1.PluginManifest, write AdminPluginSettingsWrite) error {
 	_, secrets := plugins.UserConfigKeySets(manifest)
 	required := make(map[string]bool)
@@ -117,13 +120,14 @@ func replaceAdminUserConfig(ctx context.Context, store userConfigReplacer, userI
 			keep = append(keep, key)
 		}
 	}
-	err := store.Replace(ctx, userID, installationID, plugins.UserConfigChange{Values: write.Values, Keep: keep, KeepUndeclared: true})
+	err := store.Replace(ctx, userID, installationID, plugins.UserConfigChange{Values: write.Values, Keep: keep, KeepUndeclared: true, CheckSchema: true, Schema: manifest.GetUserConfigSchema()})
 	return userConfigWriteError(ctx, installationID, err, true)
 }
 
 // userConfigWriteError renders a plugin user config write's error: a schema
-// refusal is 400 bad_request on values (values.<key> when keyed), anything
-// else is a store failure, 500.
+// refusal is 400 bad_request on values (values.<key> when keyed), a schema
+// that changed during the write is 409 conflict, anything else is a store
+// failure, 500.
 func userConfigWriteError(ctx context.Context, installationID int, err error, keyed bool) error {
 	if err == nil {
 		return nil
@@ -135,6 +139,9 @@ func userConfigWriteError(ctx context.Context, installationID int, err error, ke
 			field += "." + invalid.Key
 		}
 		return fieldError(field, invalid.Error())
+	}
+	if errors.Is(err, plugins.ErrUserConfigSchemaChanged) {
+		return (&APIError{Status: http.StatusConflict, Code: policyErrorConflict, Message: "The plugin's settings changed while saving; reload them and try again"}).WithCause(err)
 	}
 	slog.ErrorContext(ctx, "storing plugin user config", "component", "api", "installation_id", installationID, "error", err)
 	return (&APIError{Status: http.StatusInternalServerError, Code: policyErrorInternal, Message: "Failed to store plugin settings"}).WithCause(err)

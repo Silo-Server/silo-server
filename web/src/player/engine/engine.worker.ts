@@ -73,7 +73,7 @@ const AUDIO_AHEAD_SECONDS = 1.5;
 const FFMPEG_PREROLL_SECONDS = 0.5;
 const URL_CACHE_BYTES = 96 * 1024 * 1024;
 /** Audio sent to the worklet before the page may report the position playable. */
-const AUDIO_BUFFERED_SECONDS = 0.25;
+const AUDIO_BUFFERED_SECONDS = 0.08;
 
 export const ENGINE_FAILURES = {
   open: "browser_engine_open_failed",

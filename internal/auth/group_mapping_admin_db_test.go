@@ -8,7 +8,11 @@ import (
 	"testing"
 	"time"
 
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
+
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/plugins"
 )
 
 // groupMappingAdminEnv is a group access env whose plugin reports groups,
@@ -22,12 +26,16 @@ type groupMappingAdminEnv struct {
 func newGroupMappingAdminEnv(t *testing.T) *groupMappingAdminEnv {
 	t.Helper()
 	env := &groupMappingAdminEnv{groupAccessEnv: newGroupAccessEnv(t, newExternalSignInEnv(t))}
+	if _, err := env.pool.Exec(t.Context(), `INSERT INTO plugin_capabilities (plugin_installation_id, capability_type, capability_id, metadata)
+		VALUES ($1, 'auth_provider.v1', 'oidc', $2)`, env.installationID, authCapabilityMetadata(t, false)); err != nil {
+		t.Fatal(err)
+	}
 	// A plugin that doesn't report groups can't have rules.
 	if _, err := env.resolver.SaveGroupMapping(t.Context(), env.installationID, env.write(1, true)); !errors.Is(err, ErrGroupMembershipUnsupported) {
 		t.Fatalf("save without the capability: %v", err)
 	}
-	if _, err := env.pool.Exec(t.Context(), `INSERT INTO plugin_capabilities (plugin_installation_id, capability_type, capability_id, metadata)
-		VALUES ($1, 'auth_provider.v1', 'oidc', '{"auth_modes":["oauth2"],"group_membership":true}')`, env.installationID); err != nil {
+	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_capabilities SET metadata = $2 WHERE plugin_installation_id = $1`,
+		env.installationID, authCapabilityMetadata(t, true)); err != nil {
 		t.Fatal(err)
 	}
 	env.signInWith(t, "ada", membershipOf("gold"))
@@ -41,6 +49,22 @@ func newGroupMappingAdminEnv(t *testing.T) *groupMappingAdminEnv {
 		t.Fatalf("link: %v", err)
 	}
 	return env
+}
+
+// authCapabilityMetadata is the plugin_capabilities metadata an install
+// stores for an auth_provider.v1 capability that declares group_membership
+// as reports: the manifest's capability metadata sits under its "metadata"
+// key.
+func authCapabilityMetadata(t *testing.T, reports bool) map[string]any {
+	t.Helper()
+	records, err := plugins.CapabilityRecordsFromManifest(&pluginv1.PluginManifest{Capabilities: []*pluginv1.CapabilityDescriptor{{
+		Type: "auth_provider.v1", Id: "oidc", AuthModes: []string{"oauth2"},
+		Metadata: mustStruct(t, map[string]any{manifest.AuthProviderGroupMembershipKey: reports}),
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return records[0].Metadata
 }
 
 func (e *groupMappingAdminEnv) write(revision int64, enabled bool, rules ...GroupMappingRule) GroupMappingInput {

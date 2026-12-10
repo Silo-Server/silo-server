@@ -91,6 +91,100 @@ func TestSearchUsesCustomPlansPostgres(t *testing.T) {
 	}
 }
 
+func TestCatalogFiltersUsesCustomPlansPostgres(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	for _, tc := range []struct {
+		name             string
+		disableDescCache bool
+		execMode         pgx.QueryExecMode
+	}{
+		{name: "default_pool"},
+		{name: "disabled_description_cache", disableDescCache: true},
+		{name: "simple_protocol", disableDescCache: true, execMode: pgx.QueryExecModeSimpleProtocol},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config, err := pgxpool.ParseConfig(dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			config.MaxConns = 1
+			if tc.disableDescCache {
+				config.ConnConfig.DescriptionCacheCapacity = 0
+			}
+			if tc.execMode != 0 {
+				config.ConnConfig.DefaultQueryExecMode = tc.execMode
+			}
+			pool, err := pgxpool.NewWithConfig(t.Context(), config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer pool.Close()
+
+			id := fmt.Sprintf("custom-facet-plan-%s-%d", tc.name, time.Now().UnixNano())
+			if _, err := pool.Exec(t.Context(), `
+				INSERT INTO media_items(content_id, type, title, year, genres, content_rating)
+				VALUES($1, 'movie', 'Facet Planner Fixture', 2025, ARRAY['Drama'], 'PG-13')`,
+				pgx.QueryExecModeDescribeExec, id); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id=$1`, pgx.QueryExecModeDescribeExec, id)
+			}()
+			var library int
+			if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders(type,name,enabled) VALUES('movies',$1,true) RETURNING id`,
+				pgx.QueryExecModeDescribeExec, id).Scan(&library); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, pgx.QueryExecModeDescribeExec, library)
+			}()
+			if _, err := pool.Exec(t.Context(), `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`,
+				pgx.QueryExecModeDescribeExec, id, library); err != nil {
+				t.Fatal(err)
+			}
+
+			req := CatalogRequest{
+				Source: CatalogSourceQuery,
+				Query: QueryDefinition{
+					MediaScope: "movie",
+					LibraryIDs: []int{library},
+				},
+			}
+			access := AccessFilter{AllowedLibraryIDs: []int{library}}
+			for range 7 {
+				browseRepo := NewBrowseRepository(pool)
+				resolver := NewCatalogResolver(browseRepo, NewItemRepository(pool))
+				res, err := resolver.ListFilters(t.Context(), req, access)
+				if err != nil {
+					t.Fatalf("ListFilters: %v", err)
+				}
+				if !slices.Contains(res.Genres, "Drama") || !slices.Contains(res.ContentRatings, "PG-13") {
+					t.Fatalf("ListFilters = %+v, want Drama and PG-13", res)
+				}
+				years, err := browseRepo.ListYears(t.Context(), BrowseFilters{Type: "movie", LibraryID: library})
+				if err != nil || !slices.Contains(years, 2025) {
+					t.Fatalf("ListYears = %v, %v; want 2025", years, err)
+				}
+				facetRes, err := resolver.SearchFacet(t.Context(), req, access, "genre", "dra", 10)
+				if err != nil || !slices.Contains(facetRes.Matches, "Drama") {
+					t.Fatalf("SearchFacet = %+v, %v; want Drama", facetRes, err)
+				}
+			}
+
+			var namedFacetPlans int
+			if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_prepared_statements`, pgx.QueryExecModeDescribeExec).Scan(&namedFacetPlans); err != nil {
+				t.Fatal(err)
+			}
+			if namedFacetPlans != 0 {
+				t.Fatalf("catalog facets retained %d named statements eligible for generic plans", namedFacetPlans)
+			}
+		})
+	}
+}
+
 func TestMediaSearchDocumentsPostgres(t *testing.T) {
 	pool := searchOptimizationPool(t, nil)
 	tx, err := pool.Begin(t.Context())

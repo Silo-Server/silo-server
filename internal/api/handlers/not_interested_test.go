@@ -56,27 +56,6 @@ func (r markItemRepo) EnsureAccessibleIDs(ctx context.Context, ids []string, fil
 	return out, nil
 }
 
-// failingItemRepo is a markItemRepo whose access check or item lookup fails
-// with the given error instead of answering.
-type failingItemRepo struct {
-	markItemRepo
-	accessErr, getErr error
-}
-
-func (r failingItemRepo) EnsureAccessible(ctx context.Context, id string, filter catalog.AccessFilter) error {
-	if r.accessErr != nil {
-		return r.accessErr
-	}
-	return r.markItemRepo.EnsureAccessible(ctx, id, filter)
-}
-
-func (r failingItemRepo) GetByID(ctx context.Context, id string) (*models.MediaItem, error) {
-	if r.getErr != nil {
-		return nil, r.getErr
-	}
-	return r.markItemRepo.GetByID(ctx, id)
-}
-
 // Favorites and the watchlist can hold episodes, and an episode gets a card
 // when its series is visible. The list pages keep such entries by the same
 // rule, against the real catalog and with both user stores (SQLite reads

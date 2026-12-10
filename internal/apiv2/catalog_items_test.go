@@ -253,7 +253,3 @@ func catalogDeps(t *testing.T) (Dependencies, *fakeCatalog) {
 	deps.CatalogAccess, deps.CatalogBrowse, deps.CatalogItems = fake, fake, fake
 	return deps, fake
 }
-
-type fakeCatalogSettings map[string]string
-
-func (f fakeCatalogSettings) Get(_ context.Context, key string) (string, error) { return f[key], nil }

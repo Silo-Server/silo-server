@@ -2,6 +2,7 @@ package intromarkers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -204,6 +205,17 @@ func (f *fakeIntroRepository) UpsertSeasonState(_ context.Context, state SeasonS
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.upsertedStates = append(f.upsertedStates, state)
+	return nil
+}
+
+func (f *fakeIntroRepository) UnsettleSeasonState(_ context.Context, state SeasonState, analysisHash string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.seasonState != nil && (f.seasonStateHash == "" || f.seasonStateHash == analysisHash) &&
+		f.seasonState.SeasonID == state.SeasonID && f.seasonState.MediaFolderID == state.MediaFolderID &&
+		f.seasonState.AnalysisGroupKey == state.AnalysisGroupKey {
+		f.seasonState = nil
+	}
 	return nil
 }
 
@@ -551,13 +563,9 @@ func TestRunEpisodesComparesSeasonAgainAfterWithdrawingAColdOpen(t *testing.T) {
 	repo := &fakeIntroRepository{
 		enabledLibraries:   1,
 		eligibleCandidates: season,
-		fingerprints: map[int]*Fingerprint{
-			1:  cachedFingerprint(season[0], cfg, sharedIntroPoints(1000)),
-			8:  cachedFingerprint(season[1], cfg, sharedIntroPoints(5000)),
-			10: cachedFingerprint(season[2], cfg, randomPoints(400, 4382, 0)),
-		},
-		seasonState: &SeasonState{SeasonID: "season1", MediaFolderID: 7, AnalysisGroupKey: season[0].AnalysisGroupKey(),
-			InputSignature: InputSignature(season), Status: seasonStatusComplete},
+		fingerprints:       coldOpenFingerprints(season, cfg),
+		seasonState:        settledIntroState(season),
+		seasonStateHash:    cfg.AnalysisConfigHash(),
 	}
 	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
 
@@ -576,6 +584,63 @@ func TestRunEpisodesComparesSeasonAgainAfterWithdrawingAColdOpen(t *testing.T) {
 			t.Fatalf("patch %+v, want no intro placed on the cold open", patch)
 		}
 	}
+}
+
+// A run that withdraws a stale chapter intro but stops before comparing the
+// season, here on a failed Chromaprint preflight, leaves the season to the
+// next run, which no longer sees the withdrawn intro.
+func TestRunEpisodesComparesSeasonAfterARunThatWithdrewStopped(t *testing.T) {
+	cfg := DefaultConfig("ffmpeg")
+	season := coldOpenSeason()
+	repo := &fakeIntroRepository{
+		enabledLibraries:   1,
+		eligibleCandidates: season,
+		fingerprints:       coldOpenFingerprints(season, cfg),
+		seasonState:        settledIntroState(season),
+		seasonStateHash:    cfg.AnalysisConfigHash(),
+	}
+	analyzer := &Analyzer{repo: repo, extractor: &preflightFailingExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	summary, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {})
+	if err != nil {
+		t.Fatalf("first RunEpisodes: %v", err)
+	}
+	if summary.ChapterMarkersWithdrawn != 1 || summary.ChromaprintSupported {
+		t.Fatalf("summary %+v, want the cold open withdrawn and Chromaprint unsupported", summary)
+	}
+
+	withdrawn := season[2]
+	withdrawn.IntroStart, withdrawn.IntroEnd, withdrawn.IntroMarkersSource, withdrawn.IntroMarkersAlgorithm = nil, nil, nil, nil
+	repo.eligibleCandidates = []Candidate{season[0], season[1], withdrawn}
+	analyzer.extractor = &fakeFingerprintExtractor{}
+	summary, err = analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {})
+	if err != nil {
+		t.Fatalf("second RunEpisodes: %v", err)
+	}
+	if summary.GroupsSkipped != 0 || summary.SeasonGroupsConsidered != 1 {
+		t.Fatalf("summary %+v, want the season compared on the run after the withdrawal", summary)
+	}
+}
+
+type preflightFailingExtractor struct{ fakeFingerprintExtractor }
+
+func (*preflightFailingExtractor) Preflight(context.Context) error {
+	return errors.New("chromaprint muxer unavailable")
+}
+
+func coldOpenFingerprints(season []Candidate, cfg Config) map[int]*Fingerprint {
+	return map[int]*Fingerprint{
+		1:  cachedFingerprint(season[0], cfg, sharedIntroPoints(1000)),
+		8:  cachedFingerprint(season[1], cfg, sharedIntroPoints(5000)),
+		10: cachedFingerprint(season[2], cfg, randomPoints(400, 4382, 0)),
+	}
+}
+
+// settledIntroState is a complete intro analysis of season's one group that
+// still stands for its files.
+func settledIntroState(season []Candidate) *SeasonState {
+	group := groupCandidates(season, kindIntro, 2)[0]
+	return &SeasonState{SeasonID: group.SeasonID, MediaFolderID: group.MediaFolderID, AnalysisGroupKey: group.AnalysisGroupKey,
+		InputSignature: groupInputSignature(group), Status: seasonStatusComplete}
 }
 
 // An episode whose intro a person set is held out of its season's comparison,
@@ -651,4 +716,131 @@ func TestRunEpisodesPlacesIntrosFromAManualAnchor(t *testing.T) {
 	if len(repo.withdrawals) != 0 {
 		t.Fatalf("withdrawals %+v, want episode 2's anchored intro kept beside a provider-marked chapter file", repo.withdrawals)
 	}
+}
+
+// A stored chapter intro that silence refinement carried a second into the
+// chapter that now reads as the intro still marks the chapter before it, as
+// after a remux renames the chapters: the run withdraws it and places the
+// intro on the new chapter. One whose chapter still reads as the intro stays.
+func TestRunEpisodesWithdrawsAChapterIntroThatStartsAtAnotherChapter(t *testing.T) {
+	scanner := models.MarkerSourceScanner
+	file := Candidate{FileID: 1, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash1", FileSize: 1, DurationSeconds: 1422,
+		Chapters: []models.MediaChapter{chapter("Cold Open", 0, 35), chapter("Bumper", 35, 37), chapter("Opening Credits", 37, 67), chapter("Part A", 67, 1422)}}
+	file.IntroStart, file.IntroEnd, file.IntroMarkersSource, file.IntroMarkersAlgorithm = floatPtr(0), floatPtr(38), &scanner, strPtr(ChapterSilenceAlgorithm)
+	repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{file}}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	if len(repo.withdrawals) != 1 || repo.withdrawals[0].FileID != 1 {
+		t.Fatalf("withdrawals %+v, want the 0-38 s intro withdrawn", repo.withdrawals)
+	}
+	if len(repo.patches) != 1 || repo.patches[0].Start != 37 || repo.patches[0].End != 67 {
+		t.Fatalf("patches %+v, want the intro placed on the 37-67 s Opening Credits chapter", repo.patches)
+	}
+
+	// The same extension on the chapter that still reads as the intro stays.
+	file.Chapters[0].Title = "Intro"
+	repo = &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{file}}
+	analyzer.repo = repo
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	if len(repo.withdrawals) != 0 || len(repo.patches) != 0 {
+		t.Fatalf("withdrawals %+v, patches %+v, want the silence-extended 0-38 s intro kept", repo.withdrawals, repo.patches)
+	}
+}
+
+// A version copy that no longer starts where its sibling's chapter intro does
+// is replaced from the sibling's stored intro, though the sibling keeps it and
+// so is not placed again in this run.
+func TestRunEpisodesRecopiesAStaleVersionCopyFromAKeptChapterIntro(t *testing.T) {
+	scanner := models.MarkerSourceScanner
+	chaptered := Candidate{FileID: 1, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash1", FileSize: 1, DurationSeconds: 1422,
+		Chapters: []models.MediaChapter{chapter("Prologue", 0, 61), chapter("Intro", 61, 121), chapter("Part A", 121, 1422)}}
+	chaptered.IntroStart, chaptered.IntroEnd, chaptered.IntroMarkersSource, chaptered.IntroMarkersAlgorithm = floatPtr(61), floatPtr(121), &scanner, strPtr(ChapterAlgorithm)
+	copied := Candidate{FileID: 2, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash2", FileSize: 2, DurationSeconds: 1421}
+	copied.IntroStart, copied.IntroEnd, copied.IntroMarkersSource, copied.IntroMarkersAlgorithm = floatPtr(60), floatPtr(120), &scanner, strPtr(EpisodeVersionCopyAlgorithm)
+	repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{chaptered, copied}}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	if len(repo.withdrawals) != 1 || repo.withdrawals[0].FileID != 2 {
+		t.Fatalf("withdrawals %+v, want only the 60-120 s copy withdrawn", repo.withdrawals)
+	}
+	if len(repo.patches) != 1 || repo.patches[0].FileID != 2 || repo.patches[0].Algorithm != EpisodeVersionCopyAlgorithm ||
+		repo.patches[0].Start != 61 || repo.patches[0].End != 121 {
+		t.Fatalf("patches %+v, want the kept 61-121 s chapter intro copied to file 2", repo.patches)
+	}
+
+	// A legacy chapter:silence:v1 end may run far past its chapter, so a kept
+	// one is not copied.
+	chaptered.IntroEnd, chaptered.IntroMarkersAlgorithm = floatPtr(148), strPtr(legacyChapterSilenceAlgorithm)
+	repo = &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{chaptered, copied}}
+	analyzer.repo = repo
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	for _, patch := range repo.patches {
+		if patch.FileID == 2 {
+			t.Fatalf("patch %+v, want no copy of the legacy 61-148 s intro", patch)
+		}
+	}
+}
+
+// A version is copied the intro of a version whose duration matches its own,
+// though a version of another duration holds a higher ranked chapter intro.
+// A file whose own chapters produce an intro that this run failed to store
+// keeps waiting for its own chapter; a sibling's intro is not copied onto it.
+func TestRunEpisodesDoesNotCopyOntoAFileWhoseOwnChapterIntroFailed(t *testing.T) {
+	scanner := models.MarkerSourceScanner
+	keptChapters := []models.MediaChapter{chapter("Prologue", 0, 61), chapter("Intro", 61, 121), chapter("Part A", 121, 1400)}
+	ownChapters := []models.MediaChapter{chapter("Prologue", 0, 200), chapter("Intro", 200, 260), chapter("Part A", 260, 1400)}
+	kept := Candidate{FileID: 1, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash1", FileSize: 1, DurationSeconds: 1422, Chapters: keptChapters}
+	kept.IntroStart, kept.IntroEnd, kept.IntroMarkersSource, kept.IntroMarkersAlgorithm = floatPtr(61), floatPtr(121), &scanner, strPtr(ChapterAlgorithm)
+	failed := Candidate{FileID: 2, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash2", FileSize: 2, DurationSeconds: 1421, Chapters: ownChapters}
+	repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{kept, failed}}
+	repo.patchErr = func(patch MarkerPatch) error {
+		if patch.FileID == 2 && patch.Algorithm != EpisodeVersionCopyAlgorithm {
+			return errors.New("write failed")
+		}
+		return nil
+	}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	for _, patch := range repo.patches {
+		if patch.FileID == 2 && patch.Algorithm == EpisodeVersionCopyAlgorithm {
+			t.Fatalf("patch %+v, want no copy onto file 2, whose own chapter intro failed to store", patch)
+		}
+	}
+}
+
+func TestRunEpisodesCopiesFromAVersionOfMatchingDuration(t *testing.T) {
+	scanner := models.MarkerSourceScanner
+	chapters := []models.MediaChapter{chapter("Prologue", 0, 61), chapter("Intro", 61, 121), chapter("Part A", 121, 1400)}
+	placed := Candidate{FileID: 1, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash1", FileSize: 1, DurationSeconds: 1422, Chapters: chapters}
+	kept := Candidate{FileID: 2, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash2", FileSize: 2, DurationSeconds: 1450, Chapters: chapters}
+	kept.IntroStart, kept.IntroEnd, kept.IntroMarkersSource, kept.IntroMarkersAlgorithm = floatPtr(61), floatPtr(124), &scanner, strPtr(ChapterSilenceAlgorithm)
+	target := Candidate{FileID: 3, EpisodeID: "ep1", SeasonID: "season1", MediaFolderID: 7, FileHash: "hash3", FileSize: 3, DurationSeconds: 1421}
+	repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: []Candidate{kept, placed, target}}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+
+	if _, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {}); err != nil {
+		t.Fatalf("RunEpisodes: %v", err)
+	}
+	for _, patch := range repo.patches {
+		if patch.FileID == 3 {
+			if patch.Algorithm != EpisodeVersionCopyAlgorithm || patch.Start != 61 || patch.End != 121 {
+				t.Fatalf("patch %+v, want file 1's 61-121 s intro copied", patch)
+			}
+			return
+		}
+	}
+	t.Fatalf("patches %+v, want an intro copied to file 3", repo.patches)
 }

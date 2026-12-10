@@ -539,6 +539,12 @@
       "value": "⟦Ţĥîš ñöđé îš šéţ ƀý ţĥé šéŕṽéŕ’š đéþļöýɱéñţ çöñƒîĝûŕåţîöñ. Ŕéɱöṽé îţ ţĥéŕé åñđ ŕéšţåŕţ ţĥé ÅÞÎ šéŕṽéŕš ţö ɱåñåĝé îţ ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þåîŕîñĝ éẋþîŕéđ, ŵåš çåñçéļļéđ, öŕ ŵåš åļŕéåđý ûšéđ. Šţåŕţ Åđđ å Ṁåç åĝåîñ îñ Åđɱîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -2269,6 +2275,12 @@
       "value": "⟦Öƒƒ~~⟧"
     }
   ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "⟦Ɓŕîĝĥţñéšš îš šåṽéđ öñļý öñ ţĥîš đéṽîçé. Öţĥéŕ đéṽîçéš ûšé ţĥé þŕöƒîļé’š šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -2789,6 +2801,18 @@
     {
       "type": 0,
       "value": "⟦Šûƀţîţļé åþþéåŕåñçé~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ šéþåŕåţé šûƀţîţļé ƀŕîĝĥţñéšš ƒöŕ ŠĐŔ, ĤĐŔ, åñđ Đöļƀý Ṽîšîöñ þļåýƀåçķ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļé ƀŕîĝĥţñéšš~~~~~~~~⟧"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -39904,6 +39928,12 @@
       "value": " ţö ĵûɱþ ţö åñöţĥéŕ åđɱîñ þåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļé ƀŕîĝĥţñéšš~~~~~~~~⟧"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -50117,6 +50147,12 @@
       "value": "⟦Ţö ƀŕîñĝ ţĥöšé öṽéŕ, éåçĥ þéŕšöñ îɱþöŕţš ƒŕöɱ ţĥéîŕ öŵñ Þļéẋ åççöûñţ îñ Šéţţîñĝš → Ĥîšţöŕý Îɱþöŕţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "⟦Ŕåţîñĝš~~~⟧"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -50495,6 +50531,12 @@
     {
       "type": 0,
       "value": "⟦Ṁåţçĥéđ~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "⟦Ŕåţîñĝš~~~⟧"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -60745,6 +60787,236 @@
       "value": "⟦Ûñɱåţçĥéđ~~~~⟧"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ ţĥé Šîļö Ñöđé åþþ öñ ţĥé Ṁåç åñđ þåšţé ţĥîš ţéẋţ îñţö îţ. Îţ ŵöŕķš öñçé, ŵîţĥîñ åñ ĥöûŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö Ñöđé åþþ~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.button": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ å Ṁåç~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "⟦Çåñçéļ þåîŕîñĝ~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "⟦Çûšţöɱ åđđŕéššéš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "⟦Ţýþé ƀöţĥ åđđŕéššéš ýöûŕšéļƒ, ƒöŕ éẋåɱþļé ƀéĥîñđ å ŕéṽéŕšé þŕöẋý.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçåļ ñéţŵöŕķ~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šéŕṽéŕ åñđ ţĥé Ṁåç åŕé öñ ţĥé šåɱé ñéţŵöŕķ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "⟦Ţåîļšçåļé~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "⟦Ɓöţĥ åŕé öñ ţĥé šåɱé ţåîļñéţ. Ţåîļšçåļé ĥåš ţö ŕûñ öñ ţĥé šéŕṽéŕ'š ɱåçĥîñé îţšéļƒ, ñöţ öñļý îñ ţĥé Šîļö Ţåîļšçåļé þļûĝîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ĥöŵ ţĥé šéŕṽéŕ åñđ ţĥé Ṁåç ŕéåçĥ éåçĥ öţĥéŕ~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ţĥîš šéŕṽéŕ’š åđđŕéššéš, šö å þåîŕîñĝ çåñ’ţ ƀé çŕéåţéđ ýéţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "⟦Çŕéåţé þåîŕîñĝ~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.description": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé å Ṁåç ŵîţĥ Åþþļé šîļîçöñ åš å ţŕåñšçöđé ñöđé. Îţ çöñṽéŕţš ṽîđéö ŵîţĥ îţš öŵñ ĥåŕđŵåŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé Ṁåç ŕéþöŕţéđ åñ åđđŕéšš öûţšîđé ýöûŕ ñéţŵöŕķ öŕ Ţåîļšçåļé. Ûšé çûšţöɱ åđđŕéššéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "⟦Åñöţĥéŕ ñöđé åļŕéåđý ûšéš ţĥé Ṁåç'š åđđŕéšš.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šéŕṽéŕ ŕéåçĥéđ ţĥé Ṁåç ƀûţ çöûļđñ'ţ ŕéåđ ŵĥåţ îţ çåñ đö.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé Ṁåç'š ƑƑɱþéĝ đîđñ'ţ þåšš ţĥé ṼîđéöŢööļƀöẋ çĥéçķ. Šéé ţĥé ñöđé'š ļöĝ öñ ţĥé Ṁåç.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "⟦Šöɱéţĥîñĝ éļšé åñšŵéŕš åţ ţĥé Ṁåç'š åđđŕéšš. Çĥéçķ ţĥé þöŕţ, öŕ ûšé çûšţöɱ åđđŕéššéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šéŕṽéŕ çåñ'ţ ŕéåçĥ ţĥé Ṁåç. Îƒ ţĥé Ṁåç'š ƒîŕéŵåļļ îš öñ, åļļöŵ îñçöɱîñĝ çöññéçţîöñš ƒöŕ ţĥé Šîļö ñöđé, öŕ ûšé çûšţöɱ åđđŕéššéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "⟦Åđđŕéšš ţĥé šéŕṽéŕ ûšéš ƒöŕ ţĥé Ṁåç~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ñåɱé~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ļööķš ļîķé å þûƀļîç åđđŕéšš, šö ţĥé ñöđé'š ṽîđéö ŵöûļđ ļéåṽé ýöûŕ ñéţŵöŕķ. Ûšé å ļöçåļ öŕ Ţåîļšçåļé åđđŕéšš îƒ ýöû çåñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé Ṁåç ñééđš Åþþļé šîļîçöñ åñđ å ûšéŕ ŵĥö šţåýš šîĝñéđ îñ. Öñ å Ṁåç ɱîñî ŵîţĥöûţ å đîšþļåý, ţûŕñ öñ åûţöɱåţîç ļöĝîñ, åñđ ķééþ îţ ƒŕöɱ šļééþîñĝ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "⟦Åđđŕéšš ţĥé Ṁåç ûšéš ƒöŕ ţĥîš šéŕṽéŕ~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé Ṁåç îš îñšţåļļîñĝ. Ţĥé šéŕṽéŕ îš çĥéçķîñĝ îţ çåñ ŕéåçĥ îţ…~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " îš ŕéåđý åñđ çöñṽéŕţš ṽîđéö ŵîţĥ ṼîđéöŢööļƀöẋ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þåîŕîñĝ éẋþîŕéđ. Šţåŕţ åĝåîñ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé Ṁåç ķééþš ţŕýîñĝ ûñţîļ ţĥîš þåîŕîñĝ éẋþîŕéš.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þåîŕîñĝ ŵåš çåñçéļļéđ.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåîţîñĝ ƒöŕ ţĥé Ṁåç…~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ Ţéŕɱîñåļ öñ ţĥé Ṁåç, þåšţé ţĥîš çöɱɱåñđ, åñđ þŕéšš Ŕéţûŕñ. Îţ ŵöŕķš öñçé, ŵîţĥîñ åñ ĥöûŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "⟦Ţéŕɱîñåļ~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.title": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ å Ṁåç~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš çöññéçţîöñ îšñ'ţ éñçŕýþţéđ. Ûšé îţ öñļý öñ å ñéţŵöŕķ ýöû ţŕûšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -61175,6 +61447,45 @@
     {
       "type": 0,
       "value": "⟦Đéļéţé ñöđé~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ļîƀŕåŕý ƒöļđéŕ ţĥîš ñöđé ɱåý ñöţ ŕéåđ:~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ļîƀŕåŕý ƒöļđéŕš ţĥîš ñöđé ɱåý ñöţ ŕéåđ:~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ñöđé šééš ţĥéšé ƒöļđéŕš ƀûţ ɱåý ñöţ ŕéåđ ţĥéɱ. Ƒîẋ ţĥé ƒöļđéŕ þéŕɱîššîöñš, öŕ öñ å Ṁåç åļļöŵ ţĥé ñöđé îñ Šýšţéɱ Šéţţîñĝš › Þŕîṽåçý & Šéçûŕîţý › Ƒîļéš & Ƒöļđéŕš. Ûñţîļ ţĥéñ, ĵöƀš ƒöŕ ƒîļéš îñ ţĥéɱ ŕûñ öñ åñöţĥéŕ ñöđé öŕ ţĥé šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -61741,6 +62052,68 @@
     {
       "type": 0,
       "value": "⟦Ţŕåñšçöđé Ñöđé 1~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ ƒöļđéŕ~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ñöđé ɱåý ñöţ ŕéåđ ţĥîš ƒöļđéŕ. Ƒîẋ îţš þéŕɱîššîöñš, öŕ öñ å Ṁåç åļļöŵ ţĥé ñöđé îñ Šýšţéɱ Šéţţîñĝš › Þŕîṽåçý & Šéçûŕîţý › Ƒîļéš & Ƒöļđéŕš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "⟦Ļîƀŕåŕý ƒöļđéŕš öñ ţĥîš ñöđé~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý ñééđéđ ŵĥéñ ţĥîš ñöđé ɱöûñţš ţĥé ļîƀŕåŕý åţ öţĥéŕ þåţĥš ţĥåñ ţĥé šéŕṽéŕ, šûçĥ åš å Ṁåç ţĥåţ ɱöûñţš åñ ŠṀƁ šĥåŕé ûñđéŕ /Ṽöļûɱéš. Ƒöļđéŕš ýöû đöñ'ţ ļîšţ åŕé ŕéåđ åţ ţĥé šéŕṽéŕ'š þåţĥ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļļ îñ ƀöţĥ ƒöļđéŕš åš ƒûļļ þåţĥš ţĥåţ šţåŕţ ŵîţĥ /.~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ñöđé çåñ'ţ šéé ţĥîš ƒöļđéŕ. Çĥéçķ ţĥåţ ţĥé šĥåŕé îš ɱöûñţéđ öñ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "⟦Šåɱé ƒöļđéŕ öñ ţĥîš ñöđé~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé ƒöļđéŕ "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ƒöļđéŕ öñ ţĥé šéŕṽéŕ~~~~~~~~⟧"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -62779,6 +63152,45 @@
     {
       "type": 0,
       "value": "⟦Ñéţ~~⟧"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ļîƀŕåŕý ƒöļđéŕ ɱîššîñĝ öñ ţĥîš ñöđé:~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ļîƀŕåŕý ƒöļđéŕš ɱîššîñĝ öñ ţĥîš ñöđé:~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "⟦Ĵöƀš ƒöŕ ƒîļéš îñ å ɱîššîñĝ ƒöļđéŕ ŕûñ öñ åñöţĥéŕ ñöđé öŕ ţĥé šéŕṽéŕ ûñţîļ ţĥé ƒöļđéŕ îš ƀåçķ öñ ţĥîš ñöđé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -77038,6 +77450,102 @@
       "value": "⟦Šýñç öñļîñé ɱåŕķéŕš~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", éñţŕý "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "⟦Éåçĥ åđđŕéšš îš ļîšţéđ ûñđéŕ ţĥé šöûŕçé ţĥåţ ƒöûñđ îţ ƒîŕšţ, šö öñé öƒ ýöûŕ éñţŕîéš çåñ šĥöŵ îñ åñöţĥéŕ ĝŕöûþ, åñđ å çĥåñĝéđ åđđŕéšš çåñ šĥöŵ ţŵîçé ƒöŕ åƀöûţ ƒîṽé ɱîñûţéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ åññöûñçéđ éñđþöîñţš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "⟦Đéŕîṽéđ ƒŕöɱ ÛĐÞ þöŕţ "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "⟦Đéţéçţéđ öñ ţĥîš šéŕṽéŕ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ éñţŕý~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "⟦Ĥöšţ åđđŕéšš~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "⟦Ŕöûţéŕ þöŕţ ɱåþþîñĝ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "⟦Þûƀļîç åđđŕéšš ṽîå ŠŢÛÑ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûéššéđ ƒŕöɱ ŠŢÛÑ åñđ ţĥé þöŕţ~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "⟦Åđđŕéššéš ţĥîš šéŕṽéŕ öƒƒéŕš đéṽîçéš~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -77088,10 +77596,16 @@
       "value": "~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ åđđŕéšš~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "⟦Éẋţŕå åđđŕéššéš đéṽîçéš çåñ ţŕý ţö ŕéåçĥ ţĥîš šéŕṽéŕ đîŕéçţļý: ûþ ţö éîĝĥţ ĥöšţ:þöŕţ éñţŕîéš, šéþåŕåţéđ ƀý çöɱɱåš, åš ÎÞ åđđŕéššéš öŕ ĐÑŠ ñåɱéš. Ûšé ţĥé öûţšîđé þöŕţ ýöûŕ ŕöûţéŕ öŕ ƒîŕéŵåļļ ƒöŕŵåŕđš; îţ çåñ đîƒƒéŕ ƒŕöɱ ţĥé šéŕṽéŕ'š öŵñ ÛĐÞ þöŕţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ûþ ţö 8 éẋţŕå åđđŕéššéš đéṽîçéš çåñ ţŕý, éåçĥ åñ ÎÞ åđđŕéšš öŕ ĐÑŠ ñåɱé ŵîţĥ ţĥé öûţšîđé þöŕţ ýöûŕ ŕöûţéŕ öŕ ƒîŕéŵåļļ ƒöŕŵåŕđš, ŵĥîçĥ çåñ đîƒƒéŕ ƒŕöɱ ţĥé šéŕṽéŕ’š ÛĐÞ þöŕţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -77138,10 +77652,88 @@
       "value": "⟦Ñö đéṽîçé îš çöññéçţéđ đîŕéçţļý ţö ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "⟦Ñö đéṽîçé ɱåţçĥéš “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”.~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "⟦Ŕéɱöţé åđđŕéšš~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "⟦Šéåŕçĥ ƀý đéṽîçé öŕ åççöûñţ~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šĥöŵîñĝ "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " öƒ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " đéṽîçé~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šĥöŵîñĝ "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " öƒ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " đéṽîçéš~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -77252,10 +77844,28 @@
       "value": "⟦Šöçķéţ šéñđ ƀûƒƒéŕ~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "⟦Ñéţŵöŕķ~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šéŕṽéŕ~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "⟦Ĥöšţ ţûñîñĝ~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "⟦Ĥöšţ ţûñîñĝ åñđ ļîšţéñéŕš~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -77372,6 +77982,20 @@
       "value": "⟦Þöŕţ ɱåþþîñĝ~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "⟦Þûƀļîç ÎÞ: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -77397,7 +78021,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "⟦Ţûŕñîñĝ ţĥîš öñ öþéñš å ÛĐÞ þöŕţ ƒöŕ đîŕéçţ çöññéçţîöñš åñđ åšķš ýöûŕ ŕöûţéŕ ţö ƒöŕŵåŕđ îţ ŵĥéñ Þöŕţ ɱåþþîñĝ îš öñ. Ŕûñ çĥéçķ öñļý îñšþéçţš çûŕŕéñţ šţåţûš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ŕûñ çĥéçķ åšķš ţĥé ŠŢÛÑ šéŕṽéŕš ƒöŕ ţĥîš šéŕṽéŕ’š þûƀļîç åđđŕéšš åñđ, ŵĥéñ Þöŕţ ɱåþþîñĝ îš öñ, ļööķš ƒöŕ å ŕöûţéŕ ţĥåţ çåñ ɱåþ þöŕţš, ŵîţĥöûţ çĥåñĝîñĝ åñýţĥîñĝ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -77736,16 +78360,64 @@
       "value": "⟦Ûñķñöŵñ~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ šéŕṽéŕ~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "⟦Ûþ ţö 8 çöɱɱå-šéþåŕåţéđ ĥöšţ:þöŕţ éñţŕîéš. Ļéåṽé ƀļåñķ ţö ûšé ţĥé đéƒåûļţš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ûþ ţö 8 šéŕṽéŕš ţĥåţ ţéļļ Šîļö îţš þûƀļîç åđđŕéšš; ŵîţĥ ñöñé, Šîļö ûšéš îţš đéƒåûļţš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "⟦ŠŢÛÑ šéŕṽéŕš~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " đéṽîçé çöññéçţéđ đîŕéçţļý~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " đéṽîçéš çöññéçţéđ đîŕéçţļý~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -81110,6 +81782,36 @@
     {
       "type": 0,
       "value": "⟦Ţŕåñšçöđé ƒŕöɱ ţĥé 1080þ ṽéŕšîöñ îñšţéåđ öƒ ţĥé 4Ķ ƒîļé ŵĥéñ ƀöţĥ éẋîšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåñšçöđé þŕéšéţ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "⟦Ɓåļåñçéđ~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåđéš éñçöđîñĝ šþééđ åñđ šţŕéåɱ çåþåçîţý åĝåîñšţ þîçţûŕé ǫûåļîţý ƒöŕ ţŕåñšçöđéđ þļåýƀåçķ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "⟦Ǫûåļîţý~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "⟦Šþééđ~~⟧"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -121061,6 +121763,30 @@
       "value": "⟦Ƒöļļöŵš~~~⟧"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "⟦ṀĐƁĻîšţ öŕđéŕ~~~~~~⟧"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "⟦Çûšţöɱ öŕđéŕ~~~~~⟧"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "⟦Çûšţöɱ öŕđéŕ ƒöļļöŵš ţĥé öŕđéŕ šéţ ƀý ĥåñđ ŵîţĥ Çûšţöɱ Öŕđéŕ öñ ţĥé ļîšţ'š ṀĐƁĻîšţ þåĝé. Ķééþ ṀĐƁĻîšţ ŕåñķîñĝ ƒöŕ ļîšţš ñöƀöđý ŕéöŕđéŕéđ. Þŕîṽåţé ļîšţš åļŵåýš çöɱé îñ ṀĐƁĻîšţ ŕåñķîñĝ. Ţö šĥöŵ ţîţļéš îñ ţĥîš öŕđéŕ, ķééþ Öŕđéŕ šéţ ţö Ļîšţ öŕđéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "⟦ṀĐƁĻîšţ ŕåñķîñĝ~~~~~~⟧"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -126673,6 +127399,36 @@
       "value": "~⟧"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "⟦Š"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "É"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–É"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -126697,6 +127453,28 @@
       "value": "⟦Ñöŵ Ṽîéŵîñĝ~~~~~⟧"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -126709,6 +127487,112 @@
     {
       "type": 0,
       "value": "~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "⟦Éþîšöđéš "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "⟦É"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "⟦Þåŕţ öƒ "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "⟦Îñ ţĥîš ṽîđéö~~~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " éþîšöđé~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " éþîšöđéš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -126745,6 +127629,74 @@
     {
       "type": 0,
       "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "⟦Šéåšöñ "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", Éþîšöđéš "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " ţö "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~⟧"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "⟦Šéåšöñ "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", Éþîšöđéš "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " ţö "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -149123,6 +150075,12 @@
       "value": "⟦Ñö öţĥéŕ þŕöƒîļé ĥåš å ŕåţîñĝ öŕ åđṽîšöŕý-åĝé ļîɱîţ.~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "⟦Ţîçķéđ þŕöƒîļéš çåñ ŵåţçĥ éṽéŕý ţîţļé îñ ţĥîš çöļļéçţîöñ éṽéñ îƒ îţ îš åƀöṽé ţĥéîŕ ļîɱîţ. Ţîţļéš åđđéđ åš ţĥé çöļļéçţîöñ ûþđåţéš åŕé åļļöŵéđ ţöö.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -149321,6 +150279,90 @@
     {
       "type": 0,
       "value": "⟦Šéåŕçĥîñĝ…~~~~⟧"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šéŕṽéŕ çöļļéçţîöñ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ţîţļé~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šéŕṽéŕ çöļļéçţîöñ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ţîţļéš~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šéŕṽéŕ çöļļéçţîöñ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ţîţļé · Þåûšéđ: ţĥîš šéŕṽéŕ çöļļéçţîöñ îš ĥîđđéñ~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Šéŕṽéŕ çöļļéçţîöñ · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ţîţļéš · Þåûšéđ: ţĥîš šéŕṽéŕ çöļļéçţîöñ îš ĥîđđéñ~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -156259,6 +157301,12 @@
       "value": "⟦Çöûļđñ'ţ çĥéçķ šéţţîñĝš çöɱþåţîƀîļîţý~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé ƀŕîĝĥţñéšš~~~~~~~⟧"
+    }
+  ],
   "web.settings.device.changedCount": [
     {
       "type": 6,
@@ -157629,6 +158677,12 @@
     {
       "type": 0,
       "value": "⟦Þŕöĝŕéšš~~~~⟧"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "⟦Ŕåţîñĝš~~~⟧"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -159178,7 +160232,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "⟦Çöþý ŵåţçĥ ĥîšţöŕý, ŵåţçĥļîšţ, åñđ ƒåṽöŕîţéš ƒŕöɱ Éɱƀý, Þļéẋ, öŕ Ĵéļļýƒîñ öñçé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Çöþý ŵåţçĥ ĥîšţöŕý öñçé ƒŕöɱ Éɱƀý, Þļéẋ, öŕ Ĵéļļýƒîñ, ŵîţĥ ţĥé ŵåţçĥļîšţ, ƒåṽöŕîţéš, åñđ ŕåţîñĝš ţĥé šöûŕçé ķééþš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -164103,6 +165157,60 @@
       "value": "⟦Ɓåçķĝŕöûñđ & Þöšîţîöñ~~~~~~~~~⟧"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ šéþåŕåţé šûƀţîţļé ƀŕîĝĥţñéšš ƒöŕ ŠĐŔ, ĤĐŔ, åñđ Đöļƀý Ṽîšîöñ þļåýƀåçķ. Đîɱš ţéẋţ, ÅŠŠ, åñđ ÞĜŠ šûƀţîţļéš ŵîţĥöûţ ţŕåñšþåŕéñçý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ɓŕîĝĥţñéšš ƒöŕ Đöļƀý Ṽîšîöñ þļåýƀåçķ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "⟦Đöļƀý Ṽîšîöñ ƀŕîĝĥţñéšš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ɓŕîĝĥţñéšš ƒöŕ ĤĐŔ10, ĤĐŔ10+, åñđ ĤĻĜ þļåýƀåçķ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "⟦ĤĐŔ ƀŕîĝĥţñéšš~~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "⟦Þŕéṽîéŵ ŕåñĝé~~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ɓŕîĝĥţñéšš ƒöŕ šţåñđåŕđ đýñåɱîç ŕåñĝé þļåýƀåçķ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "⟦ŠĐŔ ƀŕîĝĥţñéšš~~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "⟦Ɓŕîĝĥţñéšš~~~~⟧"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -164587,6 +165695,50 @@
     {
       "type": 0,
       "value": "⟦Ɓåçķĝŕöûñđ öþåçîţý~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "⟦Ɓŕîĝĥţñéšš~~~~⟧"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "⟦Þļåýîñĝ îñ "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "⟦Đîɱš ţéẋţ, ÅŠŠ, åñđ ÞĜŠ šûƀţîţļéš ŵîţĥöûţ ɱåķîñĝ ţĥéɱ ţŕåñšþåŕéñţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "⟦Đöļƀý Ṽîšîöñ~~~~~⟧"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "⟦ĤĐŔ~~⟧"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "⟦ŠĐŔ~~⟧"
     }
   ],
   "web.settings.subtitlePanel.close": [

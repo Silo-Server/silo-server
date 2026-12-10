@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobgc"
 )
 
@@ -36,56 +37,13 @@ func ImageBlobNamespace() blobgc.Namespace {
 
 // imageKeyGroup accepts a chapter thumbnail key,
 // chapter-images/{file_id}/{chapter_index}-{sha256}/w{width}.webp, as its own
-// group. Numeric chapter-index directories from older writes remain valid.
+// group. Numeric chapter-index directories from older writes remain valid. The
+// key shape is artworkkey.ChapterImageKey's, which the caching policy shares.
 func imageKeyGroup(key string) (string, bool) {
-	if _, ok := imagesFileID(key); !ok {
-		return "", false
-	}
-	parts := strings.Split(strings.TrimPrefix(key, chapterImagesPrefix), "/")
-	if len(parts) != 3 || !chapterImageIndex(parts[1]) {
-		return "", false
-	}
-	width, ok := strings.CutSuffix(parts[2], ".webp")
-	if !ok {
-		return "", false
-	}
-	width, ok = strings.CutPrefix(width, "w")
-	if !ok || !canonicalNumber(width, false) {
+	if _, _, ok := artworkkey.ChapterImageKey(key); !ok {
 		return "", false
 	}
 	return key, true
-}
-
-func chapterImageIndex(value string) bool {
-	if strings.HasPrefix(value, "marker-") {
-		parts := strings.Split(value, "-")
-		return len(parts) == 3 && lowerHexDigest(parts[1]) && lowerHexDigest(parts[2])
-	}
-	index, digest, hashed := strings.Cut(value, "-")
-	if !canonicalNumber(index, true) {
-		return false
-	}
-	if !hashed {
-		return true
-	}
-	if len(digest) != sha256HexLength {
-		return false
-	}
-	for _, c := range digest {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
-}
-
-const sha256HexLength = 64
-
-// canonicalNumber reports whether s is a decimal number without leading
-// zeros; zero itself only when allowZero.
-func canonicalNumber(s string, allowZero bool) bool {
-	n, err := strconv.Atoi(s)
-	return err == nil && strconv.Itoa(n) == s && (n > 0 || (allowZero && n == 0))
 }
 
 // referencedImages reports which keys a chapter of their file still points
@@ -167,16 +125,4 @@ func liveImagePrefixes(ctx context.Context, db blobgc.Querier, prefixes []string
 		live[chapterImagesPrefix+strconv.FormatInt(id, 10)+"/"] = true
 	}
 	return live, rows.Err()
-}
-
-func lowerHexDigest(value string) bool {
-	if len(value) != sha256HexLength {
-		return false
-	}
-	for _, c := range value {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
 }

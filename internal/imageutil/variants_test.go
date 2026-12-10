@@ -206,3 +206,18 @@ func TestDecodeBudgetReturnsFreedMemoryOnceIdle(t *testing.T) {
 		wait(idleReleaseDelay/2, 1, "the budget stayed empty for the whole delay")
 	})
 }
+
+// A variant set's revision names its objects, so its bytes must never change:
+// every catalog key stored before the revision moved here stays reachable only
+// while this value stays what imagecache computed. The literal is that
+// function's output for the fixture, recorded before the move.
+func TestVariantResultRevisionGolden(t *testing.T) {
+	result := &VariantResult{
+		Ext:      ".webp",
+		Variants: []Variant{{Key: "w300", Data: []byte("b")}, {Key: "original", Data: []byte("a")}},
+	}
+	const want = "b2f361bf5e8f8a9bcfcbeda9f1bade261684803fb7634abfc93e36ebd9d0d96a"
+	if got := result.Revision(); got != want {
+		t.Fatalf("Revision() = %q, want %q", got, want)
+	}
+}

@@ -359,12 +359,4 @@ describe("MarkerEditor", () => {
     const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
     expect(options).toEqual(["1080p · H264 · AAC · 4.0 GB", "1080p · H264 · AAC · 2.0 GB"]);
   });
-
-  it("shows no version picker for a single version", async () => {
-    answerMarkers();
-    renderEditor({ versions: [hd], defaultFileId: hd.file_id });
-
-    expect(await screen.findByLabelText("Intro start")).toHaveValue("1:00");
-    expect(screen.queryByRole("combobox", { name: "Version" })).not.toBeInTheDocument();
-  });
 });

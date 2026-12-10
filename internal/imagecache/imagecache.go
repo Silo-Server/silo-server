@@ -5,7 +5,6 @@ package imagecache
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -277,7 +276,7 @@ func (c *Cacher) CacheBytes(ctx context.Context, data []byte, req CacheRequest) 
 		return nil, fmt.Errorf("imagecache: generate variants: %w", err)
 	}
 	basePath := buildBasePath(req)
-	revision := variantRevision(result)
+	revision := result.Revision()
 	variantPaths := buildVariantPaths(basePath, revision, result)
 	originalPath := variantPaths[artworkkey.OriginalVariant]
 	if err := c.trackRevision(ctx, req.ImageType, originalPath, nil); err != nil {
@@ -395,24 +394,6 @@ func (c *Cacher) uploadVariants(ctx context.Context, result *imageutil.VariantRe
 		total.existing += s.existing
 	}
 	return total, nil
-}
-
-func variantRevision(result *imageutil.VariantResult) string {
-	h := sha256.New()
-	_, _ = io.WriteString(h, "silo-artwork-v1\x00")
-	_, _ = io.WriteString(h, result.Ext)
-	_, _ = h.Write([]byte{0})
-	variants := append([]imageutil.Variant(nil), result.Variants...)
-	sort.Slice(variants, func(i, j int) bool { return variants[i].Key < variants[j].Key })
-	var size [8]byte
-	for _, variant := range variants {
-		_, _ = io.WriteString(h, variant.Key)
-		_, _ = h.Write([]byte{0})
-		binary.BigEndian.PutUint64(size[:], uint64(len(variant.Data)))
-		_, _ = h.Write(size[:])
-		_, _ = h.Write(variant.Data)
-	}
-	return hex.EncodeToString(h.Sum(nil))
 }
 
 func buildVariantPaths(basePath, revision string, result *imageutil.VariantResult) map[string]string {

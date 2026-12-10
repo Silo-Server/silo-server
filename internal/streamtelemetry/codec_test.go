@@ -1,6 +1,7 @@
 package streamtelemetry
 
 import (
+	"bytes"
 	"errors"
 	"reflect"
 	"testing"
@@ -89,5 +90,43 @@ func TestCodecRejectsNegativeCounter(t *testing.T) {
 	}
 	if _, err := decodeMeta([]byte(`{"v":1,"do":-1}`)); err == nil {
 		t.Fatal("negative metadata counter accepted")
+	}
+}
+
+func TestCodecOmitsZeroDefaultFieldsAndDecodesLegacyPayload(t *testing.T) {
+	minimal := SessionView{
+		Subject:          UserSubject(42),
+		SessionID:        "sess-1",
+		MediaFileID:      7,
+		PlayMethod:       "direct",
+		BytesAccepted:    1024,
+		OpenObservations: 1,
+		RequestCount:     2,
+	}
+	encoded, err := encodeSession(minimal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// None of the zero-default overflow flags or empty slices/maps should be emitted.
+	for _, unexpected := range []string{`"mfido":`, `"pmo":`, `"ro":`, `"ipso":`, `"hic":`, `"ics":`, `"out":`, `"tis":`} {
+		if bytes.Contains(encoded, []byte(unexpected)) {
+			t.Fatalf("encoded session still contains zero field %s: %s", unexpected, encoded)
+		}
+	}
+	decoded, err := decodeSession(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded.SessionID != minimal.SessionID || decoded.BytesAccepted != minimal.BytesAccepted || decoded.HasIdentityConflict {
+		t.Fatalf("decoded minimal session = %+v", decoded)
+	}
+	// A legacy payload with explicit zero/false/null fields must still decode cleanly.
+	legacy := []byte(`{"v":1,"sub":{"k":"user","id":"42"},"pid":"","sid":"sess-1","mfid":7,"pm":"direct","mfids":null,"mfido":false,"pms":null,"pmo":false,"st":0,"sts":"","std":false,"ba":1024,"lb":0,"le":0,"oo":1,"rt":false,"rc":2,"routes":null,"ro":false,"ips":null,"ipso":false,"dids":null,"didso":false,"clients":null,"clientso":false,"tps":null,"tpso":false,"uas":null,"uaso":false,"tiats":null,"tiatso":false,"tis":null,"out":null,"hic":false,"ics":null,"icso":false}`)
+	fromLegacy, err := decodeSession(legacy)
+	if err != nil {
+		t.Fatalf("decode legacy session: %v", err)
+	}
+	if !reflect.DeepEqual(fromLegacy, decoded) {
+		t.Fatalf("legacy decode mismatch:\ngot:  %#v\nwant: %#v", fromLegacy, decoded)
 	}
 }

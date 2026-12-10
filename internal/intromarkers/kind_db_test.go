@@ -73,6 +73,17 @@ func TestSeasonStateIsKeyedByAnalysisHashPostgres(t *testing.T) {
 			}
 		}
 	}
+
+	// Withdrawing a chapter intro unsettles the intro analysis alone.
+	if err := repo.UnsettleSeasonState(ctx, state, introHash); err != nil {
+		t.Fatal(err)
+	}
+	if loaded, err := repo.LoadSeasonState(ctx, state, introHash); err != nil || loaded != nil {
+		t.Fatalf("intro state after unsettling = %+v, %v; want none", loaded, err)
+	}
+	if loaded, err := repo.LoadSeasonState(ctx, state, otherHash); err != nil || loaded == nil {
+		t.Fatalf("other kind's state after unsettling the intro = %+v, %v; want it kept", loaded, err)
+	}
 }
 
 // TestEligibleCandidatePagesHoldWholeSeasonsPostgres pages the library-wide

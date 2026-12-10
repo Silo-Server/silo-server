@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,21 +18,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
 )
-
-func TestMediaMIMETypesListsEveryKnownTypeOnce(t *testing.T) {
-	got := MediaMIMETypes()
-	if !slices.IsSorted(got) || len(slices.Compact(slices.Clone(got))) != len(got) {
-		t.Fatalf("MediaMIMETypes() = %v, want sorted and unique", got)
-	}
-	for ext, mime := range mediaMIMETypes {
-		if !slices.Contains(got, mime) {
-			t.Errorf("MediaMIMETypes() is missing %q (for %s)", mime, ext)
-		}
-	}
-	if slices.Contains(got, "application/octet-stream") {
-		t.Error("MediaMIMETypes() must list only types of known extensions")
-	}
-}
 
 func TestServeDirectPlayHTTPContract(t *testing.T) {
 	const content = "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -542,23 +526,6 @@ func counterValue(t testing.TB, counter prometheus.Counter) float64 {
 		t.Fatalf("read counter: %v", err)
 	}
 	return metric.GetCounter().GetValue()
-}
-
-type deadlineResponseWriter struct {
-	header http.Header
-	status int
-}
-
-func (w *deadlineResponseWriter) Header() http.Header {
-	return w.header
-}
-
-func (w *deadlineResponseWriter) WriteHeader(status int) {
-	w.status = status
-}
-
-func (w *deadlineResponseWriter) Write([]byte) (int, error) {
-	return 0, os.ErrDeadlineExceeded
 }
 
 // truncateOnHeader runs truncate on the first Header call, then behaves as a

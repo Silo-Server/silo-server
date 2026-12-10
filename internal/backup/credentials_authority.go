@@ -11,8 +11,10 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -57,15 +59,42 @@ type profileLimits struct {
 	// stops at userstore.MaxAllowedTitles, so a row past it would be
 	// invisible to the comparison yet could become effective later.
 	directTitles []string
-	// allowedCollections are the collections it is allowed live. They are
-	// compared on their own: a collection empty today resolves no title, yet
-	// allows whatever is added to it later.
+	// allowedCollections are the personal collections it is allowed live. They
+	// are compared on their own: a collection empty today resolves no title,
+	// yet allows whatever is added to it later.
 	allowedCollections []string
-	// collectionTitles are every member of those collections, uncapped:
-	// allowedTitles reads only a bounded number of live-collection entries,
-	// so a member past that bound would be invisible to the comparison yet
-	// could become effective later.
+	// allowedServerCollections are the server collections it is allowed live.
+	allowedServerCollections []string
+	// allowedLiveServerCollections are the visible, account-accessible server
+	// collections it is allowed live: a backup that restores a collection as
+	// visible or within the account's libraries while live hid or moved it
+	// widens what the profile may see.
+	allowedLiveServerCollections []string
+	// allowedServerDefs capture the collection_type, query_definition,
+	// source_url, source_config, and sync_schedule of every allowed server
+	// collection: a changed smart rule or external sync source can admit
+	// titles not yet materialized or synced.
+	allowedServerDefs []string
+	// collectionTitles are every stored/materialized member of those personal
+	// and server collections, uncapped: allowedTitles reads only a bounded
+	// number of live-collection entries, so a member past that bound would be
+	// invisible to the comparison yet could become effective later.
 	collectionTitles []string
+	// evaluatedSmartTitles pair each allowed smart server collection ID with
+	// every title its query matches in this snapshot (collectionID + ":" +
+	// titleID), kept separate from collectionTitles so a dormant or hidden
+	// collection holding the same title cannot mask a new smart match.
+	evaluatedSmartTitles []string
+	// smartEvalFailed records that at least one allowed smart server
+	// collection could not be evaluated in this snapshot. A restored profile
+	// with smartEvalFailed is always treated as looser so credentials never
+	// carry onto an unevaluated smart allowance, even if live also failed.
+	smartEvalFailed bool
+}
+
+type smartEvalResult struct {
+	entries []string
+	failed  bool
 }
 
 // readAuthority reads the authority of the accounts ids in tx's database;
@@ -79,6 +108,22 @@ func readAuthority(ctx context.Context, tx pgx.Tx, ids []int) (map[int]accountAu
 	if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM media_folders WHERE enabled`).Scan(&enabled); err != nil {
 		return nil, fmt.Errorf("reading libraries: %w", err)
 	}
+	allowSQL, err := allowanceSQL(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	// A backup taken before profiles could be blocked from requests has no
+	// block, so its profiles read as unblocked.
+	requestsBlocked := "FALSE"
+	if has, err := columnExists(ctx, tx, tableUserProfiles, "requests_blocked"); err != nil {
+		return nil, err
+	} else if has {
+		requestsBlocked = "p.requests_blocked"
+	}
+	// Reuse smart-collection query evaluations across all accounts read from
+	// this snapshot so a shared smart rule runs once per snapshot, not once
+	// per credential-owning account.
+	evaluatedSmart := make(map[string]smartEvalResult)
 	for _, id := range ids {
 		user, err := auth.UserInTransaction(ctx, tx, id)
 		if auth.IsNotFound(err) {
@@ -102,7 +147,7 @@ func readAuthority(ctx context.Context, tx pgx.Tx, ids []int) (map[int]accountAu
 		if a.requests, err = requestPolicy(ctx, tx, user, a.policy.RequestsAllowed); err != nil {
 			return nil, fmt.Errorf("reading account %d's request policy: %w", id, err)
 		}
-		if a.profiles, err = readProfileLimits(ctx, tx, id); err != nil {
+		if a.profiles, err = readProfileLimits(ctx, tx, id, allowSQL, requestsBlocked, evaluatedSmart); err != nil {
 			return nil, err
 		}
 		out[id] = a
@@ -120,25 +165,13 @@ func roleRank(user *models.User) int {
 	return 0
 }
 
-func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]profileLimits, error) {
-	allowedTitles, directTitles, allowedCollections, collectionTitles, err := allowanceSQL(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
-	// A backup taken before profiles could be blocked from requests has no
-	// block, so its profiles read as unblocked.
-	requestsBlocked := "FALSE"
-	if has, err := columnExists(ctx, tx, tableUserProfiles, "requests_blocked"); err != nil {
-		return nil, err
-	} else if has {
-		requestsBlocked = "p.requests_blocked"
-	}
+func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int, a allowanceSQLExprs, requestsBlocked string, evaluatedSmart map[string]smartEvalResult) (map[string]profileLimits, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT p.id, coalesce(p.pin_hash, '') <> '', p.is_primary, p.is_child, coalesce(p.max_content_rating, ''), p.max_advisory_age::int,
 			p.require_advisory_age, `+requestsBlocked+`, p.library_restrictions_enabled,
 			coalesce((SELECT array_agg(a.library_id ORDER BY a.library_id) FROM user_profile_allowed_libraries a WHERE a.user_id = p.user_id AND a.profile_id = p.id), '{}'),
 			coalesce(p.max_playback_quality, ''),
-			`+allowedTitles+`, `+directTitles+`, `+allowedCollections+`, `+collectionTitles+`
+			`+a.resolved+`, `+a.direct+`, `+a.collections+`, `+a.serverCollections+`, `+a.liveServerCollections+`, `+a.serverDefs+`, `+a.members+`
 		FROM user_profiles p WHERE p.user_id = $1`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("reading account %d's profiles: %w", userID, err)
@@ -149,7 +182,7 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]p
 		var id string
 		var p profileLimits
 		if err := rows.Scan(&id, &p.pin, &p.primary, &p.child, &p.ceiling, &p.advisoryAge, &p.requireAdvisoryAge, &p.requestsBlocked, &p.restricted, &p.libraries,
-			&p.quality, &p.allowedTitles, &p.directTitles, &p.allowedCollections, &p.collectionTitles); err != nil {
+			&p.quality, &p.allowedTitles, &p.directTitles, &p.allowedCollections, &p.allowedServerCollections, &p.allowedLiveServerCollections, &p.allowedServerDefs, &p.collectionTitles); err != nil {
 			return nil, err
 		}
 		if p.primary {
@@ -159,31 +192,205 @@ func readProfileLimits(ctx context.Context, tx pgx.Tx, userID int) (map[string]p
 		}
 		out[id] = p
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if a.hasServer {
+		if err := appendEvaluatedSmartMembers(ctx, tx, userID, out, evaluatedSmart); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// appendEvaluatedSmartMembers evaluates every smart server collection allowed
+// by any profile of userID directly against tx's catalog snapshot and appends
+// collectionID:titleID entries to that profile's evaluatedSmartTitles. That
+// catches catalog changes captured in a backup before SmartCountRefresher
+// updated library_collection_smart_members without letting another dormant
+// collection mask a new smart match. Results are cached in evaluated across
+// all accounts read from the same snapshot.
+func appendEvaluatedSmartMembers(ctx context.Context, tx pgx.Tx, userID int, profiles map[string]profileLimits, evaluated map[string]smartEvalResult) error {
+	rows, err := tx.Query(ctx, `
+		SELECT DISTINCT sca.profile_id, lc.id, lc.query_definition
+		FROM profile_server_collection_allowances sca
+		JOIN library_collections lc ON lc.id = sca.collection_id
+		WHERE sca.user_id = $1 AND lc.collection_type = 'smart'
+		ORDER BY lc.id, sca.profile_id`, userID)
+	if err != nil {
+		return fmt.Errorf("reading allowed smart collections for account %d: %w", userID, err)
+	}
+	type link struct {
+		profileID    string
+		collectionID string
+		defJSON      []byte
+	}
+	var links []link
+	for rows.Next() {
+		var l link
+		if err := rows.Scan(&l.profileID, &l.collectionID, &l.defJSON); err != nil {
+			rows.Close()
+			return fmt.Errorf("scanning allowed smart collection: %w", err)
+		}
+		links = append(links, l)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if len(links) == 0 {
+		return nil
+	}
+
+	executor := &catalog.QueryExecutor{}
+	for _, l := range links {
+		res, ok := evaluated[l.collectionID]
+		if !ok {
+			entries, failed := evaluateSmartCollectionInTx(ctx, tx, executor, l.collectionID, l.defJSON)
+			res = smartEvalResult{entries: entries, failed: failed}
+			evaluated[l.collectionID] = res
+		}
+		p, exists := profiles[l.profileID]
+		if !exists {
+			continue
+		}
+		if res.failed {
+			p.smartEvalFailed = true
+		} else if len(res.entries) > 0 {
+			p.evaluatedSmartTitles = append(p.evaluatedSmartTitles, res.entries...)
+		}
+		profiles[l.profileID] = p
+	}
+	return nil
+}
+
+// evaluateSmartCollectionInTx runs one smart server collection's query inside
+// a savepoint so a corrupt or schema-mismatched rule cannot abort the outer
+// restore transaction. Each match is tagged with collectionID so a hidden
+// allowed collection holding the same title cannot mask a new smart match. On
+// evaluation failure it returns failed=true so looserThan fails closed and
+// never carries credentials onto an unevaluated smart allowance.
+func evaluateSmartCollectionInTx(ctx context.Context, tx pgx.Tx, executor *catalog.QueryExecutor, collectionID string, defJSON []byte) ([]string, bool) {
+	def, err := catalog.ParseCatalogCollectionQueryDefinition(defJSON)
+	if err != nil {
+		return nil, true
+	}
+	subTx, err := tx.Begin(ctx)
+	if err != nil {
+		return nil, true
+	}
+	ids, err := executor.MatchTitleIDsWith(ctx, subTx, def, catalog.AccessFilter{}, userstore.LiveEntryScanLimit)
+	if err != nil {
+		_ = subTx.Rollback(ctx)
+		return nil, true
+	}
+	if err := subTx.Commit(ctx); err != nil {
+		return nil, true
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = collectionID + ":" + id
+	}
+	return out, false
+}
+
+type allowanceSQLExprs struct {
+	hasServer             bool
+	resolved              string
+	direct                string
+	collections           string
+	serverCollections     string
+	liveServerCollections string
+	serverDefs            string
+	members               string
 }
 
 // allowanceSQL is the select expressions for a profile row p's resolved
-// allowed titles, its own title allowances, its allowed collections, and
-// every member of those collections. A backup taken before title allowances
-// existed has neither table, and its profiles allow nothing above their
-// limits.
-func allowanceSQL(ctx context.Context, q queryer) (resolved, direct, collections, members string, err error) {
+// allowed titles, its own title allowances, its allowed personal and server
+// collections, and every member of those collections. A backup taken before
+// title allowances existed has neither table, and its profiles allow nothing
+// above their limits; a backup before server collection allowances existed
+// evaluates only the personal tables.
+func allowanceSQL(ctx context.Context, q queryer) (allowanceSQLExprs, error) {
 	const none = "'{}'::text[]"
+	empty := allowanceSQLExprs{
+		resolved: none, direct: none, collections: none,
+		serverCollections: none, liveServerCollections: none, serverDefs: none,
+		members: none,
+	}
 	for _, table := range []string{"profile_title_allowances", "profile_collection_allowances"} {
 		present, err := tableExists(ctx, q, table)
 		if err != nil {
-			return "", "", "", "", err
+			return allowanceSQLExprs{}, err
 		}
 		if !present {
-			return none, none, none, none, nil
+			return empty, nil
 		}
 	}
-	return "ARRAY(" + pgstore.ProfileAllowedTitleIDsSQL("p.user_id", "p.id") + ")",
-		"ARRAY(SELECT ta.content_id FROM profile_title_allowances ta WHERE ta.user_id = p.user_id AND ta.profile_id = p.id ORDER BY 1)",
-		"ARRAY(SELECT ca.collection_id FROM profile_collection_allowances ca WHERE ca.user_id = p.user_id AND ca.profile_id = p.id ORDER BY 1)",
-		`ARRAY(SELECT DISTINCT ci.media_item_id FROM profile_collection_allowances ca
+	hasServer := true
+	for _, table := range []string{"profile_server_collection_allowances", "library_collection_smart_members"} {
+		present, err := tableExists(ctx, q, table)
+		if err != nil {
+			return allowanceSQLExprs{}, err
+		}
+		if !present {
+			hasServer = false
+			break
+		}
+	}
+	out := allowanceSQLExprs{
+		hasServer:             hasServer,
+		resolved:              "ARRAY(" + pgstore.ProfileAllowedTitleIDsSQLWithServer("p.user_id", "p.id", hasServer) + ")",
+		direct:                "ARRAY(SELECT ta.content_id FROM profile_title_allowances ta WHERE ta.user_id = p.user_id AND ta.profile_id = p.id ORDER BY 1)",
+		collections:           "ARRAY(SELECT ca.collection_id FROM profile_collection_allowances ca WHERE ca.user_id = p.user_id AND ca.profile_id = p.id ORDER BY 1)",
+		serverCollections:     none,
+		liveServerCollections: none,
+		serverDefs:            none,
+		members: `ARRAY(SELECT DISTINCT ci.media_item_id FROM profile_collection_allowances ca
 			JOIN user_personal_collection_items ci ON ci.user_id = ca.user_id AND ci.collection_id = ca.collection_id
-			WHERE ca.user_id = p.user_id AND ca.profile_id = p.id ORDER BY 1)`, nil
+			WHERE ca.user_id = p.user_id AND ca.profile_id = p.id ORDER BY 1)`,
+	}
+	if hasServer {
+		out.serverCollections = "ARRAY(SELECT sca.collection_id FROM profile_server_collection_allowances sca WHERE sca.user_id = p.user_id AND sca.profile_id = p.id ORDER BY 1)"
+		out.liveServerCollections = `ARRAY(SELECT sca.collection_id FROM profile_server_collection_allowances sca
+			JOIN library_collections lc ON lc.id = sca.collection_id
+			JOIN users u ON u.id = sca.user_id
+			LEFT JOIN access_groups ag ON ag.id = u.access_group_id
+			WHERE sca.user_id = p.user_id AND sca.profile_id = p.id
+			  AND lc.visibility = 'visible'
+			  AND ` + pgstore.ServerCollectionAccountAccessibleSQL("u", "ag", "lc") + `
+			ORDER BY 1)`
+		out.serverDefs = `ARRAY(SELECT jsonb_build_array(
+			sca.collection_id,
+			lc.collection_type,
+			coalesce(lc.query_definition, '{}'::jsonb),
+			coalesce(lc.source_url, ''),
+			coalesce(lc.source_config, '{}'::jsonb),
+			coalesce(lc.sync_schedule, '')
+		)::text FROM profile_server_collection_allowances sca
+			JOIN library_collections lc ON lc.id = sca.collection_id
+			WHERE sca.user_id = p.user_id AND sca.profile_id = p.id ORDER BY 1)`
+		out.members = `ARRAY(
+			SELECT DISTINCT member_key FROM (
+				SELECT ci.media_item_id AS member_key FROM profile_collection_allowances ca
+				JOIN user_personal_collection_items ci ON ci.user_id = ca.user_id AND ci.collection_id = ca.collection_id
+				WHERE ca.user_id = p.user_id AND ca.profile_id = p.id
+				UNION ALL
+				SELECT 'server:' || sca.collection_id || ':' || lci.media_item_id AS member_key FROM profile_server_collection_allowances sca
+				JOIN library_collections lc ON lc.id = sca.collection_id
+				JOIN library_collection_items lci ON lci.collection_id = sca.collection_id
+				WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.collection_type <> 'smart'
+				UNION ALL
+				SELECT 'server:' || sca.collection_id || ':' || sm.media_item_id AS member_key FROM profile_server_collection_allowances sca
+				JOIN library_collections lc ON lc.id = sca.collection_id
+				JOIN library_collection_smart_members sm
+				  ON sm.collection_id = sca.collection_id
+				 AND sm.rule_generation = lc.smart_rule_generation
+				WHERE sca.user_id = p.user_id AND sca.profile_id = p.id AND lc.collection_type = 'smart'
+			) m ORDER BY 1)`
+	}
+	return out, nil
 }
 
 // widerThan reports whether restored grants anything live does not: a
@@ -227,6 +434,9 @@ func (a accountAuthority) openManager() bool {
 }
 
 func (p profileLimits) looserThan(live profileLimits) bool {
+	if p.smartEvalFailed {
+		return true
+	}
 	if live.pin && !p.pin || p.primary && !live.primary || live.child && !p.child || live.requireAdvisoryAge && !p.requireAdvisoryAge ||
 		live.requestsBlocked && !p.requestsBlocked {
 		return true
@@ -257,7 +467,12 @@ func (p profileLimits) looserThan(live profileLimits) bool {
 		}
 	}
 	return hasOther(p.allowedTitles, live.allowedTitles) || hasOther(p.directTitles, live.directTitles) ||
-		hasOther(p.allowedCollections, live.allowedCollections) || hasOther(p.collectionTitles, live.collectionTitles)
+		hasOther(p.allowedCollections, live.allowedCollections) ||
+		hasOther(p.allowedServerCollections, live.allowedServerCollections) ||
+		hasOther(p.allowedLiveServerCollections, live.allowedLiveServerCollections) ||
+		hasOther(p.allowedServerDefs, live.allowedServerDefs) ||
+		hasOther(p.collectionTitles, live.collectionTitles) ||
+		hasOther(p.evaluatedSmartTitles, live.evaluatedSmartTitles)
 }
 
 // hasOther reports whether restored holds an ID live does not. The lists can
@@ -436,7 +651,8 @@ func inviteePolicies(ctx context.Context, tx pgx.Tx, tables []secretTable, live 
 
 // requestPolicy reads, in tx's database, the request policy of user, whose
 // requests switch is allowed: the server's request settings, its access
-// group's limits, and its own (requests.LayeredPolicy). A table an older
+// group's limits, and its own, with no quota for an admin
+// (requests.LayeredPolicy). A table an older
 // backup does not have counts as unset.
 func requestPolicy(ctx context.Context, tx pgx.Tx, user *models.User, allowed bool) (requests.EffectivePolicy, error) {
 	settings := requests.Settings{GlobalMaxRequests: 5, GlobalWindowDays: 7}
@@ -465,7 +681,7 @@ func requestPolicy(ctx context.Context, tx pgx.Tx, user *models.User, allowed bo
 			group = &g
 		}
 	}
-	return requests.LayeredPolicy(settings, allowed, group, own), nil
+	return requests.LayeredPolicy(settings, allowed, group, own, user.Role == models.RoleAdmin), nil
 }
 
 // optionalRow scans one row of sql into dest in a savepoint: no row, or a

@@ -104,7 +104,9 @@ func (h *PlaybackHandler) loadDirectDeviceV3(ctx context.Context, userID int, de
 	}
 	state, ok, err := h.DirectState.Device(ctx, userID, device)
 	if err != nil {
-		slog.WarnContext(ctx, "direct connection state unavailable; the API host serves the media", logComponentKey, playbackLogValueV3, "error", err)
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "direct connection state unavailable; the API host serves the media", logComponentKey, playbackLogValueV3, "error", err)
+		}
 		return directconn.DeviceDirect{}, false, err //nolint:wrapcheck // Callers only test it.
 	}
 	return state, ok, nil
@@ -128,14 +130,24 @@ func (h *PlaybackHandler) newDirectRequestV3(ctx context.Context, userID int, de
 // withDirectRequestV3 records the request's direct state on ctx. The device is
 // the one the caller named in X-Silo-Device-Id.
 func (h *PlaybackHandler) withDirectRequestV3(ctx context.Context, userID int, requested string) context.Context {
-	retry := keyRetryFromContext(ctx)
-	if retry != nil && retry.direct != nil {
+	return attachDirectRequestV3(ctx, h.readDirectRequestV3(ctx, userID, requested))
+}
+
+// readDirectRequestV3 reads the direct state withDirectRequestV3 records,
+// without recording it.
+func (h *PlaybackHandler) readDirectRequestV3(ctx context.Context, userID int, requested string) *directRequestV3 {
+	if retry := keyRetryFromContext(ctx); retry != nil && retry.direct != nil {
 		// The request runs again (see keyRetryV3) on the state its first run read.
-		return context.WithValue(ctx, directRequestKeyV3{}, retry.direct)
+		return retry.direct
 	}
 	device, _ := ctx.Value(playbackConnectionDeviceContextKey{}).(string)
-	d := h.newDirectRequestV3(ctx, userID, device, requested)
-	if retry != nil {
+	return h.newDirectRequestV3(ctx, userID, device, requested)
+}
+
+// attachDirectRequestV3 records d on ctx, and on a key retry's first run keeps
+// it for the rerun.
+func attachDirectRequestV3(ctx context.Context, d *directRequestV3) context.Context {
+	if retry := keyRetryFromContext(ctx); retry != nil && retry.direct == nil {
 		retry.direct = d
 	}
 	return context.WithValue(ctx, directRequestKeyV3{}, d)

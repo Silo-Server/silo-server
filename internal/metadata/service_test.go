@@ -787,14 +787,6 @@ func (r *fakeFileRepo) UpdateContentIDByObservedRootPath(_ context.Context, fold
 	return updated, replaced, nil
 }
 
-// setRootContent pre-seeds a root path -> content_id mapping for testing.
-func (r *fakeFileRepo) setRootContent(folderID int, rootPath, contentID string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	key := fmt.Sprintf("%d:%s", folderID, rootPath)
-	r.rootContent[key] = contentID
-}
-
 func (r *fakeFileRepo) setGroupFiles(folderID int, groupKeyVersion int, contentGroupKey string, files ...*models.MediaFile) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -950,14 +942,6 @@ func (r *fakeLibraryRepo) Upsert(_ context.Context, contentID string, folderID i
 		r.memberships[key] = firstSeenAt
 	}
 	return nil
-}
-
-func (r *fakeLibraryRepo) hasMembership(contentID string, folderID int) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	key := fmt.Sprintf("%s:%d", contentID, folderID)
-	_, ok := r.memberships[key]
-	return ok
 }
 
 func (r *fakeLibraryRepo) GetFolderIDsForItem(_ context.Context, contentID string) ([]int, error) {
