@@ -108,10 +108,14 @@ function subtitleTrackMatchesSignature(
 function findExactSubtitleSignatureMatch(
   tracks: PlayerSubtitleInfo[],
   signature: PlayerSubtitleTrackSignature | null,
+  currentTrackIndex: number | null | undefined,
 ): number | null {
   if (!signature) return null;
-  const match = tracks.find((track) => subtitleTrackMatchesSignature(track, signature));
-  return match?.index ?? null;
+  const matches = tracks.filter((track) => subtitleTrackMatchesSignature(track, signature));
+  // Tracks with nothing to tell them apart share a signature: keep the one
+  // already chosen rather than jumping to the first.
+  const current = matches.find((track) => track.index === currentTrackIndex);
+  return (current ?? matches[0])?.index ?? null;
 }
 
 function scoreSignatureFallback(
@@ -200,6 +204,8 @@ export interface SubtitleAutoSelectOptions {
   /** Effective subtitle language: null for none set, "" for "no subtitles". */
   preferredLanguage: string | null;
   preferredTrackSignature?: PlayerSubtitleTrackSignature | null;
+  /** The track already chosen; it wins when several match the signature. */
+  currentTrackIndex?: number | null;
   /** Language of the audio track that plays; null or und when unknown. */
   audioLanguage: string | null;
   showForcedSubtitles: boolean;
@@ -229,7 +235,14 @@ function findForcedSubtitleIndex(
  * subtitles. Unknown audio never counts as a match.
  */
 export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): number | null {
-  const { mode, tracks, preferredLanguage, preferredTrackSignature, showForcedSubtitles } = options;
+  const {
+    mode,
+    tracks,
+    preferredLanguage,
+    preferredTrackSignature,
+    currentTrackIndex,
+    showForcedSubtitles,
+  } = options;
   const signature = preferredTrackSignature ?? null;
 
   const playable = tracks.filter((track) => track && isDeliverableSubtitleCodec(track.codec));
@@ -244,7 +257,7 @@ export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): n
       return forcedForAudio();
 
     case "always": {
-      const exactMatch = findExactSubtitleSignatureMatch(playable, signature);
+      const exactMatch = findExactSubtitleSignatureMatch(playable, signature, currentTrackIndex);
       if (exactMatch !== null) return exactMatch;
       if (!preferredLanguage) return null;
       const match = findPreferredSubtitleIndexWithSignature(playable, preferredLanguage, signature);
@@ -252,7 +265,7 @@ export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): n
     }
 
     case "auto": {
-      const exactMatch = findExactSubtitleSignatureMatch(playable, signature);
+      const exactMatch = findExactSubtitleSignatureMatch(playable, signature, currentTrackIndex);
       if (exactMatch !== null) return exactMatch;
       if (preferredLanguage === "") return null;
       if (!preferredSubtitleLang || sameLanguageCode(audioLang, preferredSubtitleLang)) {

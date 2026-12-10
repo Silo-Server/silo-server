@@ -369,4 +369,40 @@ describe("initial subtitle track", () => {
 
     expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1 });
   });
+
+  it("starts on the picked one of two tracks with nothing to tell them apart", () => {
+    const untitled = { codec: "subrip", external: false };
+    const version = {
+      file_id: 7,
+      resolution: "1080p",
+      codec_video: "h264",
+      codec_audio: "aac",
+      hdr: false,
+      container: "mkv",
+      file_size: 1,
+      duration: 1,
+      bitrate: 1,
+      subtitle_tracks: [
+        { ...untitled, index: 2 },
+        { ...untitled, index: 3 },
+      ],
+    } satisfies FileVersion;
+    const props = buildWatchPageProps({
+      request: createWatchRouteRequest({
+        contentId: "movie-1",
+        prePlaySubtitleMode: "explicit",
+        prePlaySubtitleSelection: {
+          source: "embedded",
+          language: "",
+          codec: "subrip",
+          label: "",
+          track_index: 3,
+        },
+      }),
+      item: makeWatchDetail({ versions: [version] }),
+      currentProfile: profile,
+    });
+
+    expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1 });
+  });
 });

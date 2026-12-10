@@ -177,6 +177,7 @@ export function subtitleSelectionEquals(
     left.source === right.source &&
     (left.downloaded_subtitle_id ?? null) === (right.downloaded_subtitle_id ?? null) &&
     (left.external_subtitle_path ?? null) === (right.external_subtitle_path ?? null) &&
+    (left.track_index ?? null) === (right.track_index ?? null) &&
     (left.language ?? "") === (right.language ?? "") &&
     (left.codec ?? "") === (right.codec ?? "") &&
     (left.label ?? "") === (right.label ?? "") &&

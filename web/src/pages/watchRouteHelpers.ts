@@ -199,6 +199,7 @@ function buildInitialSubtitleTrackIndexes({
   subtitleMode,
   preferredSubtitleLanguage,
   preferredSubtitleTrackSignature,
+  pickedSubtitleTrackIndex,
   showForcedSubtitles,
 }: {
   item: WatchDetail;
@@ -206,6 +207,8 @@ function buildInitialSubtitleTrackIndexes({
   subtitleMode: SubtitleMode;
   preferredSubtitleLanguage: string | null;
   preferredSubtitleTrackSignature: PlayerSubtitleTrackSignature | null;
+  /** Catalog index of the track picked on the item page, if any. */
+  pickedSubtitleTrackIndex?: number;
   showForcedSubtitles: boolean;
 }): {
   start: Record<number, number>;
@@ -222,9 +225,13 @@ function buildInitialSubtitleTrackIndexes({
   for (const version of item.versions) {
     // Playback v3 assigns dense combined ordinals with sidecars first and
     // embedded tracks second. Catalog stream indexes are not those ordinals.
+    const catalogTracks = (version.subtitle_tracks ?? []).map((track, catalogIndex) => ({
+      ...track,
+      index: track.index ?? catalogIndex,
+    }));
     const orderedTracks = [
-      ...(version.subtitle_tracks ?? []).filter((track) => track.external),
-      ...(version.subtitle_tracks ?? []).filter((track) => !track.external),
+      ...catalogTracks.filter((track) => track.external),
+      ...catalogTracks.filter((track) => !track.external),
     ];
     const tracks: PlayerSubtitleInfo[] = orderedTracks.map((track, index) => ({
       index,
@@ -235,8 +242,8 @@ function buildInitialSubtitleTrackIndexes({
         track.embedded_title?.trim() ||
         track.file_name?.trim() ||
         track.language?.trim() ||
-        // Matched against a saved track signature, which stores this label in
-        // English, so it is data and is not translated (D44).
+        // Matched against track signatures saved before untitled picks stored
+        // no label. They hold it in English, so it is not translated (D44).
         `Subtitle ${index + 1}`,
       source: track.external ? "external" : "embedded",
       forced: track.forced,
@@ -252,6 +259,11 @@ function buildInitialSubtitleTrackIndexes({
       tracks,
       preferredLanguage: preferredSubtitleLanguage,
       preferredTrackSignature: preferredSubtitleTrackSignature,
+      currentTrackIndex: tracks.find(
+        (track, ordinal) =>
+          track.source === preferredSubtitleTrackSignature?.source &&
+          orderedTracks[ordinal]?.index === pickedSubtitleTrackIndex,
+      )?.index,
       audioLanguage: resolveVersionAudioLanguage(version, selectedAudioTrackIndex),
       showForcedSubtitles,
     });
@@ -362,6 +374,10 @@ export function buildWatchPageProps({
     subtitleMode,
     preferredSubtitleLanguage,
     preferredSubtitleTrackSignature: effectivePreferredSubtitleTrackSignature,
+    pickedSubtitleTrackIndex:
+      request.prePlaySubtitleMode === "explicit"
+        ? requestSubtitleSelection?.track_index
+        : undefined,
     showForcedSubtitles,
   });
 

@@ -89,3 +89,32 @@ describe("resolveSubtitleAutoSelect untagged signatures", () => {
     expect(got).toBe(1);
   });
 });
+
+describe("resolveSubtitleAutoSelect identical untagged tracks", () => {
+  // Two tracks with nothing to tell them apart save the same signature. The
+  // track already chosen breaks the tie, so the second one stays picked.
+  const twin = (index: number): PlayerSubtitleInfo => ({
+    index,
+    language: "",
+    codec: "subrip",
+    label: `Track ${index + 1}`,
+    source: "embedded",
+    url: "",
+  });
+  it.each([
+    [undefined, 0],
+    [1, 1],
+    [5, 0],
+  ])("with current track %j picks %j", (currentTrackIndex, expected) => {
+    const got = resolveSubtitleAutoSelect({
+      mode: "always",
+      tracks: [twin(0), twin(1)],
+      preferredLanguage: "",
+      preferredTrackSignature: { source: "embedded", language: "", codec: "subrip", label: "" },
+      currentTrackIndex,
+      audioLanguage: null,
+      showForcedSubtitles: true,
+    });
+    expect(got).toBe(expected);
+  });
+});
