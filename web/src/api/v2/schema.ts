@@ -41291,7 +41291,7 @@ export interface components {
        */
       id: string;
       /**
-       * @description library plays the movies and episodes of one library; series plays a series' episodes; season plays one season's episodes; library_collection and user_collection play a collection's movies and its series' episodes. Specials play like any other episode
+       * @description library plays the movies and episodes of one library; series plays a series' episodes; season plays one season's episodes; library_collection and user_collection play a collection's movies, its episodes, and the episodes of its series and seasons. Specials play like any other episode
        * @enum {string}
        */
       kind: "library" | "series" | "season" | "library_collection" | "user_collection";
