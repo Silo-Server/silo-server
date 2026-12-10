@@ -1894,8 +1894,9 @@ ordinary localized fields; these members describe it:
 - `pending_translation_language` on the item detail is this profile's
   metadata language when the item's description is not available in it yet.
   It is absent when that language is not a registered
-  `language[-script][-region]` tag (a private-use or extension form), since
-  such a tag can't be a translation target.
+  `language[-script][-region]` tag (a private-use, extension or variant form),
+  since such a tag can't be a translation target. Otherwise it is the stored
+  language tag unchanged, the same key later detail reads use.
   `POST /api/v2/catalog/items/{id}/translate-description` with that value as
   `target_language` queues the translation, and a later detail read carries
   the translated text. Reading the detail queues nothing. `on_view` from

@@ -3,6 +3,8 @@ package aitranslate
 import (
 	"strings"
 
+	"golang.org/x/text/language"
+
 	serverlang "github.com/Silo-Server/silo-server/internal/lang"
 )
 
@@ -32,12 +34,18 @@ var languageNames = map[string]string{
 // key. Other variants fold onto the primary language only when languageNames
 // names it, since LanguageDisplayName then prompts with that name alone. Any
 // other language reaches the model as the full tag, whose script or region
-// decides what it writes (az-Cyrl, pa-Arab), so the tag is kept. Returns "" for
-// invalid or non-linguistic tags.
+// decides what it writes (az-Cyrl, pa-Arab), so the tag is kept, minus a script
+// the language is always written in (hy-Armn is hy). Returns "" for invalid or
+// non-linguistic tags.
 func CanonicalTargetTag(value string) string {
 	tag := serverlang.TranslationTag(value)
 	if tag == "" {
 		return ""
+	}
+	if parsed, err := language.Parse(tag); err == nil {
+		if folded, err := language.SuppressScript.Canonicalize(parsed); err == nil {
+			tag = folded.String()
+		}
 	}
 	lower := strings.ToLower(tag)
 	primary, rest, hasSubtag := strings.Cut(lower, "-")

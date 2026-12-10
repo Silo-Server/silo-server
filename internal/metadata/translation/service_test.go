@@ -569,6 +569,8 @@ func TestTranslationRejectsSyntheticLanguageTags(t *testing.T) {
 	valid := map[string]string{
 		"en": "en", "pt-BR": "pt-BR", "pt_br": "pt-BR", "zh-Hans": "zh-Hans",
 		"es-419": "es-419", "sr-Latn": "sr-Latn", "nb": "nb", "en-GB": "en-GB", "fr-CA": "fr-CA",
+		// Written under the same key the catalog reads them back with.
+		"en-Latn-US": "en-Latn-US", "de-Latn": "de-Latn", "ar-001": "ar-001", "ar_001": "ar-001",
 	}
 	for in, want := range valid {
 		repo, content, locs, chat := newFakeRepo(), seriesContent(), &fakeLocs{}, &upperChat{}

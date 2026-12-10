@@ -465,6 +465,7 @@ func TestEnqueueValidatesTranslationLanguageTags(t *testing.T) {
 		"es-419": "es-419", "sr-Latn": "sr-Latn", "sr-Cyrl": "sr-Cyrl",
 		"nb": "nb", "nn": "nn",
 		"az-Cyrl": "az-Cyrl", "uz-Cyrl": "uz-Cyrl", "pa-Arab": "pa-Arab", "pa-PK": "pa-PK", "yue-Hant": "yue-Hant",
+		"en-Latn-US": "en", "hy-Armn": "hy", "hy-Armn-AM": "hy-AM", "ar-001": "ar", "ar_001": "ar", "en-001": "en",
 	}
 	for in, want := range valid {
 		repo := &recordingRepo{}
@@ -534,5 +535,28 @@ func TestEnqueueCollapsesRegionVariantsAndEnforcesTranslateQuota(t *testing.T) {
 		MediaFileID: 1, Kind: JobKindTranslate, SourceIndex: 0, TargetLanguage: "de", RequestedBy: &uid, QuotaExempt: true,
 	}); err != nil {
 		t.Fatalf("exempt Enqueue(de): %v", err)
+	}
+}
+
+// transcribe_translate also calls the chat model, so it gets the hourly
+// translation cap whenever no transcription quota already bounds it.
+func TestTranscribeTranslateUsesTranslationCapWithoutTranscriptionQuota(t *testing.T) {
+	uid := 42
+	req := JobRequest{MediaFileID: 1, Kind: JobKindTranscribeTranslate, SourceIndex: -1, TargetLanguage: "de", RequestedBy: &uid}
+
+	svc, _ := newQuotaTestService(t, 0, 0)
+	if q := svc.jobQuotaSpec(req); q == nil || q.Kind != JobKindTranslate || q.Limit != defaultTranslateQuotaJobs || q.Period != QuotaPeriodHour {
+		t.Fatalf("no transcription quota: jobQuotaSpec = %+v, want the hourly translation cap", q)
+	}
+
+	svc, _ = newQuotaTestService(t, 0, 5)
+	if q := svc.jobQuotaSpec(req); q == nil || q.Kind != JobKindTranscribe || q.Limit != 5 {
+		t.Fatalf("transcription quota set: jobQuotaSpec = %+v, want the transcription quota", q)
+	}
+
+	exempt := req
+	exempt.QuotaExempt = true
+	if q := svc.jobQuotaSpec(exempt); q != nil {
+		t.Fatalf("exempt requester: jobQuotaSpec = %+v, want nil", q)
 	}
 }

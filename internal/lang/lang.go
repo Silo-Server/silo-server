@@ -117,9 +117,12 @@ func RegisteredTag(value string) string {
 // targets. Unlike CanonicalTag (which preserves private-use subtags, extensions,
 // variants, and unregistered subtags for settings and media metadata), it
 // accepts only registered, non-private-use language[-script][-region] tags
-// (countries plus region 419), folds suppress-scripts (for example en-Latn to
-// en), and rejects undetermined or non-linguistic codes ("und", "mul", "zxx",
-// "mis"). Invalid values return "".
+// (countries and UN M.49 numeric regions such as 001 and 419) and rejects
+// undetermined or non-linguistic codes ("und", "mul", "zxx", "mis"). Invalid
+// values return "". Every tag it accepts canonicalizes exactly as CanonicalTag
+// does, because settings store languages through CanonicalTag and metadata
+// localization reads look rows up by that key; a different form here would
+// write translations nobody reads.
 func TranslationTag(value string) string {
 	value = strings.ReplaceAll(strings.TrimSpace(value), "_", "-")
 	if !translationTagPattern.MatchString(value) {
@@ -141,9 +144,6 @@ func TranslationTag(value string) string {
 	}
 	if region != (language.Region{}) && !isTranslatableRegion(region) {
 		return ""
-	}
-	if canonical, err := language.SuppressScript.Canonicalize(tag); err == nil {
-		tag = canonical
 	}
 	return tag.String()
 }
@@ -196,10 +196,14 @@ func isTranslatableRegion(region language.Region) bool {
 	if region == (language.Region{}) || region.IsPrivateUse() {
 		return false
 	}
-	if region.String() == "419" {
-		return true
+	// Numeric UN M.49 regions are the standard world and macro-region forms
+	// (es-419, and OS locales such as ar-001 and en-001). Alphabetic groups
+	// (EU, UN, EZ, QO) are not language regions.
+	code := region.String()
+	if code[0] >= '0' && code[0] <= '9' {
+		return region.IsGroup()
 	}
-	return region.IsCountry() && !region.IsGroup() && region.String() != "UN" && region.String() != "EZ"
+	return region.IsCountry() && !region.IsGroup() && code != "UN" && code != "EZ"
 }
 
 // bibliographicCodes holds the ISO 639-2/B codes that differ from the 639-2/T

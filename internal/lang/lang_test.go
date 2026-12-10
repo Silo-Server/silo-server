@@ -62,6 +62,11 @@ func TestTranslationTag(t *testing.T) {
 		"nb": "nb", "nn": "nn", "no": "no",
 		"en-US": "en-US", "en_US": "en-US", "en-GB": "en-GB", "fr-CA": "fr-CA",
 		"fil": "fil", "tl": "fil", "iw": "he", "yue": "yue",
+		// Suppress-scripts stay, as in CanonicalTag: settings store en-Latn-US
+		// that way and localization reads use that key.
+		"en-Latn": "en-Latn", "en-Latn-US": "en-Latn-US", "ru-Cyrl": "ru-Cyrl", "pt-Latn-BR": "pt-Latn-BR",
+		// UN M.49 numeric regions, including OS world locales.
+		"ar-001": "ar-001", "ar_001": "ar-001", "en-001": "en-001", "en-150": "en-150",
 	}
 	for in, want := range valid {
 		got := TranslationTag(in)
@@ -70,15 +75,6 @@ func TestTranslationTag(t *testing.T) {
 		}
 		if canon := CanonicalTag(in); got != canon {
 			t.Errorf("TranslationTag(%q) = %q differs from CanonicalTag = %q", in, got, canon)
-		}
-	}
-
-	// Suppress-scripts fold onto their base tag so en-Latn and en share one key.
-	for in, want := range map[string]string{
-		"en-Latn": "en", "en-Latn-US": "en-US", "ru-Cyrl": "ru", "de-Latn-DE": "de-DE",
-	} {
-		if got := TranslationTag(in); got != want {
-			t.Errorf("TranslationTag(%q) = %q, want %q", in, got, want)
 		}
 	}
 
@@ -93,11 +89,11 @@ func TestTranslationTag(t *testing.T) {
 		"en-1234", "en-aaaaa", "en-1996", "ca-ES-valencia", "en-GB-oxendict", "en-GB-oed", "i-klingon",
 		// Extlangs.
 		"en-aaa", "en-fra", "zh-cmn", "zh-yue",
-		// Unknown, private-use, or non-linguistic primary/script/region subtags, plus non-419 macro-regions.
+		// Unknown, private-use, or non-linguistic primary/script/region subtags, plus alphabetic region groups.
 		"zz", "qq", "qaa", "qtz", "und", "und-US", "mul", "zxx", "mis", "root",
 		"en-Qaaa", "en-Abcd", "en-Zinh", "en-Zmth", "en-Zsye", "en-Zsym", "en-Zxxx", "en-Zyyy", "en-Zzzz",
 		"en-AA", "en-QM", "en-XA", "en-XB", "en-ZZ", "en-QO", "en-000", "en-999",
-		"en-001", "en-150", "en-EU", "en-UN",
+		"en-EU", "en-UN", "en-EZ",
 	}
 	for _, in := range rejected {
 		if got := TranslationTag(in); got != "" {

@@ -58,7 +58,7 @@ func QuotaPeriodWindow(period string) time.Duration {
 // the insert is unconditional.
 type JobQuota struct {
 	UserID int
-	Kind   JobKind // JobKindTranslate for translate cap; empty/transcribe for transcription quota
+	Kind   JobKind // JobKindTranslate for the hourly translation cap; otherwise the transcription quota
 	Limit  int
 	Since  time.Time
 	Period string // window name, carried into QuotaExceededError for messages
@@ -121,17 +121,16 @@ func (s *Service) TranscribeQuota(ctx context.Context, userID int, exempt bool) 
 // jobQuotaSpec returns the quota InsertJob must enforce for this request, or
 // nil when none applies: exempt requesters and requests without an attributable
 // user (internal callers) pass through. Transcription kinds use the configured
-// transcription quota; plain translation jobs use a built-in per-user hourly
-// cap so one viewer cannot enqueue unbounded paid translation jobs.
+// transcription quota when an admin set one. Jobs that call the chat model
+// (translate, and transcribe_translate without a transcription quota) use a
+// built-in per-user hourly cap so one viewer cannot enqueue unbounded paid
+// translation jobs.
 func (s *Service) jobQuotaSpec(req JobRequest) *JobQuota {
 	if req.QuotaExempt || req.RequestedBy == nil {
 		return nil
 	}
-	if req.Kind.IsTranscribe() {
-		cfg := s.config()
-		if cfg.TranscribeQuotaJobs <= 0 {
-			return nil
-		}
+	cfg := s.config()
+	if req.Kind.IsTranscribe() && cfg.TranscribeQuotaJobs > 0 {
 		return &JobQuota{
 			UserID: *req.RequestedBy,
 			Kind:   JobKindTranscribe,
@@ -140,7 +139,7 @@ func (s *Service) jobQuotaSpec(req JobRequest) *JobQuota {
 			Period: cfg.TranscribeQuotaPeriod,
 		}
 	}
-	if req.Kind == JobKindTranslate {
+	if req.Kind == JobKindTranslate || req.Kind == JobKindTranscribeTranslate {
 		return &JobQuota{
 			UserID: *req.RequestedBy,
 			Kind:   JobKindTranslate,

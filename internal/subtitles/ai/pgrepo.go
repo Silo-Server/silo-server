@@ -50,15 +50,16 @@ const transcribeQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	AND kind IN ('transcribe', 'transcribe_translate')
 	AND NOT (status IN ('failed', 'cancelled') AND progress = 0)`
 
-// translateQuotaCountSQL counts a user's quota-consuming translate jobs.
-// Unlike transcription, user-canceled translate jobs still count even at
-// progress 0 so a caller cannot enqueue, wait for the first billed LLM batch
-// to start, cancel, and repeat without advancing the cap; only server-side
-// failures before any progress are excluded.
+// translateQuotaCountSQL counts a user's jobs that call the chat model. Progress
+// moves only after a whole batch succeeds, and the translator can make several
+// billed calls on the first batch before it fails or the user cancels, so
+// failed and canceled jobs count at any progress. The one exception is a job
+// the runner canceled before it started (a shutdown or drain with the job
+// still queued), which reached no provider; $3 is that persisted message.
 const translateQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	WHERE requested_by = $1 AND created_at >= $2
-	AND kind = 'translate'
-	AND NOT (status = 'failed' AND progress = 0)`
+	AND kind IN ('translate', 'transcribe_translate')
+	AND NOT (status = 'cancelled' AND error_message = $3)`
 
 // transcribeQuotaLockNamespace and translateQuotaLockNamespace partition
 // advisory locks so per-user job caps cannot collide with each other or with
@@ -88,9 +89,11 @@ func (r *PgJobRepository) InsertJob(ctx context.Context, job *Job, quota *JobQuo
 
 	lockNS := transcribeQuotaLockNamespace
 	countSQL := transcribeQuotaCountSQL
+	countArgs := []any{quota.UserID, quota.Since}
 	if quota.Kind == JobKindTranslate {
 		lockNS = translateQuotaLockNamespace
 		countSQL = translateQuotaCountSQL
+		countArgs = append(countArgs, storedCancelledBeforeStart)
 	}
 
 	// Serialize check-and-insert per user so concurrent requests cannot race
@@ -100,7 +103,7 @@ func (r *PgJobRepository) InsertJob(ctx context.Context, job *Job, quota *JobQuo
 		return fmt.Errorf("acquire subtitle ai quota lock: %w", err)
 	}
 	var used int
-	if err := tx.QueryRow(ctx, countSQL, quota.UserID, quota.Since).Scan(&used); err != nil {
+	if err := tx.QueryRow(ctx, countSQL, countArgs...).Scan(&used); err != nil {
 		return fmt.Errorf("count subtitle ai jobs for quota: %w", err)
 	}
 	if used >= quota.Limit {
