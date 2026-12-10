@@ -454,16 +454,23 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 		}()
 	}
 
-	// stop lets the started items finish and keeps the changes of those
-	// that succeeded, including results nobody has read yet.
+	// stop lets the started items finish and evicts the rails of those that
+	// succeeded, including results nobody has read yet. No library-wide
+	// notice follows an early return, so the rails go before the item
+	// notices that make clients reload.
 	stop := func() {
 		wg.Wait()
 		close(results)
+		var refreshed []string
 		for itemResult := range results {
 			if itemResult.err == nil {
+				refreshed = append(refreshed, itemResult.contentID)
 				changes.add(itemResult.contentID)
-				e.publishCatalogItemChanged(ctx, result.LibraryID, itemResult.contentID)
 			}
+		}
+		changes.flush(ctx)
+		for _, contentID := range refreshed {
+			e.publishCatalogItemChanged(ctx, result.LibraryID, contentID)
 		}
 	}
 
@@ -508,6 +515,8 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 	}
 
 	wg.Wait()
+	// A full refresh goes on to unmatched items, which can take minutes.
+	changes.flush(ctx)
 	return nil
 }
 
@@ -539,7 +548,8 @@ func (e *LibraryRefreshExecutor) refreshItemsWithoutIDs(
 			continue
 		}
 
-		if refreshedID, err := e.refreshUnmatchedItem(ctx, libraryID, contentID, audiobooks[contentID]); err != nil {
+		refreshedID, err := e.refreshUnmatchedItem(ctx, libraryID, contentID, audiobooks[contentID])
+		if err != nil {
 			slog.WarnContext(ctx, "library refresh: item refresh failed", "component", "adminjob",
 				"library_id", libraryID, "content_id", contentID, "error", err)
 			result.PipelineFailed++
@@ -548,8 +558,10 @@ func (e *LibraryRefreshExecutor) refreshItemsWithoutIDs(
 			// A cached rail still holds the listed ID when the refresh
 			// resolved another one.
 			changes.add(refreshedID, contentID)
+		}
+		changes.flushIfDue(ctx)
+		if err == nil {
 			e.publishCatalogItemChanged(ctx, libraryID, refreshedID)
-			changes.flushIfDue(ctx)
 		}
 		askedProvider = askedProvider || !audiobooks[contentID]
 		advance("Refreshing unmatched items")
