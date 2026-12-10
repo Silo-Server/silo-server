@@ -524,6 +524,51 @@ func TestArtworkViewTierAndAuthority(t *testing.T) {
 	}
 }
 
+// A season whose folders sit in two roots, one of them unmounted (nothing exists
+// under it, though the catalog still lists its episode), cannot say its poster
+// is gone: the unmounted folder may hold it, or one that outranks the mounted
+// folder's. The slot reads unknown whether the mounted folder's NFOs parse or
+// it holds a poster. A season whose folders are all there reads known and empty.
+func TestSeasonArtworkViewUnmountedFolder(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		mountOther bool
+		poster     bool
+		wantKnown  bool
+	}{
+		{"all_mounted_no_poster", true, false, true},
+		{"one_unmounted_nfos_parse_in_the_other", false, false, false},
+		{"one_unmounted_poster_in_the_other", false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := t.TempDir()
+			mounted := filepath.Join(base, "a", "Show")
+			other := filepath.Join(base, "b", "Show")
+			e1 := filepath.Join(mounted, "Season 01", "Show S01E01.mkv")
+			e2 := filepath.Join(other, "Season 01", "Show S01E02.mkv")
+			writeFile(t, e1, "video")
+			writeFile(t, filepath.Join(mounted, "tvshow.nfo"), `<tvshow><title>Show</title></tvshow>`)
+			writeFile(t, filepath.Join(mounted, "Season 01", "season.nfo"), `<season><title>One</title></season>`)
+			if tc.mountOther {
+				writeFile(t, e2, "video")
+			}
+			if tc.poster {
+				writeFile(t, filepath.Join(mounted, "Season 01", "poster.jpg"), "poster")
+			}
+			seasonDirs := []string{filepath.Join(mounted, "Season 01"), filepath.Join(other, "Season 01")}
+			views := NewProvider().SeasonArtworkViews(context.Background(), metadata.SeasonsRequest{
+				ContentType:          typeSeries,
+				SeriesRootPaths:      []string{mounted, other},
+				ShowFilePaths:        []string{e1, e2},
+				SeasonDirectoryPaths: map[int][]string{1: seasonDirs},
+			})
+			if slot := views[1][metadata.ArtworkSlotPoster]; slot.Known != tc.wantKnown {
+				t.Errorf("poster slot = %+v, want Known %t", slot, tc.wantKnown)
+			}
+		})
+	}
+}
+
 // A season poster or episode still whose NFO names a first image that cannot be
 // examined (a path under a regular file fails with ENOTDIR) and then one that
 // resolves takes the second, as an item does: the slot is known and the second

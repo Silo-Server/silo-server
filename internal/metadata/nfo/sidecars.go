@@ -2,7 +2,9 @@ package nfo
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -121,6 +123,8 @@ func seasonPosterNames(seasonNumber int) []string {
 // GetSeasons runs for each requested season, with the poster's name tier and
 // whether it was read cleanly. A show or season NFO that cannot be read leaves
 // an empty poster slot unknown, because it may be the one that names the art.
+// So does a season folder that holds none of the show's cataloged files (an
+// unmounted share), whichever other folder answered.
 func (p *Provider) SeasonArtworkViews(ctx context.Context, req metadata.SeasonsRequest) map[int]metadata.LocalArtworkView {
 	if (req.ContentType != "" && req.ContentType != typeSeries) || len(req.SeasonDirectoryPaths) == 0 {
 		return nil
@@ -133,6 +137,17 @@ func (p *Provider) SeasonArtworkViews(ctx context.Context, req metadata.SeasonsR
 	for number, dirs := range req.SeasonDirectoryPaths {
 		dirs = compactNFOPaths(dirs)
 		_, _, seasonErr := parseSeasonSidecar(ctx, lookup, dirs, req.ShowFilePaths, number)
+		// A season folder that lost its media (an unmounted share) says nothing
+		// about the season's art, and the NFO reads above drop its error once an
+		// NFO parses in another folder. As for an item (itemMediaMissing), a
+		// permission problem means the share is there.
+		lostMedia := func(check func(dir string, files []string) error) bool {
+			return slices.ContainsFunc(dirs, func(dir string) bool {
+				err := check(dir, req.ShowFilePaths)
+				return err != nil && !errors.Is(err, fs.ErrPermission)
+			})
+		}
+		unmounted := lostMedia(lookup.folderMedia)
 		mark := finder.faultMark()
 		slot := metadata.LocalArtworkSlot{}
 		var origin string
@@ -149,10 +164,16 @@ func (p *Provider) SeasonArtworkViews(ctx context.Context, req metadata.SeasonsR
 				origin = showPath
 			}
 		}
+		// A share that dropped while the walk ran showed it the empty
+		// mountpoint, so the media is checked again from the filesystem, as the
+		// item view does after its walk.
+		unmounted = unmounted || lostMedia(confirmMounted)
 		// A fault in the sidecar walk leaves the slot unknown, since a name it
 		// could not reach may outrank the poster. A fault in an NFO reference
-		// does so only when no reference resolved, as for an item.
-		slot.Known = !walked && (poster != "" || (!finder.faultedSince(mark) && showErr == nil && seasonErr == nil))
+		// does so only when no reference resolved, as for an item. A folder that
+		// lost its media does so whatever the walk found, since the poster that
+		// outranks it may be there.
+		slot.Known = !unmounted && !walked && (poster != "" || (!finder.faultedSince(mark) && showErr == nil && seasonErr == nil))
 		if poster != "" {
 			slot.Candidates = []metadata.LocalArtworkCandidate{{Source: poster, Tier: tier, Origin: origin}}
 		}

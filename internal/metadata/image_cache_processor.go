@@ -1617,9 +1617,9 @@ func localImagePathWithinRoots(path string, roots []string) bool {
 // Lstat and its open. It is nil outside tests.
 var testHookBeforeLocalImageOpen func(path string)
 
-// errLocalImageChanged is the transient failure for a leaf that is not the
-// file Lstat saw: it is not one of the texts isStableProviderImageFailure
-// parks, so the job retries.
+// errLocalImageChanged is the transient failure for a leaf whose type, size or
+// modification time is not what Lstat saw: it is not one of the texts
+// isStableProviderImageFailure parks, so the job retries.
 func errLocalImageChanged(path string) error {
 	return fmt.Errorf("local image read failed: file changed while it was opened: %s", path)
 }
@@ -1671,8 +1671,10 @@ func readLocalImageFile(path string, root *os.Root, rel string) ([]byte, error) 
 		return nil, classify(err)
 	}
 	// Reject unless the opened handle is a regular file of the size and time
-	// the Lstat above saw, so a leaf swapped between the two cannot be read
-	// instead. The Lstat said regular, so any other handle is a swap.
+	// the Lstat above saw. That detects a change of file type, size or
+	// modification time between the two; it does not prove the handle is the
+	// file Lstat saw, and a replacement of the same size and time passes. The
+	// Lstat said regular, so any other handle means the leaf changed.
 	if !stat.Mode().IsRegular() || stat.Size() != info.Size() || !stat.ModTime().Equal(info.ModTime()) {
 		return nil, errLocalImageChanged(path)
 	}
