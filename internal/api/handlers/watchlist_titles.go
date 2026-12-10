@@ -306,7 +306,7 @@ func (h *PersonalDataHandler) WatchlistTitleOff(ctx context.Context, viewer Pers
 // WatchlistMembership reports which titles and which library items are on
 // the viewer's watchlist: titles by any TMDB ID their entry has held or by a
 // library item of theirs on the library watchlist, items through the library
-// watchlist. It makes four reads whatever the page size.
+// watchlist. It makes at most five reads whatever the page size.
 func (h *PersonalDataHandler) WatchlistMembership(ctx context.Context, viewer PersonalListViewer, keys []watchlist.TitleKey, itemIDs []string) (map[watchlist.TitleKey]bool, map[string]bool, error) {
 	titles, err := h.titlesOrError()
 	if err != nil {

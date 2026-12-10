@@ -77,4 +77,13 @@ func TestOnLibraryWatchlistFindsTheTitlesLibraryItemDB(t *testing.T) {
 	if !on[onKey] || on[offKey] {
 		t.Fatalf("after the add: on = %v, want only %v", on, onKey)
 	}
+
+	// An item in a library the viewer can no longer open does not count.
+	viewer.Access = catalog.AccessFilter{UserID: user, ProfileID: profile, AllowedLibraryIDs: []int{}}
+	if on, err = titles.OnLibraryWatchlist(ctx, viewer, keys); err != nil {
+		t.Fatal(err)
+	}
+	if on[onKey] {
+		t.Fatalf("without library access: on = %v, want none", on)
+	}
 }

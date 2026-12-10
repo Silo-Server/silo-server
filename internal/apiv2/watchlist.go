@@ -2,8 +2,10 @@ package apiv2
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -159,37 +161,66 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 	if p != nil {
 		return nil, p
 	}
-	if p := reg.withdrawWatchlistItemRequests(ctx, string(in.ItemID)); p != nil {
+	itemID := string(in.ItemID)
+	withdraw, p := reg.watchlistItemWithdrawal(ctx, viewer, itemID)
+	if p != nil {
 		return nil, p
 	}
-	if err := reg.deps.PersonalLists.RemoveFromWatchlist(ctx, viewer, string(in.ItemID)); err != nil {
+	if p := withdraw(); p != nil {
+		return nil, p
+	}
+	if err := reg.deps.PersonalLists.RemoveFromWatchlist(ctx, viewer, itemID); err != nil {
 		return nil, serviceProblem(err)
+	}
+	// An add of the same title can request between the first withdrawal and
+	// the removal; with the entry gone, withdrawing again leaves no request
+	// behind, as the title delete does.
+	if _, found, err := reg.deps.PersonalLists.GetWatchlistEntry(ctx, viewer, itemID); err == nil && !found {
+		if p := withdraw(); p != nil {
+			return nil, p
+		}
 	}
 	return nil, nil
 }
 
-// withdrawWatchlistItemRequests withdraws the request the watchlist made for
-// a library item's title before the item leaves the watchlist, as removing
-// the title does: a title held only above the viewer's playback quality limit
-// is on the library watchlist with a request. It goes first so a failure
-// leaves the entry for a retry.
-func (reg *Registry) withdrawWatchlistItemRequests(ctx context.Context, itemID string) *Problem {
+// watchlistItemWithdrawal returns what withdraws the request the watchlist
+// made for a library item's title, as removing the title does: a title held
+// only above the viewer's playback quality limit is on the library watchlist
+// with a request. It withdraws nothing for an item that is not on the
+// viewer's watchlist, so removing it stays a no-op. The removal runs the
+// withdrawal first so a failure leaves the entry for a retry.
+func (reg *Registry) watchlistItemWithdrawal(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (func() *Problem, *Problem) {
+	none := func() *Problem { return nil }
 	if reg.deps.WatchlistTitles == nil || reg.deps.WatchlistRequests == nil {
-		return nil
+		return none, nil
+	}
+	_, found, err := reg.deps.PersonalLists.GetWatchlistEntry(ctx, viewer, itemID)
+	var apiErr *handlers.APIError
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+		// An item the viewer can no longer see still comes off the watchlist.
+		return none, nil
+	}
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	if !found {
+		return none, nil
 	}
 	mediaType, tmdbIDs, err := reg.deps.WatchlistTitles.WatchlistItemTitle(ctx, itemID)
 	if err != nil {
-		return serviceProblem(err)
+		return nil, serviceProblem(err)
 	}
 	if len(tmdbIDs) == 0 {
-		return nil
+		return none, nil
 	}
 	rv, p := lifecycleViewer(ctx)
 	if p != nil {
-		return p
+		return nil, p
 	}
-	if err := reg.withdrawWatchlistRequests(ctx, rv, mediaType, tmdbIDs); err != nil {
-		return requestProblem(err)
-	}
-	return nil
+	return func() *Problem {
+		if err := reg.withdrawWatchlistRequests(ctx, rv, mediaType, tmdbIDs); err != nil {
+			return requestProblem(err)
+		}
+		return nil
+	}, nil
 }

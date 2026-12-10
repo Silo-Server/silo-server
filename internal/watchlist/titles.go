@@ -430,8 +430,8 @@ func (s *Titles) PromoteProfile(ctx context.Context, v Viewer) ([]string, error)
 // OnLibraryWatchlist reports which titles have a library item, matched by
 // TMDB ID, on the viewer's library watchlist. A request card for a title held
 // only above the viewer's playback quality limit carries no library item, so
-// it learns its membership this way. It makes two reads whatever the number of
-// keys.
+// it learns its membership this way. Only items the viewer may open count. It
+// makes at most three reads whatever the number of keys.
 func (s *Titles) OnLibraryWatchlist(ctx context.Context, v Viewer, keys []TitleKey) (map[TitleKey]bool, error) {
 	out := map[TitleKey]bool{}
 	if s.catalog == nil || s.storeFor == nil || len(keys) == 0 {
@@ -454,12 +454,24 @@ func (s *Titles) OnLibraryWatchlist(ctx context.Context, v Viewer, keys []TitleK
 		return nil, fmt.Errorf("opening user store for watchlist membership: %w", err)
 	}
 	onItems, err := store.ListWatchlistByMediaItems(ctx, v.ProfileID, itemIDs)
+	if err != nil || len(onItems) == 0 {
+		return out, err
+	}
+	// Only items the viewer may still open count, as the library watchlist
+	// and the title delete see them.
+	listed := make([]string, 0, len(onItems))
+	for id, on := range onItems {
+		if on {
+			listed = append(listed, id)
+		}
+	}
+	accessible, err := s.catalog.EnsureAccessibleIDs(ctx, listed, v.Access)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("checking access to watchlisted library items: %w", err)
 	}
 	for i, k := range keys {
 		for _, id := range matches[int64(i)] {
-			if onItems[id] {
+			if onItems[id] && accessible[id] {
 				out[k] = true
 			}
 		}

@@ -53,6 +53,10 @@ type WatchlistTitles interface {
 	AddWatchlistTitle(ctx context.Context, userID int, profileID string, title WatchlistTitle, addedAt time.Time, request bool) (bool, error)
 	// RemoveWatchlistTitle takes the profile's entry for the title off.
 	RemoveWatchlistTitle(ctx context.Context, userID int, profileID string, title WatchlistTitle) error
+	// WithdrawLibraryItemRequest withdraws the request the profile's
+	// watchlist made for a library item's title, before the item leaves the
+	// watchlist.
+	WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string) error
 	// RequestQueuedWatchlistTitles applies watchlist requests, in order, to
 	// the listed titles, so a title a request quota refused at import is
 	// requested on a later run.
@@ -412,6 +416,14 @@ func (s *Service) listTitlesSince(ctx context.Context, conn Connection, b listBi
 func (s *Service) removeLocalListItem(ctx context.Context, store userstore.UserStore, conn Connection, b listBinding, state ListItemState) error {
 	title, ok := watchlistTitleFromListItemID(state.MediaItemID)
 	if !ok {
+		// A library item can carry a watchlist request too (a title held only
+		// above the viewer's playback quality limit); it goes first, as for a
+		// title, so a failure leaves the item for the next run.
+		if titles := s.watchlistTitles(b); titles != nil {
+			if err := titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, state.MediaItemID); err != nil {
+				return err
+			}
+		}
 		return b.localRemove(ctx, store, conn.ProfileID, state.MediaItemID)
 	}
 	titles := s.watchlistTitles(b)

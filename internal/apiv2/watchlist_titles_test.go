@@ -12,6 +12,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 )
 
@@ -279,24 +280,36 @@ func TestAddWatchlistTitleInLibraryRequestsOnlyWhenNotAvailableToTheViewer(t *te
 // Removing a library item from the watchlist withdraws the request the
 // watchlist made for its title, as removing the title does: a title held only
 // above the viewer's playback quality limit sits on the library watchlist
-// with a request.
+// with a request. Removing an item that is not there changes nothing.
 func TestDeleteWatchlistItemWithdrawsItsWatchlistRequest(t *testing.T) {
-	titles := &fakeWatchlistTitles{itemTitles: map[string]watchlist.TitleKey{"movie:heat": {MediaType: "movie", TMDBID: 949}}}
+	titles := &fakeWatchlistTitles{itemTitles: map[string]watchlist.TitleKey{
+		"series:c":     {MediaType: "series", TMDBID: 949},
+		"series:other": {MediaType: "series", TMDBID: 950},
+	}}
 	reqs := &fakeWatchlistRequests{}
-	h := newTestHandler(t, watchlistTitlesDeps(titles, reqs))
-	if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/movie:heat", "", viewerHeaders()); rec.Code != http.StatusNoContent {
+	lists := &fakePersonalLists{watchlist: watchlistRows()}
+	deps := watchlistTitlesDeps(titles, reqs)
+	deps.PersonalLists = lists
+	h := newTestHandler(t, deps)
+
+	if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/series:c", "", viewerHeaders()); rec.Code != http.StatusNoContent {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
-	if !slices.Equal(reqs.withdrawn, []int{949}) {
-		t.Fatalf("withdrawn = %v, want [949]", reqs.withdrawn)
+	if !slices.Contains(reqs.withdrawn, 949) {
+		t.Fatalf("withdrawn = %v, want 949", reqs.withdrawn)
+	}
+	if slices.ContainsFunc(lists.watchlist, func(e userstore.WatchlistEntry) bool { return e.MediaItemID == "series:c" && e.ProfileID == "p-owner" }) {
+		t.Fatal("series:c is still on the watchlist")
 	}
 
-	// An item that is no movie or series has no request to withdraw.
+	// Not on the watchlist: no request or follow is touched.
 	reqs.withdrawn = nil
-	if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/book:dune", "", viewerHeaders()); rec.Code != http.StatusNoContent {
-		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	for _, item := range []string{"series:other", "series:c"} {
+		if rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/"+item, "", viewerHeaders()); rec.Code != http.StatusNoContent {
+			t.Fatalf("%s: %d %s", item, rec.Code, rec.Body.String())
+		}
 	}
 	if len(reqs.withdrawn) != 0 {
-		t.Fatalf("withdrawn = %v, want none", reqs.withdrawn)
+		t.Fatalf("withdrawn = %v, want none for items not on the watchlist", reqs.withdrawn)
 	}
 }

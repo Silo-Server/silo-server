@@ -3,6 +3,7 @@ package watchsync
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -52,6 +53,9 @@ type titlesStub struct {
 	// promotedTVDB marks titles promoted onto a library item that shares
 	// only their TVDB ID, which sync knows from the title's row.
 	promotedTVDB map[int]bool
+	// withdrawnItems holds the library items whose watchlist request a
+	// removal withdrew.
+	withdrawnItems []string
 	// addErr fails adding the titles with these TMDB IDs, after keeping
 	// the entry when addKeeps is set.
 	addErr   map[int]error
@@ -82,6 +86,11 @@ func (s *titlesStub) AddWatchlistTitle(_ context.Context, _ int, _ string, title
 
 func (s *titlesStub) RemoveWatchlistTitle(_ context.Context, _ int, _ string, title WatchlistTitle) error {
 	delete(s.entries, title.TMDBID)
+	return nil
+}
+
+func (s *titlesStub) WithdrawLibraryItemRequest(_ context.Context, _ int, _ string, itemID string) error {
+	s.withdrawnItems = append(s.withdrawnItems, itemID)
 	return nil
 }
 
@@ -393,4 +402,35 @@ func listItemStateOf(repo *serviceFakeRepo, mediaItemID string) *ListItemState {
 		}
 	}
 	return nil
+}
+
+// A provider dropping a library item from its watchlist withdraws the request
+// the watchlist made for the item's title, as removing it in Silo does: a
+// title held only above the viewer's playback quality limit can sit on the
+// library watchlist with a request.
+func TestServiceWatchlistRemovalOfALibraryItemWithdrawsItsRequest(t *testing.T) {
+	store, repo, conn := favoriteImportFixture(t)
+	conn.ImportWatchlistEnabled, conn.SyncWatchlistRemovalsEnabled = true, true
+	ctx := context.Background()
+	if _, err := store.AddToWatchlistAt(ctx, conn.ProfileID, testMovieMediaID, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	repo.listItemStates = append(repo.listItemStates, ListItemState{
+		ConnectionID: conn.ID, ListKind: ListKindWatchlist, MediaItemID: testMovieMediaID, Kind: "movie",
+		ProviderItemKey: testMovieProviderItemKey, RemotePresent: true, LocalPresent: true,
+	})
+	titles := &titlesStub{entries: map[int]time.Time{}}
+	service := NewService(repo, NewRegistry()).
+		WithMatcher(matchedMatcherStub{mediaItemID: testMovieMediaID}).
+		WithUserStoreProvider(staticStoreProvider{store: store})
+	service.SetWatchlistTitles(titles)
+	if _, err := service.importList(ctx, conn, ServerConfig{}, &watchlistBatchProviderStub{}, service.watchlistBinding()); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := store.InWatchlist(ctx, conn.ProfileID, testMovieMediaID); err != nil || on {
+		t.Fatalf("library item still on the watchlist: %v, %v", on, err)
+	}
+	if !slices.Equal(titles.withdrawnItems, []string{testMovieMediaID}) {
+		t.Fatalf("withdrawn = %v, want [%s]", titles.withdrawnItems, testMovieMediaID)
+	}
 }

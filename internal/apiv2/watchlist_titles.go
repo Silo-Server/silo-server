@@ -143,7 +143,7 @@ func registerWatchlistTitles(reg *Registry) {
 	})
 
 	add := humaOp(http.MethodPut, Prefix+"/watchlist/titles/{media_type}/{tmdb_id}", opAddWatchlistTitle, "watchlist",
-		"Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID. When watchlist requests apply, a title still requestable for the viewer is requested or followed: one outside the library, or one held only above the viewer's playback quality limit. Automatic retries are unsafe because provider, refresh and request effects are not change-gated.")
+		"Add a title to the acting profile's watchlist. A title the library has goes onto the library watchlist; otherwise it is kept by TMDB ID. When watchlist requests apply, a title outside the library is requested, or its open request followed; a library title held only above the viewer's playback quality limit is requested only while it has no open request. Automatic retries are unsafe because provider, refresh and request effects are not change-gated.")
 	add.Errors = []int{http.StatusNotFound, http.StatusConflict}
 	Register(reg, Operation{Operation: add, Class: ClassProfileScoped, ServiceBacked: true, DemoRestricted: true, RetrySafety: RetrySafetyNonRetryable}, reg.addWatchlistTitle)
 
@@ -441,9 +441,11 @@ func watchlistMarksOf(results []RequestMediaResult) []watchlistMark {
 	return marks
 }
 
-// markInWatchlist sets in_watchlist on a page of results from two reads: the
-// watchlist titles by TMDB ID, and the library watchlist by catalog item. A
-// failure is logged and leaves the flags false; it never fails the page.
+// markInWatchlist sets in_watchlist on a page of results: the watchlist titles
+// by TMDB ID, the library watchlist by catalog item, and, for a result
+// without its catalog item (held only above the viewer's playback quality
+// limit), the library watchlist through the title's library item. A failure
+// is logged and leaves the flags false; it never fails the page.
 func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark) {
 	if reg.deps.WatchlistTitles == nil || len(marks) == 0 {
 		return

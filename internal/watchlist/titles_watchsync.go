@@ -195,6 +195,20 @@ func (t syncTitles) RequestQueuedWatchlistTitles(ctx context.Context, userID int
 	return nil
 }
 
+// WithdrawLibraryItemRequest withdraws the request the profile's watchlist
+// made for a library item's title, under every TMDB ID the item has carried,
+// before sync takes the item off the library watchlist.
+func (t syncTitles) WithdrawLibraryItemRequest(ctx context.Context, userID int, profileID string, itemID string) error {
+	if t.requests == nil {
+		return nil
+	}
+	mediaType, ids, err := t.titles.ItemTMDBIDs(ctx, itemID)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	return t.requests.WithdrawWatchlistTitle(ctx, userID, profileID, mediaType, ids)
+}
+
 // RemoveWatchlistTitle takes the profile's entry for the title off, the way
 // removing it by hand does: the request goes first, under every TMDB ID the
 // title has held, since a request keeps the ID it was made under. A failed

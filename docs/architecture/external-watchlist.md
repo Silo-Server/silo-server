@@ -307,9 +307,11 @@ kept. Promotion on library reads does not depend on that gate.
   has no such title or it is above the ceiling. If exactly one library item the
   viewer can see has the title, it goes onto the library watchlist through the
   normal add and the response carries `item_id`. Otherwise the entry is saved.
-  Watchlist requests apply to a saved entry, and to a library title that is
-  still requestable for the viewer because every copy is above their playback
-  quality limit (see
+  Watchlist requests apply to a saved entry. A library title whose every copy
+  is above the viewer's playback quality limit is requested too, but only
+  while it has no open request: the request state reports an open request
+  before availability, so the add cannot tell a title the viewer may play
+  from one they may not, and follows neither (see
   [Media requests](media-requests.md#in-the-library)). Request cards report
   such a title as in the watchlist through its library item's entry.
 - `DELETE /api/v2/watchlist/titles/{media_type}/{tmdb_id}`
