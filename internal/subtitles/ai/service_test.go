@@ -294,6 +294,38 @@ func (n *recordingNotifier) TranslationFailed(_ context.Context, _ string, _ int
 	n.events = append(n.events, notifierEvent{kind: "failed", message: message})
 }
 
+func TestRunTranscribeTreatsUndeterminedLanguageAsDetection(t *testing.T) {
+	transcriber := &chunkedTranscriber{
+		detected: "en",
+		chunks:   [][]SubtitleCue{{testCue(0, "hello")}},
+	}
+	store := &recordingSubtitleStore{}
+	svc := newRunTranscribeServiceWithFile(
+		&recordingRepo{}, nil, transcriber, store, nil, Config{},
+		&models.MediaFile{
+			ID:          10,
+			FilePath:    "/media/movie.mkv",
+			Duration:    60,
+			AudioTracks: []models.AudioTrack{{Language: "und", Default: true}},
+		},
+	)
+
+	svc.runTranscribe(t.Context(), &Job{
+		ID:             7,
+		MediaFileID:    10,
+		Kind:           JobKindTranscribe,
+		SourceIndex:    -1,
+		SourceLanguage: "und",
+	})
+
+	if got := transcriber.lastReq.LanguageHint; got != "" {
+		t.Fatalf("ASR language hint = %q, want detection", got)
+	}
+	if len(store.stored) != 1 || store.stored[0].Language != "en" {
+		t.Fatalf("stored subtitles = %#v, want detected language en", store.stored)
+	}
+}
+
 func TestRunTranscribeTranslateStreamingFailureStoresTranscript(t *testing.T) {
 	var trace []string
 	transcriber := &chunkedTranscriber{
