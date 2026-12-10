@@ -134,7 +134,7 @@ func WalkChildren(data []byte, fn func(id uint64, payload []byte) bool) bool {
 			return false
 		}
 		raw, sizeLen, ok := ReadVint(data[idLen:], false)
-		if !ok {
+		if !ok || raw == (uint64(1)<<(7*sizeLen))-1 {
 			return false
 		}
 		start := idLen + sizeLen

@@ -789,13 +789,25 @@ func TestReadMatroskaRejectsTinyElementPadding(t *testing.T) {
 		// 400 BlockGroups each carrying 60 ReferencePriority children + 1 Block
 		// = 24,800 child elements (> maxClusterChildren=20,000), which must fail
 		// within the single-cluster budget rather than multiplying by 64.
-		refPrio := bytes.Repeat([]byte{byte(idReferencePriority), 0x81, 0x00}, 60)
+		refPrio := bytes.Repeat([]byte{byte(matroska.IDReferencePriority), 0x81, 0x00}, 60)
 		blk := el(idBlock, []byte{0x80 | byte(videoTrack)}, ts[:], []byte{0}, []byte{0x01})
 		bg := el(idBlockGroup, refPrio, blk)
 		cl := singleClusterFile(cluster(0, bytes.Repeat(bg, 400)))
 		r := &voidPaddingReader{prefix: cl, maxReads: maxClusterChildren + 500}
 		if _, err := ReadMatroska(r, r.size()); !errors.Is(err, ErrIncompleteIndex) {
 			t.Fatalf("err = %v (reads=%d), want ErrIncompleteIndex", err, r.reads)
+		}
+	})
+
+	t.Run("spec block group children aren't padding", func(t *testing.T) {
+		// A muxer may write Slices (or a CRC-32) in every BlockGroup; more
+		// such groups than maxClusterNonBlockChildren in one cluster are
+		// still a valid cluster.
+		blk := el(idBlock, []byte{0x80 | byte(videoTrack)}, ts[:], []byte{0}, []byte{0x01})
+		bg := el(idBlockGroup, el(matroska.IDCRC32, []byte{0, 0, 0, 0}), el(matroska.IDSlices), blk)
+		f := singleClusterFile(cluster(0, bytes.Repeat(bg, 2*maxClusterNonBlockChildren)))
+		if _, err := ReadMatroska(bytes.NewReader(f), int64(len(f))); err != nil {
+			t.Fatalf("err = %v, want the cluster indexed", err)
 		}
 	})
 }

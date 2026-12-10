@@ -211,25 +211,36 @@ func TestRemuxLeadingPictureDropSurvivesTokenAndRecipeRoundTrips(t *testing.T) {
 	}
 }
 
-func TestResolveRemuxIDRPrimerPropagatesCancellation(t *testing.T) {
-	entered := make(chan struct{})
+// A caller that goes away (a seek ends its stream) stops waiting at once,
+// but the lookup runs on, within its own deadline, to cache the index for
+// the next start.
+func TestResolveRemuxIDRPrimerLookupOutlivesItsCaller(t *testing.T) {
+	entered := make(chan context.Context, 1)
+	release := make(chan struct{})
 	exited := make(chan struct{})
 	prev := lookupRemuxIDRPrimer
 	lookupRemuxIDRPrimer = func(ctx context.Context, _ string, _ float64) *remuxIDRPrimer {
 		defer close(exited)
-		close(entered)
-		<-ctx.Done()
+		entered <- ctx
+		<-release
 		return nil
 	}
 	t.Cleanup(func() { lookupRemuxIDRPrimer = prev })
 
 	ctx, cancel := context.WithCancel(t.Context())
-	go func() {
-		<-entered
-		cancel()
-	}()
-	if got := resolveRemuxIDRPrimer(ctx, "/media/movie.mkv", 4); got != nil {
-		t.Fatalf("resolveRemuxIDRPrimer = %+v, want nil on cancel", got)
+	done := make(chan *remuxIDRPrimer, 1)
+	go func() { done <- resolveRemuxIDRPrimer(ctx, "/media/movie.mkv", 4) }()
+	lookupCtx := <-entered
+	cancel()
+	if got := <-done; got != nil {
+		t.Fatalf("resolveRemuxIDRPrimer = %+v, want nil once its caller has gone", got)
 	}
+	if err := lookupCtx.Err(); err != nil {
+		t.Fatalf("the caller's cancel stopped the lookup: %v", err)
+	}
+	if _, ok := lookupCtx.Deadline(); !ok {
+		t.Fatal("the lookup has no deadline")
+	}
+	close(release)
 	<-exited
 }

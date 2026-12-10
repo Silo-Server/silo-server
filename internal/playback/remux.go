@@ -337,9 +337,9 @@ type remuxIDRPrimer struct {
 const (
 	// remuxIDRPrimerBudget bounds how long a remux start waits for the
 	// primer lookup. A warm lookup is a few small reads; a cold one also
-	// reads the file's Cues, and keeps running past the budget (up to
-	// remuxIDRPrimerLookupTimeout while ctx stays active) to cache them
-	// for the next start.
+	// reads the file's Cues, and keeps running past the budget, and past
+	// its caller, for up to remuxIDRPrimerLookupTimeout to cache them for
+	// the next start.
 	remuxIDRPrimerBudget        = 300 * time.Millisecond
 	remuxIDRPrimerLookupTimeout = 10 * time.Second
 	// maxRemuxIDRPrimerLookups bounds the lookups in flight. When storage
@@ -375,7 +375,9 @@ func resolveRemuxIDRPrimer(ctx context.Context, filePath string, origin float64)
 		return nil
 	}
 	lookup := lookupRemuxIDRPrimer
-	lookupCtx, cancelLookup := context.WithTimeout(ctx, remuxIDRPrimerLookupTimeout)
+	// A seek ends the stream that asked; the lookup carries on so the next
+	// start finds the index cached.
+	lookupCtx, cancelLookup := context.WithTimeout(context.WithoutCancel(ctx), remuxIDRPrimerLookupTimeout)
 	result := make(chan *remuxIDRPrimer, 1)
 	go func() {
 		defer cancelLookup()

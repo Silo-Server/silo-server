@@ -26,9 +26,6 @@ const (
 	idBlockAdditions     = matroska.IDBlockAdditions
 	idReferenceBlock     = matroska.IDReferenceBlock
 	idBlockDuration      = matroska.IDBlockDuration
-	idReferencePriority  = 0xFA
-	idCodecState         = 0xA4
-	idDiscardPadding     = 0x75A2
 
 	// coverageSamples is how many cued clusters, spread through the file, have
 	// their keyframes checked against the Cues, each with the cluster after
@@ -308,7 +305,12 @@ func readBlockGroupContext(ctx context.Context, r io.ReaderAt, off, size int64, 
 			if d := matroska.Uint(b); d <= math.MaxInt64 {
 				duration = int64(d)
 			}
-		case idBlockAdditions, idReferencePriority, idCodecState, idDiscardPadding:
+		case idBlockAdditions, matroska.IDReferencePriority, matroska.IDCodecState, matroska.IDDiscardPadding,
+			matroska.IDBlockVirtual, matroska.IDReferenceVirtual, matroska.IDSlices, matroska.IDReferenceFrame,
+			matroska.IDCRC32:
+			// The other elements a BlockGroup may hold, and its checksum:
+			// a muxer may write any of them in every group, so they aren't
+			// padding.
 		default:
 			padding++
 		}
