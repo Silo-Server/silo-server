@@ -660,6 +660,21 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  it("lets the viewer request another series' season while a request for the first is in flight", async () => {
+    const server = stubServer({ "season-2": "requestable", "season-5": "requestable" });
+    const queryClient = newClient();
+    const page = renderSeason(queryClient, 2);
+    await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
+    click(page.result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    page.rerender({ n: 5, series: "series-5" });
+    await waitFor(() => expect(label(page.result.current)).toBe("request:false"));
+    click(page.result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(2));
+    act(() => server.settlePost("ok"));
+    queryClient.clear();
+  });
+
   it("sends one request for a double click", async () => {
     const server = stubServer({ "season-2": "requestable" });
     const queryClient = newClient();

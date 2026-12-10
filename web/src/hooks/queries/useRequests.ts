@@ -496,7 +496,7 @@ export function useSeasonRequest(
   const [refusedFor, setRefusedFor] = useState<string | null>(null);
   // isPending only turns true on the next render, so a double click would
   // otherwise send the request twice.
-  const sending = useRef(false);
+  const sendingFor = useRef<string | null>(null);
   // The series a follow from here is in flight for (one click per series).
   const followingFor = useRef<string | null>(null);
   const { onSuccess, onError } = mediaRequestCreateCallbacks(queryClient);
@@ -591,10 +591,17 @@ export function useSeasonRequest(
     kind: "requestable",
     pending: false,
     request: () => {
-      if (sending.current) return;
-      sending.current = true;
+      if (sendingFor.current === seriesId) return;
+      sendingFor.current = seriesId;
       setSentFor(null);
-      create.mutate({ seriesId, seasonId, body }, { onSettled: () => (sending.current = false) });
+      create.mutate(
+        { seriesId, seasonId, body },
+        {
+          onSettled: (_data, _err, variables) => {
+            if (sendingFor.current === variables.seriesId) sendingFor.current = null;
+          },
+        },
+      );
     },
   };
 }
