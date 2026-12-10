@@ -46,6 +46,41 @@ describe("admin session pause state", () => {
     expect(cached(client)).toEqual([row("a", true, 7), row("b", true, 2)]);
   });
 
+  it("does not extrapolate a resume from a position time before the pause", () => {
+    const client = new QueryClient();
+    const at = "2026-01-02T03:04:05.000Z";
+    const later = "2026-01-02T03:09:05.000Z";
+    const live = (id: string, isPaused: boolean, seq: number) =>
+      ({
+        ...row(id, isPaused, seq),
+        position_seconds: 100,
+        position_updated_at: at,
+      }) as AdminSession;
+    client.setQueryData(adminSessionsKey(authority), [
+      live("a", true, 1),
+      live("b", true, 1),
+      live("c", false, 1),
+    ]);
+
+    // A resume that carries the session takes its position and time.
+    applyAdminSessionPauseEvent(client, authority, {
+      session_id: "a",
+      seq: 2,
+      state: "playing",
+      session: { position_seconds: 130, position_updated_at: later },
+    });
+    // One without them holds the position until the next read.
+    applyAdminSessionPauseEvent(client, authority, { session_id: "b", seq: 2, state: "playing" });
+    // A repeat of the state the row already has keeps its time.
+    applyAdminSessionPauseEvent(client, authority, { session_id: "c", seq: 2, state: "playing" });
+
+    expect(cached(client)?.map((r) => [r.position_seconds, r.position_updated_at])).toEqual([
+      [130, later],
+      [100, undefined],
+      [100, at],
+    ]);
+  });
+
   it("keeps an event's state over a list read that was in flight before it", async () => {
     const client = new QueryClient();
     client.setQueryData(adminSessionsKey(authority), [row("a", false, 4), row("b", false, 8)]);

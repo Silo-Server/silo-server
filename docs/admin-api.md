@@ -2918,6 +2918,23 @@ restart from the server's recovery card keeps its device; one rebuilt from a
 stream token comes back without it, as it does without its client name. The
 fields are absent when the client declared none.
 
+With `position_updated_at: true` in the capabilities, detailed rows may carry
+`position_updated_at`: when the server observed `position_seconds`, or when the
+pause state last changed. A row's position is only as fresh as the player's last
+report (about every 10 seconds) plus the live sync interval (15 seconds), so a
+client that shows a moving position extrapolates between reads: while
+`is_paused` is false, the player is near `position_seconds` plus the time since
+`position_updated_at`. The web admin caps that at 60 seconds past the
+observation and at the file's duration, so a stalled or vanished player stops
+advancing. The field is absent when the server has no observation time: for a
+session listed from its lifecycle row, and for a row whose `is_paused` comes from
+a pause or resume the live sync has not caught up with yet, since its position
+predates that change. A client then shows `position_seconds` as is. A client
+that applies a `session.paused` or `session.resumed` event to a row it already
+holds takes the position and `position_updated_at` from the event's `session`,
+or drops `position_updated_at` until its next read; keeping the row's time would
+count the pause as playback. The frozen v1 row never carries it.
+
 With `lifecycle_events: true` in the capabilities, the admin sessions channel
 announces session starts, pauses, resumes and ends
 ([realtime-api.md](realtime-api.md#playback-session-lifecycle-events)), and detailed

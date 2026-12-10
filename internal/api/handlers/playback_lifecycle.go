@@ -442,7 +442,11 @@ func (h *PlaybackHandler) publishLifecycle(ctx context.Context, t LifecycleTrans
 		// The row's own number can trail this transition (the sync row is
 		// older); the event says which transition it is.
 		view.Session.LifecycleSeq = &t.Seq
-		view.Session.IsPaused = t.State == LifecyclePaused
+		if paused := t.State == LifecyclePaused; paused != view.Session.IsPaused {
+			// The row's position predates this pause or resume.
+			view.Session.PositionUpdatedAt = nil
+			view.Session.IsPaused = paused
+		}
 	}
 	h.publishLifecycleView(ctx, view)
 }
@@ -459,5 +463,29 @@ func (h *PlaybackHandler) publishLifecycleView(ctx context.Context, view Playbac
 	}
 	if err := h.EventsHub.PublishJSON(ctx, evt.ChannelSessions, event, h.LifecycleEncoder.EncodePlaybackLifecycleEvent(view), opts); err != nil {
 		slog.WarnContext(ctx, "failed to publish a playback lifecycle event", "component", "api", "session", t.SessionID, "event", event, "error", err)
+	}
+}
+
+// liveSessionSQL is what a live session read selects for the columns the
+// lifecycle row can override, and the join that brings that row in.
+type liveSessionSQL struct {
+	seq, join, paused, positionUpdatedAt string
+}
+
+// liveSessionProjection reads a session's pause state and lifecycle_seq from
+// its lifecycle row in the native projection, and from the sync row otherwise.
+func liveSessionProjection(lifecycle bool) liveSessionSQL {
+	if !lifecycle {
+		return liveSessionSQL{seq: "NULL::bigint", paused: "COALESCE(s.is_paused, FALSE)", positionUpdatedAt: "s.position_updated_at"}
+	}
+	return liveSessionSQL{
+		seq:    "lc.seq",
+		join:   " LEFT JOIN playback_session_lifecycle lc ON lc.session_id::text = s.session_id",
+		paused: "CASE WHEN lc.state IN ('playing', 'paused') THEN lc.state = 'paused' ELSE COALESCE(s.is_paused, FALSE) END",
+		// A pause or resume reaches the lifecycle row before the next sync
+		// rewrites the position, so until then the position's time predates
+		// the reported state. Extrapolating a resume from it would count the
+		// pause as playback.
+		positionUpdatedAt: "CASE WHEN lc.state IN ('playing', 'paused') AND (lc.state = 'paused') IS DISTINCT FROM COALESCE(s.is_paused, FALSE) THEN NULL ELSE s.position_updated_at END",
 	}
 }

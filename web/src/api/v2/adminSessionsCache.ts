@@ -15,6 +15,35 @@ function newerPauseState(row: AdminSession, seq: number | null | undefined) {
   return (seq ?? 0) > (row.lifecycle_seq ?? 0);
 }
 
+type LivePosition = Pick<AdminSession, "position_seconds" | "position_updated_at">;
+
+function livePositionOf(value: unknown): LivePosition | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { position_seconds: seconds, position_updated_at: at } = value as Record<string, unknown>;
+  if (typeof seconds !== "number") return undefined;
+  return {
+    position_seconds: seconds,
+    position_updated_at: typeof at === "string" ? at : undefined,
+  };
+}
+
+/**
+ * The row with a newer pause state. The row's position time predates a pause
+ * or resume, and a resume extrapolated from it would count the pause as
+ * playback, so a changed state takes the position that came with it, or holds
+ * the position still until the next read brings a fresh time.
+ */
+function withPauseState(
+  row: AdminSession,
+  isPaused: boolean,
+  seq: AdminSession["lifecycle_seq"],
+  position: LivePosition | undefined,
+): AdminSession {
+  const next = { ...row, is_paused: isPaused, lifecycle_seq: seq };
+  if (isPaused === row.is_paused) return next;
+  return { ...next, ...(position ?? { position_updated_at: undefined }) };
+}
+
 /**
  * Applies a `session.paused` or `session.resumed` event to the cached session
  * list, so a row shows the new state without waiting for the coalesced
@@ -26,13 +55,14 @@ export function applyAdminSessionPauseEvent(
   data: unknown,
 ) {
   if (typeof data !== "object" || data === null) return;
-  const { session_id: id, seq, state } = data as Record<string, unknown>;
+  const { session_id: id, seq, state, session } = data as Record<string, unknown>;
   if (typeof id !== "string" || typeof seq !== "number") return;
   if (state !== "paused" && state !== "playing") return;
+  const position = livePositionOf(session);
   queryClient.setQueryData<AdminSession[]>(adminSessionsKey(context), (rows) =>
     rows?.map((row) =>
       row.session_id === id && newerPauseState(row, seq)
-        ? { ...row, is_paused: state === "paused", lifecycle_seq: seq }
+        ? withPauseState(row, state === "paused", seq, position)
         : row,
     ),
   );
@@ -57,7 +87,7 @@ export async function readAdminSessionsKeepingPauseEvents(
   return fetched.map((row) => {
     const previous = byID.get(row.session_id);
     return previous && newerPauseState(row, previous.lifecycle_seq)
-      ? { ...row, is_paused: previous.is_paused, lifecycle_seq: previous.lifecycle_seq }
+      ? withPauseState(row, previous.is_paused, previous.lifecycle_seq, livePositionOf(previous))
       : row;
   });
 }
