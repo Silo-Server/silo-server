@@ -1325,7 +1325,7 @@ func scanCostScopeBudget(kind string) scanCostBudget {
 	return scanCostBudget{
 		writes: map[string]scanCostTuples{
 			// legitimate: checked_at of the item record whose folder digest the narrower scan keeps
-			// (AdvanceFolderDigest, internal/metadata/local_sidecar_repo.go:250-253); not this arc's to remove.
+			// (LocalSidecarRepository.AdvanceFolderDigest in internal/metadata/local_sidecar_repo.go); not this arc's to remove.
 			"local_sidecar_fingerprints": {upd: 1},
 			// debt: rewrite the ancestor series root's last-seen state.
 			"scanned_media_roots": {upd: 1},
