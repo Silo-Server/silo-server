@@ -664,18 +664,38 @@ func TestPairingFileKeepsEarlierPairings(t *testing.T) {
 
 // The pairing command and the Silo Node app both remove their temporary
 // downloaded binary as soon as the run exits, so refusing to overwrite an
-// existing node must point Terminal at the installed binary (with its space in
-// Application Support quoted apart from the arguments) and the app at its own
-// Remove action.
+// existing node must point Terminal at the installed binary (single-quoted
+// apart from its arguments so spaces and shell metacharacters like $ or ' stay
+// literal) and the app at its own Remove action.
 func TestExistingInstallErrorGuidesUninstall(t *testing.T) {
-	installed := "/Users/example/Library/Application Support/Silo/node/silo"
+	installed := "/Users/ex'ample/$USER/Library/Application Support/Silo/node/silo"
 	cli := existingInstallError("http://192.0.2.10:8090", "it is working", installed, false).Error()
-	wantCLI := `run "` + installed + `" node uninstall`
+	wantCLI := `run '/Users/ex'\''ample/$USER/Library/Application Support/Silo/node/silo' node uninstall`
 	if !strings.Contains(cli, wantCLI) {
 		t.Fatalf("cli error = %q; want %q", cli, wantCLI)
 	}
 	app := existingInstallError("http://192.0.2.10:8090", "it is working", installed, true).Error()
 	if strings.Contains(app, installed) || !strings.Contains(app, "Remove Node from This Mac") {
 		t.Fatalf("app error = %q; want Remove Node from This Mac without a shell path", app)
+	}
+}
+
+// An interrupted swap can leave only silo.old while node.env.old keeps stored
+// settings readable; the uninstall hint falls back to the backup binary.
+func TestExistingUninstallBinaryFallsBackToBackup(t *testing.T) {
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "silo")
+	backup := binary + ".old"
+	if err := os.WriteFile(backup, []byte("old"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := existingUninstallBinary(binary); got != backup {
+		t.Fatalf("existingUninstallBinary without primary = %q; want %q", got, backup)
+	}
+	if err := os.WriteFile(binary, []byte("new"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := existingUninstallBinary(binary); got != binary {
+		t.Fatalf("existingUninstallBinary with primary = %q; want %q", got, binary)
 	}
 }

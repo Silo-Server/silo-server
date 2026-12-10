@@ -212,7 +212,7 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	}
 	if stored.server != "" && !ownInstall {
 		if reason := replaceableInstall(ctx, stored); reason != "" {
-			return existingInstallError(stored.server, reason, n.paths.binary, given.json)
+			return existingInstallError(stored.server, reason, existingUninstallBinary(n.paths.binary), given.json)
 		}
 	}
 	progress.step("server", "Checking the Silo server at "+pairing.Core+"…")
@@ -270,16 +270,35 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	return nil
 }
 
+// existingUninstallBinary returns binaryPath when present, falling back to its
+// interrupted-swap backup (binaryPath + ".old") when only the backup exists.
+func existingUninstallBinary(binaryPath string) string {
+	if _, err := os.Stat(binaryPath); err == nil {
+		return binaryPath
+	}
+	backup := binaryPath + ".old"
+	if _, err := os.Stat(backup); err == nil {
+		return backup
+	}
+	return binaryPath
+}
+
+// shellQuoteSingle quotes s for a POSIX shell with single quotes so spaces,
+// $, backticks, and embedded single quotes are passed literally.
+func shellQuoteSingle(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // existingInstallError tells the caller how to clear an existing node before
 // pairing again. The binary running a pairing is a temporary download that is
 // removed when the command or app step exits, so Terminal gets the installed
-// node's path (quoted separately from its arguments, because Application
-// Support has a space) and the Silo Node app gets its own Remove action.
+// node's path (single-quoted separately from its arguments, so spaces and
+// shell metacharacters are safe) and the Silo Node app gets its own Remove action.
 func existingInstallError(server, reason, installedBinary string, jsonProgress bool) error {
 	if jsonProgress {
 		return fmt.Errorf("this Mac already runs a Silo node for %s (%s). Remove it first with Remove Node from This Mac, then try again", server, reason)
 	}
-	return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run %q node uninstall and paste the command again", server, reason, installedBinary)
+	return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run %s node uninstall and paste the command again", server, reason, shellQuoteSingle(installedBinary))
 }
 
 // replaceableInstall reports why an existing install cannot be replaced by a
