@@ -89,3 +89,29 @@ func TestChildArtworkPlanTriesTheLockUnderAnotherFence(t *testing.T) {
 		t.Fatalf("lock takes: %d waiting, %d trying; want one try and no wait", store.waits, store.tries)
 	}
 }
+
+// A library whose recorded identity conflicts with the series takes no part in
+// a child's selection, except the library this write read: its last check can
+// predate an NFO the write found corrected, and a write whose files conflict
+// carries no view at all.
+func TestChildArtworkPlanKeepsTheScopedLibrarysFreshView(t *testing.T) {
+	key := childArtworkKey{targetType: RefreshTargetSeason, contentID: "season-1"}
+	ours, theirs := artworkCandidate(1, "/a/Show/Season 1/poster.jpg"), artworkCandidate(0, "/b/Show/Season 1/poster.jpg")
+	plan := &childArtworkPlan{
+		scope: 1,
+		state: map[childArtworkKey][]int{key: {1, 2}},
+		stored: map[childArtworkKey]map[int]LocalArtworkView{key: {
+			2: {ArtworkSlotPoster: knownSlot(theirs)},
+		}},
+		folders: map[int]childArtworkFolder{
+			1: {conflicts: true, takesLocal: map[string]bool{ImageCacheTargetSeason: true}},
+			2: {conflicts: true, takesLocal: map[string]bool{ImageCacheTargetSeason: true}},
+		},
+		decided: make(map[string]*childDecision),
+	}
+	fresh := LocalArtworkView{ArtworkSlotPoster: knownSlot(ours)}
+	action := plan.decide(key, ImageCacheTargetSeason, ArtworkSlotPoster, "", false, false, fresh)
+	if action.kind != actionApply || action.winner != ours {
+		t.Fatalf("action = %+v, want the scoped library's fresh poster applied and the conflicting library's left out", action)
+	}
+}

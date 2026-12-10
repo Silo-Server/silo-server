@@ -357,10 +357,13 @@ func (p *childArtworkPlan) decide(key childArtworkKey, level string, slot Artwor
 	var members []selectionMember
 	for _, folderID := range p.state[key] {
 		folder := p.folders[folderID]
-		if folder.conflicts || !folder.takesLocal[level] {
+		scoped := folderID == p.scope && fresh != nil
+		// A library's recorded identity can predate this write: the write
+		// that carries the library's fresh view checked its files itself,
+		// and a library whose files name another title carries none.
+		if (folder.conflicts && !scoped) || !folder.takesLocal[level] {
 			continue
 		}
-		scoped := folderID == p.scope && fresh != nil
 		if scoped {
 			decision.scopeEligible = true
 		}
