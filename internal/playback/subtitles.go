@@ -12,8 +12,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
@@ -205,23 +208,49 @@ func ParseSubtitleTrackParam(param string) (int, string, error) {
 	return index, format, nil
 }
 
-// ServeSubtitle writes subtitle data to the HTTP response with the appropriate
-// content type for the given format. It always states Content-Length: without
-// it net/http sends a body over its 2 KiB buffer chunked, and Infuse drops a
-// chunked external subtitle. The native API and jellycompat both answer
-// through it.
-func ServeSubtitle(w http.ResponseWriter, data []byte, format string) {
+// ServeSubtitle writes a whole subtitle document with the content type for
+// its format: ASS/SSA, SRT, or else WebVTT. See ServeSubtitleBytes.
+func ServeSubtitle(w http.ResponseWriter, r *http.Request, data []byte, format string) {
+	contentType := "text/vtt; charset=utf-8"
 	switch strings.ToLower(format) {
 	case "ass", "ssa":
-		w.Header().Set("Content-Type", "text/x-ssa; charset=utf-8")
+		contentType = "text/x-ssa; charset=utf-8"
 	case "srt", "subrip":
-		w.Header().Set("Content-Type", "application/x-subrip; charset=utf-8")
-	default:
-		w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+		contentType = "application/x-subrip; charset=utf-8"
 	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.WriteHeader(http.StatusOK)
-	w.Write(data) //nolint:errcheck
+	ServeSubtitleBytes(w, r, contentType, data)
+}
+
+// ServeSubtitleBytes writes a whole subtitle document with a weak ETag of its
+// bytes, answering a matching If-None-Match with 304 and a Range with 206. It
+// always states Content-Length: without it net/http sends a body over its
+// 2 KiB buffer chunked, and Infuse drops a chunked external subtitle. The
+// native API and jellycompat both answer through it.
+//
+// The tag is weak because the API's compressor may encode the body after it
+// is set. The compressor varies the 200 on Accept-Encoding but cannot mark the
+// 304, so both carry it here.
+func ServeSubtitleBytes(w http.ResponseWriter, r *http.Request, contentType string, data []byte) {
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Set("ETag", httpetag.WeakContentTag(data).String())
+	httpstream.AddVary(h, "Accept-Encoding")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+}
+
+// KeepSubtitleLength is the compressor's skipResponse rule (see
+// httpstream.CompressWithExclusions) on each listener that encodes subtitles.
+// A subtitle longer than the compressor holds stays identity-encoded so it
+// keeps its Content-Length: encoded, it would go out without one, and Infuse
+// and AetherEngine's ranged reader on Apple platforms can't open a
+// length-less subtitle.
+func KeepSubtitleLength(_ *http.Request, h http.Header) bool {
+	mediaType, _, _ := strings.Cut(h.Get("Content-Type"), ";")
+	switch strings.ToLower(strings.TrimSpace(mediaType)) {
+	case "text/vtt", "text/x-ssa", "application/x-subrip":
+		return httpstream.ExceedsHeldLength(h)
+	}
+	return false
 }
 
 // LoadExternalSubtitleAsVTT reads a sidecar subtitle file as UTF-8

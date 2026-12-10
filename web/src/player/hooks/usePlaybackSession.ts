@@ -272,9 +272,12 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
   /**
    * A stream that already played lost its connection to the server. Retries
    * with backoff until the server answers, then resumes at `positionSeconds`,
-   * playing again only when `resume` is set.
+   * playing again only when `resume` is set. With `lostSessionId`, only while
+   * that is still the current session and no start or replan is in flight:
+   * a late answer about a session already being replaced changes nothing.
+   * Returns whether it took the loss on.
    */
-  recoverConnection: (positionSeconds: number, resume: boolean) => void;
+  recoverConnection: (positionSeconds: number, resume: boolean, lostSessionId?: string) => boolean;
   /** Starts a fresh reconnect cycle after the previous one gave up. */
   retryConnection: () => void;
   /**
@@ -2501,13 +2504,29 @@ export function usePlaybackSession(
   };
 
   const recoverConnection = useCallback(
-    (positionSeconds: number, resume: boolean) => {
+    (positionSeconds: number, resume: boolean, lostSessionId?: string): boolean => {
       // Only a stream that exists can lose its connection, and a session an
       // administrator ended stays ended.
-      if (!planRef.current || !sessionIdRef.current || sessionEndedRef.current) return;
+      if (!planRef.current || !sessionIdRef.current || sessionEndedRef.current) return false;
+      if (lostSessionId !== undefined) {
+        // A request found the session gone. It changes nothing once another
+        // session replaced it, or while a start or replan already in flight
+        // decides: a version switch, for one, retires the old session first.
+        // The next report asks again if the session is still gone.
+        if (lostSessionId !== sessionIdRef.current) return false;
+        if (
+          replanInFlightRef.current ||
+          adoptionsInFlightRef.current.has(loadSequenceRef.current)
+        ) {
+          return false;
+        }
+      }
       const reconnect = reconnectRef.current;
       const reopened = reconnect.reopened;
+      // A session the server no longer has says nothing about the route, even
+      // right after a reopened remux: it reconnects, which starts a new one.
       if (
+        lostSessionId === undefined &&
         !reconnect.active &&
         reopened !== null &&
         reopened.planRevision === planRevisionRef.current &&
@@ -2524,9 +2543,10 @@ export function usePlaybackSession(
         recoverFromFailure(PROGRESSIVE_DROP_REPEATED_FAILURE, positionSeconds, {
           reconnectOnRequestFailure: true,
         });
-        return;
+        return true;
       }
       beginReconnect(positionSeconds, resume, false);
+      return true;
     },
     [beginReconnect, recoverFromFailure],
   );

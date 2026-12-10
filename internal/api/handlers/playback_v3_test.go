@@ -2570,43 +2570,6 @@ func TestPrepareTransportV3MarksProxySessionsAsRemotelyTransported(t *testing.T)
 	}
 }
 
-// poolNodePlannerV3 models a multi-proxy pool so capability narrowing can be
-// observed end to end rather than only at the planner unit level.
-type poolNodePlannerV3 struct {
-	proxies  []*nodepool.Node
-	released []string
-}
-
-func (p *poolNodePlannerV3) PlanSession(string, string, bool, int) nodepool.Plan {
-	if len(p.proxies) == 0 {
-		return nodepool.Plan{}
-	}
-	return nodepool.Plan{ProxyNode: p.proxies[0]}
-}
-
-func (p *poolNodePlannerV3) PlanSessionWith(sessionID, currentTranscodeURL string, needsTranscode bool, estBitrateKbps int, eligible func(*nodepool.Node) bool) nodepool.Plan {
-	for _, node := range p.proxies {
-		if eligible == nil || eligible(node) {
-			return nodepool.Plan{ProxyNode: node}
-		}
-	}
-	return nodepool.Plan{}
-}
-
-func (p *poolNodePlannerV3) ProxyNodeURLs() []string {
-	urls := make([]string, 0, len(p.proxies))
-	for _, node := range p.proxies {
-		urls = append(urls, node.URL)
-	}
-	return urls
-}
-
-func (p *poolNodePlannerV3) TranscodeNodeURLs() []string { return nil }
-
-func (p *poolNodePlannerV3) ReleaseSession(sessionID string) {
-	p.released = append(p.released, sessionID)
-}
-
 func TestPrepareTransportV3ClearsRemoteTransportMarkWhenServingLocally(t *testing.T) {
 	// A session replanned from a proxy onto this server must lose the widened
 	// idle grace, or its stream and transcode slots stay held for minutes after
@@ -3237,11 +3200,6 @@ func (f *versionChangeFixtureV3) replan(t *testing.T, previous playback.Decision
 		t.Fatalf("%s status = %d, body = %s", id, rr.Code, rr.Body.String())
 	}
 	return response
-}
-
-func (f *versionChangeFixtureV3) qualityChange(t *testing.T, previous playback.DecisionResponseV3, id, quality string) playback.DecisionResponseV3 {
-	t.Helper()
-	return f.replan(t, previous, id, playback.ReplanOperationQualityChangeV3, quality, playback.SelectedTracksV3{Audio: previous.PlaybackPlan.SelectedTracks.Audio})
 }
 
 func TestReplanPlaybackV2TriesLater4KAlternateAfterNon4KTerminal(t *testing.T) { //nolint:funlen // ported from the retired v1 handler test; the fixed case also checks plan attribution after the planner terminal

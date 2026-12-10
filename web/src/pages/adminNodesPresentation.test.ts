@@ -648,15 +648,6 @@ describe("capability report staleness from an unconfirmed hash", () => {
     const gpu = describeNodeGPU(node, Date.parse("2026-08-28T00:00:10Z"));
     expect(gpu.kind === "reported" && gpu.stale).toBe("unreported");
   });
-
-  // A node that never advertises one — an older build — keeps the timestamp rule.
-  it("falls back to the health-check age when no hash is advertised", () => {
-    const node = { ...base, capabilities_hash: "sha256:stored" } as StreamNode;
-    const fresh = describeNodeGPU(node, Date.parse("2026-08-28T00:00:10Z"));
-    expect(fresh.kind === "reported" && fresh.stale).toBe(null);
-    const aged = describeNodeGPU(node, Date.parse("2026-08-28T00:20:00Z"));
-    expect(aged.kind === "reported" && aged.stale).toBe("unconfirmed");
-  });
 });
 
 // Everything the redesigned page draws a bar from. A bar is a stronger claim

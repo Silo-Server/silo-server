@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -103,6 +104,12 @@ func TestExtractFrameArgumentsMatchGolden(t *testing.T) {
 			deadline, ok := ctx.Deadline()
 			if !ok {
 				t.Fatal("attempt has no deadline")
+			}
+			// Before -i, -threads caps the decoder, and a capped decoder
+			// misses the extraction budgets on an ordinary mid-file seek.
+			// Checked here so regenerating the golden file cannot bless it.
+			if threads := slices.Index(args, "-threads"); threads >= 0 && threads < slices.Index(args, "-i") {
+				t.Fatalf("attempt %d caps decoder threads (-threads before -i): %q", len(got.Attempts), args)
 			}
 			got.Attempts = append(got.Attempts, append([]string(nil), args...))
 			got.Timeouts = append(got.Timeouts, math.Round(time.Until(deadline).Seconds()))

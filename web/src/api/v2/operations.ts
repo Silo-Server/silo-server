@@ -32,6 +32,7 @@ export const v2Operations = {
   "DELETE /api/v2/admin/issue-trackers/{id}": "deleteIssueTrackerConnection",
   "DELETE /api/v2/admin/issues/{id}": "deleteAdminIssue",
   "DELETE /api/v2/admin/literary-works/{work_id}/items/{content_id}": "unlinkAdminLiteraryItem",
+  "DELETE /api/v2/admin/node-pairings/{id}": "revokeAdminNodePairing",
   "DELETE /api/v2/admin/nodes/{id}": "deleteAdminNode",
   "DELETE /api/v2/admin/notifications/push/relay": "clearAdminNotificationRelay",
   "DELETE /api/v2/admin/notifications/server-channels/{id}": "deleteAdminNotificationServerChannel",
@@ -50,6 +51,8 @@ export const v2Operations = {
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}": "deleteAdminUserProfile",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections/{collection_id}":
     "disallowAdminUserProfileCollection",
+  "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections/{collection_id}":
+    "disallowAdminUserProfileServerCollection",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/{item_id}":
     "disallowAdminUserProfileTitle",
   "DELETE /api/v2/admin/users/{id}/profiles/{profile_id}/avatar": "deleteAdminUserProfileAvatar",
@@ -106,6 +109,8 @@ export const v2Operations = {
   "DELETE /api/v2/profile/sections": "resetProfileSectionOverrides",
   "DELETE /api/v2/profiles/{id}": "deleteProfile",
   "DELETE /api/v2/profiles/{id}/allowed-collections/{collection_id}": "disallowCollection",
+  "DELETE /api/v2/profiles/{id}/allowed-server-collections/{collection_id}":
+    "disallowServerCollection",
   "DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}": "disallowTitle",
   "DELETE /api/v2/profiles/{id}/avatar": "deleteProfileAvatar",
   "DELETE /api/v2/progress/{media_item_id}/position": "clearResumePosition",
@@ -256,6 +261,7 @@ export const v2Operations = {
   "GET /api/v2/admin/markers/providers": "listAdminMarkerProviders",
   "GET /api/v2/admin/metadata/items": "listAdminMetadataItems",
   "GET /api/v2/admin/network-access/{provider}/status": "getAdminNetworkAccessStatus",
+  "GET /api/v2/admin/node-pairings/{id}": "getAdminNodePairing",
   "GET /api/v2/admin/node-sessions": "listAdminNodeSessions",
   "GET /api/v2/admin/nodes": "listAdminNodes",
   "GET /api/v2/admin/nodes/capabilities": "getAdminNodeCapabilities",
@@ -364,6 +370,8 @@ export const v2Operations = {
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}": "getAdminUserProfile",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections":
     "listAdminUserProfileAllowedCollections",
+  "GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections":
+    "listAdminUserProfileAllowedServerCollections",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles":
     "listAdminUserProfileAllowedTitles",
   "GET /api/v2/admin/users/{id}/profiles/{profile_id}/catalog": "listAdminUserProfileCatalogItems",
@@ -545,6 +553,7 @@ export const v2Operations = {
   "GET /api/v2/markers/files/{file_id}": "getFileMarkers",
   "GET /api/v2/markers/items/{item_id}": "getItemMarkers",
   "GET /api/v2/network-access/capabilities": "getNetworkAccessCapabilities",
+  "GET /api/v2/node-pairings/{id}/binary": "downloadNodePairingBinary",
   "GET /api/v2/not-interested": "listNotInterested",
   "GET /api/v2/not-interested/{item_id}": "getNotInterested",
   "GET /api/v2/notifications": "listNotifications",
@@ -590,6 +599,7 @@ export const v2Operations = {
   "GET /api/v2/profiles": "listProfiles",
   "GET /api/v2/profiles/household/sessions": "listHouseholdSessions",
   "GET /api/v2/profiles/{id}/allowed-collections": "listAllowedCollections",
+  "GET /api/v2/profiles/{id}/allowed-server-collections": "listAllowedServerCollections",
   "GET /api/v2/profiles/{id}/allowed-titles": "listAllowedTitles",
   "GET /api/v2/progress": "listProgress",
   "GET /api/v2/progress/capabilities": "getProgressCapabilities",
@@ -824,6 +834,7 @@ export const v2Operations = {
   "POST /api/v2/admin/markers/providers/{provider}/validate": "validateAdminMarkerProvider",
   "POST /api/v2/admin/network-access/{provider}/connect": "connectNetworkAccess",
   "POST /api/v2/admin/network-access/{provider}/disconnect": "disconnectNetworkAccess",
+  "POST /api/v2/admin/node-pairings": "createAdminNodePairing",
   "POST /api/v2/admin/nodes": "createAdminNode",
   "POST /api/v2/admin/nodes/force-reload": "forceReloadAdminNodes",
   "POST /api/v2/admin/nodes/{id}/check": "checkAdminNode",
@@ -981,6 +992,7 @@ export const v2Operations = {
   "POST /api/v2/libraries/{id}/metadata-match-queue/retry": "retryMetadataMatchQueue",
   "POST /api/v2/libraries/{id}/refresh-metadata": "refreshLibraryMetadata",
   "POST /api/v2/library-jobs/{job_id}/cancel": "cancelLibraryJob",
+  "POST /api/v2/node-pairings/{id}/redeem": "redeemNodePairing",
   "POST /api/v2/notifications/discord/link/init": "beginNotificationDiscordLink",
   "POST /api/v2/notifications/email/unsubscribe": "unsubscribeNotificationEmailOneClick",
   "POST /api/v2/notifications/plugin-destinations": "createNotificationPluginDestination",
@@ -1103,6 +1115,8 @@ export const v2Operations = {
   "PUT /api/v2/admin/users/{id}/access-group-management": "updateAdminUserAccessGroupManagement",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections/{collection_id}":
     "allowAdminUserProfileCollection",
+  "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-server-collections/{collection_id}":
+    "allowAdminUserProfileServerCollection",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-titles/{item_id}":
     "allowAdminUserProfileTitle",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/avatar": "uploadAdminUserProfileAvatar",
@@ -1158,6 +1172,7 @@ export const v2Operations = {
   "PUT /api/v2/onboarding/progress": "updateOnboardingProgress",
   "PUT /api/v2/profile/sections": "replaceProfileSectionOverrides",
   "PUT /api/v2/profiles/{id}/allowed-collections/{collection_id}": "allowCollection",
+  "PUT /api/v2/profiles/{id}/allowed-server-collections/{collection_id}": "allowServerCollection",
   "PUT /api/v2/profiles/{id}/allowed-titles/{item_id}": "allowTitle",
   "PUT /api/v2/profiles/{id}/avatar": "uploadProfileAvatar",
   "PUT /api/v2/ratings/{item_id}": "setRating",

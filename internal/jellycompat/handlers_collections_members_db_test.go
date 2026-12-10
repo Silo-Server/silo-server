@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -82,7 +81,6 @@ func TestBoxSetChildrenListsEpisodeAndSeasonMembersDB(t *testing.T) {
 		userData:     &mockUserDataService{},
 		codec:        codec,
 		mapper:       newMapper(codec, &config.Config{}),
-		images:       NewImageCache(time.Hour, time.Now),
 		collections:  collections,
 		browseRepo:   browse,
 		episodeRepo:  catalog.NewEpisodeRepository(pool),

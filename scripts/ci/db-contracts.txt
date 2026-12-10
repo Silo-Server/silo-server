@@ -54,6 +54,7 @@
 ./internal/sections TestMediaScopeRowsMatchSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortMatchesSeeAllPostgres
 ./internal/sections TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres
+./internal/sections TestCustomRowHiddenRatingSortRefusesStoreWithoutCatalogSQLPostgres
 ./internal/sections TestHiddenRatingCollectionOrderDB
 ./internal/sections TestHiddenRatingSmartCollectionKeepsLibraryDateAddedDB
 ./internal/sections TestChosenDateAddedSortKeepsCatalogDatesOnSmartCollectionDB
@@ -62,6 +63,7 @@
 ./internal/sections TestNextUpDismissalKeepsTheRowFullPostgres
 ./internal/sections TestNextUpOutOfScopeSeriesKeepTheRowFullPostgres
 ./internal/sections TestContinueReadingFillsTheRowAfterCollapsingMangaChaptersPostgres
+./internal/sections TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres
 ./internal/sections TestEpisodeCardsCarryParentArtworkPostgres
 ./internal/catalog TestCatalogQueryWithoutLibraryLeavesOutItemsInNoLibraryDB
 ./internal/catalog TestCountsAndListingsLeaveOutItemsHeldByRemovalGraceDB
@@ -135,9 +137,14 @@
 ./internal/catalogseed TestImportSkipsProviderIDTakenConcurrentlyDB
 ./internal/metadata TestIdentify_SeasonEpisodeLocksFollowTheShow
 ./internal/metadata TestIdentify_SeasonEpisodeLocksClearOnEveryCorrectionPath
+./internal/metadata TestIdentify_DifferentShowDropsThePreviousShowsChildren
+./internal/metadata TestIdentify_DifferentShowKeepsChildArtworkUnderTheImagesLock
 ./internal/metadata TestResetToProvider_SeasonAndEpisodeRows
 ./internal/metadata TestResetToProvider_ItemRowClearsStoredLocks
 ./internal/metadata TestResetToProvider_DoesNotFollowARebind
+# A failed Identify still reports the id it moved the series to, whether an
+# earlier language pass or the failing pass moved it.
+./internal/metadata TestIdentifyFailureReportsTheMovedIDDB
 
 # Movie box sets: grouping by viewer access and the minimum, grouped browse
 # and letters, search, sync bookkeeping, and collection artwork.
@@ -158,6 +165,7 @@
 # re-anchors only inside their libraries.
 ./internal/catalog TestCuratedProviderIDEditsStayInCurationScopeDB
 ./internal/metadata TestCuratorRefreshReanchorStaysInScopePostgres
+./internal/metadata TestCorrectionLocalizationClearFollowsTheIdentityWritePostgres
 
 # The artwork storage sweep walks every prefix the revision GC tracks artwork
 # under, so plugin and core fallback prefixes are swept without being named.
@@ -165,6 +173,8 @@
 
 # A corrected match empties an item's localized text, keeping locks and manual translations.
 ./internal/catalog TestClearMatchTextDB
+# A refresh fetched under an identity a correction replaced writes no localization.
+./internal/catalog TestUpsertForIdentitySkipsAReplacedIdentityDB
 
 # Sidecar artwork saved on an unmatched item does not overwrite a match or an
 # artwork change that committed after the read.
@@ -221,6 +231,13 @@
 ./internal/catalog TestSearchTextFoldMatchesGoPostgres
 ./internal/catalog TestFoldSearchDiacriticsMigrationPostgres
 
+# Narrowed reads match the full reads they replace: the id-only ranking window
+# matches PreviewCursorPage, and the media_files columns behind batched item
+# details build the same details as the full row and keep unprobed files
+# flagged for probe repair.
+./internal/catalog TestRankingWindowIDsMatchCursorPagesDB
+./internal/scanner TestDetailFilesMatchFullReadDB
+
 # The Meilisearch event sync sends a title once per run however many of its
 # events are pending, and reconciles each title against PostgreSQL. It marks
 # only the events its two reads returned, so an event that neither read returned
@@ -240,6 +257,7 @@
 # Section and Smart collection rule fields and operators compile to working SQL.
 ./internal/catalog TestRuleFieldsFilterCatalogDB
 ./internal/api/handlers TestCatalogProfileSectionsDB
+./internal/api/handlers TestCatalogProfileCustomFilterSectionReadsProfileStateDB
 
 # Web-only hero rows: the web_only column keeps a page's hero banner off every
 # caller but the web on Home and library pages, and clears with the hero.
@@ -698,6 +716,26 @@
 ./internal/metadata TestArtworkRevisionGCDormantSweep
 ./internal/metadata TestArtworkRevisionGCDormantSweepCycles
 ./internal/metadata TestArtworkRevisionGCDormantCycleEndsWhileRowsArrive
+# The artwork storage sweep holds revision rows while it deletes, so a re-cache
+# of the same artwork waits and uploads it again instead of reusing doomed objects.
+./internal/metadata TestArtworkSweepDeletionSerializesWithRecachingDB
+
+# Replaced art, cleared and replaced collection uploads, and the objects an
+# upload reserved stay in storage for the retention period, and only an image in
+# the collection's own directory is queued.
+./internal/metadata TestDisplacedCatalogArtQueuesAtRetentionDB
+./internal/metadata TestReplacedCollectionUploadQueuesOwnPathDB
+./internal/metadata TestCollectionTriggerSkipsBorrowedPathDB
+./internal/metadata TestConcurrentCollectionPosterReplacementsQueueEachDisplacedDB
+./internal/metadata TestClearedCollectionPosterQueuesOldPathDB
+./internal/metadata TestReplacedCollectionBackdropKeepsReservedKeysDB
+./internal/metadata TestReuploadedCollectionImageSurvivesCollectorDB
+./internal/metadata TestCollectionReservationHeldWhileCollectorWorksDB
+./internal/metadata TestCollectionReservationHeldDuringStorageDeleteDB
+./internal/metadata TestCollectionReservationHeldWhileAnotherReservationHoldsRowDB
+./internal/metadata TestCollectionReservationHeldWhileAnotherInsertIsUncommittedDB
+./internal/metadata TestCollectionReservationTakesOverAnExpiredLeaseDB
+./internal/metadata TestUncommittedCollectionUploadIsCollectedDB
 
 # Persisted notification, request, marker and preview contracts.
 ./internal/markers TestPopulationSyncResumesAfterQuotaAcrossRuns
@@ -1340,6 +1378,11 @@
 ./internal/historyimport TestStaleSweepRequeuesOnlyRunsThatCanContinue
 ./internal/historyimport TestOnlyOneLargeImportSlot
 
+# A history import adds the source's movie and series ratings only where the
+# profile has none, persists their count on the run, and reports episode
+# ratings in one warning.
+./internal/historyimport TestImportedRatingsKeepSiloRatingsPostgres
+
 # Buffering quality: a learned limit expires after seven days, a reset keeps the
 # probe and plan summary, rows go with the device's last registration (in either
 # user store, also when two deletions race) and after 30 days without an
@@ -1547,9 +1590,9 @@
 ./internal/api/handlers TestQueryAdminTimeseriesSplitsEgressBySourceDB
 ./internal/api/handlers TestQueryAdminTimeseriesSplitsStreamsByPeakMinuteDB
 
-# Clearing admin collection artwork commits the cleared reference even when a
-# stored variant fails to delete.
-./internal/api/handlers TestDeleteAdminCollectionArtworkClearsReferenceWhenVariantDeleteFailsDB
+# Deleting an admin collection removes its poster and backdrop uploads at once and
+# leaves its collages to the collector, which keeps them for the retention period.
+./internal/api/handlers TestDeleteAdminCollectionKeepsCollageForCollectorDB
 
 # An admin collection update checks its name only when it renames or adds
 # libraries, and refuses to leave the collection in no library.
@@ -1623,6 +1666,7 @@
 ./internal/backup TestCustomPoliciesComeFromTheLiveServerDB
 ./internal/backup TestCarryMatchesAProfileWithinItsAccountDB
 ./internal/backup TestFullRestoreCarriesCredentialsOnlyOntoTheSameAccountDB
+./internal/backup TestServerCollectionAuthorityDB
 ./internal/backup TestFullRestoreKeepsTheLiveAccountIDSequenceDB
 ./internal/backup TestFullRestoreLeavingOutCredentialsKeepsTheLiveAccountIDSequenceDB
 ./internal/backup TestFullRestoreOfAnotherDeploymentKeepsItsAccountIDSequenceDB
@@ -1649,6 +1693,7 @@
 ./internal/backup TestRowOfCollectionsIsRestoredDB
 ./internal/backup TestCollectionPlanFindsEpisodeAndSeasonMembersDB
 ./internal/backup TestSelectiveRestoreOnOneConnectionDB
+./internal/backup TestRestoredCollectionImagesAreReservedBeforeTheyAreCopiedDB
 ./internal/backup TestUnverifiedRestoreLeavesCostlyWorkOffDB
 ./internal/backup TestRestoreItemWritesDoNotGrowDB
 ./internal/backup TestUnverifiedSectionCollectionHasNoScheduleDB
@@ -1765,6 +1810,9 @@
 # Two transcode nodes cannot share a canonical URL.
 ./internal/nodepool TestIssueNodeKeyDB
 ./internal/nodepool TestTranscodeNodeURLsAreUniqueDB
+./internal/nodepool TestPairingRedeemAndConfirmDB
+./internal/nodepool TestCommitAddressFencedDB
+./internal/nodepairing TestMoveToProvesTheKeyItCommitsDB
 
 # Transcode node source access: local or core is stored configuration that
 # moves the admin revision and pool generation; a proxy can only hold local,
@@ -2023,3 +2071,31 @@
 ./internal/api/handlers TestPageLibraryServerCollectionsDB
 ./internal/sections TestWatchlistRowSkipsPromotionWhenTheFetchMustNotWritePostgres
 ./internal/api/handlers TestPreviewAccountProfileSectionLocalizesForTheProfileDB
+
+# Library posters: a replaced or cleared poster stays readable until the
+# collector's deadline, and the folder's legacy object goes only after the row
+# update commits.
+./internal/apiv2 TestLibraryPosterRetentionDB
+./internal/apiv2 TestLibraryPosterUploadWritesNothingWithoutAReservationDB
+
+# Jellyfin item image tags: one image has one tag in every response that offers
+# it, and the tag follows the stored path only.
+./internal/jellycompat TestItemImageTagsAgreeAcrossResponsesDB
+
+# Localized image candidates: every language a slot can show, by the catalog's own
+# lock, sidecar and parent-image rules.
+./internal/catalog TestLocalizedSlotPathsDB
+
+# Avatar writes: one writer per account at a time, one connection per write, a
+# dead lock leaves nothing a later holder cannot trust, an account delete and an
+# upload never overlap, every file goes with the write that retires it, a save
+# that leaves the avatar alone takes no lock, and a delete outlasts the hold bound.
+./internal/api/handlers TestAvatarWritersSerializeDB
+./internal/api/handlers TestAvatarWritesUseOneConnectionDB
+./internal/api/handlers TestAvatarLockDeathDB
+./internal/api/handlers TestAccountDeleteAgainstAvatarUploadDB
+./internal/api/handlers TestAvatarRemovalAtOnceDB
+./internal/api/handlers TestAvatarPutQueuedAtFenceLockDeathDB
+./internal/api/handlers TestAvatarProfileUpdateEventsFollowTheLockDB
+./internal/api/handlers TestAvatarDeletesOutlastTheHoldBoundDB
+./internal/api/handlers TestUnchangedAvatarSaveTakesNoLockDB

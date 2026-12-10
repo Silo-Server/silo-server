@@ -145,13 +145,54 @@ expired signature, `503` for a storage failure, support `HEAD`, `Range`, and
 `ETag`, and enqueue repair for a missing revisioned cache object.
 
 Clients can cache image bytes by URL. A revisioned artwork URL, whose filename
-carries a content revision such as `w500.<revision>.webp`, stays the same for a
-UTC day on every server and is valid for at least the configured lifetime after
-it is handed out. S3 presigned URLs follow the same rule. Cloudflare token URLs
-change every quarter of the token lifetime and are valid for at least three
-quarters of it. Other artwork URLs change every 15 minutes or sooner. The path
-identifies the bytes and the query only authorizes, so a client may key its
-cache of revisioned artwork by path to keep entries across the daily change.
+carries a content revision such as `w500.<revision>.webp`, or a versioned avatar
+URL, whose directory carries one (`profile-avatars/<user>/<profile>/<revision>/w256.webp`), stays the same for a
+72-hour window on every server and works for the artwork lifetime past the
+window, which is 4 hours at the default of `s3.metadata_presign_expiry` and
+never more than 4 hours for a link held for the window. A freshly signed link
+therefore works for between 4 hours and 3 days 4 hours after it is handed out. Just after
+a window boundary a server that remembers a link for a few minutes can hand out
+the previous window's link for up to about 5 minutes, and that link has up to 5
+minutes less than 4 hours left. A copied link works for at most 3 days 4 hours.
+S3 presigned URLs follow the same rule. Cloudflare token URLs change every
+quarter of the token lifetime, or every token lifetime minus 4 hours when that
+is larger, up to the 72-hour window; a token lifetime under 5 hours 20 minutes
+leaves a link with less than 4 hours. The path identifies the bytes and the query only
+authorizes, so a client may key its cache of revisioned artwork by path to keep
+entries across the window change.
+
+Other artwork URLs change every 15 minutes or sooner at the default lifetime: a catalog
+file without a revision, and a legacy chapter thumbnail. A library
+poster uploaded before posters were versioned is replaced in place at one key, so
+on S3 and token links each read at least one second after the last gets a new URL,
+and a local link changes every 15 minutes and revalidates with its `ETag`. A link
+requested for less than the default lifetime, such as a legacy profile avatar (15 minutes)
+or a chapter thumbnail pushed in a playback event, takes no window: a local link
+works for that lifetime plus up to one 15-minute
+bucket, an S3 link for exactly that lifetime, and a token link for the token
+lifetime. A profile avatar is never a token link. How a replaced or removed
+avatar is kept and deleted is in [blob storage](architecture/blob-storage.md#delivery).
+
+A link's `exp` limits cold reads at the origin. It does not recall bytes a
+client or a shared cache already holds, so each response carries its own
+`Cache-Control`:
+
+- `public, max-age=2592000, immutable` for catalog artwork, new admin
+  collection uploads, versioned library posters, chapter and marker thumbnails
+  named by a digest, and seek-preview sheets, which a shared cache may keep for 30
+  days;
+- `private, max-age=604800, immutable` for new personal collection uploads and
+  versioned avatars, which only the requesting client keeps, for 7 days;
+- no long lifetime for any other key. The local route answers
+  `private, max-age=<remaining>, immutable` for a key with a revision and
+  `private, no-cache` otherwise (a key under `profile-avatars/` that is not a
+  versioned avatar always answers `private, no-cache`); an S3 object answers
+  with the header it was stored with and has none if it was stored without one.
+
+S3 objects carry the header from the upload that stores them; objects stored
+before the header was added keep none, and a header-less object limits only how
+long a URL is reused. Offline-download artwork answers the private 7-day value,
+and branding and overlay images the public 30-day value.
 
 ## Capability endpoint
 
@@ -262,10 +303,16 @@ when the server applies this rule.
   bytes, and the item's image-cache job is queued.
 
 URLs may be root-relative; resolve them against the server's base URL. The link
-needs no credentials and expires with the artwork lifetime
-(`s3.metadata_presign_expiry`), changing at most every 15 minutes, so read a
-fresh one from a later page or session row. It keeps working after the art is
-cached, answering with the stored bytes from then on.
+needs no credentials. A link to cached art follows the artwork rules above
+for its key: for a revisioned poster it changes every 72 hours and works for up
+to 3 days 4 hours, and for an unversioned poster it changes every 15 minutes
+and works for 4 hours to 4 hours 15 minutes (`s3.metadata_presign_expiry` at
+its default of 4 hours). A `getItemPoster`
+link expires with the artwork lifetime (`s3.metadata_presign_expiry`, 4 hours
+by default) and changes every 15 minutes, so it works for 4 hours to 4 hours
+15 minutes. Read a fresh one from a later page or session row. A
+`getItemPoster` link keeps working after the art is cached, answering with the
+stored bytes from then on.
 
 `getItemPoster` has its own budget per client address. The default allows
 600 requests per minute with a burst of 400 so a dashboard can load a page of
@@ -415,6 +462,15 @@ Jellyfin image types `Banner`, `Thumb`, `Art` and `Disc` in `ImageTags`, and eve
 backdrop in `BackdropImageTags`. `/Items/{id}/Images/Backdrop/{index}` serves the
 backdrop at that position; see the
 [Jellyfin compatibility API](jellycompat-api.md#extended-artwork).
+
+A request whose tag names the image it is served gets the long cache header
+that image's key earns, and the server streams stored images on a local store
+and on S3 installs with token delivery; see
+[Image delivery](jellycompat-api.md#image-delivery). When the server streams
+a BoxSet's uploaded or collage image, it takes the same four-fifths rule over
+its own renditions (`w500` and `w300` for a poster, `w1280` and `w300` for a
+backdrop) and falls back to the original when that rendition is missing. A
+request the server redirects gets the original.
 
 The shared cached-artwork resolver applies the same persisted availability
 selection to Jellyfin image URL resolution. Its protocol parameters and image

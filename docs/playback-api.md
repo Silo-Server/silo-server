@@ -407,6 +407,15 @@ id); clients never retry automatically and treat `429` as drop.
 | Subtitle sidecar | GET/HEAD `/api/v2/stream/{session_id}/subtitles/{track}` |
 | Subtitle fonts | GET `/api/v2/stream/{session_id}/subtitles/{track}/fonts`, JSON `{items: [{name, data}]}` |
 
+A text subtitle the API sends whole (a sidecar, a downloaded subtitle, or a
+conversion) carries a weak `ETag` of its bytes; a `GET` whose `If-None-Match`
+names it gets `304` with `Vary: Accept-Encoding`. Whole WebVTT, SRT and ASS
+documents and `sub_*.vtt` segments are compressed under the request's
+`Accept-Encoding` and state the encoded `Content-Length`, except that one over
+8 MiB, more than the compressor holds, is sent identity-encoded with its
+length. A proxy compresses the subtitles and WebVTT segments it serves the
+same way.
+
 An encoded transcode's playlist can list video segments past the end of the
 media. Once an FFmpeg run of the session has exited 0 without a demux error, or a
 run started past the end and wrote nothing, a request for such a segment answers

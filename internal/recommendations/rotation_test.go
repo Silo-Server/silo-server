@@ -9,18 +9,8 @@ import (
 )
 
 var (
-	rotationDay  = time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
-	rotationSeed = rotationSeedKey(7, "p1", RecTypeForYouMain)
+	rotationDay = time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 )
-
-// position maps each item of items to its index.
-func position(items []ScoredItem) map[string]int {
-	at := make(map[string]int, len(items))
-	for i, item := range items {
-		at[item.MediaItemID] = i
-	}
-	return at
-}
 
 // A page of any limit serves each personal row in the order its see-all
 // page opens with: the served window is ServedRowSize whatever the limit, so

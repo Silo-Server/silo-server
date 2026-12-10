@@ -26,7 +26,7 @@ func TestCanonicalTag(t *testing.T) {
 }
 
 func TestPrimaryLanguage(t *testing.T) {
-	for in, want := range map[string]string{"pt-BR": "pt", "zh-Hant": "zh", "eng": "en", "Arabic": "ar", "": "", "unknown": ""} {
+	for in, want := range map[string]string{"pt-BR": "pt", "zh-Hant": "zh", "eng": "en", "Arabic": "ar", "Bosnian": "bs", "macedonian": "mk", "": "", "unknown": ""} {
 		if got := PrimaryLanguage(in); got != want {
 			t.Errorf("PrimaryLanguage(%q) = %q, want %q", in, got, want)
 		}

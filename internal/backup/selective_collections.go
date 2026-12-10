@@ -70,11 +70,11 @@ func (a *applier) writeCollection(ctx context.Context, tx pgx.Tx, id string, pla
 	}
 	// Uploaded artwork is copied under the new collection's keys before the
 	// row that references it.
-	poster, err := a.copyCollectionArt(ctx, c.ID, newID, c.Poster, &item)
+	poster, err := a.copyCollectionArt(ctx, tx, c.ID, newID, c.Poster, &item)
 	if err != nil {
 		return applied{}, err
 	}
-	backdrop, err := a.copyCollectionArt(ctx, c.ID, newID, c.Backdrop, &item)
+	backdrop, err := a.copyCollectionArt(ctx, tx, c.ID, newID, c.Backdrop, &item)
 	if err != nil {
 		return applied{}, err
 	}
@@ -217,10 +217,20 @@ func thumbFor(key, thumb string) string {
 	return thumb
 }
 
+// ErrCollectionArtHeld fails the restore of a collection's uploaded image
+// while the artwork revision collector holds its path: the collector may be
+// deleting objects the restore would write. Nothing of the held image was
+// written, but an image of the same collection copied before it stays;
+// restoring the collection again later succeeds and reuses its keys.
+var ErrCollectionArtHeld = errors.New("the storage cleanup is working on this collection's image; restore it again in a few minutes")
+
 // copyCollectionArt copies a collection's uploaded image, with its stored
 // variants, from collection-images/<old id>/ to the same path under the new
-// id. Any other reference (provider artwork) is kept as it is.
-func (a *applier) copyCollectionArt(ctx context.Context, oldID, newID, key string, item *ReportItem) (string, error) {
+// id. It reserves the copied keys with the artwork revision collector, in tx,
+// before it writes any, as an upload reserves its keys, so the collector
+// cannot delete them between the copy and the commit of the row that names
+// them. Any other reference (provider artwork) is kept as it is.
+func (a *applier) copyCollectionArt(ctx context.Context, tx pgx.Tx, oldID, newID, key string, item *ReportItem) (string, error) {
 	oldPrefix := "collection-images/" + oldID + "/"
 	if !strings.HasPrefix(key, "collection-images/") {
 		return key, nil
@@ -231,15 +241,30 @@ func (a *applier) copyCollectionArt(ctx context.Context, oldID, newID, key strin
 		return "", nil
 	}
 	newPrefix := "collection-images/" + newID + "/"
+	var sources, targets []string
 	for _, from := range a.rs.blobFamily(key) {
-		if !strings.HasPrefix(from, oldPrefix) {
-			continue
+		if strings.HasPrefix(from, oldPrefix) {
+			sources = append(sources, from)
+			targets = append(targets, newPrefix+strings.TrimPrefix(from, oldPrefix))
 		}
-		if err := a.writeBlob(ctx, from, newPrefix+strings.TrimPrefix(from, oldPrefix)); err != nil {
+	}
+	original := newPrefix + strings.TrimPrefix(key, oldPrefix)
+	if reserve := a.s.targets.ReserveArtwork; reserve != nil {
+		imageType, _, _ := strings.Cut(strings.TrimPrefix(key, oldPrefix), "/")
+		held, err := reserve(ctx, tx, original, imageType, targets)
+		if err != nil {
+			return "", err
+		}
+		if held {
+			return "", ErrCollectionArtHeld
+		}
+	}
+	for i, from := range sources {
+		if err := a.writeBlob(ctx, from, targets[i]); err != nil {
 			return "", err
 		}
 	}
-	return newPrefix + strings.TrimPrefix(key, oldPrefix), nil
+	return original, nil
 }
 
 // restoreGroups puts each of the collection's memberships here into the

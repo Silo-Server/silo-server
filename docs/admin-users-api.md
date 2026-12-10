@@ -22,8 +22,8 @@ The flags for managing one profile on another account (`profile_collections`,
 `profile_catalog`, `profile_libraries`, `settings_effective`, `settings_batch`,
 `settings_filters`, `navigation_shortcuts`, `plugin_settings`,
 `profile_section_preview`, `profile_section_baseline`, `profile_section_visibility`,
-`profile_section_validation`, `profile_avatar_writes`, `title_allowances` and
-`home_dismissals`) are described [below](#managing-one-profile-on-another-account).
+`profile_section_validation`, `profile_avatar_writes`, `title_allowances`,
+`server_collection_allowances` and `home_dismissals`) are described [below](#managing-one-profile-on-another-account).
 Unsupported services return a capability or dependency Problem Details response.
 The existing paginated account list remains at `GET /api/v2/admin/users`.
 
@@ -38,7 +38,11 @@ stale guards return 412. The account revision check, configuration change, and
 revocation of affected direct and impersonation login sessions commit in one
 transaction. A failed write rolls back all three. Existing account writers also
 advance the revision. After a successful update (204), fetch the canonical editor
-again before editing further. Deletion returns 204.
+again before editing further. Deletion returns 204 and, on a server with an avatar
+store, also removes the account's uploaded avatars (best effort; see
+[blob storage](architecture/blob-storage.md#delivery)). It first takes the account's avatar lock, so
+while an avatar write on the account holds it for 30 seconds the account is not
+deleted and the answer is 503 `dependency_unavailable` with `Retry-After: 30`.
 
 An update signs the account out everywhere (its login, impersonation and
 Audiobookshelf-compatible sessions, approved device sign-ins not yet collected,
@@ -396,7 +400,10 @@ limit and the per-account name check still apply (409), and the primary profile
 cannot be deleted (409). The Owner rules apply to every write: only the Owner may
 change the Owner's or another administrator's profiles (403 `permission_denied`
 otherwise), because a primary profile's PIN guards that account's admin access. A profile that is not one of the account's answers 404,
-as does an unknown account. Writes are audited like other admin mutations.
+as does an unknown account. Writes are audited like other admin mutations. A
+profile delete, and an update that changes `avatar`, take the account's avatar lock:
+while another write on the account's avatars holds it for 30 seconds, nothing
+changes and the answer is 503 `dependency_unavailable` with `Retry-After: 30`.
 
 ### Profile page layouts
 
@@ -678,24 +685,27 @@ replace that resent the original body would clear a stored value the upgrade now
 declares and the reload shows. Other schema changes, such as a new default, and an
 upgrade that lands after that check are not detected.
 
-#### Profile avatars, allowances and home cards (`profile_avatar_writes`, `title_allowances`, `home_dismissals`)
+#### Profile avatars, allowances and home cards (`profile_avatar_writes`, `title_allowances`, `server_collection_allowances`, `home_dismissals`)
 
 | Route below `/api/v2/admin/users/{id}` | As |
 | --- | --- |
-| `PUT`, `DELETE /profiles/{profile_id}/avatar` | `uploadProfileAvatar`, `deleteProfileAvatar` |
+| `PUT`, `DELETE /profiles/{profile_id}/avatar` | `uploadProfileAvatar`, `deleteProfileAvatar`; both answer 503 `dependency_unavailable` with `Retry-After: 30` while another write on the account's avatars holds its avatar lock, and an upload that waited behind the account's deletion answers 404 |
 | `GET /profiles/{profile_id}/allowed-titles`, `PUT`/`DELETE .../allowed-titles/{item_id}` | `listAllowedTitles`, `allowTitle`, `disallowTitle` |
 | `POST /profiles/{profile_id}/allowed-titles/copy-collection` | `allowCollectionTitles` |
 | `GET /profiles/{profile_id}/allowed-collections`, `PUT`/`DELETE .../allowed-collections/{collection_id}` | `listAllowedCollections`, `allowCollection`, `disallowCollection` |
+| `GET /profiles/{profile_id}/allowed-server-collections`, `PUT`/`DELETE .../allowed-server-collections/{collection_id}` | `listAllowedServerCollections`, `allowServerCollection`, `disallowServerCollection` |
 | `GET /catalog/items/{item_id}/title-allowances` | `listTitleAllowanceProfiles`, listing every profile, the primary included |
 | `PUT`, `DELETE /profiles/{profile_id}/home/dismissals/{surface}/{item_id}` | `dismissHomeItem`, `undismissHomeItem` |
 | `GET /profiles/{profile_id}/home/dismissals` | What currently hides the profile's home cards (`listAdminUserProfileHomeDismissals`) |
 
 The household-manager check and its PIN do not apply. Whether a title can be allowed
 depends on the account: a title outside the account's libraries is 404, and one the
-account reaches but the profile does not is 422 `no_library_access`. A live
-collection allowance needs a manual collection the account's primary profile
-created. Allowances need the PostgreSQL user store: on a server without it,
-`title_allowances` is false and the allowance routes answer 503. A
+account reaches but the profile does not is 422 `no_library_access`. A live personal collection allowance needs a manual collection the account's
+primary profile created. A live server collection allowance needs a visible
+server collection the account can access (manual, synced, or smart); the
+administrator's own library access does not count. Allowances need the
+PostgreSQL user store: on a server without it, `title_allowances` and
+`server_collection_allowances` are false and the allowance routes answer 503. A
 dismissed show the profile cannot see is 404, judged by its browsing view.
 
 The dismissal list is complete and not paged, newest first. It holds Continue

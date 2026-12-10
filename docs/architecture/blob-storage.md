@@ -34,7 +34,7 @@ root, where the key prefixes each caller already uses keep the namespaces apart:
 | `<provider>/<kind>/<id>/<imageType>/…` | artwork (`internal/artworkkey`) |
 | `branding/…` | branding assets |
 | `collection-images/…` | collection artwork |
-| `library-posters/…` | library posters |
+| `library-posters/…` | library posters: `library-posters/{id}/poster/original.{sha256}{ext}` for an upload, `library-posters/{id}{ext}` for one made before uploads were versioned |
 | `overlay-images/…` | card overlay badge images, one `<sha256>.webp` per image the `overlay_images` table lists |
 | `chapter-images/…` | chapter thumbnails: one `{file_id}/{chapter_index}/w{width}.webp` per chapter at `playback.preview_image_width`, the key `thumbnail_path` holds |
 | `markers/…` | intro and credit markers |
@@ -43,7 +43,7 @@ root, where the key prefixes each caller already uses keep the namespaces apart:
 | `subtitles/embedded/…` | kept embedded subtitle tracks (`internal/keptsub`): `{file_id}/{stream_index}-{sha256}.{mks,mp4}`, in the operational store (see below) |
 | `diagnostics/…` | diagnostic bundles |
 | `catalog-seeds/…` | admin job artifacts |
-| `profile-avatars/…` | profile avatars |
+| `profile-avatars/…` | profile avatars: a version `{user}/{profile}/{revision}/original.webp` and `w256.webp` (`revision` is 64 lowercase hex), the flat pair `{user}/{profile}/original.webp` and `w256.webp` of an older build, and the retirement markers `{user}/{profile}/retired/{revision}` or `retired/legacy` |
 | `backups/…` | server backups and full-restore journals ([backups.md](backups.md)) |
 
 Kept embedded subtitle tracks come from users' media and are never delivered to
@@ -57,8 +57,9 @@ store holds them (`blobgc.Namespace.Store`).
 
 On a local backend every namespace shares one root, so the signed artwork
 route (`/api/v2/artwork/…`) and the artwork signer refuse keys under
-`backups/`, `diagnostics/`, and `catalog-seeds/`
-(`blobstore.UnservedNamespaces`): their own routes serve them to whoever may
+`backups/`, `diagnostics/`, and `catalog-seeds/` in any letter case
+(`blobstore.UnservedNamespaces`; a local volume that ignores case opens
+`Backups/` as the backups directory): their own routes serve them to whoever may
 read them, and no stored path, however it was written, can turn one into an
 artwork link.
 
@@ -80,8 +81,10 @@ the next. The unserved namespaces above are never swept, even when a plugin's
 slug put a row there: a restore keeps copies of overwritten artwork under
 `backups/` in the artwork key shape. Nor are `collection-images/` and
 `user-collection-images/`, which hold collage rows next to uploads that have no
-source to fetch again. Only lowercase prefixes are swept
-(`ArtworkSweepablePrefix`), and no prefix, core ones included, whose name is
+source to fetch again, or `library-posters/`, which holds uploads too and is
+left to the revision collector (see the library poster paragraph below). Only
+lowercase
+prefixes are swept (`ArtworkSweepablePrefix`), and no prefix, core ones included, whose name is
 also tracked under another spelling (`ArtworkStorageSweeper.Prefixes`): a local
 backend on a case-insensitive filesystem lists every spelling as one directory,
 while the reference check matches catalog paths exactly. `parseArtworkObjectKey`
@@ -91,6 +94,13 @@ shares a prefix is never read as a revisioned variant. Within those prefixes it
 keeps an object only while a column listed in `artworkSweepSurfaces()`
 (`internal/metadata/artwork_reconcile.go`) references it, as the revision GC
 does, so a new column or table that holds cached artwork must be listed there.
+The sweep deletes under the collector's row locks (`deleteUnlessRecached`) and
+leaves an unreferenced object alone while its revision's collector row has
+`not_before` in the future, even once the object is older than the sweep's
+24-hour age floor and on a page with fewer than 50 parsed objects, where the
+anomaly guard does not apply. A trigger sets that deadline to 76 hours after
+the replacement, so replaced art inside its retention (see "Replaced art
+outlives its links" below) is the collector's to delete, not the sweep's.
 If its source can be a provider URL, it must also be in the provider-artwork
 backfill and repair queries (`imageCacheDiscoverySourceQuery` and
 `enqueueArtworkRepair` in `internal/metadata/image_cache_job_repo.go`):
@@ -505,32 +515,160 @@ reveal whether a key exists.
 
 For artwork, the path is the identity and the query is the authorization.
 Clients and CDNs cache images by full URL, so a new URL for unchanged bytes
-costs a download the client already has. A revisioned key names immutable bytes,
-so at the default lifetime (`s3.metadata_presign_expiry`) its URL stays the same
-for a UTC day on every replica and is valid for at least the TTL. A leaked
-revisioned URL therefore works for up to a day plus the TTL; lowering the
-setting shortens the TTL but not the day.
+costs a download the client already has. `internal/artworkkey` owns the values
+and the rules that pick them for a key: the Window (72 hours), the Grace (the
+setting `s3.metadata_presign_expiry`, 4 hours by default), the Short bucket
+(15 minutes), and the two long `Cache-Control` values. Every figure below that
+depends on the Grace is for 4 hours.
 
-Every other URL is stable within a 15-minute issuance bucket, or a bucket as
-long as the TTL when that is shorter, and is valid for at least its TTL and at
-most one bucket longer. A mutable key, such as a library poster or collection
-image replaced in place, must get a new URL soon after its bytes change. A
-capability requested for less than the default, such as an avatar or a chapter
-thumbnail, keeps its extra lifetime within its own TTL. Revisioned responses are
-cacheable for the URL's remaining lifetime and marked immutable; mutable keys
-use private caching and revalidate with the ETag.
+A key whose bytes never change at that name (a content revision in its file
+name, an avatar version directory named by the hash of its two files, or a
+chapter or marker thumbnail directory named by its digest) keeps one
+URL for the Window on every replica, valid until the Grace after the Window
+ends. A freshly signed link works for between the Grace and Window + Grace
+(3 days 4 hours) after hand-out, and a copied link for at most Window + Grace;
+lowering the setting shortens the Grace, not the Window. The stored-art
+resolver remembers a link for at most 5 minutes, so just after a Window
+boundary it can hand out the previous Window's link for up to about 5 minutes;
+such a link has up to 5 minutes less than the Grace left. A legacy library
+poster (`library-posters/{id}{ext}`) is replaced in place at one key, so on S3 and token links
+every read signs a fresh URL (a read at least one second later gets a new one,
+since signing times have one-second precision) and the local route keeps the
+Short bucket and revalidates with the ETag. Every other key (a catalog file
+without a revision, a legacy chapter key) is stable within a Short bucket at the
+default lifetime. Its S3 or local link is valid for at least the Grace and at
+most one bucket longer; a token link works for the token lifetime from the
+start of its bucket, so up to one bucket less. A capability requested for less than the default, such as a legacy avatar or
+a pushed chapter thumbnail, takes no Window and keeps its extra lifetime within
+its own TTL: a local link works between its TTL and one bucket past it, an S3
+link for exactly its TTL, a token link for the token lifetime. An avatar is
+never a token link: it lives in the operational store, which signs with SigV4
+or the local route.
 
-S3 installations use direct presigned or public URLs. A revisioned key's
-presigned URL at the default lifetime is signed at the start of its UTC day and
-expires a day plus the TTL later, so every replica mints the same URL. That
-relies on every replica signing with the same static access key, the only
-credential mode the S3 client uses; rotating session credentials would change
-the URL at each rotation and end it when the credential expires. A TTL
-near the SigV4 seven-day limit shortens that window rather than the TTL. The
+**Replaced art outlives its links.** Artwork a row stops naming waits in the
+revision collector for `artworkkey.ReplacedRetention` (76 hours: the Window plus
+the default Grace) before the collector may delete it, so a link issued before
+the replacement keeps working until it expires. Signing holds this for a link
+held for the Window: a Grace above 4 hours is cut to 4 hours
+(`artworkkey.WindowGrace`). A token lifetime above 3 days 4 hours stays the
+documented limit: such a token link outlives the retention. Database triggers queue the
+displaced path when a catalog row, a collection's poster or backdrop, or a
+library's poster changes, and when a collage row is deleted; a collection or
+library trigger queues a path only when it lies in that row's own image
+directory, so a path the row borrowed from another surface is never queued. An
+uploaded collection image or library poster reserves its exact object keys with
+the collector before the first object is written
+(`catalog.ArtworkReservations`): an upload that dies before the row names the
+revision is collected after the retention, and a reservation for a path a
+collector worker is processing is refused, which answers the upload
+`503 dependency_unavailable` with `Retry-After: 30`. Deleting a collection removes its uploaded
+poster and backdrop at once and leaves its collages to the collector.
+
+**Replaced avatars follow their own rule.** An avatar upload names its two
+files by the hash of their bytes
+(`profile-avatars/{user}/{profile}/{revision}/original.webp` and `w256.webp`),
+so the same picture gives the same keys, a new picture gets a new directory, and
+the upload does not delete the version it replaces. Every avatar write on an
+account (upload, clear, preset switch, profile delete, and account delete) takes
+one Postgres advisory lock for that account, whatever the user store, and waits
+at most 30 seconds for it; a profile save that leaves the avatar as it is takes
+no lock. A write that cannot take it answers
+`503 dependency_unavailable` with `Retry-After: 30` and changes nothing. A write
+holds the lock for at most 60 seconds. A profile or account delete holds it
+until its row delete ends, however long the cascade takes, and the file removal
+after it gets the 60 seconds. On a
+Postgres user store the lock's own connection carries the write's profile and
+account SQL, so a write cannot commit after the lock is lost; a file write, a
+marker write, and a delete each stop at a lock check that runs after the
+store's own wait (its mutation fence) and just before the
+request is sent.
+
+An upload marks the version it replaced: it writes
+`profile-avatars/{user}/{profile}/retired/{revision}` (`retired/legacy` for the
+flat pair of an older build), whose body is the time on the database clock, so
+no server's clock enters retention. A later upload deletes a version whose
+marker is at least 80 hours old (the 76-hour retention plus a 4-hour margin for
+the clock difference between the server that signs a link and the one that
+checks it): its files first, then its marker. Only an upload runs this pass,
+for at most 15 seconds, and what it finished stays done when the time runs out.
+Versions replaced within 80 hours of a profile's last upload therefore stay
+until its next upload, clear, or delete, however many there are. A clear, a
+preset switch, a profile delete, and an account delete instead remove every
+uploaded version and marker of the profile (for an account delete, the whole
+`profile-avatars/{user}/` prefix) at once, after the change that stops naming
+them has committed. That removal is best effort: a failure is logged and leaves
+the files, for good when the profile or account is gone. A client or cache that
+already holds a removed avatar can show it until its own entry expires. A write
+or delete already sent to storage when the lock was lost can still land: it can
+delete the files of a later upload of the same picture, or leave files under
+the prefix of a deleted account. A server with no avatar store takes no lock and
+removes nothing.
+
+A library poster upload that is a still JPEG, PNG or WebP within 1920×1080,
+after EXIF rotation, is stored as uploaded once its pixel data decodes. A
+larger or animated one, or a GIF, is re-encoded to a WebP within that box,
+turned upright, converted to sRGB and without metadata; other formats are
+refused. The key is
+`library-posters/{id}/poster/original.{sha256}{ext}`, where `sha256` is the
+digest of the stored bytes and `ext` is `.jpg`, `.png` or `.webp` for their
+format, so the same upload always gives the same key.
+Replacing or clearing a poster with such a key leaves the old object to the
+collector for the retention period. A poster made before uploads were versioned
+(`library-posters/{id}{ext}`) is deleted directly, after the row update
+commits, and only when it is that library's own legacy name. The retention
+covers a replaced or cleared poster at the default Grace, not the deletion of a
+whole library: no row update queues that poster, and one the collector already
+parked becomes collectable once the dormant sweep finds no row naming it.
+Change library posters only after every node of a cluster runs a version with
+this rule, because an older node deletes a replaced versioned poster at once.
+
+**Origin headers and URL lifetimes are separate.** A link's lifetime decides how
+long a client may fetch it, and `exp` limits cold reads at the origin only. The
+response's `Cache-Control` decides how long a client or shared cache may keep
+the bytes:
+
+- Month, `public, max-age=2592000, immutable`: catalog art, including `local/`
+  and `nfo/` copies, new admin collection uploads, versioned library posters,
+  chapter and marker thumbnails named by a digest, and seek-preview sheets.
+- Week, `private, max-age=604800, immutable`: new personal collection uploads
+  and versioned avatars. Week responses never go to a shared cache.
+- No long header for any other key (collages, legacy collection uploads,
+  legacy avatars, legacy catalog files, legacy chapter keys, legacy library
+  posters).
+  `artworkkey.CacheControl` returns `""` for a key in a private namespace that
+  is not exactly a Week shape, so a malformed key under `profile-avatars/` or
+  `user-collection-images/` never gets the public value.
+
+The S3 adapter writes the value as object metadata on every upload
+(`Put`, `PutStream`, `PutStreamParts` and `CreateExclusive`) and writes none for
+a key under an unserved namespace (`backups/`, `diagnostics/`,
+`catalog-seeds/`). Re-caching still skips identical bytes, so objects stored
+before this header existed keep none; a header-less object bounds only how long
+a URL is reused, not what a client revalidates. The local artwork route sends
+the same value for a classified key, on 200 and on 304, and otherwise keeps
+`private, max-age=<remaining>, immutable` for a revisioned key and
+`private, no-cache` for the rest; a key under `profile-avatars/` that is not a
+versioned avatar always gets `private, no-cache`, whatever its name.
+Offline-download artwork sends the Week value.
+Branding assets send the Month value on an exact content-version request, and
+overlay images, whose keys name their content digest, send it on every request.
+
+S3 installations use direct presigned or public URLs. A versioned key's
+presigned URL at the default lifetime is signed at the start of its Window and
+expires Window + Grace later (`X-Amz-Expires` 273,600 s at the default), so
+every replica mints the same URL. That relies on every replica signing with the
+same static access key, the only credential mode the S3 client uses; rotating
+session credentials would change the URL at each rotation and end it when the
+credential expires. The Grace a link held for the Window is signed with never
+exceeds 4 hours, so it stays far from the SigV4 seven-day limit. The
 Cloudflare WAF rule fixes a token's lifetime from its timestamp, so token
-timestamps are truncated to a quarter of the token TTL instead, which leaves
-each URL valid for at least three quarters of it. Other presigned and token
-URLs are issued fresh on every resolve, and public URLs never change.
+timestamps are truncated to the larger of the token lifetime minus the Grace and
+a quarter of the token lifetime, capped at the Window. At the default token
+lifetime of 3 hours that is 45 minutes; at 4 hours it is 1 hour; at 6 hours,
+2 hours; and at 3 days 4 hours (273,600 s), the full 72 hours. A token lifetime
+under 5 hours 20 minutes leaves a link with less than the 4-hour Grace. Other presigned and token URLs for a key in the Short class are stable
+within the bucket, legacy library posters are issued fresh on every resolve, and
+public URLs never change.
 
 Every backend consults the publication manifest for a rung a ladder change
 added: existing revisions lack the new widest rung until the ladder backfill
@@ -585,4 +723,12 @@ uploads and their presigned delivery even when artwork is local, and a local
 backend serves them from the shared root with signed delivery. A public artwork
 bucket alone does not enable avatar uploads: an S3 deployment without a private
 bucket has no operational store, and uploads stay unavailable. Avatar URL
-generation does not probe storage.
+generation does not probe storage. An avatar link comes from a resolver over the
+operational store, not the assets store: a presigned link on the private bucket,
+or the signed local route on a local backend. A versioned avatar takes the
+Window and the Week header on both, and its presigned link the Grace from
+`s3.metadata_presign_expiry`. A legacy avatar's link lasts 15 minutes on S3,
+where every read signs a fresh one, and 15 to 30 minutes on the local route,
+which keeps the Short bucket and revalidates.
+
+Rejected: a session lock held outside the pool (the fix #5256 takes for startup tasks) -- it needs spare database connections on every server for each waiter; the pooled, polled lock with a narrow section uses one connection per write.

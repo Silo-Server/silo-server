@@ -22,6 +22,8 @@ package reattribute
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -164,6 +166,7 @@ const pairsCTE = `(SELECT unnest($1::text[]) AS from_id, unnest($2::text[]) AS t
 const (
 	colMediaItemID = "media_item_id"
 	colSeriesID    = "series_id"
+	colEpisodeID   = "episode_id"
 	colUserID      = "user_id"
 	colProfileID   = "profile_id"
 )
@@ -182,13 +185,44 @@ var intentTables = []struct {
 	{"library_collection_items", colMediaItemID, []string{"collection_id"}},
 	// An MDBList collection can hold episodes, so an episode merge moves
 	// them too.
-	{"library_collection_items", "episode_id", []string{"collection_id"}},
+	{"library_collection_items", colEpisodeID, []string{"collection_id"}},
 	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}},
 	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}},
 	{"user_audio_preferences", colSeriesID, []string{colUserID, colProfileID}},
 	{"user_subtitle_preferences", colSeriesID, []string{colUserID, colProfileID}},
 	{"user_series_playback_preferences", colSeriesID, []string{colUserID, colProfileID}},
 	{"profile_series_notification_mutes", colSeriesID, []string{colUserID, colProfileID}},
+}
+
+// itemStateColumns are the columns outside intentTables through which
+// movePairs moves a title's user state.
+var itemStateColumns = [][2]string{
+	{"admin_playback_history", colMediaItemID},
+	{"user_downloads", colMediaItemID},
+	{"downloads", "content_id"},
+	{"downloads", colEpisodeID},
+	{"user_watch_history", colMediaItemID},
+	{"user_watch_progress", colMediaItemID},
+	{"watch_provider_rating_items", colMediaItemID},
+}
+
+// HasUserStateSQL is an SQL condition that holds when user state MovePairs
+// would move references the content id idExpr gives (a column or parameter of
+// the caller's query). A caller deleting a title row checks it first: none of
+// those references is a foreign key, so the state would be left pointing at
+// nothing.
+func HasUserStateSQL(idExpr string) string {
+	refs := slices.Clone(itemStateColumns)
+	for _, intent := range intentTables {
+		if intent.idColumn != colSeriesID {
+			refs = append(refs, [2]string{intent.table, intent.idColumn})
+		}
+	}
+	conditions := make([]string, len(refs))
+	for i, ref := range refs {
+		conditions[i] = fmt.Sprintf("EXISTS (SELECT 1 FROM %s WHERE %s = %s)", ref[0], ref[1], idExpr)
+	}
+	return "(" + strings.Join(conditions, " OR ") + ")"
 }
 
 // MovePairs moves all episode-level user state for each pair on the caller's
@@ -449,7 +483,7 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 	// where it is: it goes with the source episode, and the list's next sync
 	// adds the target's episode once it exists.
 	existingTarget := ""
-	if table == "library_collection_items" && idColumn == "episode_id" {
+	if table == "library_collection_items" && idColumn == colEpisodeID {
 		existingTarget = "\n\t\t  AND EXISTS (SELECT 1 FROM episodes e WHERE e.content_id = p.to_id)"
 	}
 	if _, err := tx.Exec(ctx, `
