@@ -1193,6 +1193,30 @@
       "value": "Jaunumi"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Jebkura lietotāja pieprasīti nosaukumi, kas tagad ir bibliotēkā."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Nesen pieprasītie"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Jūsu pieprasītie nosaukumi, kas tagad ir bibliotēkā."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Jūsu pieprasījumi"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -113204,6 +113228,12 @@
       "value": "Skatīšanās sarakstā"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Atslēgvārds"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -136686,6 +136716,12 @@
       "value": "Atlasīts pēc jūsu skatīšanās vēstures"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Jūsu pieprasītais, kas tagad ir bibliotēkā"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -136855,6 +136891,12 @@
       "value": "Jaunākie pēc iznākšanas datuma"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Visu lietotāju pieprasījumi, kas tagad ir bibliotēkā"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -136869,6 +136911,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Katra skatītāja paša pieprasījumi, kas tagad ir bibliotēkā"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -138274,10 +138322,22 @@
       "value": "Nosaukumi pēc iznākšanas datuma, jaunākie vispirms."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Visu lietotāju pieprasījumi, kas tagad ir bibliotēkā."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Atlasīts pēc katra skatītāja skatīšanās vēstures."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Katra skatītāja paša pieprasījumi, kas tagad ir bibliotēkā."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -138484,10 +138544,22 @@
       "value": "Jaunizdevumi"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Nesen pieprasītie"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Ieteikts jums"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Jūsu pieprasījumi"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

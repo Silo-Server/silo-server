@@ -1193,6 +1193,30 @@
       "value": "Nye udgivelser"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Titler, som nogen har anmodet om, og som nu er i biblioteket."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "For nylig anmodet"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Titler, du har anmodet om, og som nu er i biblioteket."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Dine anmodninger"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -102865,6 +102889,12 @@
       "value": "På huskelisten"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Nøgleord"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -123664,6 +123694,12 @@
       "value": "Udvalgt ud fra din visningshistorik"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Det, du har anmodet om, og som nu er i biblioteket"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -123818,6 +123854,12 @@
       "value": "Nyeste efter udgivelsesdato"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Alles anmodninger, nu i biblioteket"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -123832,6 +123874,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Hver seers anmodninger, nu i biblioteket"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -125146,10 +125194,22 @@
       "value": "Titler efter udgivelsesdato, nyeste først."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Alles anmodninger, nu i biblioteket."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Udvalgt ud fra hver seers egen visningshistorik."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Hver seers anmodninger, nu i biblioteket."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -125356,10 +125416,22 @@
       "value": "Nye udgivelser"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "For nylig anmodet"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Anbefalet til dig"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Dine anmodninger"
     }
   ],
   "web.home.rows.kinds.retiredAward": [

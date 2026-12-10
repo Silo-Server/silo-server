@@ -1193,6 +1193,30 @@
       "value": "Nieuwe releases"
     }
   ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Titels die iemand heeft aangevraagd en die nu in de bibliotheek staan."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Recent aangevraagd"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Titels die je hebt aangevraagd en die nu in de bibliotheek staan."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Je aanvragen"
+    }
+  ],
   "home.recipe.returningShowsDefault.description": [
     {
       "type": 0,
@@ -102515,6 +102539,12 @@
       "value": "In kijklijst"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Trefwoord"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -123070,6 +123100,12 @@
       "value": "Gekozen op basis van je kijkgeschiedenis"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Wat je hebt aangevraagd en nu in de bibliotheek staat"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -123224,6 +123260,12 @@
       "value": "Nieuwste op releasedatum"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Aanvragen van iedereen, nu in de bibliotheek"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -123238,6 +123280,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Eigen aanvragen van elke kijker, nu in de bibliotheek"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -124556,10 +124604,22 @@
       "value": "Titels op releasedatum, nieuwste eerst."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Aanvragen van iedereen, nu in de bibliotheek."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Gekozen op basis van de eigen kijkgeschiedenis van elke kijker."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Eigen aanvragen van elke kijker, nu in de bibliotheek."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -124766,10 +124826,22 @@
       "value": "Nieuwe releases"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Recent aangevraagd"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Aanbevolen voor jou"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Je aanvragen"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
