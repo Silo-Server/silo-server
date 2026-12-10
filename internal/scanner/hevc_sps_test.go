@@ -10,9 +10,10 @@ import (
 // 6.2, checked against FFmpeg's trace_headers bitstream filter.
 func TestHEVCMaxDecPicBufferingFromFFprobeDump(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		dump string
-		want int
+		name          string
+		dump          string
+		width, height int
+		want          int
 	}{
 		{
 			// Matroska CodecPrivate: an hvcC record holding VPS, SPS and PPS.
@@ -26,6 +27,7 @@ func TestHEVCMaxDecPicBufferingFromFFprobeDump(t *testing.T) {
 00000050: 3b65 9d99 2930 bc05 a020 0000 0300 2000  ;e..)0... .... .
 00000060: 0003 0301 2200 0100 0644 01c0 73c1 89    ...."....D..s..
 `,
+			width: 3840, height: 2160,
 			want: 7,
 		},
 		{
@@ -41,7 +43,25 @@ func TestHEVCMaxDecPicBufferingFromFFprobeDump(t *testing.T) {
 00000050: 0008 0000 0300 c040 0000 0000 0144 01c0  .......@.....D..
 00000060: 73c1 8900                                s...
 `,
+			width: 3840, height: 2160,
 			want: 5,
+		},
+		{
+			// A 3840x2160 encode declaring 7 pictures, cropped to 3840x1600
+			// by its conformance window (hevc_metadata crop_bottom=560). Level
+			// 5.1 allows a 3840x1600 picture 8 but the coded 3840x2160 one 6,
+			// so the buffer is not recorded. The record is cut after the SPS.
+			name: "hvcC record cropped past block padding",
+			dump: `
+00000000: 0122 2000 0000 9000 0000 0000 baf0 00fc  ." .............
+00000010: fdfa fa00 000f 0420 0001 0018 4001 0c01  ....... ....@...
+00000020: ffff 2220 0000 0300 9000 0003 0000 0300  .." ............
+00000030: ba9d 9809 2100 0100 2d42 0101 2220 0000  ....!...-B.." ..
+00000040: 0300 9000 0003 0000 0300 baa0 01e0 2002  .............. .
+00000050: 1c7c 0232 d967 664a 4c2f 0168 0800 001f  .|.2.gfJL/.h....
+00000060: 4800 02ee 0040 2200 0100 0644 01c0 73c1  H....@"....D..s.
+`,
+			width: 3840, height: 1600,
 		},
 		{
 			name: "SPS cut short",
@@ -50,12 +70,12 @@ func TestHEVCMaxDecPicBufferingFromFFprobeDump(t *testing.T) {
 00000010: 9000 0003 0000 0300 ba95 9009 0000 0000  ................
 00000020: 0142 0101 2220 0000 0300 9000 0003 0000  .B.." ..........
 `,
+			width: 3840, height: 2160,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := hevcMaxDecPicBuffering(parseFFprobeDataDump(tc.dump))
-			if got != tc.want || ok != (tc.want > 0) {
-				t.Fatalf("hevcMaxDecPicBuffering = %d, %v; want %d", got, ok, tc.want)
+			if got := hevcDecPicBuffering(parseFFprobeDataDump(tc.dump), tc.width, tc.height); got != tc.want {
+				t.Fatalf("hevcDecPicBuffering = %d, want %d", got, tc.want)
 			}
 		})
 	}

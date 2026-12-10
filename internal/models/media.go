@@ -368,6 +368,16 @@ func HEVCLevelNeedsDecPicBuffering(codec string, level int) bool {
 	return strings.EqualFold(strings.TrimSpace(codec), "hevc") && level >= 180
 }
 
+// HEVCCodedDimension is the coded picture dimension playback assumes for an
+// HEVC stream's stored (display) dimension: the display dimension rounded up
+// to a whole 64-sample coding block. An encoder pads the coded picture to its
+// coding block size and crops the padding for display, so the coded picture
+// is no larger unless the stream crops more than that. The scanner records
+// MaxDecPicBuffering only for streams whose coded picture fits this size.
+func HEVCCodedDimension(display int) int {
+	return (display + 63) &^ 63
+}
+
 // NormalizeVideoBitDepth returns an explicit probe value when available and
 // otherwise derives the bit depth from stable ffprobe fields. FFprobe commonly
 // omits bits_per_raw_sample for HEVC even though the pixel format and profile
@@ -460,9 +470,10 @@ type VideoTrack struct {
 	// sequence parameter set says a decoder must hold
 	// (sps_max_dec_pic_buffering_minus1 + 1 at the highest sub-layer). It is
 	// read only for tracks HEVCLevelNeedsDecPicBuffering selects. Nil means it
-	// was never read; 0 means the file was read but the stream's parameter
-	// set could not be.
-	MaxDecPicBuffering *int `json:"max_dec_pic_buffering,omitempty" doc:"Decoded pictures an HEVC stream tagged level 6 or higher declares its decoder must hold, from its sequence parameter set; 0 when it could not be read, absent when the stream was not read for it"`
+	// was never read; 0 means the read failed, the stream's parameter set
+	// could not be parsed, or its coded picture is larger than
+	// HEVCCodedDimension assumes for the stored size.
+	MaxDecPicBuffering *int `json:"max_dec_pic_buffering,omitempty" doc:"Decoded pictures an HEVC stream tagged level 6 or higher declares its decoder must hold, from its sequence parameter set; 0 when it could not be read or the stream crops its coded picture by more than coding-block padding, absent when the stream was not read for it"`
 	// MultiplePPS records whether an H.264 stream redefines the same
 	// pic_parameter_set_id in-band with more than one distinct content. Such
 	// streams cannot be safely stream-copied into an avc1/fMP4 HLS segment:

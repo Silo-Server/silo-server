@@ -1831,9 +1831,12 @@ func TestVideoEligibleV3HEVCLevel6TagByDeclaredPictureBuffer(t *testing.T) {
 		{name: "4K declaring 7 pictures", width: 3840, height: 2160, buffer: 7},
 		{name: "4K with an unknown buffer", width: 3840, height: 2160},
 		{name: "1080p declaring 12 pictures", width: 1920, height: 1080, buffer: 12, want: true},
-		// 3840x1740 would buffer 8, but the coded 1744-high picture is
+		// 3840x1740 would buffer 8, but a coded picture up to 1792 high is
 		// over three quarters of level 5.1's picture size, so 6.
 		{name: "cropped 4K declaring 7 pictures", width: 3840, height: 1740, buffer: 7},
+		// 3840x2320 fits level 5.1's picture size, but a coded picture up
+		// to 2368 high does not.
+		{name: "3840x2320 declaring 6 pictures", width: 3840, height: 2320, buffer: 6},
 	} {
 		source := SourceDescriptorV3{
 			VideoCodec: "hevc", VideoProfile: "main 10", VideoLevel: 186, BitDepth: 10,
@@ -1844,6 +1847,8 @@ func TestVideoEligibleV3HEVCLevel6TagByDeclaredPictureBuffer(t *testing.T) {
 		req.Capabilities.CodecsVideo = []string{"hevc"}
 		req.Capabilities.CodecsVideoHardware = []string{"hevc"}
 		req.Capabilities.VideoDecode = hevcMain10DecodeV3()
+		// No dimension bounds, so the level's picture limits decide.
+		req.Capabilities.VideoDecode[0].MaxWidth, req.Capabilities.VideoDecode[0].MaxHeight = 0, 0
 		if eligible, _ := videoEligibleV3(source, req); eligible != tc.want {
 			t.Errorf("%s: eligible = %v, want %v", tc.name, eligible, tc.want)
 		}

@@ -28,30 +28,32 @@ const hevcSPSNALType = 33
 // applyPrimaryHEVCDecPicBuffering records the decoded picture buffer the
 // primary video stream's sequence parameter set declares, when
 // models.HEVCLevelNeedsDecPicBuffering selects the stream. A stream whose
-// parameter sets are read but cannot be parsed records 0, so playback's
-// probe repair does not read it again. A failed read is not fatal: the
-// stream keeps no value, and the next playback repair or scan reads it
-// again. A canceled or expired caller context is returned, so a
+// read fails, whose parameter sets cannot be parsed, or whose coded picture
+// is larger than playback assumes (models.HEVCCodedDimension) records 0:
+// playback then refuses it as it would an unread one, and its probe repair
+// does not read it again on every view. A file whose bytes change is probed,
+// and read, again. A canceled or expired caller context is returned, so a
 // half-finished probe is not stored.
 func applyPrimaryHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string, streams []ffprobeStream, limits probeLimits) error {
 	for i := range streams {
-		if !mediaprobe.IsPrimaryVideoStream(streams[i]) {
+		// Skip image streams as convertProbeDataForKind does for audio
+		// files, so this reads the stream that becomes VideoTracks[0].
+		if !mediaprobe.IsPrimaryVideoStream(streams[i]) || models.IsImageVideoCodec(streams[i].CodecName) {
 			continue
 		}
 		if !models.HEVCLevelNeedsDecPicBuffering(streams[i].CodecName, streams[i].Level) {
 			return nil
 		}
-		pictures, err := probeHEVCDecPicBuffering(ctx, ffprobePath, filePath, streams[i].Index, limits)
+		pictures, err := probeHEVCDecPicBuffering(ctx, ffprobePath, filePath, streams[i], limits)
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
 			}
-			slog.WarnContext(ctx, "scanner: could not read the HEVC parameter sets; the next playback or scan reads them again",
+			slog.WarnContext(ctx, "scanner: could not read the HEVC parameter sets; playback keeps transcoding this file for decoders below its level tag",
 				"component", "scanner",
 				"path", filePath,
 				"error", err,
 			)
-			return nil
 		}
 		streams[i].MaxDecPicBuffering = &pictures
 		return nil
@@ -60,16 +62,16 @@ func applyPrimaryHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath 
 }
 
 // probeHEVCDecPicBuffering asks ffprobe for one stream's extradata and returns
-// the decoded picture buffer its sequence parameter set declares, or 0 when
-// the extradata holds no parseable SPS. The main probe cannot ask for
-// extradata: -show_data would also dump every attachment, fonts included.
-func probeHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string, streamIndex int, limits probeLimits) (int, error) {
+// the decoded picture buffer its sequence parameter set declares, or 0 as
+// hevcDecPicBuffering describes. The main probe cannot ask for extradata:
+// -show_data would also dump every attachment, fonts included.
+func probeHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string, stream ffprobeStream, limits probeLimits) (int, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, hevcParameterSetProbeTimeout)
 	defer cancel()
 	args := append(append([]string{}, limits.inputOptions...),
 		"-v", "error",
 		"-print_format", "json",
-		"-select_streams", strconv.Itoa(streamIndex),
+		"-select_streams", strconv.Itoa(stream.Index),
 		"-show_entries", "stream=extradata",
 		"-show_data",
 		filePath,
@@ -95,8 +97,7 @@ func probeHEVCDecPicBuffering(ctx context.Context, ffprobePath, filePath string,
 	if len(raw.Streams) == 0 {
 		return 0, nil
 	}
-	pictures, _ := hevcMaxDecPicBuffering(parseFFprobeDataDump(raw.Streams[0].Extradata))
-	return pictures, nil
+	return hevcDecPicBuffering(parseFFprobeDataDump(raw.Streams[0].Extradata), stream.Width, stream.Height), nil
 }
 
 // parseFFprobeDataDump decodes the hex dump -show_data prints: lines of an
@@ -122,20 +123,30 @@ func parseFFprobeDataDump(dump string) []byte {
 	return out
 }
 
-// hevcMaxDecPicBuffering returns the largest decoded picture buffer any base
-// layer SPS in extradata declares. extradata is an hvcC configuration record
-// (MP4, Matroska) or an Annex B byte stream (MPEG-TS, raw HEVC).
-func hevcMaxDecPicBuffering(extradata []byte) (int, bool) {
+// hevcDecPicBuffering returns the largest decoded picture buffer any base
+// layer SPS in extradata declares, for a stream stored as width x height.
+// extradata is an hvcC configuration record (MP4, Matroska) or an Annex B
+// byte stream (MPEG-TS, raw HEVC). It returns 0 when no SPS parses, or when
+// one codes a picture larger than models.HEVCCodedDimension assumes for the
+// stored size: playback judges the buffer against that size, so a stream that
+// crops more than coding-block padding for display must not pass on a buffer
+// its coded picture does not fit.
+func hevcDecPicBuffering(extradata []byte, width, height int) int {
 	best := 0
 	for _, nal := range hevcExtradataNALs(extradata) {
 		if len(nal) < 3 || int(nal[0]>>1)&0x3f != hevcSPSNALType || (nal[0]&1)<<5|nal[1]>>3 != 0 {
 			continue
 		}
-		if pictures, err := spsMaxDecPicBuffering(unescapeRBSP(nal[2:])); err == nil {
-			best = max(best, pictures)
+		sps, err := parseHEVCSPS(unescapeRBSP(nal[2:]))
+		if err != nil {
+			continue
 		}
+		if sps.width > models.HEVCCodedDimension(width) || sps.height > models.HEVCCodedDimension(height) {
+			return 0
+		}
+		best = max(best, sps.maxDecPicBuffering)
 	}
-	return best, best > 0
+	return best
 }
 
 // hevcExtradataNALs splits extradata into NAL units. Like FFmpeg, it reads
@@ -188,13 +199,21 @@ func unescapeRBSP(b []byte) []byte {
 	return out
 }
 
-var errSPSTruncated = errors.New("hevc: sequence parameter set ends early")
+var errParameterSetTruncated = errors.New("parameter set ends early")
 
-// spsMaxDecPicBuffering reads seq_parameter_set_rbsp (H.265 7.3.2.2) up to
-// the sub-layer ordering info and returns sps_max_dec_pic_buffering_minus1 + 1
-// for the highest sub-layer, the buffer a decoder of every layer needs.
-func spsMaxDecPicBuffering(rbsp []byte) (int, error) {
-	r := &spsBitReader{data: rbsp}
+// hevcSPS is what playback needs from a sequence parameter set: the coded
+// picture size and the decoded picture buffer.
+type hevcSPS struct {
+	width, height int
+	// maxDecPicBuffering is sps_max_dec_pic_buffering_minus1 + 1 for the
+	// highest sub-layer, the buffer a decoder of every layer needs.
+	maxDecPicBuffering int
+}
+
+// parseHEVCSPS reads seq_parameter_set_rbsp (H.265 7.3.2.2) up to the
+// sub-layer ordering info.
+func parseHEVCSPS(rbsp []byte) (hevcSPS, error) {
+	r := &bitReader{data: rbsp}
 	r.skip(4) // sps_video_parameter_set_id
 	maxSubLayersMinus1 := r.bits(3)
 	r.skip(1) // sps_temporal_id_nesting_flag
@@ -222,8 +241,8 @@ func spsMaxDecPicBuffering(rbsp []byte) (int, error) {
 	if r.ue() == 3 { // chroma_format_idc
 		r.skip(1) // the separate plane flag
 	}
-	r.ue()              // pic_width_in_luma_samples
-	r.ue()              // pic_height_in_luma_samples
+	width := r.ue()     // pic_width_in_luma_samples
+	height := r.ue()    // pic_height_in_luma_samples
 	if r.bits(1) == 1 { // conformance_window_flag
 		r.ue()
 		r.ue()
@@ -244,28 +263,29 @@ func spsMaxDecPicBuffering(rbsp []byte) (int, error) {
 		r.ue()                // sps_max_latency_increase_plus1
 	}
 	if r.err != nil {
-		return 0, r.err
+		return hevcSPS{}, r.err
 	}
 	// MaxDpbSize never exceeds 16 (A.4.2); a larger value is a misread.
 	if pictures < 1 || pictures > 16 {
-		return 0, fmt.Errorf("hevc: implausible decoded picture buffer %d", pictures)
+		return hevcSPS{}, fmt.Errorf("hevc: implausible decoded picture buffer %d", pictures)
 	}
-	return pictures, nil
+	return hevcSPS{width: width, height: height, maxDecPicBuffering: pictures}, nil
 }
 
-// spsBitReader reads big-endian bits and Exp-Golomb codes, latching the first
-// read past the end in err.
-type spsBitReader struct {
+// bitReader reads big-endian bits and Exp-Golomb codes from a parameter set
+// (this HEVC SPS, and the H.264 PPS id in pps.go), latching the first read
+// past the end in err.
+type bitReader struct {
 	data []byte
 	pos  int
 	err  error
 }
 
-func (r *spsBitReader) bits(n int) int {
+func (r *bitReader) bits(n int) int {
 	var v int
 	for range n {
 		if r.pos >= len(r.data)*8 {
-			r.err = errSPSTruncated
+			r.err = errParameterSetTruncated
 			return 0
 		}
 		v = v<<1 | int(r.data[r.pos/8]>>(7-r.pos%8)&1)
@@ -274,21 +294,21 @@ func (r *spsBitReader) bits(n int) int {
 	return v
 }
 
-func (r *spsBitReader) skip(n int) {
+func (r *bitReader) skip(n int) {
 	if r.pos+n > len(r.data)*8 {
-		r.err = errSPSTruncated
+		r.err = errParameterSetTruncated
 	}
 	r.pos += n
 }
 
 // ue reads an unsigned Exp-Golomb code. Codes longer than 31 bits are not
-// valid in an SPS field read here and are treated as truncation.
-func (r *spsBitReader) ue() int {
+// valid in a parameter-set field read here and are treated as truncation.
+func (r *bitReader) ue() int {
 	zeros := 0
 	for r.err == nil && r.bits(1) == 0 {
 		zeros++
 		if zeros > 31 {
-			r.err = errSPSTruncated
+			r.err = errParameterSetTruncated
 			return 0
 		}
 	}

@@ -264,18 +264,19 @@ func hevcLevelFitsDecoderV3(source SourceDescriptorV3, decoderLevel int) bool {
 }
 
 // hevcPictureFitsLevelV3 reports whether a source's pictures fit a level with
-// maxLumaPs (H.265 A.4.1, A.4.2): neither dimension above sqrt(8 x maxLumaPs),
-// and the decoded picture buffer its sequence parameter set declares within
-// MaxDpbSize for its picture size. An unknown buffer does not fit: a level 6
-// tag allows a 4K picture 16 buffered pictures where level 5 allows 6. The
-// limits apply to the coded picture, which an encoder pads to a whole number
-// of coding blocks (at most 64 samples) and crops for display, so each stored
-// display dimension is rounded up to a multiple of 64.
+// maxLumaPs (H.265 A.4.1, A.4.2): the picture within maxLumaPs, neither
+// dimension above sqrt(8 x maxLumaPs), and the decoded picture buffer its
+// sequence parameter set declares within MaxDpbSize for its picture size. An
+// unknown buffer does not fit: a level 6 tag allows a 4K picture 16 buffered
+// pictures where level 5 allows 6. The limits apply to the coded picture,
+// taken as models.HEVCCodedDimension of each stored display dimension; the
+// scanner records no buffer for a stream whose coded picture is larger.
 func hevcPictureFitsLevelV3(source SourceDescriptorV3, maxLumaPs int) bool {
-	codedWidth := (source.Width + 63) &^ 63
-	codedHeight := (source.Height + 63) &^ 63
+	codedWidth := models.HEVCCodedDimension(source.Width)
+	codedHeight := models.HEVCCodedDimension(source.Height)
 	maxDimension := int(math.Sqrt(8 * float64(maxLumaPs)))
-	return source.videoMaxDecPicBuffering > 0 && codedWidth <= maxDimension && codedHeight <= maxDimension &&
+	return source.videoMaxDecPicBuffering > 0 && codedWidth*codedHeight <= maxLumaPs &&
+		codedWidth <= maxDimension && codedHeight <= maxDimension &&
 		source.videoMaxDecPicBuffering <= hevcMaxDpbSizeV3(codedWidth*codedHeight, maxLumaPs)
 }
 

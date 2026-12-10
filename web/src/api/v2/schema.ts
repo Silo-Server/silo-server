@@ -42648,7 +42648,7 @@ export interface components {
       level?: number;
       /**
        * Format: int64
-       * @description Decoded pictures an HEVC stream tagged level 6 or higher declares its decoder must hold, from its sequence parameter set; 0 when it could not be read, absent when the stream was not read for it
+       * @description Decoded pictures an HEVC stream tagged level 6 or higher declares its decoder must hold, from its sequence parameter set; 0 when it could not be read or the stream crops its coded picture by more than coding-block padding, absent when the stream was not read for it
        */
       max_dec_pic_buffering?: number;
       pixel_format?: string;

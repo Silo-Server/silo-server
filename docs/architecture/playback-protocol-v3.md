@@ -608,7 +608,7 @@ populating them:
 | Field | Match |
 | --- | --- |
 | `profiles` | Case-insensitive profile identity against the source profile. H.264 ignores presentation separators, and a decoder reporting Baseline also accepts the narrower Constrained Baseline source profile; the reverse is not inferred |
-| `levels` | **At-least**: any listed level ≥ the source level passes. An `exact` hardware HEVC entry also passes a source tagged above its highest level when both levels share a picture-size family (4–4.1, 5–5.2, 6–6.2) and the source's luma sample rate and bitrate fit the entry's level, with bitrate held to the Main-tier limit and the sample rate taken at no less than 60 fps, since the stored frame rate is an average. A tag in a larger family (6.x on a 5.x decoder) passes on the same terms only when the source's dimensions and the decoded picture buffer its SPS declares fit the entry's level (H.265 A.4.2); an unknown buffer fails |
+| `levels` | **At-least**: any listed level ≥ the source level passes. An `exact` hardware HEVC entry also passes a source tagged above its highest level when both levels share a picture-size family (4–4.1, 5–5.2, 6–6.2) and the source's luma sample rate and bitrate fit the entry's level, with bitrate held to the Main-tier limit and the sample rate taken at no less than 60 fps, since the stored frame rate is an average. A tag in a larger family (6.x on a 5.x decoder, for example) passes on the same terms only when the source's coded picture size and the decoded picture buffer its SPS declares fit the entry's level (H.265 A.4.1, A.4.2); an unknown buffer fails |
 | `bit_depths` | Exact integer equality |
 
 So a decoder that tops out at H.264 level 4.1 may report `[41]` and still
@@ -622,7 +622,12 @@ A larger family allows a larger picture buffer (16 pictures at 4K in level 6
 against 6 in level 5), so a cross-family tag needs the stream's own buffer: the
 scanner reads `sps_max_dec_pic_buffering` for HEVC tracks tagged level 6 or
 higher into the track's `max_dec_pic_buffering`, and playback's probe repair
-reads it for files scanned before that.
+(at playback start and on detail views; library scans skip unchanged files)
+reads it for files scanned before that. The planner takes the coded picture as
+each stored display dimension rounded up to 64 samples. The scanner records 0,
+which fails like an unknown buffer, when the SPS codes a larger picture (a
+conformance window that crops more than block padding) or the read fails, so
+a completed repair is not repeated.
 
 **Every validated video route requires complete routing metadata.** Before any
 tier logic runs, the server requires video codec, bit depth, width, height,
