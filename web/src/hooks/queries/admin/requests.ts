@@ -374,6 +374,8 @@ export function useUpdateRequestSettings() {
       // or a clean editor would follow the query back to the replaced one.
       queryClient.setQueryData(adminKeys.requestSettings(), saved);
       queryClient.invalidateQueries({ queryKey: requestKeys.status() });
+      // The Add row gallery offers the request rows only while requests are on.
+      queryClient.invalidateQueries({ queryKey: ["recipe-catalog"] });
       invalidateRequestSurfaces(queryClient);
     },
     onError: (err) => {

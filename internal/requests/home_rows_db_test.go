@@ -61,7 +61,7 @@ func newRequestRowsDB(t *testing.T) (pool *pgxpool.Pool, prefix string, account,
 // library: not a sibling profile's on the same account, not another
 // account's, not a request still waiting for the library or one that was
 // declined, and each title once. Every account's row holds them all, also
-// behind a backlog of newer pending requests. A title matched by its TVDB ID
+// behind a backlog of newer pending requests and on a second page. A title matched by its TVDB ID
 // is listed without the Home read writing the TMDB ID the request pages would
 // backfill. An account without a profile, or a profile without an account,
 // lists nothing.
@@ -119,10 +119,15 @@ func TestAvailableRequestedContentIDsDatabase(t *testing.T) {
 	request("r-declined", "movie", base+4, 0, account, "p1", "pending", "declined")
 	request("r-not-in-library", "movie", base+7, 0, account, "p1", "completed", "active")
 	request("r-repeated-old", "movie", base+6, 0, account, "p1", "completed", "active")
-	// A window's worth of newer requests still waiting for approval.
+	// Newer requests: a window's worth still waiting for approval, and more
+	// than a page of completed ones whose titles never reached the library,
+	// which push the rest onto a second page.
 	exec(`INSERT INTO media_requests (id, media_type, tmdb_id, title, status, requested_by_user_id, requested_by_profile_id, created_at)
 		SELECT $1 || 'backlog-' || n, 'movie', $2 + n, 'backlog', 'pending', $3, 'p1', now() + interval '2 days'
 		FROM generate_series(1, $4) AS n`, prefix, base+1000, other, requestedRowWindow)
+	exec(`INSERT INTO media_requests (id, media_type, tmdb_id, title, status, requested_by_user_id, requested_by_profile_id, created_at)
+		SELECT $1 || 'missing-' || n, 'movie', $2 + n, 'missing', 'completed', $3, 'p1', now() + interval '2 days' - make_interval(secs => n)
+		FROM generate_series(1, $4) AS n`, prefix, base+2000, other, maxRequestListLimit+50)
 
 	svc := NewService(requestsOnStore{NewRepository(pool, nil)}, nil,
 		NewCatalogPresence(catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool)))

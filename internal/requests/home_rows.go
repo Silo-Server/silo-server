@@ -48,9 +48,11 @@ func (s *Service) AvailableRequestedContentIDs(ctx context.Context, userID int, 
 		AvailableCandidates:  true,
 		Limit:                maxRequestListLimit,
 	}
+	// Pages continue from the last request read, not an offset, so a request
+	// that leaves the list between the reads can't shift the second page past
+	// one that is still in it.
 	var reqs []*Request
 	for len(reqs) < requestedRowWindow {
-		filter.Offset = len(reqs)
 		page, err := s.store.ListAdmin(ctx, filter)
 		if err != nil {
 			return nil, err
@@ -59,6 +61,8 @@ func (s *Service) AvailableRequestedContentIDs(ctx context.Context, userID int, 
 		if len(page) < filter.Limit {
 			break
 		}
+		last := page[len(page)-1]
+		filter.Before = &RequestPageKey{CreatedAt: last.CreatedAt, ID: last.ID}
 	}
 	if err := s.attachLibraryContent(withoutPresenceBackfill(ctx), reqs...); err != nil {
 		return nil, err
