@@ -1790,3 +1790,81 @@ describe("VideoPlayer session end", () => {
     await waitFor(() => expect(onExit).toHaveBeenCalledOnce());
   });
 });
+
+describe("VideoPlayer buffering summary", () => {
+  beforeEach(() => {
+    realtimeOptions.current = null;
+    controls.current = null;
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date"],
+    });
+    // The browser refuses an audible start in a page the viewer has not used.
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(
+      new DOMException("play() is not allowed", "NotAllowedError"),
+    );
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  /** A direct play whose source loads and whose every autoplay is refused. */
+  async function refusedStart() {
+    const onBufferingSummary = vi.fn();
+    const rendered = renderPlayer({ onBufferingSummary });
+    const video = rendered.container.querySelector("video")!;
+    await advance(1_000);
+    Object.defineProperty(video, "readyState", {
+      configurable: true,
+      value: HTMLMediaElement.HAVE_ENOUGH_DATA,
+    });
+    fireEvent.loadedMetadata(video);
+    fireEvent.canPlay(video);
+    // Every retry is refused, and the player settles paused on the first frame.
+    await advance(5_000);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(4);
+    return { ...rendered, video, onBufferingSummary };
+  }
+
+  function summary(onBufferingSummary: ReturnType<typeof vi.fn>) {
+    const [, last] = onBufferingSummary.mock.lastCall!;
+    return {
+      played_ms: last.played_ms,
+      stall_count: last.stall_count,
+      stall_total_ms: last.stall_total_ms,
+    };
+  }
+
+  it("does not report a refused autoplay left paused as a stall (#5930)", async () => {
+    const { unmount, onBufferingSummary } = await refusedStart();
+    await advance(600_000);
+    unmount();
+
+    expect(summary(onBufferingSummary)).toEqual({
+      played_ms: 0,
+      stall_count: 0,
+      stall_total_ms: 0,
+    });
+  });
+
+  it("does not count the paused wait when the viewer presses play later (#5930)", async () => {
+    const { unmount, video, onBufferingSummary } = await refusedStart();
+    await advance(600_000);
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    fireEvent.play(video);
+    fireEvent.playing(video);
+    await advance(60_000);
+    unmount();
+
+    const { played_ms, ...stalls } = summary(onBufferingSummary);
+    expect(played_ms).toBeGreaterThanOrEqual(59_000);
+    expect(stalls).toEqual({ stall_count: 0, stall_total_ms: 0 });
+  });
+});

@@ -134,6 +134,12 @@ function samePill(a: BufferingPillState | null, b: BufferingPillState | null) {
  * element itself fires no `ended`; the wait that follows is the end of media.
  */
 export const MEDIA_ENDED_EVENT = "silo:media-ended";
+/**
+ * Dispatched on the element when the player gives up starting it and leaves
+ * it paused on its first frame, as when the browser refuses autoplay. The
+ * element fires no `pause` then, but the start's wait ends as a pause ends it.
+ */
+export const START_SETTLED_PAUSED_EVENT = "silo:start-settled-paused";
 
 export function useAutoQualityDownshift(options: Options) {
   const latest = useRef(options);
@@ -440,6 +446,7 @@ export function useAutoQualityDownshift(options: Options) {
       ended: pause,
       // hls.js stalled at the end of the stream without the element ending.
       [MEDIA_ENDED_EVENT]: pause,
+      [START_SETTLED_PAUSED_EVENT]: pause,
       timeupdate,
     };
     for (const [name, handler] of Object.entries(events)) video.addEventListener(name, handler);

@@ -151,7 +151,9 @@ measured and where it came from, and never do Auto's arithmetic.
     including the player applying the start position, does not end the start's
     wait: buffering after it still belongs to the start. A plan first runs when
     it first plays; a pause before then ends the current wait uncounted but does
-    not end this exemption. A wait after resuming from a pause is a stall unless
+    not end this exemption. A start the player leaves paused on its first frame,
+    such as one whose autoplay the browser refuses, ends its wait as a pause
+    does. A wait after resuming from a pause is a stall unless
     a seek or reload happened since playback last ran. A source reload begins
     when the client replaces or reopens the playing source, not when it sends
     the replan that leads to one; until then the current plan is still playing.
