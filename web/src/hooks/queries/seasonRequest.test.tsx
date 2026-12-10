@@ -312,6 +312,28 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
+  it("holds the chip again once a later follow succeeds and its re-read fails", async () => {
+    const states: Record<string, StateAnswer> = { "season-2": "following" };
+    const server = stubServer(states);
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(label(result.current)).toBe("follow:true:false"));
+    states["season-2"] = "fail";
+    server.follows.fail = 500;
+    click(result.current);
+    await mutationsSettled(queryClient);
+    expect(label(result.current)).toBe("follow:true:false");
+    // The unfollow goes through this time; only the read after it fails.
+    server.follows.fail = 0;
+    click(result.current);
+    await mutationsSettled(queryClient);
+    await waitFor(() => expect(server.calls).toContain("DELETE follow 1416"));
+    const read = () => queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"));
+    await waitFor(() => expect(read()?.status === "error" && read()?.fetchStatus).toBe("idle"));
+    expect(result.current.kind).toBe("none");
+    queryClient.clear();
+  });
+
   it("keeps no other season's Request offered after a failed follow when its own re-read fails", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "others", "season-3": "requestable" };
     const server = stubServer(states);

@@ -555,6 +555,12 @@ export function useSeasonRequest(
           ? t("web.common.requests.toast.following")
           : t("web.common.requests.toast.unfollowed"),
       );
+      setFollowFailedAt((failed) => {
+        if (!failed.has(variables.seriesId)) return failed;
+        const next = new Map(failed);
+        next.delete(variables.seriesId);
+        return next;
+      });
       invalidateRequestSurfaces(queryClient);
       await rereadTitle(queryClient, variables.seriesId);
     },
