@@ -444,6 +444,14 @@ func watchlistMarksOf(results []RequestMediaResult) []watchlistMark {
 	return marks
 }
 
+// playbackQualityLimited reports whether the viewer has a playback quality
+// limit, the only reason a result in the library can lack its catalog item.
+// An unresolved scope counts as limited.
+func playbackQualityLimited(ctx context.Context) bool {
+	scope, ok := scopeFrom(ctx)
+	return !ok || access.NormalizePlaybackQuality(scope.MaxPlaybackQuality) != ""
+}
+
 // markInWatchlist sets in_watchlist on a page of results: the watchlist titles
 // by TMDB ID, the library watchlist by catalog item, and, for a result
 // without its catalog item (held only above the viewer's playback quality
@@ -482,7 +490,7 @@ func (reg *Registry) markInWatchlist(ctx context.Context, marks []watchlistMark)
 			fallback = append(fallback, key)
 		}
 	}
-	if len(fallback) == 0 {
+	if len(fallback) == 0 || !playbackQualityLimited(ctx) {
 		return
 	}
 	onLibrary, err := reg.deps.WatchlistTitles.LibraryWatchlistTitles(ctx, viewer, fallback)

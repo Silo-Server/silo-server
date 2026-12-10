@@ -93,7 +93,9 @@ export function watchlistAddToast(
       description: t("web.common.toast.watchlist.requestedNotice", { title: input.title }),
     };
   }
-  if (entry.item_id) {
+  // A playable library title needs no request; one above the limit gets the
+  // same explanations as a title outside the library.
+  if (entry.item_id && (!after.reason || after.reason === "already_available")) {
     return { title: added };
   }
   if (after.following && !before?.following) {

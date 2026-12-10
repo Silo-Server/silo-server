@@ -10,6 +10,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -368,19 +369,41 @@ func TestRequestResultWithoutCatalogItemReadsItsLibraryWatchlistEntry(t *testing
 		itemTitles: map[string]watchlist.TitleKey{"movie:heat": {MediaType: "movie", TMDBID: 949}},
 		library:    lists,
 	}
-	h := newTestHandler(t, deps)
-	rec := do(t, h, http.MethodGet, "/api/v2/requests/search?q=heat", "", viewerHeaders())
-	if rec.Code != http.StatusOK {
-		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	for _, tc := range []struct {
+		name    string
+		quality string
+		want    bool
+	}{
+		// Only a limited viewer can have such a result, so only they look.
+		{"viewer limited to Standard", "1080p", true},
+		{"viewer without a limit", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps.ViewerAccess = apimw.NewViewerAccessMiddleware(qualityResolver{quality: tc.quality})
+			h := newTestHandler(t, deps)
+			rec := do(t, h, http.MethodGet, "/api/v2/requests/search?q=heat", "", viewerHeaders())
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%d %s", rec.Code, rec.Body.String())
+			}
+			var page struct {
+				Results []struct {
+					TMDBID      int  `json:"tmdb_id"`
+					InWatchlist bool `json:"in_watchlist"`
+				} `json:"results"`
+			}
+			decodeBody(t, rec.Body, &page)
+			if len(page.Results) != 1 || page.Results[0].InWatchlist != tc.want {
+				t.Fatalf("results = %+v, want in_watchlist %v", page.Results, tc.want)
+			}
+		})
 	}
-	var page struct {
-		Results []struct {
-			TMDBID      int  `json:"tmdb_id"`
-			InWatchlist bool `json:"in_watchlist"`
-		} `json:"results"`
-	}
-	decodeBody(t, rec.Body, &page)
-	if len(page.Results) != 1 || !page.Results[0].InWatchlist {
-		t.Fatalf("results = %+v, want 949 in the watchlist", page.Results)
-	}
+}
+
+// qualityResolver gives every viewer the same playback quality limit.
+type qualityResolver struct{ quality string }
+
+func (r qualityResolver) Resolve(ctx context.Context, in access.ResolveInput) (access.Scope, error) {
+	scope, err := fakeResolver{}.Resolve(ctx, in)
+	scope.MaxPlaybackQuality = r.quality
+	return scope, err
 }

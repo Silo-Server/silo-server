@@ -25,4 +25,13 @@ describe("watchlistAddToast", () => {
     );
     expect(toast).toEqual({ title: "Added to your watchlist" });
   });
+
+  it("says why a library title above the quality limit was not requested", () => {
+    const toast = watchlistAddToast(
+      { item_id: "movie:603", request: { requestable: false, reason: "quota_exceeded" } },
+      { title: "The Matrix", request: { requestable: false, reason: "quota_exceeded" } },
+      true,
+    );
+    expect(toast.description).toBeDefined();
+  });
 });

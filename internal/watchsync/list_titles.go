@@ -455,25 +455,33 @@ func (s *Service) removeLibraryWatchlistItem(ctx context.Context, store userstor
 			return err
 		}
 	}
-	if err := b.localRemove(ctx, store, conn.ProfileID, itemID); err != nil || !listed {
+	if err := b.localRemove(ctx, store, conn.ProfileID, itemID); err != nil {
 		return err
 	}
-	if still, err := store.InWatchlist(ctx, conn.ProfileID, itemID); err != nil || still {
+	if !listed {
+		return nil
+	}
+	still, err := store.InWatchlist(ctx, conn.ProfileID, itemID)
+	if err != nil {
 		return err
+	}
+	if still {
+		return nil
 	}
 	return titles.WithdrawLibraryItemRequest(ctx, conn.UserID, conn.ProfileID, itemID)
 }
 
 // removePromotedListTitle takes the one library item with the title's IDs off
 // the library watchlist, where promotion moves the entry. The row's IDs find
-// it after promotion deleted the title's own. Several items are left alone,
-// as promotion leaves them. It reports whether it removed one.
+// it after promotion deleted the title's own, and it withdraws the item's
+// watchlist request as any library item removal does. Several items are left
+// alone, as promotion leaves them. It reports whether it removed one.
 func (s *Service) removePromotedListTitle(ctx context.Context, store userstore.UserStore, conn Connection, b listBinding, titles WatchlistTitles, title WatchlistTitle, state ListItemState) (bool, error) {
 	promoted, err := titles.PromotedWatchlistItems(ctx, conn.UserID, conn.ProfileID, title, state.keptTitleIDs())
 	if err != nil || len(promoted) != 1 {
 		return false, err
 	}
-	return true, b.localRemove(ctx, store, conn.ProfileID, promoted[0])
+	return true, s.removeLibraryWatchlistItem(ctx, store, conn, b, promoted[0])
 }
 
 // heldTitleIDs returns every ID ("tmdb:550", "imdb:tt0137523") the titles

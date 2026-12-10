@@ -2,10 +2,12 @@ package apiv2
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -177,13 +179,27 @@ func (reg *Registry) deleteWatchlistEntry(ctx context.Context, in *WatchlistItem
 	// the removal; with the entry gone, withdrawing again leaves no request
 	// behind, as the title delete does.
 	if withdraw != nil {
-		if on, err := reg.libraryWatchlistHas(ctx, viewer, itemID); err == nil && !on {
-			if p := withdraw(); p != nil {
-				return nil, p
-			}
+		if p := reg.withdrawAfterRemoval(ctx, viewer, itemID, withdraw); p != nil {
+			return nil, p
 		}
 	}
 	return nil, nil
+}
+
+// withdrawAfterRemoval withdraws again once the item is off the library
+// watchlist. A failed recheck is logged rather than failing the removal that
+// already happened.
+func (reg *Registry) withdrawAfterRemoval(ctx context.Context, viewer handlers.PersonalListViewer, itemID string, withdraw func() *Problem) *Problem {
+	on, err := reg.libraryWatchlistHas(ctx, viewer, itemID)
+	if err != nil {
+		slog.WarnContext(ctx, "rechecking the library watchlist after a removal failed; its watchlist request may stay open",
+			"component", "watchlist", "item_id", itemID, "error", err)
+		return nil
+	}
+	if on {
+		return nil
+	}
+	return withdraw()
 }
 
 // watchlistItemWithdrawal returns what withdraws the request the watchlist
@@ -210,10 +226,9 @@ func (reg *Registry) watchlistItemWithdrawal(ctx context.Context, viewer handler
 	if len(tmdbIDs) == 0 {
 		return nil, nil
 	}
-	rv, p := lifecycleViewer(ctx)
-	if p != nil {
-		return nil, p
-	}
+	// The withdrawal only touches the profile's own unsent watchlist request,
+	// so the account and profile are all it needs.
+	rv := mediarequests.Viewer{UserID: viewer.UserID, ProfileID: viewer.ProfileID}
 	return func() *Problem {
 		if err := reg.withdrawWatchlistRequests(ctx, rv, mediaType, tmdbIDs); err != nil {
 			return requestProblem(err)
