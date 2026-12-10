@@ -532,7 +532,7 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	result, err := tx.Exec(ctx, `
 		SELECT 1 FROM playback_v3_attempts
 		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL AND last_sequence < $2
-		FOR UPDATE`, sessionID, sample.Sequence)
+		FOR NO KEY UPDATE`, sessionID, sample.Sequence)
 	if err != nil {
 		return playback.ProgressReceiptV3{}, err
 	}
