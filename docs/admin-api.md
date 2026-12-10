@@ -2934,7 +2934,7 @@ that applies a `session.paused` or `session.resumed` event to a row it already
 holds takes the position and `position_updated_at` from the event's `session`
 when the event has a time. Otherwise it drops `position_updated_at` until its
 next read, stopping a pause at the position it had extrapolated to; keeping the
-row's time would count the pause as playback. The frozen v1 row never carries it.
+row's time would count the pause as playback.
 
 With `lifecycle_events: true` in the capabilities, the admin sessions channel
 announces session starts, pauses, resumes and ends
