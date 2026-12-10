@@ -579,43 +579,51 @@ func TestCatalogHidesMoviesAboveQualityCeilingDB(t *testing.T) {
 			}
 			assertContentIDs(t, "recently added across libraries", latest.Items, len(latest.Items), tc.want)
 
-			// A stored collection's member page and its count list the same.
-			members, err := NewItemRepository(pool).GetListedByIDsWithAccess(ctx, all, tc.filter)
-			if err != nil {
-				t.Fatalf("stored collection members: %v", err)
-			}
-			assertContentIDs(t, "stored collection members", members, len(members), tc.want)
-			collections := NewLibraryCollectionRepository(pool)
-			collection, err := collections.GetByID(ctx, stored)
-			if err != nil {
-				t.Fatalf("stored collection: %v", err)
-			}
-			counts, err := collections.ViewerCollectionCounts(ctx, []*models.LibraryCollection{collection}, tc.filter)
-			if err != nil {
-				t.Fatalf("stored collection count: %v", err)
-			}
-			// nil counts mean the viewer sees the collection's stored count.
-			count := collection.ItemCount
-			if counts != nil {
-				count = counts[stored].Count
-			}
-			if count != len(tc.want) {
-				t.Errorf("stored collection count = %d, want %d", count, len(tc.want))
-			}
-			// Its generated poster uses only the posters of members it lists.
-			sources, err := collections.ListCollectionCollageSources(ctx, []string{stored}, tc.filter)
-			if err != nil {
-				t.Fatalf("stored collection collage sources: %v", err)
-			}
-			var posters []string
-			for _, member := range tc.want {
-				posters = append(posters, "/"+member+".jpg")
-			}
-			got := slices.Sorted(slices.Values(sources[stored]))
-			if !slices.Equal(got, posters) {
-				t.Errorf("stored collection collage sources = %v, want %v", got, posters)
-			}
+			assertStoredCollectionUnderCeiling(t, pool, stored, all, tc.filter, tc.want)
 		})
+	}
+}
+
+// assertStoredCollectionUnderCeiling checks that stored collection stored,
+// holding members, lists, counts and draws its poster from exactly want for a
+// viewer with filter.
+func assertStoredCollectionUnderCeiling(t *testing.T, pool *pgxpool.Pool, stored string, members []string, filter AccessFilter, want []string) {
+	t.Helper()
+	// A stored collection's member page and its count list the same.
+	listed, err := NewItemRepository(pool).GetListedByIDsWithAccess(t.Context(), members, filter)
+	if err != nil {
+		t.Fatalf("stored collection members: %v", err)
+	}
+	assertContentIDs(t, "stored collection members", listed, len(listed), want)
+	collections := NewLibraryCollectionRepository(pool)
+	collection, err := collections.GetByID(t.Context(), stored)
+	if err != nil {
+		t.Fatalf("stored collection: %v", err)
+	}
+	counts, err := collections.ViewerCollectionCounts(t.Context(), []*models.LibraryCollection{collection}, filter)
+	if err != nil {
+		t.Fatalf("stored collection count: %v", err)
+	}
+	// nil counts mean the viewer sees the collection's stored count.
+	count := collection.ItemCount
+	if counts != nil {
+		count = counts[stored].Count
+	}
+	if count != len(want) {
+		t.Errorf("stored collection count = %d, want %d", count, len(want))
+	}
+	// Its generated poster uses only the posters of members it lists.
+	sources, err := collections.ListCollectionCollageSources(t.Context(), []string{stored}, filter)
+	if err != nil {
+		t.Fatalf("stored collection collage sources: %v", err)
+	}
+	var posters []string
+	for _, member := range want {
+		posters = append(posters, "/"+member+".jpg")
+	}
+	got := slices.Sorted(slices.Values(sources[stored]))
+	if !slices.Equal(got, posters) {
+		t.Errorf("stored collection collage sources = %v, want %v", got, posters)
 	}
 }
 
