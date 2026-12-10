@@ -74,3 +74,38 @@ func TestBrowseLimitZeroCountsWithoutPage(t *testing.T) {
 		t.Fatalf("counts=%d pages=%d result=%+v", browse.counts, len(browse.calls), result)
 	}
 }
+
+// Favorites, played history and requests for named items read records, so the
+// catalog browse keeps movies the viewer's quality ceiling rules out, whether
+// the catalog or the configured user store resolves the state; other browses,
+// unplayed included, do not.
+func TestBrowseKeepsRuledOutMoviesForRecordReads(t *testing.T) {
+	store := newJellycompatUserStore(t)
+	codec := NewResourceIDCodec()
+	for _, tc := range []struct {
+		query string
+		want  bool
+	}{
+		{"/Items?IncludeItemTypes=Movie&Recursive=true", false},
+		{"/Items?IncludeItemTypes=Movie&Recursive=true&Filters=IsUnplayed", false},
+		{"/Items?IncludeItemTypes=Movie&Recursive=true&Filters=IsFavorite", true},
+		{"/Items?IncludeItemTypes=Movie&Recursive=true&Filters=IsPlayed&SortBy=SortName", true},
+		{"/Items?IncludeItemTypes=Movie&Recursive=true&IsPlayed=true", true},
+		{"/Items?Ids=" + codec.EncodeStringID(EncodedIDItem, "movie-1") + "&IncludeItemTypes=Movie", true},
+	} {
+		for _, catalogUserState := range []bool{true, false} {
+			browse := &stubBrowseSource{}
+			svc := &directContentService{browseRepo: browse, storeProvider: compatTestUserStoreProvider{store: store}, catalogUserState: catalogUserState}
+			query := parseItemsQuery(httptest.NewRequest(http.MethodGet, tc.query, nil), codec)
+			if _, err := svc.BrowseItems(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, buildBrowseParams(query)); err != nil {
+				t.Fatalf("%s (catalog state %v): %v", tc.query, catalogUserState, err)
+			}
+			if len(browse.calls) == 0 {
+				t.Fatalf("%s (catalog state %v): no catalog browse", tc.query, catalogUserState)
+			}
+			if got := browse.calls[0].filters.KeepRuledOutMovies; got != tc.want {
+				t.Errorf("%s (catalog state %v): KeepRuledOutMovies = %v, want %v", tc.query, catalogUserState, got, tc.want)
+			}
+		}
+	}
+}

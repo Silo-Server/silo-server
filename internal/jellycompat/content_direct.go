@@ -463,7 +463,7 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 		MaxPlaybackQuality:      filter.MaxPlaybackQuality,
 		// Favorites, played history and named items are reads of records,
 		// even when the user store resolves the state after the browse.
-		KeepRuledOutMovies: parseBool(params.Get("is_favorite"), false) || params.Get("is_played") == "true" ||
+		KeepRuledOutMovies: parseBool(params.Get("is_favorite"), false) || parseBool(params.Get("is_played"), false) ||
 			parseBool(params.Get("named_items"), false),
 	}
 	if collectionID := params.Get("collection_id"); collectionID != "" {
