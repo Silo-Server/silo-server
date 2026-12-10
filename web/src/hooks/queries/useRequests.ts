@@ -497,7 +497,8 @@ export function useSeasonRequest(
   // isPending only turns true on the next render, so a double click would
   // otherwise send the request twice.
   const sending = useRef(false);
-  const following = useRef(false);
+  // The series a follow from here is in flight for (one click per series).
+  const followingFor = useRef<string | null>(null);
   const { onSuccess, onError } = mediaRequestCreateCallbacks(queryClient);
   const create = useMutation({
     mutationKey: SEASON_REQUEST_MUTATION,
@@ -540,9 +541,7 @@ export function useSeasonRequest(
     },
     onError: async (err, variables) => {
       toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
-      await queryClient.invalidateQueries({
-        queryKey: requestKeys.seasonStateTitle(variables.seriesId),
-      });
+      await rereadTitle(queryClient, variables.seriesId);
     },
   });
   const inFlight = useMutationState({
@@ -571,11 +570,15 @@ export function useSeasonRequest(
       following: answer.following,
       pending: followPending,
       toggle: () => {
-        if (following.current) return;
-        following.current = true;
+        if (followingFor.current === seriesId) return;
+        followingFor.current = seriesId;
         follow.mutate(
           { seriesId, tmdbId, on: !answer.following },
-          { onSettled: () => (following.current = false) },
+          {
+            onSettled: (_data, _err, variables) => {
+              if (followingFor.current === variables.seriesId) followingFor.current = null;
+            },
+          },
         );
       },
     };
