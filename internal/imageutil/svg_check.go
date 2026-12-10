@@ -38,10 +38,10 @@ func checkSVG(data []byte) error {
 	dec.CharsetReader = svgCharsetReader
 
 	var (
-		depth      int
-		rootSeen   bool
-		styleDepth int
-		styleBuf   strings.Builder
+		depth    int
+		rootSeen bool
+		inStyle  bool
+		styleBuf strings.Builder
 	)
 	for {
 		tok, err := dec.Token()
@@ -53,14 +53,23 @@ func checkSVG(data []byte) error {
 		}
 		switch t := tok.(type) {
 		case xml.Directive:
+			if inStyle {
+				return fmt.Errorf("%w: SVG <style> must not contain XML directives", ErrInvalidImage)
+			}
 			if err := checkSVGDirective(t); err != nil {
 				return err
 			}
 		case xml.ProcInst:
+			if inStyle {
+				return fmt.Errorf("%w: SVG <style> must not contain processing instructions", ErrInvalidImage)
+			}
 			if strings.EqualFold(t.Target, "xml-stylesheet") {
 				return fmt.Errorf("%w: SVG xml-stylesheet is not accepted", ErrInvalidImage)
 			}
 		case xml.StartElement:
+			if inStyle {
+				return fmt.Errorf("%w: SVG <style> must not contain child elements", ErrInvalidImage)
+			}
 			if err := checkSVGRoot(depth, rootSeen, t.Name.Local); err != nil {
 				return err
 			}
@@ -72,23 +81,20 @@ func checkSVG(data []byte) error {
 				return err
 			}
 			if strings.EqualFold(t.Name.Local, svgStyleName) {
-				styleDepth++
+				inStyle = true
 			}
 		case xml.EndElement:
 			depth--
-			if !strings.EqualFold(t.Name.Local, svgStyleName) {
+			if !inStyle {
 				continue
 			}
-			styleDepth--
-			if styleDepth > 0 {
-				continue
-			}
+			inStyle = false
 			if err := checkSVGCSS(styleBuf.String(), true); err != nil {
 				return err
 			}
 			styleBuf.Reset()
 		case xml.CharData:
-			if styleDepth > 0 {
+			if inStyle {
 				styleBuf.Write(t)
 			}
 		}

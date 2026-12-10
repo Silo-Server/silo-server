@@ -228,6 +228,11 @@ func TestRasterizeWithinRejectsSVGDecodeBombs(t *testing.T) {
 			`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" style="x:'/*' ; fill: url(data:image/svg+xml;base64,%s#p) ; y:'*/'"/></svg>`, nestedPatternSVG),
 		"style attribute fake quoted url spanning fill": fmt.Sprintf(
 			`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" style='x:"url(&#39;#a" ; fill: url(data:image/svg+xml;base64,%s#p) ; y:"&#39;)"'/></svg>`, nestedPatternSVG),
+		"style element child breaking url()": fmt.Sprintf(
+			`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><style>rect{fill:<g>x</g>url(data:image/svg+xml;base64,%s#p)}</style><rect width="1" height="1"/></svg>`, nestedPatternSVG),
+		"style element child breaking @import":        `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><style>@<g>x</g>import "data:text/css,rect{fill:red}";</style><rect width="1" height="1"/></svg>`,
+		"nested style element":                        `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><style><style>rect{fill:red}</style></style><rect width="1" height="1"/></svg>`,
+		"processing instruction inside style element": `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><style><?pi x?>rect{fill:red}</style><rect width="1" height="1"/></svg>`,
 	}
 	for name, svg := range cases {
 		t.Run(name, func(t *testing.T) {
