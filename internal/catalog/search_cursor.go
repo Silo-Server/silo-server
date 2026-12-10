@@ -646,6 +646,8 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 	outerAccess.NamePrefix = ""
 	outerAccess.MaturityLimits = AccessFilter{}.MaturityLimits
 	outerAccess.ExcludedMediaTypes = nil
+	// The branches already left out movies the ceiling rules out.
+	outerAccess.MaxPlaybackQuality = ""
 	return executor, outer, outerAccess, nil
 }
 
