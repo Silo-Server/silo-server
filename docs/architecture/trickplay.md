@@ -288,7 +288,8 @@ two layouts, with the video's file name minus its extension as `<stem>`:
 - A Jellyfin "saved with media" folder, `<stem>.trickplay/<width> -
   <columns>x<rows>/<n>.jpg`: full-grid sheets, black after the last
   thumbnail. The resolution folder whose width is closest to the recipe's
-  and whose sheets fit 3200 pixels is copied as it is. A tile's width is the
+  and whose sheets fit 3200 pixels is copied as it is, once every sheet
+  decodes as a JPEG of the folder's grid. A tile's width is the
   sheet's width over its columns, so portrait video, which writers scale to
   narrower tiles, keeps its own. The layout records no interval, so it is the
   journal's when it names one (below), else `playback.trickplay_interval_seconds`,

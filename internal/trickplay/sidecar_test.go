@@ -232,6 +232,25 @@ func TestImportTrickplayFolder(t *testing.T) {
 			t.Fatalf("err %v, %d uploads; want invalid before any upload", err, uploads)
 		}
 	})
+	t.Run("an earlier sheet with its image data cut", func(t *testing.T) {
+		// Headers and the end marker intact, so only decoding finds it.
+		f := newSidecarFixture(t)
+		f.trickplaySheets(t, 320, 180, 2, 150)
+		sheet := filepath.Join(f.dir, "Movie.trickplay/320 - 10x10/0.jpg")
+		data, err := os.ReadFile(sheet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scan := bytes.Index(data, []byte{0xFF, 0xDA})
+		if scan < 0 {
+			t.Fatal("no scan in the sheet")
+		}
+		f.write(t, "Movie.trickplay/320 - 10x10/0.jpg", append(data[:scan+20:scan+20], 0xFF, 0xD9))
+		var invalid *sidecarInvalidError
+		if _, uploads, err := f.importFolder(t, 1500); !errors.As(err, &invalid) {
+			t.Fatalf("err %v, %d uploads; want invalid", err, uploads)
+		}
+	})
 	t.Run("a file where the folder belongs", func(t *testing.T) {
 		// Invalid, not retried, so a BIF or FFmpeg can take over.
 		f := newSidecarFixture(t)

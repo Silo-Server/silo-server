@@ -65,12 +65,12 @@ func importTrickplayFolder(ctx context.Context, dir *sidecarDir, name string, vi
 	if err != nil {
 		return sidecarSheets{}, sidecarReadError(sheetName(sheetCount-1), err)
 	}
-	geometry, err := checkSheet(last, res)
+	geometry, lastImg, err := checkSheet(last, res)
 	if err != nil {
 		return sidecarSheets{}, invalidSidecar("%s: %v", sheetName(sheetCount-1), err)
 	}
 	intervalMS := cmp.Or(meta.intervalMS, recipe.IntervalMS)
-	count, err := trickplayThumbnails(sub, last, res, geometry, sheetCount, durationSeconds, intervalMS, meta.frameCount)
+	count, err := trickplayThumbnails(sub, lastImg, res, geometry, sheetCount, durationSeconds, intervalMS, meta.frameCount)
 	if err != nil {
 		return sidecarSheets{}, err
 	}
@@ -89,7 +89,7 @@ func importTrickplayFolder(ctx context.Context, dir *sidecarDir, name string, vi
 			if data, err = resDir.readFile(sheetFile(i), maxSheetFileBytes); err != nil {
 				return sidecarSheets{}, sidecarReadError(sheetName(i), err)
 			}
-			g, err := checkSheet(data, res)
+			g, _, err := checkSheet(data, res)
 			if err != nil {
 				return sidecarSheets{}, invalidSidecar("%s: %v", sheetName(i), err)
 			}
@@ -173,7 +173,7 @@ func countSheets(resDir *sidecarDir, sub string) (int, error) {
 // whose unused cells are black, no more than two over the count and no fewer
 // than half of it. Black frames at the end of a video can only make it look
 // shorter, hence the generous floor; a folder made at another interval fails.
-func trickplayThumbnails(sub string, last []byte, res trickplayResolution, g sheetGeometry, sheetCount, durationSeconds, intervalMS, frameCount int) (int, error) {
+func trickplayThumbnails(sub string, last image.Image, res trickplayResolution, g sheetGeometry, sheetCount, durationSeconds, intervalMS, frameCount int) (int, error) {
 	perSheet := res.columns * res.rows
 	count := max(1, int(math.Ceil(float64(durationSeconds)*1000/float64(intervalMS))))
 	if frameCount > 0 {
@@ -190,11 +190,7 @@ func trickplayThumbnails(sub string, last []byte, res trickplayResolution, g she
 	if frameCount > 0 {
 		return count, nil
 	}
-	img, err := jpeg.Decode(bytes.NewReader(last))
-	if err != nil {
-		return 0, invalidSidecar("%s: last sheet: %v", sub, err)
-	}
-	visible := (sheetCount-1)*perSheet + lastVisibleCell(img, res.columns, res.rows, g.tileW, g.tileH)
+	visible := (sheetCount-1)*perSheet + lastVisibleCell(last, res.columns, res.rows, g.tileW, g.tileH)
 	if visible > count+2 || (count > 15 && visible*2 < count) {
 		return 0, invalidSidecar("%s shows %d thumbnails where %d s at %d ms a thumbnail makes %d; its interval differs from this server's",
 			sub, visible, durationSeconds, intervalMS, count)
@@ -211,29 +207,35 @@ func fitsDuration(frames, expected int) bool {
 
 type sheetGeometry struct{ sheetW, sheetH, tileW, tileH int }
 
-// checkSheet reads a Jellyfin sheet's header: a complete JPEG whose size
+// checkSheet reads and decodes a Jellyfin sheet: a complete JPEG whose size
 // divides into the resolution's grid, with tiles no wider than the folder's
 // width (narrower for a portrait video) and a sheet every client loads.
-func checkSheet(data []byte, res trickplayResolution) (sheetGeometry, error) {
+func checkSheet(data []byte, res trickplayResolution) (sheetGeometry, image.Image, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return sheetGeometry{}, err
+		return sheetGeometry{}, nil, err
 	}
 	if format != "jpeg" {
-		return sheetGeometry{}, errors.New("not a JPEG")
+		return sheetGeometry{}, nil, errors.New("not a JPEG")
 	}
 	if !bytes.HasSuffix(bytes.TrimRight(data, "\x00"), []byte{0xFF, 0xD9}) {
-		return sheetGeometry{}, errors.New("truncated JPEG")
+		return sheetGeometry{}, nil, errors.New("truncated JPEG")
 	}
 	g := sheetGeometry{sheetW: cfg.Width, sheetH: cfg.Height}
 	if g.sheetW%res.columns != 0 || g.sheetH%res.rows != 0 {
-		return sheetGeometry{}, fmt.Errorf("size %dx%d does not divide into %s", g.sheetW, g.sheetH, res.name)
+		return sheetGeometry{}, nil, fmt.Errorf("size %dx%d does not divide into %s", g.sheetW, g.sheetH, res.name)
 	}
 	g.tileW, g.tileH = g.sheetW/res.columns, g.sheetH/res.rows
 	if g.tileW < 16 || g.tileW > res.width || g.tileH < 16 || g.tileH > 1920 || g.sheetW > maxSheetWidth || g.sheetH > maxImportedSheetHeight {
-		return sheetGeometry{}, fmt.Errorf("tile size %dx%d is out of bounds", g.tileW, g.tileH)
+		return sheetGeometry{}, nil, fmt.Errorf("tile size %dx%d is out of bounds", g.tileW, g.tileH)
 	}
-	return g, nil
+	// Decoded only now that its size is in bounds: headers and an end marker
+	// do not show the image data between them is whole.
+	img, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil {
+		return sheetGeometry{}, nil, err
+	}
+	return g, img, nil
 }
 
 // blackLuma is the brightest luma a cell may have and still count as an
