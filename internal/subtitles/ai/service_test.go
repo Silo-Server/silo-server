@@ -545,13 +545,21 @@ func TestTranscribeTranslateUsesTranslationCapWithoutTranscriptionQuota(t *testi
 	req := JobRequest{MediaFileID: 1, Kind: JobKindTranscribeTranslate, SourceIndex: -1, TargetLanguage: "de", RequestedBy: &uid}
 
 	svc, _ := newQuotaTestService(t, 0, 0)
-	if q := svc.jobQuotaSpec(req); q == nil || q.Kind != JobKindTranslate || q.Limit != defaultTranslateQuotaJobs || q.Period != QuotaPeriodHour {
-		t.Fatalf("no transcription quota: jobQuotaSpec = %+v, want the hourly translation cap", q)
+	if q := svc.jobQuotaSpec(req); q == nil || q.Kind != JobKindTranslate || !q.CountsTranscribeTranslate || q.Limit != defaultTranslateQuotaJobs || q.Period != QuotaPeriodHour {
+		t.Fatalf("no transcription quota: jobQuotaSpec = %+v, want the hourly translation cap counting transcribe_translate", q)
 	}
 
 	svc, _ = newQuotaTestService(t, 0, 5)
 	if q := svc.jobQuotaSpec(req); q == nil || q.Kind != JobKindTranscribe || q.Limit != 5 {
 		t.Fatalf("transcription quota set: jobQuotaSpec = %+v, want the transcription quota", q)
+	}
+
+	// Plain translations then don't count transcribe_translate jobs, which the
+	// transcription quota already bounds.
+	plain := req
+	plain.Kind, plain.SourceIndex = JobKindTranslate, 0
+	if q := svc.jobQuotaSpec(plain); q == nil || q.Kind != JobKindTranslate || q.CountsTranscribeTranslate {
+		t.Fatalf("transcription quota set: plain translate jobQuotaSpec = %+v, want the translation cap without transcribe_translate", q)
 	}
 
 	exempt := req

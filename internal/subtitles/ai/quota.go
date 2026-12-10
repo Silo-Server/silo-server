@@ -59,9 +59,12 @@ func QuotaPeriodWindow(period string) time.Duration {
 type JobQuota struct {
 	UserID int
 	Kind   JobKind // JobKindTranslate for the hourly translation cap; otherwise the transcription quota
-	Limit  int
-	Since  time.Time
-	Period string // window name, carried into QuotaExceededError for messages
+	// CountsTranscribeTranslate makes the translation cap count
+	// transcribe_translate jobs too, which it does when it also admits them.
+	CountsTranscribeTranslate bool
+	Limit                     int
+	Since                     time.Time
+	Period                    string // window name, carried into QuotaExceededError for messages
 }
 
 // QuotaExceededError carries the usage details behind ErrQuotaExceeded.
@@ -124,7 +127,8 @@ func (s *Service) TranscribeQuota(ctx context.Context, userID int, exempt bool) 
 // transcription quota when an admin set one. Jobs that call the chat model
 // (translate, and transcribe_translate without a transcription quota) use a
 // built-in per-user hourly cap so one viewer cannot enqueue unbounded paid
-// translation jobs.
+// translation jobs; that cap counts transcribe_translate only while it also
+// admits them.
 func (s *Service) jobQuotaSpec(req JobRequest) *JobQuota {
 	if req.QuotaExempt || req.RequestedBy == nil {
 		return nil
@@ -141,11 +145,12 @@ func (s *Service) jobQuotaSpec(req JobRequest) *JobQuota {
 	}
 	if req.Kind == JobKindTranslate || req.Kind == JobKindTranscribeTranslate {
 		return &JobQuota{
-			UserID: *req.RequestedBy,
-			Kind:   JobKindTranslate,
-			Limit:  defaultTranslateQuotaJobs,
-			Since:  time.Now().Add(-defaultTranslateQuotaWindow),
-			Period: QuotaPeriodHour,
+			UserID:                    *req.RequestedBy,
+			Kind:                      JobKindTranslate,
+			CountsTranscribeTranslate: cfg.TranscribeQuotaJobs <= 0,
+			Limit:                     defaultTranslateQuotaJobs,
+			Since:                     time.Now().Add(-defaultTranslateQuotaWindow),
+			Period:                    QuotaPeriodHour,
 		}
 	}
 	return nil

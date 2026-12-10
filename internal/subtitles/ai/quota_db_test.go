@@ -46,21 +46,34 @@ INSERT INTO subtitle_ai_jobs (media_file_id, kind, status, progress, error_messa
 		t.Fatal(err)
 	}
 	repo := NewPgJobRepository(pool)
-	quota := &JobQuota{UserID: 7, Kind: JobKindTranslate, Limit: 5, Since: time.Now().Add(-time.Hour), Period: QuotaPeriodHour}
 	newJob := func() *Job {
 		requestedBy := 7
 		return &Job{MediaFileID: 1, Kind: JobKindTranslate, TargetLanguage: "de", Model: "chat", RequestedBy: &requestedBy}
 	}
+	since := time.Now().Add(-time.Hour)
 
-	// Counted: completed, failed at 0, user-canceled at 0, running
-	// transcribe_translate. Not counted: canceled before start, outside the
-	// window, another user, plain transcribe.
-	if err := repo.InsertJob(t.Context(), newJob(), quota); err != nil {
-		t.Fatalf("InsertJob with 4 of 5 used: %v", err)
+	// With a transcription quota set, transcribe_translate jobs are bounded by
+	// it and don't count here. Counted: completed, failed at 0, user-canceled
+	// at 0. Not counted: canceled before start, outside the window, another
+	// user, plain transcribe, the running transcribe_translate.
+	translateOnly := &JobQuota{UserID: 7, Kind: JobKindTranslate, Limit: 4, Since: since, Period: QuotaPeriodHour}
+	if err := repo.InsertJob(t.Context(), newJob(), translateOnly); err != nil {
+		t.Fatalf("translate-only InsertJob with 3 of 4 used: %v", err)
 	}
-	err = repo.InsertJob(t.Context(), newJob(), quota)
+	err = repo.InsertJob(t.Context(), newJob(), translateOnly)
 	var qe *QuotaExceededError
-	if !errors.As(err, &qe) || qe.Used != 5 || qe.Kind != JobKindTranslate {
-		t.Fatalf("InsertJob at the limit err = %v, want QuotaExceededError with Used=5 Kind=translate", err)
+	if !errors.As(err, &qe) || qe.Used != 4 || qe.Kind != JobKindTranslate {
+		t.Fatalf("translate-only InsertJob at the limit err = %v, want QuotaExceededError with Used=4 Kind=translate", err)
+	}
+
+	// Without a transcription quota the cap also admits and counts
+	// transcribe_translate: the 4 translate jobs above plus the running one.
+	shared := &JobQuota{UserID: 7, Kind: JobKindTranslate, CountsTranscribeTranslate: true, Limit: 6, Since: since, Period: QuotaPeriodHour}
+	if err := repo.InsertJob(t.Context(), newJob(), shared); err != nil {
+		t.Fatalf("shared InsertJob with 5 of 6 used: %v", err)
+	}
+	err = repo.InsertJob(t.Context(), newJob(), shared)
+	if !errors.As(err, &qe) || qe.Used != 6 {
+		t.Fatalf("shared InsertJob at the limit err = %v, want QuotaExceededError with Used=6", err)
 	}
 }

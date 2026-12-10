@@ -385,8 +385,9 @@ durable worker queue. Missing engine/live-delivery dependencies return `503`,
 hidden files or foreign/missing playback sessions return `404`, and transcription
 quota rejection returns a `429` `rate_limited` Problem. Jobs that call the chat
 model have a separate fixed budget: an account that the transcription quota does
-not exempt may create 20 new `translate` jobs in a rolling hour, and
-`transcribe_translate` jobs share that budget when no transcription quota is set.
+not exempt may create 20 new `translate` jobs in a rolling hour. When no
+transcription quota is set, `transcribe_translate` jobs share that budget; when
+one is set, they count only against the transcription quota.
 Completed, failed and cancelled jobs all count, since a job can make billed model
 calls before it fails; only a job the server cancelled before it started (a
 restart with the job still queued) does not. Past the budget the request is

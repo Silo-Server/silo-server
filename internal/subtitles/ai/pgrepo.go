@@ -50,16 +50,27 @@ const transcribeQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	AND kind IN ('transcribe', 'transcribe_translate')
 	AND NOT (status IN ('failed', 'cancelled') AND progress = 0)`
 
-// translateQuotaCountSQL counts a user's jobs that call the chat model. Progress
-// moves only after a whole batch succeeds, and the translator can make several
-// billed calls on the first batch before it fails or the user cancels, so
-// failed and canceled jobs count at any progress. The one exception is a job
-// the runner canceled before it started (a shutdown or drain with the job
-// still queued), which reached no provider; $3 is that persisted message.
-const translateQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
+// translateQuotaCountSQL counts a user's translation jobs. Progress moves only
+// after a whole batch succeeds, and the translator can make several billed
+// calls on the first batch before it fails or the user cancels, so failed and
+// canceled jobs count at any progress. A job that failed before its first model
+// call (an unusable source track, speech-to-text unavailable) counts too, since
+// nothing persisted tells it apart. The one exception is a job the runner
+// canceled before it started (a shutdown or drain with the job still queued),
+// which reached no provider; $3 is that persisted message.
+// transcribe_translate jobs count only when they were admitted under this cap
+// (no transcription quota is set); otherwise the transcription quota bounds
+// them and they don't use up plain translations.
+const (
+	translateQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
+	WHERE requested_by = $1 AND created_at >= $2
+	AND kind = 'translate'
+	AND NOT (status = 'cancelled' AND error_message = $3)`
+	translateAndChainedQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	WHERE requested_by = $1 AND created_at >= $2
 	AND kind IN ('translate', 'transcribe_translate')
 	AND NOT (status = 'cancelled' AND error_message = $3)`
+)
 
 // transcribeQuotaLockNamespace and translateQuotaLockNamespace partition
 // advisory locks so per-user job caps cannot collide with each other or with
@@ -93,6 +104,9 @@ func (r *PgJobRepository) InsertJob(ctx context.Context, job *Job, quota *JobQuo
 	if quota.Kind == JobKindTranslate {
 		lockNS = translateQuotaLockNamespace
 		countSQL = translateQuotaCountSQL
+		if quota.CountsTranscribeTranslate {
+			countSQL = translateAndChainedQuotaCountSQL
+		}
 		countArgs = append(countArgs, storedCancelledBeforeStart)
 	}
 
