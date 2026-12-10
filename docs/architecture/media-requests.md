@@ -39,7 +39,9 @@ The playback-quality limit does: only a present file the person may play under
 it (`access.QualityAllowed`) counts, so a title held only in 4K is missing for
 someone limited to Standard, who can request an HD copy, also by adding it to
 the watchlist in Silo from a request card (adding the library item itself, or
-a watch-provider import of a title the library has, does not request). A
+a watch-provider import of a title the library has, does not request). An
+imported title a quota held back is retried later under the requester's limit,
+so a copy that arrives only in 4K meanwhile does not stop its HD request. A
 viewer's reads use the viewer's limit. Everything about a stored request uses
 its requester's account and profile: it completes, and its downloads are
 retired by presence, only once a version the requester may play arrives, and

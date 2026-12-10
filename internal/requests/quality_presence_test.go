@@ -519,3 +519,33 @@ func TestMutationResponseKeepsTheLibraryLinkWhenSeasonCountsFail(t *testing.T) {
 		t.Fatalf("season progress = %+v, want none after the failed read", got.SeasonProgress)
 	}
 }
+
+// A watchlist title a quota held back is requested on a later run once room
+// frees up, judged by the requester's playback quality limit: a copy that
+// arrived only in 4K meanwhile leaves the title requestable for someone
+// limited to Standard, and nothing to request for anyone else.
+func TestQueuedWatchlistRetryFollowsTheRequesterCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		user int
+		want bool
+	}{
+		{"standard requester", standardUser, true},
+		{"unlimited requester", unlimitedUser, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.settings.WatchlistRequests = true
+			store.trackActive = true
+			svc := qualityTestService(store, uhdOnlyMovie(), &fakeTMDBClient{})
+			queued := []WatchlistTitle{{MediaType: MediaTypeMovie, TMDBID: 603, Title: "The Matrix", Year: 1999}}
+			if err := svc.RequestQueuedWatchlistTitles(context.Background(), testViewer(tc.user), queued); err != nil {
+				t.Fatalf("RequestQueuedWatchlistTitles: %v", err)
+			}
+			req := store.active[MediaTypeMovie][603]
+			if got := req != nil && req.Source == SourceWatchlist; got != tc.want {
+				t.Fatalf("watchlist request made = %v (%+v), want %v", got, req, tc.want)
+			}
+		})
+	}
+}
