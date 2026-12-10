@@ -817,21 +817,7 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 			}
 		}
 		if p.newerPlay {
-			// Another device finished the item after the session's last
-			// report, or, after a finished session, started it over (and
-			// then cleared that resume point).
-			position, completed := 0.0, true
-			if p.finished {
-				position, completed = 300, false
-			}
-			if err := store.SetProgressAt(ctx, "p-1", p.item, position, 1384, completed, time.Now().Add(-8*time.Minute)); err != nil {
-				t.Fatal(err)
-			}
-			if p.cleared {
-				if _, err := store.ClearResumePosition(ctx, "p-1", p.item, time.Now().Add(-7*time.Minute)); err != nil {
-					t.Fatal(err)
-				}
-			}
+			writeNewerPlay(t, store, "p-1", p.item, 1384, p.finished, p.cleared, time.Now().Add(-8*time.Minute))
 		}
 		if p.replanned {
 			// The session then switched plans without reporting progress.

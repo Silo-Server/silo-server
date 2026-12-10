@@ -641,18 +641,7 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 				}
 			}
 			if tc.newerPlay {
-				position, completed := 0.0, true
-				if tc.finished {
-					position, completed = 300, false
-				}
-				if err := store.SetProgressAt(ctx, "profile-1", "movie-1", position, 3600, completed, time.Now().Add(time.Minute)); err != nil {
-					t.Fatal(err)
-				}
-				if tc.cleared {
-					if _, err := store.ClearResumePosition(ctx, "profile-1", "movie-1", time.Now().Add(2*time.Minute)); err != nil {
-						t.Fatal(err)
-					}
-				}
+				writeNewerPlay(t, store, "profile-1", "movie-1", 3600, tc.finished, tc.cleared, time.Now().Add(time.Minute))
 			}
 
 			if tc.retried {
@@ -678,6 +667,26 @@ func TestExpiryLeavesProgressWrittenAfterTheSessionWentIdle(t *testing.T) {
 				t.Fatalf("the expired play's history row: %+v, %v", history, err)
 			}
 		})
+	}
+}
+
+// writeNewerPlay stores, at at, a newer play's progress on the item: another
+// device finished it, or, after the expired session finished it, started it
+// over at 300 s, then (cleared) removed that resume point a minute later.
+func writeNewerPlay(t *testing.T, store userstore.UserStore, profileID, itemID string, duration float64, afterFinish, cleared bool, at time.Time) {
+	t.Helper()
+	position, completed := 0.0, true
+	if afterFinish {
+		position, completed = 300, false
+	}
+	if err := store.SetProgressAt(t.Context(), profileID, itemID, position, duration, completed, at); err != nil {
+		t.Fatal(err)
+	}
+	if !cleared {
+		return
+	}
+	if _, err := store.ClearResumePosition(t.Context(), profileID, itemID, at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
 	}
 }
 
