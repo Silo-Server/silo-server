@@ -112170,7 +112170,7 @@
   "web.collections.syncedList.listOrderHelp": [
     {
       "type": 0,
-      "value": "Custom order follows the order set by hand with Custom Order on the list's MDBList page. Keep MDBList ranking for lists nobody reordered. Private lists always come in MDBList ranking. To show titles in this order, keep Order set to List order."
+      "value": "Custom order follows the order set by hand with Custom Order on the list's MDBList page. Keep MDBList ranking for lists nobody reordered. Private lists and lists of episodes or seasons always come in MDBList ranking. To show titles in this order, keep Order set to List order."
     }
   ],
   "web.collections.syncedList.listOrderRank": [
