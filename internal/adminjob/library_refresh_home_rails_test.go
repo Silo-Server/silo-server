@@ -9,6 +9,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 )
 
 type libraryRefreshFailingRefresher struct{ fail string }
@@ -65,44 +66,63 @@ func TestLibraryRefreshPublishesChangedItemsForHomeRails(t *testing.T) {
 	}
 }
 
-type libraryRefreshCancelingRefresher struct {
-	cancelOn string
+// libraryRefreshCancelingFolderRepo cancels the job on its cancelOn-th lookup.
+// The executor looks the library up once before the refresh and once before
+// scheduling each item.
+type libraryRefreshCancelingFolderRepo struct {
+	itemRefreshTestFolderRepo
+	cancelOn int
 	cancel   context.CancelFunc
+	calls    int
 }
 
-func (r libraryRefreshCancelingRefresher) RefreshItem(ctx context.Context, contentID string) error {
-	return r.RefreshItemForLibrary(ctx, contentID, 0)
-}
-
-func (r libraryRefreshCancelingRefresher) RefreshItemForLibrary(ctx context.Context, contentID string, _ int) error {
-	if contentID == r.cancelOn {
+func (r *libraryRefreshCancelingFolderRepo) GetByID(ctx context.Context, id int) (*models.MediaFolder, error) {
+	r.calls++
+	if r.calls == r.cancelOn {
 		r.cancel()
-		return ctx.Err()
+		return nil, ctx.Err()
 	}
-	return nil
+	return r.itemRefreshTestFolderRepo.GetByID(ctx, id)
+}
+
+// libraryRefreshLiveContextBus records only the events published with a
+// context that is still live, as a Redis publish would.
+type libraryRefreshLiveContextBus struct{ libraryRefreshTestEventBus }
+
+func (b *libraryRefreshLiveContextBus) Publish(ctx context.Context, channel string, event cache.Event) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return b.libraryRefreshTestEventBus.Publish(ctx, channel, event)
 }
 
 // A refresh canceled partway has still committed the items it finished, so
-// their rails are evicted and clients are told to reload, in that order.
+// their rails are evicted and API nodes and clients are told to reload, in
+// that order, even though the job's context is gone.
 func TestCanceledLibraryRefreshStillEvictsCommittedItems(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	eventBus := &libraryRefreshTestEventBus{}
+	eventBus := &libraryRefreshLiveContextBus{}
 	executor := &LibraryRefreshExecutor{
-		eventBus: eventBus,
+		eventBus:    eventBus,
+		realtimeHub: notifications.NewHub("test", eventBus),
 		itemLister: &libraryRefreshTestLister{items: []LibraryRefreshItem{
 			{ContentID: "movie-tmdb-1", TmdbID: "1"},
 			{ContentID: "movie-tmdb-2", TmdbID: "2"},
 		}},
-		folderRepo: &itemRefreshTestFolderRepo{folder: &models.MediaFolder{ID: 9, Enabled: true}},
-		refresher:  libraryRefreshCancelingRefresher{cancelOn: "movie-tmdb-2", cancel: cancel},
+		// The third lookup comes after movie-tmdb-1 is scheduled and before
+		// movie-tmdb-2 is.
+		folderRepo: &libraryRefreshCancelingFolderRepo{
+			itemRefreshTestFolderRepo: itemRefreshTestFolderRepo{folder: &models.MediaFolder{ID: 9, Enabled: true}},
+			cancelOn:                  3,
+			cancel:                    cancel,
+		},
+		refresher: libraryRefreshFailingRefresher{},
 	}
-	// Execute returns nil instead when both results arrive before it sees
-	// the cancel; the events must be the same either way.
-	if _, err := executor.Execute(ctx, LibraryRefreshRequest{LibraryID: 9, Mode: LibraryRefreshModeQuick}, nil); err != nil && !errors.Is(err, context.Canceled) {
-		t.Fatalf("Execute() error = %v, want nil or context.Canceled", err)
+	if _, err := executor.Execute(ctx, LibraryRefreshRequest{LibraryID: 9, Mode: LibraryRefreshModeQuick}, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Execute() error = %v, want context.Canceled", err)
 	}
 
 	var types []string
@@ -112,7 +132,10 @@ func TestCanceledLibraryRefreshStillEvictsCommittedItems(t *testing.T) {
 			t.Fatalf("catalog_item_changed payload = %q, want movie-tmdb-1", event.Payload)
 		}
 	}
-	if !slices.Equal(types, []string{cache.EventCatalogItemChanged, cache.EventMetadataUpdated}) {
-		t.Fatalf("events = %v, want catalog_item_changed then metadata_updated", types)
+	// The realtime library notice reaches the bus as a catalog_item_changed
+	// envelope followed by a metadata_updated one.
+	want := []string{cache.EventCatalogItemChanged, cache.EventMetadataUpdated, cache.EventEventsNotification, cache.EventEventsNotification}
+	if !slices.Equal(types, want) {
+		t.Fatalf("events = %v, want %v", types, want)
 	}
 }
