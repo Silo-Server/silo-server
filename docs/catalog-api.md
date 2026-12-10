@@ -586,8 +586,9 @@ resumed), library collections, and the Jellyfin compatibility
 browse, search and Latest leave such a movie out. It returns once a version
 within the ceiling arrives, on Home rows when their cached list next refreshes.
 Its files count from every library the viewer can use, so a movie listed in
-"Movies 4K" stays listed while its 1080p copy in "Movies" plays (unless
-`catalog.scope_versions_to_library` is on, which counts only that library's files). The profile's
+"Movies 4K" stays listed while its 1080p copy in "Movies" plays. The listing
+counts those files even with `catalog.scope_versions_to_library` on, though
+opening the movie from "Movies 4K" then lists only that library's versions. The profile's
 own records keep it: favorites, the watchlist and watch history (including the
 Jellyfin played filter). A read by ID still answers with no playable version.
 
