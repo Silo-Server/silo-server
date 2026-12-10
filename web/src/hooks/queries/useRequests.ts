@@ -411,6 +411,7 @@ export type SeasonRequest =
 const NO_SEASON_REQUEST: SeasonRequest = { kind: "none" };
 const SEASON_REQUESTED: SeasonRequest = { kind: "requested" };
 const SEASON_REQUEST_MUTATION = ["requests", "season-request"] as const;
+const SEASON_FOLLOW_MUTATION = ["requests", "season-follow"] as const;
 
 interface SeasonRequestVariables {
   seriesId: string;
@@ -503,8 +504,9 @@ export function useSeasonRequest(
   // isPending only turns true on the next render, so a double click would
   // otherwise send the request twice.
   const sendingFor = useRef<string | null>(null);
-  // The series a follow from here is in flight for (one click per series).
-  const followingFor = useRef<string | null>(null);
+  // The series follows from here are in flight for, until the render that
+  // sees them pending (one click per series).
+  const followingFor = useRef(new Set<string>());
   const { onSuccess, onError } = mediaRequestCreateCallbacks(queryClient);
   const create = useMutation({
     mutationKey: SEASON_REQUEST_MUTATION,
@@ -531,6 +533,7 @@ export function useSeasonRequest(
   // title reads again once it changes, or once a follow fails (the request
   // may have closed since the read); the chip stays pending until they do.
   const follow = useMutation({
+    mutationKey: SEASON_FOLLOW_MUTATION,
     retry: false,
     mutationFn: ({ tmdbId, on }: { seriesId: string; tmdbId: number; on: boolean }) =>
       on
@@ -549,7 +552,16 @@ export function useSeasonRequest(
       toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
       await rereadTitle(queryClient, variables.seriesId, true);
     },
+    onSettled: (_data, _err, variables) => {
+      followingFor.current.delete(variables.seriesId);
+    },
   });
+  // Every follow in flight, from this page or one since left, so a series
+  // stays pending when the viewer comes back to it.
+  const followPending = useMutationState({
+    filters: { mutationKey: SEASON_FOLLOW_MUTATION, status: "pending" },
+    select: (mutation) => (mutation.state.variables as { seriesId?: string } | undefined)?.seriesId,
+  }).includes(seriesId);
   const inFlight = useMutationState({
     filters: { mutationKey: SEASON_REQUEST_MUTATION, status: "pending" },
     select: (mutation) => mutation.state.variables as SeasonRequestVariables | undefined,
@@ -562,7 +574,6 @@ export function useSeasonRequest(
       : { kind: "requestable", pending: true, request: () => {} };
   }
   // A follow's own re-read does not hold its season: the chip stays pending instead.
-  const followPending = follow.isPending && follow.variables?.seriesId === seriesId;
   const held =
     inFlight.length > 0 ||
     (!followPending && queryClient.getQueryState(stateKey)?.isInvalidated === true);
@@ -576,16 +587,9 @@ export function useSeasonRequest(
       following: answer.following,
       pending: followPending,
       toggle: () => {
-        if (followingFor.current === seriesId) return;
-        followingFor.current = seriesId;
-        follow.mutate(
-          { seriesId, tmdbId, on: !answer.following },
-          {
-            onSettled: (_data, _err, variables) => {
-              if (followingFor.current === variables.seriesId) followingFor.current = null;
-            },
-          },
-        );
+        if (followPending || followingFor.current.has(seriesId)) return;
+        followingFor.current.add(seriesId);
+        follow.mutate({ seriesId, tmdbId, on: !answer.following });
       },
     };
   }
