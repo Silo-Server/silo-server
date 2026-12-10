@@ -146,8 +146,14 @@ func (s *Service) importSidecars(ctx context.Context, job *Job, recipe Recipe, d
 		return cmp.Or(cmp.Compare(rank(a), rank(b)), byWidth(a.width, b.width), byInterval(a.intervalSec, b.intervalSec))
 	})
 
-	var revision int64
+	var revision, stored int64
 	upload := func(index int, data []byte) error {
+		// One budget across every candidate: the sheets of one refused
+		// partway stay in the store until their grace ends, so aliases of
+		// one oversized sidecar cannot each store their own.
+		if stored += int64(len(data)); stored > maxSidecarBytes {
+			return invalidSidecar("the sidecars beside the file make more than %d bytes of sheets", maxSidecarBytes)
+		}
 		if revision == 0 {
 			rev, ok, err := s.queue.BeginUpload(ctx, job.FileID, job.LeaseToken)
 			if err != nil {
@@ -191,6 +197,9 @@ func (s *Service) importSidecars(ctx context.Context, job *Job, recipe Recipe, d
 			revision = 0
 		}
 		first = cmp.Or(first, err)
+		if stored > maxSidecarBytes {
+			break
+		}
 	}
 	return Published{}, first
 }

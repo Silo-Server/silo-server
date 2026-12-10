@@ -323,8 +323,9 @@ Reading goes through an `os.Root` on the video's folder, opening files
 non-blocking and only as regular files with size caps, and uploads exactly
 the bytes it validated. A Jellyfin folder's sheets, stored as they are, may
 take no more than their pixels as raw RGB, so padded or hard-linked sheets
-cannot fill the store, and the sheets of any import 1 GiB in all, BIF sheets
-included, which Silo encodes from frames that may take far less. Imported sheets publish under `published_recipe`
+cannot fill the store, and the sheets one job stores across every sidecar it
+tries 1 GiB in all, BIF sheets included, which Silo encodes from frames that
+may take far less; a job stops trying sidecars once it reaches that. Imported sheets publish under `published_recipe`
 `sidecar_trickplay:<recipe>` or `sidecar_bif:<recipe>`, so a settings change
 reads them again.
 

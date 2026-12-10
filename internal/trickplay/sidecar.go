@@ -54,10 +54,9 @@ const (
 	// maxSidecarSheets bounds a Jellyfin folder: a day of video at five
 	// seconds a thumbnail fills 173 sheets of 10x10.
 	maxSidecarSheets = 2000
-	// maxSidecarBytes bounds the sheets one import stores: a Jellyfin
-	// folder's, stored as they are, so padded or hard-linked sheets cannot
-	// fill the store, and a BIF's, which Silo encodes from frames that may
-	// take far less.
+	// maxSidecarBytes bounds the sheets one job stores across the sidecars
+	// it tries: a Jellyfin folder's, stored as they are, and a BIF's, which
+	// Silo encodes from frames that may take far less.
 	maxSidecarBytes int64 = 1 << 30
 	// maxImportedSheetHeight is the tallest sheet every client loads (the
 	// Android client refuses sides over 8192 pixels).
