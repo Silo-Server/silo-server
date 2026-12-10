@@ -120,7 +120,7 @@ func (r *Repository) sidecarCheckFiles(ctx context.Context, folderID int, dirs [
 	rows, err := r.pool.Query(ctx, `
 		SELECT t.media_file_id, mf.file_path, t.observed_sidecar_fp
 		FROM unnest($2::text[], $3::boolean[]) AS d(dir, has_sidecars)
-		JOIN public.media_files mf ON regexp_replace(mf.file_path, '/[^/]*$', '') = d.dir
+		JOIN public.media_files mf ON COALESCE(NULLIF(regexp_replace(mf.file_path, '/[^/]*$', ''), ''), '/') = d.dir
 		JOIN public.media_file_trickplay t ON t.media_file_id = mf.id
 		WHERE mf.media_folder_id = $1 AND mf.missing_since IS NULL
 		  AND (d.has_sidecars OR t.observed_sidecar_fp <> '' OR t.evaluated_sidecar_fp <> '')`,
