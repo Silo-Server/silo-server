@@ -462,11 +462,6 @@ func (s *directContentService) BrowseItems(ctx context.Context, session *Session
 		SubtitleLanguages:       splitCommaValues([]string{params.Get("subtitle_languages")}),
 		MaxPlaybackQuality:      filter.MaxPlaybackQuality,
 	}
-	if filters.IsFavorite {
-		// Favorites are the profile's own record and keep a movie the
-		// playback-quality ceiling rules out, as on the native API.
-		filters.MaxPlaybackQuality = ""
-	}
 	if collectionID := params.Get("collection_id"); collectionID != "" {
 		filters.RestrictToLibraryCollection(collectionID)
 	}

@@ -1875,6 +1875,11 @@ func appendCompatBrowsePredicates(filters BrowseFilters, conditions *[]string, a
 // ceiling, which leaves out a movie with no version the viewer may play.
 func browseRowAccess(filters BrowseFilters) AccessFilter {
 	rowAccess := compatMediaFileAccess(filters)
+	if filters.IsFavorite {
+		// Favorites keep a ruled-out movie; the language filters still count
+		// only files within the ceiling (compatMediaFileAccess).
+		rowAccess = rowAccess.ForPersonalRecords()
+	}
 	rowAccess.MaturityLimits = filters.MaturityLimits
 	return rowAccess
 }

@@ -672,6 +672,23 @@ func TestPersonalSourcesKeepMoviesAboveQualityCeilingDB(t *testing.T) {
 			assertContentIDs(t, fmt.Sprintf("%s cursor=%v", source, cursor), result.Items, result.Total, []string{movie})
 		}
 	}
+	// A favorites browse (Jellyfin IsFavorite) keeps the movie too, but its
+	// language filters still count only files within the ceiling: the movie's
+	// one English track is in its 2160p file.
+	batchEquivExec(t, pool, `UPDATE media_files SET audio_tracks = '[{"language":"eng"}]' WHERE content_id = $1`, movie)
+	browse := NewBrowseRepository(pool)
+	favorites := BrowseFilters{IsFavorite: true, UserID: userID, ProfileID: profile, MaxPlaybackQuality: "1080p", Limit: 20}
+	page, err := browse.Browse(ctx, favorites)
+	if err != nil {
+		t.Fatalf("favorites browse: %v", err)
+	}
+	assertContentIDs(t, "favorites browse", page.Items, page.Total, []string{movie})
+	favorites.AudioLanguages = []string{"eng"}
+	if page, err = browse.Browse(ctx, favorites); err != nil {
+		t.Fatalf("favorites browse by audio language: %v", err)
+	}
+	assertContentIDs(t, "favorites browse by audio language", page.Items, page.Total, nil)
+
 	// The page's filter values and typeahead offer what the page lists: the
 	// movie carries its own content ID as its genre.
 	history := CatalogRequest{Source: CatalogSourceHistory}
