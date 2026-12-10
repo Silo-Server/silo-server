@@ -168,12 +168,12 @@ func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
 // and, for a JPEG or PNG, pixel data that decodes (PixelDataUndecodable). A
 // file failing it wraps ErrInvalidImage.
 func CheckImage(data []byte) error {
+	if err := checkFormat(data); err != nil {
+		return err
+	}
 	size, err := bimg.NewImage(data).Size()
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidImage, err)
-	}
-	if err := checkFormat(data); err != nil {
-		return err
 	}
 	if err := decodes().accepts(size); err != nil {
 		return err
