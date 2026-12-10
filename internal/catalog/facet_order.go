@@ -135,7 +135,12 @@ func (o *facetOrder) first(values []string) []string {
 	if o.bytes {
 		slices.Sort(values)
 		values = slices.Compact(values)
-		return values[:min(len(values), catalogFacetMaxValues):min(len(values), catalogFacetMaxValues)]
+		if len(values) > catalogFacetMaxValues {
+			// A copy, so a snapshot keeps only the values it holds and the
+			// rest can be freed.
+			return slices.Clone(values[:catalogFacetMaxValues])
+		}
+		return slices.Clip(values)
 	}
 	return firstFacetKeys(o.keys(values))
 }
