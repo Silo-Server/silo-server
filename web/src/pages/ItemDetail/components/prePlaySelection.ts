@@ -52,7 +52,7 @@ function normalizeDownloadedLabel(subtitle: DownloadedSubtitle): string {
   if (releaseName && provider) {
     return `${releaseName} (${provider})`;
   }
-  return releaseName || provider || getLanguageName(subtitle.language?.trim() || "unknown");
+  return releaseName || provider || getLanguageName(subtitle.language ?? "");
 }
 
 export function inferSubtitleFlagsFromTitle(title: string | undefined): {
