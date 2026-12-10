@@ -225,7 +225,7 @@ function MissingRequestChip({ request }: { request: MissingRequestState }) {
           aria-describedby={hintId}
           className={`${chip} text-foreground hover:bg-primary hover:text-primary-foreground transition-colors disabled:opacity-60`}
         >
-          <Icon className={`h-3.5 w-3.5${request.pending ? "animate-spin" : ""}`} aria-hidden />
+          <Icon className={`h-3.5 w-3.5${request.pending ? " animate-spin" : ""}`} aria-hidden />
           {t(request.following ? "web.detail.missing.notifying" : "web.detail.missing.notifyMe")}
         </button>
         <span id={hintId} hidden>
