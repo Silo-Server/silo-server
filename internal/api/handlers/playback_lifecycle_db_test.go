@@ -716,8 +716,9 @@ func TestEpisodeLiveRowNamesItAsHistoryDB(t *testing.T) {
 // path that broke: a native session no server holds expires through the
 // sweep, on the first try and when the sweep finishes an expiry whose
 // finalizer died. A newer play's resume point written after the session's
-// last report stays; with no write since, the expiry still records the
-// session's last position. Each play keeps its history row either way.
+// last report stays, also when the session committed a replan after that
+// write without reporting again; with no write since, the expiry still records
+// the session's last position. Each play keeps its history row either way.
 func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 	ctx, pool, account := lifecycleTestDB(t)
 	provider := pgstore.NewPostgresProvider(pool)
@@ -737,14 +738,15 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 	plans := planstore.NewPostgres(pool)
 	files := map[int]*models.MediaFile{}
 	type play struct {
-		item, session      string
-		newerPlay, retried bool
-		wantPosition       float64
-		wantCompleted      bool
+		item, session                 string
+		newerPlay, retried, replanned bool
+		wantPosition                  float64
+		wantCompleted                 bool
 	}
 	plays := []*play{
 		{item: "newer", newerPlay: true, wantCompleted: true},
 		{item: "newer-retried", newerPlay: true, retried: true, wantCompleted: true},
+		{item: "newer-then-replanned", newerPlay: true, replanned: true, wantCompleted: true},
 		{item: "idle", wantPosition: 1095},
 	}
 	for _, p := range plays {
@@ -764,7 +766,8 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 			(playback_attempt_id, session_id, user_id, profile_id, requested_media_file_id, effective_media_file_id,
 			 current_plan_id, current_plan, normalized_request, expires_at, last_sequence, last_sample, updated_at)
 			VALUES ($1, $2::uuid, $3, 'p-1', $4, $4, 'plan-1', '{}', '{}', NOW() + interval '1 hour', 75,
-			 '{"sequence":75,"position":1095,"is_paused":false}', NOW() - interval '10 minutes')`,
+			 jsonb_build_object('sequence', 75, 'position', 1095, 'is_paused', false, 'accepted_at', NOW() - interval '10 minutes'),
+			 NOW() - interval '10 minutes')`,
 			uuid.NewString(), p.session, account, file); err != nil {
 			t.Fatal(err)
 		}
@@ -779,7 +782,14 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 		}
 		if p.newerPlay {
 			// Another device finished the item after the session's last report.
-			if err := store.SetProgressAt(ctx, "p-1", p.item, 0, 1384, true, time.Now().Add(-2*time.Minute)); err != nil {
+			if err := store.SetProgressAt(ctx, "p-1", p.item, 0, 1384, true, time.Now().Add(-8*time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if p.replanned {
+			// The session then switched plans without reporting progress.
+			if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts SET current_plan_id = 'plan-2', updated_at = NOW() - interval '6 minutes'
+				WHERE session_id = $1::uuid`, p.session); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -1155,7 +1155,7 @@ type nativeStopKey struct{}
 type nativeStop struct {
 	historyID string
 	// keepProgressSince is set for an expiry: a resume point written since
-	// the play's last activity stays (userstore.PlaybackStopWrite.KeepProgressWrittenSince).
+	// the play's last accepted sample stays (userstore.PlaybackStopWrite.KeepProgressWrittenSince).
 	keepProgressSince time.Time
 }
 
@@ -1164,7 +1164,7 @@ var nativeStopHistoryNamespace = uuid.MustParse("fd1d7ea1-cd63-4ddd-98af-4b07fe0
 func withNativeStop(ctx context.Context, sessionID string, receipt playback.StopReceiptV3) context.Context {
 	stop := nativeStop{historyID: uuid.NewSHA1(nativeStopHistoryNamespace, []byte(sessionID+":"+receipt.StopID)).String()}
 	if endReasonForStop(sessionID, receipt.StopID) == PlaybackEndExpired {
-		stop.keepProgressSince = receipt.LastActivityAt
+		stop.keepProgressSince = receipt.AcceptedSampleAt
 	}
 	return context.WithValue(ctx, nativeStopKey{}, stop)
 }

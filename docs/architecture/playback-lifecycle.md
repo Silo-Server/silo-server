@@ -123,12 +123,14 @@ catalog is recorded without the item and duration only the file gave.
 
 An expiry of a native session (idle or paused too long, ended by the sweep or by the
 server holding it) records the play in history but leaves the item's resume point alone
-when its progress was written at or after the attempt's last change before the expiry:
-its last accepted progress sample or replan. The session's own last report already
-stored that position, and a later write is a newer play's, such as another device
-finishing the item, which the expired play must not move back. The stop receipt keeps
-that time (`last_activity_at`), so whichever server finishes the expiry applies the
-same rule.
+when its progress was written at or after the attempt accepted its last progress
+sample. The session's own last report already stored that position, and a later write
+is a newer play's, such as another device finishing the item, which the expired play
+must not move back. Only the sample's accept time counts: a replan or other change to
+the attempt does not move it. The stored sample carries that time (`accepted_at`) and
+the stop receipt copies it (`accepted_sample_at`), so whichever server finishes the
+expiry applies the same rule. A sample stored before the stamp existed has none, and
+its expiry writes the resume point as before.
 
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace
