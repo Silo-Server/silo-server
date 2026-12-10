@@ -519,27 +519,30 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	// always the latest accepted sample's. The stored sample carries its
 	// accept time (accepted_at), which a replan's updated_at does not move;
 	// a stop receipt copies it as accepted_sample_at (see
-	// storedSampleAcceptedAtSQL). The row is locked before the UPDATE: an
-	// UPDATE computes its SET values before it waits on a FOR UPDATE holder
-	// (the previous sample's progress writer), and the stamp must follow
-	// that writer's commit.
+	// storedSampleAcceptedAtSQL). A sample that applies locks the row first
+	// and is stamped by a later statement: an UPDATE computes its SET values
+	// before it waits on a FOR UPDATE holder (the previous sample's progress
+	// writer), and the stamp must follow that writer's commit. A sample that
+	// does not apply matches no row, so it takes no lock.
 	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return playback.ProgressReceiptV3{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM playback_v3_attempts WHERE session_id = $1::uuid FOR UPDATE`, sessionID); err != nil {
-		return playback.ProgressReceiptV3{}, err
-	}
 	result, err := tx.Exec(ctx, `
-		UPDATE playback_v3_attempts
-		SET last_sequence = $2, last_sample = $3::jsonb || jsonb_build_object('accepted_at', clock_timestamp()), updated_at = NOW()
-		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL AND last_sequence < $2`,
-		sessionID, sample.Sequence, sampleJSON)
+		SELECT 1 FROM playback_v3_attempts
+		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL AND last_sequence < $2
+		FOR UPDATE`, sessionID, sample.Sequence)
 	if err != nil {
 		return playback.ProgressReceiptV3{}, err
 	}
 	if result.RowsAffected() == 1 {
+		if _, err := tx.Exec(ctx, `
+			UPDATE playback_v3_attempts
+			SET last_sequence = $2, last_sample = $3::jsonb || jsonb_build_object('accepted_at', clock_timestamp()), updated_at = NOW()
+			WHERE session_id = $1::uuid`, sessionID, sample.Sequence, sampleJSON); err != nil {
+			return playback.ProgressReceiptV3{}, err
+		}
 		receipt := playback.ProgressReceiptV3{Outcome: playback.ProgressAppliedV3, Accepted: &sample}
 		change := playback.LifecycleChangeV3{Paused: sample.IsPaused}
 		state := "playing"

@@ -258,6 +258,35 @@ func TestProgressAcceptTimeFollowsTheLockHolderDB(t *testing.T) {
 	}
 }
 
+// TestReplayedProgressDoesNotWaitOnTheAttemptLockDB pins that a sample the
+// attempt will not apply (a replay or an older sequence) answers without
+// queueing behind the attempt's lock holder.
+func TestReplayedProgressDoesNotWaitOnTheAttemptLockDB(t *testing.T) {
+	ctx, pool, store, session := newLifecycleAttemptDB(t)
+	if _, err := store.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 2, Position: 20}); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM playback_v3_attempts WHERE session_id = $1::uuid FOR UPDATE`, session); err != nil {
+		t.Fatal(err)
+	}
+	for _, sample := range []playback.ProgressSampleV3{{Sequence: 2, Position: 20}, {Sequence: 1, Position: 10}} {
+		callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		receipt, err := store.ApplyProgress(callCtx, session, sample)
+		cancel()
+		if err != nil {
+			t.Fatalf("sequence %d waited on the lock holder: %v", sample.Sequence, err)
+		}
+		if receipt.Outcome == playback.ProgressAppliedV3 {
+			t.Fatalf("sequence %d applied twice", sample.Sequence)
+		}
+	}
+}
+
 // newLifecycleAttemptDB saves a live attempt and a playing native lifecycle
 // row for one session.
 func newLifecycleAttemptDB(t *testing.T) (context.Context, *pgxpool.Pool, *Postgres, string) {
