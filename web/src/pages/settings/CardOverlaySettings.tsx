@@ -310,15 +310,17 @@ function UnstartedEpisodeCountsRow() {
   const definition = SETTING_DEFINITIONS[UNSTARTED_COUNTS_KEY];
   // No switch until the saved value is known: a pending or failed first read
   // must not show the default as if it were the profile's choice. A failed
-  // refetch keeps the value already read, so the switch stays. The effective
-  // endpoint resolves an unset key to the contract default.
+  // refetch keeps the switch on the value already read, but that value may be
+  // out of date (after a save whose re-read failed it is the old one), so the
+  // row says the read failed. The effective endpoint resolves an unset key to
+  // the contract default.
   const value = effective?.[UNSTARTED_COUNTS_KEY]?.value;
   const known = typeof value === "boolean";
   return (
     <SettingRow
       label={settingLabel(definition)}
       description={
-        isError && !known
+        isError
           ? t("web.settings.cardOverlay.unstartedCountsLoadFailed")
           : settingDescription(definition)
       }
