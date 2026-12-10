@@ -468,10 +468,14 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 				return
 			case !inSubPlan && slices.Contains([]string{"user_watch_history", "user_watch_progress", "user_history_hidden_items"}, node.Relation):
 				t.Errorf("continuation %v: %s read outside the merge and its probes: %s", after != nil, node.Relation, raw)
-			case inSubPlan && node.Index == "idx_uwp_profile_completed_cursor":
+			case node.Alias == "newer_uwp" && node.Index == "idx_uwp_profile_completed_cursor":
 				// Keyed by profile alone, that index reads the profile's
-				// whole finished progress for every play or row probed.
-				t.Errorf("%s plan, continuation %v: %s probes the completed-progress cursor index: %s", pass.mode, after != nil, node.Alias, raw)
+				// whole finished progress for every play. The probe's
+				// completed IS TRUE rules it out under any statistics. The
+				// page's own watched recheck may still read it: on these
+				// near-empty tables the planner can hash that recheck, a
+				// cost choice that depends on what earlier tests left.
+				t.Errorf("%s plan, continuation %v: the newer-progress probe reads the completed-progress cursor index: %s", pass.mode, after != nil, raw)
 			}
 			if node.Alias == "newer_uwp" {
 				probed = true
@@ -507,8 +511,15 @@ func explainStreamPlan(t *testing.T, tx pgx.Tx, generic bool, query string, args
 		return raw
 	}
 	results, err := tx.Conn().PgConn().Exec(ctx, "EXPLAIN (GENERIC_PLAN, FORMAT JSON) "+query).ReadAll()
-	if err != nil || len(results) != 1 || len(results[0].Rows) != 1 {
+	if err != nil {
 		t.Fatalf("explain generic plan: %v", err)
+	}
+	if len(results) != 1 || len(results[0].Rows) != 1 {
+		rows := 0
+		for _, result := range results {
+			rows += len(result.Rows)
+		}
+		t.Fatalf("explain generic plan: %d results with %d rows, want one row", len(results), rows)
 	}
 	raw := results[0].Rows[0][0]
 	if !bytes.Contains(raw, []byte("$1")) {
