@@ -423,15 +423,11 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 ) error {
 	workerCount := min(libraryRefreshWorkerCount, len(contentIDs))
 
-	type refreshResult struct {
-		contentID string
-		err       error
-	}
-
 	// jobs is unbuffered, so the library check below runs just before each
-	// item starts rather than for the whole list up front.
+	// item starts rather than for the whole list up front. results carries
+	// each item's refresh error.
 	jobs := make(chan string)
-	results := make(chan refreshResult, workerCount)
+	results := make(chan error, workerCount)
 
 	var wg sync.WaitGroup
 	for range workerCount {
@@ -445,7 +441,7 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 					// takes to read this result.
 					changes.add(contentID)
 				}
-				results <- refreshResult{contentID: contentID, err: err}
+				results <- err
 			}
 		}()
 	}
@@ -473,8 +469,8 @@ func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
 		}
 	}()
 
-	for itemResult := range results {
-		if itemResult.err != nil {
+	for err := range results {
+		if err != nil {
 			result.RefreshedFailed++
 		} else {
 			result.RefreshedOK++
