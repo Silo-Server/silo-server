@@ -1084,7 +1084,10 @@ rule editors and only while that flag is true.
 `keyword` compares a title's `keywords`: what its metadata provider supplied,
 or the `<tag>` values of its NFO file, which replace the provider's when both
 exist. Sonarr and Radarr write their tags into NFO files as `<tag>`, so a
-`custom_filter` row or Smart collection can follow a download client's tag.
+`custom_filter` row or Smart collection can follow a download client's tag. A
+tag added to the NFO after Silo first read it can take a metadata refresh of
+that title to reach its keywords, and a locked Tags field keeps the stored
+keywords.
 `is_not` also matches a title with no keywords. In the `episode` scope an
 episode takes its show's keywords. The comparison reads each candidate's
 keywords rather than the keywords index, so pair it with a library or type
